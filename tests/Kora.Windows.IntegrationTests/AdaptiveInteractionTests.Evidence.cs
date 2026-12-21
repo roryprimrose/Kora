@@ -248,7 +248,7 @@ public sealed partial class AdaptiveInteractionTests
                 (button.X - (x + input.Bounds.Width)).Should().BeApproximately(10, 1);
                 right.Should().BeApproximately(area.Bounds.Width, 1);
             }
-            window.Width = 1050;
+            window.Width = 920;
             CheckSearchWidth();
             var initialRow = area.Bounds.Width;
             var initialWidth = input.Bounds.Width;

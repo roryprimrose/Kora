@@ -228,7 +228,7 @@ public sealed partial class ResponseWindow : Window
             if (WindowState == WindowState.Normal) { KeepOnScreen(); }
             positionInitialized = true;
         }
-        else if (!openedBefore && placementLoaded && compactBounds is not null)
+        else if (!IsExpanded && !openedBefore && placementLoaded && compactBounds is not null)
         {
             // A seeded first open applies the saved compact bounds now instead of after an asynchronous read.
             ApplyPlacement(expanded: false);
@@ -368,8 +368,11 @@ public sealed partial class ResponseWindow : Window
         }
     }
 
-    internal void ShowResponse(bool restoreMinimized = false)
+    internal void ShowResponse(bool restoreMinimized = false, bool openChat = true)
     {
+        if (sessionWindowClosed || !viewModel.CanRevealPrivatePresentation) { return; }
+        if (!presentationModeSelected && savedExpanded)
+        { SetExpanded(true, preservePresentation: true, openChat: openChat, restorePlacement: true); }
         if (!IsVisible)
         {
             Show();
@@ -379,7 +382,7 @@ public sealed partial class ResponseWindow : Window
         {
             SessionWorkspace.SetCompactPresentation(true);
             SessionWorkspace.IsVisible = true;
-            _ = SessionWorkspace.OpenMostRecentChat();
+            if (openChat) { _ = SessionWorkspace.OpenMostRecentChat(); }
         }
 
         RestartResponseTimeout();

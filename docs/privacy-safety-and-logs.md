@@ -2,7 +2,7 @@
 
 ## Privacy at a glance
 
-- Voice needs both Kora's consent setting and Windows microphone access.
+- Voice needs both [Listening permission](setting:settings.speech-audio.input.listening-permission) in Kora and Windows microphone access.
   Push-to-talk is not continuous ambient recording.
 - Viewing a file, clipboard snapshot or conversation does not select it as
   **context** (extra information supplied with a question).
@@ -11,7 +11,7 @@
 - Definition files may roam, but enablement, review, consent and permissions
   remain machine-local. Changed revisions remain disabled and unreviewed
   until reviewed and enabled on this computer.
-- Local AI is not enabled in this build. Claude and GitHub Copilot work after
+- An [on-device model](settings.md#models) runs on this PC. Choosing Claude or GitHub Copilot for a conversation lets Kora send requests to that service automatically after
   you sign in; Kora saves those sign-ins in Windows Credential Manager, never in
   its database, settings, logs or audit records, and deletes them when you sign
   out. There is no automatic cloud fallback. See
@@ -37,9 +37,9 @@ For a simple overview of local and roaming data, see
 
 The [Approve all session level](session-permission-levels.md) automatically approves Kora-owned action, script, local MCP process, protected-control, result-continuation and data-disclosure prompts. Admission grants are not evaluated, consumed or created. Choose Review all for future manual review; changing a level does not cancel running work or retract information already sent.
 
-Every automatic approval needs a trusted typed session audit. Disclosures record digests of the actual final request and destination/account/profile, together with exact session/task/request, policy and proposal/action/effect identities; never raw question, response, script, definition, clipboard or credential content. Failed audit or stale authority blocks admission ([typed audit](../src/Kora.Core/Auditing/AutomaticApprovalAudit.cs)).
+Every automatic approval needs a trusted typed session audit. Disclosures record digests of the actual final request and destination/account/profile, together with exact session/task/request, policy and proposal/action/effect identities; never raw question, response, script, definition, clipboard or credential content. Failed audit or stale authority blocks admission.
 
-Approve all does not bypass microphone consent, memory admission, credentials, OS/UAC/provider authentication, privileged lifecycle confirmation, source/account/profile validation, byte bounds, egress enforcement, hard denials or physical joins. An unavailable provider/transport/runner stays unavailable ([canonical boundaries](../Design/Session_Permission_Levels.md#grant-and-consent-semantics)).
+Approve all does not bypass microphone consent, memory admission, credentials, OS/UAC/provider authentication, privileged lifecycle confirmation, source/account/profile validation, byte bounds, egress enforcement, hard denials or physical joins. An unavailable provider/transport/runner stays unavailable.
 
 ## Reviewed session memory controls
 
@@ -66,7 +66,6 @@ Uninventoried managed copies hold deletion acceptance. Broader scopes and provid
 removal of previously returned/exported/provider copies.
 Logs and Activities carry host IDs and typed outcomes, not memory content.
 Native GUID/Scope/Review/Retention filters use only metadata already returned by an explicit List for the selected exact active session. Scope is an exact metadata kind, never permission, session selection or provider authority; Any and every defined kind compose with AND without expanding the inventory. Invalid selectors or malformed row metadata fail closed with explicit recovery, not partial results. Query text and filter state are private and volatile: no storage/content read, persistence, logging, Activity, session-clock renewal or model context follows a filter edit. Edits and Clear retire selection, inspection, replacement draft and mutation eligibility; selection and inspection must be explicit again. Forgotten rows expose only existing content-free identity metadata. Classification is not listed or searched, and no secret-detection claim is made. Explicit List refresh and existing source/session/private closure remain authoritative; no cross-session/global inventory or content search is added.
-See the [authoritative proposal boundary](../Design/Model_Providers_Memory_And_Knowledge.md#delivered-original-user-session-memory-proposals---2026-10-10).
 
 ## Trusted local event privacy
 
@@ -107,11 +106,11 @@ replay presented/dismissed/expired effects.
 ## Fixed deterministic queue privacy
 
 Normal user routes no longer admit or dispatch diagnostic-only queued reads or expose capacity/prerequisite/reorder/expired-replacement controls.
-Existing records remain inspectable and cancellable under their exact-source policy; retirement does not drop records, rewrite deadlines, replay work or treat Unknown as success ([admission boundary](../src/Kora.Application/Hosting/SessionWorkspaceService.Commands.cs), [queue controls](../src/Kora/SessionsViewModel.Queue.cs)).
+Existing records remain inspectable and cancellable under their exact-source policy; retirement does not drop records, rewrite deadlines, replay work or treat Unknown as success.
 
 Internal scheduler/store/domain validation, authoritative audit, ownership/private admission and no-replay policy remain.
 Direct read-only status queries and actual task lifecycle/cancellation are separate.
-Observation remains passive and missing/corrupt authority remains unavailable, not an empty-success inventory ([scheduler](../src/Kora.Application/Hosting/SessionQueueService.cs), [work observation](../src/Kora.Application/Hosting/SessionWorkspaceService.cs)).
+Observation remains passive and missing/corrupt authority remains unavailable, not an empty-success inventory.
 
 ## Bounded passive interaction history
 
@@ -293,13 +292,7 @@ of archive. A rename, removal or private-access change retires that name;
 missing or unavailable names are not guessed. Loading session choices is an
 explicit read, not an extra read for every audit row.
 
-For technical connections, follow **Linked record** on the event to inspect a
-recorded parent or explicit causal link. Missing/foreign segments stay
-unavailable; expired-but-present evidence is labelled. Diagnostic correlation
-never becomes audit, approval or execution authority. Legacy uncorrelated
-diagnostics cannot select a host request. Privacy closure and filter changes
-retire these views. No retry, execution, grant renewal, copy/export or retention
-change occurs.
+Missing records may have expired or may never have been recorded. A link between events is not proof that an action was approved or completed. Following a link doesn't run the action again or extend retention.
 
 Newly captured diagnostics can
 include bounded normalised method stacks for [reviewed problem reports](problem-reports.md),
@@ -362,8 +355,7 @@ volatile local inspection, not a session attachment, model-context permission
 or durable knowledge source. Native selection first opens only metadata.
 Confirmation is required in the exact review, by its native button or by
 current-name voice after content-free readback and a separate exact confirmation,
-before one bounded strict-UTF-8 read. Voice never admits durable attachment capture
-([read admission](../src/Kora.Tools/Files/LocalFilePreview.cs)).
+before one bounded strict-UTF-8 read. Voice never admits durable attachment capture.
 File and ancestor handles prevent write/replacement races;
 two bounded passes must match exact bytes, and identity/path/length are
 revalidated before and after reading. Failed inputs
@@ -374,7 +366,7 @@ Content, search queries, excerpts and paths never enter its logs, audit identifi
 tags, transcripts, speech, SQLite, preference/artifact storage, model prompts
 or clipboard. The voice readback speaks only the file or folder name, size,
 folder item count, expiry and bounded local-read effect; it never speaks content,
-full paths or digests ([voice route](../src/Kora.Application/ViewModels/MainViewModel.FileReadVoice.cs)).
+full paths or digests.
 Typed requested/terminal audits contain only safe action,
 target, outcome/reason and host correlation. The native UI displays the
 private canonical path and inert untrusted text intentionally to the user.
@@ -421,7 +413,6 @@ redacted. There is no hosted fallback, new capture permission or additional
 content in logs/audit. Existing source/conversation retention stays independent.
 Unqualified local models remain unavailable; passing tests does not enable them.
 This policy does not change the separate clipboard permission rules below.
-See the [source-use contract](../Design/Security_Data_Flows.md#reviewed-localonly-source-use-risk-admission).
 
 ## Clipboard snapshots
 
@@ -446,8 +437,7 @@ store, history index or persisted context.
 Even the initial read requires an applicable Once/Session/Always clipboard read
 grant before native access, separately from explanation. Cancel question denies
 without reading. Host permission validation occurs again after awaited readback,
-before preview publication ([read workflow](../src/Kora.Application/Context/ClipboardReadWorkflow.cs),
-[broker](../src/Kora.Tools/Clipboard/ClipboardSnapshotBroker.cs)).
+before preview publication.
 
 Local explanation requires both a clipboard explanation tool permission grant and your
 separate confirmation of one model use of the exact reviewed snapshot.
@@ -477,20 +467,16 @@ The legacy fallback model action/question/grant/settings-filter proposal route
 is retired. Unmatched requests outside session routing, non-prompt artifact
 commands and legacy clarification re-entry reject immediately: **Model request
 unavailable. Nothing was sent.** They start no task, thinking status, speech or
-inference ([host guards](../src/Kora.Application/ViewModels/MainViewModel.cs),
-[regressions](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.ModelActionReview.cs)).
+inference.
 
 Older versions stored named model-action preferences in the device-local
 `Preferences/model-approvals.json`. Kora ignores that file, including malformed
 contents, without reading, importing, converting, overwriting or deleting it.
-Retained bytes never confer exact-operation authority
-([composition](../src/Kora/Program.cs),
-[startup regressions](../tests/Kora.Windows.IntegrationTests/DesktopBootstrapIntegrationTests.cs)).
+Retained bytes never confer exact-operation authority.
 
 Modern session conversations, exact operation grants and session permission
 levels retain their separate privacy, approval and retention boundaries
-([session routing](../src/Kora.Application/ViewModels/MainViewModel.SessionRouting.cs),
-[permission grants](settings.md#permission-grants)).
+([permission grants](settings.md#permission-grants)).
 
 ## Local speech assets
 
@@ -525,11 +511,7 @@ and output before slower requery; Unknown or failed observation grants no input
 authority. Release during a pending PTT open, shutdown and disposal retire the
 activation, including already queued transcripts and cancellation-ignoring late
 opens. Recovery never replays buffered audio, transcripts, approvals or tasks.
-The equivalent prior-enabled-mode policy applies to future qualified wake-only
-detection, but production always-on listening remains unavailable in this build.
-Deterministic regression coverage does not certify native notification latency,
-the 500 ms reference lock-release target, acoustic playback rejection or the
-remaining hardware/device/permission acceptance trials.
+For automatic listening, [check the wake word and microphone status](voice-and-audio.md#wake-word). Permission alone doesn't start automatic listening.
 
 ## Manual call privacy
 
@@ -589,11 +571,7 @@ VoiceOnly preference cannot hide:
 
 ## Power and session actions
 
-Windows lock, shutdown and computer restart commands open the bundled source
-review and report unavailable because their execution runtime is not approved
-for use. There is no direct native-lock fallback and no operating-system power
-request is sent. Installing PowerShell or saving an approval cannot enable
-execution. See the [fixed action safeguards](skill-and-task-execution-design.md#script-preserving-fixed-action-bridge).
+Lock, shutdown and restart need [PowerShell prepared for built-in skills](tools-and-built-in-skills.md#powershell-for-built-in-skills). Installing PowerShell or saving a permission alone isn't enough. Shutdown and restart need [separate confirmation](skill-and-task-execution-design.md#script-preserving-fixed-action-bridge).
 
 ## Logs
 
@@ -640,7 +618,7 @@ authority or forensic/encryption/complete-retention acceptance.
 - Kora reads back only record counts and dates. It never speaks record content, paths or identities. No confirmation is needed: the preview saves no setting and deletes nothing. Changing retention still uses the existing [retention setting](settings.md#future-only-audit-retention).
 - Voice preview requires permitted speech output, an unlocked owning desktop and no protected call or pending question. If speech is unavailable, use the preview in Settings. Changed source, preference, ownership or privacy state retires the preview; incomplete sources are not reported as zero.
 
-The commands use the existing bounded [security record preview](../src/Kora.Application/Configuration/AuditImpactPreviewService.cs) and [diagnostic preview](../src/Kora.Application/Configuration/DiagnosticImpactPreviewService.cs). Original voice origin is preserved. Preview command receipts record only the channel and content-free outcome; they do not change retention or start cleanup.
+The commands use the existing bounded security record preview and diagnostic preview. Original voice origin is preserved. Preview command receipts record only the channel and content-free outcome; they do not change retention or start cleanup.
 
 Logs support diagnostics and future local reasoning, but intentionally omit:
 
@@ -663,19 +641,19 @@ to those files and independent private-profile SQLite projections. Required
 capture/file/database failures are reported and fail admission explicitly,
 not silently swallowed.
 
-Ordinary diagnostic and completed-activity persistence uses one bounded 1,024-entry background buffer. Buffer exhaustion refuses admission rather than blocking the UI or silently dropping a record. Recent ordinary evidence can lag while queued; abrupt termination can lose queued ordinary records ([writer](../src/Kora.Application/Diagnostics/BufferedEvidenceWriter.cs)).
+Ordinary diagnostic and completed-activity persistence uses one bounded 1,024-entry background buffer. Buffer exhaustion refuses admission rather than blocking the UI or silently dropping a record. Recent ordinary evidence can lag while queued; abrupt termination can lose queued ordinary records.
 
-Capture freezes structured properties, scopes and host correlation before enqueueing; SQLite validates live diagnostic admission before preparing an owned payload ([capture](../src/Kora.Application/Diagnostics/EvidenceLoggerProvider.cs), [SQLite admission](../src/Kora.Windows/Storage/WindowsSqliteEvidenceSink.cs)).
+Capture freezes structured properties, scopes and host correlation before enqueueing; SQLite validates live diagnostic admission before preparing an owned payload.
 
-Background failures attempt independent sinks, report gaps and hold later admission; shutdown joins accepted writes. Capture admission does not hold its lifecycle lock during sink I/O ([provider lifecycle](../src/Kora.Application/Diagnostics/EvidenceLoggerProvider.cs)).
+Background failures attempt independent sinks, report gaps and hold later admission; shutdown joins accepted writes. Capture admission does not hold its lifecycle lock during sink I/O.
 
-Typed security audits are not fire-and-forget or ordinary buffered records. Asynchronous audit callers await durable delivery on a worker; synchronous authority callers retain their acknowledged-write contract ([audit await](../src/Kora.Application/Auditing/SecurityAuditLogExtensions.cs), [typed audit](../src/Kora.Application/Auditing/LoggerSecurityAuditLog.cs)).
+Typed security audits are not fire-and-forget or ordinary buffered records. Asynchronous audit callers await durable delivery on a worker; synchronous authority callers retain their acknowledged-write contract.
 
-Approval preparation and retirement also await worker-side audit delivery. An unpublished requested approval is not actionable; retiring UI state is not a successful audit receipt. Failed required receipts close host input admission rather than admitting an effect or publishing a grant ([approval implementation](../src/Kora.Application/ViewModels/MainViewModel.cs)).
+Approval preparation and retirement also await worker-side audit delivery. An unpublished requested approval is not actionable; retiring UI state is not a successful audit receipt. Failed required receipts close host input admission rather than admitting an effect or publishing a grant.
 
-Normal exit joins tracked grant preparation and persistence. Forced service disposal closes admission and joins owned writes without requiring a stopped UI dispatcher to resume ([lifecycle](../src/Kora.Application/ViewModels/MainViewModel.Appearance.cs)).
+Normal exit joins tracked grant preparation and persistence. Forced service disposal closes admission and joins owned writes without requiring a stopped UI dispatcher to resume.
 
-An interrupted requested-only preparation never becomes an approval. Newer input, private closure and concurrent revocations fence late publication and dispatch ([blocked-boundary tests](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.ApprovalResponsiveness.cs)).
+An interrupted requested-only preparation never becomes an approval. Newer input, private closure and concurrent revocations fence late publication and dispatch.
 
 The bounded durable path currently covers exact
 typed or activated-voice **version** commands: task intent, dispatch, terminal
@@ -781,20 +759,8 @@ Failure stderr receipts also contain only fixed classifications and commit
 state, not rendered exceptions or private paths. Unconfirmed completion never
 means rolled back, and no failure receipt authorizes an automatic retry.
 
-Select a result to inspect its formatted details and exact technical references.
-The retired raw-page and Find controls do not change source availability, typed
-audit authority or private clipboard protections. [Presentation checks](../tests/Kora.Windows.IntegrationTests/EvidencePresentationTests.cs)
-are automated evidence, not installed accessibility qualification.
+See [Inspect activity records](evidence-answers.md) to search Audit or Logs, follow related events or review a copy of one record. Search filters do not grant access to records.
 
-Editing any filter clears results, selection and Next,
-cancels an in-flight read and requires a fresh **Search**; old/late
-results cannot return. Next continues the exact immutable query. These rules
-are exercised by [native typed-filter and real-reader tests](../tests/Kora.Windows.IntegrationTests/EvidenceAdvancedFilterTests.cs)
-and [signed-cursor tests](../tests/Kora.Application.UnitTests/Diagnostics/DurableEvidenceQueryTests.cs).
-
-Use the links on each event. **Follow this trace** shows
-its retained correlated records and **Linked record** follows an
-available cited span. Session/task IDs and traces are filters, not permission.
 `ExpiredButPresent` means a due record remains readable, not that it was
 deleted. `MissingOrRemoved` cannot distinguish an unrecorded segment from
 physical removal. Session/conversation sources report Unavailable. This view
@@ -880,7 +846,7 @@ authority audit. Journals/free pages, copied databases and inert migration
 storage are not erased. Managed session artifacts/backups/history deletion,
 automatic retention/purge and forensic erasure are unavailable. Exports and
 provider copies remain outside local deletion. The UI and receipt disclose
-these limits; no complete R12 deletion guarantee is made.
+these limits. Local deletion doesn't guarantee that every copy is gone.
 
 Both database tables preserve structured logging fields independently of the
 human-readable message: event ID/name, level, logger category, original message

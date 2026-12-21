@@ -1,10 +1,17 @@
 using System.ComponentModel;
 
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 
 using Kora.Application.Documentation;
+using Kora.Application.Hosting;
+using Kora.Application.Presentation;
 using Kora.Application.ViewModels;
+using Kora.Core.Hosting;
 
 using Markdig;
 
@@ -14,18 +21,23 @@ public sealed partial class DocumentationView : UserControl, IDisposable
 {
     private readonly MainViewModel viewModel;
     private readonly IUserDocumentationProvider documentation;
-    private readonly List<(Button Link, string SearchText)> pageLinks = [];
+    private readonly IReadOnlyList<UserDocumentationPage> pages;
+    private readonly List<(UserDocumentationPage Page, string SearchText)> pageLinks = [];
+    private readonly SettingsWindowController? settings;
+    private UserDocumentationPage? currentPage;
     private readonly Window owner;
     private bool disposed;
     internal event EventHandler? TitleChanged;
     internal string DisplayTitle => $"{viewModel.AssistantName} Documentation";
+    internal Task SettingNavigation { get; private set; } = Task.CompletedTask;
 
     public DocumentationView() => throw new InvalidOperationException("Documentation requires an explicit host-owned view.");
 
     public DocumentationView(
         IUserDocumentationProvider documentation,
         MainViewModel viewModel,
-        Window owner)
+        Window owner,
+        SettingsWindowController? settings = null)
     {
         ArgumentNullException.ThrowIfNull(documentation);
         ArgumentNullException.ThrowIfNull(viewModel);
@@ -33,6 +45,7 @@ public sealed partial class DocumentationView : UserControl, IDisposable
         this.documentation = documentation;
         this.viewModel = viewModel;
         this.owner = owner;
+        this.settings = settings;
         InitializeComponent();
         DataContext = viewModel;
         GuideLayout.SizeChanged += (_, args) =>
@@ -41,29 +54,24 @@ public sealed partial class DocumentationView : UserControl, IDisposable
             GuideLayout.ColumnDefinitions[0].Width = narrow ? GridLength.Star : new(270);
             GuideLayout.ColumnDefinitions[1].Width = narrow ? new(0) : GridLength.Star;
             GuideLayout.RowDefinitions[1].Height = narrow ? new(2, GridUnitType.Star) : new(0);
-            Grid.SetColumn(DocumentScrollViewer, narrow ? 0 : 1);
-            Grid.SetRow(DocumentScrollViewer, narrow ? 1 : 0);
+            Grid.SetColumn(GuideReader, narrow ? 0 : 1);
+            Grid.SetRow(GuideReader, narrow ? 1 : 0);
         };
 
-        foreach (var page in documentation.GetPages())
+        pages = documentation.GetPages();
+        foreach (var page in pages)
         {
-            var button = new Button
-            {
-                Content = page.Title,
-                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Left,
-            };
-            button.Click += (_, _) => OpenPage(page);
-            NavigationPanel.Children.Add(button);
-            pageLinks.Add((button, page.Title + " " + Markdown.ToPlainText(page.Markdown)));
+            pageLinks.Add((page, page.Title + " " + Markdown.ToPlainText(page.Markdown)));
         }
 
+        NavigationPanel.ItemsSource = pages;
         DocumentationFilter.TextChanged += OnSearchChanged;
         ClearDocumentationSearch.Click += OnClearSearch;
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
         owner.Closed += OnClosed;
         UpdateTitle();
         RenderPage(documentation.GetStartPage());
+        NavigationPanel.SelectionChanged += OnPageSelected;
     }
 
     private void OnSearchChanged(object? sender, TextChangedEventArgs args)
@@ -71,14 +79,13 @@ public sealed partial class DocumentationView : UserControl, IDisposable
         var query = DocumentationFilter.Text ?? string.Empty;
         ClearDocumentationSearch.IsEnabled = query.Length != 0;
         var terms = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        var anyMatches = false;
-        foreach (var (link, text) in pageLinks)
-        {
-            link.IsVisible = terms.All(term => text.Contains(term, StringComparison.OrdinalIgnoreCase));
-            anyMatches |= link.IsVisible;
-        }
-        NoMatchingPages.IsVisible = !anyMatches;
-        NavigationScrollViewer.Offset = default;
+        var matches = terms.Length == 0 ? pages : pageLinks
+            .Where(link => terms.All(term => link.SearchText.Contains(term, StringComparison.OrdinalIgnoreCase)))
+            .Select(link => link.Page).ToArray();
+        NavigationPanel.ItemsSource = matches;
+        NavigationPanel.SelectedItem = currentPage;
+        NoMatchingPages.IsVisible = matches.Count == 0;
+        if (matches.Count > 0) { NavigationPanel.ScrollIntoView(0); }
     }
 
     private void OnClearSearch(object? sender, RoutedEventArgs args)
@@ -87,26 +94,133 @@ public sealed partial class DocumentationView : UserControl, IDisposable
         DocumentationFilter.Focus();
     }
 
-    private void OpenPage(UserDocumentationPage page)
+    private bool CanNavigate => !disposed && IsEffectivelyVisible && ReferenceEquals(TopLevel.GetTopLevel(this), owner)
+        && owner.IsVisible && owner.WindowState != WindowState.Minimized && viewModel.CanRevealPrivatePresentation;
+
+    private void OnPageSelected(object? sender, SelectionChangedEventArgs args)
     {
-        if (disposed || !IsEffectivelyVisible || !owner.IsVisible || owner.WindowState == WindowState.Minimized
-            || !viewModel.CanRevealPrivatePresentation)
+        if (NavigationPanel.SelectedItem is not UserDocumentationPage page || ReferenceEquals(page, currentPage)) { return; }
+        if (!CanNavigate)
         {
+            NavigationPanel.SelectedItem = currentPage;
             viewModel.ReportHostInteractionFailure("That help page can't be shown right now. Make sure the help window is open, then try again.");
             return;
         }
         RenderPage(page);
     }
 
-    private void RenderPage(UserDocumentationPage page)
+    private void RenderPage(UserDocumentationPage page, string? heading = null)
     {
-        DocumentPanel.Children.Clear();
-        foreach (var control in MarkdownDocumentRenderer.Render(page.Markdown, documentation.GetImages()))
+        var result = MarkdownDocumentRenderer.Renderer.Render(page.Markdown, images: documentation.GetImages(), guide: true);
+        var target = heading is null ? null : result.Sections.SingleOrDefault(
+            section => string.Equals(section.HeadingId, heading, StringComparison.Ordinal));
+        if (heading is not null && target is null)
         {
+            GuideStatus.Text = "This section isn't in the guide. Choose a page from the Help list.";
+            return;
+        }
+        currentPage = page;
+        NavigationPanel.SelectedItem = page;
+        GuideStatus.Text = string.Empty;
+        DocumentPanel.Children.Clear();
+        var controls = MarkdownDocumentRenderer.CreateControls(result);
+        Control? headingControl = null;
+        for (var index = 0; index < controls.Count; index++)
+        {
+            var control = controls[index];
+            if (!result.IsFallback && control is TextBlock text)
+            {
+                var section = result.Sections[index];
+                if (section.GuideLinks.Count > 0) { AddLinks(text, section, page); }
+                if (ReferenceEquals(target, section)) { headingControl = text; }
+            }
             DocumentPanel.Children.Add(control);
         }
 
         DocumentScrollViewer.Offset = default;
+        if (headingControl is not null)
+        {
+            DocumentScrollViewer.UpdateLayout();
+            if (!CanNavigate || !ReferenceEquals(page, currentPage)) { return; }
+            headingControl.Focusable = true;
+            headingControl.Focus();
+            if (headingControl.TranslatePoint(default, DocumentPanel) is { } position)
+            { DocumentScrollViewer.Offset = new Vector(0, position.Y); }
+        }
+    }
+
+    private void AddLinks(TextBlock text, NativeTextSection section, UserDocumentationPage page)
+    {
+        var inlines = new InlineCollection();
+        var offset = 0;
+        foreach (var link in section.GuideLinks)
+        {
+            inlines.Add(section.Text[offset..link.Start]);
+            var label = section.Text[link.Start..link.LabelEnd];
+            offset = link.End;
+            var destination = link.ResolvePage(page, pages);
+            var id = link.SettingId;
+            if (destination is null && id is null || string.IsNullOrWhiteSpace(label))
+            {
+                inlines.Add(label);
+                continue;
+            }
+            var button = new HyperlinkButton
+            {
+                Content = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, TextDecorations = TextDecorations.Underline },
+                FontSize = text.FontSize,
+                Padding = new(0),
+                BorderThickness = new(0),
+                MinHeight = 0,
+                MinWidth = 0,
+            };
+            AutomationProperties.SetName(button, id is null ? label : "Open setting: " + label);
+            button.Click += (_, _) =>
+            {
+                if (!CanNavigate || !ReferenceEquals(page, currentPage) || !button.IsEffectivelyVisible
+                    || !ReferenceEquals(TopLevel.GetTopLevel(button), owner)) { return; }
+                if (destination is { } help) { RenderPage(help.Page, help.Heading); }
+                else if (id is not null && SettingNavigation.IsCompleted)
+                { SettingNavigation = OpenSettingAsync(button, page, label, id); }
+            };
+            inlines.Add(button);
+        }
+        inlines.Add(section.Text[offset..]);
+        text.Text = null;
+        text.Inlines = inlines;
+    }
+
+    private async Task OpenSettingAsync(HyperlinkButton button, UserDocumentationPage page, string label, string id)
+    {
+        using var source = new NativeViewLifetime(button, owner, () => viewModel.CanRevealPrivatePresentation);
+        var presented = source.Capture();
+        var navigating = false;
+        bool Current() => !disposed && ReferenceEquals(page, currentPage) && owner.IsVisible
+            && owner.WindowState != WindowState.Minimized && viewModel.CanRevealPrivatePresentation
+            && (navigating || source.IsActive && presented());
+        void BeginNavigation()
+        {
+            if (settings?.HasSetting(id) != true || !Current())
+            { throw new InvalidOperationException("The Help setting or its source is no longer available."); }
+            // Switching workbench activities detaches Help during the admitted synchronous presentation.
+            navigating = true;
+        }
+        try
+        {
+            var action = new ResponseAction(ResponseActionKind.OpenSettings, label, id);
+            var feedback = new SettingsFeedbackActions([action], Current);
+            await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, () => viewModel.RunNativeSettingsFeedbackOperationAsync(
+                () => feedback.ExecuteAsync(viewModel, action, Current, BeginNavigation)));
+            if (!navigating && CanNavigate && ReferenceEquals(page, currentPage))
+            { GuideStatus.Text = "Settings didn't open. Search for the setting in the unlocked app when no review is pending."; }
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or OperationCanceledException
+            or ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            viewModel.LogSettingsFeedbackFailure(exception);
+            if (CanNavigate && ReferenceEquals(page, currentPage))
+            { GuideStatus.Text = "This setting couldn't be opened. Search for it in Settings."; }
+        }
     }
 
     private void OnViewModelPropertyChanged(
@@ -135,7 +249,10 @@ public sealed partial class DocumentationView : UserControl, IDisposable
         DocumentationFilter.Text = string.Empty;
         pageLinks.Clear();
         DocumentPanel.Children.Clear();
-        NavigationPanel.Children.Clear();
+        currentPage = null;
+        NavigationPanel.SelectionChanged -= OnPageSelected;
+        NavigationPanel.ItemsSource = null;
+        GuideStatus.Text = string.Empty;
         DataContext = null;
         viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         owner.Closed -= OnClosed;

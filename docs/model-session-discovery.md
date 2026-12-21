@@ -1,4 +1,4 @@
-# Reviewed model session discovery
+# Share conversation names with a model
 
 This page explains a restricted tool for sharing **reviewed Active conversation
 names and identifiers** with one local AI request. It does not share conversation
@@ -58,17 +58,13 @@ Related: [request destinations](session-routing.md) and
 
 ## Review one content-free session metadata answer
 
-Use ordinary **Submit** to ask about this conversation's content-free work or observed question expiry. With an admitted tool-capable Ollama or Claude profile, the model can request one exact metadata observation. For another conversation, include its complete exact name or canonical ID in your original request; an ambiguous or unmentioned subject is refused, not guessed
-([submission](../src/Kora.Application/Hosting/SessionConversationService.Resources.cs), [subject resolution](../src/Kora.Application/Tools/ConversationMetadataTool.cs)).
+Use ordinary **Submit** to ask about this conversation's content-free work or observed question expiry. With an admitted tool-capable Ollama or Claude profile, the model can request one exact metadata observation. For another conversation, include its complete exact name or canonical ID in your original request; an ambiguous or unmentioned subject is refused, not guessed.
 
-The native permission card describes the exact subject read and selected-provider use **before** work counts are observed or frozen. Your session permission level controls review, reusable grants and audited Approve all. Cancellation or changed permission/source prevents continuation; the subject is not selected, resumed or renewed
-([permission review](../src/Kora.Application/Tools/ConversationMetadataReview.cs), [operation](../src/Kora.Application/Tools/ConversationMetadataTool.cs)).
+The native permission card describes the exact subject read and selected-provider use **before** work counts are observed or frozen. Your session permission level controls review, reusable grants and audited Approve all. Cancellation or changed permission/source prevents continuation; the subject is not selected, resumed or renewed.
 
-The answer is retained in the caller, but resource-derived ASSISTANT answers are omitted from later automatic hosted history. Raw metadata does not become reusable LocalOnly evidence. Copilot's ordinary Submit remains tool-free while its native tool transport is unavailable; an unavailable provider or permission presenter does not silently select another route
-([fresh binding](../src/Kora.Core/Tools/ConversationResourceResultUse.cs), [history policy](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs), [provider routing](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs)).
+The answer is retained in the caller, but resource-derived ASSISTANT answers are omitted from later automatic hosted history. Raw metadata does not become reusable LocalOnly evidence. Copilot's ordinary Submit remains tool-free while its native tool transport is unavailable; an unavailable provider or permission presenter does not silently select another route.
 
-The separate metadata-submit buttons are removed. The following explicit legacy command remains available under its original local-only review contract
-([native surfaces and regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.SessionMetadata.cs)).
+The separate metadata-submit buttons are removed. The following explicit legacy command remains available under its original local-only review contract.
 
 Original typed or current-name activated input can open the legacy operation:
 `review session metadata <subject-id> for <caller-id>: <question>`.
@@ -82,14 +78,12 @@ showing a disclosure review. This implementation does not enable a model.
 When you open this command by voice, Kora starts **Review exact metadata locally**
 automatically. If no local model is admitted, the caller receives an unavailable
 result without a subject read; choose an installed, running Ollama model in
-Settings before asking again
-([local admission](../src/Kora.Application/Hosting/SessionConversationService.SessionMetadata.cs), [voice window](../src/Kora/SessionsWindowController.SessionMetadata.cs)).
+Settings before asking again.
 
 For an admitted voice review, Kora speaks only the subject and caller conversation
 names, the scope of one LOCAL content-free snapshot (state, work counts, pending
 questions), and the disclosure deadline in local time. It never speaks snapshot
-values, the original question or the answer. The complete frozen review stays on screen
-([readback](../src/Kora.Application/Tools/SessionMetadataReview.cs)).
+values, the original question or the answer. The complete frozen review stays on screen.
 
 With **Automatic voice replies** on, one reply capture opens after that readback.
 Say exactly `confirm session metadata disclosure` or `cancel session metadata disclosure`,
@@ -97,8 +91,7 @@ without the assistant-name prefix. Generic "yes", any other reply or capture,
 expiry, an edited field, window close, a changed subject or caller, privacy or owner
 loss, or a protected call refuses the voice disclosure. The one-reply handover
 preserves voice origin; it is not reusable window authority. The native buttons
-remain available
-([one-reply authority](../src/Kora.Application/ViewModels/MainViewModel.SessionMetadata.cs), [automatic reply policy](../src/Kora.Application/ViewModels/MainViewModel.ConfirmationReplies.cs)).
+remain available.
 
 If admitted, the complete frozen preview shows the original question, exact
 ID/name and stored Active/Done state, work availability, observed UTC, coarse
@@ -116,10 +109,8 @@ Edits, close, privacy, source retirement and changed continuations invalidate
 the review. Cancellation retains physical ownership until reads/provider work
 actually join; late answers cannot renew permission. An uncertain caller
 receipt is inspected rather than automatically retried. If Kora cannot confirm
-that the answer was saved, check the caller conversation before asking again
-([receipt recovery](../src/Kora/SessionsWindowController.SessionMetadata.cs)).
+that the answer was saved, check the caller conversation before asking again.
 
 The frozen review is never replaced during execution. Only the exact caller's
 own dispatch and terminal commits can advance its held authority check; an
-unrelated ledger change still refuses the disclosure
-([exact commit validation](../src/Kora.Application/Tools/SessionMetadataInvocation.cs)).
+unrelated ledger change still refuses the disclosure.

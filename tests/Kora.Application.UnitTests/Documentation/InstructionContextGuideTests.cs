@@ -11,7 +11,7 @@ public sealed class InstructionContextGuideTests
     {
         var guide = new EmbeddedUserDocumentationProvider().GetPages()
             .Single(page => string.Equals(page.Id, "conversation-instructions", StringComparison.Ordinal));
-        guide.Title.Should().Be("Use an owned instruction for one conversation request");
+        guide.Title.Should().Be("Use an instruction once");
         guide.Markdown.Should().Contain("Send request (on this device)")
             .And.Contain("complete pinned native source")
             .And.Contain("lower-trust guidance under host policy")

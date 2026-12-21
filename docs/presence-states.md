@@ -42,5 +42,5 @@ priority, so a new command or an unacknowledged failure is never hidden by
 background work. While work runs, a visible presence does not hide
 automatically; running work does not open a hidden presence.
 
-Reduced motion stops the drift but keeps each colour. Screen readers announce
+[Reduced motion](setting:settings.appearance.theme-and-reading.reduced-motion) stops the drift but keeps each colour. Screen readers announce
 the state name instead; see [presence accessibility](presence-accessibility.md).

@@ -216,9 +216,8 @@ public sealed class DocumentationImageRenderingTests
             try
             {
                 guide.Show();
-                var navigation = guide.FindControl<StackPanel>("NavigationPanel")!;
-                navigation.Children.OfType<Button>().Single(button => Equals(button.Content, page.Title))
-                    .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                var navigation = guide.FindControl<ListBox>("NavigationPanel")!;
+                navigation.SelectedItem = page;
 
                 var images = guide.FindControl<StackPanel>("DocumentPanel")!.Children.OfType<NativeDocumentImage>().ToArray();
 

@@ -160,7 +160,7 @@ public sealed partial class SessionLifecycleSidebarTests
         {
             using var paths = new SidebarPreferenceDirectory();
             var store = new LocalWorkbenchPlacementPreferences(paths);
-            store.Save(new(null, null, false, false, false));
+            store.Save(new(null, null, false, ActiveSessionsExpanded: false, DoneSessionsExpanded: false));
             using var preferences = new GatedSidebarPreferences(store, holdRead: true);
             await using var f = new Fixture(placementPreferences: preferences);
             try

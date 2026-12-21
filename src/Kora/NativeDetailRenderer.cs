@@ -32,6 +32,10 @@ internal sealed partial class NativeDetailRenderer(
     {
         MaximumNestingDepth = NativeDetailProfile.MaximumNesting,
     }.UsePreciseSourceLocation().UseAutoIdentifiers(AutoIdentifierOptions.None).Build();
+    private static readonly MarkdownPipeline GuidePipeline = new MarkdownPipelineBuilder
+    {
+        MaximumNestingDepth = NativeDetailProfile.MaximumNesting,
+    }.UsePreciseSourceLocation().UseAutoIdentifiers(AutoIdentifierOptions.GitHub).Build();
     private static readonly MarkdownPipeline TablePipeline = new MarkdownPipelineBuilder
     {
         MaximumNestingDepth = NativeDetailProfile.MaximumNesting,
@@ -54,14 +58,15 @@ internal sealed partial class NativeDetailRenderer(
     ];
 
     // Supported: CommonMark headings, paragraphs, lists, quotes, breaks, literal/code text,
-    // External destinations stay inert. Only scoped Details can activate local heading fragments.
+    // Destinations stay inert here. Help and scoped Details own their separate navigation rules.
     // Images are admitted only from a host-supplied bundled catalogue; every other image stays unsupported.
     internal NativeDocumentResult Render(
         string source,
         DetailContentKind kind = DetailContentKind.Markdown,
         DetailContentReference? reference = null,
         NativeDetailFormat format = NativeDetailFormat.TextV1,
-        IReadOnlyDictionary<string, UserDocumentationImage>? images = null)
+        IReadOnlyDictionary<string, UserDocumentationImage>? images = null,
+        bool guide = false)
     {
         var tables = kind == DetailContentKind.Markdown
             && format == NativeDetailFormat.PipeTablesV2 && pipeTablesAvailable;
@@ -125,7 +130,7 @@ internal sealed partial class NativeDetailRenderer(
 
         MarkdownDocument document;
         try { document = Markdown.Parse(source, strikethrough ? StrikethroughPipeline
-            : checklists ? ChecklistPipeline : tables ? TablePipeline : Pipeline); }
+            : checklists ? ChecklistPipeline : tables ? TablePipeline : guide ? GuidePipeline : Pipeline); }
         catch (InvalidOperationException)
         {
             // Markdig's nesting guard throws InvalidOperationException. Never log its source-bearing message.
@@ -150,7 +155,7 @@ internal sealed partial class NativeDetailRenderer(
                 validation.Blocks, validation.Nodes, validation.Depth);
         }
         List<NativeTextSection> sections;
-        try { sections = Flatten(document, source, strikethrough, images); }
+        try { sections = Flatten(document, source, strikethrough, images, guide); }
         catch (InvalidDataException)
         {
             return Fallback(source, "SemanticLimit",
@@ -384,7 +389,7 @@ internal sealed partial class NativeDetailRenderer(
     }
 
     private static List<NativeTextSection> Flatten(MarkdownDocument document, string source, bool strikethrough,
-        IReadOnlyDictionary<string, UserDocumentationImage>? images)
+        IReadOnlyDictionary<string, UserDocumentationImage>? images, bool guide)
     {
         var sections = new List<NativeTextSection>();
         var semanticBudget = new BoundedNativeText();
@@ -437,11 +442,13 @@ internal sealed partial class NativeDetailRenderer(
             var strikeProjection = strikethrough ? new InlineStrikethroughProjection(entry.Prefix.Length) : null;
             var links = ImmutableArray.CreateBuilder<NativeDocumentLink>();
             var externalLinks = new List<NativeExternalDocumentLink>();
+            List<GuideLink>? guideLinks = guide ? [] : null;
             var text = block switch
             {
                 CodeBlock code => code.Lines.ToString(),
                 ThematicBreakBlock => "—",
-                LeafBlock leaf => InlineText(leaf.Inline, strikeProjection, links, externalLinks),
+                LeafBlock leaf => InlineText(leaf.Inline, strikeProjection, links, externalLinks,
+                    guideLinks: guideLinks, prefixLength: entry.Prefix.Length),
                 _ => throw new InvalidOperationException("The validated native block is unsupported."),
             };
             var style = block switch
@@ -478,6 +485,7 @@ internal sealed partial class NativeDetailRenderer(
                 HeadingLevel = block is HeadingBlock heading ? heading.Level : 0,
                 Links = links.ToImmutable(),
                 ExternalLinks = externalLinks,
+                GuideLinks = guideLinks ?? [],
                 Image = block is ParagraphBlock { Inline.FirstChild: LinkInline { IsImage: true } image }
                     && FindAdmittedImage(image, images) is { } asset
                     ? new NativeImagePart(asset, ImageAlternativeText(image)) : null,
@@ -489,7 +497,8 @@ internal sealed partial class NativeDetailRenderer(
     private static string InlineText(ContainerInline? root, InlineStrikethroughProjection? strikethrough = null,
         ImmutableArray<NativeDocumentLink>.Builder? links = null,
         List<NativeExternalDocumentLink>? externalLinks = null,
-        Action<Inline, int, int>? captureFormatting = null)
+        Action<Inline, int, int>? captureFormatting = null,
+        List<GuideLink>? guideLinks = null, int prefixLength = 0)
     {
         if (root is null) { return string.Empty; }
         var text = new BoundedNativeText();
@@ -510,14 +519,17 @@ internal sealed partial class NativeDetailRenderer(
             }
             if (entry.Exit && entry.Node is LinkInline link)
             {
-                if (linkStarts.Remove(link, out var start) && link.Url is { } destination)
+                if (linkStarts.Remove(link, out var start) && link.Url is { } destination && destination.StartsWith('#'))
                 {
                     links!.Add(new(text.ToString()[start..], destination));
                 }
                 CaptureExternalLink(link, link.Url, externalLinks);
+                var labelEnd = text.Length;
                 text.Append(" (destination: ");
                 text.Append(link.Url);
                 text.Append(")");
+                guideLinks?.Add(new(prefixLength + start, prefixLength + labelEnd,
+                    prefixLength + text.Length, link.Url ?? string.Empty));
                 continue;
             }
             if (entry.Exit) { continue; }
@@ -535,14 +547,17 @@ internal sealed partial class NativeDetailRenderer(
                 case LinkInline { IsImage: true } image: text.Append(ImageText(image)); break;
                 case AutolinkInline autolink:
                     CaptureExternalLink(autolink, autolink.Url, externalLinks);
+                    var autoStart = text.Length;
                     text.Append(autolink.Url);
                     text.Append(" (inert destination)");
+                    guideLinks?.Add(new(prefixLength + autoStart, prefixLength + autoStart + autolink.Url.Length,
+                        prefixLength + text.Length, autolink.Url));
                     break;
                 case ContainerInline container:
                     var capture = captureFormatting is not null && container is EmphasisInline;
                     if (capture) { formattingStarts.Add((EmphasisInline)container, text.Length); }
-                    if (links is not null && container is LinkInline { Url: { } url } local
-                        && url.StartsWith('#'))
+                    if (container is LinkInline local && (guideLinks is not null
+                        || links is not null && local.Url?.StartsWith('#') == true))
                     {
                         linkStarts.Add(local, text.Length);
                     }

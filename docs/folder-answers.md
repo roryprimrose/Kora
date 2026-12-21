@@ -1,7 +1,7 @@
-# Folder-grounded local answers
+# Ask about a folder
 
 **An unqualified local model remains unavailable.** Preview, search and chosen-evidence
-review do not approve a model or bypass the [shared LocalOnly source-use policy](../Design/Security_Data_Flows.md#reviewed-localonly-source-use-risk-admission).
+review do not approve a model or bypass the shared LocalOnly source-use policy.
 For saved, named folder copies instead, see [Knowledge sources](knowledge-sources.md).
 
 ## Ask across one explicitly selected folder snapshot
@@ -10,7 +10,7 @@ Use **Preview folder** and the native folder picker. Review the complete immedia
 
 For keyboard review, Tab to the **Complete local file or folder metadata and consent disclosure** viewport. Page Up / Page Down and Home / End reach the complete inventory and privacy bounds; Tab then reaches the separate confirmation. Scrolling is not read consent.
 
-Closing or replacing the review clears its metadata and retires its confirmation ([native review](../src/Kora/LocalFilePreviewView.cs)).
+Closing or replacing the review clears its metadata and retires its confirmation.
 
 Subdirectories, unsupported, protected, generated, source-control, hidden/system, reparse/link or unstable items reject the complete selection; they are not silently skipped.
 
@@ -33,13 +33,13 @@ With listening consent and speech output enabled, use these exact commands after
 1. Review the complete chosen excerpts on screen. Kora reads back the folder name, file count, chosen and omitted excerpt counts, and the one local-only, tool-free request. It does not speak the path, question, excerpts or answer.
 1. Say exactly **confirm folder answer** or **cancel folder answer** in the automatic reply window. With **Automatic voice replies** off, separately say **Kora, confirm folder answer** or **Kora, cancel folder answer**. A generic “yes” does not confirm.
 
-The readback includes: “Create the reviewed Local context session for this one local-only, tool-free request. Only host session/task receipts are retained; source text and the answer are not saved.” The question is not saved either. The answer remains on screen ([fresh-session disclosure](../src/Kora.Core/Dependencies/LocalContextSessionTarget.cs)).
+The readback includes: “Create the reviewed Local context session for this one local-only, tool-free request. Only host session/task receipts are retained; source text and the answer are not saved.” The question is not saved either. The answer remains on screen.
 
-Changed choices, question edits, expired reviews, privacy, owner or call changes refuse the old confirmation. During a protected call, spoken approvals must be allowed. If speech output is forbidden, use the unchanged native review controls; voice cannot bypass the readback ([voice admission](../src/Kora.Application/Hosting/FolderAnswers/MainViewModel.FolderAnswerVoice.cs)).
+Changed choices, question edits, expired reviews, privacy, owner or call changes refuse the old confirmation. During a protected call, spoken approvals must be allowed. If speech output is forbidden, use the unchanged native review controls; voice cannot bypass the readback.
 
 ## Availability and honest outcomes
 
-Each evidence-bearing file independently passes the [shared LocalOnly source-use policy](../src/Kora.Application/Context/LocalSourceUsePolicy.cs).
+Each evidence-bearing file independently passes the shared LocalOnly source-use policy.
 It screens the whole immutable file, unchanged question and chosen excerpts:
 omitting a credential-bearing section cannot hide its risk. Choosing evidence is not
 risk approval and does not replace separate one-shot confirmation.
@@ -65,4 +65,4 @@ read or answer attempt.
 
 Source bodies, questions, excerpts and answers remain in the native volatile view, outside conversation history, transcript, diagnostics and audit payloads. Only the existing host-owned session/task receipts and content-free requested/terminal audit outcomes are retained.
 
-See the [ingestion contract](../Design/File_And_Folder_Ingestion.md#asking-questions) and [privacy guide](privacy-safety-and-logs.md).
+See [what Kora keeps](privacy-safety-and-logs.md#local-file-inspection) and [how to update a saved folder](knowledge-sources.md).

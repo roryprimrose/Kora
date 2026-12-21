@@ -13,8 +13,7 @@ when you need to [sign in with GitHub](copilot-requests.md#sign-in-with-github).
 [response mode](settings-appearance-and-voice.md#responses), [calls](settings-appearance-and-voice.md#calls), [AI services](#models),
 [approvals](#approvals), [session retention](#per-session-retention-status-and-hold),
 or [setup](#readiness). For named local folders, see [Knowledge sources](knowledge-sources.md).
-Appearance, speech, response and call settings are on
-[Appearance, speech and call settings](settings-appearance-and-voice.md).
+To open an individual control, follow a setting name such as [Microphone](setting:settings.speech-audio.input.device) or [Response visibility](setting:settings.appearance.response-window.always-show). Opening the setting doesn't change it.
 
 **Knowledge source limits:** in **Customizations > Knowledge sources**, select one source and use **Show limits**, **Lower limits** or **Reset limits** to set how many files and bytes its next refresh can copy. See [the controls and commands](knowledge-sources.md#lower-the-next-capture-limits-for-one-source). The new limits apply only when you next refresh that source, and only to that source.
 
@@ -51,9 +50,7 @@ section only. `settings.readiness` opens Readiness. Old IDs no longer work;
 your saved preferences are unchanged. Use **Copy Setting ID** in a setting's
 cog menu to get its current ID.
 
-Click a section row to show only its settings and expand its subsections.
-Clicking the row again keeps it expanded. Use the arrow to collapse or expand
-the section without changing the selected settings.
+Choose a section to show its settings. While you search, you can move between matching sections without clearing your search. For example, enter `settings.providers` to browse matching provider settings. Clearing the search keeps the selected section. Use the arrow to collapse or expand a section without changing your selection.
 
 Only one Settings window opens at a time. Its title includes the running version.
 
@@ -132,7 +129,7 @@ the row wraps rather than clipping at narrower widths. List-management actions
 use compact toolbars. These styles apply only to Settings, not approval or
 recovery dialogs.
 
-Seconds fields share a number-only input with visible up/down buttons. Their nearby help and accessible names identify seconds; units are not placed inside the editable number ([shared style](../src/Kora/Controls/SettingsEditorStyles.axaml), [controls](../src/Kora/SettingsView.axaml)).
+Seconds fields share a number-only input with visible up/down buttons. Their nearby help and accessible names identify seconds; units are not placed inside the editable number.
 
 Waiting/running task limits, volume, Windows voice speed and record-retention
 periods use whole-number fields with the existing domain limits. Up and Down
@@ -152,13 +149,13 @@ Reset. Settings that already save a selection immediately retain that behavior.
 
 ## Default permission level for new sessions
 
-In **Settings > Sessions**, select **Default permission level for new sessions**. The audited device-local choice initially uses Review all and applies only when a genuinely new session is created; existing sessions retain their independent policy ([preference](../src/Kora.Application/Configuration/SessionPermissionDefaultPreferences.cs), [creation boundary](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.cs)).
+Open [Default permission level for new sessions](setting:settings.sessions.permissions.permission-default) under **Settings > Sessions**. The default is **Review all**. Changing it affects only new sessions on this PC, not existing conversations.
 
 Choose Review all, Model review or Approve all. Approve all skips Kora-owned action, script, local MCP process, protected-control, result-continuation and data-disclosure prompts without evaluating, consuming or creating admission grants. Every automatic approval requires trusted session audit. Authentication, microphone, memory, hard denials and physical joins remain independent ([level guide](session-permission-levels.md)).
 
 Session shows the level applied to its current session. Change an existing session independently through the native level controls or exact typed/activated-voice commands; changing the default does not change existing sessions, resume an ended policy or replay work ([session controls](session-permission-levels.md#typed-and-activated-voice-changes)).
 
-Typed commands can inspect, review, confirm or cancel the new-session default; activated voice uses the current assistant-name prefix, for example "Kora, session permission default review approve-all" ([grammar](../src/Kora.Core/Commands/SessionCommand.Permission.cs)):
+Typed commands can inspect, review, confirm or cancel the new-session default; activated voice uses the current assistant-name prefix, for example "Kora, session permission default review approve-all":
 
 ```text
 session permission default status
@@ -169,19 +166,19 @@ session permission default confirm
 session permission default cancel
 ```
 
-Review identifies the old and proposed default and includes the Approve all warning when proposing that level. Voice must finish the complete readback through the speech/privacy policy; forbidden playback refuses the review. Confirm separately through the same original channel within 60 seconds, even when the current default is Approve all ([review owner](../src/Kora.Application/Hosting/SessionPermissionCommandService.cs)).
+Review identifies the old and proposed default and includes the Approve all warning when proposing that level. Voice must finish the complete readback through the speech/privacy policy; forbidden playback refuses the review. Confirm separately through the same original channel within 60 seconds, even when the current default is Approve all.
 
-Changed preferences, source ownership, privacy or call state invalidate the review; voice is unavailable during protected calls. Confirmation uses the same validated, audited preference writer as Settings, preserves the voice audit channel and updates the displayed choice. No existing session policy changes ([shared setter](../src/Kora.Application/ViewModels/MainViewModel.Preferences.cs), [command admission](../src/Kora.Application/ViewModels/MainViewModel.Sessions.cs)).
+Changed preferences, source ownership, privacy or call state invalidate the review; voice is unavailable during protected calls. Confirmation uses the same validated, audited preference writer as Settings, preserves the voice audit channel and updates the displayed choice. No existing session policy changes.
 
 ## Ordinary turn check-in interval
 
 Ordinary conversation turns never silently time out. Instead, after each check-in interval of active time, Kora asks in that conversation whether to keep going ([how check-ins work](#check-ins-while-a-turn-runs)).
 
 In **Settings > Sessions**, use **Refresh** in the **Ordinary turn check-in interval** cog menu, then move the slider to **1-60 whole minutes**. The number beside it shows the interval. Release the pointer or arrow key to save. **Reset to 5 minutes** restores the default.
-The status shows the confirmed saved/default value; moving the slider does not save until you release it ([shared controls](../src/Kora.Application/ViewModels/MainViewModel.OrdinaryTurnDeadline.cs)).
+The status shows the confirmed saved/default value; moving the slider does not save until you release it.
 
 Typed or activated voice can use `get settings.sessions.execution.active-deadline-minutes`, `status settings.sessions.execution.active-deadline-minutes`, `set settings.sessions.execution.active-deadline-minutes to 10`, or `reset settings.sessions.execution.active-deadline-minutes`.
-These routes use the same host admission, preference readback and required audit ([configuration owner](../src/Kora.Application/Configuration/OrdinaryTurnDeadlineConfigurationService.cs)).
+These routes use the same host admission, preference readback and required audit.
 
 An original local user can also select an exact retained model answer containing
 `set settings.sessions.execution.active-deadline-minutes to 10` (canonical whole minutes 1-60), or
@@ -197,7 +194,7 @@ There is no model/voice write authority or interval undo
 
 This preference applies only when an ordinary conversation turn dispatches, including its admitted read-only tools, for local and hosted (Copilot/Claude) requests.
 Pending work has no running schedule; running turns keep the interval they started with when you save a new default.
-Clarification turns and specialized source workflows keep their existing fixed limits ([scope](../Design/User_Configuration.md#delivered-future-ordinary-conversation-deadline)).
+Clarification turns and specialized source workflows keep their existing fixed limits.
 
 ### Check-ins while a turn runs
 
@@ -212,19 +209,19 @@ The turn keeps running while the check-in is open; nothing is paused while you d
 You can also type or say (with the assistant name) **keep going**, **keep going for 10 minutes**, **keep going until done** or **stop this turn**. Kora reads back the exact turn before answering. It refuses if no check-in or more than one is waiting. During a protected call, spoken replies follow **Allow spoken approvals during calls** ([details](session-permission-levels.md#spoken-approvals-during-calls)).
 
 **Permission cards pause the clock.** While a permission card for a running turn is open (for example a web page, MCP or hosted-request review), the turn waits for your decision with no time limit, and its check-in interval and other time limits pause until you decide.
-Cancelling a turn does not prove a remote provider physically stopped ([lifecycle](../Design/Task_Lifecycle.md#defaults-and-bounds)).
+Cancelling a turn does not prove a remote provider physically stopped.
 
 ## Start Kora when you sign in
 
-In **Settings > Appearance > Start Kora when you sign in**, tick **Start automatically** to have Kora start in the background each time you sign in to Windows; untick it to stop. The checkbox shows whether Windows currently starts Kora, and the change applies as soon as you click. **Reset setting** in the cog menu turns it off and removes the saved choice ([Settings control](../src/Kora.Application/ViewModels/MainViewModel.LogonStartup.cs)).
+In **Settings > Appearance > Start Kora when you sign in**, tick **Start automatically** to have Kora start in the background each time you sign in to Windows; untick it to stop. The checkbox shows whether Windows currently starts Kora, and the change applies as soon as you click. **Reset setting** in the cog menu turns it off and removes the saved choice.
 
-If Kora can't use this setting, the checkbox is unavailable and a short reason appears below it, for example when Kora isn't installed through its installer or is turned off in Windows Startup apps. Kora never overwrites another startup entry ([Windows boundary](../src/Kora.Windows/Startup/WindowsLogonStartupRegistration.cs)). If a change can't be confirmed, Settings says so; close and reopen Settings to see the real state. A write may have persisted and is not rolled back or retried automatically.
+If Kora can't use this setting, the checkbox is unavailable and a short reason appears below it, for example when Kora isn't installed through its installer or is turned off in Windows Startup apps. Kora never overwrites another startup entry. If a change can't be confirmed, Settings says so; close and reopen Settings to see the real state. A write may have persisted and is not rolled back or retried automatically.
 
 Typed commands use `check start at logon`, `enable start at logon`, `disable start at logon`, or `reset start at logon`; then separately `confirm start at logon change` or `cancel start at logon review`.
-For voice, use your current assistant name, for example **"Kora, enable start at logon"**, then **"Kora, confirm start at logon change"**. Reviews expire after 60 seconds; changed input, host state or installation requires a fresh review ([command grammar](../src/Kora.Application/Configuration/LogonStartupCommand.cs), [review owner](../src/Kora.Application/Configuration/LogonStartupConfigurationService.cs)).
+For voice, use your current assistant name, for example **"Kora, enable start at logon"**, then **"Kora, confirm start at logon change"**. Reviews expire after 60 seconds; changed input, host state or installation requires a fresh review.
 
 Nothing launches when you change the setting. Starting at sign-in uses the ordinary launch with fresh host, storage, consent, privacy and audio checks. It does not enable listening or grant model/network permission.
-What Kora shows when it starts is the separate choice below ([startup contract](../Design/Distribution_And_Updates.md#running-and-logon-startup)).
+What Kora shows when it starts is the separate choice below.
 
 ## When Kora starts
 
@@ -234,34 +231,34 @@ In **Settings > Appearance > When Kora starts**, choose what Kora shows when it 
 - **Chat window**
 - **Workbench**
 
-The choice saves as soon as you pick it. **Reset setting** in the cog menu returns to the default ([Settings control](../src/Kora.Application/ViewModels/MainViewModel.StartupPresentation.cs)).
+The choice saves as soon as you pick it. **Reset setting** in the cog menu returns to the default.
 
 Kora opens the window without choosing a conversation or taking keyboard focus. To type, choose a session or **New session**. In the Chat window, use the arrow at the top. Setup and permission messages can still appear when you choose the tray icon only.
 
 In Debug builds, **Always show** under **Response visibility** also shows Chat
 when you start with the tray option. Choose **Hide when idle** to turn this off.
 
-Typed commands also support `review manual startup tray`, `review manual startup workspace` or `review manual startup reset`, followed separately by `confirm manual startup change` or `cancel manual startup review`. Activated voice uses the current name and complete speech-policy readback; unavailable playback refuses the spoken route. Model text cannot confirm it. Reviews expire after 60 seconds and retire when the originating channel, view or host/call/privacy state changes. These commands choose **Nothing (tray icon only)** or **Workbench**; **Chat window** is chosen in Settings ([review owner](../src/Kora.Application/ViewModels/MainViewModel.StartupPresentation.cs)).
+Typed commands also support `review manual startup tray`, `review manual startup workspace` or `review manual startup reset`, followed separately by `confirm manual startup change` or `cancel manual startup review`. Activated voice uses the current name and complete speech-policy readback; unavailable playback refuses the spoken route. Model text cannot confirm it. Reviews expire after 60 seconds and retire when the originating channel, view or host/call/privacy state changes. These commands choose **Nothing (tray icon only)** or **Workbench**; **Chat window** is chosen in Settings.
 
 The choice applies however Kora starts: from the Start menu, at sign-in, after setup or by running `Kora.exe` directly.
 
-Either window opens without taking focus, selecting a conversation, reading saved content or restoring unsent text. If your PC is locked, a call is active or a decision is waiting, nothing extra opens and the choice is not replayed later. This setting does not enable listening, AI services, network access or permissions ([scope](../Design/User_Configuration.md#delivered-normal-manual-startup-presentation)).
+Either window opens without taking focus, selecting a conversation, reading saved content or restoring unsent text. If your PC is locked, a call is active or a decision is waiting, nothing extra opens and the choice is not replayed later. This setting does not enable listening, AI services, network access or permissions.
 
 ## Conversational voice replies
 
-In **Settings > Speech & audio**, the **Answer questions by voice** checkbox on the **Automatic voice replies** card controls eligible clarification replies and spoken send/cancel after destination readback. It is checked by default. Clear it to turn automatic reply windows off, or check it to turn them back on. Push-to-talk and explicit reply controls still work under their existing gates. This device-local preference does not grant listening permission or make an unavailable microphone or recognizer ready ([settings workflow](../src/Kora.Application/ViewModels/MainViewModel.ConversationalReplies.cs)).
+In **Settings > Speech & audio**, the **Answer questions by voice** checkbox on the **Automatic voice replies** card controls eligible clarification replies and spoken send/cancel after destination readback. It is checked by default. Clear it to turn automatic reply windows off, or check it to turn them back on. Push-to-talk and explicit reply controls still work under their existing gates. This device-local preference does not grant listening permission or make an unavailable microphone or recognizer ready.
 
 This replaces the former **Enable conversational replies** and **Spoken send or cancel** opt-ins. If either has an explicit saved **Off**, the merged setting starts **Off**, even if the other was **On**. With no saved **Off**, including neither ever being set, it starts **On**. Existing choices are read without an unaudited startup write; the next confirmed change saves one atomic preference, which then takes precedence over the old choices. Malformed or unconfirmed migration input is rejected, not treated as a default.
 
-For a new unique foreground host clarification, Kora speaks the exact question with the microphone closed. Only after that playback finishes can you answer without another click or activation name ([question voice owner](../src/Kora.Application/Interaction/HostQuestionVoiceReplyService.cs)).
+For a new unique foreground host clarification, Kora speaks the exact question with the microphone closed. Only after that playback finishes can you answer without another click or activation name.
 You have **15 seconds to start**, then at most **60 seconds of speech**. The visible reply status distinguishes playback, awaiting reply and capture; **Cancel reply** closes capture while keeping the native question answerable.
 
-Only one answer matching that question's schema is submitted. Approval and transmission-consent dialogs never open automatic capture ([reply admission](../src/Kora.Application/Interaction/HostQuestionVoiceReplyService.cs)).
+Only one answer matching that question's schema is submitted. Approval and transmission-consent dialogs never open automatic capture.
 Silence, cancellation, failure, changed settings, lost foreground or changed privacy/device/ownership retire the attempt without retry or rearm.
-**Answer by voice**, **Hear question, then answer by voice** and native answer controls remain available under their existing gates. Merely displaying a card does not start transcription ([native question controls](../src/Kora/NativeQuestionViewModel.cs)).
+**Answer by voice**, **Hear question, then answer by voice** and native answer controls remain available under their existing gates. Merely displaying a card does not start transcription.
 
-Automatic replies remain unavailable if the saved preference or required audit is unconfirmed; inspect saved state and audit before recovery. Audio and raw transcripts are not saved or logged ([storage](../src/Kora.Application/Configuration/AutomaticVoiceReplyPreferences.cs)).
-This feature does not enable ambient name listening, capture during speech playback, barge-in, a new speech provider or unqualified hardware/acoustic profiles ([scope and qualification](../Design/Interaction_And_Sessions.md#opt-in-exact-playback-conversational-replies)).
+Automatic replies remain unavailable if the saved preference or required audit is unconfirmed; inspect saved state and audit before recovery. Audio and raw transcripts are not saved or logged.
+This feature does not enable ambient name listening, capture during speech playback, barge-in, a new speech provider or unqualified hardware/acoustic profiles.
 
 ## Enter sends the message
 
@@ -282,7 +279,7 @@ When you send a message while the same conversation is still answering, Kora eit
 - **Send button** - used by **Send**, **Ctrl+Enter** and plain **Enter** when Enter-to-send is on.
 - **Voice** - used by push-to-talk dictation into a conversation and by spoken requests routed to a conversation.
 
-**Queue** waits for the running answer and any earlier queued messages, in the order you sent them. **Stop and send** stops the running answer and sends your new message next; earlier queued messages keep their order behind it. Choosing Stop and send is your consent to stop that answer; there is no extra confirmation ([decision](../Design/Decision_Register.md#send-while-an-answer-is-running---2026-11-29)).
+**Queue** waits for the running answer and any earlier queued messages, in the order you sent them. **Stop and send** stops the running answer and sends your new message next; earlier queued messages keep their order behind it. Choosing Stop and send is your consent to stop that answer; there is no extra confirmation.
 
 The small arrow beside **Send** offers both choices for one message without changing the default. To override the Voice default for one spoken request, start it with:
 
@@ -291,25 +288,25 @@ The small arrow beside **Send** offers both choices for one message without chan
 
 Kora removes only that leading phrase; the rest of your request is sent unchanged. The routing review shows which choice applies before you send.
 
-If stopping is not accepted (for example the answer is already finishing), your message stays queued behind it and the status says so; use **Stop this answer** if you still want to cancel it. A stopped answer that fails for another reason, and any manual or recovery hold, still holds queued messages until you choose **Resume**. If the saved defaults are unavailable, **Send** refuses and asks you to choose from the arrow or repair the setting; nothing is guessed ([preference owner](../src/Kora.Application/Configuration/PromptSubmissionConfigurationService.cs)).
+If stopping is not accepted (for example the answer is already finishing), your message stays queued behind it and the status says so; use **Stop this answer** if you still want to cancel it. A stopped answer that fails for another reason, and any manual or recovery hold, still holds queued messages until you choose **Resume**. If the saved defaults are unavailable, **Send** refuses and asks you to choose from the arrow or repair the setting; nothing is guessed.
 
 ## Independent ordinary conversations
 
 In Settings, **Conversations working at once** lets you choose a maximum of **1** or **2** (default **2**). The choice applies when changed.
-Refresh is in the card's top-right cog menu, named **Ordinary conversation execution maximum actions** for accessibility. Its **Refresh ordinary conversation execution maximum** action keeps the same private-host admission as Review; an unavailable preference leaves the controls disabled. Opening the menu changes no preference. Reviewing or saving starts no work and cancels no work ([shared preference workflow](../src/Kora.Application/Configuration/ConversationExecutionConfigurationService.cs)).
+Refresh is in the card's top-right cog menu, named **Ordinary conversation execution maximum actions** for accessibility. Its **Refresh ordinary conversation execution maximum** action keeps the same private-host admission as Review; an unavailable preference leaves the controls disabled. Opening the menu changes no preference. Reviewing or saving starts no work and cancels no work.
 
 Equivalent original typed or activated commands are `get settings.responses.execution.execution-maximum`, `review settings.responses.execution.execution-maximum to 1` (or `2`), `confirm settings.responses.execution.execution-maximum`, and `cancel settings.responses.execution.execution-maximum`.
-Confirmation must use the original review's channel and current private host admission; call restrictions still apply. Assistant answers cannot confirm this preference ([command route](../src/Kora.Application/ViewModels/MainViewModel.ConversationExecution.cs)).
+Confirmation must use the original review's channel and current private host admission; call restrictions still apply. Assistant answers cannot confirm this preference.
 
 This is **desired demand, not qualified effective capacity**. A saved two does not make an unavailable provider ready or prove independent transports, account capacity or hardware readiness.
-Each explicitly submitted Active conversation still requires its own current host/provider/resource admission. Unknown resource costs stay exclusive; the production composition does not supply two-transport qualification ([resource contract](../Design/Work_Management.md#ordinary-session-resource-allocation-implementation)).
+Each explicitly submitted Active conversation still requires its own current host/provider/resource admission. Unknown resource costs stay exclusive; the production composition does not supply two-transport qualification.
 
 Submit an original request explicitly in each independent Active session. Its running-work panel reports factual host waiting/running status, including the last resource check's configured/captured maximum, qualified/effective ceiling, lease/wait counts and blocker.
-These are admission observations, not model text or completion estimates. **Cancel** addresses only that displayed request; **Cancelling** is not terminal until its actual provider resources join ([conversation status](../src/Kora/SessionsViewModel.ConversationCancellation.cs)).
+These are admission observations, not model text or completion estimates. **Cancel** addresses only that displayed request; **Cancelling** is not terminal until its actual provider resources join.
 
 A lower maximum never cancels executing work. Waiting requests use the smaller of their captured maximum and the current confirmed maximum; raising the setting does not expand old captured budgets.
 An earlier reservation cannot bypass that maximum if another session started first. Cancelling work still counts as executing until its provider physically joins.
-There remains one executing turn per session, with the existing pending FIFO unchanged. Failed or unconfirmed preference evidence holds new admission until explicit inspection/refresh, without releasing active resources ([allocator](../src/Kora.Application/Dependencies/RuntimeResourceAllocator.cs)).
+There remains one executing turn per session, with the existing pending FIFO unchanged. Failed or unconfirmed preference evidence holds new admission until explicit inspection/refresh, without releasing active resources.
 
 ## Local records and privacy
 
@@ -329,15 +326,15 @@ confirmation that records have been removed.
 
 ### Undo the last registered settings change
 
-Settings has no undo buttons; you can change a preference back directly on its Settings page. For registered appearance/presence preferences, summary caps, Kora volume, ordinary response mode and response timeout, you can also type **undo the last settings change** to review the exact current and previous preference, saved/default source and shared device-local scope. Then separately type **confirm settings undo**, or **cancel settings undo** to write nothing. Activated voice uses the current name, for example **"Kora, undo the last settings change"**. Review lasts 60 seconds ([shared undo workflow](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs), [command route](../src/Kora.Application/ViewModels/MainViewModel.RegisteredSettingUndo.cs)).
+Settings has no undo buttons; you can change a preference back directly on its Settings page. For registered appearance/presence preferences, summary caps, Kora volume, ordinary response mode and response timeout, you can also type **undo the last settings change** to review the exact current and previous preference, saved/default source and shared device-local scope. Then separately type **confirm settings undo**, or **cancel settings undo** to write nothing. Activated voice uses the current name, for example **"Kora, undo the last settings change"**. Review lasts 60 seconds.
 
-There is only one candidate from this run: the last confirmed registered appearance/presence, summary-cap, Kora-volume, ordinary response-mode or response-timeout change. Restoring a default removes the saved override; summary limits restore the exact previous pair. Undo is unavailable after restart or privacy/lifecycle closure, and cannot overwrite externally changed or unconfirmed preferences. A successful undo is a new audited save, consumes that candidate and offers no redo ([registered settings](../src/Kora.Core/Configuration/RegisteredSettings/RegisteredSettingRegistry.cs), [undo validation](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs)).
+There is only one candidate from this run: the last confirmed registered appearance/presence, summary-cap, Kora-volume, ordinary response-mode or response-timeout change. Restoring a default removes the saved override; summary limits restore the exact previous pair. Undo is unavailable after restart or privacy/lifecycle closure, and cannot overwrite externally changed or unconfirmed preferences. A successful undo is a new audited save, consumes that candidate and offers no redo.
 
-Review by voice and confirm by typing, or review by typing and confirm by voice, without starting over. Appearance/presence undo requires complete spoken setting/current/prior saved-or-default readback through speech policy before voice confirmation; forbidden or failed readback refuses the spoken route. Voice-originated review keeps its consent, call restrictions and typed voice audit when confirmed by typing. Changed state requires fresh review ([shared owner](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs)).
+Review by voice and confirm by typing, or review by typing and confirm by voice, without starting over. Appearance/presence undo requires complete spoken setting/current/prior saved-or-default readback through speech policy before voice confirmation; forbidden or failed readback refuses the spoken route. Voice-originated review keeps its consent, call restrictions and typed voice audit when confirmed by typing. Changed state requires fresh review.
 
-Only future eligible output changes. Undo does not replay speech, call an AI, restore microphone consent, listening, permissions or grants, change providers/devices/retention/security, or reverse external actions. If a save is unconfirmed, inspect the saved preference and audit before explicit recovery; Kora does not guess whether to retry or roll back ([scope and recovery](../src/Kora.Application/Configuration/RegisteredSettings/RegisteredSettingUndo.cs)).
+Only future eligible output changes. Undo does not replay speech, call an AI, restore microphone consent, listening, permissions or grants, change providers/devices/retention/security, or reverse external actions. If a save is unconfirmed, inspect the saved preference and audit before explicit recovery; Kora does not guess whether to retry or roll back.
 
-Confirmation owns the write before audit or preference callbacks can run. Closing Kora waits for that write to finish; it does not promise rollback. If the original private host or native review closes during a failure, the late error does not replace the retired response or privacy-recovery panel. Inspect saved state and audit under fresh private admission ([operation lifetime](../src/Kora.Application/ViewModels/MainViewModel.RegisteredSettingUndo.cs)).
+Confirmation owns the write before audit or preference callbacks can run. Closing Kora waits for that write to finish; it does not promise rollback. If the original private host or native review closes during a failure, the late error does not replace the retired response or privacy-recovery panel. Inspect saved state and audit under fresh private admission.
 
 Settings uses plain-language labels and short status summaries. For example,
 **Logging** describes diagnostic and security record storage without naming the
@@ -391,19 +388,19 @@ The same review shows the owner's actual reset outcome and provenance before a d
 
 Ask for the existing response-window hide delay in an Active conversation. One admitted answer is `set settings.appearance.response-window.response-timeout to 15`: an exact canonical integer from 1 through 60 seconds, default 5. This is not a provider/request deadline ([preference](settings-appearance-and-voice.md#independent-visibility-timeouts), [registered values](setting-proposals.md)).
 
-Choose **Review setting suggestion...** on that exact answer in either conversation window, or type `review response timeout suggestion` for the host-pinned successful answer. Activated voice uses the current name, for example **"Kora, review response timeout suggestion"**. Review shows current/proposed seconds, saved/default provenance and shared device-local scope; it saves nothing ([shared review](../src/Kora.Application/Configuration/AppearanceSuggestionReview.cs)).
+Choose **Review setting suggestion...** on that exact answer in either conversation window, or type `review response timeout suggestion` for the host-pinned successful answer. Activated voice uses the current name, for example **"Kora, review response timeout suggestion"**. Review shows current/proposed seconds, saved/default provenance and shared device-local scope; it saves nothing.
 
-Separately choose **Apply setting change**, or use `confirm response timeout change`. Use **Cancel setting review** or `cancel response timeout review` to write nothing. Reviews expire after 60 seconds and recheck source, preference, host/privacy and original-channel call admission. A UI click cannot relabel a voice request as native authority ([command route](../src/Kora.Application/ViewModels/MainViewModel.ResponseTimeoutSuggestions.cs)).
+Separately choose **Apply setting change**, or use `confirm response timeout change`. Use **Cancel setting review** or `cancel response timeout review` to write nothing. Reviews expire after 60 seconds and recheck source, preference, host/privacy and original-channel call admission. A UI click cannot relabel a voice request as native authority.
 
 Always show, presence timeout, questions, approvals and response action links retain their existing visibility behavior. No response is regenerated or replayed, and no provider deadline, microphone consent or other setting changes. Unconfirmed saves require explicit Settings/audit inspection, not automatic retry or a rollback claim. A confirmed change supports the [shared one-change undo](#undo-the-last-registered-settings-change).
 
 ### Navigate without changing a preference
 
 The [seven exact Settings-tab commands](commands.md#open-an-exact-settings-tab) select Appearance, Speech & audio, Responses, Sessions or Calls in this same singleton window.
-`open microphone settings` and `open audio settings` only navigate to Speech & audio; microphone choice, consent, listening, provider Refresh and all Save/Apply actions remain separate explicit native controls ([controller](../src/Kora/SettingsWindowController.cs), [named tabs](../src/Kora/SettingsWindow.axaml)).
+`open microphone settings` and `open audio settings` only navigate to Speech & audio; microphone choice, consent, listening, provider Refresh and all Save/Apply actions remain separate explicit native controls.
 
 Opening Calls does not activate manual-call mode. Opening Responses does not replay or reveal retired private content.
-Navigation preserves unsaved fields and pending questions/approvals; unavailable or stale admission is reported in the transcript without opening a substitute tab ([workflow](../src/Kora.Application/ViewModels/MainViewModel.SettingsSectionNavigation.cs), [tests](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.SettingsSectionNavigation.cs)).
+Navigation preserves unsaved fields and pending questions/approvals; unavailable or stale admission is reported in the transcript without opening a substitute tab.
 
 Admitted exact/native preference workflows show saved/default/unavailable
 provenance, desired/effective values and revisions. Highlighting or opening
@@ -420,31 +417,31 @@ unconfirmed marker. Reset affects only the named option. No preference change
 grants consent/approval, replays retired speech or enables a gated capability.
 Legacy process-local overrides are labelled separately below.
 
-Appearance controls persist preferences and requested/terminal audits on background workers, with confirmed values published back to the UI. Rapid edits retain only the latest pending absolute value for each option ([appearance workflow](../src/Kora.Application/ViewModels/MainViewModel.Appearance.cs)).
+Appearance controls persist preferences and requested/terminal audits on background workers, with confirmed values published back to the UI. Rapid edits retain only the latest pending absolute value for each option.
 
-Pending changes recheck their original private-host admission before persistence; handoff refuses during an active write and normal exit awaits it. A queued value is not a saved preference ([commit admission](../src/Kora.Application/Configuration/AppearanceConfigurationService.cs), [exit](../src/Kora.Application/ViewModels/MainViewModel.cs)).
+Pending changes recheck their original private-host admission before persistence; handoff refuses during an active write and normal exit awaits it. A queued value is not a saved preference.
 
-During an owned save, new reader admission waits for confirmation. Existing Evidence content keeps its last confirmed typography with private-content checks still active ([Evidence](../src/Kora/EvidenceWindow.axaml.cs)).
+During an owned save, new reader admission waits for confirmation. Existing Evidence content keeps its last confirmed typography with private-content checks still active.
 
-Captions temporarily hide without reviving a retired source. Unavailable or failed preference evidence still retires presentation ([captions](../src/Kora/SpeechCaptionWindowController.cs)).
+Captions temporarily hide without reviving a retired source. Unavailable or failed preference evidence still retires presentation.
 
-Window placement, response-window options, muted-output fallback and legacy model-preference writes now await worker-side atomic persistence and required audits. Native changes coalesce by control, so a queued absolute position replaces an older queued position, not an unrelated option ([preference workflow](../src/Kora.Application/ViewModels/MainViewModel.Preferences.cs)).
+Window placement, response-window options, muted-output fallback and legacy model-preference writes now await worker-side atomic persistence and required audits. Native changes coalesce by control, so a queued absolute position replaces an older queued position, not an unrelated option.
 
-Model execution and reusable grants remain unavailable during a model-preference commit ([model gates](../src/Kora.Application/ViewModels/MainViewModel.Communication.cs)).
+Model execution and reusable grants remain unavailable during a model-preference commit.
 
-An unconfirmed write holds model admission for the run; inspect saved state and receipts before restarting. No rollback or automatic retry is claimed ([preference admission](../src/Kora.Application/ViewModels/MainViewModel.Preferences.cs)).
+An unconfirmed write holds model admission for the run; inspect saved state and receipts before restarting. No rollback or automatic retry is claimed.
 
-Response text and settings remain responsive while bounded audio endpoint discovery runs on a worker ([output discovery](../src/Kora.Application/ViewModels/MainViewModel.VoicePrivacy.cs)).
+Response text and settings remain responsive while bounded audio endpoint discovery runs on a worker.
 
-Closing the host or changing topology retires an in-flight discovery without publishing its late metadata or starting playback. Disposal still joins the worker; retirement alone is not a discovery failure ([lifecycle regressions](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.AsyncBoundaryFailures.cs)).
+Closing the host or changing topology retires an in-flight discovery without publishing its late metadata or starting playback. Disposal still joins the worker; retirement alone is not a discovery failure.
 
-Playback waits for discovery and rechecks privacy and response identity. Voice-only window reveal waits for the observed output fallback; a late result cannot reveal a newer or locked response ([response workflow](../src/Kora.Application/ViewModels/MainViewModel.cs)).
+Playback waits for discovery and rechecks privacy and response identity. Voice-only window reveal waits for the observed output fallback; a late result cannot reveal a newer or locked response.
 
-Grant and power-proposal preparation awaits requested audit persistence before exposing an actionable proposal. Retirement removes UI authority immediately; grant publication and consequential dispatch still await successful terminal audit ([approval workflow](../src/Kora.Application/ViewModels/MainViewModel.cs)).
+Grant and power-proposal preparation awaits requested audit persistence before exposing an actionable proposal. Retirement removes UI authority immediately; grant publication and consequential dispatch still await successful terminal audit.
 
-New input, Hide, cancellation, concurrent revocation or changed admission can retire a preparation or continuation while its receipt is pending. A completed receipt cannot restore a newer revocation ([race tests](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.ApprovalResponsiveness.cs)).
+New input, Hide, cancellation, concurrent revocation or changed admission can retire a preparation or continuation while its receipt is pending. A completed receipt cannot restore a newer revocation.
 
-Voice-consent persistence runs on a worker. Withdrawal invalidates capture and starts device release before waiting for disk; a later explicit withdrawal is serialized after an earlier grant and cannot be overwritten by its late UI continuation ([consent workflow](../src/Kora.Application/ViewModels/MainViewModel.VoicePrivacy.cs)).
+Voice-consent persistence runs on a worker. Withdrawal invalidates capture and starts device release before waiting for disk; a later explicit withdrawal is serialized after an earlier grant and cannot be overwritten by its late UI continuation.
 
 ## Read-only audit shortening preview
 
@@ -479,19 +476,19 @@ This does not change speech/listening/captions, call/privacy policy, approval au
 
 ### Read-only hypothetical policy preview
 
-In **Settings > Sessions**, change the archive or deletion days. The sessions the new limits would affect are previewed under the fields, and the change is saved when you press Enter or leave the field. The proposal must have archive before deletion, within the existing 1-365 day policy bounds ([proposal controls](../src/Kora/SettingsWindow.axaml)).
+In **Settings > Sessions**, change the archive or deletion days. The sessions the new limits would affect are previewed under the fields, and the change is saved when you press Enter or leave the field. The proposal must have archive before deletion, within the existing 1-365 day policy bounds.
 
 Complete separates hypothetical newly due archive/delete counts from already-due recorded deadlines and kept, work-held, unknown-hold and removed exclusions. Deletion takes precedence over archive.
-Question status is not read from private payloads, so retained questions are conservatively excluded as unknown. These are not cleanup eligibility or storage-removal forecasts ([aggregation and metadata reader](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.RetentionPlanner.cs)).
+Question status is not read from private payloads, so retained questions are conservatively excluded as unknown. These are not cleanup eligibility or storage-removal forecasts.
 
 Incomplete or Unavailable means **no aggregate**, not zero. The bounded metadata scan has finite candidate/encoded-byte/time limits.
-It expires and retires on edits, source/policy/preference or private/owner/control changes, refresh, close, cancellation or timeout. Explicitly Preview again; there is no automatic replay ([planner lifecycle](../src/Kora.Application/Configuration/SessionRetentionPlannerService.cs)).
+It expires and retires on edits, source/policy/preference or private/owner/control changes, refresh, close, cancellation or timeout. Explicitly Preview again; there is no automatic replay.
 
-Preview never saves/resets policy, changes recorded deadlines, archives/deletes/holds sessions or revokes sources. Current policy remains future-only; implementation and deterministic validation do not enable broader capabilities or claim E/Q qualification ([implementation boundary](../Design/User_Configuration.md#read-only-hypothetical-session-retention-planner)).
+Preview never saves/resets policy, changes recorded deadlines, archives/deletes/holds sessions or revokes sources. Current policy remains future-only; implementation and deterministic validation do not enable broader capabilities or claim E/Q qualification.
 
-Say `Kora, session retention preview archive 2 delete 30` to preview a proposed global policy without saving it. Replace Kora with the current assistant name. Use canonical integer days: 1 <= archive < delete <= 365 ([grammar](../src/Kora.Core/Commands/SessionCommand.Retention.cs)).
-Kora speaks the proposed and current limits, estimated newly due archive/delete counts and already-due counts. No conversation titles or content are spoken. Counts are estimates, not a promise of cleanup. No confirmation is needed because nothing changes. To save, use **Settings > Sessions** or the separate policy review below ([preview route](../src/Kora.Application/ViewModels/MainViewModel.SessionRetentionCommands.cs)).
-Forbidden speech, protected calls or changed private access, ownership, controls, source or policy refuse the voice result. The preview expires after 30 seconds; request a fresh preview or inspect it in **Settings > Sessions**. There is no replay ([planner lifecycle](../src/Kora.Application/Configuration/SessionRetentionPlannerService.cs)).
+Say `Kora, session retention preview archive 2 delete 30` to preview a proposed global policy without saving it. Replace Kora with the current assistant name. Use canonical integer days: 1 <= archive < delete <= 365.
+Kora speaks the proposed and current limits, estimated newly due archive/delete counts and already-due counts. No conversation titles or content are spoken. Counts are estimates, not a promise of cleanup. No confirmation is needed because nothing changes. To save, use **Settings > Sessions** or the separate policy review below.
+Forbidden speech, protected calls or changed private access, ownership, controls, source or policy refuse the voice result. The preview expires after 30 seconds; request a fresh preview or inspect it in **Settings > Sessions**. There is no replay.
 
 ### Review and save the future policy by voice
 
@@ -501,7 +498,7 @@ Kora reads back the current and new days and the estimated newly due archive/del
 
 Reply exactly `session retention policy confirm` or `session retention policy cancel` in the automatic reply window. With **Automatic voice replies** off, say the full command with the current assistant name. You can also type the exact confirmation for the open review. The review is single-use and expires after 60 seconds. A generic "yes" does not confirm.
 
-Saving applies to future runs only: new sessions use the policy, and existing deadlines change only after activity. Saving does not run cleanup or immediately archive or delete conversations. Changed policy, private access, ownership or call state, forbidden or incomplete readback, and protected calls refuse confirmation. Start a fresh review after restoring access. Confirmation keeps the original review's voice audit channel even when typed; native Settings controls are unchanged ([policy review](../src/Kora.Application/ViewModels/MainViewModel.SessionRetentionPolicyVoice.cs)).
+Saving applies to future runs only: new sessions use the policy, and existing deadlines change only after activity. Saving does not run cleanup or immediately archive or delete conversations. Changed policy, private access, ownership or call state, forbidden or incomplete readback, and protected calls refuse confirmation. Start a fresh review after restoring access. Confirmation keeps the original review's voice audit channel even when typed; native Settings controls are unchanged.
 
 ### Exact existing session controls
 
@@ -521,20 +518,19 @@ The selected confirmation uses only that conversation's held review, not a
 newer GUID review. Voice requires the current assistant-name prefix and a
 complete spoken readback; missing or changed selection refuses. Typed
 confirmation retains the existing native review rather than silently changing
-the hold ([selected routing](../src/Kora.Application/ViewModels/MainViewModel.SessionSelectedWork.cs),
-[retention confirmation](../src/Kora.Application/Hosting/SessionRetentionCommandService.cs)).
+the hold.
 For voice, Kora opens the native review and reads back the session name, ID, hold choice and unchanged archive/delete dates in local time before committing on the original voice channel.
-Forbidden or incomplete speech, protected calls, changed source/state or expiry refuse the spoken change; the native review remains available. Confirmation is one-shot, with no automatic retry or apply-now cleanup ([confirmation workflow](../src/Kora.Application/Hosting/SessionRetentionCommandService.cs)).
-For apply-now, first refresh confirmed session preferences in Settings, then select one conversation (or read its exact ID retention metadata). Preview is read-only. Confirmation changes only that conversation's policy/deadlines from its original activity; any reviewed due archive or deletion executes now, not on an unreviewed later tick ([single-conversation workflow](../src/Kora/SessionsViewModel.RetentionApply.cs)).
+Forbidden or incomplete speech, protected calls, changed source/state or expiry refuse the spoken change; the native review remains available. Confirmation is one-shot, with no automatic retry or apply-now cleanup.
+For apply-now, first refresh confirmed session preferences in Settings, then select one conversation (or read its exact ID retention metadata). Preview is read-only. Confirmation changes only that conversation's policy/deadlines from its original activity; any reviewed due archive or deletion executes now, not on an unreviewed later tick.
 
-For voice apply-now, refresh that conversation's retention metadata, then say `Kora, review session retention-apply <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>`. Use its exact ID, generation and current metadata revision, not its name or list position ([command grammar](../src/Kora.Core/Commands/SessionDispositionReviewCommand.cs)).
-Alternatively, select that conversation in Sessions and say `Kora, review session retention-apply selected`, using your current assistant name. Kora reads the selected conversation's name before opening its exact preview. No selection, selection changes, window closure or model replacement refuses the capture; no name matching is used ([selected target](../src/Kora.Application/ViewModels/MainViewModel.SessionSelectedTarget.cs)).
-Confirm separately with `confirm session retention-apply selected` for the same open review, with the current assistant name outside the automatic reply window. Typed selected forms are also accepted; the GUID forms and all retention safeguards remain available ([review and confirmation](../src/Kora.Application/ViewModels/MainViewModel.SessionDispositionReview.cs)).
-With **Automatic voice replies** on, Kora reads the complete native preview aloud: the conversation ID, action (`DeadlinesOnly`, `Archive` or `Delete`), old/new archive and deletion deadlines, fixed cutoff, expiry and affected inventory. Dates match the local-time display. A deletion readback includes what is removed and which independent copies remain ([native preview](../src/Kora/SessionsViewModel.RetentionApply.cs)).
-Confirm separately with `confirm session retention-apply <same-id> <same-generation> <same-metadata-revision>` in the one reply window, or say the full command with the current assistant name. You can also click **Apply now** on the same reviewed plan after complete voice readback. With automatic replies off, the explicit voice confirmation reads the preview before applying it. A native review remains available ([voice review and confirmation](../src/Kora.Application/ViewModels/MainViewModel.SessionDispositionReview.cs)).
-Forbidden or incomplete speech, a protected call or a changed review refuses voice confirmation. No conversation content is spoken. The review expires after 30 seconds; confirmation is single-use and keeps the voice audit channel, including when you click to confirm a voice-opened review ([application gate](../src/Kora.Application/Hosting/SessionRetentionApplyService.cs)).
+For voice apply-now, refresh that conversation's retention metadata, then say `Kora, review session retention-apply <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>`. Use its exact ID, generation and current metadata revision, not its name or list position.
+Alternatively, select that conversation in Sessions and say `Kora, review session retention-apply selected`, using your current assistant name. Kora reads the selected conversation's name before opening its exact preview. No selection, selection changes, window closure or model replacement refuses the capture; no name matching is used.
+Confirm separately with `confirm session retention-apply selected` for the same open review, with the current assistant name outside the automatic reply window. Typed selected forms are also accepted; the GUID forms and all retention safeguards remain available.
+With **Automatic voice replies** on, Kora reads the complete native preview aloud: the conversation ID, action (`DeadlinesOnly`, `Archive` or `Delete`), old/new archive and deletion deadlines, fixed cutoff, expiry and affected inventory. Dates match the local-time display. A deletion readback includes what is removed and which independent copies remain.
+Confirm separately with `confirm session retention-apply <same-id> <same-generation> <same-metadata-revision>` in the one reply window, or say the full command with the current assistant name. You can also click **Apply now** on the same reviewed plan after complete voice readback. With automatic replies off, the explicit voice confirmation reads the preview before applying it. A native review remains available.
+Forbidden or incomplete speech, a protected call or a changed review refuses voice confirmation. No conversation content is spoken. The review expires after 30 seconds; confirmation is single-use and keeps the voice audit channel, including when you click to confirm a voice-opened review.
 
-Kept, removed, live/queued/question/Unknown/unavailable work, held unsent input or uncertain resource/copy state cannot be confirmed. Changed policy, source, inventory, selection, private ownership/call state, expiry or due-action cutoff requires a fresh review. Cancel makes no changes. Unknown commit/copy completion needs durable inspection, not retry or rollback assumptions. Perpetual grants, audit/diagnostics and original/external files have independent lifetimes ([scope and recovery](../Design/User_Configuration.md#explicit-single-conversation-apply-now)).
+Kept, removed, live/queued/question/Unknown/unavailable work, held unsent input or uncertain resource/copy state cannot be confirmed. Changed policy, source, inventory, selection, private ownership/call state, expiry or due-action cutoff requires a fresh review. Cancel makes no changes. Unknown commit/copy completion needs durable inspection, not retry or rollback assumptions. Perpetual grants, audit/diagnostics and original/external files have independent lifetimes.
 When ordinary inactivity deletion becomes due, completion includes rebuilding
 owned SQLite content previously freed by older revisions and clearing its
 committed journal. A storage/copy-verification failure after revocation leaves
@@ -545,7 +541,7 @@ Unknown/removed/purged state refuses; stale or uncertain commits need fresh
 inspection/review. Original files are never modified. Attachment replacement
 has a new source identity; uncertified committed copies remain held.
 See [Sessions and lifecycle](windows-and-tray.md#minimal-durable-sessions),
-[attachment commands](commands-records-and-devices.md#attach-one-text-file-to-an-exact-session-native-only)
+[attachment commands](commands-records-and-devices.md#attach-one-text-file-to-an-exact-session)
 and [retained metadata](windows-and-tray.md#retained-session-attachments-metadata-only).
 No typed/voice/model attachment capture, global keep, bulk apply-now or forced cleanup
 is delivered; [single-conversation apply-now](#exact-existing-session-controls) uses a separate exact review and confirmation.
@@ -627,7 +623,6 @@ Session/session/history, approvals/tasks/questions, ordinary SQLite
 **1–365/default-reset 30**, daily files **30 days/30 files**, resource/call/audio
 behavior and cleanup schedules are unchanged. No full retention-cleanup,
 forensic/encryption or installed/native/acoustic qualification is claimed.
-See the [canonical bounded contract](../Design/User_Configuration.md#delivered-bounded-future-only-audit-retention-r10r04).
 
 ## Release maintenance (notify-only)
 
@@ -649,11 +644,11 @@ Hashes are not publisher signatures; x86 has no installer qualification.
 See [cached command/status reference](commands-records-and-devices.md#exact-cached-release-maintenance).
 Cached status/review/snooze cannot grant network permission or perform Check/Open.
 Activated voice can separately review **maintenance open**, **maintenance refresh**, **maintenance checks on/off**, **maintenance channel production/preview** and **maintenance interval 1-168 hours**, then say **maintenance confirm** in another utterance within 60 seconds.
-Complete readback includes the exact external version/URL for Open, or the network host for checks; forbidden speech or changed privacy, ownership, call policy or target refuses the action. Settings remain run-only until saved natively ([voice review owner](../src/Kora.Application/Maintenance/MaintenanceCommands.cs), [readback and actions](../src/Kora.Application/Maintenance/MaintenanceViewModel.cs)).
+Complete readback includes the exact external version/URL for Open, or the network host for checks; forbidden speech or changed privacy, ownership, call policy or target refuses the action. Settings remain run-only until saved natively.
 
 ## Models
 
-Open **Settings > Models > For new chats** to choose a provider, then a model.
+Open [For new chats](setting:settings.providers.profile) under **Settings > Models** to choose a provider, then a model.
 Each provider remembers its own model and options. Existing chats keep their
 choices. In any chat, use the model picker to choose another available model
 from any enabled provider, whether pinned or not. The overview shows
@@ -702,8 +697,7 @@ The model-location controls set where Kora is allowed to use AI:
   it starts, so a change applies from your next message. Copilot answers
   aren't affected. If a saved size can't be read, the row shows no choice
   and that model's messages stop with an error until you choose a size
-  again ([preferences](../src/Kora.Application/Configuration/LocalModelReplySizePreferences.cs),
-  [sizes](../src/Kora.Core/Dependencies/ModelReplySizes.cs)).
+  again.
 
 These device-local choices are applied immediately and retained across
 restarts. Exact built-in commands remain available when both choices are off.
@@ -711,8 +705,7 @@ Use **which models are enabled**, **enable/disable local models**, or
 **enable/disable hosted models** as typed or activated voice commands to read
 or change the same settings. Model-setting writes are security audited.
 
-The **For new chats** provider and model controls save your preferred service and
-model. They do not install a runtime, enable answers or approve transmission.
+Choosing a service and model doesn't install software or send a message. When a conversation uses an online service, sending a message lets Kora send requests to that service automatically.
 Reviews for a provider switch, memory use or file-based answers retain their
 own availability and consent requirements.
 Enabling a model location is not permission to upload clipboard/file
@@ -727,7 +720,7 @@ you open its page. Online checks use the service's saved sign-in. You don't
 need to set a default first. A saved sign-in doesn't guarantee a list can be
 retrieved. The page shows when it's checking, the result and the last check time.
 
-For **Ollama**, **Ready** in Readiness means the installation check passed.
+For [Ollama](setting:settings.models.ollama.models), **Ready** in Readiness means the installation check passed.
 Kora separately verifies the running app and its installed models before offering
 them. If that check fails, the list is unknown, not necessarily empty. Check
 **Open readiness settings**, then use **Refresh Ollama models** in the cog menu.
@@ -796,7 +789,7 @@ Later edits affect future admitted provider-neutral turns only. Existing LocalOn
 
 **Review pending exact provider handoff** opens local volatile original-user review of actual audited host-issued offers, never sample/model-supplied envelopes. Production has no qualified offers and reports unavailable. Choose an offer, then **Show full details** before explicitly approving context only, declining, cancelling or removing evidence.
 
-Removal requires fresh review; close/expiry/privacy/ownership changes never approve. Complete context, evidence lineage/classification, identities/revisions, reason and destination are inert and bounded. No copy/export, content persistence/logging, grant or provider enablement is added ([handoff review](../src/Kora.Application/Dependencies/ModelHandoffReviewSession.cs)).
+Removal requires fresh review; close/expiry/privacy/ownership changes never approve. Complete context, evidence lineage/classification, identities/revisions, reason and destination are inert and bounded. No copy/export, content persistence/logging, grant or provider enablement is added.
 
 With the original conversation selected, **Kora, review provider handoff** opens the same review without taking focus and speaks only destination/provider/model/account, evidence count/kinds and reason, never evidence content. Separately **confirm provider handoff** or **decline provider handoff**; **remove handoff evidence 1,3** requires a fresh review. Protected calls and unavailable private speech refuse the voice route ([full interaction](commands-records-and-devices.md#native-exact-handoff-review)).
 
@@ -804,14 +797,11 @@ With the original conversation selected, **Kora, review provider handoff** opens
 
 Exact-operation grants are managed in the **Permissions** view of the main window, not in Settings.
 The legacy named model-action list, session/always preferences, verbal-approval
-setting and model-action review controls are retired
-([settings view](../src/Kora/SettingsView.axaml)).
+setting and model-action review controls are retired.
 
 An existing device-local `model-approvals.json` is ignored, whether valid or
 malformed. Startup does not read, import, convert, overwrite or delete it; its
-contents never become exact grants
-([composition](../src/Kora/Program.cs),
-[bootstrap regressions](../tests/Kora.Windows.IntegrationTests/DesktopBootstrapIntegrationTests.cs)).
+contents never become exact grants.
 Exact operation grants and session permission levels remain separate and unchanged.
 
 ## Permission grants
@@ -883,7 +873,7 @@ The existing single-rule **Remove** and **Narrow** controls are unchanged.
 
 ## Exact operation grants
 
-Within **Permissions**, exact operation records retain their existing bounded inspection, history and explicit revocation controls ([native window](../src/Kora/ExactGrantsWindow.axaml)).
+Within **Permissions**, exact operation records retain their existing bounded inspection, history and explicit revocation controls.
 
 Optional native **Stored scope** defaults to **Any** within the current Settings/session view. **Stored status** is fixed to Active until **Show history** is selected, then defaults to Any. Empty **Action ID** and **Session ID** mean any recorded value within that view. **Clear filters** explicitly restores these defaults; Refresh is still required. All specified predicates must match; they search successive bounded storage pages, not merely the displayed page, and cannot widen the session boundary.
 
@@ -916,23 +906,23 @@ Only authoritative retained audit entries with exact typed grant membership are 
 Requested review is not a committed grant change, and committed use is not proof an action executed. Stored creation/last-use/count metadata does not create missing rows. Unlinked reviews/failed attempts, exhaustive history, current applicability and execution remain unavailable or unknown. Expired-but-present is a retained deadline, not physical removal; the observed snapshot is not forensic or tamperproof evidence.
 
 **Exact committed request session ID**, **Exact committed request ID** and **Exact committed request task ID** are optional independent history fields. Empty means Any.
-Each nonempty value must be a nonzero canonical lowercase D GUID (exactly 36 characters); uppercase, whitespace, alternate forms, malformed and overlong values are refused without repair ([authoritative parser](../src/Kora.Core/Authorization/ExactGrantHistoryQuery.cs)).
+Each nonempty value must be a nonzero canonical lowercase D GUID (exactly 36 characters); uppercase, whitespace, alternate forms, malformed and overlong values are refused without repair.
 
 All three AND-compose with outcome/reason/initiator/retention/time/audit-correlation/approval filters and bind the complete continuation digest.
 They match only retained committed envelope `HostRequest` metadata, not your current viewer, the original grant proposal/origin, separately retained Requested review or other changes.
-Validation precedes exclusion; unavailable request metadata is not guessed ([committed reader](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ExactGrantHistory.cs)).
+Validation precedes exclusion; unavailable request metadata is not guessed.
 
 Typing or **Clear history filters** performs no read and immediately retires old rows/detail/Next and single/batch review.
 Clear restores all three to empty/Any; choose explicit **Show history for this permission** to validate and read again. Errors use the operation status, without echoing entered IDs.
-These are passive historical correlation, never session selection or approve/grant/revoke/renew/retarget/replay/execute authority ([history lifecycle](../src/Kora.Application/Interaction/ExactGrantsViewModel.HistoryFilters.cs)).
+These are passive historical correlation, never session selection or approve/grant/revoke/renew/retarget/replay/execute authority.
 
-**Other committed changes Min/Max** and **Other requested grant references Min/Max** are independent inclusive count ranges. Empty means Any; all four bounds AND-compose with every existing history predicate and bind the versioned authenticated full-query digest ([query](../src/Kora.Core/Authorization/ExactGrantHistoryQuery.cs)).
-Enter ASCII nonnegative integers from 0 through 2147483647, with Min <= Max per range. Negative/sign/whitespace/decimal/separator/undefined/overflow input fails explicitly without repair; the Int32 entry domain, not a new arbitrary cap, owns the upper limit ([entry](../src/Kora.Core/Authorization/ExactGrantHistoryEntry.cs), [shared parser](../src/Kora.Core/Storage/OptionalUnsignedDecimal.cs)).
-These are counts of collateral change/review references on the complete validated committed envelope, not their identities/details/disclosure, execution, completeness, authority or grant/revoke/approve/replay permission ([disclosure](../src/Kora.Core/Authorization/ExactGrantHistoryPage.cs)).
+**Other committed changes Min/Max** and **Other requested grant references Min/Max** are independent inclusive count ranges. Empty means Any; all four bounds AND-compose with every existing history predicate and bind the versioned authenticated full-query digest.
+Enter ASCII nonnegative integers from 0 through 2147483647, with Min <= Max per range. Negative/sign/whitespace/decimal/separator/undefined/overflow input fails explicitly without repair; the Int32 entry domain, not a new arbitrary cap, owns the upper limit.
+These are counts of collateral change/review references on the complete validated committed envelope, not their identities/details/disclosure, execution, completeness, authority or grant/revoke/approve/replay permission.
 
 Typing, **Clear history filters** or **Escape** retires rows/detail/selection/Next and review readiness without reading. Clear/Escape restore empty/Any, retaining only the inert inspected target; explicit Read is required.
-Complete envelope/audit-prefix/provenance/count validation runs before exclusion, including beyond a full result budget within the same bounded prefix. Deferred matching rows are not skipped by continuation ([reader](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ExactGrantHistory.cs)).
-Existing cancellation/privacy/owner/control/source/stale fences remain; no persisted setting, new schema/source reads/logging or audit mutation is added ([filter lifecycle](../src/Kora.Application/Interaction/ExactGrantsViewModel.HistoryFilters.cs)).
+Complete envelope/audit-prefix/provenance/count validation runs before exclusion, including beyond a full result budget within the same bounded prefix. Deferred matching rows are not skipped by continuation.
+Existing cancellation/privacy/owner/control/source/stale fences remain; no persisted setting, new schema/source reads/logging or audit mutation is added.
 
 Reading/selecting history does not execute, replay, export, copy, speak, approve or cancel anything, or renew session activity. It clears single/batch revocation review; **View selected permission** again before a new explicit confirmation. Closing/privacy/ownership/control/selection changes clear held rows and suppress late output.
 
@@ -999,10 +989,10 @@ permission without navigating through Windows Settings manually.
 
 Normal **Settings > Sessions** no longer exposes diagnostic-only pending capacity, slots or waiting/running lifetime controls.
 Former fixed-read settings commands report retirement without writing preferences or changing existing records.
-Session retention and actual task/response policies remain separate ([settings](../src/Kora/SettingsWindow.axaml), [input boundary](../src/Kora.Application/ViewModels/MainViewModel.cs)).
+Session retention and actual task/response policies remain separate.
 
 Internal scheduler configuration remains validated, including malformed/unknown persisted-state refusal.
-Retirement neither rewrites saved settings nor changes captured pending/active deadlines, automatically dispatches work or qualifies new execution paths ([configuration service](../src/Kora.Application/Configuration/SessionQueueConfigurationService.cs), [scheduler](../src/Kora.Application/Hosting/SessionQueueService.cs)).
+Retirement neither rewrites saved settings nor changes captured pending/active deadlines, automatically dispatches work or qualifies new execution paths.
 
 ## Where settings are stored
 

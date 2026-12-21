@@ -10,7 +10,7 @@ public sealed class AgentSharedSkillGuideTests
     {
         var page = new EmbeddedUserDocumentationProvider().GetPages()
             .Single(item => string.Equals(item.Id, "agent-shared-skill-guidance", StringComparison.Ordinal));
-        page.Title.Should().Be("Use a shared skill as guidance for one local agent task");
+        page.Title.Should().Be("Give a shared skill to an agent");
         page.Markdown.Should().Contain("Consent to read declared skill Markdown")
             .And.Contain("Enable this complete skill review once")
             .And.Contain("Consent to this exact bounded invocation")

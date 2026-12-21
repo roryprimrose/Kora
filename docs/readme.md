@@ -1,136 +1,66 @@
 # Kora user guide
 
-Kora is a Windows-only, local-first assistant with typed commands, explicit
-push-to-talk, local speech and visual responses.
-
-Start with typed commands; a microphone or AI account is not required.
-Commands such as `help` and `open settings` work locally. Commands that fetch a
-web page or check releases need a network connection and their own permission.
-
-**AI answers are unavailable in this build.** Model-review and configuration
-windows exist, but no local model is approved for use by this release, and hosted
-account use is unavailable. Installing Ollama or enabling a model setting does
-not change that. See [model availability](settings.md#models).
+Type `help` in a conversation and choose **Send**. You don't need a microphone or an AI account to use built-in commands.
 
 ## Start here
 
-Follow [Getting started](getting-started.md) for requirements, first launch and
-setup. To try a command:
-
-1. Type **Kora, help** (using your assistant name) in the session; or
-2. Review voice consent, hold **Push to talk**, say **"Kora, what can you do?"**,
-   then release.
-
-If you renamed the assistant, use the configured name. Saved consent can arm
-push-to-talk at startup, but does not record ambient audio. **Disable listening**
-releases the microphone; device selection alone does not undo that choice.
+- [Set up Kora](getting-started.md) or [find a command](commands.md).
+- [Start a conversation](sessions-window.md#expand-and-collapse-the-interaction-window) or [find an earlier message](sessions-window.md#find-content-across-conversations).
+- [Use push-to-talk](getting-started.md#enable-listening) or [start a command by saying "Kora"](voice-and-audio.md#wake-word).
+- [Choose a model for answers](getting-started.md#choose-how-to-get-answers). An on-device model works on this PC. Choosing an online service lets Kora send your requests to that service.
+- [Fix a problem](troubleshooting.md) or [review a problem report before posting it on GitHub](problem-reports.md).
 
 ## Everyday tasks
 
-- Requirements and first launch - [Getting started](getting-started.md)
-- Microphone, voices and output - [Voice and audio](voice-and-audio.md)
-- Output modes and manual call protection - [Responses and calls](responses-and-calls.md)
-- Preference controls, defaults and limits - [Settings](settings.md)
-- Appearance, speech, response and call preferences - [Appearance, speech and call settings](settings-appearance-and-voice.md)
-- Exact phrases and parameters - [Voice and typed commands](commands.md)
-- Commands for files, records, calls and devices - [Commands for files, records, calls and devices](commands-records-and-devices.md)
-- Commands for windows and applications - [Window and application task commands](commands-window-tasks.md)
-- Commands for settings and guidance - [Settings and guidance task commands](commands-settings-tasks.md)
-- Commands for information, system, models and skills - [Information, system, model and skill task commands](commands-tasks.md)
-- What actions and skills can do now - [Tools and built-in skills](tools-and-built-in-skills.md)
-- Browse and manage reusable instructions, skills and agents - [Customizations](customizations.md)
-- Sessions, windows and tray recovery - [Windows and tray](windows-and-tray.md)
-- Choose, read, search and send in conversations - [Sessions and conversations](sessions-window.md)
-- Accessible presence states and speech playback - [Presence accessibility](presence-accessibility.md)
-- What each presence colour means - [Presence states](presence-states.md)
-- Where data lives and using multiple computers - [Data storage and roaming profiles](data-storage.md)
-- Consent, grants, retained data and diagnostics - [Privacy, safety, and logs](privacy-safety-and-logs.md)
-- Problems and recovery - [Troubleshooting](troubleshooting.md)
-- Review and post an exception using your GitHub account - [Problem reports](problem-reports.md)
+Use [Settings](settings.md) to change how Kora works. Links to individual settings open the control without changing it.
+
+- [Choose a microphone or speaker](voice-and-audio.md), [switch between text and speech](responses-and-calls.md#response-modes) or [keep responses private during calls](responses-and-calls.md#manual-call-mode-and-call-settings).
+- [Show Kora again](windows-and-tray.md#tray-icon), change [Response visibility](setting:settings.appearance.response-window.always-show) or adjust [Reading text size](setting:settings.appearance.theme-and-reading.reader-text-scale).
+- [Change appearance, speech and call settings](settings-appearance-and-voice.md), [understand the moving dots](presence-states.md) or [use accessibility features](presence-accessibility.md).
+- Find commands for [files, records, calls and devices](commands-records-and-devices.md), [windows and apps](commands-window-tasks.md), [settings and guidance](commands-settings-tasks.md) or [system information, models and skills](commands-tasks.md).
 
 ## Conversations and saved information
 
-A **session** is a named conversation and its work records. Selecting a session
-does not send your input, answer a question or approve work. Unsent text stays
-in memory separately for each session; it is not saved when Kora exits.
+A **session** is a conversation and its work. Kora keeps unsent text separate for each conversation. Closing a conversation or exiting Kora saves that text privately for when you return. Selecting a session doesn't send a message or approve anything.
 
-- Choose where a new request goes - [Request destinations](session-routing.md)
-- Find sessions waiting for my answer - [Sessions needing an answer](waiting-questions.md)
-- Understand task-status notices - [Conversation notices](conversation-notices.md)
-- Review which actions need approval - [Session permission levels](session-permission-levels.md)
-- Review earlier messages for a follow-up - [Reviewed context](reviewed-context.md)
-- Dictate an unsent message — currently unavailable - [Session dictation](session-dictation.md)
-- Keep an explicit preference for later conversations - [Device-profile memory](profile-memory.md)
-- Review a model's proposed session memory - [Memory proposals](model-memory-proposals.md)
-- Keep a named local copy of a small text folder - [Knowledge folders](knowledge-sources.md)
-- Ask about a folder — currently unavailable - [Folder answers](folder-answers.md)
-- Inspect activity records - [Activity details](evidence-answers.md)
+- [Read and send messages](sessions-window.md), [choose where a request goes](session-routing.md) or [check dictation availability](session-dictation.md#availability).
+- [Find a question waiting for you](waiting-questions.md), [understand a notice](conversation-notices.md) or [choose which actions need approval](session-permission-levels.md).
+- [Choose what to include in an answer](reviewed-context.md), [save a preference for later conversations](profile-memory.md) or [review a suggested memory](model-memory-proposals.md).
+- [Save and search a copy of a folder](knowledge-sources.md), [ask about a folder](folder-answers.md) or [inspect activity records](evidence-answers.md).
+- Check [where your data is saved](data-storage.md), [what Kora records](privacy-safety-and-logs.md) or [what a model can learn about session names](model-session-discovery.md).
+- Before allowing a screenshot, [check what the model can see and what Kora saves](screen-capture.md#what-is-sent-and-kept).
 
 ## Reusable guidance, models and connected tools
 
-These pages explain the available editors and the separate reviews needed for
-use. Saving guidance never runs it. Any step requiring an AI answer is subject
-to the model availability above.
+Open [Customizations](customizations.md) to manage reusable guidance. Saving something doesn't run it or give it permission to access your information.
 
-- Write or edit an instruction or reusable request - [Instruction and prompt editor](instruction-editor.md)
-- Use an instruction for just one request - [One-request instructions](conversation-instructions.md)
-- Apply an instruction until I stop it in this session - [Session instructions](session-instructions.md)
-- Create a reusable skill - [Skill authoring](owned-skill-authoring.md)
-- Create an agent profile - [Agent profile authoring](agent-profile-authoring.md)
-- Review a shared skill as agent guidance - [Shared skill guidance](agent-shared-skill-guidance.md)
-- Understand separate local agent runs and their limits - [Independent agent runs](independent-agent-runs.md)
-- Inspect exact agent observations and recover without replay - [Agent result readback](agent-results.md)
-- Review a suggested preference change - [Setting suggestions](setting-proposals.md)
-- Understand explicit Copilot requests - [Copilot requests](hosted-requests.md)
-- Understand explicit Claude requests - [Claude requests](claude-requests.md)
-- Understand an external tool connection - [MCP transport and availability](mcp-transport.md)
-- Ask about a reviewed external-tool result - [MCP result follow-up](mcp-result-follow-up.md)
-- Understand reviewed session-name sharing with a model - [Model session discovery](model-session-discovery.md)
-- Understand why script execution is unavailable - [Execution design](skill-and-task-execution-design.md)
+- [Write an instruction or prompt](instruction-editor.md). Use an instruction [once](conversation-instructions.md) or [for a session](session-instructions.md).
+- [Create a skill](owned-skill-authoring.md), [use built-in tools and skills](tools-and-built-in-skills.md) or [check what a skill can run](skill-and-task-execution-design.md).
+- [Create an agent profile](agent-profile-authoring.md), [give an agent a shared skill](agent-shared-skill-guidance.md), [review separate agent runs](independent-agent-runs.md) or [check an agent result](agent-results.md).
+- [Set up GitHub Copilot](copilot-requests.md), [request Copilot for one message](hosted-requests.md) or [set up Claude](claude-requests.md).
+- [Review a suggested setting change](setting-proposals.md), [check an external tool connection](mcp-transport.md) or [ask about a tool result](mcp-result-follow-up.md).
 
 ## Reading results
 
-- Code colors, plain code and local selection - [Code highlighting](code-highlighting.md)
-- Bounded local diagrams and exact source - [Mermaid diagrams](diagrams.md)
-- Crossed-out wording and source fallback - [Markdown strikethrough](markdown-strikethrough.md)
-- Separately review opening a result in your browser - [External browser](external-browser.md)
+Open [Details](responses-and-calls.md#brief-answers-and-full-details) to read a longer result. Learn about [code colours](code-highlighting.md), [diagrams](diagrams.md), [crossed-out words](markdown-strikethrough.md) and [opening a web result in your browser](external-browser.md).
 
 ## Words used in this guide
 
-- **Model**: the AI software that generates an answer. A local model runs on your
-  device; a hosted model sends the reviewed request to another company's service.
-- **Context**: extra material supplied with a question, such as earlier messages,
-  an instruction or selected file excerpts. Viewing something does not
-  automatically include it in a request.
-- **Instruction / prompt / skill / agent**: guidance for how to answer, a reusable
-  request, reusable task guidance, or a task profile with limits. None is permission
-  to run code or access your information.
-- **MCP**: Model Context Protocol, a way to connect tools offered by another
-  service. Adding a server does not sign in, connect or approve a tool call.
-- **USER / ASSISTANT / HOST**: your submitted words, a genuine model answer, or a
-  status reported by Kora. A HOST failure is not an AI answer.
-- **Unavailable / Unknown / Unconfirmed**: the feature cannot currently run, the
-  result is not known, or completion could not be verified. Do not treat these
-  as success or automatically repeat an action; inspect its status first.
+- **Model**: the AI that generates an answer. Check important facts before relying on it.
+- **Context**: extra information included with a question, such as earlier messages or selected files. Viewing something doesn't automatically include it.
+- **Instruction**: guidance for an answer. A **prompt** is a reusable request, a **skill** describes a task, and an **agent** has a role and limits.
+- **MCP**: Model Context Protocol, a way to connect tools from another service. Adding a server doesn't sign in or approve a tool call.
+- **USER**, **ASSISTANT** and **HOST**: your message, a model's answer and Kora's own status report. A status report isn't an AI answer.
+- **Unavailable** means something can't run now. **Unknown** or **Unconfirmed** means Kora couldn't verify the result. Check the original conversation before repeating an action.
 
 ## Open this guide
 
-Choose **Help > Documentation** from the tray, type **open documentation**, or use
-push-to-talk and say **"Kora, open documentation"**.
+Choose **Help > Documentation** from the tray, type `open documentation`, or say **"Kora, open documentation"** with push-to-talk. If you renamed Kora, use your [Assistant name](setting:settings.speech-audio.input.name).
 
 ## Important limitations
 
-- Exact commands are not fuzzy matching. See [Commands](commands.md) for accepted
-  variants and the different approval behavior of direct and model-suggested
-  actions.
-- Shutdown and computer-restart commands display proposals only; they do not
-  request Windows power changes.
-- Automatic call detection is unavailable. Use [manual call mode](responses-and-calls.md).
-- Ordinary responses during microphone capture are visual. Spoken previews and
-  approval prompts close capture; a new voice request needs a new PTT activation.
-  [Automatic voice replies](settings.md#conversational-voice-replies), On by
-  default unless an old reply setting was explicitly Off, covers eligible
-  clarification questions and spoken send/cancel after destination readback,
-  never approvals. Microphone consent, privacy and protected-call gates remain.
-- File/clipboard inspection does not select model context or grant transmission
-  consent. See [Privacy](privacy-safety-and-logs.md) before using retained content.
+- Use the [exact command](commands.md). Fetching a web page or checking for updates needs a network connection and permission.
+- [Shutting down or restarting the computer](skill-and-task-execution-design.md#script-preserving-fixed-action-bridge) requires a separate confirmation. Reviewing a skill isn't power consent.
+- If call detection isn't available, use [Manual call mode](setting:settings.calls.detection.manual-mode).
+- Kora normally shows responses on screen while the microphone is open. [Automatic voice replies](settings.md#conversational-voice-replies) can let you answer a question after Kora reads it aloud. They don't grant microphone access or approve work for you.
+- Previewing a file or the clipboard doesn't give permission to send its contents. Check [privacy and permissions](privacy-safety-and-logs.md) before sharing.

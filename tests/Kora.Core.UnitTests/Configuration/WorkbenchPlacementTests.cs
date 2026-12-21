@@ -6,12 +6,14 @@ namespace Kora.Core.UnitTests.Configuration;
 public sealed class WorkbenchPlacementTests
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Two_mode_geometry_round_trips_without_private_content(bool maximized)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Two_mode_geometry_round_trips_without_private_content(bool maximized, bool expanded)
     {
         var placement = new WorkbenchPlacement(new(-800, -500, 480.5, 360, 1.25),
-            new(120, 30, 1280, 820.5, 2), maximized);
+            new(120, 30, 1280, 820.5, 2), maximized, expanded);
         WorkbenchPlacement.Parse(placement.Serialize()).Should().Be(placement);
     }
 
@@ -22,6 +24,8 @@ public sealed class WorkbenchPlacementTests
     public void Partial_legacy_placement_keeps_unobserved_modes_absent_and_defaults_groups_open(string text)
     {
         var saved = WorkbenchPlacement.Parse(text);
+        saved.IsExpanded.Should().BeFalse();
+        saved.Serialize().Should().Be("3" + text[1..] + "\nCompact\nExpanded\nExpanded");
         saved.ActiveSessionsExpanded.Should().BeTrue();
         saved.DoneSessionsExpanded.Should().BeTrue();
         WorkbenchPlacement.Parse(saved.Serialize()).Should().Be(saved);
@@ -34,13 +38,27 @@ public sealed class WorkbenchPlacementTests
     [InlineData(true, true)]
     public void Independent_group_choices_round_trip(bool active, bool done)
     {
-        var saved = new WorkbenchPlacement(null, null, false, active, done);
+        var saved = new WorkbenchPlacement(null, null, false, IsExpanded: true, active, done);
         WorkbenchPlacement.Parse(saved.Serialize()).Should().Be(saved);
+    }
+
+    [Theory]
+    [InlineData("Compact", false, true, true)]
+    [InlineData("Expanded", true, true, true)]
+    [InlineData("Expanded\nCollapsed", false, true, false)]
+    [InlineData("Collapsed\nExpanded", false, false, true)]
+    public void Version_two_preserves_saved_choices_and_absent_bounds(string choices, bool expanded, bool active, bool done)
+    {
+        WorkbenchPlacement.Parse("2\n-\n-\nNormal\n" + choices).Should().Be(new WorkbenchPlacement(null, null, false, expanded, active, done));
     }
 
     [Theory]
     [InlineData("")]
     [InlineData("2\n-\n-\nNormal")]
+    [InlineData("2\n-\n-\nNormal\nUnknown")]
+    [InlineData("2\n-\n-\nMinimized\nExpanded")]
+    [InlineData("3\n-\n-\nNormal\nCompact")]
+    [InlineData("2\n-\n-\nNormal\nCompact\nextra")]
     [InlineData("1\n-\n-\nMinimized")]
     [InlineData("1\n-\n-\nNormal\nextra")]
     [InlineData("1\nbad\n-\nNormal")]
@@ -48,6 +66,9 @@ public sealed class WorkbenchPlacementTests
     [InlineData("2\n-\n-\nNormal\nExpanded\nfalse")]
     [InlineData("2\n-\n-\nNormal\nExpanded\nCollapsed\nextra")]
     [InlineData("3\n-\n-\nNormal\nExpanded\nCollapsed")]
+    [InlineData("3\n-\n-\nNormal\nCollapsed\nExpanded\nCollapsed")]
+    [InlineData("3\n-\n-\nNormal\nCompact\nUnknown\nExpanded")]
+    [InlineData("3\n-\n-\nNormal\nExpanded\nCollapsed\nUnknown")]
     [InlineData("1\nx|0|480|360|1\n-\nNormal")]
     [InlineData("1\n0|y|480|360|1\n-\nNormal")]
     [InlineData("1\n0|0|wide|360|1\n-\nNormal")]

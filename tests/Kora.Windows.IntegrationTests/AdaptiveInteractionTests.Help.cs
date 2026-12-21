@@ -1,12 +1,16 @@
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 using AwesomeAssertions;
 
 using Kora.Application.Documentation;
+using Kora.Controls;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -63,7 +67,8 @@ public sealed partial class AdaptiveInteractionTests
             var search = view.FindControl<TextBox>("DocumentationFilter")!;
             var clear = view.FindControl<Button>("ClearDocumentationSearch")!;
             var empty = view.FindControl<TextBlock>("NoMatchingPages")!;
-            var links = view.FindControl<StackPanel>("NavigationPanel")!.Children.OfType<Button>().ToArray();
+            var links = view.FindControl<ListBox>("NavigationPanel")!;
+            IEnumerable<string> Titles() => links.Items.Cast<UserDocumentationPage>().Select(page => page.Title);
             var document = view.FindControl<StackPanel>("DocumentPanel")!;
             var original = document.Children[0];
 
@@ -71,17 +76,18 @@ public sealed partial class AdaptiveInteractionTests
             {
                 search.Text = text;
                 Dispatcher.UIThread.RunJobs();
-                links.Where(link => link.IsVisible).Select(link => link.Content).Should().Equal(titles);
+                Titles().Should().Equal(titles);
                 empty.IsVisible.Should().Be(titles.Length == 0);
             }
 
             search.Focus().Should().BeTrue();
             window.KeyTextInput("  sTaRT ");
             Dispatcher.UIThread.RunJobs();
-            links.Single(link => link.IsVisible).Content.Should().Be("Start");
+            Titles().Should().Equal("Start");
             Filter("  VoIcE   \t controls  ", "Audio");
             document.Children[0].Should().BeSameAs(original);
-            links.Single(link => link.IsVisible).Focus().Should().BeTrue();
+            window.UpdateLayout();
+            links.ContainerFromIndex(0)!.Focus().Should().BeTrue();
             window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
             window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
             var selected = document.Children[0];
@@ -98,7 +104,8 @@ public sealed partial class AdaptiveInteractionTests
             search.IsFocused.Should().BeTrue();
             search.Text.Should().BeEmpty();
             empty.IsVisible.Should().BeFalse();
-            links.Where(link => link.IsVisible).Select(link => link.Content).Should().Equal("Start", "Audio");
+            Titles().Should().Equal("Start", "Audio");
+            links.SelectedIndex.Should().Be(1);
             document.Children[0].Should().BeSameAs(selected);
             guide.PageReads.Should().Be(1);
         });
@@ -125,6 +132,145 @@ public sealed partial class AdaptiveInteractionTests
             resolutions.Should().Be(1);
             window.IsVisible.Should().BeFalse();
         });
+    }
+
+    [Fact]
+    public Task Help_links_scroll_focus_select_and_ignore_detached_or_external_targets() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            var pages = new LinkedGuide();
+            var window = new DocumentationWindow(pages, f.Native.Main);
+            try
+            {
+                window.Show();
+                var navigation = window.FindControl<ListBox>("NavigationPanel")!;
+                var panel = window.FindControl<StackPanel>("DocumentPanel")!;
+                var reader = window.FindControl<ScrollViewer>("DocumentScrollViewer")!;
+                HyperlinkButton Link(string name) => panel.GetVisualDescendants().OfType<HyperlinkButton>()
+                    .Single(button => string.Equals(AutomationProperties.GetName(button), name, StringComparison.Ordinal));
+                navigation.SelectedIndex.Should().Be(0);
+                panel.GetVisualDescendants().OfType<HyperlinkButton>().Should().HaveCount(4);
+                panel.GetVisualDescendants().OfType<TextBlock>().Should().NotContain(block =>
+                    block.Text != null && block.Text.Contains("destination:", StringComparison.Ordinal));
+                var stale = Link("Next");
+                var jump = Link("Jump");
+                var point = jump.TranslatePoint(new Point(jump.Bounds.Width / 2, jump.Bounds.Height / 2), window)!.Value;
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                window.UpdateLayout();
+                reader.Offset.Y.Should().BePositive();
+                panel.Children.OfType<TextBlock>().Single(block => block.Text is "Local topic").IsFocused.Should().BeTrue();
+                stale.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                navigation.SelectedIndex.Should().Be(0);
+                Link("Next").Focus().Should().BeTrue();
+                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+                window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+                window.UpdateLayout();
+                navigation.SelectedIndex.Should().Be(1);
+                reader.Offset.Y.Should().BePositive();
+                panel.Children.OfType<TextBlock>().Single(block => block.Text is "Other topic").IsFocused.Should().BeTrue();
+                Link("Start").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                window.UpdateLayout();
+                navigation.SelectedIndex.Should().Be(0);
+                reader.Offset.Y.Should().Be(0);
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
+    public Task Help_reader_reflows_with_window_width_and_keyboard_navigation_wraps_long_titles() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            var pages = new LinkedGuide();
+            var window = new DocumentationWindow(pages, f.Native.Main) { Width = 900 };
+            try
+            {
+                window.Show();
+                var navigation = window.FindControl<ListBox>("NavigationPanel")!;
+                var row = (ListBoxItem)navigation.ContainerFromIndex(1)!;
+                var title = row.GetVisualDescendants().OfType<TextBlock>().Single(block =>
+                    string.Equals(block.Text, pages.GetPages()[1].Title, StringComparison.Ordinal));
+                title.Bounds.Height.Should().BeGreaterThan(title.FontSize * 2);
+                title.Bounds.Width.Should().BeLessThan(navigation.Bounds.Width);
+                navigation.ContainerFromIndex(0)!.Focus();
+                window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+                window.KeyRelease(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+                window.UpdateLayout();
+                navigation.SelectedIndex.Should().Be(1);
+                var panel = window.FindControl<StackPanel>("DocumentPanel")!;
+                var paragraph = panel.Children.OfType<TextBlock>().First(block => block.Text!.StartsWith("Read ", StringComparison.Ordinal));
+                var narrowHeight = paragraph.Bounds.Height;
+                window.Width = 1560;
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                paragraph.Bounds.Width.Should().BeGreaterThan(1100);
+                paragraph.Bounds.Height.Should().BeLessThan(narrowHeight);
+                paragraph.Text.Should().Contain("Read this").And.Contain("line" + Environment.NewLine + "break");
+                panel.Children.OfType<TextBlock>().Should().Contain(block => block.Text == "- First item");
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
+    public Task Help_setting_link_requires_an_active_id_and_opens_only_that_row_without_changing_it() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            await f.Run("show sessions");
+            var window = f.Window!;
+            var theme = f.Native.Main.ThemeMode;
+            using var settings = new SettingsWindowController(f.Native.Main, NullLogger<SettingsWindowController>.Instance);
+            settings.BindWorkbench(() => window, view => window.ShowHostedView(WorkbenchActivity.Settings, view));
+            using var help = new DocumentationWindowController(new LinkedGuide(), f.Native.Main,
+                NullLogger<DocumentationWindowController>.Instance, settings: settings);
+            help.BindWorkbench(() => window, view => window.ShowHostedView(WorkbenchActivity.Help, view));
+            f.Native.Main.ShowDocumentation();
+            HeadlessSession.SetActivation(window, true);
+            window.UpdateLayout();
+            var view = (DocumentationView)window.PresentedHostedView!;
+            async Task ClickAsync(string label)
+            {
+                view.GetVisualDescendants().OfType<HyperlinkButton>()
+                    .Single(button => string.Equals(AutomationProperties.GetName(button), "Open setting: " + label, StringComparison.Ordinal))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await view.SettingNavigation;
+            }
+            await ClickAsync("Not a row");
+            window.ActiveActivity.Should().Be(WorkbenchActivity.Help);
+            var status = view.FindControl<TextBlock>("GuideStatus")!;
+            status.IsEffectivelyVisible.Should().BeTrue();
+            status.Text.Should().Contain("Settings didn't open");
+            await ClickAsync("Theme");
+            window.ActiveActivity.Should().Be(WorkbenchActivity.Settings, f.Native.Main.Transcript);
+            var browser = ((SettingsView)window.PresentedHostedView!).FindControl<SettingsBrowser>("SettingsTabs")!;
+            browser.Filter.Should().Be("settings.appearance.theme-and-reading.theme");
+            browser.MatchCount.Should().Be(1);
+            browser.IsSettingVisible(browser.Filter).Should().BeTrue();
+            f.Native.Main.ThemeMode.Should().Be(theme);
+            f.Admission.Calls.Should().Be(0);
+        });
+
+    private sealed class LinkedGuide : IUserDocumentationProvider
+    {
+        private static readonly string Padding = string.Concat(Enumerable.Repeat("More text.\n\n", 32));
+        private readonly UserDocumentationPage[] pages =
+        [
+            new("start", "Start", "# Start\n\n[Jump](#local-topic) [Not a row](setting:settings.appearance) "
+                + "[Theme](setting:settings.appearance.theme-and-reading.theme) [External](https://example.invalid) "
+                + "[File](../other.md) `[literal](other.md)`\n\n" + Padding + "## Local topic\n\n- [**Next**](other.md#other-topic)"),
+            new("other", "A long page title with enough words to wrap onto several lines without clipping",
+                "# Other\n\nRead\nthis " + string.Concat(Enumerable.Repeat("paragraph ", 65)) + "line  \nbreak\n\n"
+                + "- First item\n\n" + Padding + "## Other topic\n\n[Start](start.md)"),
+        ];
+
+        public IReadOnlyList<UserDocumentationPage> GetPages() => pages;
+        public UserDocumentationPage GetStartPage() => pages[0];
     }
 
     private sealed class Guide : IUserDocumentationProvider

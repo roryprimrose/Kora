@@ -1,4 +1,4 @@
-# Passive Mermaid diagrams
+# Read diagrams
 
 Mermaid in an explicitly opened **Details** view remains exact, inert source.
 Opening Details, selecting a block or receiving a model answer does not start
@@ -9,13 +9,13 @@ from conversation and approval controls.
 Choose **Render selected Mermaid diagram** to draw the supported local subset.
 Unsupported content shows labelled source fallback and keeps the complete
 original text visible. A document cannot install a renderer or weaken its
-limits ([native renderer](../src/Kora/Diagrams/MermaidRenderer.cs)).
+limits.
 
 ## Bounded native profile
 
 The implemented local renderer supports only a small Mermaid subset, not the
 full Mermaid web engine. It does not download components, run JavaScript or
-send your diagram to an online service ([native renderer](../src/Kora/Diagrams/MermaidRenderer.cs)).
+send your diagram to an online service.
 
 The profile implements:
 

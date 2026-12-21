@@ -148,7 +148,8 @@ public sealed partial class App : Avalonia.Application
             documentationWindow = new DocumentationWindowController(
                 Services.GetRequiredService<IUserDocumentationProvider>(),
                 viewModel,
-                Services.GetRequiredService<ILogger<DocumentationWindowController>>());
+                Services.GetRequiredService<ILogger<DocumentationWindowController>>(),
+                settingsWindow);
             responseWindow = new ResponseWindowController(
                 viewModel,
                 Services.GetRequiredService<ILogger<ResponseWindowController>>(), detailWindow,

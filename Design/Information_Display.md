@@ -1077,6 +1077,18 @@ Semantic expansion is UTF-8-budgeted while building, including repeated
 reference-link destinations, before any control or joined projection is
 published.
 
+### Embedded Help navigation
+
+Only the [Help reader](../src/Kora/DocumentationView.axaml.cs) turns parsed
+[guide links](../CONTRIBUTING.md#guide-links) into inline navigation. Targets are
+exact embedded pages, their GitHub-style heading IDs or individual current
+Settings rows. The user must activate a link in the visible guide. Settings
+navigation checks the host's current row index and uses the existing local
+Settings review and privacy checks. It changes only the filter, not preferences
+or permissions. No file, process or external URL opens. The original semantic
+projection, source fallback, Details, grant reviews and chat do not inherit
+Help actions.
+
 ### Document-local heading and final-table interaction
 
 Scoped Markdown **Details** preserves the same complete source and semantic
@@ -2008,11 +2020,12 @@ Installed keyboard/screen-reader/theme/DPI, rich clipboard paste-consumer and RC
 
 The implemented Documentation window renders only build-time embedded
 `docs/*.md` resources. It parses them locally with Markdig and creates native
-Avalonia heading, paragraph, list, quote, code, and divider controls. Links are
-displayed as inert text and raw HTML is never executed. The renderer cannot
-load network content, invoke commands, open the microphone, or dispatch tools.
-Navigation is provided by the host-owned page list, and shared dynamic theme
-resources apply System, Light, or Dark immediately.
+Avalonia heading, paragraph, list, quote, code, and divider controls. Only the
+visible Help reader enables [embedded Help navigation](#embedded-help-navigation)
+to guide pages, headings and current individual Settings rows. Other links are
+inert. Raw HTML never executes. Rendering cannot load network content, run
+commands, open the microphone or dispatch tools. The host owns page search
+and navigation. System, Light and Dark theme changes apply immediately.
 
 Embedded guide pages in Documentation may
 show bundled pictures from `docs/images`. The build embeds only lowercase

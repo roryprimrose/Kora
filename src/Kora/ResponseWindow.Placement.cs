@@ -18,6 +18,8 @@ public sealed partial class ResponseWindow
     private WindowState expandedRestoreState;
     private WindowState stateBeforeMinimize;
     private bool placementLoaded;
+    private bool savedExpanded;
+    private bool presentationModeSelected;
     private volatile bool placementLoading;
     private bool compactPlacementChanged;
     private bool expandedPlacementChanged;
@@ -46,6 +48,7 @@ public sealed partial class ResponseWindow
     /// <summary>Gets the placement this window has loaded and since tracked, or <see langword="null"/> if it never loaded.</summary>
     internal WorkbenchPlacement? ConfirmedPlacement => placementLoaded
         ? new(compactBounds, expandedBounds, expandedRestoreState == WindowState.Maximized,
+            presentationModeSelected ? IsExpanded : savedExpanded,
             SessionWorkspace.ActiveSessionsExpanded, SessionWorkspace.DoneSessionsExpanded)
         : null;
 
@@ -61,6 +64,7 @@ public sealed partial class ResponseWindow
         expandedBounds = placement.Expanded;
         expandedRestoreState = placement.ExpandedMaximized ? WindowState.Maximized : WindowState.Normal;
         SessionWorkspace.RestoreSessionGroups(placement.ActiveSessionsExpanded, placement.DoneSessionsExpanded);
+        savedExpanded = placement.IsExpanded;
         placementLoaded = true;
     }
 
@@ -98,9 +102,16 @@ public sealed partial class ResponseWindow
                 SessionWorkspace.RestoreSessionGroups(
                     activeSessionGroupChanged ? SessionWorkspace.ActiveSessionsExpanded : saved?.ActiveSessionsExpanded ?? true,
                     doneSessionGroupChanged ? SessionWorkspace.DoneSessionsExpanded : saved?.DoneSessionsExpanded ?? true);
+                savedExpanded = saved?.IsExpanded == true;
                 placementLoaded = true;
-                if (placementRevision == revision && IsVisible && viewModel.CanRevealPrivatePresentation)
-                { ApplyPlacement(IsExpanded); }
+                var restoreBounds = placementRevision == revision;
+                if (IsVisible && viewModel.CanRevealPrivatePresentation)
+                {
+                    if (!presentationModeSelected && savedExpanded)
+                    { SetExpanded(true, preservePresentation: true, openChat: false, restorePlacement: restoreBounds); }
+                    if (restoreBounds) { ApplyPlacement(IsExpanded); }
+                    else { CaptureNormalBounds(); }
+                }
                 else { CaptureNormalBounds(); }
                 if (activeSessionGroupChanged || doneSessionGroupChanged) { FlushPlacement(); }
             }, DispatcherPriority.Normal, token);
@@ -121,6 +132,7 @@ public sealed partial class ResponseWindow
                     compactPlacementChanged ? compactBounds : saved?.Compact,
                     expandedPlacementChanged ? expandedBounds : saved?.Expanded,
                     expandedPlacementChanged ? expandedRestoreState == WindowState.Maximized : saved?.ExpandedMaximized == true,
+                    presentationModeSelected ? IsExpanded : saved?.IsExpanded == true,
                     activeSessionGroupChanged ? SessionWorkspace.ActiveSessionsExpanded : saved?.ActiveSessionsExpanded ?? true,
                     doneSessionGroupChanged ? SessionWorkspace.DoneSessionsExpanded : saved?.DoneSessionsExpanded ?? true);
 #pragma warning disable VSTHRD003 // Joins only this closed window's retained atomic writes before saving its pending choices.
@@ -221,9 +233,7 @@ public sealed partial class ResponseWindow
     {
         if (placementPreferences is null || !placementLoaded || applyingPlacement) { return; }
         CaptureModePlacement();
-        var snapshot = new WorkbenchPlacement(compactBounds, expandedBounds,
-            expandedRestoreState == WindowState.Maximized,
-            SessionWorkspace.ActiveSessionsExpanded, SessionWorkspace.DoneSessionsExpanded);
+        var snapshot = ConfirmedPlacement!;
         var previous = placementWrites;
         placementWrites = SavePlacementAsync(previous, placementPreferences, snapshot);
         PlacementOperation = placementWrites;

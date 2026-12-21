@@ -144,7 +144,7 @@ public sealed partial class AdaptiveInteractionTests
                 record.Host!.SessionId == message.Request.SessionId
                 && record.Host.RequestId == message.Request.RequestId && record.Host.TaskId == message.Request.TaskId);
             var body = RequestEvidenceText(view);
-            body.Text.Should().Contain("Submit a message").And.Contain("Committed interaction audit")
+            body.Text.Should().Contain("A message submission was recorded as successful.").And.Contain("Committed interaction audit")
                 .And.NotContain("kora-evidence:").And.NotContain(message.Body);
             await view.RevalidateEvidenceAsync();
             view.DetailsVisible.Should().BeTrue();
@@ -441,7 +441,11 @@ public sealed partial class AdaptiveInteractionTests
             detail.Page.Status.Should().Be(unavailable ? EvidencePageStatus.Unavailable : EvidencePageStatus.Available);
             detail.Label.Should().Contain(unavailable ? "Unavailable" : "0 records");
             var body = RequestEvidenceText(f.Window!.SessionView);
-            body.Text.Should().Contain(unavailable ? "Unavailable" : "Read-only");
+            body.Text.Should().Contain("Read-only");
+            if (unavailable)
+            {
+                body.Text.Should().Contain("Some sources are unavailable. These results are incomplete.");
+            }
             await f.Model.OpenEvidenceDetailsAsync(detail);
             reader.Queries.Should().HaveCount(2).And.OnlyContain(query =>
                 query.Source == EvidenceSource.AuthorityAudit && query.RequestId == message.Request.RequestId

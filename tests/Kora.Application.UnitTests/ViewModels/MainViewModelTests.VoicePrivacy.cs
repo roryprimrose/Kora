@@ -873,6 +873,7 @@ public sealed partial class MainViewModelTests
     {
         var fixture = CreateVoicePrivacyFixture();
         await fixture.ViewModel.InitializeAsync();
+        await fixture.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
         await fixture.ViewModel.BeginPushToTalkAsync();
 
         (await fixture.ViewModel.TryPrepareHandoffAsync()).Should().BeTrue();
@@ -897,6 +898,7 @@ public sealed partial class MainViewModelTests
     {
         var fixture = CreateVoicePrivacyFixture();
         await fixture.ViewModel.InitializeAsync();
+        await fixture.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
         fixture.Session.IsUnlocked = false;
         (await fixture.ViewModel.TryPrepareHandoffAsync()).Should().BeFalse();
         fixture.Session.IsUnlocked = true;
@@ -912,6 +914,7 @@ public sealed partial class MainViewModelTests
     {
         var fixture = CreateVoicePrivacyFixture();
         await fixture.ViewModel.InitializeAsync();
+        await fixture.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
         fixture.Voice.StopException = new IOException("capture release failed");
 
         (await fixture.ViewModel.TryPrepareHandoffAsync()).Should().BeFalse();
@@ -1604,6 +1607,7 @@ public sealed partial class MainViewModelTests
     {
         var fixture = CreateVoicePrivacyFixture();
         await fixture.ViewModel.InitializeAsync();
+        await fixture.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
         await fixture.ViewModel.ToggleListeningCommand.ExecuteAsync();
         if (blocker is "disposed") { fixture.ViewModel.Dispose(); }
         if (blocker is "handoff") { (await fixture.ViewModel.TryPrepareHandoffAsync()).Should().BeTrue(); }
@@ -2040,6 +2044,7 @@ public sealed partial class MainViewModelTests
     {
         var fixture = CreateVoicePrivacyFixture();
         await fixture.ViewModel.InitializeAsync();
+        await fixture.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
         (await fixture.ViewModel.TryPrepareHandoffAsync()).Should().BeTrue();
         fixture.ViewModel.RequestVoiceRecovery();
         await fixture.ViewModel.SetVoiceConsentAsync(false);
@@ -2627,6 +2632,7 @@ public sealed partial class MainViewModelTests
     {
         var fixture = CreateVoicePrivacyFixture();
         await fixture.ViewModel.InitializeAsync();
+        await fixture.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
         if (handoff)
         {
             (await fixture.ViewModel.TryPrepareHandoffAsync()).Should().BeTrue();

@@ -31,16 +31,47 @@
                        Text="No pages match. Try different words or clear the search."
                        AutomationProperties.LiveSetting="Polite" />
           </StackPanel>
-          <ScrollViewer x:Name="NavigationScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <StackPanel x:Name="NavigationPanel" Margin="22,0,22,22" Spacing="6" />
-          </ScrollViewer>
+          <ListBox x:Name="NavigationPanel" Grid.Row="1" AutomationProperties.Name="Help pages"
+                   Background="Transparent" BorderThickness="0" Padding="8,10"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                   ScrollViewer.VerticalScrollBarVisibility="Auto">
+            <ListBox.Styles>
+              <Style Selector="ListBoxItem">
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="Padding" Value="12,7" />
+                <Setter Property="Foreground" Value="{DynamicResource KoraForegroundBrush}" />
+                <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+              </Style>
+              <Style Selector="ListBoxItem:pointerover">
+                <Setter Property="Background" Value="{DynamicResource KoraSurfaceBrush}" />
+              </Style>
+              <Style Selector="ListBoxItem:selected">
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{DynamicResource KoraAccentBrush}" />
+                <Setter Property="Background" Value="{DynamicResource KoraSurfaceBrush}" />
+              </Style>
+              <Style Selector="ListBoxItem:focus-visible TextBlock">
+                <Setter Property="TextDecorations" Value="Underline" />
+              </Style>
+            </ListBox.Styles>
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
         </Grid>
       </Border>
 
-      <ScrollViewer x:Name="DocumentScrollViewer" Grid.Column="1" VerticalScrollBarVisibility="Auto">
-        <StackPanel x:Name="DocumentPanel" Margin="44,36,54,60" MaxWidth="760"
-                    HorizontalAlignment="Left" Spacing="4" />
-      </ScrollViewer>
+      <Grid x:Name="GuideReader" Grid.Column="1" RowDefinitions="Auto,*">
+        <controls:NamedTextBlock x:Name="GuideStatus" Margin="20,8" TextWrapping="Wrap"
+                     IsVisible="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                     AutomationProperties.Name="Help navigation status" AutomationProperties.LiveSetting="Polite" />
+        <ScrollViewer x:Name="DocumentScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
+          <StackPanel x:Name="DocumentPanel" Margin="28,12,28,36" Spacing="4" />
+        </ScrollViewer>
+      </Grid>
     </Grid>
   </Grid>
 </UserControl>

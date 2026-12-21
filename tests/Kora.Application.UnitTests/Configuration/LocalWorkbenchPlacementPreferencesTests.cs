@@ -10,8 +10,10 @@ public sealed class LocalWorkbenchPlacementPreferencesTests : IDisposable
     private readonly string root = Path.Combine(Environment.CurrentDirectory, ".net-test-artifacts",
         "workbench-placement-" + Guid.NewGuid().ToString("N"));
 
-    [Fact]
-    public void Restart_restores_both_modes_and_preserves_unrelated_preferences()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Restart_restores_both_modes_and_preserves_unrelated_preferences(bool expanded)
     {
         var paths = new Paths(root);
         var preferences = new LocalWorkbenchPlacementPreferences(paths);
@@ -19,7 +21,7 @@ public sealed class LocalWorkbenchPlacementPreferencesTests : IDisposable
         var store = new LocalPreferenceStore(paths);
         store.WriteText("unrelated.txt", "unchanged");
         var placement = new WorkbenchPlacement(new(-120, 25, 480, 360, 1),
-            new(50, 20, 1280, 820, 1.5), true, false, true);
+            new(50, 20, 1280, 820, 1.5), true, expanded, ActiveSessionsExpanded: false, DoneSessionsExpanded: true);
         preferences.Save(placement);
         new LocalWorkbenchPlacementPreferences(store).Load().Should().Be(placement);
         store.ReadText("unrelated.txt").Should().Be("unchanged");

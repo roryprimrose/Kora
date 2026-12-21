@@ -1,42 +1,29 @@
 # Inspect activity records
 
-Open **Audit** or **Logs** from the workbench rail. Choose **Refresh** to read
-a fresh page, then select a record for its formatted details. Use the filters
-to narrow the search. Activity history has no AI question panel, whole-page raw
-viewer, dedicated Find, copy or export action.
+Open **Audit** to check what Kora requested, allowed or completed. Open **Logs** to investigate an error. An approval alone doesn't mean the action finished.
 
-Audit rows lead with the recorded outcome and local time. Select a row for one
-short explanation of what was requested, allowed or recorded as successful.
-A recorded approval is not proof that the operation finished. Reasons appear
-only when the record explains them; exact codes and identifiers remain under
-**Technical references**.
+## Find a record
 
-Use **Application logs** to read saved diagnostics for the selected audit
-record's session and operation. If the search completes with no matches, Kora
-says **No application logs were found for this audit record**. Partial searches
-and known gaps cannot establish that no logs exist.
+1. Choose **When**. In Audit, choose a **Result**. In Logs, choose a **Minimum level** to include that level and more serious messages.
+2. Use **Search audit** for part of an action name or **Search logs** for words in a message or recorded value.
+3. Open **Scope**. Choose **All activity**, **Application only** for records without a conversation, or a specific conversation. **Search sessions** filters only the choices already loaded. Use **Load sessions** or **Load more sessions** if needed, then choose the conversation.
+4. Choose **Refresh** for fresh results. Use **More records** if available, even after an empty page. An incomplete search can't show that nothing happened. **Reset filters** restores the defaults.
 
-**Related activity** shows connected records in a compact list. The action
-appears once above matching rows; differing actions stay visible. **Starting
-record** marks the record you followed, not whichever row is selected.
-Each receipt remains separate. Matching times, names or connections do not
-prove that records describe one attempt.
+## Follow a record
 
-**This request** reads only records matching the selected session, request and
-audit reference. Other requests for the same action may have different
-references, so this is not its full history. Choose **More records** when another
-page is available.
+Open **More record actions** on a row, right-click it or press **Shift+F10**. Depending on the record, you can choose:
 
-Logs distinguish application messages, recorded operations and audit copies.
-The message and any recorded operation outcome are shown as facts, not a
-guessed cause, impact or recovery. Use **Review problem report** when that action
-is available. Extra diagnostic fields remain under **Technical references**.
+- **Matching request records** for the same request and audit reference, not the entire history of an action.
+- **View application logs** for messages linked to the same operation.
+- **View events for this operation** for events in the same source and conversation across retained dates.
 
-**Back to results** restores the previous page and selection without reading.
-While a linked search is pending, **Cancel search** also returns immediately.
-If the read was interrupted while checking saved activity, or saved activity
-was still in use, choose **Back to results**; this is not an empty result.
-Privacy loss clears private results instead of restoring them.
+Choose **Back to results** to return to the previous page. During a related search, **Cancel search** also takes you back. If Kora couldn't check saved activity, don't treat this as an empty result. See [storage and search problems](troubleshooting.md#private-durable-storage-cannot-reopen-after-interruption).
+
+## Copy one record
+
+Other apps, clipboard history or sync may keep a copy after Kora deletes the original. Open **More record actions** and choose **Copy details...**. Review the statement, category, result, local time, source and permitted identifiers. Choose **Copy details** to replace the clipboard or **Cancel** to keep it unchanged.
+
+If the record or your access changes, choose **Refresh** and review the record again. A failed copy isn't confirmation that the clipboard changed. Kora doesn't retry automatically. You can't copy or export an entire page or ask AI about it here.
 
 ## Voice
 
@@ -45,9 +32,5 @@ followed by **search evidence log** to read a bounded Logs page for that exact
 conversation. **Next evidence page** continues the same snapshot without
 broadening its scope. Kora speaks only the conversation name, record count and
 whether more pages are available, not record content.
-
-The former **evidence question**, **confirm evidence answer** and
-**cancel evidence answer** commands are retired. They cannot start a model
-request, create a conversation or fall through to Chat.
 
 See [privacy and source limits](privacy-safety-and-logs.md#read-only-evidence-inspection).

@@ -10,7 +10,7 @@ public sealed class OwnedSkillAuthoringGuideTests
     {
         var guide = new EmbeddedUserDocumentationProvider().GetPages()
             .Single(page => string.Equals(page.Id, "owned-skill-authoring", StringComparison.Ordinal));
-        guide.Title.Should().Be("Create and use a declarative skill");
+        guide.Title.Should().Be("Create and use a skill");
         guide.Markdown.Should().Contain("owned skill review publish daily-review 1.0.0")
             .And.Contain("owned skill confirm publish daily-review 1.0.0")
             .And.Contain("owned skill review delete daily-review 1.0.0")

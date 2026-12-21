@@ -11,6 +11,7 @@ public sealed class DocumentationWindowController : IDisposable
     private readonly IUserDocumentationProvider documentation;
     private readonly MainViewModel viewModel;
     private readonly ILogger<DocumentationWindowController> logger;
+    private readonly SettingsWindowController? settings;
     private DocumentationWindow? window;
     private bool disposed;
     private DocumentationView? view;
@@ -27,11 +28,13 @@ public sealed class DocumentationWindowController : IDisposable
     public DocumentationWindowController(
         IUserDocumentationProvider documentation,
         MainViewModel viewModel,
-        ILogger<DocumentationWindowController> logger)
+        ILogger<DocumentationWindowController> logger,
+        SettingsWindowController? settings = null)
     {
         this.documentation = documentation;
         this.viewModel = viewModel;
         this.logger = logger;
+        this.settings = settings;
         viewModel.DocumentationRequested += OnDocumentationRequested;
         viewModel.PrivacyClosureRequested += OnPrivacyClosureRequested;
     }
@@ -68,7 +71,7 @@ public sealed class DocumentationWindowController : IDisposable
             if (view is null)
             {
                 viewOwner = getWorkbench();
-                view = new DocumentationView(documentation, viewModel, viewOwner);
+                view = new DocumentationView(documentation, viewModel, viewOwner, settings);
                 viewOwner.Closed += OnHostedOwnerClosed;
             }
             presentWorkbench(view);
@@ -85,7 +88,7 @@ public sealed class DocumentationWindowController : IDisposable
 
     private DocumentationWindow CreateWindow()
     {
-        var documentationWindow = new DocumentationWindow(documentation, viewModel);
+        var documentationWindow = new DocumentationWindow(documentation, viewModel, settings);
         documentationWindow.Closed += OnWindowClosed;
         return documentationWindow;
     }

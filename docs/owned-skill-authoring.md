@@ -1,42 +1,32 @@
-# Create and use a declarative skill
+# Create and use a skill
 
-A skill is reusable task guidance. This editor saves a new immutable version
-that cannot be overwritten. It does not enable, select, advertise or invoke
-the saved skill. You can create and inspect skills
-without AI. **Using one for an answer is unavailable in this build**, because
-no local model is approved.
+A skill is guidance you can reuse for a task. You can write and inspect a skill without AI. Saving creates a new version that can't be overwritten. Saving doesn't enable, select, advertise or invoke the skill. For an AI answer, you also need a [model](settings.md#models) that supports the skill.
 The separate [native observation workflow](#author-and-run-an-ordered-host-observation-workflow) below uses no model and does not qualify or enable one.
 
 Start with [a purpose](#create-a-new-skill-from-a-purpose) or [manual create and save](#complete-operation), then
 [review a saved version for use](#review-and-invoke-one-saved-revision).
-For a primary skill plus separate notes, use the [Markdown component package
-operation](#author-a-markdown-component-package), not one combined guidance field.
+For a skill with separate notes, [save the files together](#author-a-markdown-component-package) rather than copying them into one field.
 The [file format](#native-v1-format) is needed only if you inspect the saved
 files; the native editor prepares them for you.
 
 The owned-skill editor opens inside the expanded Kora workbench. Complete source reviews,
 publication confirmations, rename/deletion decisions and local model disclosures use its
-supporting review tabs, not additional Kora windows ([editor](../src/Kora/OwnedSkillEditorView.cs),
-[production binding](../src/Kora/App.OwnedSkillAuthoring.cs)).
+supporting review tabs, not additional Kora windows.
 Hiding, minimizing or leaving the editor retains the volatile draft but expires its pending
 reviews; returning never saves or accepts them. **Close editor** offers Save, Discard or Cancel
-for an unsaved draft, and Cancel keeps the workbench open
-([hosted lifecycle regressions](../tests/Kora.Windows.IntegrationTests/OwnedSkillAuthoringNativeTests.Workbench.cs)).
+for an unsaved draft, and Cancel keeps the workbench open.
 
 Saved owned-skill use opens in a supporting review tab as well, including the
-separate owned read-only MCP route ([use view](../src/Kora/OwnedSkillInvocationView.cs),
-[MCP presentation](../src/Kora/OwnedSkillInvocationController.Mcp.cs)).
+separate owned read-only MCP route.
 The authoring view stays in place; opening a supporting review is not leaving or
 closing that editor. Hiding or changing review tabs retires unconfirmed use,
 but does not stop an already confirmed admitted task. Late answers remain in their
 exact original conversation, not the restored old review. Explicit **Cancel and close use**
-still retires authority and joins actual resources
-([hosted use regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.OwnedSkillWorkbench.cs)).
+still retires authority and joins actual resources.
 
 ## Rename one complete owned native package
 
-Rename changes a saved package's canonical ID, not its readable name, version or unsaved draft. It supports the current native v1/v2/v3/v4 two-file formats only, never a primary-only `SKILL.md` move or a shared/profile/reference-package mutation
-([rename proposal](../src/Kora.Core/Skills/OwnedSkillRename.cs), [native writer](../src/Kora.Windows/Skills/WindowsOwnedDeclarativeSkillStore.Rename.cs)).
+Rename changes a saved package's canonical ID, not its readable name, version or unsaved draft. It supports the current native v1/v2/v3/v4 two-file formats only, never a primary-only `SKILL.md` move or a shared/profile/reference-package mutation.
 Native v5 Markdown packages are refused after primary-declaration inspection,
 before reading reference bodies or opening rename reviews; their original complete trees remain unchanged.
 
@@ -44,27 +34,27 @@ before reading reference bodies or opening rename reviews; their original comple
 2. Select the exact saved package, enter a distinct **New owned package ID**, then choose **Rename selected package**. Alternatively, type `owned skill rename example 1.0.0 renamed`. The same exact command with the current assistant-name prefix is available through eligible activated voice.
 3. Review the complete original and proposed files, exact old/new destinations and revisions, unchanged version/readable name/guidance/declarations, and reference/authority consequences. Continue, then separately confirm **Rename only this complete package**. Cancel or **Escape** rejects either review without renaming; the editor and source remain intact.
 4. After verified completion, choose **List**, select the new package and **Reopen**, or type `owned skill reopen renamed 1.0.0`. Native v4 uses its existing separate `owned skill workflow reopen renamed 1.0.0` editor.
-   The new identity remains inactive and needs fresh independent use review, enablement and any action permission ([native operation](../src/Kora/OwnedSkillEditorController.Rename.cs), [review controls](../src/Kora/OwnedSkillEditorWindow.cs)).
+   The new identity remains inactive and needs fresh independent use review, enablement and any action permission.
 
 Only the exact manifest ID changes; complete guidance bytes, version, readable name and supported declarations remain unchanged. Other packages and other versions are retained.
 If you edit the open draft while the post-rename list refresh is running, your new text and its unsaved-draft prompt remain intact. An unconfirmed presentation does not undo the native rename; inspect the exact names before taking another action.
 New simulated-fixture input during that refresh is also retained. After adopting the renamed source, enter a fresh fixture and separately review any simulation; Rename itself never runs or approves the example.
-External references stay bound to the old identity and are not rewritten; old reviews cannot follow the new ID or revive when old bytes are restored ([use-authority regression](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.OwnedSkillRename.cs)).
+External references stay bound to the old identity and are not rewritten; old reviews cannot follow the new ID or revive when old bytes are restored.
 
 Publication and old-source retirement are **recoverable steps, not an atomic transaction**. After an uncertain result, do not repeat Rename or overwrite either name.
 **List** exposes retained pending renames; select one and choose **Recover selected rename**, or type `owned skill recover-rename example 1.0.0` using the original ID/version. Review both complete packages and separately confirm **Resume only retained rename**.
-Both identities remain unavailable while intent is retained, including after restart; unrelated packages remain available ([recovery tests](../tests/Kora.Windows.IntegrationTests/Skills/OwnedSkillRenameTests.cs)).
+Both identities remain unavailable while intent is retained, including after restart; unrelated packages remain available.
 **Delete** also refuses both affected identities until separately reviewed rename recovery completes. A completed renamed native v1/v2/v3/v4 source requires fresh full-source deletion review and independent confirmation; rename or simulation never approves deletion.
 Pending renames still count toward the saved-version and total-byte limits. Resolve retained renames before adding packages when that reserved capacity is full; recovery refuses an already over-limit inventory rather than releasing a broken catalogue.
 
 Changed source components, destination identity/bytes, parents or corrupt retained intent stop recovery without overwrite or deletion of substitutions. Keep both names and the private local intent for explicit inspection; no automatic rollback/retry is claimed.
 If no pending intent remains after an unconfirmed terminal receipt, inspect both exact old/new names with List/Reopen rather than retrying.
-Rename does not run a model/tool, register or enable a definition, import executable content, archive a package or mutate a profile original ([dedicated writer](../src/Kora.Windows/Skills/WindowsOwnedDeclarativeSkillStore.Rename.cs), [admission and audit](../src/Kora.Application/Skills/OwnedSkillRenameWorkflow.cs)).
+Rename does not run a model/tool, register or enable a definition, import executable content, archive a package or mutate a profile original.
 
 ## Author and run an ordered host observation workflow
 
-Use the **Kora-owned observation workflow** view in the Workbench, typed commands below, or the same commands with the current assistant-name voice prefix ([hosted editor](../src/Kora/ObservationWorkflowView.cs)).
-This native v4 package declares actual ordered actions, not executable guidance inferred from model text ([declaration](../src/Kora.Core/Skills/ObservationWorkflowDefinition.cs), [host owner](../src/Kora.Application/Skills/ObservationSkillWorkflow.cs)).
+Use the **Kora-owned observation workflow** view in the Workbench, typed commands below, or the same commands with the current assistant-name voice prefix.
+This native v4 package declares actual ordered actions, not executable guidance inferred from model text.
 
 1. `owned skill workflow create inspection 1.0.0` opens a volatile draft. Set `owned skill workflow name: Inspect host readiness` and `owned skill workflow description: Read the version and recorded local runtime`.
 2. Enter this complete literal definition in the native JSON field, or after `owned skill workflow definition: `:
@@ -77,48 +67,48 @@ This native v4 package declares actual ordered actions, not executable guidance 
 ]}
 ```
 
-3. Choose **Validate**, then **Save**, or `owned skill workflow validate` and `owned skill workflow save`. Review both complete files and continue, then separately confirm **Save disabled revision**. For voice, use the two exact stage commands below. Saving keeps the immutable package disabled and runs no step ([save owner](../src/Kora.Application/Skills/OwnedSkillSaveWorkflow.cs)).
+3. Choose **Validate**, then **Save**, or `owned skill workflow validate` and `owned skill workflow save`. Review both complete files and continue, then separately confirm **Save disabled revision**. For voice, use the two exact stage commands below. Saving keeps the immutable package disabled and runs no step.
 4. Choose **List** and select the saved source. **Reopen** or `owned skill workflow reopen inspection 1.0.0` reads that exact version without enabling it. Existing versions cannot be overwritten.
 5. Choose **Targets** (`owned skill workflow targets`), select one displayed existing Active conversation, and enter the unchanged original request. Exact typed controls are `owned skill workflow target <session-id>` and `owned skill workflow request: <literal>`. **Next targets** pages without creating or resuming a session.
 6. Choose **Review**, or `owned skill workflow review inspection 1.0.0`. Review the complete saved source, original request, exact Active target and all host bounds. Separately choose **Enable** (`owned skill workflow enable`); this temporary one-shot review expires after two minutes. Neither the declaration nor enablement approves any action.
 7. Choose **Invoke** (`owned skill workflow invoke`). Each step opens **Approve exact observation step**, showing its exact action/input and original request/target. Approve only that step once, or Cancel. While that exact step review is pending, `owned skill workflow approve-step` or `owned skill workflow deny-step` accepts or declines it through the same gate.
 8. Inspect the complete source-labelled result and typed state. `owned skill workflow status` reports whether owned work has joined. **Cancel** or `owned skill workflow cancel` closes further dispatch and joins actual work, including cancellation-ignoring source reads. It never claims physical termination merely from a cancellation request.
 
-Package review, separate Save confirmation, each step approval and unsaved-draft discard use supporting review tabs in the same window. No action is approved by displaying its tab ([review owner](../src/Kora/ObservationWorkflowView.cs)).
-With the matching review displayed, say the assistant name followed by its exact command. Each command completes only that stage after a short spoken readback ([confirmation route](../src/Kora/ObservationWorkflowController.cs)).
+Package review, separate Save confirmation, each step approval and unsaved-draft discard use supporting review tabs in the same window. No action is approved by displaying its tab.
+With the matching review displayed, say the assistant name followed by its exact command. Each command completes only that stage after a short spoken readback.
 
 - Review exact workflow package: `owned skill workflow continue-save`
 - Save disabled exact workflow: `owned skill workflow confirm-save`
 - Discard unsaved workflow draft: `owned skill workflow discard-draft`
 
-Save readback names the workflow, ID, version, step count and destination folder. It explains that the new revision stays disabled, cannot overwrite an existing version and runs nothing. Discard readback warns that the unsaved draft will be lost. Manifest, guidance and step inputs remain on screen and are never spoken ([readback owner](../src/Kora/ObservationWorkflowView.cs)).
+Save readback names the workflow, ID, version, step count and destination folder. It explains that the new revision stays disabled, cannot overwrite an existing version and runs nothing. Discard readback warns that the unsaved draft will be lost. Manifest, guidance and step inputs remain on screen and are never spoken.
 
-Generic yes, another stage or a stale review cannot confirm. If speech is unavailable or forbidden, use the current on-screen buttons. A voice-started Save or Close can hand over only to the next exact confirmation capture at each stage; other capture, privacy, ownership or call changes retire it ([confirmation and capture admission](../src/Kora.Application/ViewModels/MainViewModel.OwnedSkillAuthoring.cs)).
-Keyboard focus starts on the complete read-only review; Tab reaches its explicit decision buttons. **Cancel**, Escape, hiding/minimizing the owner or switching away from the review retires that decision; a clicked approval cannot outlive its original presentation ([lifetime tests](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.ObservationWorkflows.cs)).
-Leaving the editor retains the volatile draft, but retires pending validation/review/enablement. Already admitted work remains owned until it joins; an unseen next step cannot gain approval or publish a late result. Returning requires fresh review, not replay ([controller](../src/Kora/ObservationWorkflowController.cs)).
-Focus returns to the original control only while its presentation remains visible and eligible. Declining the first step launches no observation; declining a later step never approves remaining steps or publishes partial success ([execution owner](../src/Kora.Application/Skills/ObservationSkillWorkflow.cs)).
+Generic yes, another stage or a stale review cannot confirm. If speech is unavailable or forbidden, use the current on-screen buttons. A voice-started Save or Close can hand over only to the next exact confirmation capture at each stage; other capture, privacy, ownership or call changes retire it.
+Keyboard focus starts on the complete read-only review; Tab reaches its explicit decision buttons. **Cancel**, Escape, hiding/minimizing the owner or switching away from the review retires that decision; a clicked approval cannot outlive its original presentation.
+Leaving the editor retains the volatile draft, but retires pending validation/review/enablement. Already admitted work remains owned until it joins; an unseen next step cannot gain approval or publish a late result. Returning requires fresh review, not replay.
+Focus returns to the original control only while its presentation remains visible and eligible. Declining the first step launches no observation; declining a later step never approves remaining steps or publishes partial success.
 
-The only admitted IDs are `capabilities.list`, `capabilities.get`, `application.get_version`, `readiness.get`, `runtime.list`, and `runtime.get_status`. Inputs and complete results use their existing [registry schemas](../src/Kora.Core/Tools/ReadOnlyCapabilityCatalog.cs).
-Pages remain explicit; there is no automatic pagination or guessed continuation ([execution tests](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.ObservationWorkflows.cs)).
+The only admitted IDs are `capabilities.list`, `capabilities.get`, `application.get_version`, `readiness.get`, `runtime.list`, and `runtime.get_status`. Inputs and complete results use their existing registry schemas.
+Pages remain explicit; there is no automatic pagination or guessed continuation.
 
-The host assigns step numbers and enforces 1-6 steps, 8192 UTF-8 source bytes, 1024 bytes per input, 4096 total input bytes, 4096 bytes per result and 8192 complete labelled result bytes ([bounds](../src/Kora.Core/Skills/ObservationWorkflowDefinition.cs)).
-Invocation has a 15-second total budget, including step reviews. Excess input is rejected, never truncated or silently dropped ([exact-threshold tests](../tests/Kora.Core.UnitTests/Skills/ObservationWorkflowDefinitionTests.cs)).
-Excess output fails the entire workflow; earlier observations are not presented as partial success ([complete-result threshold tests](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.ObservationWorkflows.cs)).
+The host assigns step numbers and enforces 1-6 steps, 8192 UTF-8 source bytes, 1024 bytes per input, 4096 total input bytes, 4096 bytes per result and 8192 complete labelled result bytes.
+Invocation has a 15-second total budget, including step reviews. Excess input is rejected, never truncated or silently dropped.
+Excess output fails the entire workflow; earlier observations are not presented as partial success.
 
-Source replacement/change/removal, dependency observation changes, held/changed session profiles, target changes, original channel loss, policy revocation, privacy/call/ownership loss, denial, expiry and cancellation close the next step and suppress a late complete result ([host tests](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.ObservationWorkflows.cs)).
-Failed or cancelled runs require fresh explicit review; no retry or alternate destination occurs ([native regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.ObservationWorkflows.cs)).
+Source replacement/change/removal, dependency observation changes, held/changed session profiles, target changes, original channel loss, policy revocation, privacy/call/ownership loss, denial, expiry and cancellation close the next step and suppress a late complete result.
+Failed or cancelled runs require fresh explicit review; no retry or alternate destination occurs.
 
-Results stay in this private workbench view. The selected conversation binds the reviewed operation; its history is neither read nor written ([native and hosted forbidden-effect tests](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.ObservationWorkflows.cs)).
-These actions read already-recorded host state, without setup probes, network, new tool registration, settings writes, arbitrary file access, scripts, references, branches, loops, models or hosted disclosure. Provider/tool-loop E/Q remains unavailable; native deterministic evidence does not enable it ([workflow owner](../src/Kora.Application/Skills/ObservationSkillWorkflow.cs)).
+Results stay in this private workbench view. The selected conversation binds the reviewed operation; its history is neither read nor written.
+These actions read information Kora already has. They don't check setup again, change settings, register tools, read other files, run scripts, use a model or send information online.
 
-`owned skill workflow editor` opens this view in the same workbench. **Close** (`owned skill workflow close`) offers explicit discard for an unsaved volatile draft; cancel keeps it open. Nothing is autosaved ([editor lifecycle](../src/Kora/ObservationWorkflowController.cs)).
-Exit/restart/handoff likewise cannot silently discard it. Save first to retain the package. Cancellation retires the original owner: Close/discard and open a fresh workflow before another operation. No draft is autosaved ([controller](../src/Kora/ObservationWorkflowController.cs)).
+`owned skill workflow editor` opens this view in the same workbench. **Close** (`owned skill workflow close`) offers explicit discard for an unsaved volatile draft; cancel keeps it open. Nothing is autosaved.
+Exit/restart/handoff likewise cannot silently discard it. Save first to retain the package. Cancellation retires the original owner: Close/discard and open a fresh workflow before another operation. No draft is autosaved.
 
 ## Delete one saved owned source
 
 ### Confirm the displayed publication, deletion or rename review by voice
 
-Both stages keep their on-screen buttons. With a review open, say the current assistant name and the exact command for that stage. Kora speaks the readable name, ID, version, destination, file count and effect before accepting it; manifest and guidance content are never spoken ([review owner](../src/Kora/OwnedSkillEditorView.cs)).
+Both stages keep their on-screen buttons. With a review open, say the current assistant name and the exact command for that stage. Kora speaks the readable name, ID, version, destination, file count and effect before accepting it; manifest and guidance content are never spoken.
 
 - Publish after **Save**:
   - First review, continue: `owned skill review publish daily-review 1.0.0`
@@ -130,15 +120,15 @@ Both stages keep their on-screen buttons. With a review open, say the current as
   - First review, continue: `owned skill review rename example 1.0.0 renamed`
   - Separate final confirmation: `owned skill confirm rename example 1.0.0 renamed`
 
-Only the displayed stage and exact identities are accepted. Generic yes, another identity, a final confirmation at the first stage, and a retired review do nothing. If speech is unavailable or forbidden, voice cannot confirm; use the current on-screen buttons. Call protection remains unchanged ([confirmation route](../src/Kora.Application/ViewModels/MainViewModel.OwnedSkillAuthoring.cs), [native confirmation](../src/Kora/OwnedSkillEditorController.SpokenConfirm.cs)).
+Only the displayed stage and exact identities are accepted. Generic yes, another identity, a final confirmation at the first stage, and a retired review do nothing. If speech is unavailable or forbidden, voice cannot confirm; use the current on-screen buttons. Call protection remains unchanged.
 
-For a voice-started operation, only the next exact confirmation capture can continue each stage. Another capture or loss of privacy, consent, ownership or original authority retires it; open the operation again and review the current source. Rename recovery keeps its separate on-screen reviews ([capture handover](../src/Kora.Application/Skills/OwnedSkillQuestionContinuation.cs)).
+For a voice-started operation, only the next exact confirmation capture can continue each stage. Another capture or loss of privacy, consent, ownership or original authority retires it; open the operation again and review the current source. Rename recovery keeps its separate on-screen reviews.
 
 Use **List** in the owned skill editor, select one native v1/v2/v3/v4 saved version, then **Delete**; or type `owned skill delete daily-review 1.0.0`.
-Activated voice uses the current assistant-name prefix and the same reviews, including the exact stage confirmations above. Unsaved edits first require the existing **Save / Discard / Cancel** choice ([controller](../src/Kora/OwnedSkillEditorController.cs)).
+Activated voice uses the current assistant-name prefix and the same reviews, including the exact stage confirmations above. Unsaved edits first require the existing **Save / Discard / Cancel** choice.
 
 Review the exact owned destination, complete manifest and guidance (the complete JSON definition for a native v4 observation workflow), declared tool dependencies, references-none boundary and use impact.
-Then separately confirm **Delete only this exact owned source**, or Cancel. The two-minute, single-operation review cannot be reused after source, draft, selection, catalogue, authority, ownership, privacy or channel changes ([review owner](../src/Kora.Application/Skills/OwnedSkillDeletionWorkflow.cs)).
+Then separately confirm **Delete only this exact owned source**, or Cancel. The two-minute, single-operation review cannot be reused after source, draft, selection, catalogue, authority, ownership, privacy or channel changes.
 **Escape** rejects either deletion review without confirming or deleting anything; the editor, draft and saved source remain intact.
 Both reviews block editor input and return focus to that exact dialog. A choice
 completes only after native closure, while the original editor remains visible
@@ -147,7 +137,7 @@ the operation rejects an accepted choice; none approves deletion or recovery.
 
 Deletion removes only `manifest.yaml`, `instructions.md` and the now-empty exact version directory. The ID/root directories and unrelated versions remain.
 Saved native v4 observation workflows use this same deletion operation, not a separate writer or the workflow editor's Close action. Deletion never runs their observation steps. Existing reviewed or enabled uses fail closed at their next exact-source revalidation; they cannot use deletion as approval or automatically follow another revision.
-Bundled/shared/profile originals, reference packages, arbitrary paths and recursive tree deletion remain unavailable ([owned store](../src/Kora.Windows/Skills/WindowsOwnedDeclarativeSkillStore.Deletion.cs)).
+Bundled/shared/profile originals, reference packages, arbitrary paths and recursive tree deletion remain unavailable.
 Native v5 Markdown packages are rejected from this deletion operation after
 primary declaration and inventory inspection, before reading reference bodies
 or deleting any file. This does not grant component-read consent or package deletion.
@@ -159,14 +149,14 @@ deletion still requires its own two reviews.
 Confirmed deletion requires absence readback. The editor clears its saved catalogue; use **List** again. Future source-dependent use revalidates the exact source and fails closed if missing or replaced.
 Retained editor text keeps its deleted-source binding: editing it or changing its version does not make it a fresh unsaved source for simulation or refinement. Explicitly **Create** a new draft, or **Reopen** a present exact source, before model use; deletion does not silently discard the buffer.
 Deletion cannot start while a simulated test owns work. Cancel the test and wait for its actual source/model work to join before separately reviewing deletion; a simulated result never approves deletion.
-Deletion does not physically cancel immutable admitted tasks, erase independent grants/history/audit, transfer authority or enable anything. External dependents are not exhaustively inventoried ([use revalidation](../src/Kora.Application/Skills/OwnedSkillInvocationWorkflow.cs)).
+Deletion does not physically cancel immutable admitted tasks, erase independent grants/history/audit, transfer authority or enable anything. External dependents are not exhaustively inventoried.
 
 Partial deletion, lost authority after an effect, unavailable audit or readback is **unconfirmed**, not rollback or success. Mutation is held: do not retry or recreate that exact source.
-Inspect the remaining exact files and audit before manual recovery; restarting does not establish a successful deletion. The same store instance refuses republication of a retired ID/version; use a new version for new work ([native regressions](../tests/Kora.Windows.IntegrationTests/Skills/OwnedSkillDeletionTests.cs)).
+Inspect the remaining exact files and audit before manual recovery; restarting does not establish a successful deletion. The same store instance refuses republication of a retired ID/version; use a new version for new work.
 
 ## Create a new skill from a purpose
 
-This bounded operation implements initial **native v1 literal, explicitly selected native v3 required-literal, or fixed-component native v5 primary** guidance generation through the [existing proposal owner](../src/Kora.Application/Skills/OwnedSkillGuidanceRefinementService.cs). Generation stays unavailable while the local runtime is unqualified; it never falls back, installs a model or claims qualification.
+This bounded operation implements initial **native v1 literal, explicitly selected native v3 required-literal, or fixed-component native v5 primary** guidance generation through the existing proposal owner. Generation stays unavailable while the local runtime is unqualified; it never falls back, installs a model or claims qualification.
 
 1. Type `create a skill that explains a deployment failure`, or say it with the current activation name, for example **Kora, create a skill that explains a deployment failure**.
 2. The same editor retains the unchanged original purpose and assigns a new ID/version and owned destination. Supply only the missing bounded fields: `owned skill expected-input: User supplied failure text` and `owned skill expected-output: An explanation and next questions`. Enter **none** explicitly if no input is needed. Native fields are equivalent; input/output prose never declares required names.
@@ -176,9 +166,9 @@ This bounded operation implements initial **native v1 literal, explicitly select
 6. Choose **Validate**, then **Save**, review both complete files and the exact destination, and continue to the **separate native publication confirmation**. Only **Publish exact new version** saves the atomic no-overwrite package, **disabled**. Enablement and invocation remain independent exact-revision operations.
 7. Reopen that exact saved ID/version, then separately review/enable/use it through [required-literal invocation](#required-literal-guidance-inputs). Select the Active target and original task, bind literal values or privately answer the declared questions, preview the complete expansion and separately confirm the canonical local tools-none invocation. Generating, adopting, saving or answering a question never approves Use.
 
-For v1/v3, only the purpose, input/output fields and (for v3) host-parsed original-user-declared names enter one local tool-free turn. Output must be exactly one JSON `body` string and preserve those names in first-use order; missing, extra, reordered or malformed markers reject adoption ([proposal validation](../src/Kora.Application/Skills/OwnedSkillGuidanceRefinementService.cs)).
+For v1/v3, only the purpose, input/output fields and (for v3) host-parsed original-user-declared names enter one local tool-free turn. Output must be exactly one JSON `body` string and preserve those names in first-use order; missing, extra, reordered or malformed markers reject adoption.
 
-The model cannot infer names, alter the manifest/schema, ID/version or destination, or choose tools. Invented IDs, paths, tools, effects, dependencies or extra JSON fields are rejected, not stripped. Guidance remains untrusted data, never approval or executable metadata ([owned document](../src/Kora.Core/Skills/OwnedDeclarativeSkillDocument.cs)).
+The model cannot infer names, alter the manifest/schema, ID/version or destination, or choose tools. Invented IDs, paths, tools, effects, dependencies or extra JSON fields are rejected, not stripped. Guidance remains untrusted data, never approval or executable metadata.
 
 For explicitly selected v5, follow [fixed-component primary generation](#generate-primary-guidance-for-your-fixed-markdown-components) instead: its separate disclosure also includes the entire original-user-authored tree and host destination. V1/v3 disclosures remain reference-free.
 
@@ -189,7 +179,7 @@ Discard or Cancel before that reset; Cancel preserves it. The previous immutable
 package is unchanged. Initial generation starts with native v1 and references
 none; it does not reuse the old package's content or enablement.
 
-Complete serialized model input must fit **32768 bytes** and the complete two-file source **64 KiB**; there is no truncation. Missing fields, malformed output, provider failure, cancellation or late results do not save or enable anything. Draft/required-name/format/clarification/name/source/catalogue changes retire proposals; privacy, original channel and ownership must remain current throughout disclosure, generation, proposal review and Save. Occupied or ambiguous names require choosing another name or cancelling, never automatic overwrite. Cancellation retains originals and the volatile draft; the host owns an ignoring model until it joins ([proposal lifecycle](../src/Kora/OwnedSkillEditorController.Refinement.cs), [atomic store](../src/Kora.Windows/Skills/WindowsOwnedDeclarativeSkillStore.cs)).
+Complete serialized model input must fit **32768 bytes** and the complete two-file source **64 KiB**; there is no truncation. Missing fields, malformed output, provider failure, cancellation or late results do not save or enable anything. Draft/required-name/format/clarification/name/source/catalogue changes retire proposals; privacy, original channel and ownership must remain current throughout disclosure, generation, proposal review and Save. Occupied or ambiguous names require choosing another name or cancelling, never automatic overwrite. Cancellation retains originals and the volatile draft; the host owns an ignoring model until it joins.
 
 ## Complete operation
 
@@ -255,24 +245,24 @@ confirms publication, starts inference or discards the editor's volatile draft.
 
 ## Generate primary guidance for your fixed Markdown components
 
-Start with **create a skill that ...** and supply the original expected input/output. Before generation, explicitly select `owned skill format markdown-package`, retain **No tools**, and author/apply every component as described [below](#author-a-markdown-component-package). The model never chooses or reads files ([editor](../src/Kora/OwnedSkillEditorView.cs)).
+Start with **create a skill that ...** and supply the original expected input/output. Before generation, explicitly select `owned skill format markdown-package`, retain **No tools**, and author/apply every component as described [below](#author-a-markdown-component-package). The model never chooses or reads files.
 
 1. Choose **Generate initial guidance** (`owned skill generate`). Review the unchanged purpose/input/output, exact complete native v5 manifest, old primary, all one-to-four component paths/literal bodies and host destination.
-   Separately confirm **Generate local guidance proposal** for one local tools-NONE turn; no history, memory, attachments, source reads or hosted fallback are admitted ([disclosure](../src/Kora/OwnedSkillEditorController.Refinement.cs)).
-2. Compare the full old/proposed primary and every unchanged component. Only the complete primary body may change. **Use proposal for next Save** adopts only in volatile memory; Reject leaves the draft unchanged ([review](../src/Kora/OwnedSkillEditorView.cs)).
-   The [canonical validator](../src/Kora.Core/Skills/OwnedDeclarativeSkillDocument.cs) rejects undeclared/malformed links and executable markup; [body-only parsing](../src/Kora.Application/Definitions/DefinitionBodyProposal.cs) rejects extra JSON fields.
-3. Optional **Refine** compares against that generated proposal while preserving its tree and original purpose/input/output bindings. General reopened-v5 refinement remains unavailable ([proposal owner](../src/Kora.Application/Skills/OwnedSkillGuidanceRefinementService.cs)).
-   Component/path/body, format, purpose/input/output, metadata, source/catalogue/destination, channel/privacy/owner changes retire review; restoring identical text does not revive it ([stale/cancellation regressions](../tests/Kora.Windows.IntegrationTests/OwnedSkillAuthoringNativeTests.Refinement.cs)).
-4. **Validate**, then **Save** require complete whole-tree review and independent exact publication confirmation. Publication is atomic, immutable, disabled and read back; no generation or adoption saves, activates or invokes anything ([publication owner](../src/Kora.Application/Skills/OwnedSkillSaveWorkflow.cs)).
-5. After reopening and independently consenting to component reads, use the existing complete-package review, separate enablement, Active target/request preview and one-use LocalOnly tools-NONE invocation. The genuine answer or truthful HOST terminal belongs to the original conversation ([use workflow](../src/Kora.Application/Skills/OwnedSkillInvocationWorkflow.cs)).
+   Separately confirm **Generate local guidance proposal** for one local tools-NONE turn; no history, memory, attachments, source reads or hosted fallback are admitted.
+2. Compare the full old/proposed primary and every unchanged component. Only the complete primary body may change. **Use proposal for next Save** adopts only in volatile memory; Reject leaves the draft unchanged.
+   The canonical validator rejects undeclared/malformed links and executable markup; body-only parsing rejects extra JSON fields.
+3. Optional **Refine** compares against that generated proposal while preserving its tree and original purpose/input/output bindings. General reopened-v5 refinement remains unavailable.
+   Component/path/body, format, purpose/input/output, metadata, source/catalogue/destination, channel/privacy/owner changes retire review; restoring identical text does not revive it.
+4. **Validate**, then **Save** require complete whole-tree review and independent exact publication confirmation. Publication is atomic, immutable, disabled and read back; no generation or adoption saves, activates or invokes anything.
+5. After reopening and independently consenting to component reads, use the existing complete-package review, separate enablement, Active target/request preview and one-use LocalOnly tools-NONE invocation. The genuine answer or truthful HOST terminal belongs to the original conversation.
 
-Both the complete serialized authoring input and canonical complete-package invocation context must fit **32768 UTF-8 bytes**, without truncation. Existing per-component/depth/tree limits still apply. An unqualified provider remains unavailable; deterministic fixtures do not qualify or enable one ([proposal owner](../src/Kora.Application/Skills/OwnedSkillGuidanceRefinementService.cs)).
+Both the complete serialized authoring input and canonical complete-package invocation context must fit **32768 UTF-8 bytes**, without truncation. Existing per-component/depth/tree limits still apply. An unqualified provider remains unavailable; deterministic fixtures do not qualify or enable one.
 
-These are separate decisions, not inherited authority: disclosure, volatile adoption, Validate, disabled Save, reference-body admission, enablement and invocation ([complete interaction regression](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.OwnedSkillPackageGeneration.cs), [stale/cancellation regressions](../tests/Kora.Windows.IntegrationTests/OwnedSkillAuthoringNativeTests.Refinement.cs)).
+These are separate decisions, not inherited authority: disclosure, volatile adoption, Validate, disabled Save, reference-body admission, enablement and invocation.
 
 ## Author a Markdown component package
 
-The [native v5 component editor](../src/Kora/OwnedSkillEditorWindow.cs) creates one
+The native v5 component editor creates one
 Kora-owned declarative skill with separate finite Markdown reference files.
 It is not a script package, shared-profile editor or executable workflow.
 Optional [initial primary generation](#generate-primary-guidance-for-your-fixed-markdown-components) is separate from manual editing and never chooses components. V3 input substitution remains separate; v5 guidance and reference text, including `${input:name}`, stay literal.
@@ -315,9 +305,7 @@ Optional [initial primary generation](#generate-primary-guidance-for-your-fixed-
 
 Readable-name selection uses the same separate owned-component read consent and
 complete reviewed consumer. Typed and current-name activated commands preserve
-the original channel; final publication remains a distinct confirmation with an on-screen button or the exact stage command above
-([authoring route](../src/Kora.Application/Skills/OwnedSkillAuthoringCommand.cs),
-[reviewed use](../src/Kora.Application/Skills/OwnedSkillInvocationWorkflow.cs)).
+the original channel; final publication remains a distinct confirmation with an on-screen button or the exact stage command above.
 
 Paths are one to four distinct lowercase ASCII Markdown names, optionally in
 directories such as `references\guide.md`, with at most four segments. Each
@@ -327,9 +315,7 @@ streams, undeclared/missing entries and unsupported binary/executable content
 are rejected. References cannot read further references or contain active
 markup/URLs/executable fences. The primary may link only to its declared paths.
 No automatic discovery, imports, scripts, hooks, assemblies, plugins, tool
-implementations or model-selected paths are supported
-([shared declaration](../src/Kora.Core/Skills/SharedSkillReferenceDeclaration.cs),
-[owned format](../src/Kora.Core/Skills/OwnedDeclarativeSkillDocument.cs)).
+implementations or model-selected paths are supported.
 
 Each reference is nonempty strict UTF-8, at most 16 KiB; the **entire** package,
 including manifest and instructions, is at most 64 KiB. The saved catalogue
@@ -342,17 +328,14 @@ reference, policy and original task. These are aggregate limits, not independent
 budgets to multiply. Nothing is truncated or omitted. v5 uses the same closed
 eight-field manifest with `kora-skill-format: 5`, `tools: none` and an ordered
 `references: references\guide.md, rubric.md` declaration. Unknown formats require
-an explicit compatible migration; old v1/v2/v3 bytes are never reinterpreted
-([canonical context](../src/Kora.Core/Skills/OwnedSkillGuidanceContext.cs)).
+an explicit compatible migration; old v1/v2/v3 bytes are never reinterpreted.
 
 Saving is not proof of harmlessness or permission to use a component.
 Source edits/replacement, component exclusion/revocation, ownership, privacy,
 call/channel/task/session retirement or cancellation invalidate pending use.
 Read/model resources are joined even when cancellation is ignored; late content
 cannot revive authority. Unconfirmed publication retains the existing explicit
-List/Reopen recovery and is **not a rollback** or an invitation to retry Save
-([publication regressions](../tests/Kora.Windows.IntegrationTests/Skills/OwnedSkillMarkdownPublicationTests.cs),
-[whole-operation regression](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.OwnedSkillMarkdown.cs)).
+List/Reopen recovery and is **not a rollback** or an invitation to retry Save.
 
 ## Refine the current instruction-only guidance
 
@@ -381,8 +364,8 @@ general package generation are not supported. The bounded initial v1 operation a
 6. Use the separate saved-revision review, enablement and invocation below.
    Proposal approval and publication are not consent to use the skill.
 
-Local guidance proposals use a host-selected native body-only JSON schema ([schemas](../src/Kora.Core/Dependencies/ModelOutputSchemas.cs)).
-Decoded output still passes complete package and required-input validation before comparison. Schema-constrained generation grants no Save approval ([proposal validation](../src/Kora.Application/Skills/OwnedSkillGuidanceRefinementService.cs)).
+Local guidance proposals use a host-selected native body-only JSON schema.
+Decoded output still passes complete package and required-input validation before comparison. Schema-constrained generation grants no Save approval.
 
 Only the unchanged critique and complete current guidance go to the existing
 admitted **local tools-none** model route. No history, memory, attachments,
@@ -406,7 +389,7 @@ their existing separate authority.
 
 ## Simulate one tool-free example
 
-Use the current editor's **native v1 literal, no-tools draft**, or explicitly **Reopen** one saved v1 revision. This subset does not support native v2 WebPageGet, native v3 required inputs, native v4 observation workflows, reference-bearing definitions, shared skills, mocked tool responses or arbitrary validators ([closed fixture rules](../src/Kora.Core/Skills/OwnedSkillFixture.cs)). Input-looking text and workflow-looking JSON in v1 guidance stay literal evidence; they are not bindings or executable steps.
+Use the current editor's **native v1 literal, no-tools draft**, or explicitly **Reopen** one saved v1 revision. This subset does not support native v2 WebPageGet, native v3 required inputs, native v4 observation workflows, reference-bearing definitions, shared skills, mocked tool responses or arbitrary validators. Input-looking text and workflow-looking JSON in v1 guidance stay literal evidence; they are not bindings or executable steps.
 
 1. Enter one ephemeral fixture in the editor's simulated fixture field, or use `owned skill fixture: <closed-json>`. For example:
 
@@ -415,17 +398,17 @@ Use the current editor's **native v1 literal, no-tools draft**, or explicitly **
    ```
 
 2. Choose **Test**, or `owned skill test`. Review the complete manifest, guidance, unchanged fixture and complete serialized local tools-none input. Expected assertions stay host-side, not in the model request.
-3. Explicitly choose **Start SIMULATED test**, or say `owned skill start-test` with Kora's configured name prefix. The first voice request reads back the skill/version, exact fixture and simulated tools-none limits. Confirm only after the complete readback: say `owned skill start-test` separately, or choose **Start SIMULATED test**. A voice-started fixture or Test reads back automatically. When automatic replies are enabled and admitted, reply with the exact phrase without a name prefix; only that bounded reply capture can continue the original voice input. Other capture changes retire it. Readback failure never counts as confirmation; use the still-current native review, or open Test again. Only separate confirmation starts one separately admitted local inference; setup and **Validate** never do ([test review and readback](../src/Kora/OwnedSkillEditorController.Fixtures.cs), [reply admission](../src/Kora.Application/ViewModels/MainViewModel.ConfirmationReplies.cs)). No provider is qualified in this build, so the real operation reports unavailable; deterministic test adapters exercise the host flow, not runtime qualification.
+3. Explicitly choose **Start SIMULATED test**, or say `owned skill start-test` with Kora's configured name prefix. The first voice request reads back the skill/version, exact fixture and simulated tools-none limits. Confirm only after the complete readback: say `owned skill start-test` separately, or choose **Start SIMULATED test**. A voice-started fixture or Test reads back automatically. When automatic replies are enabled and admitted, reply with the exact phrase without a name prefix; only that bounded reply capture can continue the original voice input. Other capture changes retire it. Readback failure never counts as confirmation; use the still-current native review, or open Test again. Only separate confirmation starts one separately admitted local inference; setup and **Validate** never do. No provider is qualified in this build, so the real operation reports unavailable; deterministic test adapters exercise the host flow, not runtime qualification.
 4. If available, inspect the **SIMULATED / PASS** or **SIMULATED / FAIL** result, exact complete output in its own read-only field, and each host assertion result. Matching is case-sensitive ordinal, without trimming, normalization, regex or evaluation. Dismiss the volatile result; it is not saved as conversation facts.
 5. **Cancel test** / `owned skill cancel-test` cancels only the example. Cancellation, closing and disposal retain ownership until actual source reads and model work join; late output is not disclosed. The draft stays intact. Completion, rejection or failure retires the test review; restoring source bytes does not renew it.
 
 Press **Escape** from a read-only source field or another control in the simulation review to reject it before inference, or in the result window to dismiss the volatile result. Escape never chooses **Start SIMULATED test**, saves, enables or grants anything; the draft and fixture stay intact.
 
-Generation/refinement and simulation share one busy editor slot. **Cancel test** does not close a generation/refinement review; **Cancel refinement** does not close a simulated-test review. A reviewed generated/refined native v1 proposal can be tested, but simulation neither consumes its separate Save approval nor publishes it ([editor ownership](../src/Kora/OwnedSkillEditorController.cs)).
+Generation/refinement and simulation share one busy editor slot. **Cancel test** does not close a generation/refinement review; **Cancel refinement** does not close a simulated-test review. A reviewed generated/refined native v1 proposal can be tested, but simulation neither consumes its separate Save approval nor publishes it.
 
-The [workflow](../src/Kora.Application/Skills/OwnedSkillFixtureWorkflow.cs) accepts at most **8192 UTF-8 bytes** of complete fixture JSON, **4096 bytes** of input, **1–8 assertions**, and **1024 bytes** per nonempty assertion value. Only `input` and `assertions` exist; each assertion has exactly `kind` and `value`. Unknown/duplicate fields, unknown assertions, malformed/control text and oversized input/output are denied, never ignored or default-passed.
+The workflow accepts at most **8192 UTF-8 bytes** of complete fixture JSON, **4096 bytes** of input, **1–8 assertions**, and **1024 bytes** per nonempty assertion value. Only `input` and `assertions` exist; each assertion has exactly `kind` and `value`. Unknown/duplicate fields, unknown assertions, malformed/control text and oversized input/output are denied, never ignored or default-passed.
 
-The complete model envelope must fit **32768 bytes**; output uses the existing model output bound. Nothing is truncated or automatically rewritten. Source, draft, fixture or saved-selection edits, original-channel/privacy/ownership loss, provider configuration changes, stale host generations and two-minute expiry invalidate the pending run/result ([editor owner](../src/Kora/OwnedSkillEditorController.Fixtures.cs)).
+The complete model envelope must fit **32768 bytes**; output uses the existing model output bound. Nothing is truncated or automatically rewritten. Source, draft, fixture or saved-selection edits, original-channel/privacy/ownership loss, provider configuration changes, stale host generations and two-minute expiry invalidate the pending run/result.
 
 This is **SIMULATED structure/example behavior only**, not a real observation, proof of harmlessness, qualification, trust or permission. No actual tools, network, shell, files, MCP, grants, history, memory, attachments, hosted fallback or source expansion are authorized. Fixtures stay in memory, separate from the unchanged skill format. Both the draft and any reopened source must be native v1; native v5 declaration or complete reference packages are refused before source reads, review or inference, even if their primary text is inert. **Save**, **Enable**, **Use** and any independently admitted real trial retain their own reviews and normal permissions; passing a fixture does none of them.
 
@@ -452,8 +435,7 @@ that replacement. Source/control observation attempts, policy replacement,
 account/transport withdrawal, cancellation, disposal or unknown state retire
 it. This is observed host state, **not unobserved disk or remote freshness**.
 Separate invocation still physically revalidates source, account, schema and
-permission ([trusted policy](../src/Kora.Application/Mcp/McpReadOnlyPolicy.cs),
-[runtime owner](../src/Kora.Application/Mcp/McpInvocation.cs)).
+permission.
 
 Review compares the complete unchanged new-version manifest and old/new
 guidance, distinguishing the declared MCP capability from tools-none authoring.
@@ -470,7 +452,7 @@ through this operation.
 ## Review and invoke one saved revision
 
 For an exact readable-name request spanning owned and registered shared instruction-only skills, use the [named invocation operation](commands-tasks.md#invoke-an-instruction-only-skill-by-readable-name).
-It includes explicit local inspection, source disambiguation and complete canonical review/confirmation, not automatic selection or invocation. The direct ID/version route below remains available ([named host](../src/Kora/NamedSkillInvocationController.cs)).
+It includes explicit local inspection, source disambiguation and complete canonical review/confirmation, not automatic selection or invocation. The direct ID/version route below remains available.
 
 Saving, listing and reopening never invoke a model. To use one saved package:
 
@@ -496,9 +478,9 @@ Saving, listing and reopening never invoke a model. To use one saved package:
    unavailable/failed terminal, in that exact conversation. An unqualified
    provider stays unavailable; there is no hosted fallback or automatic retry.
 
-The native v1 operation admits no tools, MCP, scripts, hooks, references or nested agents ([instruction-only consumer](../src/Kora.Application/Skills/OwnedSkillInvocationWorkflow.cs)).
+The native v1 operation admits no tools, MCP, scripts, hooks, references or nested agents.
 Every owned package requires the current host use-exclusion policy, even when it declares no references. Excluding either primary file blocks direct exact-ID/version review and subsequent use; Markdown packages also check every declared component.
-A pending review cannot override an exclusion or recover merely because it is removed: independently allow use, then begin a fresh exact-source review and separate enablement ([shared owned-use guard](../src/Kora.Application/Skills/OwnedSkillInvocationWorkflow.cs)).
+A pending review cannot override an exclusion or recover merely because it is removed: independently allow use, then begin a fresh exact-source review and separate enablement.
 A valid saved 64 KiB package may exceed the **32768-byte complete serialized
 input** limit. Invocation then fails visibly before submission; no content is
 truncated. The exact private non-reparse package directory, both file identities
@@ -574,7 +556,7 @@ joins the owned operation; late output is fenced and never replayed. Native MCP
 authentication/privacy/permission reviews remain mandatory even when original
 commands use deliberately activated voice. No credential, install or automatic
 connection effect occurs on Save, Reopen, revision review, enablement or
-preparation. [Common host pipeline](../src/Kora.Application/Skills/ReviewedToolSkillInvocationWorkflow.Mcp.cs).
+preparation.
 
 ## Native v1 format
 
@@ -617,7 +599,7 @@ Every immutable version counts toward the 32-package catalogue limit.
 
 ## Author and use one host WebPageGet skill
 
-Native v2 adds only a declaration of the existing host `network.get_web_page` capability. It does not add another web utility, tool implementation, permission parser, shared-source registration or network grant. Native v1 and its instruction-only use remain unchanged ([closed formats](../src/Kora.Core/Skills/OwnedDeclarativeSkillDocument.cs), [common reviewed consumer](../src/Kora.Application/Skills/ReviewedToolSkillInvocationWorkflow.cs)).
+Native v2 adds only a declaration of the existing host `network.get_web_page` capability. It does not add another web utility, tool implementation, permission parser, shared-source registration or network grant. Native v1 and its instruction-only use remain unchanged.
 
 1. Create a new ID/version and supply name, description and literal guidance as above.
 2. In **Host capability declaration**, select **Host WebPageGet only (native v2)**, or enter `owned skill tool web-page-get`. `owned skill tool none` selects v1. The selection is host-defined, not an arbitrary model-supplied tool ID.
@@ -629,11 +611,11 @@ Native v2 adds only a declaration of the existing host `network.get_web_page` ca
 8. After approval, the actual host tool returns bounded inert page evidence to the same local model turn. Only the model's genuine final answer (or truthful terminal) is retained with your original request in the selected conversation. There is no automatic retry, fallback, second destination or page-to-permission promotion.
 9. Close/cancel to stop. Cancellation joins actual reads, tool and model work before release; late work cannot publish an answer after admission retires. Inspect an unconfirmed retained request before any fresh attempt.
 
-These routes share the existing native and exact typed/current-name activated controls. Publication confirmation and per-action approval retain their native/authentication/channel exceptions. Changed target/request/URL after preview, draft/revision, ownership, privacy or call state retires pending authority; repeated confirmation cannot replay a use ([native controller](../src/Kora/OwnedSkillInvocationController.cs), [whole-operation regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.OwnedToolSkills.cs)).
+These routes share the existing native and exact typed/current-name activated controls. Publication confirmation and per-action approval retain their native/authentication/channel exceptions. Changed target/request/URL after preview, draft/revision, ownership, privacy or call state retires pending authority; repeated confirmation cannot replay a use.
 
-The owned reader checks only the selected package's complete members, exact identities and exact bytes, without opening another package or shared root. Source freshness is checked again across asynchronous approval, resolution/tool execution and final publication. Unknown required fields, extra/uninspected files, references, scripts, executable closure, arbitrary effects/tools, hooks, MCP, hosted transfer, model-selected destinations and general YAML remain excluded ([owned store](../src/Kora.Windows/Skills/WindowsOwnedDeclarativeSkillStore.cs), [action admission](../src/Kora.Application/Network/LocalWebPageInvocation.cs)).
+The owned reader checks only the selected package's complete members, exact identities and exact bytes, without opening another package or shared root. Source freshness is checked again across asynchronous approval, resolution/tool execution and final publication. Unknown required fields, extra/uninspected files, references, scripts, executable closure, arbitrary effects/tools, hooks, MCP, hosted transfer, model-selected destinations and general YAML remain excluded.
 
-Deterministic fake provider/transport tests prove implementation only. Native/provider/hardware/installed enablement and RC qualification remain unqualified; unavailable local composition fails visibly without network/provider fallback ([native regression](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.OwnedToolSkills.cs), [I/E/Q policy](../Design/Implementation_Roadmap.md#delivery-and-qualification-dependency-policy)).
+Deterministic fake provider/transport tests prove implementation only. Native/provider/hardware/installed enablement and RC qualification remain unqualified; unavailable local composition fails visibly without network/provider fallback.
 
 ## Required literal guidance inputs
 
@@ -669,12 +651,12 @@ Substitution is single-pass: `${input:other}` inside a supplied value stays
 literal and is never expanded again.
 
 After selecting the exact reviewed owned source, an Active target and the unchanged original task, choose **Preview complete local invocation** (direct ID/version) or **Review exact invocation** (readable-name selection).
-Missing required values open one host-owned private text question at a time; supplied nonblank fields are preserved ([collection owner](../src/Kora.Application/Skills/OwnedSkillInvocationWorkflow.InputQuestions.cs)).
+Missing required values open one host-owned private text question at a time; supplied nonblank fields are preserved.
 
 Type into that exact question's answer control and Submit for an original typed/native request. For an original activated-voice request, choose **Answer by voice** or **Hear then answer** on that exact question.
 **Save draft** keeps bounded text, including an empty or whitespace-only edit, in this private question only. It does not answer the field or advance collection; a separate nonblank Submit is required. Drafts retain the original source/channel, question identity and expiry, and disappear when collection is retired.
 Voice requires the existing ongoing microphone consent, enabled listening, qualified local ASR and current device/privacy/call readiness; unavailable voice stays unavailable.
-No ambient capture or automatic rearming is added ([native question owner](../src/Kora/NativeQuestionHost.SkillInputs.cs), [existing voice admission](../src/Kora.Application/ViewModels/MainViewModel.QuestionVoice.cs)).
+No ambient capture or automatic rearming is added.
 
 Answers are data only: they cannot Save, Enable, choose source/target or approve Use. Each answer is bound to the exact original channel, control intent/session generation, reviewed source bytes and identities, declared field, question revision, expiry and current private ownership.
 Wrong, foreign, changed or late answers refuse the collection without command/session fallback. Cancel/close/expiry or editing fields during questions discards partial collection; existing manual entry remains available through a fresh review.
@@ -682,11 +664,10 @@ Changing the original request or target during collection also retires the
 questions and preview. An accepted field answer cannot survive a subsequent
 source/version, session-generation or privacy change; pending reply work stays
 owned until it joins, with no late binding or automatic retry.
-See the [volatile question policy](../src/Kora.Application/Skills/OwnedSkillInputQuestions.cs) and [native orchestration](../src/Kora/OwnedSkillInvocationController.InputQuestions.cs).
 
 The complete bindings and single-pass expansion then appear in the existing preview, with the original task/source/target. **Confirm exact invocation once** remains a separate native confirmation.
 No provider, tool, skill enablement, source write or conversation content is produced by answering questions. Questions and partial answers are not archived; only content-free control/audit evidence is retained.
-The final Use still returns the canonical local answer or its truthful unavailable terminal ([canonical consumer](../src/Kora.Application/Skills/OwnedSkillInvocationWorkflow.cs)).
+The final Use still returns the canonical local answer or its truthful unavailable terminal.
 
 Preview shows the exact original manifest and guidance, input bindings and
 expanded guidance, alongside the unchanged original task, current policy,
@@ -735,7 +716,3 @@ refuses, nothing is saved and Save reports the failure; you can Save again.
 A cancelled or expired save never makes another attempt. Leftover private
 staging from such a failure is removed by a later save of the same skill ID,
 only after Kora verifies it is its own unpublished staging.
-
-The owning design contracts are [Skill storage](../Design/Skill_Storage.md),
-[Skill authoring](../Design/Skill_Authoring.md) and
-[Definition management](../Design/Definition_Management.md).

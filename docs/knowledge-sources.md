@@ -125,8 +125,7 @@ With Sessions visible, you can also type `session source open <session-id>`, or 
 Alternatively, select one conversation there and use `session source open selected`
 with the current assistant-name prefix for voice. Kora reads its name before
 using the same source-window route; missing or changed selection refuses.
-Names are labels, never selectors
-([selected resolver](../src/Kora.Application/ViewModels/MainViewModel.SessionSelectedWork.cs)).
+Names are labels, never selectors.
 Kora selects that exact Active conversation and opens **Documentation source for this conversation**. Voice reads back the conversation and the navigation-only effect without speaking source content or taking focus.
 Unknown, Done or other-instance conversations, hidden Sessions, privacy closure and protected calls refuse opening. Show Sessions and choose an Active conversation first; if the readback can't be spoken, use **Review this conversation's documentation source**.
 
@@ -180,17 +179,17 @@ source manage confirm
 source manage cancel
 ```
 
-The name must match exactly one registered source; Kora never chooses a different source. The same source view shows the review ([source management review](../src/Kora/KnowledgeSources/KnowledgeSourcesView.Manage.cs)).
+The name must match exactly one registered source; Kora never chooses a different source. The same source view shows the review.
 
-Turning off keeps the saved copy and stops answers using it; refresh turns it back on. Removing deletes the saved copy and that source's limits, without changing your original files. There is no undo ([source management review](../src/Kora/KnowledgeSources/KnowledgeSourcesView.Manage.cs)).
+Turning off keeps the saved copy and stops answers using it; refresh turns it back on. Removing deletes the saved copy and that source's limits, without changing your original files. There is no undo.
 
-For voice, Kora speaks the source name and those effects, plus the saved copy's size for removal. It never speaks the folder path or file contents ([source readback](../src/Kora/KnowledgeSources/KnowledgeSourcesView.Manage.cs)).
+For voice, Kora speaks the source name and those effects, plus the saved copy's size for removal. It never speaks the folder path or file contents.
 
-Say **source manage confirm** in a separate reply within two minutes, or **source manage cancel**. A generic "yes" doesn't confirm anything. If Automatic voice replies is on, Kora opens one reply window after the readback ([voice readback](../src/Kora.Application/ViewModels/MainViewModel.KnowledgeSourceManage.cs)).
+Say **source manage confirm** in a separate reply within two minutes, or **source manage cancel**. A generic "yes" doesn't confirm anything. If Automatic voice replies is on, Kora opens one reply window after the readback.
 
-Changing the source selection, closing the view, or a privacy, ownership or call-policy change cancels the review ([review admission](../src/Kora.Application/ViewModels/MainViewModel.KnowledgeSourceManage.cs)).
+Changing the source selection, closing the view, or a privacy, ownership or call-policy change cancels the review.
 
-Voice refuses if the readback can't be spoken; during a protected call, spoken approvals must also be allowed. Use the existing native buttons outside the call instead. Adding, reading and saving a folder remain native actions ([review admission](../src/Kora.Application/ViewModels/MainViewModel.KnowledgeSourceManage.cs)).
+Voice refuses if the readback can't be spoken; during a protected call, spoken approvals must also be allowed. Use the existing native buttons outside the call instead. Adding, reading and saving a folder remain native actions.
 
 If removal doesn't finish, Kora doesn't say it did. Choose **Reload list**: a source shown as being removed can't be used, and you can choose **Remove selected source** again to finish. Removing one source never affects the others.
 If Kora's saved copies are damaged or missing, it reports a problem rather than showing empty results. Don't delete files by hand to fix it.

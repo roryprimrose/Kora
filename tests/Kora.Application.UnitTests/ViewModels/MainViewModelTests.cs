@@ -625,6 +625,7 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.Voice.DefaultMicrophoneId = "0";
 
         await fixture.ViewModel.InitializeAsync();
+        await fixture.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
 
         fixture.ViewModel.Microphones.Should().Equal(
             [SystemAudioDevices.Microphone, .. fixture.Voice.Microphones]);
@@ -681,6 +682,7 @@ public sealed partial class MainViewModelTests : IDisposable
             "Detected local model status.");
 
         await fixture.ViewModel.InitializeAsync();
+        await fixture.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
 
         fixture.ViewModel.LocalModelSetupStatus.Should().Be("Detected local model status.");
         fixture.ViewModel.ShouldOfferLocalModelSetup.Should().Be(shouldOfferSetup);
@@ -705,6 +707,7 @@ public sealed partial class MainViewModelTests : IDisposable
             "Detected PowerShell status.");
 
         await fixture.ViewModel.InitializeAsync();
+        await fixture.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
 
         fixture.ViewModel.PowerShellSetupStatus.Should().Be("Detected PowerShell status.");
         fixture.ViewModel.ShouldOfferPowerShellSetup.Should().Be(shouldOfferSetup);
@@ -5142,6 +5145,7 @@ public sealed partial class MainViewModelTests : IDisposable
             "local.inference", "Local model inference (Ollama)",
             DependencyReadiness.Ready, "Inference verified.");
         await fixture.ViewModel.InitializeAsync();
+        await fixture.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
 
         await fixture.RunAsync("which models are enabled");
         fixture.ViewModel.ResponseBody.Should().Contain(

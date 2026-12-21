@@ -136,7 +136,7 @@ public sealed partial class AdaptiveInteractionTests
             window.PresentedHostedView.FindControl<TabControl>("HistoryTabs").Should().BeNull();
             result.Records.Should().NotBeEmpty().And.OnlyContain(record => record.Audit!.Outcome == SecurityAuditOutcome.Denied);
             result.Select(result.Records[0]);
-            ActivityDisplay.Summary(result.Records[0]).Should().Contain("Denied").And.Contain("Committed interaction audit")
+            ActivityDisplay.Summary(result.Records[0]).Should().Contain("Message outcome was not allowed.").And.Contain("Committed interaction audit")
                 .And.NotContain("test request with unavailable provider").And.NotContain("kora-evidence:");
             result.SelectionDetails.Should().NotContain("test request with unavailable provider").And.NotContain("kora-evidence:");
             f.Admission.Calls.Should().Be(1);

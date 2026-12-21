@@ -30,6 +30,7 @@ public sealed partial class MainViewModelTests
     {
         var f = CreateVoicePrivacyFixture();
         await f.ViewModel.InitializeAsync();
+        await f.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
         var title = f.ViewModel.ResponseTitle;
         if (string.Equals(boundary, "locked", StringComparison.Ordinal)) { f.Session.IsUnlocked = false; }
         if (string.Equals(boundary, "handoff", StringComparison.Ordinal))

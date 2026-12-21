@@ -311,6 +311,13 @@ overrides it), leaving each CI job time to upload the failed run's evidence.
 Tests themselves wait for an expected state with a bounded wait that reports
 what it last saw, never an unbounded loop or `Task.Delay(Timeout.Infinite)`.
 
+`MainViewModel.InitializeAsync` starts the optional dependency probe without
+joining it so the window can become available first. Tests that require applied
+dependency readiness or otherwise idle handoff resources must join
+`DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken)` before
+acting. Startup-in-progress tests instead hold the probe's fake completion gate
+and assert that readiness is pending and handoff remains denied.
+
 PR candidates run the four portable unit modules with unchanged 100% line and
 branch coverage. Windows integration/UI tests, their shared build and twelve
 partitions run only in post-merge main/release validation, not ordinary PR events
@@ -889,6 +896,17 @@ Retain dated source/test/trial receipts in evidence or the
 [archive](Design/Archive/README.md), not in live status pages. Do not overwrite
 failed/blocked observations, transfer old approvals or relabel old bytes as
 current qualification.
+
+### Guide links
+
+In `docs/*.md`, use `[Getting started](getting-started.md)`, `[Start here](#start-here)`
+or `[Appearance](settings-appearance-and-voice.md#appearance)`. Match the embedded
+filename and the GitHub-style heading ID exactly. Use a short, descriptive label.
+For one setting, use **Copy Setting ID** from its cog menu, for example
+`[Always show](setting:settings.appearance.response-window.always-show)`.
+This filters Settings to that row without changing its value. Don't link to a
+group, command, source file, website or external resource. Use ordinary paragraph
+wrapping, not hard breaks to fit a particular window width.
 
 ### Guide pictures
 

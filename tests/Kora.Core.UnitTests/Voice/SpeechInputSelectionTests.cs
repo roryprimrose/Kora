@@ -29,10 +29,28 @@ public sealed class SpeechInputSelectionTests
             throw new InvalidOperationException("Fixture capture unavailable.");
     }
     [Fact]
-    public void CatalogueContainsOnlyTheExistingWindowsAdapter()
+    public void CatalogueKeepsWindowsDefaultAndNeverEnablesTheOnDevicePlaceholder()
     {
-        SpeechInputProfileCatalogue.Profiles.Should().ContainSingle().Which.Id.Should().Be(SpeechInputSelection.Default.ProfileId);
+        SpeechInputProfileCatalogue.Profiles.Select(profile => profile.Id).Should().Equal(
+            SpeechInputProfileCatalogue.WindowsProfileId, SpeechInputProfileCatalogue.OnDeviceProfileId);
+        SpeechInputSelection.Default.Identity.Should().Be(SpeechInputProfileIdentity.WindowsActivated);
+        SpeechInputSelection.Default.Provider.Should().Be(SpeechInputProvider.WindowsSystemSpeech);
+        SpeechInputProfileCatalogue.NativeWakeSelection.Identity.Should().Be(SpeechInputProfileIdentity.NativeWake);
+        SpeechInputProfileCatalogue.NativeWakeSelection.Provider.Should().Be(SpeechInputProvider.WindowsSystemSpeech);
         SpeechInputProfileCatalogue.UnavailableReason(SpeechInputSelection.Default).Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(SpeechInputResource.Cpu, SpeechInputResidency.CaptureLifetime)]
+    [InlineData(SpeechInputResource.WindowsManaged, SpeechInputResidency.KeepLoaded)]
+    [InlineData(SpeechInputResource.Gpu, SpeechInputResidency.CaptureLifetime)]
+    public void OnDeviceIdentityNeverBorrowsWindowsAvailability(SpeechInputResource resource, SpeechInputResidency residency)
+    {
+        var selection = SpeechInputProfileCatalogue.OnDeviceSelection with { Resource = resource, Residency = residency };
+        selection.Validate();
+        selection.Identity.Should().Be(SpeechInputProfileIdentity.OnDeviceTranscription);
+        selection.Provider.Should().Be(SpeechInputProvider.OnDevice);
+        SpeechInputProfileCatalogue.UnavailableReason(selection).Should().Be(SpeechInputProfileCatalogue.OnDeviceUnavailableReason);
     }
 
     [Theory]

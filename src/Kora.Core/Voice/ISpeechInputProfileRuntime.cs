@@ -7,7 +7,7 @@ public interface ISpeechInputProfileRuntime
     SpeechInputGeneration ProfileGeneration { get; }
     /// <summary>Gets a value indicating whether the current configuration can admit activated capture.</summary>
     bool IsProfileAvailable { get; }
-    /// <summary>Observes host-qualified selectable profiles for the exact current name, without opening capture.</summary>
+    /// <summary>Lists known profiles, including unavailable offers; availability must be checked before selection.</summary>
     IReadOnlyList<SpeechInputProfile> GetProfiles(string assistantName) => SpeechInputProfileCatalogue.Profiles;
     /// <summary>Checks the exact selected tuple and name; null denotes implementation availability, not input consent.</summary>
     string? GetUnavailableReason(SpeechInputSelection selection, string assistantName) =>

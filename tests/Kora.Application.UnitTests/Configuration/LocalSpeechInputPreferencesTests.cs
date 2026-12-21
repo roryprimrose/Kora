@@ -11,6 +11,16 @@ public sealed class LocalSpeechInputPreferencesTests : IDisposable
     private readonly string root = Path.Combine(Environment.CurrentDirectory, ".net-test-artifacts", "speech-input-" + Guid.NewGuid().ToString("N"));
 
     [Fact]
+    public void UnavailableOnDeviceProviderCannotOverwriteSavedWindowsSelection()
+    {
+        var preferences = new LocalSpeechInputPreferences(new Paths(root));
+        preferences.Save(SpeechInputSelection.Default);
+        preferences.Invoking(value => value.Save(SpeechInputProfileCatalogue.OnDeviceSelection))
+            .Should().Throw<InvalidOperationException>().WithMessage(SpeechInputProfileCatalogue.OnDeviceUnavailableReason);
+        preferences.Load().Should().Be(SpeechInputSelection.Default);
+    }
+
+    [Fact]
     public void ExactTupleAndPendingEvidenceSurviveRestartWithoutChangingOtherPreferences()
     {
         var store = new LocalPreferenceStore(new Paths(root));

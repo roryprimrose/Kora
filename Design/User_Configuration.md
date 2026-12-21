@@ -243,6 +243,12 @@ The suggestion integration adds no question/reply/capture, automatic opening, hi
 Deterministic behavioral regressions exercise the complete bounded workflow and forbidden effects.
 Build/analyzers, required module/shard evidence and 100% portable line/branch coverage remain mandatory; this integration does not establish provider/profile enablement or qualification ([tests](../tests/Kora.Application.UnitTests/Configuration/DetailPresentationSuggestionReviewTests.cs), [delivery policy](Implementation_Roadmap.md#delivery-and-qualification-dependency-policy)).
 
+### Speech-to-text provider
+
+**Settings > Speech & audio > Input > Speech-to-text provider** uses an inline dropdown with the existing `settings.speech-audio.input.components` identity. A changed supported choice applies through `SpeechInputConfigurationService`, including its original-channel review, audit, joined retirement and atomic tuple preference. It adds no parallel store or model-setting authority.
+
+**Windows speech recognition** remains the default and only selectable provider. Choosing it does not change PocketSphinx automatic listening. **On-device transcription (unavailable)** is visible but disabled because this build supplies no supported engine/model; its explanation offers Windows speech recognition or typed input, not a download. It cannot be selected, saved or made effective. Unknown/corrupt saved state remains explicit, not a default substitution. See [speech profiles](Speech_Input.md#configuration-and-resource-profiles).
+
 ### Conversational voice replies
 
 **Settings > Speech & audio > Conversational voice replies** provides explicit **Enable conversational replies** and **Turn off** actions ([native controls](../src/Kora/SettingsWindow.axaml)).

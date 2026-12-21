@@ -17,8 +17,8 @@ public sealed partial class HandsFreeVoiceRecognitionServiceTests
         var native = new Activated();
         await using var voice = Create(native, stage);
         voice.InitializeProfile(SpeechInputSelection.Default);
-        voice.GetProfiles("Kora").Should().ContainSingle();
-        voice.GetProfiles("Nova").Should().HaveCount(2);
+        voice.GetProfiles("Kora").Should().Equal(SpeechInputProfileCatalogue.Profiles);
+        voice.GetProfiles("Nova").Should().Equal([.. SpeechInputProfileCatalogue.Profiles, SpeechInputProfileCatalogue.NativeWakeProfile]);
         voice.GetUnavailableReason(SpeechInputSelection.Default, "Nova").Should().BeNull();
         voice.GetUnavailableReason(SpeechInputProfileCatalogue.NativeWakeSelection, "Kora").Should().NotBeNull();
         var next = SpeechInputProfileCatalogue.NativeWakeSelection;

@@ -58,9 +58,10 @@ internal sealed partial class SessionsViewModel
             await RunConversationAsync(async (target, live) =>
             {
                 var server = SelectedMcpServer ?? throw new InvalidOperationException("Select an exact app-included MCP server.");
-                var identity = await conversation!.ResolveMcpIdentityAsync(server.Id, SelectedMcpAccount?.Reference, cancellation.Token);
                 var selection = mcpSelectionRevision;
                 bool Current() => live() && (admitted?.Invoke() ?? true) && mcpSelectionRevision == selection;
+                var identity = await conversation!.ResolveMcpIdentityAsync(server.Id, SelectedMcpAccount?.Reference, cancellation.Token);
+                if (!Current()) { throw new OperationCanceledException("The original MCP selection changed.", cancellation.Token); }
                 var present = McpPresenter ?? throw new InvalidOperationException("Native MCP review is unavailable.");
                 if (kind is null)
                 {
@@ -74,7 +75,9 @@ internal sealed partial class SessionsViewModel
                     if (!Current()) { throw new OperationCanceledException("The MCP capability review was retired."); }
                     if (change is null) { conversationStatus = string.Empty; return; }
                     await conversation.SaveMcpCapabilitiesAsync(inventory, change.Selection, change.ServerIncluded, Current, cancellation.Token, change.Answer);
-                    conversationStatus = "Tool choices saved. Refresh the tool list before using a tool.";
+                    conversationStatus = stagedMcpAccounts
+                        ? "Tool choices saved. Close tools and open Tools again to refresh the list."
+                        : "Tool choices saved. Refresh the tool list before using a tool.";
                     mcpOptionsEpoch = -1;
                     return;
                 }

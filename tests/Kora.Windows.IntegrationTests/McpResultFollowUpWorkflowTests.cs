@@ -23,6 +23,50 @@ namespace Kora.Windows.IntegrationTests;
 public sealed partial class SessionsConversationTests
 #pragma warning restore MA0048
 {
+    [Fact]
+    public async Task ChatToolsReadAResourceWithoutSendingTheDraftOrReusingThePreviousToolResult()
+    {
+        await WithMcpFollowUpAsync(async (f, composed, owner, panel, transport, broker, _) =>
+        {
+            var chat = (SessionInteractionView)owner.Content!;
+            var model = composed.Model;
+            model.ComposerBody = "not a request for the model";
+            model.McpCapabilitySelector = (_, _, _, choices, _, _) => Task.FromResult<McpCapability?>(choices.Single());
+            model.McpContentInput = (_, _, _, _, _, _) => throw new InvalidOperationException("A direct resource needs no arguments.");
+            broker.Send = (sent, _) =>
+            {
+                using var request = JsonDocument.Parse(sent.Bytes);
+                var method = request.RootElement.GetProperty("method").GetString();
+                if (method is "notifications/initialized")
+                {
+                    return Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.Accepted)
+                        { Content = new System.Net.Http.ByteArrayContent([]) });
+                }
+                var result = method switch
+                {
+                    "initialize" => """{"protocolVersion":"2025-06-18","capabilities":{"resources":{}},"serverInfo":{"name":"fake","version":"1"}}""",
+                    "resources/list" => """{"resources":[{"name":"Reference","uri":"data://item"}]}""",
+                    "resources/read" => """{"contents":[{"uri":"data://item","text":"read without AI"}]}""",
+                    _ => throw new InvalidOperationException("Reading a resource must not call a tool."),
+                };
+                return Task.FromResult(McpTransportFixture.Json("{\"jsonrpc\":\"2.0\",\"id\":"
+                    + request.RootElement.GetProperty("id").GetRawText() + ",\"result\":" + result + "}"));
+            };
+            var count = broker.Methods.Count;
+            chat.FindControl<ComboBox>("McpAction")!.SelectedItem = chat.FindControl<ComboBoxItem>("ReadMcpResource")!;
+            broker.Methods.Should().HaveCount(count, "choosing a category isn't discovery");
+            PressToolButton(chat, "ContinueMcp");
+            await chat.Operation;
+            model.McpContentText.Should().Contain("read without AI", model.ConversationStatus);
+            broker.Methods.Skip(count).Should().Equal("initialize", "notifications/initialized", "resources/list", "resources/read");
+            model.McpResultText.Should().BeEmpty();
+            panel.IsEffectivelyVisible.Should().BeFalse();
+            model.ComposerBody.Should().Be("not a request for the model");
+            transport.Calls.Should().Be(0);
+            f.Count("conversation_messages").Should().Be(0);
+        });
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -126,7 +170,7 @@ public sealed partial class SessionsConversationTests
         panel.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
     private static async Task WithMcpFollowUpAsync(
-        Func<InteractionStorageFixture, Composition, SessionsWindow, McpResultFollowUpControls,
+        Func<InteractionStorageFixture, Composition, Window, McpResultFollowUpControls,
             FollowUpModel, McpTransportFixture, NativeFollowUpSourceUse, Task> test, bool automatic = false)
     {
         await HeadlessSession.RunAsync(async () =>
@@ -172,8 +216,8 @@ public sealed partial class SessionsConversationTests
             native.BindAdmissionRevision(static () => 1);
             native.BindPrivateRevision(static () => 1);
             native.BindCallObservation(static () => new(1, CallState.Clear, false, CallAwareSettings.Default));
-            var presentation = new SessionsPresentationOwner(model);
-            var owner = new SessionsWindow(model, presentation);
+            var chat = new SessionInteractionView { DataContext = model };
+            var owner = new Window { Content = chat, Width = 1050, Height = 780 };
             owner.Show();
             var approvalStages = new List<string>();
             model.McpPresenter = async (proposal, generation, review, admitted, token) =>
@@ -207,23 +251,22 @@ public sealed partial class SessionsConversationTests
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
                 await model.ReadConversationAsync();
-                await model.ReadMcpOptionsAsync();
-                model.SelectedMcpServer = model.McpServers.Single();
-                model.SelectedMcpAccount = model.McpAccounts.Single();
-                owner.FindControl<Button>("InvokeMcp")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await owner.ConversationOperation;
+                await ChooseOnlineToolAsync(chat, broker);
+                PressToolButton(chat, "ContinueMcp");
+                await chat.Operation;
                 model.ConversationStatus.Should().Contain("Tool result: Succeeded",
                     "completed native approvals were {0}; physical requests were {1}",
                     string.Join(", ", approvalStages), broker.Requests.Count);
                 model.McpResultText.Should().Contain("reference 42").And.Contain(NativeFollowUpStructured);
-                var panel = owner.FindControl<McpResultFollowUpControls>("McpResultFollowUp")!;
-                panel.Should().NotBeNull("the new control is actually wired after the MCP result in the native Sessions window");
+                var panel = chat.FindControl<McpResultFollowUpControls>("McpResultFollowUp")!;
+                panel.IsEffectivelyVisible.Should().BeTrue("the exact result can be reviewed in Chat");
                 ((Expander)panel.Content!).IsExpanded = true;
                 await test(f, composed, owner, panel, transport, broker, policy);
             }
             finally
             {
-                presentation.Revoke();
+                owner.Close();
+                model.Close();
                 await model.McpFollowUpRetirement;
             }
         });

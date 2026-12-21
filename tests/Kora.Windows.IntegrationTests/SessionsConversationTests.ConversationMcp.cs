@@ -164,8 +164,8 @@ public sealed partial class SessionsConversationTests
                         return new(result.Presented, result.Completed);
                     }));
             var model = composed.Model;
-            var presentation = new SessionsPresentationOwner(model);
-            var owner = new SessionsWindow(model, presentation);
+            var chat = new SessionInteractionView { DataContext = model };
+            var owner = new Window { Content = chat, Width = 1050, Height = 780 };
             owner.Show();
             try
             {
@@ -173,16 +173,17 @@ public sealed partial class SessionsConversationTests
                 await model.SelectAsync(model.Sessions.Single());
                 await model.ReadConversationAsync();
                 foreach (var removed in RemovedMcpSubmitControls)
-                { owner.FindControl<Button>(removed).Should().BeNull(); }
-                owner.FindControl<Button>("InvokeMcp").Should().NotBeNull();
-                owner.FindControl<Button>("ReadMcpResource").Should().NotBeNull();
+                { chat.FindControl<Button>(removed).Should().BeNull(); }
+                chat.FindControl<Button>("ToolsButton")!.IsEffectivelyVisible.Should().BeTrue();
+                chat.FindControl<StackPanel>("McpPanel")!.IsVisible.Should().BeFalse();
+                broker.AccountReads.Should().Be(0);
                 model.ComposerBody = "Find the reviewed reference.";
-                owner.FindControl<Button>("SubmitConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                chat.FindControl<Button>("SubmitMessage")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 if (chooseSource)
                 {
                     for (var stage = 0; stage < 2; stage++)
                     {
-                        await Task.WhenAny(sourceQuestion.Task, owner.ConversationOperation).WaitAsync(f.Token);
+                        await Task.WhenAny(sourceQuestion.Task, chat.Operation).WaitAsync(f.Token);
                         sourceQuestion.Task.IsCompleted.Should().BeTrue($"{model.ConversationStatus}; source failure: {sourceFailure}");
                         var question = await sourceQuestion.Task;
                         sourceQuestion = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -199,7 +200,7 @@ public sealed partial class SessionsConversationTests
                         await closed.Task.WaitAsync(f.Token);
                     }
                 }
-                await owner.ConversationOperation;
+                await chat.Operation;
                 var retained = model.ConversationMessages.Should().ContainSingle(model.ConversationStatus).Subject;
                 retained.Outcome.Should().Be(denyResult ? ModelTurnOutcome.Denied : ModelTurnOutcome.Succeeded,
                     $"{model.ConversationStatus}; stages: {string.Join(", ", stages)}; presentation failure: {presentationFailure}");
@@ -238,7 +239,7 @@ public sealed partial class SessionsConversationTests
                     }
                 }
             }
-            finally { presentation.Revoke(); }
+            finally { owner.Close(); model.Close(); }
         });
     }
 

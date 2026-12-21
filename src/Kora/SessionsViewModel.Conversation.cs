@@ -535,6 +535,11 @@ internal sealed partial class SessionsViewModel
                 {
                     SetConversationSettingsFeedback(feedback.Message, feedback.Path, feedback.Label, feedback.SourceCurrent);
                 }
+                else if (exception is McpOptionsException options)
+                {
+                    if (stagedMcpAccounts) { mcpOptionsIssue = options.Message; }
+                    else { SetConversationFailure(options.Message); }
+                }
                 else if (exception is ConversationRecoveryException recovery)
                 {
                     conversationStatus = recovery.Message;
@@ -650,5 +655,6 @@ internal sealed partial class SessionsViewModel
             nameof(ComposerDraftSizeFeedback), nameof(CanSubmitConversationWithClarification),
             nameof(McpServers), nameof(McpAccounts), nameof(SelectedMcpServer), nameof(SelectedMcpAccount), nameof(IsMcpActive), nameof(McpResultText), nameof(McpContentText) })
         { OnPropertyChanged(name); }
+        NotifyMcpChoices();
     }
 }

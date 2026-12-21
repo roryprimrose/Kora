@@ -96,6 +96,7 @@ internal sealed partial class SessionInteractionView : UserControl
                 presentation.PresentationChanged += (_, _) =>
                 {
                     if (!presentation.IsPresented) { RetireSessionSwitcher(); AttachmentMenu.IsOpen = false; }
+                    CheckToolsPresentation();
                     UpdateChatReviewPresentation();
                 };
                 UpdateChatReviewPresentation();
@@ -105,11 +106,13 @@ internal sealed partial class SessionInteractionView : UserControl
         BindSessionGroups();
         BindSessionLifecycle();
         BindContextActions();
+        BindTools();
         ConversationTabs.SelectionChanged += (_, args) =>
         {
             if (!ReferenceEquals(args.Source, ConversationTabs)) { return; }
             Interlocked.Increment(ref conversationPresentationRevision);
             replyPresentation.Retire();
+            CloseTools();
             UpdateChatReviewPresentation();
             conversationReader.Suspend();
             ScheduleChatModelPreparation();
@@ -198,6 +201,7 @@ internal sealed partial class SessionInteractionView : UserControl
         CloseMenuOnEscape(ModelMenu, ModelChip);
         DetachedFromVisualTree += (_, _) =>
         {
+            CloseTools();
             RetireSessionSwitcher();
             HideDetails();
             auditPresentation?.Dispose();
@@ -311,6 +315,7 @@ internal sealed partial class SessionInteractionView : UserControl
 
     private void ObserveModel()
     {
+        CloseTools();
         RetireSessionSwitcher();
         RetireChatReviews();
         observedModel?.SetChatNoticeSurfaceOpen(false);
@@ -340,6 +345,7 @@ internal sealed partial class SessionInteractionView : UserControl
         if (args.PropertyName is nameof(SessionsViewModel.Sessions) or nameof(SessionsViewModel.SelectedListSession))
         { UpdateSessionGroups(); }
         auditPresentation?.Refresh();
+        CheckToolsPresentation();
         if (switcherSource?.Invoke() == false) { RetireSessionSwitcher(); }
         if (attachmentSource?.Invoke() == false) { AttachmentMenu.IsOpen = false; }
         conversationReader.Refresh();

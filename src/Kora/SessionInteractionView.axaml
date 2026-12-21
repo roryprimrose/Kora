@@ -805,6 +805,45 @@
           <local:ComposerRequestReviewPanel x:Name="ComposerReview" ShowReviewEntry="False" />
           <local:TaskResponseOutputPanel IsVisible="{Binding CanConfirmTaskOutput}" />
           <local:TurnCheckInPanel IsVisible="{Binding HasTurnCheckIn}" />
+          <StackPanel x:Name="McpPanel" IsVisible="False" Spacing="4">
+            <DockPanel>
+              <Button x:Name="CloseMcp" DockPanel.Dock="Right" Content="Close tools" IsVisible="{Binding !IsMcpActive}" />
+              <Button x:Name="CancelMcp" DockPanel.Dock="Right" Content="Stop tool operation" IsVisible="{Binding IsMcpActive}"
+                  AutomationProperties.HelpText="Waits for the connection to close. Stopping cannot undo work already done." />
+              <TextBlock Text="Tools" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </DockPanel>
+            <TextBlock Text="{Binding McpOptionsHint}" TextWrapping="Wrap" />
+            <StackPanel Spacing="4" IsEnabled="{Binding CanCompose}">
+              <ComboBox x:Name="McpServer" ItemsSource="{Binding McpServers}" SelectedItem="{Binding SelectedMcpServer, Mode=TwoWay}"
+                  IsVisible="{Binding McpServers, Converter={StaticResource NonEmpty}}" DisplayMemberBinding="{Binding Display}"
+                  PlaceholderText="Choose a server" AutomationProperties.Name="MCP server" />
+              <Button x:Name="LoadMcpAccounts" Content="Show accounts" IsVisible="{Binding NeedsMcpAccounts}"
+                  AutomationProperties.HelpText="Read available accounts for online servers. This doesn't connect to a server." />
+              <ComboBox x:Name="McpAccount" ItemsSource="{Binding McpAccounts}" SelectedItem="{Binding SelectedMcpAccount, Mode=TwoWay}"
+                  IsVisible="{Binding McpAccounts, Converter={StaticResource NonEmpty}}" DisplayMemberBinding="{Binding DisplayName}"
+                  PlaceholderText="Choose an account" AutomationProperties.Name="MCP account" />
+              <WrapPanel IsVisible="{Binding CanChooseMcpAction}">
+                <ComboBox x:Name="McpAction" PlaceholderText="Choose an action" AutomationProperties.Name="Tool action">
+                  <ComboBoxItem x:Name="InvokeMcp" Content="Run a read-only tool" />
+                  <ComboBoxItem x:Name="ReadMcpResource" Content="Read a resource" />
+                  <ComboBoxItem x:Name="ReadMcpTemplate" Content="Read a resource from a template" />
+                  <ComboBoxItem x:Name="PreviewMcpPrompt" Content="Preview a prompt" />
+                  <ComboBoxItem x:Name="ManageMcpCapabilities" Content="Manage server capabilities" />
+                </ComboBox>
+                <Button x:Name="ContinueMcp" Content="Continue"
+                    IsVisible="{Binding #McpAction.SelectedItem, Converter={x:Static ObjectConverters.IsNotNull}}"
+                    AutomationProperties.Name="Continue to review this tool action" />
+              </WrapPanel>
+            </StackPanel>
+            <TextBox Text="{Binding McpResultText, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                MaxHeight="180" IsUndoEnabled="False" AutomationProperties.Name="Tool result"
+                IsVisible="{Binding McpResultText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBox Text="{Binding McpContentText, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                MaxHeight="180" IsUndoEnabled="False" AutomationProperties.Name="Resource or prompt text"
+                IsVisible="{Binding McpContentText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <local:McpResultFollowUpControls x:Name="McpResultFollowUp"
+                IsVisible="{Binding McpResultText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          </StackPanel>
           <ContentControl x:Name="ChatMemoryHost" IsVisible="False" />
           <StackPanel x:Name="InstructionPanel" IsVisible="False" Spacing="4">
             <TextBlock Text="Use one instruction with this message" FontWeight="SemiBold" />
@@ -1015,6 +1054,11 @@
               </Popup>
             </Grid>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+              <Button x:Name="ToolsButton" Classes="icon composer-action" IsEnabled="{Binding CanCompose}"
+                  IsVisible="{Binding #ConversationTab.IsSelected}"
+                  ToolTip.Tip="Tools" AutomationProperties.Name="Tools">
+                <PathIcon Data="M 5,2 L 11,2 L 11,5 L 15,5 L 15,14 L 1,14 L 1,5 L 5,5 Z M 6,3 L 6,5 L 10,5 L 10,3 Z M 2,6 L 2,8 L 7,8 L 7,7 L 9,7 L 9,8 L 14,8 L 14,6 Z M 2,9 L 2,13 L 14,13 L 14,9 L 9,9 L 9,10 L 7,10 L 7,9 Z" />
+              </Button>
               <ToggleButton x:Name="AttachmentButton" Classes="icon chip" Width="28" Padding="0"
                   ToolTip.Tip="Attach a file or ask about an attachment" AutomationProperties.Name="Attachments">
                 <Path Data="M 5,9 L 10,4 A 1.5,1.5 0 0 1 12,6 L 6,12 A 3,3 0 0 1 2,8 L 8,2 A 4.5,4.5 0 0 1 14,8 L 8,14" />

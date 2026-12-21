@@ -45,13 +45,14 @@ public sealed partial class AdaptiveInteractionTests
             model.SetCurrentValue(ContentControl.ContentProperty, modelLabel);
             Button[] actions =
             [
+                view.FindControl<Button>("ToolsButton")!,
                 view.FindControl<ToggleButton>("AttachmentButton")!,
                 view.FindControl<Button>("SessionPushToTalk")!,
                 view.FindControl<Button>("StopLocalAnswer")!,
                 view.FindControl<Button>("SubmitMessage")!,
                 view.FindControl<Button>("SubmitOptions")!,
             ];
-            actions[2].IsVisible = true;
+            view.FindControl<Button>("StopLocalAnswer")!.IsVisible = true;
 
             foreach (var expanded in ComposerLayoutModes)
             {
@@ -125,7 +126,7 @@ public sealed partial class AdaptiveInteractionTests
                 HeadlessSession.SetActivation(window, true);
                 window.MouseMove(new Point(1, 1));
                 RenderComposerToolbar(window);
-                foreach (var control in new Button[] { permission, view.FindControl<ToggleButton>("AttachmentButton")!, send, options })
+                foreach (var control in new Button[] { permission, view.FindControl<Button>("ToolsButton")!, view.FindControl<ToggleButton>("AttachmentButton")!, send, options })
                 {
                     var bounds = control.Bounds;
                     var presenter = control.GetVisualDescendants().OfType<ContentPresenter>()

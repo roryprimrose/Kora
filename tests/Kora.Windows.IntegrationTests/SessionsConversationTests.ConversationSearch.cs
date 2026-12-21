@@ -36,7 +36,7 @@ public sealed partial class SessionsConversationTests
                 await composed.Workspace.ChangeLifecycleAsync(f.Request.SessionId, new(1), false, RequestOrigin.LocalUi, f.Token);
             }
             var model = composed.Model;
-            var window = new SessionsWindow(model);
+            var window = new ChatTestWindow(model);
             window.Show();
             try
             {
@@ -72,7 +72,7 @@ public sealed partial class SessionsConversationTests
     }
 
     [Fact]
-    public async Task NativeSelectedConversationSearchKeepsDirtyComposerSavedRevisionAndHostAuthorityIndependent()
+    public async Task HostedContentSearchKeepsDirtyComposerSavedRevisionAndHostAuthorityIndependent()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -80,9 +80,10 @@ public sealed partial class SessionsConversationTests
             await f.InitializeAsync();
             await WindowsSqliteConversationTests.FinishInitial(f);
             var original = await WindowsSqliteConversationTests.Submit(f, f.Request.SessionId, "actual retained café\r\n e\u0301🙂");
-            await using var composed = new Composition(f);
+            var clock = new ContentSearchClock();
+            await using var composed = new Composition(f, contentSearchTime: clock);
             var model = composed.Model;
-            var window = new SessionsWindow(model);
+            var window = new ChatTestWindow(model);
             window.Show();
             try
             {
@@ -91,31 +92,34 @@ public sealed partial class SessionsConversationTests
                 await model.ReadConversationAsync();
                 model.ComposerBody = "memory-only dirty buffer";
                 var audit = WindowsSqliteConversationTests.AuditText(f);
-                window.FindControl<TextBox>("ConversationQuery")!.Text = "CAFE\u0301 café";
-                window.FindControl<Button>("SearchConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await window.ConversationOperation;
-                model.ConversationSearchMessages.Single().Should().Be(original.Message);
+                var query = HostedSearchFixture.OpenContentQuery(window);
+                var timers = clock.TimerCount;
+                query.Text = "CAFE\u0301";
+                await clock.WaitForTimers(timers + 1, TestContext.Current.CancellationToken);
+                clock.Advance(150);
+                await model.ContentSearchOperation;
+                var result = model.Sessions.Should().ContainSingle().Subject;
+                window.Chat.SessionListFor(result).SelectedItem = result;
+                await window.Chat.Operation;
+                model.SelectedContentOccurrence!.Message.Should().Be(original.Message);
                 model.ComposerBody.Should().Be("memory-only dirty buffer");
                 model.ComposerDirty.Should().BeTrue();
                 model.ConversationMessages.Single().Should().Be(original.Message);
-                model.CanNextConversationSearch.Should().BeFalse();
-                model.ConversationSearchStatus.Should().BeEmpty("a search with matches is routine");
+                model.CanNextContentMatch.Should().BeFalse();
                 WindowsSqliteConversationTests.AuditText(f).Should().Be(audit);
                 (await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token)).Draft.Revision.Should().Be(0);
-                window.FindControl<TextBox>("ConversationQuery")!.Text = "%%%";
-                model.ConversationSearchMessages.Should().BeEmpty();
-                window.FindControl<Button>("SearchConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await window.ConversationOperation;
-                model.ConversationSearchStatus.Should().Contain("Kora can't search for that");
-                model.ConversationSearchMessages.Should().BeEmpty();
+                query.Text = "%%%";
+                model.ContentQueryInvalid.Should().BeTrue();
+                model.ContentSearchStatus.Should().NotBeEmpty();
+                model.SelectedContentOccurrence.Should().BeNull();
                 model.ComposerBody.Should().Be("memory-only dirty buffer");
-                window.FindControl<Button>("ClearConversationSearch")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                model.ConversationQuery.Should().BeEmpty();
+                await ClickContent(window.Chat, "ClearContentSearch");
+                model.ContentQuery.Should().BeEmpty();
                 model.ComposerDirty.Should().BeTrue();
             }
             finally { window.ClosePrivate(); }
-            model.ConversationQuery.Should().BeEmpty();
-            model.ConversationSearchMessages.Should().BeEmpty();
+            model.ContentQuery.Should().BeEmpty();
+            model.SelectedContentOccurrence.Should().BeNull();
         });
     }
 

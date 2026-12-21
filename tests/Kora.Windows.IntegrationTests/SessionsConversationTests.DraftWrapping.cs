@@ -17,7 +17,7 @@ public sealed partial class SessionsConversationTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task DraftWrappingIsViewLocalAndPreservesExactSharedBufferBaselineReviewAndAuthority(bool compactFirst)
+    public async Task CompactWrappingPreservesExactSharedChatBufferBaselineAndAuthority(bool compactFirst)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -30,10 +30,10 @@ public sealed partial class SessionsConversationTests
             await using var composed = new Composition(f, conversationReader: reader);
             var model = composed.Model;
             var owner = new SessionsPresentationOwner(model);
-            var workspace = new SessionsWindow(model, owner);
+            var workspace = new ChatTestWindow(model, owner);
             var compact = new CompactSessionWindow(model, owner);
-            workspace.Show();
-            compact.Show();
+            if (compactFirst) { compact.Show(); workspace.Show(); }
+            else { workspace.Show(); compact.Show(); }
             try
             {
                 await model.RefreshAsync();
@@ -45,16 +45,15 @@ public sealed partial class SessionsConversationTests
                 var retention = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
                 var reads = (reader.Reads, reader.DraftReads);
                 reader.DenyReads = true;
-                Window first = compactFirst ? compact : workspace;
-                Window other = compactFirst ? workspace : compact;
-                var editor = first.FindControl<TextBox>("ConversationComposer")!;
-                var choice = first.FindControl<CheckBox>("WrapDraftText")!;
-                var otherChoice = other.FindControl<CheckBox>("WrapDraftText")!;
-                var otherEditor = other.FindControl<TextBox>("ConversationComposer")!;
+                var editor = HostedSearchFixture.Composer(compact);
+                var choice = compact.FindControl<CheckBox>("WrapDraftText")!;
+                var otherEditor = HostedSearchFixture.Composer(workspace);
+                workspace.FindControl<CheckBox>("WrapDraftText").Should().BeNull();
+                var chatWrapping = otherEditor.TextWrapping;
                 var original = model.ComposerBody;
                 choice.IsChecked.Should().BeTrue();
                 editor.TextWrapping.Should().Be(TextWrapping.Wrap);
-                AssertDraftLayout(first, editor, choice);
+                AssertDraftLayout(compact, editor, choice);
                 model.ComposerBody.Should().BeSameAs(original);
                 model.ComposerDirty.Should().BeTrue();
 
@@ -63,11 +62,10 @@ public sealed partial class SessionsConversationTests
                 var exact = model.ComposerBody;
                 otherEditor.Text.Should().BeSameAs(exact);
                 choice.IsChecked = false;
-                first.UpdateLayout();
+                compact.UpdateLayout();
                 editor.TextWrapping.Should().Be(TextWrapping.NoWrap);
-                otherChoice.IsChecked.Should().BeTrue();
-                otherEditor.TextWrapping.Should().Be(TextWrapping.Wrap);
-                AssertDraftLayout(first, editor, choice);
+                otherEditor.TextWrapping.Should().Be(chatWrapping);
+                AssertDraftLayout(compact, editor, choice);
                 model.ComposerBody.Should().BeSameAs(exact).And.Be(raw);
                 model.ComposerDirty.Should().BeTrue();
                 model.ComposerTarget.Should().Be(target);
@@ -79,7 +77,7 @@ public sealed partial class SessionsConversationTests
                 f.Count("conversation_messages").Should().Be(0);
                 f.Count("host_questions").Should().Be(0);
 
-                AssertDraftEditing(first, editor, choice);
+                AssertDraftEditing(compact, editor, choice);
                 otherEditor.Text.Should().Be(model.ComposerBody, "normal edits still use the authoritative shared buffer");
                 editor.Text = new string('z', 4097);
                 choice.IsChecked = false;
@@ -91,12 +89,12 @@ public sealed partial class SessionsConversationTests
                 model.ComposerBody.Should().Be("corrected ordinary draft");
 
                 choice.IsChecked = false;
-                first.Close();
+                compact.Close();
                 choice.IsChecked = false;
                 Dispatcher.UIThread.RunJobs();
-                otherEditor.TextWrapping.Should().Be(TextWrapping.Wrap);
+                otherEditor.TextWrapping.Should().Be(chatWrapping);
                 model.CanRead.Should().BeTrue();
-                Window reopened = compactFirst ? new CompactSessionWindow(model, owner) : new SessionsWindow(model, owner);
+                var reopened = new CompactSessionWindow(model, owner);
                 reopened.Show();
                 reopened.FindControl<CheckBox>("WrapDraftText")!.IsChecked.Should().BeTrue();
                 reopened.Close();
@@ -256,7 +254,7 @@ public sealed partial class SessionsConversationTests
             using var fresh = composed.NewComposer();
             await fresh.Create();
             var owner = new SessionsPresentationOwner(model);
-            var window = new SessionsWindow(model, owner);
+            var window = new CompactSessionWindow(model, owner);
             window.Show();
             try
             {

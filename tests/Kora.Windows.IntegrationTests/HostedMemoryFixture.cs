@@ -15,6 +15,8 @@ namespace Kora.Windows.IntegrationTests;
 internal sealed class HostedMemoryFixture : IAsyncDisposable
 {
     private NativeUxFixtureSession? native;
+    private SessionsViewModel? memoryModel;
+    private SessionsManagementView? hostedManagement;
 
     internal ResponseWindow Shell { get; private set; } = null!;
     internal SessionsPresentationOwner Presentation { get; private set; } = null!;
@@ -24,11 +26,36 @@ internal sealed class HostedMemoryFixture : IAsyncDisposable
     {
         native = new NativeUxFixtureSession(Path.GetFullPath("."), silentCaption: true);
         await native.InitializeAsync();
+        memoryModel = model;
         Presentation = new SessionsPresentationOwner(model);
         Shell = new ResponseWindow(native.Main);
-        Shell.AttachSessions(model, Presentation, static () => { });
+        Shell.AttachSessions(model, Presentation, ShowHostedManagement);
         Shell.ShowSessions(expanded: true);
         LayoutMemoryShell();
+    }
+
+    internal SessionsManagementView OpenHostedManagementFromChat()
+    {
+        var manage = Chat.FindControl<Button>("ManageSessions")!;
+        manage.IsEffectivelyVisible.Should().BeTrue();
+        manage.IsEffectivelyEnabled.Should().BeTrue();
+        manage.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        LayoutMemoryShell();
+        Shell.ActiveActivity.Should().Be(WorkbenchActivity.SessionManagement);
+        hostedManagement.Should().NotBeNull();
+        hostedManagement!.GetVisualAncestors().Should().Contain(Shell);
+        return hostedManagement;
+    }
+
+    // Mirrors SessionsWindowController.Open: the management view is the same production view hosted in the workbench.
+    private void ShowHostedManagement()
+    {
+        if (hostedManagement is null)
+        {
+            hostedManagement = new SessionsManagementView(memoryModel!, Presentation, Shell);
+            Shell.BindSessionManagement(hostedManagement);
+        }
+        Shell.ShowHostedView(WorkbenchActivity.SessionManagement, hostedManagement);
     }
 
     internal void LayoutMemoryShell()
@@ -92,6 +119,11 @@ internal sealed class HostedMemoryFixture : IAsyncDisposable
         {
             if (Shell is not null) { Shell.Close(); }
             if (Presentation is not null) { await Presentation.CloseOperation; }
+            if (hostedManagement is not null)
+            {
+                Shell?.BindSessionManagement(null);
+                hostedManagement.Dispose();
+            }
         }
         finally
         {

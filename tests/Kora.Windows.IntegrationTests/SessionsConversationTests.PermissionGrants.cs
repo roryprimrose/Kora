@@ -36,13 +36,17 @@ public sealed partial class SessionsConversationTests
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == first));
                 HostId<SessionIdentity>? opened = null;
+                string? openedName = null;
                 Func<bool>? admitted = null;
-                model.InspectPermissionGrants = (target, eligibility) => { opened = target; admitted = eligibility; };
+                model.InspectPermissionGrants = (target, name, eligibility) =>
+                { opened = target; openedName = name; admitted = eligibility; };
                 var button = window.GetLogicalDescendants().OfType<Button>()
                     .Single(item => ReferenceEquals(item.Command, model.PermissionGrantsCommand));
                 button.IsEnabled.Should().BeTrue();
                 await ((AsyncCommand)button.Command!).ExecuteAsync();
                 opened.Should().Be(first);
+                openedName.Should().Be(model.Sessions.Single(row => row.Authority.SessionId == first)
+                    .Metadata?.Name.Value ?? "Unnamed conversation");
                 admitted.Should().NotBeNull();
                 admitted!().Should().BeTrue();
                 await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId != first));

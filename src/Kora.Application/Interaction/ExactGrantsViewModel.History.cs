@@ -4,6 +4,7 @@ using System.Text;
 
 using Kora.Application.Infrastructure;
 using Kora.Application.Presentation;
+using Kora.Core.Auditing;
 using Kora.Core.Authorization;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -17,11 +18,31 @@ public sealed partial class ExactGrantsViewModel
     private string? historyNext;
     private long historyControlRevision;
     private ImmutableArray<string> historyRows = [];
+    private ImmutableArray<string> historyOverviewRows = [];
+    private bool showHistoryDiagnostics;
     private string historySummary = "Explicitly inspect one actual retained record, then read history for that exact grant ID.";
 
     public AsyncCommand ReadHistoryCommand { get; }
     public AsyncCommand NextHistoryCommand { get; }
-    public ImmutableArray<string> HistoryRows { get => historyRows; private set => SetProperty(ref historyRows, value); }
+    public ImmutableArray<string> HistoryRows
+    {
+        get => historyRows;
+        private set { SetProperty(ref historyRows, value); OnPropertyChanged(nameof(HistoryDisplayRows)); }
+    }
+    public ImmutableArray<string> HistoryDisplayRows => ShowHistoryDiagnostics ? HistoryRows : historyOverviewRows;
+    public bool ShowHistoryDiagnostics
+    {
+        get => showHistoryDiagnostics;
+        set
+        {
+            if (SetProperty(ref showHistoryDiagnostics, value)) { OnPropertyChanged(nameof(HistoryDisplayRows)); }
+        }
+    }
+    public string HistoryPageStatus
+    {
+        get;
+        private set => SetProperty(ref field, value);
+    } = "Choose Show history for this permission to see its saved history.";
     public string HistorySummary { get => historySummary; private set => SetProperty(ref historySummary, value); }
     public bool CanReadHistory => !disposed && !Busy && inspectedHistoryTarget is not null
         && access.CanInspect && nativeAdmission() && historyControlRevision == access.ControlRevision;
@@ -76,7 +97,9 @@ public sealed partial class ExactGrantsViewModel
         preview = null;
         Reviewed = false;
         ClearBatch();
+        historyOverviewRows = [];
         HistoryRows = [];
+        HistoryPageStatus = "Reading saved history…";
         HistorySummary = "Reading the exact retained committed snapshot; no action is being executed.";
         historyViewer = viewer;
         var active = true;
@@ -104,7 +127,13 @@ public sealed partial class ExactGrantsViewModel
             }
             if (page.Current is null) { inspectedHistoryTarget = null; }
             historyNext = page.Next;
+            historyOverviewRows = page.Records.Select(FormatHistoryOverview).ToImmutableArray();
             HistoryRows = page.Records.Select(FormatHistory).ToImmutableArray();
+            HistoryPageStatus = page.Current is null ? "This record is no longer available. Refresh Permissions."
+                : page.Next is not null ? (historyOverviewRows.IsEmpty ? "No matches on this page. Choose Next history page to check more."
+                    : "Choose Next history page to check for more saved events.")
+                : historyOverviewRows.IsEmpty ? "No saved events match this page. History may be incomplete."
+                    : "End of this saved history. These events don't prove that work ran or stopped.";
             HistorySummary = page.Current is null
                 ? "Exact retained record unavailable. No grant or historical rows are fabricated from prior selection."
                 : "Exact grant ID: " + exact.Grant.Id.Value.ToString("D")
@@ -169,9 +198,21 @@ public sealed partial class ExactGrantsViewModel
         historyViewer = null;
         historyAdmissionId = Guid.Empty;
         historyNext = null;
+        historyOverviewRows = [];
         HistoryRows = [];
+        HistoryPageStatus = "Choose Show history for this permission to see its saved history.";
         HistorySummary = "Explicitly inspect one actual retained record, then read history for that exact grant ID.";
     }
+
+    private static string FormatHistoryOverview(ExactGrantHistoryEntry entry) =>
+        LocalTimeDisplay.Format(entry.CommittedAt) + " · " + entry.Audit.Outcome + " · " + (entry.Audit.Initiator switch
+        {
+            SecurityAuditInitiator.LocalUser => "On screen",
+            SecurityAuditInitiator.TypedCommand => "Typed command",
+            SecurityAuditInitiator.VoiceCommand => "Voice command",
+            SecurityAuditInitiator.ModelSuggestion => "Model suggestion",
+            _ => "Kora",
+        });
 
     private static string FormatHistory(ExactGrantHistoryEntry entry)
     {

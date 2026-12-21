@@ -10,26 +10,19 @@
   <ScrollViewer x:Name="PermissionViewport" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
   <!-- Fit the viewport so filters and status text wrap; MinWidth wins below it, keeping horizontal scrolling. -->
   <Border Padding="20" MinWidth="650" MaxWidth="{Binding #PermissionViewport.Viewport.Width}">
-  <Grid x:Name="PermissionLayoutRoot" MinWidth="610" MinHeight="700"
-        RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="12">
+  <Grid x:Name="PermissionLayoutRoot" MinWidth="610" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="12">
     <StackPanel Spacing="8">
-      <TextBlock Classes="standalone-heading" Text="Permissions you've given Kora for specific actions and web addresses"
+      <TextBlock Classes="standalone-heading" Text="Saved permissions"
                  AutomationProperties.Name="Permissions" FontSize="18" TextWrapping="Wrap" />
       <TextBlock Text="Active means the permission is still saved, not that it applies right now. Revoking a permission stops it from being used again, but doesn't stop or undo anything already running."
                  AutomationProperties.Name="Exact grant scope and evidence limitations" TextWrapping="Wrap" />
       <TextBlock Text="{Binding PermissionContext}" TextWrapping="Wrap" AutomationProperties.Name="Permission inventory session boundary" />
-      <CheckBox Content="Show history (including used and revoked permissions)" IsChecked="{Binding ShowRetainedHistory}"
+      <CheckBox Content="Include used and removed permissions" IsChecked="{Binding ShowRetainedHistory}"
                 AutomationProperties.Name="Explicit retained grant history mode; does not include unrelated sessions" />
     </StackPanel>
     <StackPanel Grid.Row="1" Spacing="8">
-      <WrapPanel>
-        <TextBlock Text="Group permissions by" VerticalAlignment="Center" Margin="0,0,12,0" />
-        <ComboBox x:Name="PermissionGrouping" ItemsSource="{Binding GroupingChoices}" SelectedItem="{Binding Grouping}"
-                  IsEnabled="{Binding CanGroup}" MinWidth="180"
-                  AutomationProperties.Name="Group this loaded permission inventory by None, artefact type or artefact scope; no read or group selection" />
-      </WrapPanel>
-      <TextBlock Text="{Binding GroupingDisclosure}" TextWrapping="Wrap"
-                 AutomationProperties.Name="Permission grouping, scope, unknown metadata and independent policy limitations" />
+      <Expander x:Name="InventoryTroubleshooting" Header="Troubleshooting filters">
+      <StackPanel Spacing="8">
       <WrapPanel>
         <StackPanel Margin="0,0,12,0">
           <TextBlock Text="How long it lasts" />
@@ -57,41 +50,61 @@
       </WrapPanel>
       <controls:NamedTextBlock Text="{Binding InventorySummary}" TextWrapping="Wrap"
                               AutomationProperties.Name="Exact inventory query scan bounds, omitted rows and continuation" />
+      </StackPanel>
+      </Expander>
       <WrapPanel>
       <Button Content="Refresh" Command="{Binding RefreshCommand}" AutomationProperties.Name="Refresh permission inventory: exact page and device URI rules" />
       <Button Content="Next page" Command="{Binding NextCommand}" AutomationProperties.Name="Read next bounded exact grant page" />
-      <Button Content="View selected permission" Command="{Binding InspectCommand}" AutomationProperties.Name="Inspect current selected exact grant ID" />
-      <Button Content="Review selected permissions" Command="{Binding PreviewBatchCommand}" AutomationProperties.Name="Preview every explicitly selected exact grant" />
+      <Button Content="Details" Command="{Binding InspectCommand}" IsVisible="{Binding HasExactSelection}"
+              AutomationProperties.Name="Inspect current selected exact grant ID" />
+      <Button Content="Review selected permissions…" Command="{Binding PreviewBatchCommand}" IsVisible="{Binding HasExactBatchSelection}"
+              AutomationProperties.Name="Preview every explicitly selected exact grant" />
+      <Button Content="Review selected file-access rules" Command="{Binding PreviewFileAccessRemovalCommand}" IsVisible="{Binding HasFileAccessRemovalSelection}"
+              AutomationProperties.Name="Review every selected file-access rule without paths or script names" />
       </WrapPanel>
     </StackPanel>
-    <Grid Grid.Row="2" ColumnDefinitions="350,*" ColumnSpacing="12">
+    <Grid Grid.Row="2" RowDefinitions="*,Auto" RowSpacing="12">
       <controls:ScrollableListBox x:Name="PermissionInventory" ItemsSource="{Binding PermissionRows}" SelectedItem="{Binding SelectedPermission}"
-                                 SelectionMode="Multiple" SelectionChanged="OnSelectionChanged"
+                                 SelectionMode="Multiple" SelectionChanged="OnSelectionChanged" MaxHeight="360"
                                  AutomationProperties.Name="Permissions: action permissions and web address rules">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:PermissionGrantRow">
-            <StackPanel Margin="4">
-              <TextBlock Text="{Binding GroupHeading}" IsVisible="{Binding HasGroupHeading}" FontWeight="SemiBold" Margin="0,8,0,4" />
-              <TextBlock Text="{Binding Grant.Name}" TextWrapping="Wrap" />
-              <TextBlock Text="{Binding Grant.Summary}" />
-              <TextBlock Text="{Binding Grant.Detail}" TextWrapping="Wrap" />
-              <TextBlock Text="{Binding Grant.ArtifactType, StringFormat='Type: {0}'}" />
-              <TextBlock Text="{Binding Grant.ArtifactScope, StringFormat='Artefact scope: {0}'}" />
+            <StackPanel Margin="4" Spacing="5">
+              <TextBlock Text="{Binding GroupHeading}" IsVisible="{Binding HasGroupHeading}" FontWeight="SemiBold" Margin="0,8,0,4" TextWrapping="Wrap" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel>
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Kind}" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Limits}" TextWrapping="Wrap" />
+                </StackPanel>
+                <Button Grid.Column="1" Content="Remove…" Click="OnReviewRowRemoval"
+                        IsVisible="{Binding CanReviewRemoval}" VerticalAlignment="Center"
+                        AutomationProperties.Name="{Binding Name, StringFormat='Review removal of {0}'}" />
+              </Grid>
             </StackPanel>
           </DataTemplate>
         </ListBox.ItemTemplate>
       </controls:ScrollableListBox>
-      <Grid Grid.Column="1" RowDefinitions="*,*,2*" RowSpacing="12">
+      <StackPanel Grid.Row="1" Spacing="8">
+        <StackPanel x:Name="SingleReview" IsVisible="{Binding HasInspection}" Spacing="4">
+        <TextBlock Text="{Binding InspectionOverview}" TextWrapping="Wrap" />
+        <Expander x:Name="SingleTechnicalDetails" Header="Technical details" IsExpanded="{Binding ShowTechnicalDetailsByDefault, Mode=OneWay}">
         <TextBox x:Name="ExactInspection" Text="{Binding Inspection, Mode=OneWay}" IsReadOnly="True"
-                 AcceptsReturn="True" IsUndoEnabled="False" TextWrapping="Wrap"
+                 AcceptsReturn="True" IsUndoEnabled="False" TextWrapping="Wrap" MaxHeight="132"
                  ScrollViewer.VerticalScrollBarVisibility="Auto"
                  AutomationProperties.Name="Current exact grant inspection" />
-        <TextBox x:Name="ExactBatchInspection" Grid.Row="1" Text="{Binding BatchInspection, Mode=OneWay}" IsReadOnly="True"
-                 AcceptsReturn="True" IsUndoEnabled="False" TextWrapping="Wrap"
-                 ScrollViewer.VerticalScrollBarVisibility="Auto"
-                 AutomationProperties.Name="Complete exact selected batch preview" />
-        <Grid Grid.Row="2" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="8">
+        </Expander>
+        <WrapPanel IsVisible="{Binding HasActiveInspection}">
+          <CheckBox Content="I've checked this permission and want to revoke only this one."
+                    IsChecked="{Binding Reviewed}" AutomationProperties.Name="Explicit confirmation of the displayed exact approval ID and revision" />
+          <Button Content="Remove this permission" Command="{Binding RevokeCommand}" AutomationProperties.Name="Confirm revocation of only this exact inspected ID and revision" />
+          <Button x:Name="CancelExactRemoval" Content="Cancel" Command="{Binding CancelRemovalCommand}" />
+        </WrapPanel>
+        <Expander x:Name="PermissionHistory" Header="Permission history">
+        <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+          <Expander x:Name="HistoryTroubleshooting" Header="Troubleshooting filters and record IDs" IsExpanded="{Binding ShowHistoryDiagnostics}">
           <ScrollViewer MaxHeight="180">
+          <StackPanel Spacing="8">
           <WrapPanel>
             <StackPanel Margin="0,0,12,0">
               <TextBlock Text="Outcome" />
@@ -189,7 +202,11 @@
             <TextBlock Text="These counts describe only this record. They don't identify the related items or prove that anything ran. IDs help you find records but don't select a session or give permission. Absent means the record has no approval ID."
                        TextWrapping="Wrap" MaxWidth="400" />
           </WrapPanel>
+            <controls:NamedTextBlock Text="{Binding HistorySummary}" TextWrapping="Wrap"
+                                    AutomationProperties.Name="Exact grant history snapshot, scan bounds and evidence limitations" />
+          </StackPanel>
           </ScrollViewer>
+          </Expander>
           <WrapPanel Grid.Row="1">
             <Button Content="Show history for this permission" Command="{Binding ReadHistoryCommand}"
                     AutomationProperties.Name="Read passive committed history for this exact inspected grant ID" />
@@ -197,10 +214,9 @@
                     AutomationProperties.Name="Continue the same finite exact grant history snapshot" />
           </WrapPanel>
           <ScrollViewer Grid.Row="2" MaxHeight="120">
-            <controls:NamedTextBlock Text="{Binding HistorySummary}" TextWrapping="Wrap"
-                                    AutomationProperties.Name="Exact grant history snapshot, scan bounds and evidence limitations" />
+            <controls:NamedTextBlock Text="{Binding HistoryPageStatus}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
           </ScrollViewer>
-          <controls:ScrollableListBox Grid.Row="3" ItemsSource="{Binding HistoryRows}"
+          <controls:ScrollableListBox Grid.Row="3" ItemsSource="{Binding HistoryDisplayRows}" MaxHeight="130"
                                      AutomationProperties.Name="Read-only committed exact grant history rows">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="x:String">
@@ -209,45 +225,66 @@
             </ListBox.ItemTemplate>
           </controls:ScrollableListBox>
         </Grid>
-      </Grid>
+        </Expander>
+        </StackPanel>
+        <StackPanel IsVisible="{Binding HasBatchInspection}" Spacing="4">
+          <TextBlock Text="{Binding BatchOverview}" TextWrapping="Wrap" />
+          <Expander x:Name="BatchTechnicalDetails" Header="Technical details" IsExpanded="{Binding ShowTechnicalDetailsByDefault, Mode=OneWay}">
+          <TextBox x:Name="ExactBatchInspection" Text="{Binding BatchInspection, Mode=OneWay}" IsReadOnly="True"
+                   AcceptsReturn="True" IsUndoEnabled="False" TextWrapping="Wrap" MaxHeight="132"
+                   ScrollViewer.VerticalScrollBarVisibility="Auto"
+                   AutomationProperties.Name="Complete exact selected batch preview" />
+          </Expander>
+          <WrapPanel>
+            <CheckBox Content="I've checked every permission listed and want to revoke all of them."
+                      IsChecked="{Binding BatchReviewed}" AutomationProperties.Name="Separate explicit confirmation of the complete exact selected batch" />
+            <Button Content="Remove listed permissions" Command="{Binding RevokeBatchCommand}" AutomationProperties.Name="Atomically revoke only the complete exact reviewed selected batch" />
+            <Button Content="Cancel" Command="{Binding CancelRemovalCommand}" />
+          </WrapPanel>
+        </StackPanel>
+      </StackPanel>
     </Grid>
     <StackPanel Grid.Row="3" Spacing="8">
-      <TextBlock Text="{Binding UriInspection}" TextWrapping="Wrap"
-                 AutomationProperties.Name="Selected exact URI permission pattern and enforcement limitations" />
+      <StackPanel x:Name="WebsiteReview" IsVisible="{Binding HasUriRemoval}" Spacing="4">
+        <TextBlock Text="{Binding UriRemovalReview}" TextWrapping="Wrap" AutomationProperties.Name="Website rule removal review" />
+        <WrapPanel>
+          <Button x:Name="RemoveUriPermission" Content="Remove website rule" Command="{Binding RemoveUriRuleCommand}"
+                  AutomationProperties.Name="Remove only the selected exact canonical URI permission rule, not exact operation grants" />
+          <Button Content="Cancel" Command="{Binding CancelRemovalCommand}" />
+        </WrapPanel>
+      </StackPanel>
+      <Expander x:Name="WebsiteRules" Header="Manage website rules" IsVisible="{Binding CanManageWebsiteRules}">
+      <StackPanel Spacing="4">
+      <TextBlock Text="Website rules match addresses. They don't grant permission to read pages." TextWrapping="Wrap" />
       <WrapPanel>
         <TextBox x:Name="UriPermissionPattern" Text="{Binding UriPatternInput}" PlaceholderText="https://*.example.com/*" MinWidth="300"
                  AutomationProperties.Name="New device-local URI permission pattern; typing grants nothing" />
-        <Button x:Name="AddUriPermission" Content="Add URI rule" Command="{Binding AddUriRuleCommand}"
+        <Button x:Name="AddUriPermission" Content="Add website rule" Command="{Binding AddUriRuleCommand}"
                 AutomationProperties.Name="Add this URI permission rule using existing address preapproval policy" />
-        <Button x:Name="RemoveUriPermission" Content="Remove selected URI rule" Command="{Binding RemoveUriRuleCommand}"
-                AutomationProperties.Name="Remove only the selected exact canonical URI permission rule, not exact operation grants" />
-        <Button Content="Clear all URI rules" Command="{Binding ClearUriRulesCommand}"
+        <Button Content="Clear all website rules" Command="{Binding ClearUriRulesCommand}"
                 AutomationProperties.Name="Clear only device-local URI permission rules, never exact operation grants or selected groups" />
       </WrapPanel>
+      </StackPanel>
+      </Expander>
+      <StackPanel IsVisible="{Binding HasFileAccessSelection}" Spacing="4">
       <TextBlock Text="{Binding FileAccessInspection}" TextWrapping="Wrap"
                  AutomationProperties.Name="Selected script file-access rule, its scope and handle limitations" />
       <WrapPanel>
-        <Button Content="Remove selected file-access rule" Command="{Binding RevokeFileAccessRuleCommand}"
-                AutomationProperties.Name="Remove only the selected file-access rule; already opened handles stay usable until closed" />
         <Button Content="Narrow to a folder inside it..." Command="{Binding NarrowFileAccessRuleCommand}"
                 AutomationProperties.Name="Choose a folder inside the selected file-access rule's folder to narrow it in place" />
       </WrapPanel>
+      </StackPanel>
+      <StackPanel x:Name="FileReview" IsVisible="{Binding HasFileAccessRemoval}" Spacing="4">
+      <TextBlock Text="{Binding FileAccessRemovalTargets}" TextWrapping="Wrap" />
       <TextBlock Text="{Binding FileAccessRemovalInspection}" TextWrapping="Wrap"
                  AutomationProperties.Name="Complete content-free file-access removal review" />
       <WrapPanel>
-        <Button Content="Review selected file-access rules" Command="{Binding PreviewFileAccessRemovalCommand}"
-                AutomationProperties.Name="Review every selected file-access rule without paths or script names" />
         <Button Content="Confirm file-access removal" Command="{Binding ConfirmFileAccessRemovalCommand}"
                 AutomationProperties.Name="Separately confirm atomic removal of the complete reviewed file-access selection" />
         <Button Content="Cancel file-access removal" Command="{Binding CancelFileAccessRemovalCommand}"
                 AutomationProperties.Name="Cancel the current file-access removal review without changing rules" />
       </WrapPanel>
-      <CheckBox Content="I've checked this permission and want to revoke only this one."
-                IsChecked="{Binding Reviewed}" AutomationProperties.Name="Explicit confirmation of the displayed exact approval ID and revision" />
-      <Button Content="Revoke this permission" Command="{Binding RevokeCommand}" AutomationProperties.Name="Confirm revocation of only this exact inspected ID and revision" />
-      <CheckBox Content="I've checked every permission listed and want to revoke all of them."
-                IsChecked="{Binding BatchReviewed}" AutomationProperties.Name="Separate explicit confirmation of the complete exact selected batch" />
-      <Button Content="Revoke all listed permissions" Command="{Binding RevokeBatchCommand}" AutomationProperties.Name="Atomically revoke only the complete exact reviewed selected batch" />
+      </StackPanel>
     </StackPanel>
     <controls:NamedTextBlock Grid.Row="4" Text="{Binding Message}" AutomationProperties.Name="Exact grant operation status" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" />
   </Grid>

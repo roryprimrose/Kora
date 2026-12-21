@@ -293,7 +293,7 @@ public sealed partial class ExactGrantsViewModelTests
         await using var control = new FileAccessControlAdmission(f.Intents, f.Store, new(f.Intents), files.Service);
         using var model = new ExactGrantsViewModel(f.Store, f.Control, f.Access, () => f.Eligible,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<ExactGrantsViewModel>.Instance,
-            new(f.Store, fileAccess: files.Store), managementView: true,
+            new(f.Store, fileAccess: files.Store), managementView: true, managementSession: denied.SessionId,
             fileAccess: new(control, files.Broker, files.Picker));
         await model.RefreshAsync(f.Token);
         model.FileAccessInspection.Should().StartWith("Select one file-access rule");
@@ -341,6 +341,31 @@ public sealed partial class ExactGrantsViewModelTests
         model.PermissionRows.Select(row => row.Grant).OfType<FileAccessPermissionGrant>().Should().HaveCount(2);
         var unselected = () => model.RevokeFileAccessRuleAsync(f.Token);
         await unselected.Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    [Fact]
+    public async Task SessionFileDenialAppearsOnlyInItsOwningConversation()
+    {
+        await using var f = new Fixture();
+        using var files = new FileAccessHarness();
+        var deviceAllow = files.Seed(Folder(@"C:\Data"));
+        var deviceNever = files.Seed(Exact(@"C:\Private\a.txt"), FileAccessRuleEffect.Never);
+        var denied = files.Seed(Exact(@"C:\Data\a.txt"), FileAccessRuleEffect.Deny, OperationGrantScope.Session);
+        HostId<SessionIdentity>?[] sessions = [null, new(Guid.NewGuid()), denied.SessionId];
+        foreach (var target in sessions)
+        {
+            using var model = new ExactGrantsViewModel(f.Store, f.Control, f.Access, () => f.Eligible,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<ExactGrantsViewModel>.Instance,
+                new(f.Store, fileAccess: files.Store), managementView: true, managementSession: target);
+            await model.RefreshAsync(f.Token);
+            var displayed = model.PermissionRows.Select(row => row.Grant).OfType<FileAccessPermissionGrant>().Select(row => row.Rule);
+            if (target == denied.SessionId)
+            {
+                displayed.Should().BeEquivalentTo(new[] { denied, deviceAllow, deviceNever });
+                displayed.First().Should().Be(denied);
+            }
+            else { displayed.Should().BeEquivalentTo(new[] { deviceAllow, deviceNever }); }
+        }
     }
 
     [Fact]

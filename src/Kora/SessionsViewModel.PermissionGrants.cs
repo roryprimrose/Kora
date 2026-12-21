@@ -7,14 +7,14 @@ namespace Kora;
 
 internal sealed partial class SessionsViewModel
 {
-    internal Action<HostId<SessionIdentity>, Func<bool>>? InspectPermissionGrants { get; set; }
+    internal Action<HostId<SessionIdentity>, string, Func<bool>>? InspectPermissionGrants { get; set; }
     private AsyncCommand? permissionGrantsCommand;
     public ICommand PermissionGrantsCommand => permissionGrantsCommand ??= new AsyncCommand(() => RunAsync(() =>
     {
         var target = RequireSelected();
         var admitted = CaptureDraftPresentationEligibility();
         (InspectPermissionGrants ?? throw new InvalidOperationException("Permission grants navigation is unavailable."))
-            (target.Authority.SessionId, admitted);
+            (target.Authority.SessionId, target.Metadata?.Name.Value ?? "Unnamed conversation", admitted);
         return Task.CompletedTask;
     }), exception =>
     {

@@ -359,7 +359,7 @@ internal sealed partial class SessionsWindowController(
     }
     internal Action? OpenNewRequest { get; set; }
     internal Action? OpenRetainedAttachments { get; set; }
-    internal Action<HostId<SessionIdentity>, Func<bool>>? OpenPermissionGrants { get; set; }
+    internal Action<HostId<SessionIdentity>, string, Func<bool>>? OpenPermissionGrants { get; set; }
     internal Action? SynchronizePermissionGrants { get; set; }
     internal QuestionWindowController? ConversationQuestions { get; set; }
     internal async Task<bool> PrepareShutdown()
@@ -718,12 +718,12 @@ internal sealed partial class SessionsWindowController(
         model.MetadataAnswerRequested = (caller, admitted) => OpenMetadataAsync(caller, admitted);
         model.PropertyChanged += OnPermissionSourceChanged;
         AssistantNameDisplay.Current.PropertyChanged += OnAssistantNameFeedbackChanged;
-        model.InspectPermissionGrants = (target, admitted) =>
+        model.InspectPermissionGrants = (target, name, admitted) =>
         {
             if (disposed || !main.CanRevealPrivatePresentation || OpenPermissionGrants is null || !admitted())
             { throw new InvalidOperationException("The selected session permission surface is unavailable."); }
             var source = model;
-            OpenPermissionGrants(target, () => !disposed && ReferenceEquals(model, source) && admitted());
+            OpenPermissionGrants(target, name, () => !disposed && ReferenceEquals(model, source) && admitted());
         };
         model.PresentEvidenceDetails = (page, admitted, validate) =>
         {

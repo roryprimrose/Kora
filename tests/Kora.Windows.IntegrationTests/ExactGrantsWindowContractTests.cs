@@ -12,9 +12,9 @@ public sealed class ExactGrantsWindowContractTests
         var source = Read("ExactGrantsView.axaml");
         var document = XDocument.Parse(source);
         foreach (var binding in new[] { "RefreshCommand", "NextCommand", "InspectCommand", "RevokeCommand", "SelectedPermission", "Inspection", "Reviewed", "Message",
-            "Grouping}", "UriPatternInput", "AddUriRuleCommand", "RemoveUriRuleCommand", "ClearUriRulesCommand",
+            "UriPatternInput", "AddUriRuleCommand", "RemoveUriRuleCommand", "ClearUriRulesCommand",
             "PreviewBatchCommand", "RevokeBatchCommand", "BatchInspection", "BatchReviewed",
-            "ReadHistoryCommand", "NextHistoryCommand", "HistoryRows", "HistorySummary",
+            "ReadHistoryCommand", "NextHistoryCommand", "HistoryDisplayRows", "HistorySummary",
             "HistoryOutcomeFilter}", "HistoryInitiatorFilter}", "HistoryReasonCodeFilter", "ClearHistoryFiltersCommand",
             "HistoryRetentionFilter}", "HistoryCommittedFromUtc", "HistoryCommittedUntilUtc", "HistoryDueFromUtc", "HistoryDueUntilUtc",
             "HistoryAuditCorrelationId", "HistoryApprovalFilter}", "HistoryApprovalId",
@@ -22,12 +22,15 @@ public sealed class ExactGrantsWindowContractTests
             "HistoryMinimumOtherChanges", "HistoryMaximumOtherChanges",
             "HistoryMinimumOtherRequestedGrants", "HistoryMaximumOtherRequestedGrants",
             "ScopeFilter}", "StatusFilter}", "ActionIdFilter", "OriginatingSessionFilter", "ClearFiltersCommand", "InventorySummary",
-            "FileAccessInspection", "RevokeFileAccessRuleCommand", "NarrowFileAccessRuleCommand",
+            "FileAccessInspection", "NarrowFileAccessRuleCommand",
             "FileAccessRemovalInspection", "PreviewFileAccessRemovalCommand", "ConfirmFileAccessRemovalCommand",
             "CancelFileAccessRemovalCommand" })
         {
-            var control = document.Descendants().Where(element => !string.Equals(element.Name.LocalName, "KeyBinding", StringComparison.Ordinal)).Single(element => element.Attributes().Any(attribute =>
-                attribute.Value.Contains("{Binding " + binding, StringComparison.Ordinal)));
+            var expression = "{Binding " + binding.TrimEnd('}');
+            var control = document.Descendants().Where(element =>
+                !string.Equals(element.Name.LocalName, "KeyBinding", StringComparison.Ordinal)).Single(element =>
+                element.Attributes().Any(attribute => attribute.Value.StartsWith(expression + "}", StringComparison.Ordinal)
+                    || attribute.Value.StartsWith(expression + ",", StringComparison.Ordinal)));
             control.Attribute("AutomationProperties.Name")!.Value.Should().NotBeNullOrWhiteSpace();
         }
         source.Should().Contain("not that it applies right now")
@@ -40,10 +43,10 @@ public sealed class ExactGrantsWindowContractTests
             string.Equals(element.Attribute("AutomationProperties.Name")?.Value, "Permissions: action permissions and web address rules", StringComparison.Ordinal))
             .Name.LocalName.Should().Be("ScrollableListBox");
         document.Descendants().Where(element => string.Equals(element.Name.LocalName, "Button", StringComparison.Ordinal))
-            .Should().HaveCount(18).And.Contain(element => (string?)element.Attribute("Command") == "{Binding RevokeFileAccessRuleCommand}")
+            .Should().Contain(element => (string?)element.Attribute("Click") == "OnReviewRowRemoval")
             .And.Contain(element => (string?)element.Attribute("Command") == "{Binding NarrowFileAccessRuleCommand}");
         document.Descendants().Single(element =>
-            string.Equals(element.Attribute("ItemsSource")?.Value, "{Binding HistoryRows}", StringComparison.Ordinal))
+            string.Equals(element.Attribute("ItemsSource")?.Value, "{Binding HistoryDisplayRows}", StringComparison.Ordinal))
             .Name.LocalName.Should().Be("ScrollableListBox");
         source.Should().Contain("SelectionMode=\"Multiple\"").And.Contain("I've checked every permission listed")
             .And.Contain("SelectionChanged=\"OnSelectionChanged\"");

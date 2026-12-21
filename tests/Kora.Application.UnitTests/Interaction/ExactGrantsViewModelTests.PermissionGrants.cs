@@ -9,6 +9,8 @@ using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Network;
 
+using Microsoft.Extensions.Logging.Abstractions;
+
 namespace Kora.Application.UnitTests.Interaction;
 
 public sealed partial class ExactGrantsViewModelTests
@@ -51,7 +53,7 @@ public sealed partial class ExactGrantsViewModelTests
     {
         HostId<SessionIdentity>? session = sessionView ? new(Guid.NewGuid()) : null;
         await using var f = new Fixture(managementView: true, managementSession: session);
-        f.State.PermissionContext.Should().Contain(sessionView ? session!.Value.Value.ToString("D") : "Always grants and device-wide");
+        f.State.PermissionContext.Should().Be(sessionView ? "Only in Unnamed conversation" : "Across conversations on this device");
         f.State.CanFilterStoredStatus.Should().BeFalse();
         await f.State.RefreshAsync(f.Token);
         f.Store.LastQuery.Should().Be(new ExactGrantQuery(status: OperationGrantStatus.Active,
@@ -198,6 +200,9 @@ public sealed partial class ExactGrantsViewModelTests
         f.State.CanRemoveUriRule.Should().BeFalse();
         f.State.PreviewBatchCommand.CanExecute(null).Should().BeFalse();
         f.State.SetPermissionSelection([uriRow]);
+        await f.State.ReviewRowRemovalAsync(uriRow, f.Token);
+        f.State.UriRemovalReview.Should().Contain("https://example.com/*").And.Contain("Page permissions and running work are unchanged.");
+        preferences.Saves.Should().Be(1);
         await f.State.RemoveUriRuleCommand.ExecuteAsync();
         policy.IsPreapproved(new("https://example.com/page")).Should().BeFalse();
         f.State.PermissionRows.Should().ContainSingle();
@@ -207,6 +212,68 @@ public sealed partial class ExactGrantsViewModelTests
         f.State.PermissionRows.Should().BeEmpty();
         f.State.UriPatternInput.Should().BeEmpty();
         f.State.CanChangeUriRules.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task WebsiteRuleRemovalRequiresFreshReviewAndRetiresOnCancelOrSelectionChange()
+    {
+        var preferences = new UriPreferences { Settings = PreapprovedUriSettings.Create(["https://example.com/*"]) };
+        var audit = new UriAudit();
+        await using var f = new Fixture(uris: new PreapprovedUriConfigurationService(preferences, audit));
+        await f.State.RefreshAsync(f.Token);
+        var row = f.State.PermissionRows.Single(item => item.Grant is UriPermissionGrant);
+        f.State.SelectedPermission = row;
+        var confirm = () => f.State.RemoveUriRuleAsync(f.Token);
+        await confirm.Should().ThrowAsync<InvalidOperationException>();
+        await f.State.ReviewRowRemovalAsync(row, f.Token);
+        f.State.CanConfirmUriRemoval.Should().BeTrue();
+        await f.State.CancelRemovalCommand.ExecuteAsync();
+        await confirm.Should().ThrowAsync<InvalidOperationException>();
+        await f.State.ReviewRowRemovalAsync(row, f.Token);
+        f.State.SelectedPermission = f.State.PermissionRows.Single(item => item.Grant is ExactOperationPermissionGrant);
+        f.State.UriRemovalReview.Should().BeEmpty();
+        await confirm.Should().ThrowAsync<InvalidOperationException>();
+        preferences.Saves.Should().Be(0);
+        audit.Events.Should().BeEmpty();
+        f.Store.Revokes.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task RowRemovalRejectsChangedExactGrantAndCannotConfirmIt()
+    {
+        await using var f = new Fixture();
+        await f.State.RefreshAsync(f.Token);
+        var row = f.State.PermissionRows.Single();
+        f.State.SelectedPermission = row;
+        f.Store.Current = f.Preview with { Grant = f.Preview.Grant.Revoke("changed") };
+        await f.State.ReviewRowRemovalAsync(row, f.Token);
+        f.State.Message.Should().Contain("changed or is no longer available");
+        f.State.HasInspection.Should().BeFalse();
+        f.State.CanRevoke.Should().BeFalse();
+        f.Store.Revokes.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task SessionInventoryShowsItsSavedPermissionsBeforeDevicePermissionsWithoutReorderingStorePage()
+    {
+        await using var f = new Fixture();
+        var target = f.Preview.Grant.ApprovedProposal.Request.SessionId;
+        using var state = new ExactGrantsViewModel(f.Store, f.Control, f.Access, () => true,
+            NullLogger<ExactGrantsViewModel>.Instance, managementView: true, managementSession: target,
+            managementSessionName: "Project notes");
+        var session = f.Preview with
+        {
+            Grant = f.Preview.Grant with { Id = new(Guid.NewGuid()), Scope = OperationGrantScope.Session },
+        };
+        f.Store.Additional = [session];
+        await state.RefreshAsync(f.Token);
+        state.Records.Should().Equal(f.Preview, session);
+        state.PermissionRows.Select(row => row.GroupHeading)
+            .Should().Equal("Only in Project notes", "Across conversations on this device");
+        state.PermissionRows.Select(row => row.Limits).Should().Equal("This conversation", "Always");
+        state.PermissionRows.Should().OnlyContain(row => string.Equals(row.Name, "Recorded target unavailable", StringComparison.Ordinal));
+        f.Store.Pages.Should().Be(1);
+        f.Store.Revokes.Should().Be(0);
     }
 
     [Theory]

@@ -30,6 +30,7 @@ internal sealed class ExactGrantsWindowController : IDisposable
     private ExactGrantsViewModel? state;
     private bool disposed;
     private HostId<SessionIdentity>? session;
+    private string? sessionName;
     private Func<bool> sessionAdmission = () => true;
     internal Task InventoryOperation { get; private set; } = Task.CompletedTask;
 
@@ -74,7 +75,7 @@ internal sealed class ExactGrantsWindowController : IDisposable
             && Admitted();
     }
 
-    internal void Open(HostId<SessionIdentity>? target = null, Func<bool>? admitted = null)
+    internal void Open(HostId<SessionIdentity>? target = null, Func<bool>? admitted = null, string? name = null)
     {
         var eligible = admitted ?? (() => true);
         if (!eligible())
@@ -83,8 +84,10 @@ internal sealed class ExactGrantsWindowController : IDisposable
                 "The session you chose changed before they opened. Choose the session again.");
             return;
         }
-        if ((window is not null || view is not null) && session != target) { Close(); }
+        if ((window is not null || view is not null)
+            && (session != target || !string.Equals(sessionName, name, StringComparison.Ordinal))) { Close(); }
         session = target;
+        sessionName = name;
         sessionAdmission = eligible;
         if (!Admitted() || !access.CanInspect)
         {
@@ -95,7 +98,7 @@ internal sealed class ExactGrantsWindowController : IDisposable
         {
             var created = new ExactGrantsViewModel(store, control, access, WindowAdmitted, logger, permissions, () => main.CanChangePreapprovedUris,
                 managementView: true, managementSession: target, permissionWorkspace: main.SessionControlWorkspace,
-                fileAccess: fileAccess);
+                fileAccess: fileAccess, managementSessionName: name);
             state = created;
             if (getWorkbench is not null && presentWorkbench is not null)
             {

@@ -325,7 +325,7 @@ public sealed class PermissionGrantsWindowTests
     }
 
     [WindowsFact]
-    public async Task NativeSharedInventoryGroupsPassivelyAndRoutesUriEditsWithoutExactGrantAuthority()
+    public async Task NativeWebsiteRuleReviewDoesNotChangeExactAuthority()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -351,20 +351,19 @@ public sealed class PermissionGrantsWindowTests
                 model.CanRemoveUriRule.Should().BeTrue();
                 model.PreviewBatchCommand.CanExecute(null).Should().BeFalse();
                 var events = f.Count("security_audit_events");
-                var grouping = window.FindControl<ComboBox>("PermissionGrouping")!;
-                ControlAutomationPeer.CreatePeerForElement(grouping)!.GetName().Should().Contain("no read or group selection");
-                grouping.SelectedItem = "Artefact type";
-                model.PermissionRows.Select(row => row.GroupHeading).Should().Equal("URI pattern (1)", "Unknown (1)");
-                list.SelectedItem.Should().BeNull();
-                model.CanRemoveUriRule.Should().BeFalse();
+                window.UpdateLayout();
+                var review = window.GetVisualDescendants().OfType<Button>().Single(button =>
+                    ReferenceEquals(button.DataContext, uriRow) && Equals(button.Content, "Remove…"));
+                review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                model.UriRemovalReview.Should().Contain("https://example.com/*");
                 f.Count("security_audit_events").Should().Be(events);
                 preferences.Saves.Should().Be(0);
-                list.SelectedItem = model.PermissionRows.Single(row => row.Grant is UriPermissionGrant);
                 var remove = window.FindControl<Button>("RemoveUriPermission")!;
                 remove.IsEnabled.Should().BeTrue();
                 await ((AsyncCommand)remove.Command!).ExecuteAsync();
                 policy.IsPreapproved(new("https://example.com/page")).Should().BeFalse();
                 list.ItemCount.Should().Be(1);
+                window.FindControl<Expander>("WebsiteRules")!.IsExpanded = true;
                 var input = window.FindControl<TextBox>("UriPermissionPattern")!;
                 input.Text = "https://new.example/*";
                 var add = window.FindControl<Button>("AddUriPermission")!;

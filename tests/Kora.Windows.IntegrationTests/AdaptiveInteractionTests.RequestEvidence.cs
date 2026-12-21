@@ -477,15 +477,15 @@ public sealed partial class AdaptiveInteractionTests
             await f.Model.ReadConversationAsync();
             var message = f.Model.ConversationMessages.Single();
             var owner = f.Owner ?? throw new InvalidOperationException("The primary presentation owner must be composed.");
-            Window surface = compact ? new CompactSessionWindow(f.Model, owner) : new SessionsWindow(f.Model, owner);
-            surface.Show();
-            surface.DataContext.Should().BeSameAs(f.Model);
+            Window surface = compact ? new CompactSessionWindow(f.Model, owner) : f.Window!;
+            if (compact) { surface.Show(); }
+            (compact ? surface.DataContext : f.Window!.SessionView.DataContext).Should().BeSameAs(f.Model);
             surface.UpdateLayout();
             var button = surface.GetVisualDescendants().OfType<Button>().Single(control =>
                 string.Equals(control.Name, "ReadRequestAudit", StringComparison.Ordinal)
                 && ReferenceEquals(control.DataContext, message));
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await owner.DetailOperation;
+            await (compact ? owner.DetailOperation : f.Window!.SessionView.Operation);
             f.Model.EvidenceDetails.Should().ContainSingle().Which.Page.Records.Should().NotBeEmpty()
                 .And.OnlyContain(record => record.Host!.RequestId == message.Request.RequestId);
             f.Window!.SessionView.DetailsVisible.Should().BeTrue();

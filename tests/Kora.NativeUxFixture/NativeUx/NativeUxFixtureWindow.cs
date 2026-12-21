@@ -154,7 +154,7 @@ internal sealed class NativeUxFixtureWindow : Window, IDisposable
         {
             AddAction(content, "Inspect synthetic list overflow state", async () =>
             {
-                var viewer = desktop.Windows.OfType<SessionsWindow>().SingleOrDefault()?.DataContext as SessionsViewModel;
+                var viewer = desktop.Windows.OfType<ResponseWindow>().SingleOrDefault()?.SessionView.DataContext as SessionsViewModel;
                 var snapshot = await session.Interactions.ReadQueueAsync(session.LifecycleTarget!.SessionId, session.Token);
                 status.Text = System.Text.Json.JsonSerializer.Serialize(new
                 {

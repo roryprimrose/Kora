@@ -34,7 +34,7 @@ internal sealed partial class SessionsWindowController
         bool Admitted() => !disposed && ReferenceEquals(model, state) && capture.IsAdmitted
             && capture.Conversation.IsCurrent() && state?.SelectedSessionRecord == capture.Conversation.Target;
         if (!Admitted() || state is null) { return false; }
-        managementView?.CloseMixedContextPresentation();
+        interaction?.SessionView.CloseSourceReview();
         await state.OpenMixedContextVoiceAsync(Admitted);
         if (!Admitted()) { state.ClearMixedContext(); return false; }
         var source = state.CaptureMixedContextVoiceCurrent();

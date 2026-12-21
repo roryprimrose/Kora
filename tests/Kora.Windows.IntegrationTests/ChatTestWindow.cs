@@ -24,6 +24,33 @@ internal sealed class ChatTestWindow : Window
 
     internal void ClosePrivate() => presentation.Revoke();
 
+    internal void ShowActivity(bool requests = true)
+    {
+        Show();
+        Chat.ShowReviewTarget(activity: true);
+        if (requests) { Chat.ShowRequests(); }
+        UpdateLayout();
+    }
+
+    internal void ShowNameSearch()
+    {
+        Chat.FindControl<CheckBox>("SearchSessionNames")!.IsChecked = true;
+        Chat.FindControl<Avalonia.Controls.Primitives.ToggleButton>("ToggleSessionSearch")!.IsChecked = true;
+        UpdateLayout();
+    }
+
+    internal async Task OpenRequestModelAsync()
+    {
+        Chat.FindControl<Avalonia.Controls.Primitives.ToggleButton>("ModelChip")!.IsChecked = true;
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        await Chat.Operation;
+        var once = Chat.FindControl<Button>("UseModelOnce")!;
+        if (!once.IsEffectivelyVisible || !once.IsEffectivelyEnabled)
+        { throw new InvalidOperationException("The one-message model choice is not available."); }
+        once.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Chat.Operation;
+    }
+
     internal static void Bind(SessionsWindowController controller, MainViewModel main) =>
         controller.CreateInteraction = (model, owner) =>
         {

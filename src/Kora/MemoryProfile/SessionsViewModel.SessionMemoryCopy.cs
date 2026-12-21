@@ -14,6 +14,30 @@ internal sealed partial class SessionsViewModel
     public bool CanAcceptSessionMemoryCopy => CanReadMemories && sessionMemoryCopy?.CanAccept == true;
     public bool CanAdmitSessionMemoryCopy => CanReadMemories && sessionMemoryCopy?.CanAdmit == true;
     public string SessionMemoryCopyDescription => MemorySourceCurrent ? sessionMemoryCopy?.Description ?? string.Empty : string.Empty;
+    public string ChatMemoryCopyReview
+    {
+        get
+        {
+            if (!MemorySourceCurrent || sessionMemoryCopy is not { Current: true } copy) { return string.Empty; }
+            var destination = copy.Candidate is { Candidate: { } candidate } record
+                ? $"\n\nCopy for this Windows account ({candidate.ContentClass}, {record.Review}):\n{candidate.Value}"
+                : "\n\nChoose a new category. Don't copy secrets, credentials, health information, temporary tasks, inferred traits or model claims.";
+            return "Other conversations on this Windows account can use the copy only after a separate review. "
+                + "Nothing is sent to a model now. The original stays in this conversation. "
+                + "Deleting this conversation or forgetting the original won't remove the copy. Turn it off or forget it separately.\n\n"
+                + $"Original in this conversation ({copy.Source.Lineage.Origin}):\n{ChatMemoryReadback}{destination}";
+        }
+    }
+
+    internal Func<bool> CaptureCopyStep()
+    {
+        var review = sessionMemoryCopy;
+        var candidate = review?.Candidate;
+        var classification = sessionMemoryCopyClass;
+        var current = CaptureSessionMemoryCopyPresentation();
+        return () => current() && ReferenceEquals(review, sessionMemoryCopy)
+            && ReferenceEquals(candidate, review?.Candidate) && classification == sessionMemoryCopyClass;
+    }
     public MemoryContentClass? SessionMemoryCopyClass
     {
         get => sessionMemoryCopyClass;
@@ -108,6 +132,7 @@ internal sealed partial class SessionsViewModel
         OnPropertyChanged(nameof(CanAcceptSessionMemoryCopy));
         OnPropertyChanged(nameof(CanAdmitSessionMemoryCopy));
         OnPropertyChanged(nameof(SessionMemoryCopyDescription));
+        OnPropertyChanged(nameof(ChatMemoryCopyReview));
         OnPropertyChanged(nameof(SessionMemoryCopyClass));
     }
 }

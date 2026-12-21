@@ -77,28 +77,30 @@ public sealed class SettingsSpecialistNavigationTests
         await fixture.InitializeAsync();
         var opens = 0;
         using var controller = new SessionsWindowController(fixture.Main, fixture.Sessions, fixture.Evidence,
-            fixture.Access, NullLogger<SessionsViewModel>.Instance)
-        {
-            OpenRetainedAttachments = () =>
-            {
-                HostActivity.RequireCurrent().Request.Origin.Should().Be(RequestOrigin.LocalUi);
-                opens++;
-            },
-        };
-        SessionsWindow? window = null;
-        using var observe = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((view, _) => window = view);
+            fixture.Access, NullLogger<SessionsViewModel>.Instance);
+        ResponseWindow? window = null;
+        using var observe = Window.WindowOpenedEvent.AddClassHandler<ResponseWindow>((view, _) => window = view);
         controller.Open();
         opens.Should().Be(0);
-        var state = (SessionsViewModel)window!.DataContext!;
+        var chat = window!.SessionView;
+        chat.BindChatActions(() => throw new InvalidOperationException("Draft navigation is independent."), () =>
+        {
+            HostActivity.RequireCurrent().Request.Origin.Should().Be(RequestOrigin.LocalUi);
+            opens++;
+        });
+        var state = (SessionsViewModel)chat.DataContext!;
         state.SelectedSessionRecord.Should().BeNull();
-        var button = window.FindControl<Button>("RetainedAttachments")!;
+        chat.FindControl<Avalonia.Controls.Primitives.ToggleButton>("AttachmentButton")!.IsChecked = true;
+        var button = chat.FindControl<Button>("BrowseAttachments")!;
         button.IsVisible.Should().BeTrue();
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         opens.Should().Be(1);
         state.SelectedSessionRecord.Should().BeNull();
+        chat.FindControl<Avalonia.Controls.Primitives.ToggleButton>("AttachmentButton")!.IsChecked = true;
         fixture.Access.SetOpen(false);
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         opens.Should().Be(1);
+        state.SelectedSessionRecord.Should().BeNull();
         fixture.Main.ResponseTitle.Should().Be("Session attachments can't open right now.");
     });
 }

@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 
@@ -11,6 +12,21 @@ internal sealed partial class SessionInteractionView
     private TabItem? reviewSurface;
     internal event EventHandler? ReviewSurfaceChanged;
     internal bool HasReviewSurface => reviewSurface is not null;
+
+    internal void ShowRequests()
+    {
+        FindActivity.IsChecked = false;
+        ActivityList.IsVisible = false;
+        WorkResults.IsVisible = true;
+        AnswerReviews.IsVisible = false;
+    }
+
+    private void ShowRecordedActivity()
+    {
+        WorkResults.IsVisible = false;
+        ActivityList.IsVisible = true;
+        AnswerReviews.IsVisible = false;
+    }
 
     internal void ShowReviewTarget(bool activity)
     {
@@ -31,6 +47,7 @@ internal sealed partial class SessionInteractionView
         if (observedModel is not { } model) { return; }
         if (previous is not null)
         {
+            CompletionNotices.IsVisible = false;
             CloseRetentionPanel();
             model.CancelSidebarLifecycleReviews();
             model.SetStopAndDeleteSurfaceOpen(false);
@@ -53,6 +70,58 @@ internal sealed partial class SessionInteractionView
 
     private void BindSessionReviews()
     {
+        ShowCompletionNotices.Click += (_, _) =>
+        {
+            ShowReviewTarget(activity: false);
+            if (!IsConversationPresented) { return; }
+            CompletionNotices.IsVisible = true;
+            observedModel?.SetChatNoticeSurfaceOpen(true);
+            CloseCompletionNotices.Focus();
+        };
+        CloseCompletionNotices.Click += (_, _) =>
+        {
+            CompletionNotices.IsVisible = false;
+            observedModel?.SetChatNoticeSurfaceOpen(false);
+        };
+        EnableCompletionNotices.Click += async (_, _) => await Run(model => model.EnableCompletionNoticesAsync());
+        DisableCompletionNotices.Click += async (_, _) => await Run(model => model.DisableCompletionNoticesAsync());
+        FindActivity.IsCheckedChanged += (_, _) =>
+        {
+            HistorySearch.IsVisible = FindActivity.IsChecked == true;
+            if (HistorySearch.IsVisible) { HistoryQuery.Focus(); }
+            else if (observedModel is { CanCancelHistorySearch: true } active) { active.CancelHistorySearch(); }
+        };
+        SearchHistory.Click += async (_, _) => await Run(model => model.SearchHistoryAsync());
+        NextHistorySearch.Click += async (_, _) => await Run(model => model.SearchHistoryAsync(next: true));
+        CancelHistorySearch.Click += (_, _) => observedModel?.CancelHistorySearch();
+        ClearHistorySearch.Click += (_, _) => { observedModel?.ClearHistorySearchInputs(); HistoryQuery.Focus(); };
+        HistoryQuery.KeyDown += async (_, args) =>
+        {
+            if (args.Key == Key.Enter && observedModel?.CanSearchHistory == true)
+            {
+                args.Handled = true;
+                await Run(model => model.SearchHistoryAsync());
+            }
+            else if (args.Key == Key.Escape)
+            {
+                args.Handled = true;
+                observedModel?.ClearHistorySearchInputs();
+                HistoryQuery.Focus();
+            }
+        };
+        WorkRecords.SelectionChanged += (_, _) =>
+        {
+            if (WorkResults.IsEffectivelyVisible) { observedModel?.SelectWorkRecord(WorkRecords.SelectedItem as SessionWorkRow); }
+        };
+        ReadQueue.Click += async (_, _) => await Run(model => model.RefreshWorkAsync());
+        AnswerRemainingWork.Click += async (_, _) =>
+        {
+            var current = CaptureChatSource();
+            if (current()) { await Run(model => model.ShowRemainingWorkAsync(current)); }
+        };
+        InspectWork.Click += async (_, _) => await Run(model => model.InspectWorkAsync());
+        NativeSessionGesture.Bind(CancelQueueEntry, () => CaptureWorkDecision(remove: false));
+        NativeSessionGesture.Bind(RemoveQueueEntry, () => CaptureWorkDecision(remove: true));
         NativeSessionGesture.Bind(ConversationKnowledgeSource, () =>
         {
             var current = CaptureChatSource();
@@ -67,8 +136,17 @@ internal sealed partial class SessionInteractionView
             await model.RefreshRetentionAsync();
         });
         CloseRetention.Click += (_, _) => CloseRetentionPanel();
-        BindLifecycleButton(KeepSession, (model, _) => { model.PreviewRetention(true); return Task.CompletedTask; });
-        BindLifecycleButton(OrdinaryRetention, (model, _) => { model.PreviewRetention(false); return Task.CompletedTask; });
+        NativeSessionGesture.Bind(ReadExactRetention, () =>
+        {
+            var model = observedModel;
+            var source = model?.CaptureListSearchVoiceAdmission();
+            var visible = auditPresentation?.Capture();
+            return () => model is { CanReadListedRetention: true } && ReferenceEquals(observedModel, model)
+                && ReadExactRetention.IsEffectivelyVisible && source?.Invoke() == true && visible?.Invoke() == true
+                ? Operation = ReadListedRetentionAsync(model, source) : Task.CompletedTask;
+        });
+        NativeSessionGesture.Bind(KeepSession, () => CaptureDecision(model => model.CaptureRetentionPreview(true)));
+        NativeSessionGesture.Bind(OrdinaryRetention, () => CaptureDecision(model => model.CaptureRetentionPreview(false)));
         NativeSessionGesture.Bind(ReviewRetentionApply, () =>
         {
             var current = CaptureChatSource();
@@ -109,6 +187,34 @@ internal sealed partial class SessionInteractionView
         });
         NativeSessionGesture.Bind(ConfirmPendingCancellation, () => CaptureDecision(model => model.CaptureQueueDecision(true)));
         NativeSessionGesture.Bind(DiscardPendingCancellation, () => CaptureDecision(model => model.CaptureQueueDecision(false)));
+    }
+
+    private async Task ReadListedRetentionAsync(SessionsViewModel model, Func<bool> source)
+    {
+        ShowReviewTarget(activity: false);
+        if (!source() || !ReferenceEquals(observedModel, model) || !IsConversationPresented || !model.CanReadListedRetention) { return; }
+        var revision = ConversationPresentationRevision;
+        await model.ReadExactRetentionAsync(fromList: true);
+        if (ReferenceEquals(observedModel, model) && IsConversationPresented && revision == ConversationPresentationRevision
+            && model.CanRefreshRetention && model.SelectedSessionRecord is null)
+        { RevealRetention(); }
+    }
+
+    private Func<Task> CaptureWorkDecision(bool remove)
+    {
+        var current = CaptureChatSource();
+        var row = observedModel?.SelectedWorkRecord;
+        var queue = row?.Queue;
+        var task = row?.Task;
+        return () =>
+        {
+            if (current() && WorkResults.IsEffectivelyVisible && row is not null && observedModel is { } model
+                && ReferenceEquals(row, model.SelectedWorkRecord) && row.Queue == queue && row.Task == task
+                && (remove ? model.CanRemoveQueueEntry : model.CanCancelWork))
+            { return Operation = remove ? model.RemoveQueueEntryAsync() : model.CancelWorkAsync(); }
+            observedModel?.ReportNavigationStatus("The request changed. Choose Refresh requests and select it again.");
+            return Task.CompletedTask;
+        };
     }
 
     private long retentionRevision;

@@ -43,8 +43,8 @@ public sealed partial class ConversationNoticeTests
             var viewer = f.Viewer(broker);
             await viewer.RefreshAsync();
             await viewer.SelectAsync(viewer.Sessions.Single());
-            var window = new SessionsWindow(viewer);
-            window.Show();
+            var window = new ChatTestWindow(viewer);
+            window.ShowActivity();
             try
             {
                 await viewer.RefreshWorkAsync();
@@ -234,8 +234,8 @@ public sealed partial class ConversationNoticeTests
             var viewer = f.Viewer(broker);
             await viewer.RefreshAsync();
             await viewer.SelectAsync(viewer.Sessions.Single());
-            var window = new SessionsWindow(viewer);
-            window.Show();
+            var window = new ChatTestWindow(viewer);
+            window.ShowActivity();
             try
             {
                 await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);

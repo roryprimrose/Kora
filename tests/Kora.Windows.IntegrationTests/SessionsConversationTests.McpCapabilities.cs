@@ -17,7 +17,7 @@ public sealed partial class SessionsConversationTests
             await fixture.InitializeAsync();
             await using var composition = new Composition(fixture);
             var presentation = new SessionsPresentationOwner(composition.Model);
-            var owner = new SessionsWindow(composition.Model, presentation);
+            var owner = new ChatTestWindow(composition.Model, presentation);
             owner.Show();
             try
             {

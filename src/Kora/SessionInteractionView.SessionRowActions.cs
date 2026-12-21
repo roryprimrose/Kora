@@ -11,7 +11,7 @@ namespace Kora;
 
 internal sealed partial class SessionInteractionView
 {
-    private enum RowAction { Rename, Done, Resume, Delete, Permissions, Manage }
+    private enum RowAction { Rename, Done, Resume, Delete, Permissions }
 
     private Func<bool>? renameCurrent;
     private (ListBoxItem Row, Func<RowAction, Task> Invoke)? pendingRowAction;
@@ -118,7 +118,6 @@ internal sealed partial class SessionInteractionView
         Add("Delete session...", RowAction.Delete, model.CanControlSessionRows);
         menu.Items.Add(new Separator());
         Add("Permissions...", RowAction.Permissions);
-        Add("Session management...", RowAction.Manage);
         row.ContextMenu = menu;
         menu.Closed += (_, _) => row.ContextMenu = null;
         menu.Open(row);
@@ -138,7 +137,7 @@ internal sealed partial class SessionInteractionView
             if (model is not { CanRead: true } || target is null || !Presented() || !IsSessionSidebarPresented || !row.IsEffectivelyVisible
                 || revision != ConversationPresentationRevision || source?.Invoke() != true || input != model.SessionLifecycleInputRevision
                 || !ReferenceEquals(row.DataContext, target) || !model.Sessions.Any(entry => ReferenceEquals(entry, target))
-                || action is not (RowAction.Manage or RowAction.Permissions) && !model.CanControlSessionRows)
+                || action != RowAction.Permissions && !model.CanControlSessionRows)
             { model?.ReportSessionLifecycleStale(); return; }
 
             if (action is RowAction.Done or RowAction.Resume)
@@ -159,7 +158,6 @@ internal sealed partial class SessionInteractionView
             if (!Presented() || revision != ConversationPresentationRevision || !reached())
             { model.ReportSessionLifecycleStale(); return; }
 
-            if (action == RowAction.Manage) { ManagementRequested?.Invoke(this, EventArgs.Empty); return; }
             if (action == RowAction.Permissions) { model.PermissionGrantsCommand.Execute(null); return; }
             if (IsNarrow && narrowSidebarRequested) { OnToggleSessionSidebar(this, new RoutedEventArgs()); }
             ConversationTabs.SelectedItem = ConversationTab;

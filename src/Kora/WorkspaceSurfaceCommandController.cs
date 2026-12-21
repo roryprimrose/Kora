@@ -77,7 +77,7 @@ internal sealed class WorkspaceSurfaceCommandController(
             switch (navigation.Target)
             {
                 case WorkspaceSurfaceTarget.AllWork:
-                    sessions.Open(Admitted);
+                    sessions.OpenWork(Admitted);
                     navigation.Outcome = Admitted() ? WorkspaceSurfaceNavigationOutcome.Completed : WorkspaceSurfaceNavigationOutcome.Cancelled;
                     activity.Complete(navigation.Outcome == WorkspaceSurfaceNavigationOutcome.Completed
                         ? HostOperationOutcome.Completed : HostOperationOutcome.Cancelled);

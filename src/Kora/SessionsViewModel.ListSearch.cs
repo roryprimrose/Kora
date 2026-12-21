@@ -178,6 +178,12 @@ internal sealed partial class SessionsViewModel
 
     private void InvalidateListSearch()
     {
+        if (listedRetention)
+        {
+            historySessionId = string.Empty;
+            ClearRetention();
+            selectionEpoch++;
+        }
         listSearchEpoch++;
         listSearchCancellation?.Cancel();
         listSearch = null;

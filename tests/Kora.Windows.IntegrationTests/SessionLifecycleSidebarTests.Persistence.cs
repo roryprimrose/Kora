@@ -62,12 +62,10 @@ public sealed partial class SessionLifecycleSidebarTests
                 f.Controller.Open();
                 await f.Settle();
                 f.Model.SessionFilter.Should().Be(SessionListFilter.Active);
-                f.Model.Sessions.Should().OnlyContain(row => row.Authority.IsActive);
-                var management = f.Window.GetVisualDescendants().OfType<SessionsManagementView>().Single();
-                management.GetVisualDescendants().OfType<ComboBox>().Single(combo =>
-                    ReferenceEquals(combo.ItemsSource, f.Model.SessionFilters)).SelectedItem = SessionListFilter.Done;
+                f.Model.Sessions.Should().Contain(row => row.Authority.IsActive).And.Contain(row => !row.Authority.IsActive);
+                f.Model.SessionFilter = SessionListFilter.Done;
                 await f.Settle();
-                f.Model.Sessions.Should().OnlyContain(row => !row.Authority.IsActive);
+                f.Model.Sessions.Should().Contain(row => row.Authority.IsActive).And.Contain(row => !row.Authority.IsActive);
                 await f.Controller.ShowInteractionAsync(true, static () => true);
                 await f.Settle();
                 AssertGroups(f, false, false);

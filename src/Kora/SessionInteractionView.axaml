@@ -495,7 +495,6 @@
                 <Button x:Name="DraftNewRequest" Content="Draft a request without saving" IsVisible="False" IsEnabled="{Binding CanRead}" />
                 <Button Content="Permissions..." Command="{Binding PermissionGrantsCommand}" IsEnabled="{Binding CanRead}"
                     AutomationProperties.Name="Open Always permissions and grants for the exact selected session" />
-                <Button x:Name="ManageSessions" Content="Session management..." />
               </StackPanel>
             </Border>
           </Popup>
@@ -531,6 +530,8 @@
                 AutomationProperties.Name="Continue searching, including after zero matches" />
             <Button x:Name="CancelListSearch" Content="Stop" IsVisible="{Binding CanCancelListSearch}" />
             <Button x:Name="ClearListSearch" Content="Clear" IsEnabled="{Binding CanEditListSearch}" />
+            <Button x:Name="ReadExactRetention" Content="Check retention" IsVisible="{Binding CanReadListedRetention}"
+                AutomationProperties.HelpText="Read only the retention dates for this ID. The name and messages are not read." />
           </WrapPanel>
           <ComboBox x:Name="ListPageOrder" ItemsSource="{Binding ListPageOrders}" ItemTemplate="{StaticResource SearchChoiceLabel}"
               SelectedItem="{Binding ListPageOrder, Mode=TwoWay}" IsVisible="{Binding CanOrderListPage}" IsEnabled="{Binding CanOrderListPage}"
@@ -638,12 +639,14 @@
           <Popup x:Name="ChatMenu" PlacementTarget="ChatMenuButton" Placement="BottomEdgeAlignedRight"
               IsLightDismissEnabled="True" IsOpen="{Binding #ChatMenuButton.IsChecked, Mode=TwoWay}">
             <Border Classes="menu chat-choice-menu">
+              <ScrollViewer MaxHeight="480" HorizontalScrollBarVisibility="Disabled">
               <StackPanel>
                 <Button x:Name="ChatMarkSessionDone" Content="Mark session done" IsEnabled="{Binding CanDone}" />
                 <Button x:Name="ChatResumeSession" Content="Restore session" IsEnabled="{Binding CanResume}" />
                 <Button x:Name="ChatDeleteSession" Content="Delete session..." IsEnabled="{Binding CanPreviewDisposition}" />
                 <Button x:Name="ShowRetention" Content="How long to keep this conversation..." IsEnabled="{Binding CanRefreshRetention}" />
                 <Button x:Name="ReviewUnsent" Content="Review unsent message once..." IsVisible="{Binding CanReviewComposerRequest}" />
+                <Button x:Name="ChooseTaskOutput" Content="How to reply to this message..." IsVisible="{Binding CanReviewTaskOutput}" />
                 <Button x:Name="DiscardComposer" Content="Discard unsent message..." IsVisible="{Binding ComposerDirty}"
                     IsEnabled="{Binding CanReadConversation}" />
                 <Button x:Name="ShowMemories" Content="Memories..." IsEnabled="{Binding CanReadMemories}" />
@@ -659,6 +662,7 @@
                 <Button x:Name="ReadSessionLogs" Content="Session logs" IsEnabled="{Binding CanEvidence}" />
                 <Button x:Name="ReadSessionAudit" Content="Session audit" IsEnabled="{Binding CanEvidence}" />
               </StackPanel>
+              </ScrollViewer>
             </Border>
           </Popup>
         </StackPanel>
@@ -791,8 +795,8 @@
                   AutomationProperties.Name="Review stopping this selected conversation's running work, then deleting this conversation. Review has no effects." />
             </WrapPanel>
             <Grid Grid.Row="2" RowDefinitions="Auto,Auto,*">
-              <ScrollViewer MaxHeight="150" IsVisible="{Binding ChatNotices, Converter={StaticResource NonEmpty}}">
-                <ListBox x:Name="ActivityNotices" ItemsSource="{Binding ChatNotices}" AutomationProperties.Name="Conversation notices; pending questions remain independent">
+                <controls:ScrollableListBox x:Name="ActivityNotices" MaxHeight="150" IsVisible="{Binding ChatNotices, Converter={StaticResource NonEmpty}}"
+                    ItemsSource="{Binding ChatNotices}" AutomationProperties.Name="Conversation notices; pending questions remain independent">
                   <ListBox.ItemTemplate>
                     <DataTemplate>
                       <StackPanel Spacing="3">
@@ -809,8 +813,7 @@
                       </StackPanel>
                     </DataTemplate>
                   </ListBox.ItemTemplate>
-                </ListBox>
-              </ScrollViewer>
+                </controls:ScrollableListBox>
             <StackPanel Grid.Row="1" x:Name="HistorySearch" IsVisible="False" Spacing="4">
               <TextBox x:Name="HistoryQuery" Text="{Binding HistoryQuery, Mode=TwoWay}" PlaceholderText="Find words in activity"
                   AutomationProperties.Name="Find whole-word Unicode matches in this conversation's activity" />
@@ -819,16 +822,31 @@
                 <Button x:Name="NextHistorySearch" Content="More matches" IsVisible="{Binding CanNextHistorySearch}" />
                 <Button x:Name="CancelHistorySearch" Content="Stop search" IsVisible="{Binding CanCancelHistorySearch}" />
                 <Button x:Name="ClearHistorySearch" Content="Clear" />
-                <ComboBox x:Name="HistoryKind" ItemsSource="{Binding HistoryKinds}" SelectedItem="{Binding HistoryKindChoice}"
-                    AutomationProperties.Name="Activity type or Any; editing does not read" />
-                <ComboBox x:Name="HistoryTaskState" ItemsSource="{Binding HistoryTaskStates}" SelectedItem="{Binding HistoryTaskStateChoice}"
-                    AutomationProperties.Name="Request state or Any; editing does not read" />
-                <ComboBox x:Name="HistoryDecision" ItemsSource="{Binding HistoryDecisions}" SelectedItem="{Binding HistoryDecisionChoice}"
-                    AutomationProperties.Name="Decision or Any; editing does not read" />
-                <ComboBox x:Name="HistoryQuestionStatus" ItemsSource="{Binding HistoryQuestionStatuses}" SelectedItem="{Binding HistoryQuestionStatusChoice}"
-                    AutomationProperties.Name="Question state or Any; editing does not read" />
-                <ComboBox x:Name="HistoryAnswerChannel" ItemsSource="{Binding HistoryAnswerChannels}" SelectedItem="{Binding HistoryAnswerChannelChoice}"
-                    AutomationProperties.Name="Answer channel or Any; editing does not read" />
+                <StackPanel Margin="4,0">
+                  <TextBlock Text="Activity" Classes="muted" />
+                  <ComboBox x:Name="HistoryKind" ItemsSource="{Binding HistoryKinds}" SelectedItem="{Binding HistoryKindChoice}"
+                      AutomationProperties.Name="Activity type or Any; editing does not read" />
+                </StackPanel>
+                <StackPanel Margin="4,0">
+                  <TextBlock Text="Request state" Classes="muted" />
+                  <ComboBox x:Name="HistoryTaskState" ItemsSource="{Binding HistoryTaskStates}" SelectedItem="{Binding HistoryTaskStateChoice}"
+                      AutomationProperties.Name="Request state or Any; editing does not read" />
+                </StackPanel>
+                <StackPanel Margin="4,0">
+                  <TextBlock Text="Decision" Classes="muted" />
+                  <ComboBox x:Name="HistoryDecision" ItemsSource="{Binding HistoryDecisions}" SelectedItem="{Binding HistoryDecisionChoice}"
+                      AutomationProperties.Name="Decision or Any; editing does not read" />
+                </StackPanel>
+                <StackPanel Margin="4,0">
+                  <TextBlock Text="Question state" Classes="muted" />
+                  <ComboBox x:Name="HistoryQuestionStatus" ItemsSource="{Binding HistoryQuestionStatuses}" SelectedItem="{Binding HistoryQuestionStatusChoice}"
+                      AutomationProperties.Name="Question state or Any; editing does not read" />
+                </StackPanel>
+                <StackPanel Margin="4,0">
+                  <TextBlock Text="Answer channel" Classes="muted" />
+                  <ComboBox x:Name="HistoryAnswerChannel" ItemsSource="{Binding HistoryAnswerChannels}" SelectedItem="{Binding HistoryAnswerChannelChoice}"
+                      AutomationProperties.Name="Answer channel or Any; editing does not read" />
+                </StackPanel>
               </WrapPanel>
             </StackPanel>
             <controls:ScrollableListBox Grid.Row="2" x:Name="ActivityList" ItemsSource="{Binding HistoryRecords}"
@@ -855,7 +873,8 @@
                   AutomationProperties.Name="Requests in this conversation; selection is passive">
                 <ListBox.ItemTemplate>
                   <DataTemplate>
-                    <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
+                    <controls:NamedTextBlock Text="{Binding Summary}" TextWrapping="Wrap"
+                        AutomationProperties.Name="{Binding Summary}" AutomationProperties.AutomationId="{Binding TaskId, StringFormat='Request-{0:D}'}" />
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </controls:ScrollableListBox>
@@ -895,7 +914,7 @@
             </WrapPanel>
           </StackPanel>
           <StackPanel x:Name="RetentionPanel" Spacing="4" IsVisible="False">
-            <TextBlock Text="How long to keep this conversation" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding RetentionHeading}" FontWeight="SemiBold" TextWrapping="Wrap" />
             <TextBlock Text="{Binding RetentionStatus}" IsVisible="{Binding !CanConfirmRetention}" TextWrapping="Wrap" />
             <TextBlock Text="{Binding RetentionPreview}" IsVisible="{Binding CanConfirmRetention}" TextWrapping="Wrap" />
             <TextBlock Text="{Binding RetentionApplyPreview}" IsVisible="{Binding CanConfirmRetentionApply}" TextWrapping="Wrap" />
@@ -950,7 +969,11 @@
             </StackPanel>
           </StackPanel>
           <local:ComposerRequestReviewPanel x:Name="ComposerReview" ShowReviewEntry="False" />
-          <local:TaskResponseOutputPanel IsVisible="{Binding CanConfirmTaskOutput}" />
+          <StackPanel x:Name="TaskOutputOptions" IsVisible="False" Spacing="4">
+            <local:TaskResponseOutputPanel x:Name="TaskOutputPanel" />
+            <controls:NamedTextBlock x:Name="DraftSizeFeedback" Text="{Binding ComposerDraftSizeFeedback}"
+                Classes="muted" TextWrapping="Wrap" AutomationProperties.Name="Current editable shared conversation draft size and shape" />
+          </StackPanel>
           <local:TurnCheckInPanel IsVisible="{Binding HasTurnCheckIn}" />
           <StackPanel x:Name="McpPanel" IsVisible="False" Spacing="4">
             <DockPanel>

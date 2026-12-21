@@ -69,7 +69,6 @@ public sealed partial class ResponseWindow
             },
         });
         if (!IsExpanded) { SessionWorkspace.IsVisible = true; }
-        SessionWorkspace.ManagementRequested += (_, _) => management();
         SessionWorkspace.PresentationChanged += (_, _) => Interlocked.Increment(ref sessionPresentationEpoch);
         owner.Attach(this);
     }

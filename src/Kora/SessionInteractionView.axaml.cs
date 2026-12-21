@@ -10,6 +10,7 @@ using Avalonia.VisualTree;
 using Kora.Core.Presentation;
 using Kora.Core.Diagnostics;
 using Kora.Application.Diagnostics;
+using Kora.Application.Hosting;
 using Kora.Controls;
 using Kora.Core.Conversation;
 using Avalonia.Interactivity;
@@ -19,7 +20,6 @@ namespace Kora;
 
 internal sealed partial class SessionInteractionView : UserControl
 {
-    internal event EventHandler? ManagementRequested;
     internal Task Operation { get; private set; } = Task.CompletedTask;
     internal Task CancellationOperation { get; private set; } = Task.CompletedTask;
     private SessionDetailView? activeDetails;
@@ -71,7 +71,6 @@ internal sealed partial class SessionInteractionView : UserControl
         && ConversationTabs.SelectedItem == ConversationTab;
     private long conversationPresentationRevision;
     internal long ConversationPresentationRevision => Interlocked.Read(ref conversationPresentationRevision);
-    internal void NotifyManagementPresentationChanged() => PresentationChanged?.Invoke(this, EventArgs.Empty);
 
     public SessionInteractionView()
     {
@@ -174,7 +173,6 @@ internal sealed partial class SessionInteractionView : UserControl
                 && args.AddedItems[0] is SessionHistoryEvent entry)
             { model.SelectHistoryRecord(entry); }
         };
-        ManageSessions.Click += (_, _) => ManagementRequested?.Invoke(this, EventArgs.Empty);
         NewConversation.Click += async (_, _) => await StartNewChatAsync();
         SwitcherNewChat.Click += async (_, _) => await StartNewChatAsync();
         SessionSwitcherMenu.Opened += async (_, _) => await (Operation = ReadSessionSwitcherAsync());
@@ -356,6 +354,8 @@ internal sealed partial class SessionInteractionView : UserControl
         UpdateNewMessagesLink();
         var current = observedModel?.SelectedSessionRecord?.Authority.SessionId.Value;
         if (current != selectedSession || observedModel?.CanPresentDetails == false) { RetireChatReviews(); }
+        if (RetentionPanel.IsVisible && (current != selectedSession || observedModel is not { CanPresentDetails: true, HasRetentionTarget: true }))
+        { CloseRetentionPanel(); }
         if (current != selectedSession || observedModel?.CanPresentDetails == false || evidenceAdmission?.Invoke() == false
             || screenshotAdmission?.Invoke() == false
             || observedModel?.IsNoticeResult(activeDetails?.Content) == true
@@ -678,7 +678,7 @@ internal sealed partial class SessionInteractionView : UserControl
         SwitcherDraftNewRequest.Click += (_, _) => OpenDraft(SessionSwitcherMenu);
         NativeSessionGesture.Bind(BrowseAttachments, () => CaptureAttachmentAction(BrowseAttachments, _ =>
         {
-            browseAttachments();
+            HostRequestRunner.Run(Kora.Core.Hosting.RequestOrigin.LocalUi, browseAttachments);
             return Task.CompletedTask;
         }));
 
@@ -713,7 +713,10 @@ internal sealed partial class SessionInteractionView : UserControl
             if (source is null || source != attachmentSource || !AttachmentMenu.IsOpen || !button.IsEffectivelyEnabled)
             { return Task.CompletedTask; }
             AttachmentMenu.IsOpen = false;
-            return source() ? Run(action) : Task.CompletedTask;
+            if (source()) { return Run(action); }
+            if (button == BrowseAttachments && observedModel?.CanPresentDetails == false)
+            { observedModel.SettingsFeedbackModel?.ReportPrivateWindowUnavailable("Session attachments", true); }
+            return Task.CompletedTask;
         };
     }
 

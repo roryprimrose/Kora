@@ -13,6 +13,28 @@ internal sealed partial class SessionInteractionView
     private void BindContextActions()
     {
         BindRequestChoices();
+        NativeSessionGesture.Bind(ChooseTaskOutput, () =>
+        {
+            var current = CaptureChatSource();
+            var input = observedModel?.SessionLifecycleInputRevision;
+            return () =>
+            {
+                if (!current() || observedModel is not { CanReviewTaskOutput: true } model
+                    || model.SessionLifecycleInputRevision != input) { return Task.CompletedTask; }
+                ChatMenu.IsOpen = false;
+                ShowReviewTarget(activity: false);
+                if (!IsConversationPresented || observedModel != model) { return Task.CompletedTask; }
+                TaskOutputOptions.IsVisible = true;
+                TaskOutputPanel.FocusChoice();
+                return Task.CompletedTask;
+            };
+        });
+        TaskOutputPanel.Dismissed += (_, _) =>
+        {
+            if (!TaskOutputOptions.IsVisible) { return; }
+            TaskOutputOptions.IsVisible = false;
+            if (IsConversationPresented) { SessionComposer.Focus(); }
+        };
         NativeSessionGesture.Bind(ReviewUnsent, () =>
         {
             var current = CaptureChatSource();
@@ -201,7 +223,7 @@ internal sealed partial class SessionInteractionView
         if (!visible || !ConversationTab.IsSelected || !ReadingPanes.IsEffectivelyVisible) { RetireChatReviews(); }
     }
 
-    private void CloseSourceReview()
+    internal void CloseSourceReview()
     {
         var previous = sourceReview;
         sourceReview = null;
@@ -235,6 +257,11 @@ internal sealed partial class SessionInteractionView
     {
         var model = chatReviewOwner;
         chatReviewOwner = null;
+        if (TaskOutputOptions.IsVisible)
+        {
+            TaskOutputOptions.IsVisible = false;
+            observedModel?.CancelTaskOutputReview();
+        }
         CloseProfileChoice();
         CloseInstruction();
         CloseChatMemory();

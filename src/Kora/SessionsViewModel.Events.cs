@@ -141,7 +141,8 @@ internal sealed partial class SessionsViewModel
     {
         public bool HasQuestion => Source.Event.Source == LocalEventSource.ConversationQuestion;
         public bool HasAnswer => Source.Event.Source == LocalEventSource.ConversationTask && Source.Event.Type == LocalEventType.Completed;
-        public string Summary => Source.Event.Type switch
+        public string Summary => Source.Event.Source is not (LocalEventSource.ConversationTask or LocalEventSource.ConversationQuestion)
+            ? Source.Event.Summary : Source.Event.Type switch
         {
             LocalEventType.Completed => "Your answer is ready.",
             LocalEventType.Failed => "This request didn't produce an answer. Choose Read activity to check what happened.",
@@ -152,8 +153,8 @@ internal sealed partial class SessionsViewModel
     }
 
     public IReadOnlyList<ChatNotice> ChatNotices => !chatNoticesOpen ? [] :
-        [.. LocalEvents.Where(row => row.Event.Source is LocalEventSource.ConversationTask or LocalEventSource.ConversationQuestion or LocalEventSource.LocalVersionQuestion
-            && row.Reason is LocalEventReason.Eligible or LocalEventReason.PresentedNoReplay)
+        [.. LocalEvents.Where(row => row.Reason is LocalEventReason.Eligible or LocalEventReason.PresentedNoReplay
+            or LocalEventReason.CategoryLimit or LocalEventReason.Capacity)
             .Select(row => new ChatNotice(row))];
     public string RoutineNoticeChoice => localEvents?.RoutineQuiet.Enabled == true
         ? "Unmute routine notices" : "Mute routine notices until exit";

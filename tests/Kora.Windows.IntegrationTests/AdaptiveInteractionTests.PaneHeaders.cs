@@ -33,7 +33,6 @@ public sealed partial class AdaptiveInteractionTests
             var hosted = new Border();
             foreach (var (activity, title, rail) in new[]
             {
-                (WorkbenchActivity.SessionManagement, "Session management", "SessionsActivity"),
                 (WorkbenchActivity.NewRequest, "New request", "SessionsActivity"),
                 (WorkbenchActivity.Attachments, "Attachments", "SessionsActivity"),
                 (WorkbenchActivity.Settings, "Settings", "SettingsActivity"),

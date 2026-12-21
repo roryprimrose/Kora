@@ -49,11 +49,11 @@ public sealed class SessionKnowledgeSourceBindingTests
                     native.Access, NullLogger<SessionsViewModel>.Instance, knowledgeSources: sources);
                 sessions.Bind();
                 Window? shown = null;
-                SessionsWindow? workspace = null;
+                ResponseWindow? workspace = null;
                 using var notification = Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
                 {
                     if (window.Title is "Documentation source for this conversation") { shown = window; }
-                    if (window is SessionsWindow selected) { workspace = selected; }
+                    if (window is ResponseWindow selected) { workspace = selected; }
                 });
                 sessions.Open();
                 string? readback = null;
@@ -67,7 +67,7 @@ public sealed class SessionKnowledgeSourceBindingTests
                             return Task.CompletedTask;
                         }, native.Token);
                     shown.Should().NotBeNull();
-                    var model = (SessionsViewModel)workspace!.DataContext!;
+                    var model = (SessionsViewModel)workspace!.SessionView.DataContext!;
                     model.SelectedSessionRecord.Should().Be(target);
                     shown!.ShowActivated.Should().Be(origin != RequestOrigin.ActivatedVoice);
                     if (origin == RequestOrigin.ActivatedVoice)
@@ -84,7 +84,7 @@ public sealed class SessionKnowledgeSourceBindingTests
                 {
                     sources.Close();
                     await sessions.KnowledgeSourceOperation;
-                    workspace?.ClosePrivate();
+                    workspace?.Close();
                     parent.Close();
                 }
             });
@@ -122,11 +122,11 @@ public sealed class SessionKnowledgeSourceBindingTests
                     native.Access, NullLogger<SessionsViewModel>.Instance, knowledgeSources: sources);
                 sessions.Bind();
                 var shown = 0;
-                SessionsWindow? workspace = null;
+                ResponseWindow? workspace = null;
                 using var notification = Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
                 {
                     if (window.Title is "Documentation source for this conversation") { shown++; }
-                    if (window is SessionsWindow selected) { workspace = selected; }
+                    if (window is ResponseWindow selected) { workspace = selected; }
                 });
                 if (boundary is not "hidden") { sessions.Open(); }
                 if (boundary is "privacy") { native.Access.SetOpen(false); }
@@ -155,7 +155,7 @@ public sealed class SessionKnowledgeSourceBindingTests
                 {
                     sources.Close();
                     await sessions.KnowledgeSourceOperation;
-                    workspace?.ClosePrivate();
+                    workspace?.Close();
                     parent.Close();
                 }
             });

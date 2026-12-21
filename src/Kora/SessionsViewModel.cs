@@ -298,7 +298,7 @@ internal sealed partial class SessionsViewModel(
         return () => source() && access.CanInspect && access.CanControl && access.ControlRevision == control && selected == target;
     }
     internal bool ReferencesSession(HostId<SessionIdentity> session) =>
-        !closed && (selected?.Authority.SessionId == session || workSnapshot?.Session.Authority.SessionId == session
+        !closed && (selected?.Authority.SessionId == session || workSnapshot?.Session.Authority.SessionId == session || retentionSubject == session
         || string.Equals(historySessionId, session.Value.ToString("D"), StringComparison.Ordinal));
 
     internal void RevokeSessionPresentation(HostId<SessionIdentity> session)

@@ -48,7 +48,7 @@ public sealed partial class SessionLifecycleSidebarTests
             f.Model.SelectedSessionRecord.Should().Be(f.Other);
             f.Model.ComposerBody.Should().Be("kept with the other session");
             menu.Items.OfType<MenuItem>().Select(item => item.Header).Should().Equal(
-                "Rename", "Mark done", "Delete session...", "Permissions...", "Session management...");
+                "Rename", "Mark done", "Delete session...", "Permissions...");
             await f.Choose(menu, "Rename");
             var input = f.View.FindControl<TextBox>("SessionRenameInput")!;
             input.IsEffectivelyVisible.Should().BeTrue(f.Model.Status);

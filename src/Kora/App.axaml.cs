@@ -286,7 +286,7 @@ public sealed partial class App : Avalonia.Application
                 viewModel,
                 Services.GetRequiredService<ILogger<SystemTrayController>>(),
                 () => evidenceWindow?.Open(),
-                () => sessionsWindow?.Open(),
+                viewModel.ShowSessions,
                 () =>
                 {
                     if (sessionsWindow is null || !viewModel.CanRevealPrivatePresentation)
@@ -384,7 +384,6 @@ public sealed partial class App : Avalonia.Application
             BindApplicationLifecycle(viewModel, nativeQuestions);
             sessionsWindow.ConversationQuestions = questionWindow;
             sessionsWindow.OpenNewRequest = newRequestWindow.Open;
-            sessionsWindow.OpenRetainedAttachments = attachmentCatalogue.Open;
             sessionsWindow.OpenPermissionGrants = (target, admitted) => exactGrants?.Open(target, admitted);
             sessionsWindow.SynchronizePermissionGrants = () => exactGrants?.SynchronizeSessionAdmission();
             sessionsWindow.ReviewOriginalMessageReuse = newRequestWindow.ReviewOriginalReuseAsync;

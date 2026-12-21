@@ -101,6 +101,7 @@ internal sealed partial class EvidenceViewModel(
         : inspectedRequest is not null ? RequestSummary
         : Records.Count == 0 ? string.Empty : "Select a record for details.";
     public bool HasPage => page is not null;
+    internal EvidencePageStatus? LoadedPageStatus => page?.Status;
     public bool HasSelection => selected is not null;
     public EvidenceRecord? SelectedRecord => selected;
     public AuditRecordDetails? SelectedAudit => selected?.Audit is not null ? AuditRecordDetails.Create(selected) : null;

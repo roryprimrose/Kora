@@ -18,7 +18,7 @@ internal sealed partial class SessionsViewModel
     private int stopAndDeleteSurfaceOpen;
     private long stopAndDeleteSurfaceEpoch;
     private long stopAndDeletePresentationEpoch;
-    private string stopAndDeleteStatus = "Review shows what will happen. Confirm stops this conversation's running work, then deletes the conversation.";
+    private string stopAndDeleteStatus = string.Empty;
 
     public string StopAndDeleteStatus => !closed && access.CanInspect ? stopAndDeleteStatus : string.Empty;
     public bool CanReviewStopAndDelete => !closed && access.CanInspect && access.CanControl
@@ -47,6 +47,13 @@ internal sealed partial class SessionsViewModel
     }
 
     public Task ReviewStopAndDeleteAsync() => PrepareStopAndDeleteAsync(RequestOrigin.LocalUi, static () => true, lifetime.Token);
+
+    internal Func<Task> CaptureStopAndDeleteDecision()
+    {
+        var review = stopAndDeleteReview;
+        return () => review is not null && ReferenceEquals(review, stopAndDeleteReview) && CanConfirmStopAndDelete
+            ? ConfirmStopAndDeleteAsync() : Task.CompletedTask;
+    }
 
     private async Task PrepareStopAndDeleteAsync(RequestOrigin origin, Func<bool> admitted, CancellationToken token)
     {

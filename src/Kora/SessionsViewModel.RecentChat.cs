@@ -23,7 +23,7 @@ internal sealed partial class SessionsViewModel
     }
 
     private Task SelectChatWhenClearedAsync(ListReloadTrigger? trigger = null) =>
-        closed || contentSearchUsed || selected is not null || automaticChatSelection is not { } select
+        closed || contentSearchUsed || selected is not null || retentionSubject is not null || automaticChatSelection is not { } select
             ? Task.CompletedTask : select(trigger ?? ListReloadTrigger.Native);
 
     /// <summary>

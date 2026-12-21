@@ -20,7 +20,7 @@ internal sealed partial class SessionsWindowController : ISessionKnowledgeSource
         SessionConversationService.RequireOriginalSource(origin);
         token.ThrowIfCancellationRequested();
         var state = model;
-        var surface = ManagementOwner ?? interaction ?? (Avalonia.Controls.Window?)compact;
+        var surface = ReviewOwner ?? compact;
         var managementCurrent = managementView?.CapturePresentation();
         var listCurrent = interaction?.CaptureSessionListPresentation();
         bool SessionsVisible() => managementCurrent?.Invoke() == true || listCurrent?.Invoke() == true
@@ -31,7 +31,7 @@ internal sealed partial class SessionsWindowController : ISessionKnowledgeSource
             && access.CanInspect && access.CanControl && access.ControlRevision == control
             && main.CanRevealPrivatePresentation && state is not null && ReferenceEquals(model, state)
             && surface?.IsVisible == true && SessionsVisible()
-            && ReferenceEquals(ManagementOwner ?? interaction ?? (Avalonia.Controls.Window?)compact, surface);
+            && ReferenceEquals(ReviewOwner ?? compact, surface);
         if (!Current() || state?.CanRead != true || knowledgeSources is null || !KnowledgeSourceOperation.IsCompleted)
         { throw new InvalidOperationException("Show Sessions and finish any open source window before opening a conversation source window."); }
         var observed = (await service.ReadWorkAsync(session, token)).Session;

@@ -92,7 +92,7 @@ internal sealed partial class SessionsViewModel
         { throw new InvalidOperationException("Native retention review requires an idle admitted private surface."); }
         await RunAsync(async () =>
         {
-            ClearSelection();
+            if (selected?.Authority.SessionId != review.Observation.State.SessionId) { ClearSelection(); }
             retentionSubject = review.Observation.State.SessionId;
             historySessionId = retentionSubject.Value.Value.ToString("D");
             await ReadSelectedRetentionAsync();
@@ -111,6 +111,24 @@ internal sealed partial class SessionsViewModel
     public void CancelRetentionReview()
     {
         retentionReview = null;
+        NotifyRetention();
+    }
+
+    internal Func<Task> CaptureRetentionDecision(bool apply)
+    {
+        var hold = retentionReview;
+        var change = applyRetentionReview;
+        return apply
+            ? () => ReferenceEquals(change, applyRetentionReview) && CanConfirmRetentionApply
+                ? ConfirmRetentionApplyAsync() : Task.CompletedTask
+            : () => ReferenceEquals(hold, retentionReview) && CanConfirmRetention
+                ? ConfirmRetentionAsync() : Task.CompletedTask;
+    }
+
+    internal void RetireRetentionReview()
+    {
+        retentionReview = null;
+        ClearRetentionApplication();
         NotifyRetention();
     }
 

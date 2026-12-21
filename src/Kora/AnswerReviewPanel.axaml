@@ -2,7 +2,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Kora.Controls"
     x:Class="Kora.AnswerReviewPanel">
-  <Expander Header="Answers not marked reviewed">
+  <Expander x:Name="Answers" Header="Answers to review">
     <StackPanel Spacing="6">
       <TextBlock Text="Mark an answer reviewed once you've checked it. Opening or reading an answer doesn't mark it."
           TextWrapping="Wrap" />

@@ -106,6 +106,7 @@ internal sealed partial class SessionInteractionView : UserControl
         BindSessionGroups();
         BindSessionLifecycle();
         BindContextActions();
+        BindSessionReviews();
         BindTools();
         ConversationTabs.SelectionChanged += (_, args) =>
         {
@@ -232,6 +233,9 @@ internal sealed partial class SessionInteractionView : UserControl
                 args.Handled = true;
                 await Run(model => OpenNoticeAsync(model, notice, noticeChoice));
             }
+            else if (args.Source is Button { Name: "OpenAssistantConversationDetail", DataContext: ConversationMessage answerSource }
+                && observedModel is { } answerModel && IsConversationPresented)
+            { answerModel.SelectedAnswerRecord = answerSource; }
             else if (args.Source is Button { Name: "ReviewRegisteredSettingSuggestion", DataContext: ConversationMessage })
             { chatReviewOwner = observedModel; }
             else if (args.Source is Button { Name: "ReviewFailedRetry" or "ReviewExpiredOrdinary" or "ReadSelectedAnswer"
@@ -318,7 +322,7 @@ internal sealed partial class SessionInteractionView : UserControl
         CloseTools();
         RetireSessionSwitcher();
         RetireChatReviews();
-        observedModel?.SetChatNoticeSurfaceOpen(false);
+        UpdateReviewSurface(false);
         if (observedModel is not null)
         {
             observedModel.PropertyChanged -= OnModelChanged;

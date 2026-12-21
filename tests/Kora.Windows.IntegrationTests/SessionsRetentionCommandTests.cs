@@ -84,8 +84,9 @@ public sealed class SessionsRetentionCommandTests
             using var controller = new SessionsWindowController(fixture.Main, fixture.Sessions, fixture.Evidence,
                 fixture.Access, NullLogger<SessionsViewModel>.Instance);
             controller.Bind();
-            SessionsWindow? window = null;
-            using var opened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((view, _) => window = view);
+            ChatTestWindow.Bind(controller, fixture.Main);
+            ResponseWindow? window = null;
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<ResponseWindow>((view, _) => window = view);
             var id = fixture.LifecycleTarget!.SessionId;
             var commands = new SessionRetentionCommandService(fixture.Sessions, fixture.Access, TimeProvider.System);
             var before = await fixture.Interactions.ReadRetentionObservationAsync(id, fixture.Token);
@@ -95,7 +96,8 @@ public sealed class SessionsRetentionCommandTests
                 { RetentionReviewId = review.Id }, RequestOrigin.LocalUi, () => true, controller.OpenRetentionReviewAsync, fixture.Token));
             result.Outcome.Should().Be("native-review");
             window!.IsVisible.Should().BeTrue();
-            var model = (SessionsViewModel)window.DataContext!;
+            var model = (SessionsViewModel)window.SessionView.DataContext!;
+            window.SessionView.FindControl<Button>("ConfirmRetention")!.IsEffectivelyVisible.Should().BeTrue();
             model.RetentionPreview.Should().Contain("ActivatedVoice").And.Contain("Nothing has changed yet");
             model.CanConfirmRetention.Should().BeTrue();
             var after = await fixture.Interactions.ReadRetentionObservationAsync(id, fixture.Token);

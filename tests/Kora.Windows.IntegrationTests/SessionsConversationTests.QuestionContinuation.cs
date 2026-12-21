@@ -19,9 +19,8 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionsConversationTests
 {
-    private static readonly string[] RetainedWorkspaceQuestionActions =
-        ["SubmitInstruction", "AnswerAttachment", "AnswerConversationNotice",
-         "InvokeMcp", "ReadMcpResource", "ReadMcpTemplate", "PreviewMcpPrompt"];
+    private static readonly string[] RetainedMcpActions =
+        ["InvokeMcp", "ReadMcpResource", "ReadMcpTemplate", "PreviewMcpPrompt", "ManageMcpCapabilities"];
 
     [Fact]
     public async Task ClosingQuestionDoesNotClaimQuiescenceBeforeItsInFlightAuditedReviewFinishes()
@@ -82,7 +81,7 @@ public sealed partial class SessionsConversationTests
             host.BindPrivateRevision(static () => 1);
             var model = composed.Model;
             var presentation = new SessionsPresentationOwner(model);
-            var workspace = compact ? null : new SessionsWindow(model, presentation);
+            var workspace = compact ? null : new ChatTestWindow(model, presentation);
             var compactWindow = compact ? new CompactSessionWindow(model, presentation) : null;
             Window owner = workspace ?? (Window)compactWindow!;
             owner.Show();
@@ -125,10 +124,10 @@ public sealed partial class SessionsConversationTests
                 exactTaskId = state.Question.Key.Request.TaskId.Value.ToString("D");
                 await model.RefreshRunningConversationAsync();
                 model.CanCancelRunningConversation.Should().BeTrue();
-                var cancel = owner.FindControl<Button>("CancelRunningConversation")!;
+                var cancel = owner.FindControl<Button>(compact ? "CancelRunningConversation" : "StopLocalAnswer")!;
                 cancel.IsEffectivelyEnabled.Should().BeTrue();
                 cancel.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-                await (workspace?.ConversationCancellationOperation ?? compactWindow!.ConversationCancellationOperation);
+                await (workspace?.Chat.CancellationOperation ?? compactWindow!.ConversationCancellationOperation);
                 model.RunningConversationStatus.Should().NotContain("isn't sure");
                 model.RunningConversationStatus.Should().Match(text =>
                     text.Contains("Stopping", StringComparison.Ordinal)
@@ -195,7 +194,7 @@ public sealed partial class SessionsConversationTests
             await using var composed = new Composition(f);
             var model = composed.Model;
             var presentation = new SessionsPresentationOwner(model);
-            Window window = compact ? new CompactSessionWindow(model, presentation) : new SessionsWindow(model, presentation);
+            Window window = compact ? new CompactSessionWindow(model, presentation) : new ChatTestWindow(model, presentation);
             window.Show();
             try
             {
@@ -205,14 +204,18 @@ public sealed partial class SessionsConversationTests
                 model.ComposerBody = "Original unsent text";
                 window.FindControl<Button>("SubmitConversationWithClarification").Should().BeNull();
                 window.FindControl<Button>("SubmitReadOnlyWithClarification").Should().BeNull();
-                window.FindControl<Button>("SubmitConversation").Should().NotBeNull();
+                window.FindControl<Button>(compact ? "SubmitConversation" : "SubmitMessage").Should().NotBeNull();
                 window.FindControl<Button>("SubmitOptions").Should().NotBeNull();
-                window.FindControl<Button>("AnswerRemainingWork").Should().NotBeNull();
-                window.FindControl<Button>("CancelRunningConversation").Should().NotBeNull();
+                window.FindControl<Button>(compact ? "AnswerRemainingWork" : "CheckWork").Should().NotBeNull();
+                window.FindControl<Button>(compact ? "CancelRunningConversation" : "StopLocalAnswer").Should().NotBeNull();
                 if (!compact)
                 {
-                    foreach (var name in RetainedWorkspaceQuestionActions)
-                    { window.FindControl<Button>(name).Should().NotBeNull(); }
+                    window.FindControl<Button>("SubmitInstruction").Should().NotBeNull();
+                    window.FindControl<Button>("AnswerAttachment").Should().NotBeNull();
+                    window.FindControl<ItemsControl>("ActivityNotices").Should().NotBeNull();
+                    window.FindControl<ComboBox>("McpAction")!.Items.OfType<ComboBoxItem>().Select(item => item.Name)
+                        .Should().Equal(RetainedMcpActions);
+                    window.FindControl<Button>("ContinueMcp").Should().NotBeNull();
                 }
                 model.CanSubmitConversation.Should().BeTrue();
                 await model.SubmitConversationWithClarificationAsync();
@@ -255,7 +258,7 @@ public sealed partial class SessionsConversationTests
             host.BindPrivateRevision(static () => 1);
             var model = composed.Model;
             var presentation = new SessionsPresentationOwner(model);
-            var workspace = compact ? null : new SessionsWindow(model, presentation);
+            var workspace = compact ? null : new ChatTestWindow(model, presentation);
             var compactWindow = compact ? new CompactSessionWindow(model, presentation) : null;
             Window owner = workspace ?? (Window)compactWindow!;
             owner.Show();

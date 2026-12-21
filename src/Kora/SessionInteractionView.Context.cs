@@ -193,7 +193,7 @@ internal sealed partial class SessionInteractionView
     private void UpdateChatReviewPresentation()
     {
         var visible = auditPresentation?.IsPresented == true;
-        observedModel?.SetChatNoticeSurfaceOpen(visible && ActivityTab.IsSelected);
+        UpdateReviewSurface(visible && ReadingPanes.IsEffectivelyVisible && ConversationPane.IsEffectivelyVisible);
         if (!visible || !ConversationTab.IsSelected || !ReadingPanes.IsEffectivelyVisible) { RetireChatReviews(); }
     }
 

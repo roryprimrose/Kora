@@ -222,8 +222,6 @@ public sealed class PermissionGrantsWindowTests
     [InlineData(true, "selection")]
     [InlineData(false, "filter")]
     [InlineData(true, "filter")]
-    [InlineData(false, "group")]
-    [InlineData(true, "group")]
     [InlineData(false, "authority")]
     [InlineData(true, "authority")]
     [InlineData(false, "privacy")]
@@ -269,7 +267,6 @@ public sealed class PermissionGrantsWindowTests
                 {
                     case "selection": list.SelectedItem = null; break;
                     case "filter": model.ActionIdFilter = "other.action"; break;
-                    case "group": model.Grouping = "Artefact type"; break;
                     case "authority": access.ControlRevision++; model.SynchronizeAuthority(); break;
                     case "privacy": access.CanInspect = false; model.SynchronizeAuthority(); break;
                     case "hide": window.Hide(); model.SynchronizeAuthority(); break;

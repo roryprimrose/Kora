@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Globalization;
 
 using Kora.Application.Infrastructure;
 using Kora.Core.Authorization;
@@ -20,19 +19,12 @@ public sealed partial class ExactGrantsViewModel
     private ImmutableArray<PermissionGrantRow> permissionRows = [];
     private PermissionGrantRow? selectedPermission;
     private int permissionSelectionCount;
-    private string grouping = "None";
     private string uriPatternInput = string.Empty;
     private UriPermissionGrant? uriRemoval;
     private long uriRemovalRevision;
     private long uriRemovalSelection;
 
-    public static ImmutableArray<string> GroupingChoices { get; } = ["None", "Artefact type", "Artefact scope"];
-    public const string GroupingDisclosure = "Grouping affects only the loaded exact-grant page and the device URI rules shown here, "
-        + "not a global scan. Groups grant no selection or revocation authority. Missing target metadata is Unknown; "
-        + "artefact scope (Built-in/Kora/User) is not grant lifetime (Once/Session/Perpetual). "
-        + "Exact filters and Next apply only to exact grants; URI rules retain their separate matching and enforcement policy.";
     public ImmutableArray<PermissionGrantRow> PermissionRows => permissionRows;
-    public bool CanGroup => !disposed && !Busy;
     public bool ShowRetainedHistory
     {
         get => showRetainedHistory;
@@ -92,23 +84,6 @@ public sealed partial class ExactGrantsViewModel
         get => uriPatternInput;
         set { ObjectDisposedException.ThrowIf(disposed, this); SetProperty(ref uriPatternInput, value); NotifyPermissionCommands(); }
     }
-    public string Grouping
-    {
-        get => grouping;
-        set
-        {
-            ObjectDisposedException.ThrowIf(disposed, this);
-            if (!GroupingChoices.Contains(value, StringComparer.Ordinal))
-            { throw new ArgumentException("Select a known permission grouping.", nameof(value)); }
-            if (string.Equals(grouping, value, StringComparison.Ordinal)) { return; }
-            if (!CanGroup) { throw new InvalidOperationException("Wait for the current permission operation before regrouping."); }
-            grouping = value;
-            RetirePermissionSelection();
-            RebuildPermissionRows();
-            OnPropertyChanged(nameof(Grouping));
-            Message = "Grouping changed for this loaded inventory only. Prior selection and confirmations retired; no read or permission change performed.";
-        }
-    }
     public PermissionGrantRow? SelectedPermission
     {
         get => selectedPermission;
@@ -121,19 +96,11 @@ public sealed partial class ExactGrantsViewModel
             Selected = (value?.Grant as ExactOperationPermissionGrant)?.Inspection;
             SetBatchSelection([]);
             SetFileAccessSelection(value is null ? [] : [value]);
-            OnPropertyChanged(nameof(UriInspection));
             OnPropertyChanged(nameof(FileAccessInspection));
             OnPropertyChanged(nameof(HasFileAccessSelection));
             NotifyPermissionCommands();
         }
     }
-    public string UriInspection => SelectedPermission?.Grant is UriPermissionGrant uri
-        ? "URI pattern: " + uri.Pattern + Environment.NewLine
-            + "Device-local address preapproval, not an exact operation grant. Its existing consumer-specific checks still apply; "
-            + "this rule does not enable web access, approve redirects, bypass mandatory consent or authorize unrelated tools. "
-            + "Artefact scope is Unknown because an external address has no Built-in/Kora/User artefact ownership. "
-            + "Remove affects subsequent matches; it does not stop or roll back running work."
-        : "Select a URI rule to inspect its exact canonical pattern. URI rules cannot join exact-grant revocation batches.";
 
     public void SetPermissionSelection(IEnumerable<PermissionGrantRow> selection)
     {
@@ -147,19 +114,6 @@ public sealed partial class ExactGrantsViewModel
         NotifyPermissionCommands();
     }
 
-    private void RetirePermissionSelection()
-    {
-        selectedPermission = null;
-        permissionSelectionCount = 0;
-        Selected = null;
-        SetBatchSelection([]);
-        SetFileAccessSelection([]);
-        OnPropertyChanged(nameof(SelectedPermission));
-        OnPropertyChanged(nameof(UriInspection));
-        OnPropertyChanged(nameof(FileAccessInspection));
-        OnPropertyChanged(nameof(HasFileAccessSelection));
-    }
-
     private void SetPermissionRecords(ImmutableArray<PermissionGrantRecord> values)
     {
         permissionRecords = values;
@@ -169,7 +123,6 @@ public sealed partial class ExactGrantsViewModel
         SetFileAccessSelection([]);
         RebuildPermissionRows();
         OnPropertyChanged(nameof(SelectedPermission));
-        OnPropertyChanged(nameof(UriInspection));
         OnPropertyChanged(nameof(FileAccessInspection));
         OnPropertyChanged(nameof(HasFileAccessSelection));
         NotifyPermissionCommands();
@@ -177,18 +130,11 @@ public sealed partial class ExactGrantsViewModel
 
     private void RebuildPermissionRows()
     {
-        permissionRows = string.Equals(grouping, "None", StringComparison.Ordinal)
-            ? !managementView
-                ? permissionRecords.Select(record => new PermissionGrantRow(record, string.Empty)).ToImmutableArray()
-                : permissionRecords.GroupBy(IsConversationPermission).OrderByDescending(group => group.Key)
-                    .SelectMany(group => group.Select((record, index) => new PermissionGrantRow(record,
-                        index != 0 ? string.Empty : group.Key ? ConversationScope : DeviceScope))).ToImmutableArray()
-            : permissionRecords.GroupBy(record => string.Equals(grouping, "Artefact type", StringComparison.Ordinal)
-                    ? record.ArtifactType : record.ArtifactScope, StringComparer.Ordinal)
-                .OrderBy(group => group.Key, StringComparer.Ordinal)
+        permissionRows = !managementView
+            ? permissionRecords.Select(record => new PermissionGrantRow(record, string.Empty)).ToImmutableArray()
+            : permissionRecords.GroupBy(IsConversationPermission).OrderByDescending(group => group.Key)
                 .SelectMany(group => group.Select((record, index) => new PermissionGrantRow(record,
-                    index == 0 ? group.Key + " (" + group.Count().ToString(CultureInfo.InvariantCulture) + ")" : string.Empty)))
-                .ToImmutableArray();
+                    index != 0 ? string.Empty : group.Key ? ConversationScope : DeviceScope))).ToImmutableArray();
         OnPropertyChanged(nameof(PermissionRows));
     }
 
@@ -334,7 +280,6 @@ public sealed partial class ExactGrantsViewModel
 
     private void NotifyPermissionCommands()
     {
-        OnPropertyChanged(nameof(CanGroup));
         OnPropertyChanged(nameof(CanChangeUriRules));
         OnPropertyChanged(nameof(CanRemoveUriRule));
         OnPropertyChanged(nameof(HasExactSelection));

@@ -70,7 +70,7 @@
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:PermissionGrantRow">
             <StackPanel Margin="4" Spacing="5">
-              <TextBlock Text="{Binding GroupHeading}" IsVisible="{Binding HasGroupHeading}" FontWeight="SemiBold" Margin="0,8,0,4" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding ScopeHeading}" IsVisible="{Binding HasScopeHeading}" FontWeight="SemiBold" Margin="0,8,0,4" TextWrapping="Wrap" />
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                 <StackPanel>
                   <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />

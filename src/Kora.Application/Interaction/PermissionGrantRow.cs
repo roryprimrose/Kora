@@ -3,9 +3,9 @@ using Kora.Core.Network;
 
 namespace Kora.Application.Interaction;
 
-public sealed record PermissionGrantRow(PermissionGrantRecord Grant, string GroupHeading)
+public sealed record PermissionGrantRow(PermissionGrantRecord Grant, string ScopeHeading)
 {
-    public bool HasGroupHeading => GroupHeading.Length != 0;
+    public bool HasScopeHeading => ScopeHeading.Length != 0;
     public string Name => Grant is ExactOperationPermissionGrant exact
         ? exact.Target?.Label ?? "Recorded target unavailable" : Grant.Name;
     public string Kind => Grant switch

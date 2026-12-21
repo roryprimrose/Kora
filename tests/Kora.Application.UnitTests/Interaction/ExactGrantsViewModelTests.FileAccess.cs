@@ -57,7 +57,6 @@ public sealed partial class ExactGrantsViewModelTests
     [Theory]
     [InlineData("selection")]
     [InlineData("filter")]
-    [InlineData("group")]
     [InlineData("authority")]
     [InlineData("cancel")]
     [InlineData("disposed")]
@@ -78,7 +77,6 @@ public sealed partial class ExactGrantsViewModelTests
         {
             case "selection": model.SelectedPermission = null; break;
             case "filter": model.ScopeFilter = "Once"; break;
-            case "group": model.Grouping = "Artefact type"; break;
             case "authority": f.Access.CanControl = false; model.SynchronizeAuthority(); break;
             case "cancel": await model.AnswerFileAccessRemovalAsync(false, () => true, f.Token); break;
             case "disposed": model.Dispose(); break;

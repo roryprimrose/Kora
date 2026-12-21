@@ -24,6 +24,7 @@ public sealed partial class MainViewModel
     public string SpeechComparisonResults => string.Join(Environment.NewLine,
         speechComparison?.Results.Select(result => result.Description) ?? []);
     public bool CanTestSpeechComparison => speechComparison?.CanTest == true;
+    public bool HasSpeechComparisonProfiles => speechComparison?.HasProfiles == true;
     public bool IsSpeechComparisonRunning => speechComparison?.IsRunning == true;
     public AsyncCommand ReviewSpeechComparisonCommand { get; private set; } = null!;
     public AsyncCommand TestSpeechComparisonCommand { get; private set; } = null!;
@@ -68,10 +69,16 @@ public sealed partial class MainViewModel
 
     private async Task ExecuteSpeechComparison(SpeechComparisonCommand command, SecurityAuditInitiator initiator)
     {
-        var comparison = speechComparison ?? throw new InvalidOperationException("Comparison runtime is unavailable.");
-        if (string.Equals(command.Operation, "cancel speech comparison", StringComparison.Ordinal))
+        var comparison = speechComparison;
+        if (comparison is not null && string.Equals(command.Operation, "cancel speech comparison", StringComparison.Ordinal))
         {
             await comparison.CancelAsync();
+            return;
+        }
+        if (comparison is null || !comparison.HasProfiles)
+        {
+            ReportSettingsCommandFeedback("Speech comparison is unavailable because no installed speech setup supports it. No test started. You can still choose a microphone in Speech & audio.",
+                "settings.speech-audio.input.device");
             return;
         }
         var origin = OriginalOrigin(initiator);

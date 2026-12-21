@@ -27,7 +27,7 @@ public sealed class SettingsCopyIdTests
     [InlineData("Session inactivity retention", "settings.sessions.retention.inactive-sessions")]
     [InlineData("Caption position", "settings.responses.presentation.speech-text-placement")]
     [InlineData("Keep captions after speech", "settings.responses.presentation.speech-text-dismissal-delay")]
-    [InlineData("Caption word emphasis", "settings.responses.presentation.speech-text-word-emphasis")]
+    [InlineData("Speech captions", "settings.responses.presentation.speech-text")]
     [InlineData("Caption screen", "settings.responses.presentation.speech-text-screen")]
     public async Task CogCopiesOneExactIdAndPastingItShowsOnlyThatSetting(string settingName, string id)
     {
@@ -94,11 +94,12 @@ public sealed class SettingsCopyIdTests
                 [
                     "settings.appearance.presence.show", "settings.speech-audio.input.automatic-listening",
                     SpeechTextCommand.OptionId, SpeechTextCommand.PlacementId, SpeechTextCommand.DelayId,
-                    SpeechTextCommand.WordEmphasisId, "settings.responses.presentation.speech-text-screen",
+                    "settings.responses.presentation.speech-text-screen",
                     "settings.sessions.retention.inactive-sessions",
                     ProviderModeCommand.OptionId, ProviderProfileCommand.ProfileOption,
                     "settings.speech-audio.input.voice-routing-times", "settings.speech-audio.input.one-off",
                 ]);
+                ids.Should().NotContain(SpeechTextCommand.WordEmphasisId);
                 foreach (var id in ids)
                 {
                     window.ShowFilter(id);
@@ -143,7 +144,11 @@ public sealed class SettingsCopyIdTests
                 f.Main.SelectedSpeechCaptionOption.Should().Be(SpeechCaptionOption.DismissalDelay);
                 browser.MatchCount.Should().Be(1);
                 window.ShowFilter(SpeechTextCommand.WordEmphasisId);
-                f.Main.SelectedSpeechCaptionOption.Should().Be(SpeechCaptionOption.WordEmphasis);
+                browser.MatchCount.Should().Be(0);
+                f.Main.SelectedSpeechCaptionOption.Should().Be(SpeechCaptionOption.DismissalDelay);
+                window.ShowFilter(SpeechTextCommand.PlacementId);
+                f.Main.SelectedSpeechCaptionOption.Should().Be(SpeechCaptionOption.Placement);
+                browser.MatchCount.Should().Be(1);
                 f.Main.IsVoiceEnabled.Should().BeFalse();
                 f.Main.HasVoiceConsent.Should().BeFalse();
             }

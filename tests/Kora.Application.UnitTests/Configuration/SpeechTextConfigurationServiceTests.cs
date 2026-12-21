@@ -33,8 +33,7 @@ public sealed class SpeechTextConfigurationServiceTests : IDisposable
         fixture.Service.Get().Effective.Should().Be(SpeechTextMode.Off);
         fixture.Service.Get().Source.Should().Be("default");
         await fixture.Refresh();
-        fixture.Service.Choices.Select(choice => choice.Label).Should().Equal("Off", "Show spoken words",
-            "Current sentence (unavailable in this build)");
+        fixture.Service.Choices.Select(choice => choice.Label).Should().Equal("Off", "Show spoken words");
         await fixture.Apply();
         fixture.Service.Get().Saved.Should().Be(SpeechTextMode.CurrentUtterance);
         fixture.Service.Get().Source.Should().Be("saved");
@@ -53,19 +52,23 @@ public sealed class SpeechTextConfigurationServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Sentence_request_uses_the_same_audited_atomic_choice_and_restart_contract()
+    public async Task Legacy_sentence_request_is_readable_without_offering_or_rewriting_it()
     {
         await using var fixture = new Fixture();
+        fixture.Preferences.Mode = SpeechTextMode.CurrentSentence;
         await fixture.Refresh();
-        await fixture.Apply(fixture.Service.Choices.Single(choice => choice.Mode == SpeechTextMode.CurrentSentence));
+        fixture.Service.Choices.Should().NotContain(choice => choice.Mode == SpeechTextMode.CurrentSentence);
+        fixture.Service.Get().Choices.Should().Equal(SpeechTextMode.Off, SpeechTextMode.CurrentUtterance);
+        fixture.Service.Get().Syntax.Should().NotContain("CurrentSentence").And.NotContain("show the current sentence");
         fixture.Service.Get().Effective.Should().Be(SpeechTextMode.CurrentSentence);
         var restarted = fixture.Create();
         restarted.Observe();
         restarted.Get().Saved.Should().Be(SpeechTextMode.CurrentSentence);
         Kora.Application.Presentation.SettingsText.Describe(restarted.Get()).Should()
-            .Contain("require verified sentence timing for the selected playback profile")
+            .Contain("Sentence captions are saved but unavailable")
             .And.Contain("complete answer remains on screen").And.Contain("Choose Show spoken words");
-        fixture.Audit.Events.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+        fixture.Preferences.Writes.Should().Be(0);
+        fixture.Audit.Events.Should().BeEmpty();
         SpeechTextState.Serialize(restarted.Get()).Should().Contain("\"effective\":\"CurrentSentence\"");
     }
 
@@ -220,7 +223,7 @@ public sealed class SpeechTextConfigurationServiceTests : IDisposable
         fixture.Service.Observe();
         fixture.Service.Get().EffectiveCaptionOptions.Should().Be(SpeechCaptionOptions.Default);
         await fixture.Refresh();
-        fixture.Service.CaptionChoices.Should().HaveCount(37);
+        fixture.Service.CaptionChoices.Should().HaveCount(36);
         fixture.Service.CaptionChoices.Select(choice => choice.Label).Should().Contain("Top left").And.Contain("30");
         await fixture.Apply(fixture.Service.CaptionChoices.Single(choice => choice.CaptionValue == new SpeechCaptionValue.Placement(SpeechCaptionPlacement.TopLeft)));
         fixture.Service.Get().Effective.Should().Be(SpeechTextMode.Off);
@@ -249,9 +252,10 @@ public sealed class SpeechTextConfigurationServiceTests : IDisposable
     {
         await using var fixture = new Fixture();
         fixture.Service.Get().GetCaptionOption(SpeechCaptionOption.WordEmphasis).Recovery.Should().Contain("unconfirmed");
-        fixture.Preferences.Options = new(SpeechCaptionPlacement.TopLeft, 30);
+        fixture.Preferences.Options = new(SpeechCaptionPlacement.TopLeft, 30, true);
         await fixture.Refresh();
-        await fixture.Apply(fixture.Service.CaptionChoices.Single(choice => choice.CaptionValue == new SpeechCaptionValue.WordEmphasis(true)));
+        fixture.Service.CaptionChoices.Should().NotContain(choice => choice.CaptionValue == new SpeechCaptionValue.WordEmphasis(true));
+        fixture.Preferences.Writes.Should().Be(0);
         fixture.Preferences.Options.Should().Be(new SpeechCaptionOptions(SpeechCaptionPlacement.TopLeft, 30, true));
         fixture.Service.Get().Effective.Should().Be(SpeechTextMode.Off);
         var restart = fixture.Create();
@@ -261,19 +265,17 @@ public sealed class SpeechTextConfigurationServiceTests : IDisposable
         state.Saved.Should().Be("true");
         state.Effective.Should().Be("true");
         state.Default.Should().Be("false");
-        state.Choices.Should().Equal("false", "true");
-        state.Recovery.Should().Contain("not alignment readiness");
-        Kora.Application.Presentation.SettingsText.Describe(restart.Get()).Should().Contain("saved: on")
-            .And.Contain("effective preference: on")
-            .And.Contain("Word emphasis needs verified timing for the selected voice and playback profile")
-            .And.Contain("Without it, captions keep ordinary text");
-        fixture.Audit.Events.Select(item => item.ActionId).Should().OnlyContain(action =>
-            string.Equals(action, "configuration.speech-caption-word-emphasis", StringComparison.Ordinal));
-        fixture.Audit.Events.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+        state.Choices.Should().Equal("false");
+        state.Recovery.Should().Contain("Word emphasis is unavailable").And.Contain("Reset clears the preference");
+        Kora.Application.Presentation.SettingsText.Describe(restart.Get()).Should().Contain("Word emphasis is saved but unavailable")
+            .And.Contain("Clear saved word emphasis");
         SpeechTextState.Serialize(restart.Get(), SpeechCaptionOption.WordEmphasis).Should().Contain("\"type\":\"boolean\"");
         await fixture.Refresh();
         await fixture.Apply(fixture.Service.CaptionChoices.Single(choice => choice.CaptionValue == new SpeechCaptionValue.WordEmphasis(false)));
         fixture.Preferences.Options.Should().Be(new SpeechCaptionOptions(SpeechCaptionPlacement.TopLeft, 30));
+        fixture.Audit.Events.Select(item => item.ActionId).Should().OnlyContain(action =>
+            string.Equals(action, "configuration.speech-caption-word-emphasis", StringComparison.Ordinal));
+        fixture.Audit.Events.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
     }
 
     [Theory]
@@ -286,12 +288,12 @@ public sealed class SpeechTextConfigurationServiceTests : IDisposable
     {
         await using var fixture = new Fixture();
         await fixture.Refresh();
-        var choice = fixture.Service.CaptionChoices[^1];
+        var choice = fixture.Service.CaptionChoices.Single(item => item.CaptionValue == new SpeechCaptionValue.Delay(10));
         if (stage is "foreign")
         {
             var other = fixture.Create();
             await other.RefreshAsync(RequestOrigin.LocalUi, static () => true, fixture.Token);
-            choice = other.CaptionChoices[^1];
+            choice = other.CaptionChoices.Single(item => item.CaptionValue == new SpeechCaptionValue.Delay(10));
         }
         if (stage is "changed") { fixture.Preferences.Options = new(SpeechCaptionPlacement.TopLeft, 0); }
         if (stage is "io") { fixture.Preferences.SaveFailure = new IOException(); }

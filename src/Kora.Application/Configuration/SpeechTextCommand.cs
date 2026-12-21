@@ -14,14 +14,13 @@ public sealed record SpeechTextCommand(AppearanceCommandOperation Operation, Spe
     public const string WordEmphasisId = "settings.responses.presentation.speech-text-word-emphasis";
     public const string PinId = "settings.responses.presentation.speech-text-pin";
     public const string Syntax = "list speech text settings | get settings.responses.presentation.speech-text | status settings.responses.presentation.speech-text | "
-        + "set settings.responses.presentation.speech-text to Off|CurrentUtterance|CurrentSentence | reset settings.responses.presentation.speech-text | "
+        + "set settings.responses.presentation.speech-text to Off|CurrentUtterance | reset settings.responses.presentation.speech-text | "
         + "get/status/set/reset settings.responses.presentation.speech-text-placement (BottomRight|BottomLeft|TopRight|TopLeft) | "
         + "get/status/set/reset settings.responses.presentation.speech-text-dismissal-delay (canonical integer seconds 0-30; default 5) | "
-        + "get/status/set/reset settings.responses.presentation.speech-text-word-emphasis (true|false; default false; requires qualified alignment) | "
+        + "get/status/reset settings.responses.presentation.speech-text-word-emphasis (clear a previously saved preference) | "
         + "get/status/set/reset settings.responses.presentation.speech-text-pin (true|false; current caption only) | "
         + "turn on/off speech captions | show/hide speech captions | show/hide speech text | show the words you're saying "
         + "(show/on saves CurrentUtterance; hide/off saves Off, not a one-shot hide) | "
-        + "show the current sentence (saves CurrentSentence; requires qualified alignment) | "
         + "list/inspect speech caption settings | status/reset speech captions (reset saves Off only) | "
         + "get/status/reset speech caption placement | get/status/reset speech caption dismissal delay | "
         + "put speech captions in the bottom-right|bottom-left|top-right|top-left | "
@@ -40,6 +39,7 @@ public sealed record SpeechTextCommand(AppearanceCommandOperation Operation, Spe
         "pin current speech caption", "unpin current speech caption",
         "pin speech caption", "unpin speech caption", "pin that text", "unpin that text",
     ];
+    // Keep retired phrases in the recognition grammar so they receive a local refusal, not a model request.
     public static IReadOnlyList<string> FixedPhrases { get; } =
         Array.AsReadOnly(new[] { "list speech text settings" }
             .Concat(new[] { OptionId, PlacementId, DelayId, WordEmphasisId, PinId }

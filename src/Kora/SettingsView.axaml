@@ -928,13 +928,13 @@
             <StackPanel controls:SettingsSearch.Group="Setup" Spacing="5" Margin="0,8,0,0">
               <TextBlock Text="Setup" FontSize="18" FontWeight="SemiBold" />
               <TextBlock
-                  Text="Compare and download local speech components."
+                  Text="Manage local speech components."
                   Classes="muted"
                   FontSize="12"
                   TextWrapping="Wrap" />
             </StackPanel>
 
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.setup.setup-comparison" controls:SettingsSearch.Group="Setup">
+            <Border x:Name="SpeechComparisonCard" Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.setup.setup-comparison" controls:SettingsSearch.Group="Setup">
               <StackPanel Spacing="8">
                 <TextBlock Text="Compare speech recognition setups" Classes="settings-title" />
                 <TextBlock Text="{Binding SpeechComparisonDisclosure}" Classes="settings-description" TextWrapping="Wrap" />
@@ -1290,6 +1290,8 @@
                       <MenuItem Header="Refresh" Command="{Binding RefreshSpeechTextCommand}" IsEnabled="{Binding CanChangeSpeechText}" AutomationProperties.Name="Refresh captions" />
                       <Separator />
                       <MenuItem Header="Turn captions off" Command="{Binding ResetSpeechTextCommand}" IsEnabled="{Binding CanChangeSpeechText}" />
+                      <MenuItem Header="Clear saved word emphasis" Command="{Binding ResetCaptionEmphasisCommand}"
+                                IsVisible="{Binding HasSavedCaptionEmphasis}" IsEnabled="{Binding CanChangeSpeechText}" />
                     </MenuFlyout>
                   </controls:SettingActionsButton.Flyout>
                 </controls:SettingActionsButton>
@@ -1333,21 +1335,6 @@
                     ApplyCommand="{Binding SaveCaptionDelayCommand}" IsEnabled="{Binding CanChangeSpeechText}" />
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Keep captions after speech"
                     ResetCommand="{Binding ResetCaptionDelayCommand}" IsEnabled="{Binding CanChangeSpeechText}" />
-              </Grid>
-            </Border>
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.responses.presentation.speech-text-word-emphasis" controls:SettingsSearch.Group="Presentation" controls:SettingsSearch.Value="{Binding SelectedCaptionEmphasisChoice.Label}">
-              <Grid ColumnDefinitions="*,300,Auto" ColumnSpacing="24" RowDefinitions="Auto,*" RowSpacing="4">
-                <TextBlock Text="Caption word emphasis" Classes="settings-title" />
-                <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock Text="Underline spoken words only when qualified word timing is available. Choosing this does not enable captions or qualify a speech provider."
-                             Classes="settings-description" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding SpeechTextConfigurationStatus}" Classes="settings-description" TextWrapping="Wrap" />
-                </StackPanel>
-                <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding CaptionEmphasisChoices}" SelectedItem="{Binding SelectedCaptionEmphasisChoice}"
-                    DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeSpeechText}" controls:SettingApply.Command="{Binding SaveCaptionEmphasisCommand}"
-                    PlaceholderText="Choose word emphasis" AutomationProperties.Name="Caption word emphasis" />
-                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Caption word emphasis"
-                    ResetCommand="{Binding ResetCaptionEmphasisCommand}" IsEnabled="{Binding CanChangeSpeechText}" />
               </Grid>
             </Border>
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.responses.presentation.speech-text-screen" controls:SettingsSearch.Group="Presentation">
@@ -1420,25 +1407,6 @@
                     />
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Current task"
                                                ResetCommand="{Binding ResetTaskResponseModeCommand}" />
-              </Grid>
-            </Border>
-
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.responses.output.muted-output-fallback" controls:SettingsSearch.Group="Output" controls:SettingsSearch.Value="{Binding FallbackToVisualWhenOutputMuted}">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
-                <TextBlock Text="Old muted-speaker setting (no longer used)" Classes="settings-title" />
-                <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock
-                      Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='This setting no longer does anything. If speech is muted or unavailable, {0} always shows the full response on screen.'}"
-                      Classes="settings-description"
-                      TextWrapping="Wrap" />
-                </StackPanel>
-                <CheckBox Grid.Row="1"
-                    Grid.Column="1"
-                    Content="Saved value (has no effect)"
-                    IsChecked="{Binding FallbackToVisualWhenOutputMuted}"
-                    />
-                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Old muted-speaker setting (no longer used)"
-                                               ResetCommand="{Binding ResetMutedOutputFallbackCommand}" />
               </Grid>
             </Border>
 

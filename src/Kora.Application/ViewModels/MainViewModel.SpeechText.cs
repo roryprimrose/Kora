@@ -45,6 +45,7 @@ public sealed partial class MainViewModel : ISpeechCaptionPresentation
     }
     public bool CanChangeSpeechText => speechTextConfiguration is not null && IsCallMutationHostEligible
         && !speechTextControlActive && !IsResponseInteractionPending;
+    public bool HasSavedCaptionEmphasis => speechTextConfiguration?.Get().EffectiveCaptionOptions?.WordEmphasis == true;
     public bool CanChooseSpeechCaptionDisplay => !disposed && CanChangeSpeechText && CanRevealPrivatePresentation;
 
     public void ReportSpeechCaptionDisplayUnavailable(bool reportRecovery = true)
@@ -344,6 +345,7 @@ public sealed partial class MainViewModel : ISpeechCaptionPresentation
         OnPropertyChanged(nameof(SpeechTextChoices));
         SelectedSpeechTextChoice = SpeechTextChoices.FirstOrDefault(choice => choice.Mode == captionState.Effective);
         OnPropertyChanged(nameof(SpeechTextConfigurationStatus));
+        OnPropertyChanged(nameof(HasSavedCaptionEmphasis));
         OnPropertyChanged(nameof(SpeechCaptionLabel));
         OnPropertyChanged(nameof(CanChangeSpeechText));
         OnPropertyChanged(nameof(SpeechCaptionOptionChoices));
@@ -396,6 +398,13 @@ public sealed partial class MainViewModel : ISpeechCaptionPresentation
         if (command.Operation == AppearanceCommandOperation.Clarify)
         {
             Transcript = command.Error!;
+            return;
+        }
+        if (command.Operation == AppearanceCommandOperation.Set &&
+            (command.Value == SpeechTextMode.CurrentSentence || command.CaptionValue is SpeechCaptionValue.WordEmphasis { Enabled: true }))
+        {
+            ReportSettingsCommandFeedback("Sentence captions and word emphasis are unavailable. No settings changed. Choose Show spoken words in Speech captions to see the full spoken text.",
+                SpeechTextCommand.OptionId);
             return;
         }
         var service = speechTextConfiguration!;

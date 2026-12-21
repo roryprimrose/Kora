@@ -63,6 +63,12 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         model = viewModel;
         this.owner = owner;
         AvaloniaXamlLoader.Load(this);
+        // Remove before indexing: the browser controls visibility itself, including for exact ID searches.
+        if (!model.HasSpeechComparisonProfiles)
+        {
+            var comparison = this.FindControl<Border>("SpeechComparisonCard")!;
+            ((StackPanel)comparison.Parent!).Children.Remove(comparison);
+        }
         settingsTabs = this.FindControl<SettingsBrowser>("SettingsTabs")
             ?? throw new InvalidOperationException("The settings tab control is unavailable.");
         readinessTab = this.FindControl<SettingsPage>("ReadinessTab")

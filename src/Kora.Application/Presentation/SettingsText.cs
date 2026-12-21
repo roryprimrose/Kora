@@ -111,13 +111,12 @@ internal static class SettingsText
         ? (mode switch
         {
             SpeechTextMode.Off => "Captions are off. ",
-            SpeechTextMode.CurrentSentence => "Current sentence captions are requested. They require verified sentence timing for the selected playback profile; otherwise the complete answer remains on screen. Choose Show spoken words in the Speech captions setting to use whole-utterance captions. ",
+            SpeechTextMode.CurrentSentence => "Sentence captions are saved but unavailable. The complete answer remains on screen. Choose Show spoken words to see the full spoken text. ",
             _ => "Show the words I speak. ",
         }) + Source(state.Source)
-            + " Word emphasis saved: " + (state.SavedCaptionOptions is { } savedCaption
-                ? savedCaption.WordEmphasis ? "on" : "off" : "not saved")
-            + "; effective preference: " + (state.EffectiveCaptionOptions?.WordEmphasis == true ? "on" : "off")
-            + ". Word emphasis needs verified timing for the selected voice and playback profile. Without it, captions keep ordinary text."
+            + (state.SavedCaptionOptions?.WordEmphasis == true
+                ? " Word emphasis is saved but unavailable. To remove this preference, choose Clear saved word emphasis in the Speech captions menu."
+                : string.Empty)
         : Unavailable(state.Recovery);
 
     public static string Describe(ProviderProfileConfigurationState state, ProviderCapabilityCatalogue? catalogue = null)

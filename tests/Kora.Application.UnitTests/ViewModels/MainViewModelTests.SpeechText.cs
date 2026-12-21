@@ -20,28 +20,24 @@ public sealed partial class MainViewModelTests
         var fixture = new Fixture(enableSpeechText: true);
         await using var admission = fixture.OutputAdmission;
         using var model = fixture.ViewModel;
+        fixture.CaptionPreferences.Options = new(SpeechCaptionPlacement.BottomRight, 5, true);
         await model.InitializeAsync();
         await model.RefreshSpeechTextCommand.ExecuteAsync();
-        model.CaptionEmphasisChoices.Select(choice => choice.Label).Should().Equal("Off", "On");
-        model.CaptionEmphasisChoices.Select(choice => choice.ToString()).Should().Equal("Off", "On");
-        model.SelectedCaptionEmphasisChoice!.Label.Should().Be("Off");
+        model.CaptionEmphasisChoices.Select(choice => choice.Label).Should().Equal("Off");
+        model.CaptionEmphasisChoices.Select(choice => choice.ToString()).Should().Equal("Off");
+        model.SelectedCaptionEmphasisChoice.Should().BeNull();
         model.SelectedCaptionPlacementChoice = model.CaptionPlacementChoices.Single(
             choice => choice.CaptionValue == new SpeechCaptionValue.Placement(SpeechCaptionPlacement.TopLeft));
         model.CaptionRowDelaySeconds = 12;
-        model.SelectedCaptionEmphasisChoice = model.CaptionEmphasisChoices.Single(
-            choice => choice.CaptionValue == new SpeechCaptionValue.WordEmphasis(true));
         await model.SaveCaptionPlacementCommand.ExecuteAsync();
-        fixture.CaptionPreferences.Options.Should().Be(new SpeechCaptionOptions(SpeechCaptionPlacement.TopLeft, 5));
+        fixture.CaptionPreferences.Options.Should().Be(new SpeechCaptionOptions(SpeechCaptionPlacement.TopLeft, 5, true));
         model.CaptionPlacementChoices.Should().NotBeEmpty();
         model.CaptionEmphasisChoices.Should().NotBeEmpty();
         model.CaptionRowDelaySeconds.Should().Be(12);
-        model.SelectedCaptionEmphasisChoice!.CaptionValue.Should().Be(new SpeechCaptionValue.WordEmphasis(true));
-        model.SelectedCaptionEmphasisChoice.Label.Should().Be("On");
+        model.HasSavedCaptionEmphasis.Should().BeTrue();
         await model.SaveCaptionDelayCommand.ExecuteAsync();
-        fixture.CaptionPreferences.Options.Should().Be(new SpeechCaptionOptions(SpeechCaptionPlacement.TopLeft, 12));
-        await model.SaveCaptionEmphasisCommand.ExecuteAsync();
         fixture.CaptionPreferences.Options.Should().Be(new SpeechCaptionOptions(SpeechCaptionPlacement.TopLeft, 12, true));
-        model.SelectedCaptionEmphasisChoice!.Label.Should().Be("On");
+        model.HasSavedCaptionEmphasis.Should().BeTrue();
         model.CaptionRowDelaySeconds = 21;
         model.SelectedSpeechTextChoice = model.SpeechTextChoices.Single(choice => choice.Mode == SpeechTextMode.CurrentUtterance);
         await model.SaveSpeechTextCommand.ExecuteAsync();
@@ -178,15 +174,18 @@ public sealed partial class MainViewModelTests
         await using var admission = fixture.OutputAdmission;
         await fixture.ViewModel.InitializeAsync();
         fixture.TextToSpeech.ClearSpokenResponse();
-        await Run("show the current sentence");
-        fixture.CaptionPreferences.Mode.Should().Be(SpeechTextMode.CurrentSentence);
+        await Run("show speech captions");
+        fixture.CaptionPreferences.Mode.Should().Be(SpeechTextMode.CurrentUtterance);
         fixture.ViewModel.ResponseBody.Should().Contain("\"outcome\":\"saved\"");
+        await Run("show the current sentence");
+        fixture.ViewModel.Transcript.Should().Contain("unavailable").And.Contain("No settings changed");
+        fixture.CaptionPreferences.Mode.Should().Be(SpeechTextMode.CurrentUtterance);
         await Run("keep speech text visible for ten seconds");
         fixture.CaptionPreferences.Options!.DismissalDelaySeconds.Should().Be(10);
         await Run("status speech caption dismissal delay");
         fixture.ViewModel.ResponseBody.Should().Contain("\"source\":\"saved\"");
         await fixture.ViewModel.RefreshSpeechTextCommand.ExecuteAsync();
-        fixture.ViewModel.SelectedSpeechTextChoice!.Mode.Should().Be(SpeechTextMode.CurrentSentence);
+        fixture.ViewModel.SelectedSpeechTextChoice!.Mode.Should().Be(SpeechTextMode.CurrentUtterance);
         fixture.ViewModel.SelectedSpeechCaptionOption = SpeechCaptionOption.DismissalDelay;
         fixture.ViewModel.SelectedSpeechCaptionChoice = fixture.ViewModel.SpeechCaptionOptionChoices.Single(
             choice => choice.CaptionValue == new SpeechCaptionValue.Delay(1));
@@ -194,7 +193,7 @@ public sealed partial class MainViewModelTests
         fixture.CaptionPreferences.Options!.DismissalDelaySeconds.Should().Be(1);
         await fixture.ViewModel.ResetSpeechCaptionOptionCommand.ExecuteAsync();
         fixture.CaptionPreferences.Options!.DismissalDelaySeconds.Should().Be(5);
-        fixture.CaptionPreferences.Mode.Should().Be(SpeechTextMode.CurrentSentence);
+        fixture.CaptionPreferences.Mode.Should().Be(SpeechTextMode.CurrentUtterance);
         await fixture.ViewModel.ResetSpeechTextCommand.ExecuteAsync();
         fixture.CaptionPreferences.Mode.Should().Be(SpeechTextMode.Off);
         fixture.CaptionPreferences.Options!.DismissalDelaySeconds.Should().Be(5);
@@ -224,11 +223,11 @@ public sealed partial class MainViewModelTests
     }
 
     [Theory]
-    [InlineData("show the current sentence", false)]
+    [InlineData("show speech captions", false)]
     [InlineData("keep speech text visible for ten seconds", false)]
-    [InlineData("show the current sentence", true)]
+    [InlineData("show speech captions", true)]
     [InlineData("keep speech text visible for ten seconds", true)]
-    public async Task NaturalSentenceAndDelayFailureAndCancellationHaveNoSuccessfulWrite(string input, bool cancelled)
+    public async Task NaturalCaptionsAndDelayFailureAndCancellationHaveNoSuccessfulWrite(string input, bool cancelled)
     {
         var fixture = new Fixture(enableSpeechText: true);
         await using var admission = fixture.OutputAdmission;
@@ -248,9 +247,9 @@ public sealed partial class MainViewModelTests
     }
 
     [Theory]
-    [InlineData("show the current sentence")]
+    [InlineData("show speech captions")]
     [InlineData("keep speech text visible for ten seconds")]
-    public async Task NaturalSentenceAndDelayRespectProtectedVoiceAndConfirmedActivationName(string input)
+    public async Task NaturalCaptionsAndDelayRespectProtectedVoiceAndConfirmedActivationName(string input)
     {
         var fixture = new Fixture(enableSpeechText: true);
         await using var admission = fixture.OutputAdmission;
@@ -286,8 +285,9 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.InitializeAsync();
         await fixture.RunAsync("set assistant name to Nova");
         await fixture.RaiseActivatedTranscriptAsync("Nova, show the current sentence", 1);
+        fixture.ViewModel.Transcript.Should().Contain("unavailable");
         await fixture.RaiseActivatedTranscriptAsync("Nova, keep speech text visible for twenty-nine seconds", 1);
-        fixture.CaptionPreferences.Mode.Should().Be(SpeechTextMode.CurrentSentence);
+        fixture.CaptionPreferences.Mode.Should().BeNull();
         fixture.CaptionPreferences.Options!.DismissalDelaySeconds.Should().Be(29);
         fixture.Voice.StartedPhrases.Should().Contain("Nova show the current sentence")
             .And.Contain("Nova keep speech text visible for twenty-nine seconds")
@@ -304,9 +304,10 @@ public sealed partial class MainViewModelTests
     {
         var fixture = new Fixture(enableSpeechText: true);
         await using var admission = fixture.OutputAdmission;
+        fixture.CaptionPreferences.Mode = mode;
         await fixture.ViewModel.InitializeAsync();
+        await fixture.ViewModel.RefreshSpeechTextCommand.ExecuteAsync();
         fixture.ViewModel.CanChooseSpeechCaptionDisplay.Should().BeTrue();
-        await fixture.RunAsync(mode == SpeechTextMode.CurrentSentence ? "show the current sentence" : $"set settings.responses.presentation.speech-text to {mode}");
         fixture.TextToSpeech.ClearSpokenResponse();
         fixture.TextToSpeech.SpeakGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var response = fixture.RunAsync("show your window");
@@ -591,8 +592,9 @@ public sealed partial class MainViewModelTests
     {
         var fixture = new Fixture(enableSpeechText: true);
         await using var admission = fixture.OutputAdmission;
+        fixture.CaptionPreferences.Mode = mode;
         await fixture.ViewModel.InitializeAsync();
-        await fixture.RunAsync($"set settings.responses.presentation.speech-text to {mode}");
+        await fixture.ViewModel.RefreshSpeechTextCommand.ExecuteAsync();
         fixture.TextToSpeech.ClearSpokenResponse();
         fixture.TextToSpeech.SpeakGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var response = fixture.RunAsync("show your window");
@@ -719,10 +721,10 @@ public sealed partial class MainViewModelTests
             enableInCallFeedback: transition is "feedback",
             subscribeToWindowActions: transition is not "native-presentation-no-subscriber");
         await using var admission = fixture.OutputAdmission;
+        fixture.CaptionPreferences.Mode = mode;
+        fixture.CaptionPreferences.Options = new(SpeechCaptionPlacement.BottomRight, 5, true);
         await fixture.ViewModel.InitializeAsync();
-        await fixture.RunAsync(mode == SpeechTextMode.CurrentSentence ? "show the current sentence" : $"set settings.responses.presentation.speech-text to {mode}");
         await fixture.RunAsync("keep speech text visible for ten seconds");
-        await fixture.RunAsync("set settings.responses.presentation.speech-text-word-emphasis to true");
         fixture.ViewModel.ReaderTextScalePercent = 200;
         await fixture.ViewModel.AppearanceUpdate;
         fixture.ViewModel.EnsureReaderTypographyAvailable();

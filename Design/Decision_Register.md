@@ -1577,14 +1577,16 @@ thresholds above remain the release bar.
 ### First additional local transcription profile - 2026-12-22
 
 **Status: Proposed; unavailable.** Under [D-002](#d-002-wake-and-endpointing-engine),
-evaluate Windows x64 CPU sherpa-onnx with Silero VAD (voice activity detection)
-and Moonshine Tiny Streaming English first. Whisper.net is the second
-candidate for a separate decision and qualification, not a fallback. Parakeet
-is a comparison reference only. See [Provider Choices and Selection](Speech_Input.md#provider-choices-and-selection)
-for the alternatives and [dependency pins](Dependency_Catalogue.md#proposed-local-transcription-dependency-pins)
-for the verified upstream identities. The pinned sherpa-onnx .NET API
-supports offline Moonshine decoding, not the proposed streaming model.
-This is not approval of a compatible package set or a replacement for the
+evaluate Windows x64 CPU Whisper.net `1.9.6` with `base.en` first. The pinned
+.NET release exposes local decoding of the selected model format without adding
+a new endpointing engine. The second candidate is sherpa-onnx `2.0.4` with offline
+Moonshine Tiny English and Silero voice activity detection (VAD) for near-live
+segment finalization. It requires a separate decision and qualification; it is
+not a fallback. The former Moonshine Tiny Streaming proposal is retired: that
+sherpa-onnx .NET release cannot load it as a stateful streaming model.
+See [the comparison](Speech_Input.md#first-additional-local-transcription-profile-proposed)
+and [dependency pins](Dependency_Catalogue.md#proposed-local-transcription-dependency-pins)
+for the evidence and rejected alternatives. This does not replace the
 PocketSphinx/Silero wake profile.
 
 This is reliability work within the [approved voice outcome](MVP_Scope.md#approved-core-outcomes):
@@ -1596,8 +1598,8 @@ through the existing routing and approval rules. It is not a tool, MCP
 service or skill. Typed and native interaction stay available; a failed
 recognition does not resend audio or switch providers.
 
-Keep the profile unavailable until a supported streaming route and exact
-redistributable model and native payloads are verified, and the
+Keep the profile unavailable until the supported Windows runtime, model and
+native payload hashes and redistribution terms are verified, and the
 [Configurable Local Speech Input Gate](Acceptance_Criteria.md#configurable-local-speech-input-gate)
 passes for those exact bytes on [D-007 reference hardware](#decision-inventory).
 That includes zero speech-provider network requests, hallucination and

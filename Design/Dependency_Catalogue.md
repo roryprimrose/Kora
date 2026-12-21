@@ -180,11 +180,40 @@ None replaces current recognition or proves D-002/D-007. See the
 [speech proof](../experiments/r02-speech-proof/README.md) for actual versus blocked
 measurements rather than treating candidate availability as acceptance.
 
+## Proposed Local Transcription Dependency Pins
+
+These are source and package catalogue identities for the
+[D-002 proposal](Decision_Register.md#first-additional-local-transcription-profile---2026-12-22),
+not an approved or interoperable dependency set. The target for evaluation is
+Windows x64 CPU. No dependencies or lock files change.
+
+| Component | Verified upstream identity and licence |
+|---|---|
+| sherpa-onnx source and .NET packages | [Release `v2.0.4`](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v2.0.4), commit `4d40f91e0ddedf4bc7937aee5a2ca5862785a745`, [Apache-2.0 source licence](https://github.com/k2-fsa/sherpa-onnx/blob/4d40f91e0ddedf4bc7937aee5a2ca5862785a745/LICENSE). NuGet lists [managed `org.k2fsa.sherpa.onnx` `2.0.4`](https://www.nuget.org/packages/org.k2fsa.sherpa.onnx/2.0.4) and [native `org.k2fsa.sherpa.onnx.runtime.win-x64` `2.0.4`](https://www.nuget.org/packages/org.k2fsa.sherpa.onnx.runtime.win-x64/2.0.4). The managed package declares minimum versions for multiple runtime packages; this is not a resolved Windows-only dependency set. |
+| Silero VAD | [Release `v6.2`](https://github.com/snakers4/silero-vad/releases/tag/v6.2), commit `be95df9152c0d7618fa1edfeb296fc3dae32376f`, upstream `src/silero_vad/data/silero_vad.onnx` and [MIT licence](https://github.com/snakers4/silero-vad/blob/be95df9152c0d7618fa1edfeb296fc3dae32376f/LICENSE). This is the source identity used by the existing hands-free data offer, not VAD qualification for the proposed stack. |
+| Moonshine Tiny Streaming English | Publisher's [English Tiny Streaming model](https://github.com/moonshine-ai/moonshine/blob/d8d8fa29d05ca67441a7719e70099f9f48917a93/docs/models/available-models.md#current-models) (34 million parameters); [catalogue](https://github.com/moonshine-ai/moonshine/blob/d8d8fa29d05ca67441a7719e70099f9f48917a93/core/moonshine-model-catalog.cpp) at Moonshine `v0.1.6`, commit `d8d8fa29d05ca67441a7719e70099f9f48917a93`, identifies `MOONSHINE_MODEL_ARCH_TINY_STREAMING` as `tiny-streaming-en/quantized_26_11_02`. The publisher's [MIT terms](https://github.com/moonshine-ai/moonshine/blob/d8d8fa29d05ca67441a7719e70099f9f48917a93/LICENSE) explicitly cover all streaming models. The tag pins the catalogue and licence, not the bytes served by the model host or a Kora runtime dependency. |
+
+At the sherpa-onnx pin, [.NET streaming configuration](https://github.com/k2-fsa/sherpa-onnx/blob/4d40f91e0ddedf4bc7937aee5a2ca5862785a745/scripts/dotnet/OnlineModelConfig.cs)
+has no Moonshine entry; [Moonshine configuration](https://github.com/k2-fsa/sherpa-onnx/blob/4d40f91e0ddedf4bc7937aee5a2ca5862785a745/scripts/dotnet/OfflineMoonshineModelConfig.cs)
+is offline. The sherpa-onnx [Moonshine exports](https://k2-fsa.github.io/sherpa/onnx/moonshine/models-v2.html)
+for offline decoding with VAD are not the proposed streaming model.
+
+**Unverified:** per-file byte digests for the model payloads in the proposed
+profile, native payload hashes and the exact native dependency set, and
+redistribution terms and notices for the final model/native payloads as
+shipped or mirrored by Kora. The upstream licence statements do not close
+that review. No model or package bytes were acquired or tested for this
+proposal, and existing PocketSphinx/Silero evidence does not qualify it.
+Do not install, package or enable the profile on the strength of these pins.
+It stays unavailable until the
+[Configurable Local Speech Input Gate](Acceptance_Criteria.md#configurable-local-speech-input-gate)
+passes for the exact supported stack.
+
 ## Known Future Capability Dependencies
 
-The [local speech-input candidates](Speech_Input.md#provider-choices-and-selection)
-also include Windows recognition as baseline and local Whisper/Parakeet ASR;
-no new native runtime, model version or GPU dependency is selected here.
+The [local speech-input comparison](Speech_Input.md#provider-choices-and-selection)
+keeps Windows recognition as the baseline, Whisper.net as the second candidate
+and Parakeet as a comparison reference. No new dependency is admitted.
 When qualified, independently installable speech components must appear in the
 same approved catalogue for optional install-time assistance and Settings,
 following the [speech setup lifecycle](Environment_Setup.md#optional-local-speech-component-lifecycle).

@@ -27,12 +27,21 @@
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
-      <Button x:Name="ReviewMemoryBatch" Content="Review selected memories" IsEnabled="{Binding CanReviewMemoryBatch}" />
+      <Button x:Name="ReviewMemoryBatch" Content="Review selected memories" IsEnabled="{Binding CanReviewMemoryBatch}"
+          AutomationProperties.Name="Review selected memories in this conversation" />
       <TextBox x:Name="MemoryBatchDetail" Text="{Binding ChatBatchReadback, Mode=OneWay}" IsReadOnly="True" IsUndoEnabled="False"
           MaxHeight="240" AcceptsReturn="True" TextWrapping="Wrap" AutomationProperties.Name="Selected memories and categories or individual results" />
       <WrapPanel>
-        <Button x:Name="CancelMemoryBatch" Content="Cancel" />
-        <Button x:Name="ConfirmMemoryBatch" Content="{Binding ChatBatchConfirmation}" IsEnabled="{Binding CanConfirmMemoryBatch}" />
+        <Button x:Name="CancelMemoryBatch" Content="Cancel" AutomationProperties.Name="Cancel changes to selected memories"
+            AutomationProperties.HelpText="Changes already made will remain." />
+        <Button x:Name="ConfirmMemoryBatch" Content="{Binding ChatBatchConfirmation}" IsEnabled="{Binding CanConfirmMemoryBatch}">
+          <AutomationProperties.Name>
+            <MultiBinding StringFormat="{}{0} ({1})">
+              <Binding Path="ChatBatchConfirmation" />
+              <Binding ElementName="MemoryBatchRecords" Path="SelectedItems.Count" />
+            </MultiBinding>
+          </AutomationProperties.Name>
+        </Button>
       </WrapPanel>
     </StackPanel>
     <ItemsControl x:Name="SavedMemories" ItemsSource="{Binding ChatMemoryRows}" IsEnabled="{Binding CanReadMemories}"

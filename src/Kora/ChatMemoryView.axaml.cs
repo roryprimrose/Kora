@@ -37,10 +37,11 @@ internal sealed partial class ChatMemoryView : UserControl
         CancelSessionMemoryCopy.Click += (_, _) =>
         {
             if (!Current()) { return; }
+            var source = model.CaptureSessionMemoryCopyPresentation();
             model.CancelSessionMemoryCopy(reportCancellation: true);
             if (Operation.IsCompleted)
             {
-                try { FocusReadback(SessionMemoryCopyStatus, Current); }
+                try { FocusReadback(SessionMemoryCopyStatus, () => Current() && source()); }
                 catch (InvalidOperationException exception) { model.ReportSessionMemoryCopyPresentationFailure(exception); }
             }
         };
@@ -165,12 +166,20 @@ internal sealed partial class ChatMemoryView : UserControl
         }
     }
 
-    private static void FocusReadback(TextBox destination, Func<bool> current)
+    private void FocusReadback(TextBox destination, Func<bool> current)
     {
-        if (!current() || !destination.IsEffectivelyVisible) { return; }
+        if (TopLevel.GetTopLevel(this) is not Window owner) { return; }
+        bool Live() => current() && owner.IsActive && destination.IsEffectivelyVisible
+            && ReferenceEquals(destination.DataContext, model) && ReferenceEquals(TopLevel.GetTopLevel(destination), owner)
+            && ReferenceEquals(destination.FindAncestorOfType<ChatMemoryView>(), this);
+        if (!Live()) { return; }
+        // A newly revealed review can otherwise defer its scroll callback until after focus.
+        destination.UpdateLayout();
+        if (!Live() || !destination.IsArrangeValid) { return; }
         destination.BringIntoView();
-        if (!current() || !destination.IsEffectivelyVisible) { return; }
+        if (!Live()) { return; }
         if (!destination.Focus()) { throw new InvalidOperationException("The memory result could not receive focus."); }
+        if (!Live()) { return; }
         destination.SelectionStart = destination.SelectionEnd = destination.CaretIndex = 0;
     }
 

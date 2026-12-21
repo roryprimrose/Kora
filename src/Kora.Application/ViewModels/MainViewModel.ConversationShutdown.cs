@@ -85,7 +85,8 @@ public sealed partial class MainViewModel
     private void ReportApplicationShutdownFailure(Exception exception, ExitAttemptEvidence? evidence = null)
     {
         const string detail = "It couldn't confirm that all requests have stopped, so the app stayed open. Check request outcomes in Sessions before closing again.";
-        evidence?.Fail(exception, detail);
+        evidence?.Fail(exception, detail, exception is ApplicationLifecycleRefusedException refused
+            ? SubmittedWorkRefusals[(int)refused.Reason] : ExitReason.OperationFailed);
         ApplicationLog.Error(logger, exception, "Joining reviewed submitted work before voluntary shutdown");
         ShowFailure($"{AssistantName} didn't close.", detail);
     }

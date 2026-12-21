@@ -80,9 +80,30 @@ public sealed partial class MainViewModel
         OperationCancelled,
         OperationFailed,
         ValidationFailed,
+        SubmittedWorkSourceNotCurrent,
+        SubmittedWorkReviewActive,
+        SubmittedWorkClosed,
+        SubmittedWorkUnconfirmed,
+        SubmittedWorkTitleCommit,
+        SubmittedWorkClearHeld,
+        SubmittedWorkNotSettled,
+        SubmittedWorkPrivateReview,
     }
 
     internal enum ExitOutcome { NotConfirmed, Cancelled, Failed, CloseDispatched }
+
+    // Indexed by ApplicationLifecycleRefusal; each closed refusal keeps its own content-free exit reason.
+    private static readonly ExitReason[] SubmittedWorkRefusals =
+    [
+        ExitReason.SubmittedWorkSourceNotCurrent,
+        ExitReason.SubmittedWorkReviewActive,
+        ExitReason.SubmittedWorkClosed,
+        ExitReason.SubmittedWorkUnconfirmed,
+        ExitReason.SubmittedWorkTitleCommit,
+        ExitReason.SubmittedWorkClearHeld,
+        ExitReason.SubmittedWorkNotSettled,
+        ExitReason.SubmittedWorkPrivateReview,
+    ];
 
     private sealed class ExitAttemptEvidence
     {

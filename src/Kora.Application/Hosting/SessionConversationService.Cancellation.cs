@@ -152,7 +152,7 @@ public sealed partial class SessionConversationService
         lock (cancellationGate)
         {
             runningConversations.Remove(lease.Target.Request.SessionId);
-            lifecycleUnconfirmed |= !confirmed;
+            if (!confirmed) { RecordUnconfirmedRelease(lease.Target, lease.ResourcesJoined); }
         }
         lease.ReleasePhysicalCompletion(confirmed);
         if (!confirmed)

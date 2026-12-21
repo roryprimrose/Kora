@@ -42,8 +42,8 @@ public sealed partial class SessionsConversationTests
             await f.Click("ReviewRegisteredSettingSuggestion");
             model.HasRegisteredSettingCollection.Should().BeTrue(model.ConversationStatus);
             model.RegisteredSettingCollectionText.Should().Be(CollectionAnswer);
-            f.Surface.FindControl<TextBox>("RegisteredSettingCollectionReadback")!.Text.Should().Be(CollectionAnswer);
-            var choice = f.Surface.FindControl<ComboBox>("RegisteredSettingCollectionChoice")!;
+            f.Surface.SessionView.FindControl<TextBox>("RegisteredSettingCollectionReadback")!.Text.Should().Be(CollectionAnswer);
+            var choice = f.Surface.SessionView.FindControl<ComboBox>("RegisteredSettingCollectionChoice")!;
             choice.SelectedItem.Should().BeNull();
             model.SelectedRegisteredSettingMember.Should().BeNull();
             model.CanConfirmRegisteredSettingSuggestion.Should().BeFalse();
@@ -131,7 +131,12 @@ public sealed partial class SessionsConversationTests
             };
             await using var f = new SettingCollectionFixture(text);
             await f.Initialize(false);
-            await f.Click("ReviewRegisteredSettingSuggestion");
+            var source = f.Model.ConversationMessages.Single();
+            f.Surface.SessionView.GetVisualDescendants().OfType<Button>().Should().NotContain(button =>
+                string.Equals(button.Name, "ReviewRegisteredSettingSuggestion", StringComparison.Ordinal)
+                && ReferenceEquals(button.DataContext, source)
+                && button.IsEffectivelyVisible);
+            await f.Model.ReviewRegisteredSettingSuggestionAsync(source);
             f.Model.HasRegisteredSettingCollection.Should().BeFalse();
             f.Model.RegisteredSettingCollectionMembers.Should().BeEmpty();
             f.Model.CanConfirmRegisteredSettingSuggestion.Should().BeFalse();
@@ -251,8 +256,8 @@ public sealed partial class SessionsConversationTests
         internal SettingCollectionCallState Call { get; } = new();
         internal Composition Composed { get; private set; } = null!;
         internal NativeUxFixtureSession Native { get; private set; } = null!;
-        internal Window Surface { get; private set; } = null!;
-        internal SessionsViewModel Model => (SessionsViewModel)Surface.DataContext!;
+        internal ResponseWindow Surface { get; private set; } = null!;
+        internal SessionsViewModel Model => (SessionsViewModel)Surface.SessionView.DataContext!;
         internal LocalOrdinaryTurnDeadlinePreferences DeadlinePreferences { get; private set; } = null!;
         internal LocalAppearancePreferences AppearancePreferences { get; private set; } = null!;
         internal OrdinaryTurnDeadlineConfigurationService Deadline { get; private set; } = null!;
@@ -274,12 +279,7 @@ public sealed partial class SessionsConversationTests
             AppearancePreferences = new(Native, NullLogger<LocalAppearancePreferences>.Instance);
             controller = new(Native.Main, Composed.Workspace, Native.Evidence, Composed.Access,
                 NullLogger<SessionsViewModel>.Instance, conversation: Composed.Conversation);
-            Window? opened = null;
-            using var expanded = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((view, _) => opened = view);
-            using var small = Window.WindowOpenedEvent.AddClassHandler<CompactSessionWindow>((view, _) => opened = view);
-            if (compact) { controller.OpenCompact(); }
-            else { controller.Open(); }
-            Surface = opened ?? throw new InvalidOperationException("The production collection surface did not open.");
+            Surface = await OpenSettingReviewChatAsync(controller, Native.Main, compact);
             await Model.RefreshAsync();
             await Model.SelectAsync(Model.Sessions.Single(entry => entry.Authority.SessionId == Storage.Request.SessionId));
             await Model.ReadConversationAsync();
@@ -291,10 +291,10 @@ public sealed partial class SessionsConversationTests
 
         internal async Task Click(string name)
         {
-            foreach (var expander in Surface.GetVisualDescendants().OfType<Expander>()) { expander.IsExpanded = true; }
             Surface.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
-            var button = Surface.GetVisualDescendants().OfType<Button>().Single(item => string.Equals(item.Name, name, StringComparison.Ordinal));
+            var button = Surface.SessionView.GetVisualDescendants().OfType<Button>().Single(item =>
+                string.Equals(item.Name, name, StringComparison.Ordinal) && item.IsEffectivelyVisible);
             button.IsEnabled.Should().BeTrue(Model.ConversationStatus);
             var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             void Changed(object? sender, PropertyChangedEventArgs args)

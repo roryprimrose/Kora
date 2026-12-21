@@ -1,6 +1,5 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.VisualTree;
 
 using AwesomeAssertions;
 
@@ -30,23 +29,16 @@ public sealed partial class SessionsConversationTests
     {
         await HeadlessSession.RunAsync(async () =>
         {
-            var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
-            Directory.CreateDirectory(parent);
-            using var fixture = new NativeUxFixtureSession(parent);
+            using var storage = new InteractionStorageFixture();
+            using var fixture = new NativeUxFixtureSession(storage.Paths.LocalRoot);
             await fixture.InitializeAsync();
             await using var conversation = new SessionConversationService(fixture.Interactions, fixture.Interactions, fixture.Sessions,
                 fixture.Access, new NoResponseModeModelAdmission(), TimeProvider.System,
                 NullLogger<SessionConversationService>.Instance);
             using var controller = new SessionsWindowController(fixture.Main, fixture.Sessions, fixture.Evidence,
                 fixture.Access, NullLogger<SessionsViewModel>.Instance, conversation: conversation);
-            SessionsViewModel? model = null;
-            using var expandedOpened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((view, _) =>
-                model = (SessionsViewModel)view.DataContext!);
-            using var compactOpened = Window.WindowOpenedEvent.AddClassHandler<CompactSessionWindow>((view, _) =>
-                model = (SessionsViewModel)view.DataContext!);
-            if (compact) { controller.OpenCompact(); }
-            else { controller.Open(); }
-            var state = model ?? throw new InvalidOperationException("The actual native conversation did not open.");
+            var surface = await OpenSettingReviewChatAsync(controller, fixture.Main, compact);
+            var state = (SessionsViewModel)surface.SessionView.DataContext!;
             await state.RefreshAsync();
             await state.SelectAsync(state.Sessions.Single(entry =>
                 entry.Authority.SessionId == fixture.LifecycleTarget!.SessionId));
@@ -100,12 +92,11 @@ public sealed partial class SessionsConversationTests
             await model.SubmitConversationAsync();
             var answer = model.ConversationMessages.Single();
             var owner = new SessionsPresentationOwner(model);
-            Window window = compact ? new CompactSessionWindow(model, owner) : new SessionsWindow(model, owner);
-            window.Show();
+            await using var chat = new SettingReviewChatHost(f.Paths.LocalRoot);
+            var window = await chat.OpenAsync(model, owner, compact);
             try
             {
-                var button = window.GetVisualDescendants().OfType<Button>()
-                    .Single(item => string.Equals(item.Name, "ReviewRegisteredSettingSuggestion", StringComparison.Ordinal));
+                var button = SettingReviewSource(window, answer);
                 button.DataContext.Should().BeSameAs(answer);
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await owner.RegisteredSettingOperation;
@@ -117,7 +108,7 @@ public sealed partial class SessionsConversationTests
                 model.CanConfirmRegisteredSettingSuggestion.Should().BeTrue();
                 preferences.LoadDefaultMode().Should().BeNull();
                 audit.Events.Should().BeEmpty();
-                window.FindControl<Button>("ConfirmRegisteredSettingSuggestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                window.SessionView.FindControl<Button>("ConfirmRegisteredSettingSuggestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await owner.RegisteredSettingOperation;
                 model.ConversationStatus.Should().BeEmpty("a confirmed setting change is routine");
                 new LocalResponseOutputPreferences(f.Paths, NullLogger<LocalResponseOutputPreferences>.Instance)

@@ -3,6 +3,7 @@ using System.Reflection;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 using AwesomeAssertions;
 
@@ -92,13 +93,13 @@ public sealed partial class SessionsConversationTests
                 () => composed.Access.CanControl, NullLogger<QuestionWindowController>.Instance,
                 () => composed.Access.ControlRevision);
             host.BindWorkspace(composed.Workspace);
-            var owner = new SessionsWindow(model);
+            var owner = new ChatTestWindow(model);
             model.QuestionPresenter = (request, generation, spec, expiry, live, token) =>
                 controller.AskConversationAsync(owner, request, generation, spec, expiry, live, token);
             model.ConversationNoticeQuestion = controller.CaptureConversationNoticeQuestion;
             var shown = new TaskCompletionSource<QuestionWindow>(TaskCreationOptions.RunContinuationsAsynchronously);
             using var opened = Window.WindowOpenedEvent.AddClassHandler<QuestionWindow>((window, _) => shown.TrySetResult(window));
-            owner.Show();
+            owner.ShowActivity();
             Task operation = Task.CompletedTask;
             QuestionWindow? questionWindow = null;
             NativeQuestionViewModel? state = null;
@@ -111,8 +112,8 @@ public sealed partial class SessionsConversationTests
                 if (fault is "output-choice") { model.TaskOutputMode = TaskResponseMode.VoiceOnly; }
                 if (ordinary)
                 {
-                    owner.FindControl<Button>("SubmitConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    operation = owner.ConversationOperation;
+                    owner.FindControl<Button>("SubmitMessage")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    operation = owner.Chat.Operation;
                 }
                 else { operation = model.SubmitConversationWithClarificationAsync(); }
                 await (await Task.WhenAny(shown.Task, operation).WaitAsync(f.Token));
@@ -217,8 +218,11 @@ public sealed partial class SessionsConversationTests
                         });
                     };
                 }
-                owner.FindControl<Button>("AnswerConversationNotice")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await owner.ConversationNoticeOperation;
+                owner.UpdateLayout();
+                var openQuestion = owner.GetVisualDescendants().OfType<Button>().Single(item => item.Name is "OpenNoticeQuestion"
+                    && item.DataContext is SessionsViewModel.ChatNotice row && row.Source.Event.SubjectId == canonical.Key.QuestionId.Value);
+                openQuestion.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await owner.Chat.Operation;
                 if (!acceptedGesture)
                 {
                     if (closedStatus is not null)

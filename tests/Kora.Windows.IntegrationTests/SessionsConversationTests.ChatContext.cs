@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -8,10 +9,13 @@ using AwesomeAssertions;
 
 using Kora.Application.Configuration;
 using Kora.Application.Definitions;
+using Kora.Controls;
 using Kora.Core.Artifacts;
 using Kora.Core.Configuration;
 using Kora.Core.Conversation;
 using Kora.Core.Memory;
+using Kora.Core.Storage;
+using Kora.Core.Voice;
 using Kora.NativeUxFixture;
 using Kora.Windows.IntegrationTests.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -99,6 +103,173 @@ public sealed partial class SessionsConversationTests
                 adapter.Calls.Should().Be(0);
             }
             finally { window.Close(); model.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task ChatMemoryActionsKeepApprovalSeparateAndNeverCarryASelectionAcrossScopes()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            await using var composition = new Composition(f, memoryContext: true);
+            var model = composition.Model;
+            await PrepareMemoryContext(model);
+            var window = new ChatTestWindow(model);
+            window.Show();
+            try
+            {
+                await ChooseChatSource(window.Chat, "ShowMemories");
+                var panel = (ChatMemoryView)window.Chat.FindControl<ContentControl>("ChatMemoryHost")!.Content!;
+                async Task Choose(string name)
+                {
+                    window.UpdateLayout();
+                    var button = panel.GetVisualDescendants().OfType<Button>().Single(b => string.Equals(b.Name, name, StringComparison.Ordinal));
+                    button.IsEffectivelyVisible.Should().BeTrue(name);
+                    button.IsEffectivelyEnabled.Should().BeTrue(name);
+                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await panel.Operation;
+                }
+                await Choose("ReadMemory");
+                await Choose("KeepSessionMemory");
+                model.ChatMemoryCopyReview.Should().Contain(model.InspectedMemoryText).And.NotContain(model.SelectedMemory!.Id.ToString("D"));
+                model.SessionMemoryCopyClass.Should().BeNull();
+                panel.FindControl<ComboBox>("SessionMemoryCopyClass")!.SelectedItem = MemoryContentClass.Decision;
+                await Choose("ProposeSessionMemoryCopy");
+                await Choose("AcceptSessionMemoryCopy");
+                f.Count("reviewed_memory").Should().Be(1);
+                await Choose("AdmitSessionMemoryCopy");
+                f.Count("reviewed_memory").Should().Be(2);
+                await Choose("SelectMemories");
+                var list = panel.FindControl<ListBox>("MemoryBatchRecords")!;
+                list.SelectedItems!.Count.Should().Be(0);
+                list.SelectedIndex = 0;
+                await Choose("ReviewMemoryBatch");
+                model.ChatBatchReadback.Should().Contain("private reviewed session decision");
+                await Choose("AccountMemories");
+                model.ChatBatchReadback.Should().BeEmpty();
+                model.CanConfirmMemoryBatch.Should().BeFalse();
+                model.MemoryRecords.Single().Retention.Should().Be(MemoryRetentionState.Enabled);
+                await Choose("ReadMemory");
+                await Choose("DisableMemory");
+                model.MemoryRecords.Single().Retention.Should().Be(MemoryRetentionState.Disabled);
+                model.ChatMemoryReadback.Should().NotContain("private reviewed session decision");
+                await Choose("SessionMemories");
+                model.MemoryRecords.Single().Retention.Should().Be(MemoryRetentionState.Enabled);
+                await Choose("SelectMemories");
+                list.SelectedItems!.Count.Should().Be(0);
+                list.SelectedIndex = 0;
+                await Choose("ReviewMemoryBatch");
+                await Choose("ConfirmMemoryBatch");
+                model.ChatBatchReadback.Should().Contain("Turned off").And.NotContain("private reviewed session decision");
+                model.MemoryRecords.Single().Retention.Should().Be(MemoryRetentionState.Disabled);
+            }
+            finally { window.ClosePrivate(); }
+        });
+    }
+
+    [Fact]
+    public async Task ChatOffersOneMessageReplyModesAndRetiresTheReviewOnLeavingChat()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            await using var composition = new Composition(f, adapter: new LocalProfileAdapter());
+            var model = composition.Model;
+            await model.RefreshAsync();
+            await model.SelectAsync(model.Sessions.Single());
+            var window = new ChatTestWindow(model);
+            window.Show();
+            try
+            {
+                const string body = "  My question\r\nunchanged  ";
+                model.ComposerBody = body;
+                var panel = window.FindControl<TaskResponseOutputPanel>("TaskOutputPanel")!;
+                var size = window.FindControl<NamedTextBlock>("DraftSizeFeedback")!;
+                panel.IsEffectivelyVisible.Should().BeFalse();
+                size.IsEffectivelyVisible.Should().BeFalse();
+                await ChooseChatSource(window.Chat, "ChooseTaskOutput");
+                window.UpdateLayout();
+                panel.IsEffectivelyVisible.Should().BeTrue();
+                size.IsEffectivelyVisible.Should().BeTrue();
+                size.Text.Should().Be(model.ComposerDraftSizeFeedback);
+                panel.Children.OfType<ComboBox>().Single().SelectedItem = TaskResponseMode.VisualOnly;
+                var review = panel.Children.OfType<Button>().Single(button => button.Name is "ReviewTaskOutput");
+                review.IsEffectivelyEnabled.Should().BeTrue();
+                review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await panel.Operation;
+                model.TaskOutputReviewText.Should().Contain(body).And.Contain("VisualOnly");
+                model.CanConfirmTaskOutput.Should().BeTrue(model.ConversationStatus);
+                window.Chat.ShowReviewTarget(activity: true);
+                window.Chat.ShowReviewTarget(activity: false);
+                panel.IsEffectivelyVisible.Should().BeFalse();
+                model.CanConfirmTaskOutput.Should().BeFalse();
+                model.TaskOutputReviewText.Should().NotContain(body);
+                model.ComposerBody.Should().Be(body);
+                f.Count("conversation_messages").Should().Be(0);
+
+                await ChooseChatSource(window.Chat, "ChooseTaskOutput");
+                review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await panel.Operation;
+                var confirm = panel.GetLogicalDescendants().OfType<Button>().Single(button => button.Name is "ConfirmTaskOutput");
+                confirm.IsEffectivelyVisible.Should().BeTrue();
+                confirm.IsEffectivelyEnabled.Should().BeTrue(model.ConversationStatus);
+                confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await panel.Operation;
+                var sent = model.ConversationMessages.Single();
+                sent.Body.Should().Be(body);
+                sent.AssistantResponse!.Body.Should().Be("Genuine chosen local answer");
+                model.ComposerBody.Should().BeEmpty();
+                model.CanConfirmTaskOutput.Should().BeFalse();
+            }
+            finally { window.ClosePrivate(); }
+        });
+    }
+
+    [Fact]
+    public async Task ChatExactRetentionCheckReadsOnlyDatesAndChangingTheIdRetiresConfirmation()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            await using var composition = new Composition(f);
+            var model = composition.Model;
+            var clock = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
+            f.Time.Now = clock.DeleteDue;
+            var window = new ChatTestWindow(model);
+            window.Show();
+            try
+            {
+                window.Chat.KeepChatSelected();
+                window.ShowNameSearch();
+                window.FindControl<ComboBox>("ListSearchKind")!.SelectedItem = SessionListSearchKind.ExactId;
+                var query = window.FindControl<TextBox>("ListQuery")!;
+                query.Text = f.Request.SessionId.Value.ToString("D");
+                var check = window.FindControl<Button>("ReadExactRetention")!;
+                check.IsEffectivelyVisible.Should().BeTrue();
+                check.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await window.Chat.Operation;
+                var panel = window.FindControl<StackPanel>("RetentionPanel")!;
+                panel.IsEffectivelyVisible.Should().BeTrue(model.Status);
+                model.SelectedSessionRecord.Should().BeNull();
+                model.CanHistory.Should().BeFalse();
+                model.RetentionStatus.Should().Contain("already due");
+                window.FindControl<Button>("KeepSession")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                model.CanConfirmRetention.Should().BeTrue();
+                var stale = model.CaptureRetentionDecision(false);
+                query.Text = Guid.NewGuid().ToString("D");
+                await stale();
+                model.CanConfirmRetention.Should().BeFalse();
+                panel.IsEffectivelyVisible.Should().BeFalse();
+                (await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token)).Should().Be(clock);
+            }
+            finally { window.ClosePrivate(); }
         });
     }
 

@@ -10,6 +10,33 @@ internal sealed partial class SessionInteractionView
 {
     private void BindContentSearch()
     {
+        SearchList.Click += async (_, _) => await Run(model => model.SearchListAsync());
+        NextListSearch.Click += async (_, _) => await Run(model => model.SearchListAsync(next: true));
+        CancelListSearch.Click += (_, _) => observedModel?.CancelListSearch();
+        ClearListSearch.Click += (_, _) => { observedModel?.ClearListSearch(); ListQuery.Focus(); };
+        ListQuery.KeyDown += async (_, args) =>
+        {
+            if (args.Key == Key.Enter && observedModel is { CanSearchList: true } model)
+            {
+                args.Handled = true;
+                await (Operation = model.SearchListAsync());
+            }
+            else if (args.Key == Key.Escape)
+            {
+                args.Handled = true;
+                observedModel?.ClearListSearch();
+                ListQuery.Focus();
+            }
+        };
+        SearchSessionNames.IsCheckedChanged += (_, _) =>
+        {
+            if (SearchSessionNames.IsChecked == true)
+            {
+                if (observedModel?.HasContentSearch == true) { observedModel.ClearContentSearch(); }
+                ListQuery.Focus();
+            }
+            else { observedModel?.ClearListSearch(); ContentQuery.Focus(); }
+        };
         ClearContentSearch.Click += (_, _) => ClearSearch();
         CancelContentSearch.Click += (_, _) => ClearSearch();
         ContentQuery.KeyDown += (_, args) =>
@@ -31,7 +58,9 @@ internal sealed partial class SessionInteractionView
         }, RoutingStrategies.Bubble);
         ToggleSessionSearch.IsCheckedChanged += (_, _) =>
         {
-            if (ToggleSessionSearch.IsChecked != true) { (DataContext as SessionsViewModel)?.ClearContentSearch(); }
+            if (ToggleSessionSearch.IsChecked == true) { return; }
+            if (SearchSessionNames.IsChecked == true) { SearchSessionNames.IsChecked = false; }
+            else { observedModel?.ClearContentSearch(); }
         };
         DetachedFromVisualTree += (_, _) => (DataContext as SessionsViewModel)?.ClearContentSearch();
 

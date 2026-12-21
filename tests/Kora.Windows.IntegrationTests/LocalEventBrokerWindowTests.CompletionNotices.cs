@@ -52,8 +52,8 @@ public sealed partial class LocalEventBrokerWindowTests
                 },
             };
             controller.Bind();
-            controller.Open();
-            primary!.Show();
+            await controller.ShowInteractionAsync(true, static () => true);
+            primary!.SessionView.ShowReviewTarget(activity: true);
             try
             {
                 await viewer!.RefreshAsync();
@@ -88,8 +88,8 @@ public sealed partial class LocalEventBrokerWindowTests
             var viewer = f.Viewer(broker);
             await viewer.RefreshAsync();
             await viewer.SelectAsync(viewer.Sessions.Single());
-            var window = new SessionsWindow(viewer);
-            window.Show();
+            var window = new ChatTestWindow(viewer);
+            window.ShowActivity();
             try
             {
                 var target = viewer.CaptureNoticeVoiceCommand(NoticeVoiceCommand.Operation.Quiet, () => true, () => true)!;
@@ -153,8 +153,8 @@ public sealed partial class LocalEventBrokerWindowTests
             });
             await viewer.RefreshAsync();
             await viewer.SelectAsync(viewer.Sessions.Single());
-            var window = new SessionsWindow(viewer);
-            window.Show();
+            var window = new ChatTestWindow(viewer);
+            window.ShowActivity();
             try
             {
                 await viewer.RefreshWorkAsync();
@@ -184,8 +184,8 @@ public sealed partial class LocalEventBrokerWindowTests
             var model = f.Viewer(broker);
             await model.RefreshAsync();
             await model.SelectAsync(model.Sessions.Single());
-            var window = new SessionsWindow(model);
-            window.Show();
+            var window = new ChatTestWindow(model);
+            window.ShowActivity();
             try
             {
                 var refresh = window.FindControl<Button>("ReadQueue")!;

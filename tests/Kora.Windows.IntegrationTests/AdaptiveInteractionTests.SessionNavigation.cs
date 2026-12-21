@@ -11,7 +11,7 @@ namespace Kora.Windows.IntegrationTests;
 public sealed partial class AdaptiveInteractionTests
 {
     [Fact]
-    public async Task SessionManagementUsesTheSameOwnerAndPreservesExactSelectionAndUnsentInput()
+    public async Task OpenAllWorkUsesActivityAndPreservesExactSelectionAndUnsentInput()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -22,17 +22,20 @@ public sealed partial class AdaptiveInteractionTests
             var window = f.Window!;
             f.Model.ComposerBody = "keep this exact unsent input";
             var extraWindows = 0;
-            using var opened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((_, _) => extraWindows++);
-            window.SessionView.FindControl<Button>("ManageSessions")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<Window>((_, _) => extraWindows++);
+            window.SessionView.FindControl<Button>("ManageSessions").Should().BeNull();
+            await f.Run("open all work");
             window.UpdateLayout();
-            window.ActiveActivity.Should().Be(WorkbenchActivity.SessionManagement);
-            var view = f.Sessions.ManagementView!;
-            view.Owner.Should().BeSameAs(window);
+            window.ActiveActivity.Should().Be(WorkbenchActivity.Sessions);
+            var view = window.SessionView;
+            view.FindControl<TabItem>("ActivityTab")!.IsSelected.Should().BeTrue();
+            view.FindControl<Button>("StopAllSubmittedWork")!.IsEffectivelyVisible.Should().BeTrue();
             view.DataContext.Should().BeSameAs(f.Model);
             f.Model.SelectedSessionRecord!.Authority.Should().Be(f.Conversation.Authority);
-            view.FindControl<TextBox>("ConversationComposer")!.Text.Should().Be("keep this exact unsent input");
-            window.FindControl<Button>("SessionsActivity")!.IsEnabled.Should().BeTrue();
-            view.FindControl<Button>("CloseView")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            view.FindControl<TextBox>("SessionComposer")!.Text.Should().Be("keep this exact unsent input");
+            window.FindControl<Button>("SessionsActivity")!.IsEnabled.Should().BeFalse("Activity belongs to the already selected Sessions rail entry");
+            view.FindControl<Button>("BackToChat")!.IsEnabled.Should().BeTrue();
+            view.FindControl<Button>("BackToChat")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await f.Sessions.InteractionOperation;
             Dispatcher.UIThread.RunJobs();
             window.ActiveActivity.Should().Be(WorkbenchActivity.Sessions);
@@ -44,7 +47,7 @@ public sealed partial class AdaptiveInteractionTests
     }
 
     [Fact]
-    public async Task ManagementDeleteRevealsTheSelectedConversationAndCancelsWithoutDiscardingInput()
+    public async Task ChatDeleteRevealsTheSelectedConversationAndCancelsWithoutDiscardingInput()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -52,33 +55,31 @@ public sealed partial class AdaptiveInteractionTests
             await f.Initialize();
             await f.Run("show sessions");
             await f.SelectConversation();
-            f.Sessions.Open();
-            var view = f.Sessions.ManagementView!;
+            var view = f.Window!.SessionView;
             var target = f.Model.SelectedSessionRecord!;
-            f.Model.ComposerBody = "unsent management input";
-            var conversation = view.FindControl<Expander>("ManagementConversation")!;
-            conversation.IsExpanded = false;
-            view.FindControl<Button>("PreviewDisposition")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await view.ConversationOperation;
+            f.Model.ComposerBody = "unsent chat input";
+            view.ShowReviewTarget(activity: true);
+            view.FindControl<Button>("ChatDeleteSession")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await view.Operation;
             Dispatcher.UIThread.RunJobs();
             var question = view.FindControl<SessionDeleteQuestion>("DeleteQuestion")!;
-            conversation.IsExpanded.Should().BeTrue(f.Model.Status);
+            view.IsConversationPresented.Should().BeTrue(f.Model.Status);
             question.IsEffectivelyVisible.Should().BeTrue(f.Model.Status);
             f.Model.SessionDeletePrompt.Should().Contain(target.Metadata!.Name.Value);
             f.Model.SessionDeleteReviewText.Should().Contain("haven't sent");
-            f.Model.HasSessionDeleteReview.Should().BeFalse();
+            f.Model.HasSessionDeleteReview.Should().BeTrue();
             var cancel = question.FindControl<Button>("CancelSessionDelete")!;
             cancel.IsFocused.Should().BeTrue();
             cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             f.Model.CanConfirmDisposition.Should().BeFalse();
-            f.Model.ComposerBody.Should().Be("unsent management input");
+            f.Model.ComposerBody.Should().Be("unsent chat input");
             (await f.Native.Interactions.ReadMetadataAsync(target.Authority.SessionId, f.Native.Token)).Should().Be(target);
             f.Admission.Calls.Should().Be(0);
         });
     }
 
     [Fact]
-    public async Task HostedSessionManagementCompletesCreateAndRenameWithoutOpeningAnotherWindow()
+    public async Task HostedChatCompletesCreateAndRenameWithoutOpeningAnotherWindow()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -98,7 +99,7 @@ public sealed partial class AdaptiveInteractionTests
             f.Model.ComposerBody.Should().Be("unsent created topic");
             var saved = await f.Native.Interactions.ReadMetadataAsync(created.Authority.SessionId, f.Native.Token);
             saved.Metadata!.Name.Value.Should().Be("Renamed hosted topic");
-            f.Window!.ActiveActivity.Should().Be(WorkbenchActivity.SessionManagement);
+            f.Window!.ActiveActivity.Should().Be(WorkbenchActivity.Sessions);
             f.Admission.Calls.Should().Be(0);
         });
     }
@@ -107,7 +108,7 @@ public sealed partial class AdaptiveInteractionTests
     [InlineData("session")]
     [InlineData("minimize")]
     [InlineData("hide")]
-    public async Task LeavingHostedManagementRetiresItsExactReviewWithoutChangingRetainedSession(string boundary)
+    public async Task LeavingChatRetiresItsExactReviewWithoutChangingRetainedSession(string boundary)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -116,13 +117,14 @@ public sealed partial class AdaptiveInteractionTests
             await f.Run("show sessions");
             await f.SelectConversation();
             f.Sessions.Open();
-            var view = f.Sessions.ManagementView!;
-            var admitted = view.CapturePresentation();
-            await f.Model.PreviewDispositionAsync();
+            var view = f.Window!.SessionView;
+            view.FindControl<Button>("ChatDeleteSession")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await view.Operation;
+            var admitted = f.Model.CaptureDeleteReviewEligibility();
             f.Model.CanConfirmDisposition.Should().BeTrue(f.Model.Status);
             var session = f.Model.SelectedSessionRecord!;
             var window = f.Window!;
-            if (string.Equals(boundary, "session", StringComparison.Ordinal)) { await f.Run("show sessions"); }
+            if (string.Equals(boundary, "session", StringComparison.Ordinal)) { await f.Run("open all work"); }
             else if (string.Equals(boundary, "minimize", StringComparison.Ordinal)) { window.WindowState = WindowState.Minimized; }
             else { window.Hide(); }
             admitted().Should().BeFalse();
@@ -134,21 +136,22 @@ public sealed partial class AdaptiveInteractionTests
     }
 
     [Fact]
-    public async Task HostedManagementNarrowLayoutStacksListAndSelectedWork()
+    public async Task NarrowActivityKeepsWorkReachableWithoutAnExtraPane()
     {
         await HeadlessSession.RunAsync(async () =>
         {
             using var f = new Fixture();
             await f.Initialize();
             await f.Run("show sessions");
-            f.Sessions.Open();
+            await f.Run("open all work");
             var window = f.Window!;
             window.Width = 640;
             window.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
-            var view = f.Sessions.ManagementView!;
-            view.FindControl<Grid>("ManagementPanes")!.ColumnDefinitions.Should().HaveCount(1);
-            Grid.GetRow(view.FindControl<ScrollViewer>("SelectedSessionWorkPane")!).Should().Be(1);
+            var view = window.SessionView;
+            view.FindControl<ListBox>("WorkRecords")!.IsEffectivelyVisible.Should().BeTrue();
+            view.FindControl<Button>("CheckWork")!.IsEffectivelyVisible.Should().BeTrue();
+            view.FindControl<Button>("BackToChat")!.IsEffectivelyVisible.Should().BeTrue();
             f.Admission.Calls.Should().Be(0);
         });
     }

@@ -47,8 +47,7 @@ internal sealed partial class SessionsPresentationOwner
         if (revoked) { return null; }
         var candidates = surfaces.Where(surface => surface.IsVisible && surface.IsActive && surface.WindowState != WindowState.Minimized
             && (!conversationRequired || surface is not ResponseWindow response
-                || response.IsSessionWorkspacePresented && response.SessionView.IsConversationPresented
-                || response.IsManagementConversationPresented))
+                || response.IsSessionWorkspacePresented && response.SessionView.IsConversationPresented))
             .Take(2).ToArray();
         return candidates.Length == 1 ? candidates[0] : null;
     }
@@ -89,10 +88,7 @@ internal sealed partial class SessionsPresentationOwner
     }
 
     private static SessionRequestReviewPanel? RequestPanel(Window surface) => surface is ResponseWindow response
-        ? response.IsManagementConversationPresented
-            ? response.SessionManagement?.FindControl<SessionRequestReviewPanel>("OriginalRequestReview")
-            : response.SessionView.FindControl<SessionRequestReviewPanel>("OriginalRequestReview")
-        : surface is SessionsWindow management ? management.FindControl<SessionRequestReviewPanel>("OriginalRequestReview")
+        ? response.SessionView.FindControl<SessionRequestReviewPanel>("OriginalRequestReview")
             : surface.FindNameScope()?.Find<SessionRequestReviewPanel>("OriginalRequestReview");
 
     private void OnForegroundSurfaceChanged(object? sender, AvaloniaPropertyChangedEventArgs args)

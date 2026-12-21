@@ -28,10 +28,10 @@ public sealed class WorkspaceSurfaceCommandControllerTests
             f.Bind();
             await f.Run("show answer context");
             f.Native.Main.ResponseBody.Should().Contain("Choose a conversation in Sessions");
-            SessionsWindow? workspace = null;
-            using var opened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((view, _) => workspace = view);
+            ResponseWindow? workspace = null;
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<ResponseWindow>((view, _) => workspace = view);
             f.Sessions!.Open();
-            var model = (SessionsViewModel)workspace!.DataContext!;
+            var model = (SessionsViewModel)workspace!.SessionView.DataContext!;
             await model.RefreshAsync();
             await model.SelectAsync(model.Sessions[0]);
             model.ComposerBody = "unsent text is not an answer";
@@ -53,13 +53,13 @@ public sealed class WorkspaceSurfaceCommandControllerTests
             await f.Native.Sessions.ChangeLifecycleAsync(doneCreated.Authority.SessionId,
                 doneCreated.Authority.Generation, false, RequestOrigin.LocalUi, f.Native.Token);
             f.Bind();
-            SessionsWindow? workspace = null;
+            ResponseWindow? workspace = null;
             CompactSessionWindow? compact = null;
             var opens = new int[2];
-            using var workspaceOpened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((view, _) => { workspace = view; opens[0]++; });
+            using var workspaceOpened = Window.WindowOpenedEvent.AddClassHandler<ResponseWindow>((view, _) => { workspace = view; opens[0]++; });
             using var compactOpened = Window.WindowOpenedEvent.AddClassHandler<CompactSessionWindow>((view, _) => { compact = view; opens[1]++; });
             f.Sessions!.Open();
-            var model = (SessionsViewModel)workspace!.DataContext!;
+            var model = (SessionsViewModel)workspace!.SessionView.DataContext!;
             await model.RefreshAsync();
             var target = model.Sessions.Single(entry => entry.Authority.SessionId == f.Native.LifecycleTarget!.SessionId);
             await model.SelectAsync(target);
@@ -86,7 +86,7 @@ public sealed class WorkspaceSurfaceCommandControllerTests
             await model.DiscardComposerBufferAsync();
             workspace.Close();
             f.Sessions.Open();
-            workspace!.DataContext.Should().BeSameAs(model);
+            workspace!.SessionView.DataContext.Should().BeSameAs(model);
             model.SelectedSessionRecord.Should().Be(target);
             var done = model.Sessions.First(entry => !entry.Authority.IsActive);
             await model.SelectAsync(done);
@@ -128,10 +128,10 @@ public sealed class WorkspaceSurfaceCommandControllerTests
             using var f = new NavigationFixture();
             await f.Native.InitializeAsync();
             f.Bind();
-            SessionsWindow? workspace = null;
-            using var workspaceOpened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((view, _) => workspace = view);
+            ResponseWindow? workspace = null;
+            using var workspaceOpened = Window.WindowOpenedEvent.AddClassHandler<ResponseWindow>((view, _) => workspace = view);
             f.Sessions!.Open();
-            var model = (SessionsViewModel)workspace!.DataContext!;
+            var model = (SessionsViewModel)workspace!.SessionView.DataContext!;
             await model.RefreshAsync();
             await model.SelectAsync(model.Sessions[0]);
             var opens = 0;
@@ -146,7 +146,7 @@ public sealed class WorkspaceSurfaceCommandControllerTests
                     f.Native.Main.CommandText = "open saved conversation drafts";
                     break;
                 case "source": await model.SelectAsync(model.Sessions[^1]); break;
-                case "closure": workspace.ClosePrivate(); break;
+                case "closure": workspace.Close(); break;
                 case "dispose": f.Commands!.Dispose(); break;
             }
             await opening;
@@ -163,7 +163,7 @@ public sealed class WorkspaceSurfaceCommandControllerTests
             await f.Native.InitializeAsync();
             f.Bind();
             var opens = 0;
-            using var opened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((_, _) => opens++);
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<ResponseWindow>((_, _) => opens++);
             f.Native.Access.SetOpen(false);
             await f.Run("open all work");
             f.Native.Access.SetOpen(true);

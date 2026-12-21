@@ -42,6 +42,7 @@ public sealed partial class ResponseWindow
     internal void AttachSessions(SessionsViewModel model, SessionsPresentationOwner owner, Action management)
     {
         SessionWorkspace.DataContext = model;
+        SessionWorkspace.BindListSearchVoice(viewModel, this);
         BindSessionQuestions(model);
         model.BindPendingRequestCapture(session =>
         {
@@ -68,7 +69,6 @@ public sealed partial class ResponseWindow
             },
         });
         if (!IsExpanded) { SessionWorkspace.IsVisible = true; }
-        SessionWorkspace.ManagementRequested += (_, _) => management();
         SessionWorkspace.PresentationChanged += (_, _) => Interlocked.Increment(ref sessionPresentationEpoch);
         owner.Attach(this);
     }

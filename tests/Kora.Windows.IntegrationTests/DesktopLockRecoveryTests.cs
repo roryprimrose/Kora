@@ -44,18 +44,15 @@ public sealed class DesktopLockRecoveryTests
             using var responses = new ResponseWindowController(native.Main, NullLogger<ResponseWindowController>.Instance, details);
             using var sessions = new SessionsWindowController(native.Main, native.Sessions, native.Evidence, native.Access,
                 NullLogger<SessionsViewModel>.Instance, details: details, conversation: conversation);
-            SessionsWindow? workspace = null;
             CompactSessionWindow? compact = null;
             ResponseWindow? interaction = null;
-            using var observeWorkspace = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((window, _) => workspace = window);
             using var observeCompact = Window.WindowOpenedEvent.AddClassHandler<CompactSessionWindow>((window, _) => compact = window);
             sessions.Bind();
-            sessions.Open();
             sessions.OpenCompact();
             sessions.CreateInteraction = (model, owner) =>
                 interaction = responses.PrepareSessions(model, owner, sessions.Open);
             await sessions.ShowInteractionAsync(true, static () => true);
-            var original = (SessionsViewModel)workspace!.DataContext!;
+            var original = (SessionsViewModel)interaction!.SessionView.DataContext!;
             await original.SelectAsync(original.Sessions.Single(row => row.Authority.SessionId == target.Authority.SessionId));
             await original.ReadConversationAsync();
             original.ConversationMessages.Should().Contain(message => message.Body == "Exact retained private original");
@@ -68,7 +65,6 @@ public sealed class DesktopLockRecoveryTests
             original.ComposerBody = "Never auto-submit this input";
             var eligibility = original.CaptureDraftPresentationEligibility();
             var oldInteraction = interaction!;
-            var oldWorkspace = workspace;
             var oldCompact = compact!;
             var oldReader = reader;
             var responseLifetime = responses.CaptureLifetime();
@@ -84,7 +80,7 @@ public sealed class DesktopLockRecoveryTests
             }
             else { native.Access.SetLocked(); }
             Dispatcher.UIThread.RunJobs();
-            oldWorkspace.IsVisible.Should().BeFalse();
+            oldInteraction.IsSessionWorkspacePresented.Should().BeFalse();
             oldCompact.IsVisible.Should().BeFalse();
             oldInteraction.IsVisible.Should().BeFalse();
             oldReader.FindControl<TextBox>("ContentReader")!.Text.Should().BeEmpty();

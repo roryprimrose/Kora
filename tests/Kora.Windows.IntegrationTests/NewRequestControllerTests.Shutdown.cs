@@ -38,12 +38,12 @@ public sealed partial class NewRequestControllerTests
             using var lifecycle = new ApplicationLifecycleController(f.Main, conversation, f.Queue, questions, new(f.Tasks),
                 new(NullLogger<NativeDetailRenderer>.Instance),
                 () => throw new InvalidOperationException("Private work must not be shown during quarantined Exit."));
-            SessionsWindow? window = null;
-            using var opened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((view, _) => window = view);
+            ResponseWindow? window = null;
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<ResponseWindow>((view, _) => window = view);
             if (loaded)
             {
                 sessions.Open();
-                var model = (SessionsViewModel)window!.DataContext!;
+                var model = (SessionsViewModel)window!.SessionView.DataContext!;
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.First(row => row.Authority.IsActive));
                 model.ComposerBody = "Private input retired by privacy, not discarded by Exit";
@@ -99,12 +99,12 @@ public sealed partial class NewRequestControllerTests
             sessions.Bind();
             requests.Bind();
             ConversationShutdownGuard.Bind(f.Main, requests, sessions);
-            SessionsWindow? workspace = null;
+            ResponseWindow? workspace = null;
             NewRequestWindow? request = null;
-            using var sessionOpened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((view, _) => workspace = view);
+            using var sessionOpened = Window.WindowOpenedEvent.AddClassHandler<ResponseWindow>((view, _) => workspace = view);
             using var requestOpened = Window.WindowOpenedEvent.AddClassHandler<NewRequestWindow>((view, _) => request = view);
             sessions.Open();
-            var state = (SessionsViewModel)workspace!.DataContext!;
+            var state = (SessionsViewModel)workspace!.SessionView.DataContext!;
             await state.RefreshAsync();
             var topic = state.Sessions.First(row => row.Authority.IsActive);
             await state.SelectAsync(topic);

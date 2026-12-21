@@ -21,10 +21,9 @@ internal sealed partial class SessionsWindowController : ISessionKnowledgeSource
         token.ThrowIfCancellationRequested();
         var state = model;
         var surface = ReviewOwner ?? compact;
-        var managementCurrent = managementView?.CapturePresentation();
-        var listCurrent = interaction?.CaptureSessionListPresentation();
-        bool SessionsVisible() => managementCurrent?.Invoke() == true || listCurrent?.Invoke() == true
-            || window?.IsVisible == true || compact?.IsVisible == true;
+        var workspace = interaction?.CaptureSessionWorkspacePresentation();
+        bool SessionsVisible() => interaction is not null ? workspace?.Invoke() == true && interaction.IsSessionWorkspacePresented
+            : compact?.IsVisible == true;
         var control = access.ControlRevision;
         var hostCurrent = main.CaptureKnowledgeSourceAnswerEligibility(origin);
         bool Current() => !disposed && admitted() && hostCurrent() && !token.IsCancellationRequested

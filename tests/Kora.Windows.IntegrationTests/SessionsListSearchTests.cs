@@ -46,7 +46,7 @@ public sealed class SessionsListSearchTests
             var model = new SessionsViewModel(service,
                 new(new WindowsSqliteEvidenceReader(sink), access, f.Time, NullLogger<DurableEvidenceQuery>.Instance),
                 access, NullLogger<SessionsViewModel>.Instance);
-            var window = new SessionsWindow(model);
+            var window = new ChatTestWindow(model);
             var audits = f.Count("security_audit_events");
             var tasks = f.Count("host_tasks");
             window.Show();
@@ -113,8 +113,9 @@ public sealed class SessionsListSearchTests
                 access, NullLogger<SessionsViewModel>.Instance);
             var audits = f.Count("security_audit_events");
             var tasks = f.Count("host_tasks");
-            var window = new SessionsWindow(model);
+            var window = new ChatTestWindow(model);
             window.Show();
+            window.ShowNameSearch();
             try
             {
                 model.CanSearchList.Should().BeFalse("empty NameSubstring is not Browse");
@@ -125,8 +126,7 @@ public sealed class SessionsListSearchTests
                 var combo = window.FindControl<ComboBox>("ListNameAvailability")!;
                 combo.Focus().Should().BeTrue();
                 combo.SelectedItem.Should().Be(SessionNameAvailability.Named);
-                ControlAutomationPeer.CreatePeerForElement(combo)!.GetName().Should().Contain("Any, Named or Unnamed")
-                    .And.Contain("not ownership");
+                ControlAutomationPeer.CreatePeerForElement(combo)!.GetName().Should().Contain("All conversations, named only or unnamed only");
                 await model.SearchListAsync();
                 model.Sessions.Should().ContainSingle().Which.Should().Be(named);
                 model.SelectedSessionRecord.Should().BeNull("Browse never implicitly selects");
@@ -185,8 +185,9 @@ public sealed class SessionsListSearchTests
             var clock = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
             var audits = f.Count("security_audit_events");
             var task = await f.Tasks.ReadTaskAsync(f.Request.TaskId, f.Token);
-            var window = new SessionsWindow(model);
+            var window = new ChatTestWindow(model);
             window.Show();
+            window.ShowNameSearch();
             try
             {
                 var field = window.FindControl<TextBox>("ListQuery")!;
@@ -194,7 +195,7 @@ public sealed class SessionsListSearchTests
                 var modes = window.FindControl<ComboBox>("ListSearchKind")!;
                 modes.Focus().Should().BeTrue();
                 ControlAutomationPeer.CreatePeerForElement(modes)!.GetName().Should()
-                    .Contain("whole-name ordinal case-sensitive ExactName");
+                    .Contain("a whole name").And.Contain("case-sensitive");
                 model.ListSearchKinds.Should().Equal(SessionListSearchKind.NameSubstring, SessionListSearchKind.ExactId,
                     SessionListSearchKind.Browse, SessionListSearchKind.ExactName);
                 model.ListSearchKind = kind;
@@ -232,7 +233,7 @@ public sealed class SessionsListSearchTests
                 model.MemoryDraft.Should().Contain("Retain this unsubmitted");
                 model.CanNext.Should().BeFalse();
                 model.CanNextListSearch.Should().BeFalse();
-                ControlAutomationPeer.CreatePeerForElement(field)!.GetName().Should().Contain("not conversation-history");
+                ControlAutomationPeer.CreatePeerForElement(field)!.GetName().Should().Contain("not message content");
                 foreach (var name in RangeControlNames)
                 {
                     window.FindControl<TextBox>(name).Should().BeNull();

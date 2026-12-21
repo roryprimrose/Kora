@@ -67,21 +67,21 @@ internal sealed partial class SessionsViewModel
         && localRequestModel is not null && localRequestReasoning is not null && localRequestContext is not null;
     public bool CanConfirmLocalRequestProfile => CanCompose && localRequestReview is not null;
     public string LocalRequestProfileText => !closed && access.CanInspect && localRequestReview is { } review
-        ? "This request only - " + review.LocalRequestProfile!.Service + ". No session or app preference write.\nConversation: "
+        ? "This request only - " + review.LocalRequestProfile!.Service + ". Your saved choices won't change.\nConversation: "
             + (review.Target.Metadata?.Name.Value ?? SessionName.Default)
-            + "\nExact destination: " + review.Target.Authority.SessionId.Value.ToString("D")
-            + "\nGeneration: " + review.Target.Authority.Generation.Value
-            + "\nComplete profile: " + review.LocalRequestProfile
-            + "\nOriginal channel: " + review.Origin + "\nExpires: " + LocalTimeDisplay.Format(review.ExpiresAt)
+            + DescribeRequestProfile(review.LocalRequestProfile)
+            + "\nExpires: " + LocalTimeDisplay.Format(review.ExpiresAt)
             + (review.FailedSource is { } source
-                ? "\nNEW LOCAL attempt from the selected confirmed failure. Original provider: " + source.Provider.Provider
-                    + " | original model revision: " + source.Provider.Revision.Value
-                    + "\nOriginal failure and unrelated unsent input remain unchanged. No replay or hosted send."
+                ? "\nNew on-device attempt. Original provider: " + source.Provider.Provider
+                    + ". The original failure and unsent message stay unchanged. Nothing goes online."
                 : string.Empty)
-            + "\nComplete unchanged input:\n" + review.Body
-            + "\nConfirm separately once, or Cancel without submission. Local instruction-scope review still applies. "
-            + "Hosted processing requires separate native approval of each exact physical send; this review grants no egress, authentication or readiness."
-        : "Choose a service and all three currently advertised values after Refresh providers. Unavailable catalogue/runtime stays unavailable. No default choices or fallback.";
+            + "\nConfirm to send once. Session instructions still apply where allowed."
+            + (review.LocalRequestProfile.Service == ProviderService.Local ? string.Empty
+                : " This sends your message online. Each send is checked automatically.")
+            + "\n\nMessage:\n" + review.Body
+        : LocalRequestModels.Count == 0
+            ? "No models are available for this service. Check the service in Settings > Models or choose another service."
+            : "Choose the model, effort and context size, then review your message. Your saved choices won't change.";
 
     public Task ReviewLocalRequestProfileAsync() => ReviewLocalRequestProfileAsync(false);
 
@@ -107,7 +107,7 @@ internal sealed partial class SessionsViewModel
         { throw new InvalidOperationException("Explicitly select one complete currently advertised tuple. Nothing was submitted."); }
         var source = failed ? selectedAnswerRecord
             ?? throw new InvalidOperationException("Select one exact confirmed failed USER request.") : null;
-        if (source is not null && !ConversationMessages.Any(item => ReferenceEquals(item, source)))
+        if (source is not null && !ObservedConversationMessages.Any(item => ReferenceEquals(item, source)))
         { throw new InvalidOperationException("The failed source is no longer observed. Read the exact conversation again."); }
         var selection = Interlocked.Read(ref answerSelectionRevision);
         var body = source?.Body ?? composerBody;
@@ -128,7 +128,7 @@ internal sealed partial class SessionsViewModel
         }, RequestOrigin.LocalUi, SourceLive, lifetime.Token);
         if (!SourceLive()) { throw new OperationCanceledException("The original input, selection or tuple changed."); }
         localRequestReview = result.RequestReview;
-        conversationStatus = $"Check the model choice and your message below, then confirm to send. Nothing has been sent or saved. {AssistantNameDisplay.Current.Name} asks again before sending anything online.";
+        conversationStatus = "Check the model and your message, then confirm or cancel. Nothing has been sent or saved.";
     });
 
     internal Func<Task> CaptureLocalRequestProfileDecision(bool confirm)

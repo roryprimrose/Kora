@@ -1,0 +1,29 @@
+<UserControl x:Class="Kora.Controls.WorkbenchPaneHeader"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    x:Name="Header">
+  <Border x:Name="Frame" MinHeight="72" Padding="30,8" BorderThickness="0,0,0,1"
+          BorderBrush="{DynamicResource KoraHeaderBorderBrush}"
+          Background="{DynamicResource KoraWindowBackgroundBrush}">
+    <Grid ColumnDefinitions="Auto,*" VerticalAlignment="Center">
+      <Border x:Name="Badge" Width="34" Height="34" CornerRadius="9"
+              Background="{DynamicResource KoraAccentBrush}" IsHitTestVisible="False"
+              AutomationProperties.AccessibilityView="Raw">
+        <Panel>
+          <Path x:Name="Icon" Width="24" Height="24" Stroke="{DynamicResource KoraAccentForegroundBrush}"
+                StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round" />
+          <TextBlock x:Name="Initial" Text="{Binding #Header.AssistantInitial}"
+                     Foreground="{DynamicResource KoraAccentForegroundBrush}"
+                     FontSize="23" FontWeight="SemiBold" HorizontalAlignment="Center"
+                     VerticalAlignment="Center" />
+        </Panel>
+      </Border>
+      <StackPanel Grid.Column="1" Margin="13,0,0,0" VerticalAlignment="Center">
+        <TextBlock x:Name="PaneTitle" Text="{Binding #Header.Heading}" TextWrapping="Wrap"
+                   FontSize="20" FontWeight="SemiBold" />
+        <TextBlock x:Name="PaneSubtitle" Text="{Binding #Header.Subtitle}" TextWrapping="Wrap"
+                   Classes="muted" FontSize="11" />
+      </StackPanel>
+    </Grid>
+  </Border>
+</UserControl>

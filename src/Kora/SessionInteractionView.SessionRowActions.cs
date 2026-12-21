@@ -14,44 +14,47 @@ internal sealed partial class SessionInteractionView
     private enum RowAction { Rename, Done, Resume, Delete, Permissions, Manage }
 
     private Func<bool>? renameCurrent;
-    private (ListBoxItem Row, Func<RowAction, Task> Invoke)? pendingTick;
+    private (ListBoxItem Row, Func<RowAction, Task> Invoke)? pendingRowAction;
 
     private void BindSessionRowActions()
     {
-        SessionList.AddHandler(PointerPressedEvent, (_, args) =>
+        foreach (var list in SessionLists)
         {
-            if (SessionRow(args.Source) is not { } row) { return; }
-            var point = args.GetCurrentPoint(row);
-            if (point.Properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed)
+            list.AddHandler(PointerPressedEvent, (_, args) =>
             {
-                // ListBox would otherwise select the row before the menu opens.
+                if (SessionRow(args.Source) is not { } row) { return; }
+                var point = args.GetCurrentPoint(row);
+                if (point.Properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed)
+                {
+                    // ListBox would otherwise select the row before the menu opens.
+                    args.Handled = true;
+                }
+                else if (IsRowActionButton(args.Source)) { pendingRowAction = (row, CaptureRowAction(row)); }
+            }, RoutingStrategies.Tunnel);
+            list.AddHandler(PointerReleasedEvent, (_, args) =>
+            {
+                if (args.InitialPressMouseButton != MouseButton.Right || SessionRow(args.Source) is not { } row) { return; }
                 args.Handled = true;
-            }
-            else if (IsDoneTick(args.Source)) { pendingTick = (row, CaptureRowAction(row)); }
-        }, RoutingStrategies.Tunnel);
-        SessionList.AddHandler(PointerReleasedEvent, (_, args) =>
-        {
-            if (args.InitialPressMouseButton != MouseButton.Right || SessionRow(args.Source) is not { } row) { return; }
-            args.Handled = true;
-            OpenRowMenu(row, PlacementMode.Pointer);
-        }, RoutingStrategies.Tunnel);
-        SessionList.AddHandler(KeyDownEvent, (_, args) =>
-        {
-            if (SessionRow(args.Source) is not { } row) { return; }
-            if (args.Key == Key.F10 && args.KeyModifiers == KeyModifiers.Shift)
+                OpenRowMenu(row, PlacementMode.Pointer);
+            }, RoutingStrategies.Tunnel);
+            list.AddHandler(KeyDownEvent, (_, args) =>
             {
+                if (SessionRow(args.Source) is not { } row) { return; }
+                if (args.Key == Key.F10 && args.KeyModifiers == KeyModifiers.Shift)
+                {
+                    args.Handled = true;
+                    OpenRowMenu(row, PlacementMode.BottomEdgeAlignedLeft);
+                }
+                else if (args.Key is Key.Space or Key.Enter && IsRowActionButton(args.Source)) { pendingRowAction = (row, CaptureRowAction(row)); }
+            }, RoutingStrategies.Tunnel);
+            // Opening on Apps key-down routes its release to the new menu and dismisses it.
+            list.AddHandler(KeyUpEvent, (_, args) =>
+            {
+                if (args.Key != Key.Apps || SessionRow(args.Source) is not { } row) { return; }
                 args.Handled = true;
                 OpenRowMenu(row, PlacementMode.BottomEdgeAlignedLeft);
-            }
-            else if (args.Key is Key.Space or Key.Enter && IsDoneTick(args.Source)) { pendingTick = (row, CaptureRowAction(row)); }
-        }, RoutingStrategies.Tunnel);
-        // Opening on Apps key-down routes its release to the new menu and dismisses it.
-        SessionList.AddHandler(KeyUpEvent, (_, args) =>
-        {
-            if (args.Key != Key.Apps || SessionRow(args.Source) is not { } row) { return; }
-            args.Handled = true;
-            OpenRowMenu(row, PlacementMode.BottomEdgeAlignedLeft);
-        }, RoutingStrategies.Tunnel);
+            }, RoutingStrategies.Tunnel);
+        }
         SessionRenameInput.TextChanged += (_, _) => ValidateSessionRename();
         SessionRenameInput.KeyDown += async (_, args) =>
         {
@@ -63,25 +66,36 @@ internal sealed partial class SessionInteractionView
         ConfirmSessionRename.Click += async (_, _) => await (Operation = SaveSessionRenameAsync());
         CancelSessionRename.Click += (_, _) => CloseSessionRename();
         PresentationChanged += (_, _) => { if (!IsConversationPresented) { CloseSessionRename(); } };
-        DetachedFromVisualTree += (_, _) => { pendingTick = null; CloseSessionRename(); };
+        DetachedFromVisualTree += (_, _) => { pendingRowAction = null; CloseSessionRename(); };
         DataContextChanged += (_, _) => CloseSessionRename();
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
         Justification = "Avalonia routed Click requires void; the model operation reports its own failures.")]
-    private async void OnRowDone(object? sender, RoutedEventArgs args)
+    private async void OnRowDone(object? sender, RoutedEventArgs args) => await RunRowActionAsync(sender, RowAction.Done);
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
+        Justification = "Avalonia routed Click requires void; the model operation reports its own failures.")]
+    private async void OnRowRestore(object? sender, RoutedEventArgs args) => await RunRowActionAsync(sender, RowAction.Resume);
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
+        Justification = "Avalonia routed Click requires void; the model operation reports its own failures.")]
+    private async void OnRowDelete(object? sender, RoutedEventArgs args) => await RunRowActionAsync(sender, RowAction.Delete);
+
+    private Task RunRowActionAsync(object? sender, RowAction action)
     {
-        if (SessionRow(sender) is not { } row) { return; }
-        var invoke = pendingTick is { } press && press.Row == row ? press.Invoke : CaptureRowAction(row);
-        pendingTick = null;
-        await (Operation = invoke(RowAction.Done));
+        if (SessionRow(sender) is not { } row) { return Task.CompletedTask; }
+        var invoke = pendingRowAction is { } press && press.Row == row ? press.Invoke : CaptureRowAction(row);
+        pendingRowAction = null;
+        return Operation = invoke(action);
     }
 
     private static ListBoxItem? SessionRow(object? source) =>
         (source as Visual)?.GetSelfAndVisualAncestors().OfType<ListBoxItem>().FirstOrDefault();
 
-    private static bool IsDoneTick(object? source) =>
-        (source as Visual)?.GetSelfAndVisualAncestors().OfType<Button>().FirstOrDefault()?.Classes.Contains("row-done") == true;
+    private static bool IsRowActionButton(object? source) =>
+        (source as Visual)?.GetSelfAndVisualAncestors().OfType<Button>().FirstOrDefault() is { } button
+        && (button.Classes.Contains("row-done") || button.Classes.Contains("row-restore") || button.Classes.Contains("row-delete"));
 
     private void OpenRowMenu(ListBoxItem row, PlacementMode placement)
     {
@@ -100,7 +114,7 @@ internal sealed partial class SessionInteractionView
         }
         Add("Rename", RowAction.Rename, model.CanControlSessionRows);
         if (target.Authority.IsActive) { Add("Mark done", RowAction.Done, model.CanControlSessionRows); }
-        else { Add("Resume session", RowAction.Resume, model.CanControlSessionRows); }
+        else { Add("Restore session", RowAction.Resume, model.CanControlSessionRows); }
         Add("Delete session...", RowAction.Delete, model.CanControlSessionRows);
         menu.Items.Add(new Separator());
         Add("Permissions...", RowAction.Permissions);
@@ -115,21 +129,31 @@ internal sealed partial class SessionInteractionView
         var model = observedModel;
         var target = row.DataContext as SessionWorkspaceEntry;
         var source = model?.CaptureCompactSessionSource();
+        var input = model?.SessionLifecycleInputRevision;
         var presentation = lifecyclePresentation?.Capture();
         var revision = ConversationPresentationRevision;
         return async action =>
         {
             bool Presented() => ReferenceEquals(model, observedModel) && presentation?.Invoke() == true;
-            if (model is not { CanRead: true } || target is null || !Presented() || !IsSessionSidebarPresented
-                || revision != ConversationPresentationRevision || source?.Invoke() != true
+            if (model is not { CanRead: true } || target is null || !Presented() || !IsSessionSidebarPresented || !row.IsEffectivelyVisible
+                || revision != ConversationPresentationRevision || source?.Invoke() != true || input != model.SessionLifecycleInputRevision
                 || !ReferenceEquals(row.DataContext, target) || !model.Sessions.Any(entry => ReferenceEquals(entry, target))
                 || action is not (RowAction.Manage or RowAction.Permissions) && !model.CanControlSessionRows)
             { model?.ReportSessionLifecycleStale(); return; }
+
+            if (action is RowAction.Done or RowAction.Resume)
+            {
+                CloseSessionRename();
+                await model.ChangeNativeLifecycleAsync(target, action == RowAction.Resume,
+                    () => Presented() && revision == ConversationPresentationRevision && source());
+                return;
+            }
 
             var reached = model.CaptureRowNavigation(target);
             if (model.SelectedSessionRecord != target || model.SelectedListSession != target)
             {
                 if (model.HasContentSearch) { await model.OpenContentSessionAsync(target); }
+                else if (action == RowAction.Delete) { await model.SelectAsync(target, Presented); }
                 else { await model.OpenAsync(target); }
             }
             if (!Presented() || revision != ConversationPresentationRevision || !reached())
@@ -156,11 +180,7 @@ internal sealed partial class SessionInteractionView
                     SessionRenameInput.SelectAll();
                     break;
                 case RowAction.Delete:
-                    await model.ReviewSidebarDeleteAsync(Current);
-                    break;
-                case RowAction.Done:
-                case RowAction.Resume:
-                    model.ReviewSessionLifecycle(action == RowAction.Resume, Current);
+                    await model.ReviewNativeDeleteAsync(Current, inChat: true);
                     break;
             }
         };

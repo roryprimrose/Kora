@@ -337,7 +337,7 @@ public sealed partial class SessionsViewModelTests
         var run = typeof(SessionsViewModel).GetMethod("RunAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
         Func<Task> fail = () => cancelled ? Task.FromCanceled(new CancellationToken(true))
             : Task.FromException(new IOException("Deterministic recovery failure."));
-        return (Task)run.Invoke(model, [fail, false, null, false, dispatchControl, RequestOrigin.ActivatedVoice, null, null])!;
+        return (Task)run.Invoke(model, [fail, false, null, false, dispatchControl, RequestOrigin.ActivatedVoice, null, null, string.Empty])!;
     }
 
     private sealed class ReloadOriginNoAdmission : IModelTurnAdmission

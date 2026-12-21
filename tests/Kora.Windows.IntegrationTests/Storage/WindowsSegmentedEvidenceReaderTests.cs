@@ -16,9 +16,118 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Kora.Windows.IntegrationTests.Storage;
 
 [Collection("Evidence query")]
-public sealed class WindowsSegmentedEvidenceReaderTests
+public sealed class WindowsSegmentedEvidenceReaderTests(ITestOutputHelper output)
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [WindowsFact]
+    public async Task Last_hour_error_search_resolves_only_the_matching_log_across_checked_segments()
+    {
+        using var paths = new OwnedStorageFixture();
+        using var listener = WindowsDailyEvidenceReaderTests.Listen();
+        var clock = new Clock();
+        var legacy = new WindowsSqliteEvidenceSink(paths, timeProvider: clock);
+        WindowsSqliteEvidenceSinkTests.SeedDiagnosticHistory(paths, Seed(legacy, 1)[0], 2048);
+        DiagnosticEnvelope error;
+        var span = new HostId<EvidenceIdentity>(Guid.NewGuid());
+        using (var store = new WindowsSegmentedEvidenceSink(paths, timeProvider: clock))
+        using (var producer = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+            HostActivityLayer.Application, HostOperation.Request))
+        {
+            store.Initialize();
+            error = Diagnostic(producer) with { Level = "Error" };
+            store.WriteDiagnostic(error);
+            store.WriteActivity(new(span, error.Trace!, producer.Request, clock.Now, clock.Now,
+                HostOperationOutcome.Completed, []));
+        }
+        using var reopened = new WindowsSegmentedEvidenceSink(paths, timeProvider: clock);
+        reopened.Initialize();
+        var query = new EvidenceQuery
+        {
+            Source = EvidenceSource.Log, Order = EvidenceOrder.NewestFirst,
+            FromUtc = clock.Now.AddHours(-1), UntilUtc = clock.Now, Severity = EvidenceSeverity.Error,
+        };
+        var timer = new Stopwatch();
+        TimeSpan worker = default, admitted = default, scan = default, merge = default, finished = default;
+        var lookups = 0;
+        var reader = new WindowsSegmentedEvidenceReader((read, token) =>
+        {
+            worker = timer.Elapsed;
+            var batch = reopened.ReadSegments(set =>
+            {
+                admitted = timer.Elapsed;
+                return read(set);
+            }, token);
+            finished = timer.Elapsed;
+            return batch;
+        }, measure: point =>
+        {
+            switch (point)
+            {
+                case WindowsSegmentedEvidenceReader.Measurement.ScanStarted: scan = timer.Elapsed; break;
+                case WindowsSegmentedEvidenceReader.Measurement.MergeStarted: merge = timer.Elapsed; break;
+                case WindowsSegmentedEvidenceReader.Measurement.RelatedLookup: lookups++; break;
+            }
+        });
+        var service = WindowsDailyEvidenceReaderTests.Service(reader);
+        for (var pass = 0; pass < 6; pass++)
+        {
+            using var inspection = Root();
+            lookups = 0;
+            timer.Restart();
+            var page = await service.QueryAsync(query, null, Token);
+            timer.Stop();
+            output.WriteLine("Pass {0}: total={1:F2} workerStart={2:F2} admission={3:F2} openValidationSnapshot={4:F2} sqlStart={5:F2} mergeDispose={6:F2} finish={7:F2} ms lookups={8}",
+                pass, timer.Elapsed.TotalMilliseconds, worker.TotalMilliseconds, (admitted - worker).TotalMilliseconds,
+                (scan - admitted).TotalMilliseconds, (merge - scan).TotalMilliseconds, (finished - merge).TotalMilliseconds,
+                (timer.Elapsed - finished).TotalMilliseconds, lookups);
+            page.Status.Should().Be(EvidencePageStatus.Available);
+            page.Cursor.Should().BeNull();
+            var match = page.Records.Should().ContainSingle().Which;
+            match.Reference.Id.Should().Be(error.EvidenceId);
+            match.RelatedSegments.Should().ContainSingle().Which.Record.Should().Be(new EvidenceReference(EvidenceSource.Span, span));
+            lookups.Should().Be(2, "only the matching Error needs one span lookup in each segment");
+        }
+        reopened.ReadSegments(set => set.Segments.Select(view => view.Sink.PersistedReadOnlyValidationCount).ToArray(), Token)
+            .Should().Equal(6L, 6L);
+    }
+
+    [WindowsFact]
+    public async Task Minimum_level_keeps_the_scan_boundary_and_next_matching_identity_for_both_readers()
+    {
+        using var paths = new OwnedStorageFixture();
+        using var listener = WindowsDailyEvidenceReaderTests.Listen();
+        var clock = new Clock();
+        var sink = new WindowsSqliteEvidenceSink(paths, timeProvider: clock);
+        WindowsSqliteEvidenceSinkTests.SeedDiagnosticHistory(paths, Seed(sink, 1)[0], 4096);
+        clock.Now = clock.Now.AddMinutes(1);
+        DiagnosticEnvelope critical;
+        using (var producer = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+            HostActivityLayer.Application, HostOperation.Request))
+        {
+            critical = Diagnostic(producer) with { Level = "Critical" };
+            sink.WriteDiagnostic(critical);
+        }
+        var query = new EvidenceQuery { Source = EvidenceSource.Log, Severity = EvidenceSeverity.Error };
+        using var inspection = Root();
+        var single = new WindowsSqliteEvidenceReader(sink);
+        var segmented = Reader(new("store", 1, [new("legacy", 0, sink)]));
+        EvidencePosition? boundary = null;
+        foreach (var reader in new IEvidenceReader[] { single, segmented })
+        {
+            var first = await reader.ReadAsync(query, null, inspection.Request, clock.Now, Token);
+            first.Candidates.Should().BeEmpty();
+            first.ScanLimitReached.Should().BeTrue();
+            first.HasMore.Should().BeTrue();
+            first.ScannedThrough.Should().NotBeNull();
+            boundary ??= first.ScannedThrough;
+            first.ScannedThrough.Should().Be(boundary);
+            var last = await reader.ReadAsync(query, new(first.Snapshot, first.ScannedThrough), inspection.Request, clock.Now, Token);
+            last.Candidates.Should().ContainSingle().Which.Record.Reference.Id.Should().Be(critical.EvidenceId);
+            last.HasMore.Should().BeFalse();
+            last.ScanLimitReached.Should().BeFalse();
+        }
+    }
 
     [WindowsFact]
     public async Task Committed_audit_pivot_recovers_interrupted_validation_without_widening_the_operation()

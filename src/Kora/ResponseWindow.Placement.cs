@@ -21,6 +21,8 @@ public sealed partial class ResponseWindow
     private volatile bool placementLoading;
     private bool compactPlacementChanged;
     private bool expandedPlacementChanged;
+    private bool activeSessionGroupChanged;
+    private bool doneSessionGroupChanged;
     private bool applyingPlacement;
     private long placementRevision;
     private Task placementWrites = Task.CompletedTask;
@@ -31,11 +33,20 @@ public sealed partial class ResponseWindow
         placementPreferences = preferences;
         placementLogger = logger ?? NullLogger.Instance;
         PropertyChanged += OnPlacementChanged;
+        SessionWorkspace.SessionGroupExpansionChanged += (_, group) =>
+        {
+            if (group == SessionInteractionView.SessionSidebarGroup.Active) { activeSessionGroupChanged = true; }
+            else { doneSessionGroupChanged = true; }
+            FlushPlacement();
+        };
     }
+
+    internal void ContinuePlacementWrites(Task previous) => placementWrites = previous;
 
     /// <summary>Gets the placement this window has loaded and since tracked, or <see langword="null"/> if it never loaded.</summary>
     internal WorkbenchPlacement? ConfirmedPlacement => placementLoaded
-        ? new(compactBounds, expandedBounds, expandedRestoreState == WindowState.Maximized)
+        ? new(compactBounds, expandedBounds, expandedRestoreState == WindowState.Maximized,
+            SessionWorkspace.ActiveSessionsExpanded, SessionWorkspace.DoneSessionsExpanded)
         : null;
 
     /// <summary>
@@ -49,6 +60,7 @@ public sealed partial class ResponseWindow
         compactBounds = placement.Compact;
         expandedBounds = placement.Expanded;
         expandedRestoreState = placement.ExpandedMaximized ? WindowState.Maximized : WindowState.Normal;
+        SessionWorkspace.RestoreSessionGroups(placement.ActiveSessionsExpanded, placement.DoneSessionsExpanded);
         placementLoaded = true;
     }
 
@@ -64,9 +76,15 @@ public sealed partial class ResponseWindow
     private async Task LoadPlacementAsync(IWorkbenchPlacementPreferences preferences, long revision)
     {
         var token = placementLifetime.Token;
+        WorkbenchPlacement? saved = null;
+        var readCompleted = false;
         try
         {
-            var saved = await Task.Run(preferences.Load, token).ConfigureAwait(false);
+#pragma warning disable VSTHRD003 // Joins only the previous owned window's retained writes before reading shared layout.
+            await placementWrites.ConfigureAwait(false);
+#pragma warning restore VSTHRD003
+            saved = await Task.Run(preferences.Load).ConfigureAwait(false);
+            readCompleted = true;
             if (sessionWindowClosed) { return; }
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
@@ -77,10 +95,14 @@ public sealed partial class ResponseWindow
                     expandedBounds = saved?.Expanded;
                     expandedRestoreState = saved?.ExpandedMaximized == true ? WindowState.Maximized : WindowState.Normal;
                 }
+                SessionWorkspace.RestoreSessionGroups(
+                    activeSessionGroupChanged ? SessionWorkspace.ActiveSessionsExpanded : saved?.ActiveSessionsExpanded ?? true,
+                    doneSessionGroupChanged ? SessionWorkspace.DoneSessionsExpanded : saved?.DoneSessionsExpanded ?? true);
                 placementLoaded = true;
                 if (placementRevision == revision && IsVisible && viewModel.CanRevealPrivatePresentation)
                 { ApplyPlacement(IsExpanded); }
                 else { CaptureNormalBounds(); }
+                if (activeSessionGroupChanged || doneSessionGroupChanged) { FlushPlacement(); }
             }, DispatcherPriority.Normal, token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -89,9 +111,24 @@ public sealed partial class ResponseWindow
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            ReportPlacementFailure(exception, $"{AssistantNameDisplay.Current.Name} couldn't restore where this window was last placed. Your saved position wasn't changed.");
+            ReportPlacementFailure(exception, $"{AssistantNameDisplay.Current.Name} couldn't restore this window's layout and session group choices. Your saved choices weren't changed.");
         }
-        finally { placementLoading = false; }
+        finally
+        {
+            if (sessionWindowClosed && !placementLoaded && readCompleted && (activeSessionGroupChanged || doneSessionGroupChanged))
+            {
+                var snapshot = new WorkbenchPlacement(
+                    compactPlacementChanged ? compactBounds : saved?.Compact,
+                    expandedPlacementChanged ? expandedBounds : saved?.Expanded,
+                    expandedPlacementChanged ? expandedRestoreState == WindowState.Maximized : saved?.ExpandedMaximized == true,
+                    activeSessionGroupChanged ? SessionWorkspace.ActiveSessionsExpanded : saved?.ActiveSessionsExpanded ?? true,
+                    doneSessionGroupChanged ? SessionWorkspace.DoneSessionsExpanded : saved?.DoneSessionsExpanded ?? true);
+#pragma warning disable VSTHRD003 // Joins only this closed window's retained atomic writes before saving its pending choices.
+                await SavePlacementAsync(placementWrites, preferences, snapshot).ConfigureAwait(false);
+#pragma warning restore VSTHRD003
+            }
+            placementLoading = false;
+        }
     }
 
     private void CaptureNormalBounds()
@@ -185,7 +222,8 @@ public sealed partial class ResponseWindow
         if (placementPreferences is null || !placementLoaded || applyingPlacement) { return; }
         CaptureModePlacement();
         var snapshot = new WorkbenchPlacement(compactBounds, expandedBounds,
-            expandedRestoreState == WindowState.Maximized);
+            expandedRestoreState == WindowState.Maximized,
+            SessionWorkspace.ActiveSessionsExpanded, SessionWorkspace.DoneSessionsExpanded);
         var previous = placementWrites;
         placementWrites = SavePlacementAsync(previous, placementPreferences, snapshot);
         PlacementOperation = placementWrites;
@@ -199,13 +237,13 @@ public sealed partial class ResponseWindow
         try { await Task.Run(() => preferences.Save(snapshot)).ConfigureAwait(false); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            ReportPlacementFailure(exception, $"{AssistantNameDisplay.Current.Name} couldn't save where this window is placed, so it may open somewhere else next time.");
+            ReportPlacementFailure(exception, $"{AssistantNameDisplay.Current.Name} couldn't save this window's layout and session group choices. They may change next time you open it.");
         }
     }
 
     private void ReportPlacementFailure(Exception exception, string message)
     {
-        DesktopLog.Error(placementLogger, exception, "Loading or saving device-local window placement");
+        DesktopLog.Error(placementLogger, exception, "Loading or saving device-local window layout");
         if (sessionWindowClosed) { return; }
         Dispatcher.UIThread.Post(() =>
         {

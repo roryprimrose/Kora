@@ -80,7 +80,8 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
         }
     }
 
-    internal EvidenceView(EvidenceViewModel model, Window owner, Func<bool> admitted, MainViewModel? typographyHost = null)
+    internal EvidenceView(EvidenceViewModel model, Window owner, Func<bool> admitted, MainViewModel? typographyHost = null,
+        Func<string, Task>? writeRecordDetails = null)
     {
         this.owner = owner;
         typographyHost?.EnsureReaderTypographyAvailable();
@@ -88,7 +89,7 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
         SearchRow.SizeChanged += (_, args) =>
         {
             var width = args.NewSize.Width;
-            var wrapFilters = width < 1000;
+            var wrapFilters = width < 920;
             var wrapActions = width < 440;
             Grid.SetColumnSpan(SearchFilters, wrapFilters ? 3 : 1);
             Grid.SetRow(SearchInput, wrapFilters ? 1 : 0);
@@ -97,19 +98,25 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
             Grid.SetRow(SearchActions, wrapActions ? 2 : wrapFilters ? 1 : 0);
             Grid.SetColumn(SearchActions, wrapActions ? 0 : 2);
             Grid.SetColumnSpan(SearchActions, wrapActions ? 3 : 1);
-            SearchActions.Margin = wrapActions ? new(0, 0, 0, 6) : new(10, 24, 0, 6);
+            SearchActions.Margin = wrapActions ? new(0, 0, 0, 6) : new(10, 0, 0, 6);
         };
         DataContextChanged += OnDataContextChanged;
         DataContext = model;
+        SizeChanged += (_, _) => UpdatePaneLayout();
+        LayoutUpdated += UpdateVisibleRecords;
         lifetime = new(this, owner, admitted);
         lifetime.PresentationChanged += OnPresentationChanged;
+        BindScopePicker(model);
+        ExceptionReportWindow? reportWindow = null;
+        BindRecordActions(model, writeRecordDetails, ReviewReport);
         BindAutomaticRefresh(model);
         owner.Closed += OnOwnerClosed;
-        ExceptionReportWindow? reportWindow = null;
         Closed += (_, _) => reportWindow?.Close();
         Records.ItemTemplate = new FuncDataTemplate<EvidenceRecord>((record, _) =>
             record is null ? null : CreateRecordRow(record));
-        var scaleDetails = NativeReaderTypography.Capture(Details);
+        Records.ContainerPrepared += (_, _) => RefreshFailureReports(model);
+        var recordFontSize = Records.FontSize;
+        void ScaleRecords(int percent) => Records.FontSize = recordFontSize * percent / ReaderTextScaleSettings.DefaultPercent;
         var retired = false;
         var updatingTypography = false;
         model.PropertyChanged += OnPageChanged;
@@ -117,9 +124,13 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
         Closed += (_, _) =>
         {
             retired = true;
+            failureReportPage = null;
+            supportingReports.Clear();
+            expandedReports.Clear();
+            LayoutUpdated -= UpdateVisibleRecords;
             model.PropertyChanged -= OnPageChanged;
             if (typographyHost is not null) { typographyHost.PropertyChanged -= OnPreferenceChanged; }
-            scaleDetails(ReaderTextScaleSettings.DefaultPercent);
+            ScaleRecords(ReaderTextScaleSettings.DefaultPercent);
         };
         UpdateTypography();
         lifetime.ActivationChanged += (_, _) => { model.EnsurePresentationAdmission(); UpdateTypography(); };
@@ -136,7 +147,6 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
             model.ResetSearch(model.IsAudit ? EvidenceSource.AuthorityAudit : EvidenceSource.Log);
             SearchText.Focus();
         };
-        MoreScopes.Click += async (_, _) => await model.LoadScopesAsync();
         Search.Click += async (_, _) => await model.SearchAsync();
         SearchText.KeyDown += async (_, args) =>
         {
@@ -167,7 +177,7 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
             if (!restoring) { model.Select(Records.SelectedItem as EvidenceRecord); }
         };
         Closed += (_, _) => model.Close();
-        foreach (var input in this.GetLogicalDescendants().OfType<TextBox>())
+        foreach (var input in this.GetLogicalDescendants().OfType<TextBox>().Append(ScopeSearch).Distinct())
         {
             input.CopyingToClipboard += (_, args) => args.Handled = true;
             input.CuttingToClipboard += (_, args) => args.Handled = true;
@@ -180,13 +190,13 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
                 ReturnToResults();
                 return;
             }
-            if (args.KeyModifiers.HasFlag(KeyModifiers.Control) && args.Key is Key.C or Key.X or Key.Insert
-                || args.KeyModifiers.HasFlag(KeyModifiers.Shift) && args.Key == Key.Delete)
+            if (IsClipboardShortcut(args))
             {
                 args.Handled = true;
                 return;
             }
-            if (args.Key == Key.Escape && owner is EvidenceWindow) { Close(); args.Handled = true; }
+            if (args.Key == Key.Escape && ScopePopup.IsOpen) { CloseScopePicker(restoreFocus: true); args.Handled = true; }
+            else if (args.Key == Key.Escape && owner is EvidenceWindow) { Close(); args.Handled = true; }
         }, RoutingStrategies.Tunnel);
 
         Control CreateRecordRow(EvidenceRecord record)
@@ -194,99 +204,133 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
             var original = model.Records;
             var revision = model.FilterRevision;
             var row = new StackPanel { Spacing = 2 };
-            var summary = ActivityDisplay.Summary(record);
-            var heading = new Grid { ColumnDefinitions = new("*,Auto"), RowDefinitions = new("Auto,Auto") };
-            var stage = new Grid { ColumnDefinitions = new("Auto,*") };
-            var outcome = new TextBlock { Name = "RecordStage", Text = ActivityDisplay.Outcome(record),
+            var summary = model.RecordStatement(record);
+            var heading = new Grid { ColumnDefinitions = new("Auto,*") };
+            var statement = new TextBlock { Name = "RecordStatement", Text = summary,
                 FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
-            Grid.SetColumn(outcome, 1);
-            stage.Children.Add(outcome);
-            heading.Children.Add(stage);
-            if (record.Audit is null && record.Level is not null)
-            {
-                var indicator = new Border { Width = 3, Height = 16, CornerRadius = new(1), Margin = new(0, 0, 6, 0),
-                    VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
-                var brush = record.Level switch
-                {
-                    "Error" or "Critical" => "KoraErrorBrush",
-                    "Warning" => "KoraWarningBrush",
-                    _ => "KoraMutedForegroundBrush",
-                };
-                indicator.Bind(Border.BackgroundProperty, indicator.GetResourceObservable(brush));
-                stage.Children.Add(indicator);
-            }
+            Grid.SetColumn(statement, 1);
+            heading.Children.Add(statement);
+            var icon = new Avalonia.Controls.Shapes.Path { Name = "RecordContextIcon", Width = 16, Height = 16,
+                Margin = new(0, 2, 8, 0), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top,
+                Stretch = Stretch.Uniform, StrokeThickness = 1.5,
+                Data = Geometry.Parse(record.Host is null
+                    ? "M 1,2 L 15,2 L 15,11 L 1,11 Z M 8,11 L 8,14 M 5,14 L 11,14"
+                    : "M 2,2 L 14,2 L 14,11 L 7,11 L 3,14 L 3,11 L 2,11 Z") };
+            icon.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty, icon.GetResourceObservable("KoraMutedForegroundBrush"));
+            Avalonia.Automation.AutomationProperties.SetName(icon, ActivityDisplay.Context(record));
+            heading.Children.Add(icon);
             var time = new TextBlock { Name = "RecordTime", Text = ActivityDisplay.Time(record),
-                Margin = new(12, 0, 0, 0), FontSize = 11, TextWrapping = TextWrapping.Wrap };
+                FontSize = 11, TextWrapping = TextWrapping.Wrap };
             time.IsVisible = !string.IsNullOrEmpty(time.Text);
             time.Bind(TextBlock.ForegroundProperty, time.GetResourceObservable("KoraMutedForegroundBrush"));
-            Grid.SetColumn(time, 1);
-            heading.Children.Add(time);
-            heading.SizeChanged += (_, args) =>
-            {
-                var narrow = args.NewSize.Width < 420;
-                Grid.SetColumnSpan(stage, narrow ? 2 : 1);
-                Grid.SetRow(time, narrow ? 1 : 0);
-                Grid.SetColumn(time, narrow ? 0 : 1);
-                Grid.SetColumnSpan(time, narrow ? 2 : 1);
-                time.Margin = narrow ? new(0) : new(12, 0, 0, 0);
-            };
             row.Children.Add(heading);
-            if (model.ShowRowAction(record))
-            { row.Children.Add(new TextBlock { Name = "RecordAction", Text = ActivityDisplay.Title(record), TextWrapping = TextWrapping.Wrap }); }
+            var metadata = new WrapPanel();
+            metadata.Children.Add(new TextBlock { Name = "RecordCategory", Text = ActivityDisplay.Category(record), FontSize = 11,
+                Margin = new(0, 0, 12, 0), TextWrapping = TextWrapping.Wrap });
+            metadata.Children.Add(new TextBlock { Name = "RecordResult", Text = ActivityDisplay.Result(record), FontSize = 11,
+                Margin = new(0, 0, 12, 0), TextWrapping = TextWrapping.Wrap });
+            time.Margin = new(0, 0, 12, 0);
+            metadata.Children.Add(time);
+            row.Children.Add(metadata);
+            if (record.Audit is not null)
+            {
+                foreach (var section in AuditRecordDetails.Create(record).Sections.Where(section =>
+                    !string.Equals(section.Heading, "Reason", StringComparison.Ordinal)
+                    && !string.Equals(section.Heading, "Source", StringComparison.Ordinal)))
+                { row.Children.Add(new TextBlock { Text = section.Text, TextWrapping = TextWrapping.Wrap }); }
+            }
             if (model.ShowRowSource(record))
             {
                 var source = new TextBlock { Name = "RecordSource", Text = ActivityDisplay.SourceName(record.Reference.Source),
                     TextWrapping = TextWrapping.Wrap, FontSize = 11 };
                 source.Bind(TextBlock.ForegroundProperty, source.GetResourceObservable("KoraMutedForegroundBrush"));
-                row.Children.Add(source);
+                metadata.Children.Add(source);
             }
             if (model.IsStartingRecord(record))
             { row.Children.Add(new TextBlock { Text = "Starting record", FontWeight = FontWeight.SemiBold }); }
-            Avalonia.Automation.AutomationProperties.SetName(row, summary);
-            var links = new WrapPanel();
-            links.Classes.Add("record-actions");
-            if (model.OffersRequest(record)) { Link("This request", model.ReadRequestAsync); }
-            if (model.OffersDiagnostics(record)) { Link("Application logs", model.ReadActivityAsync); }
-            if (model.OffersTrace(record)) { Link("Related activity", model.ReadTraceAsync); }
-            if (model.OffersExceptionReport(record)) { Link("Review problem report", ReviewReport); }
-            var number = 0;
-            var missing = 0;
-            foreach (var segment in record.RelatedSegments)
+            void AccessibleName() => Avalonia.Automation.AutomationProperties.SetName(row,
+                ActivityDisplay.Context(record) + "; " + ActivityDisplay.Category(record) + "; " + ActivityDisplay.Result(record)
+                + "; " + summary + "; " + ActivityDisplay.Time(record));
+            AccessibleName();
+            model.PropertyChanged += UpdateStatement;
+            row.DetachedFromVisualTree += (_, _) => model.PropertyChanged -= UpdateStatement;
+            void UpdateStatement(object? sender, PropertyChangedEventArgs args)
             {
-                number++;
-                if (segment.Record is null)
-                {
-                    missing++;
-                    continue;
-                }
-                var label = record.RelatedSegments.Count == 1 ? "Linked record" : $"Linked record {number}";
-                if (segment.Status == EvidenceSegmentStatus.ExpiredButPresent) { label += " (past deletion date)"; }
-                Link(label, () => model.NavigateAsync(segment));
+                if (!string.Equals(args.PropertyName, nameof(EvidenceViewModel.ScopeChoices), StringComparison.Ordinal)) { return; }
+                summary = model.RecordStatement(record);
+                statement.Text = summary;
+                AccessibleName();
             }
-            if (links.Children.Count > 0) { row.Children.Add(links); }
-            if (missing != 0)
-            { row.Children.Add(new TextBlock { Text = $"Unavailable linked records: {missing}", TextWrapping = TextWrapping.Wrap }); }
-            return row;
-
-            void Link(string label, Func<Task> read)
+            var content = new Grid { ColumnDefinitions = new("*,68") };
+            content.Children.Add(row);
+            var actions = new StackPanel { Name = "RecordActions", Orientation = Avalonia.Layout.Orientation.Horizontal,
+                Spacing = 4, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top };
+            actions.Classes.Add("record-actions");
+            Grid.SetColumn(actions, 1);
+            content.Children.Add(actions);
+            if (ActivityDisplay.SupportingFailureReports(record, original).Count == 2)
             {
-                var link = new HyperlinkButton { Content = label, Margin = new(0, 0, 12, 0), Padding = new(0), MinHeight = 28 };
-                Avalonia.Automation.AutomationProperties.SetName(link, label + ": " + summary);
-                links.Children.Add(link);
-                bool Current() => !disposed && IsBoundTo(model) && IsNativePresented && link.IsAttachedToVisualTree()
-                    && ReferenceEquals(link.DataContext, record) && model.IsCurrentRow(record, original, revision);
-                link.Click += async (_, args) =>
+                var disclosure = new HyperlinkButton { Name = "SupportingFailureReports", Content = "Show supporting reports (2)",
+                    MinHeight = 28, Padding = new(0), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
+                disclosure.Click += (_, _) =>
+                {
+                    if (disposed || !IsBoundTo(model) || !IsNativePresented || !model.IsCurrentRow(record, original, revision)) { return; }
+                    if (!expandedReports.Add(record.Reference)) { expandedReports.Remove(record.Reference); }
+                    disclosure.Content = expandedReports.Contains(record.Reference) ? "Hide supporting reports (2)" : "Show supporting reports (2)";
+                    RefreshFailureReports(model);
+                };
+                row.Children.Add(new TextBlock { Text = "Three reports describe this interrupted activity search.", TextWrapping = TextWrapping.Wrap });
+                row.Children.Add(disclosure);
+            }
+            if (model.OffersDiagnostics(record))
+            {
+                var logs = IconButton("RecordLogs", "View application logs", WorkbenchIcons.Logs);
+                logs.Click += async (_, args) =>
                 {
                     args.Handled = true;
-                    if (!Current()) { return; }
-                    Records.SelectedItem = record;
-                    if (!Current() || !ReferenceEquals(Records.SelectedItem, record)) { return; }
-                    await read();
-                    if (disposed || !model.IsLinked || !model.CanQuery || ReferenceEquals(original, model.Records)) { return; }
-                    UpdateLayout();
-                    Back.Focus();
-                    Back.BringIntoView();
+                    await (RecordActionOperation = NavigateAsync(logs, model.ReadActivityAsync));
                 };
+                actions.Children.Add(logs);
+            }
+            var more = IconButton("RecordMenu", "More record actions", Geometry.Parse(
+                "M 3,7 A 1,1 0 1 1 3,9 A 1,1 0 1 1 3,7 M 8,7 A 1,1 0 1 1 8,9 A 1,1 0 1 1 8,7 M 13,7 A 1,1 0 1 1 13,9 A 1,1 0 1 1 13,7"));
+            more.Tag = record;
+            actions.Children.Add(more);
+            var missing = record.RelatedSegments.Count(segment => segment.Record is null);
+            if (missing != 0)
+            { row.Children.Add(new TextBlock { Text = $"Unavailable linked records: {missing}", TextWrapping = TextWrapping.Wrap }); }
+            var resultBorder = new Border { Name = "RecordResultBorder", Child = content, BorderThickness = new(3, 0, 0, 0),
+                Padding = new(8, 0, 0, 0), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
+            resultBorder.Bind(Border.BorderBrushProperty, resultBorder.GetResourceObservable(ActivityDisplay.ResultBrush(record)));
+            return resultBorder;
+
+            static Button IconButton(string name, string label, Geometry geometry)
+            {
+                var button = new Button { Name = name };
+                button.Classes.Add("record-icon");
+                Avalonia.Automation.AutomationProperties.SetName(button, label);
+                ToolTip.SetTip(button, label);
+                var path = new Avalonia.Controls.Shapes.Path { Data = geometry, Width = 16, Height = 16,
+                    Stretch = string.Equals(name, "RecordMenu", StringComparison.Ordinal) ? Stretch.None : Stretch.Uniform,
+                    StrokeThickness = 1.5, StrokeLineCap = PenLineCap.Round };
+                path.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty, button.GetObservable(ForegroundProperty));
+                button.Content = path;
+                return button;
+            }
+
+            async Task NavigateAsync(Button button, Func<Task> read)
+            {
+                bool Current() => !disposed && IsBoundTo(model) && IsNativePresented && button.IsAttachedToVisualTree()
+                    && ReferenceEquals(button.DataContext, record) && model.IsCurrentRow(record, original, revision);
+                if (!Current()) { return; }
+                Records.SelectedItem = record;
+                if (!Current() || !ReferenceEquals(Records.SelectedItem, record)) { return; }
+                await read();
+                if (disposed || !model.IsLinked || !model.CanQuery || ReferenceEquals(original, model.Records)) { return; }
+                UpdateLayout();
+                Back.Focus();
+                Back.BringIntoView();
             }
         }
 
@@ -317,7 +361,31 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
 
         void OnPageChanged(object? sender, PropertyChangedEventArgs args)
         {
+            if (args.PropertyName is nameof(EvidenceViewModel.Records) or nameof(EvidenceViewModel.SelectedRecord))
+            { RefreshFailureReports(model, args.PropertyName is nameof(EvidenceViewModel.SelectedRecord)); }
             if (string.Equals(args.PropertyName, nameof(EvidenceViewModel.HasPage), StringComparison.Ordinal)) { UpdateTypography(); }
+            if (args.PropertyName is nameof(EvidenceViewModel.HasSelection) or nameof(EvidenceViewModel.HasPage))
+            { UpdatePaneLayout(); }
+        }
+
+        void UpdatePaneLayout()
+        {
+            HeaderViewport.MaxHeight = Math.Max(96, Bounds.Height * 0.45);
+        }
+
+        void UpdateVisibleRecords(object? sender, EventArgs args)
+        {
+            var count = model.Records.Count;
+            VisibleRecords.IsVisible = count != 0;
+            if (count == 0) { VisibleRecords.Text = string.Empty; return; }
+            var visible = Records.GetVisualDescendants().OfType<ListBoxItem>().Count(item => item.IsEffectivelyVisible
+                && item.TranslatePoint(default, Records) is { } point
+                && point.Y < Records.Bounds.Height && point.Y + item.Bounds.Height > 0);
+            var text = $"Showing {visible} of {count} loaded records."
+                + (visible < count - GroupedReportCount ? " Scroll to see the rest." : string.Empty)
+                + (GroupedReportCount == 0 ? string.Empty
+                    : $" {GroupedReportCount} supporting reports are grouped; use Show supporting reports to read them.");
+            if (!string.Equals(VisibleRecords.Text, text, StringComparison.Ordinal)) { VisibleRecords.Text = text; }
         }
 
         async Task RunIssueOperationAsync(Func<Task> operation)
@@ -350,7 +418,7 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
                     // New windows still require confirmed evidence at constructor admission.
                     if (!model.EnsurePresentationAdmission() || !model.HasPage)
                     {
-                        scaleDetails(ReaderTextScaleSettings.DefaultPercent);
+                        ScaleRecords(ReaderTextScaleSettings.DefaultPercent);
                     }
                     return;
                 }
@@ -359,7 +427,7 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
                 {
                     retired = true;
                     model.Close();
-                    scaleDetails(ReaderTextScaleSettings.DefaultPercent);
+                    ScaleRecords(ReaderTextScaleSettings.DefaultPercent);
                     Close();
                     typographyHost!.ReportEvidencePresentationUnavailable();
                     return;
@@ -367,10 +435,10 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
                 var admitted = model.EnsurePresentationAdmission();
                 var percent = admitted && model.HasPage && typographyHost is not null
                     ? typographyHost.ReaderTextScalePercent : ReaderTextScaleSettings.DefaultPercent;
-                scaleDetails(percent);
+                ScaleRecords(percent);
                 if (!model.EnsurePresentationAdmission() || !model.HasPage)
                 {
-                    scaleDetails(ReaderTextScaleSettings.DefaultPercent);
+                    ScaleRecords(ReaderTextScaleSettings.DefaultPercent);
                 }
             }
             finally { updatingTypography = false; }

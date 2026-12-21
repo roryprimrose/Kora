@@ -23,6 +23,49 @@ public sealed partial class SessionsViewModelTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task ConversationFailureRecordsTheKnownOperationAndStageWithoutGuessingCauseOrDuplicatingTheError(bool admissionDenied)
+    {
+        using var fixture = new InteractionStorageFixture();
+        await fixture.InitializeAsync();
+        var access = new WindowsSqliteSessionWorkspaceTests.Access { CanInspect = !admissionDenied };
+        var sink = new WindowsSqliteEvidenceSink(fixture.Paths);
+        sink.Initialize();
+        var evidence = new DurableEvidenceQuery(new WindowsSqliteEvidenceReader(sink), access, fixture.Time,
+            NullLogger<DurableEvidenceQuery>.Instance);
+        var logger = new FailureLogger();
+        var viewer = new SessionsViewModel(WindowsSqliteSessionWorkspaceTests.Service(fixture, access), evidence, access, logger);
+        try
+        {
+            await viewer.NextAsync();
+            logger.Events.Should().ContainSingle();
+            var entry = logger.Events[0];
+            entry.Id.Should().Be(316);
+            (entry.Properties["SessionOperation"]?.ToString()).Should().Be("NextPage");
+            (entry.Properties["Stage"]?.ToString()).Should().Be(admissionDenied ? "Admission" : "Operation");
+            (entry.Properties["Reason"]?.ToString()).Should().Be(admissionDenied ? "PrivateAccessUnavailable" : "Unknown");
+            entry.Properties["ExceptionType"].Should().Be("InvalidOperationException");
+            entry.Properties.Keys.Should().BeEquivalentTo("SessionOperation", "Stage", "Reason", "ExceptionType", "{OriginalFormat}");
+        }
+        finally { viewer.Close(); }
+    }
+
+    private sealed class FailureLogger : Microsoft.Extensions.Logging.ILogger<SessionsViewModel>
+    {
+        internal List<(int Id, Dictionary<string, object?> Properties)> Events { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId,
+            TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            exception.Should().BeNull("only the exception type is admitted");
+            if (state is IEnumerable<KeyValuePair<string, object?>> values)
+            { Events.Add((eventId.Id, values.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal))); }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task Closing_pending_passive_read_clears_late_records_and_never_changes_lifecycle_or_admits_work(bool next)
     {
         using var fixture = new InteractionStorageFixture();

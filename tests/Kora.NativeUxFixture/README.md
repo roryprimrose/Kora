@@ -144,8 +144,10 @@ serials, user names, profile paths or unrelated desktop content.
    (Windows+Ctrl+Enter). Using Tab/Shift+Tab and Enter/Space, open **Appearance**,
    **Sessions**, **Guide and owned immutable details**, and **Review local version**.
    On each surface verify that the title, control names/roles, selected values,
-   disabled state, and focused item are announced understandably. Open a guide
-   detail, close the detail with Escape, and verify focus returns to its owner.
+   disabled state, and focused item are announced understandably. Leave the guide
+   open and choose **Open immutable start page for the guide lifetime trial**
+   on the fixture launcher. Close the detail with Escape and verify focus returns
+   to its guide owner.
    A visible label alone is not a screen-reader pass.
 2. **SR02: truthful question/status announcements.** In **Review local version**,
    choose the available choice, review, save a draft, review again and submit.

@@ -13,7 +13,7 @@
   <Grid x:Name="PermissionLayoutRoot" MinWidth="610" MinHeight="700"
         RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="12">
     <StackPanel Spacing="8">
-      <TextBlock Text="Permissions you've given Kora for specific actions and web addresses"
+      <TextBlock Classes="standalone-heading" Text="Permissions you've given Kora for specific actions and web addresses"
                  AutomationProperties.Name="Permissions" FontSize="18" TextWrapping="Wrap" />
       <TextBlock Text="Active means the permission is still saved, not that it applies right now. Revoking a permission stops it from being used again, but doesn't stop or undo anything already running."
                  AutomationProperties.Name="Exact grant scope and evidence limitations" TextWrapping="Wrap" />

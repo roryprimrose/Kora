@@ -57,6 +57,7 @@ public sealed class SettingsBrowser : UserControl, IDisposable
     private bool initialized;
     private bool disposed;
     private bool filtering;
+    private string? appliedQuery;
     // Unfiltered All settings shows pages progressively so the first frame does not lay out every page at once.
     private int revealedPages = int.MaxValue;
 
@@ -262,6 +263,7 @@ public sealed class SettingsBrowser : UserControl, IDisposable
         var wasRevealed = IsFullyRevealed;
         SelectedItem = null;
         Filter = query;
+        appliedQuery = null;
         ApplyFilter();
         CompleteNavigationReveal(wasRevealed);
         results.Offset = default;
@@ -384,6 +386,9 @@ public sealed class SettingsBrowser : UserControl, IDisposable
         try
         {
             var query = Filter.Trim();
+            // Route a new search once. Tree selection and live value changes only refresh its results.
+            var newSearch = !string.Equals(appliedQuery, query, StringComparison.Ordinal);
+            appliedQuery = query;
             var exact = FindSetting(query);
             // Model settings moved in the tree, not in the public command and deep-link contract.
             var providerPath = query.Equals("settings.providers", StringComparison.OrdinalIgnoreCase)
@@ -393,10 +398,10 @@ public sealed class SettingsBrowser : UserControl, IDisposable
                 || query.Equals("Default service and model", StringComparison.OrdinalIgnoreCase)
                 || query.Equals("For new chats", StringComparison.OrdinalIgnoreCase);
             var path = providerPath ? "settings.models" : modelPath ? "settings.models.for-new-chats" : query;
-            var namespaceNode = scopes.FirstOrDefault(pair =>
+            var (namespaceNode, namespaceScope) = scopes.FirstOrDefault(pair =>
                 path.Length > 0 && (string.Equals(pair.Value.Namespace, path, StringComparison.OrdinalIgnoreCase)
                 || pair.Value.Page is not null && pair.Value.Group.Length == 0
-                    && string.Equals(pair.Value.Namespace["settings.".Length..], path, StringComparison.OrdinalIgnoreCase))).Key;
+                    && string.Equals(pair.Value.Namespace["settings.".Length..], path, StringComparison.OrdinalIgnoreCase)));
             var isIdPath = query.Contains('.', StringComparison.Ordinal)
                 && query.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '-');
             if (exact is null && namespaceNode is null && !isIdPath && query.Length > 0)
@@ -406,16 +411,16 @@ public sealed class SettingsBrowser : UserControl, IDisposable
                     .Take(2).ToArray();
                 if (named.Length == 1) { exact = named[0]; }
             }
-            if (namespaceNode is not null)
+            if (newSearch && namespaceNode is not null)
             {
                 navigation.SelectedItem = namespaceNode;
                 foreach (var ancestor in namespaceNode.GetLogicalAncestors().OfType<TreeViewItem>())
                 { ancestor.IsExpanded = true; }
             }
-            else if (exact is not null && SelectedScope.Page is not null)
+            else if (newSearch && exact is not null && SelectedScope.Page is not null)
             { navigation.SelectedItem = scopes.Single(pair => pair.Value.Page is null).Key; }
             var scope = SelectedScope;
-            ShowingOverview = scope.Group.Length == 0 && (query.Length == 0 || namespaceNode is not null);
+            ShowingOverview = scope.Group.Length == 0 && (query.Length == 0 || namespaceScope is { Group.Length: 0 });
             // Searching or choosing a section is explicit navigation: its destination must be shown immediately.
             if (query.Length > 0 || scope.Page is not null) { revealedPages = Items.Count; }
             var terms = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
@@ -425,9 +430,7 @@ public sealed class SettingsBrowser : UserControl, IDisposable
                 var text = entry.Id + " "
                     + entry.Page.Header + " " + entry.Group + " "
                     + string.Join(" ", entry.Text.Select(block => block.Text)) + " " + SettingsSearch.GetValue(entry.Control);
-                var matches = namespaceNode is not null
-                    ? scope.Page is null || ReferenceEquals(scope.Page, entry.Page)
-                        && (scope.Group.Length == 0 || string.Equals(scope.Group, entry.Group, StringComparison.Ordinal))
+                var matches = namespaceScope is not null ? namespaceScope.Contains(entry)
                     : exact is not null ? ReferenceEquals(entry, exact)
                     : !isIdPath && terms.All(term => text.Contains(term, StringComparison.OrdinalIgnoreCase));
                 entry.MatchesFilter = matches;
@@ -436,10 +439,9 @@ public sealed class SettingsBrowser : UserControl, IDisposable
                     matchingScopes.Add(new(entry.Page, string.Empty));
                     matchingScopes.Add(new(entry.Page, entry.Group));
                 }
-                entry.Control.IsVisible = matches && (!ShowingOverview || SettingsSearch.GetShowInOverview(entry.Control))
-                    && (query.Length != 0 && namespaceNode is null || SettingsSearch.GetShowInGroup(entry.Control))
-                    && (scope.Page is null || ReferenceEquals(scope.Page, entry.Page))
-                    && (scope.Group.Length == 0 || string.Equals(scope.Group, entry.Group, StringComparison.Ordinal));
+                entry.Control.IsVisible = matches && scope.Contains(entry)
+                    && (!ShowingOverview || SettingsSearch.GetShowInOverview(entry.Control))
+                    && (query.Length != 0 && namespaceScope is null || SettingsSearch.GetShowInGroup(entry.Control));
             }
             foreach (var (node, category) in scopes)
             { node.IsVisible = category.Page is null || matchingScopes.Contains(category); }
@@ -497,6 +499,9 @@ public sealed class SettingsBrowser : UserControl, IDisposable
     {
         public string Namespace => Page is null ? "settings" : "settings." + Segment(Page.Header)
             + (Group.Length == 0 ? string.Empty : "." + Segment(Group));
+
+        public bool Contains(Entry entry) => (Page is null || ReferenceEquals(Page, entry.Page))
+            && (Group.Length == 0 || string.Equals(Group, entry.Group, StringComparison.Ordinal));
 
         private static string Segment(string title) =>
             string.Join("-", title.ToLowerInvariant().Split([' ', '&'], StringSplitOptions.RemoveEmptyEntries));

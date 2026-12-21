@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
@@ -53,7 +54,8 @@ public sealed partial class AdaptiveInteractionTests
             Dispatcher.UIThread.RunJobs();
             progress.IsIndeterminate.Should().BeFalse();
             progress.IsVisible.Should().BeFalse();
-            status.Text.Should().Contain("Searching");
+            status.Text.Should().BeEmpty();
+            ControlAutomationPeer.CreatePeerForElement(status)!.GetName().Should().Contain("Searching");
             motion.Set(MotionPreference.AnimationsEnabled);
             Dispatcher.UIThread.RunJobs();
             AssertPending(audit);
@@ -63,6 +65,7 @@ public sealed partial class AdaptiveInteractionTests
             status.Text.Should().Contain("failed");
 
             evidence.OpenLogs();
+            window.Width = 490;
             var logs = evidence.OpeningOperation;
             AssertPending(logs);
             reader.Read.SetResult(reader.Page());
@@ -110,7 +113,15 @@ public sealed partial class AdaptiveInteractionTests
                 operation.IsCompleted.Should().BeFalse();
                 model.IsSearching.Should().BeTrue();
                 status.IsEffectivelyVisible.Should().BeTrue();
-                status.Text.Should().Contain("Searching saved activity on this device.");
+                status.Text.Should().BeEmpty();
+                ControlAutomationPeer.CreatePeerForElement(status)!.GetName().Should()
+                    .Contain("Searching saved activity on this device.");
+                ControlAutomationPeer.CreatePeerForElement(status)!.IsOffscreen().Should().BeFalse();
+                status.Bounds.Height.Should().BePositive();
+                var cancel = view.FindControl<Button>("CancelSearch")!;
+                cancel.IsEffectivelyVisible.Should().BeTrue();
+                status.Bounds.Height.Should().BeLessThanOrEqualTo(cancel.Bounds.Height + 1,
+                    "the accessible status must not reserve a wrapped visible progress line");
                 progress.IsEffectivelyVisible.Should().BeTrue();
                 progress.IsIndeterminate.Should().BeTrue();
                 progress.Bounds.Width.Should().BePositive();

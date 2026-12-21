@@ -9,19 +9,91 @@
     Foreground="{DynamicResource KoraForegroundBrush}">
   <UserControl.Styles>
     <StyleInclude Source="/Controls/ActivityWorkspaceStyles.axaml" />
-    <Style Selector="WrapPanel.record-actions">
-      <Setter Property="IsVisible" Value="False" />
+    <Style Selector="ToggleButton.scope-picker">
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Padding" Value="10,4" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Background" Value="{DynamicResource KoraSurfaceBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource KoraForegroundBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource KoraBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     </Style>
-    <Style Selector="ListBoxItem:pointerover WrapPanel.record-actions, ListBoxItem:focus-within WrapPanel.record-actions, ListBoxItem:selected WrapPanel.record-actions">
-      <Setter Property="IsVisible" Value="True" />
+    <Style Selector="ToggleButton.scope-picker:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource KoraSurfaceAltBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.scope-picker:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.scope-picker:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource KoraSurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource KoraAccentBrush}" />
+    </Style>
+    <Style Selector="ListBoxItem">
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBoxItem:selected">
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBoxItem:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource KoraAccentBrush}" />
+    </Style>
+    <Style Selector="StackPanel.record-actions">
+      <Setter Property="Opacity" Value="0" />
+      <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+    <Style Selector="ListBoxItem:pointerover StackPanel.record-actions, ListBoxItem:focus-within StackPanel.record-actions, ListBoxItem:selected StackPanel.record-actions">
+      <Setter Property="Opacity" Value="1" />
+      <Setter Property="IsHitTestVisible" Value="True" />
+    </Style>
+    <Style Selector="Button.record-icon">
+      <Setter Property="Width" Value="28" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="MinWidth" Value="28" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource KoraMutedForegroundBrush}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.record-icon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource KoraSurfaceAltBrush}" />
+    </Style>
+    <Style Selector="Button.record-icon:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource KoraAccentBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
     </Style>
   </UserControl.Styles>
-  <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-  <StackPanel x:Name="EvidenceLayoutRoot" Margin="16" Spacing="8">
-    <TextBlock Text="{Binding DestinationTitle}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
-    <TextBlock Text="{Binding DestinationDescription}" TextWrapping="Wrap"
-               IsVisible="{Binding DestinationDescription, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+  <Grid x:Name="EvidenceLayoutRoot" Margin="16" RowDefinitions="Auto,*,Auto">
+  <ScrollViewer x:Name="HeaderViewport" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+  <StackPanel Spacing="8">
+    <StackPanel Classes.standalone-heading="{Binding !IsLinked}" Spacing="8">
+      <TextBlock Text="{Binding DestinationTitle}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding DestinationDescription}" TextWrapping="Wrap"
+                 IsVisible="{Binding DestinationDescription, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    </StackPanel>
     <TextBlock Text="{Binding IssueScopeDescription}" TextWrapping="Wrap" IsVisible="{Binding IssueScopeDescription, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    <Border x:Name="RecordCopyReview" IsVisible="False" Padding="8" BorderThickness="1"
+            BorderBrush="{DynamicResource KoraBorderBrush}">
+      <StackPanel Spacing="6">
+        <TextBlock Text="Copy details from this record?" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <controls:NamedTextBlock x:Name="RecordCopyStatement" TextWrapping="Wrap" AutomationProperties.Name="Record to copy" />
+        <TextBlock Text="This replaces the clipboard with a labelled text list. Other apps and clipboard history or sync may retain it outside Kora. Raw private fields are not included." TextWrapping="Wrap" />
+        <WrapPanel>
+          <Button x:Name="ConfirmRecordCopy" Content="Copy details" Classes="primary" Margin="0,0,8,0" />
+          <Button x:Name="CancelRecordCopy" Content="Cancel" />
+        </WrapPanel>
+      </StackPanel>
+    </Border>
+    <controls:NamedTextBlock x:Name="RecordActionStatus" IsVisible="False" TextWrapping="Wrap"
+                            AutomationProperties.Name="Record action result" AutomationProperties.LiveSetting="Polite" />
     <Button x:Name="IssueScope" Content="{Binding IssueSwitchLabel}" IsVisible="{Binding HasIssueChoice}"
             IsEnabled="{Binding CanSwitchIssue}" AutomationProperties.Name="{Binding IssueSwitchLabel}" />
     <StackPanel IsVisible="{Binding IsLinked}" Spacing="6">
@@ -38,11 +110,37 @@
       <WrapPanel x:Name="SearchFilters">
         <StackPanel Spacing="4" Margin="0,0,10,6">
           <TextBlock Text="Scope" />
-          <TextBox x:Name="ScopeSearch" Classes="activity-input" Text="{Binding ScopeSearch}" PlaceholderText="Find an active or done session" Width="220"
-                   ContextMenu="{x:Null}" ContextFlyout="{x:Null}" AutomationProperties.Name="Find a session scope" />
-          <ComboBox x:Name="ScopeChoice" Classes="activity-input" ItemsSource="{Binding ScopeChoices}" SelectedItem="{Binding SelectedScope}" Width="220"
-                    AutomationProperties.Name="Activity scope" />
-          <Button x:Name="MoreScopes" Content="Load more sessions" IsVisible="{Binding CanLoadMoreScopes}" />
+          <Panel>
+          <ToggleButton x:Name="ScopeChoice" Classes="scope-picker" Width="220"
+                        AutomationProperties.Name="{Binding SelectedScope.Label, StringFormat='Scope: {0}'}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Text="{Binding SelectedScope.Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <Path Grid.Column="1" Data="M 3,6 L 8,11 L 13,6" Width="12" Height="12" Stretch="Uniform"
+                    Stroke="{Binding #ScopeChoice.Foreground}" StrokeThickness="1.5" VerticalAlignment="Center" />
+            </Grid>
+          </ToggleButton>
+          <Popup x:Name="ScopePopup" PlacementTarget="ScopeChoice" Placement="BottomEdgeAlignedLeft" IsLightDismissEnabled="True"
+                 IsOpen="{Binding #ScopeChoice.IsChecked, Mode=TwoWay}">
+            <Border x:Name="ScopePopupContent" Width="280" MaxWidth="420" Padding="8" CornerRadius="7"
+                    Background="{DynamicResource KoraSurfaceBrush}" BorderBrush="{DynamicResource KoraBorderBrush}" BorderThickness="1"
+                    KeyboardNavigation.TabNavigation="Cycle">
+              <StackPanel Spacing="6">
+                <TextBox x:Name="ScopeSearch" Classes="activity-input" Text="{Binding ScopeSearch}" PlaceholderText="Search sessions"
+                         ContextMenu="{x:Null}" ContextFlyout="{x:Null}" AutomationProperties.Name="Search sessions" />
+                <TextBlock Text="{Binding ScopeChoicesStatus}" TextWrapping="Wrap" Foreground="{DynamicResource KoraMutedForegroundBrush}"
+                           IsVisible="{Binding ScopeChoicesStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                           AutomationProperties.Name="Session scope choices" AutomationProperties.LiveSetting="Polite" />
+                <ListBox x:Name="ScopeOptions" ItemsSource="{Binding ScopeChoices}" MaxHeight="280"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         AutomationProperties.Name="Activity scope choices; choose a session to apply the filter">
+                  <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
+                </ListBox>
+                <Button x:Name="MoreScopes" Content="{Binding ScopeLoadLabel}" IsVisible="{Binding HasScopeLoadAction}"
+                        IsEnabled="{Binding CanLoadMoreScopes}" AutomationProperties.Name="{Binding ScopeLoadLabel}" />
+              </StackPanel>
+            </Border>
+          </Popup>
+          </Panel>
         </StackPanel>
         <StackPanel Spacing="4" Margin="0,0,10,6">
           <TextBlock Text="When" />
@@ -73,11 +171,11 @@
           </TextBox.InnerRightContent>
         </TextBox>
       </StackPanel>
-      <StackPanel x:Name="SearchActions" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Spacing="8" Margin="10,24,0,6">
-        <Button x:Name="Search" Classes="primary action-icon" IsEnabled="{Binding CanQuery}" AutomationProperties.Name="Refresh saved activity">
+      <StackPanel x:Name="SearchActions" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Bottom" Spacing="8" Margin="10,0,0,6">
+        <Button x:Name="Search" Classes="primary action-icon" Height="32" IsEnabled="{Binding CanQuery}" AutomationProperties.Name="Refresh saved activity">
           <StackPanel Orientation="Horizontal" Spacing="6"><Path Data="M 13,6 A 5,5 0 1 0 13,11 M 13,2 L 13,6 L 9,6" /><TextBlock Text="Refresh" /></StackPanel>
         </Button>
-        <Button x:Name="RestoreFilters" Content="Reset filters" IsEnabled="{Binding CanQuery}" />
+        <Button x:Name="RestoreFilters" Content="Reset filters" Height="32" IsEnabled="{Binding CanQuery}" />
       </StackPanel>
     </Grid>
     <WrapPanel IsVisible="{Binding ShowCustomPeriod}">
@@ -99,41 +197,25 @@
       <Button x:Name="CancelSearch" Grid.Column="1" Content="Cancel search" Margin="0,0,10,0"
               IsVisible="{Binding CanCancelSearch}" IsEnabled="{Binding CanCancelSearch}"
               AutomationProperties.Name="Cancel search and return to the previous results" />
-      <controls:NamedTextBlock x:Name="SearchStatus" Grid.Column="2" Text="{Binding ActivityStatus}" TextWrapping="Wrap"
-                               AutomationProperties.Name="Search results" AutomationProperties.LiveSetting="Polite" />
+      <controls:NamedTextBlock x:Name="SearchStatus" Grid.Column="2" Text="{Binding VisibleActivityStatus}" TextWrapping="Wrap"
+                               AutomationProperties.Name="{Binding ActivityStatus}" AutomationProperties.LiveSetting="Polite" />
     </Grid>
-    <Button x:Name="Next" Content="More records" IsVisible="{Binding CanNext}" IsEnabled="{Binding CanNext}" />
-    <controls:ScrollableListBox x:Name="Records" ItemsSource="{Binding Records}" SelectedItem="{Binding SelectedRecord, Mode=OneWay}" MaxHeight="240"
-          IsVisible="{Binding HasPage}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Activity records, newest first" />
-    <StackPanel Spacing="6" IsVisible="{Binding HasPage}">
-      <controls:NamedTextBlock x:Name="Details" Text="{Binding SelectionDetails}" TextWrapping="Wrap"
-                               IsVisible="{Binding ShowSelectionExplanation}"
-                               AutomationProperties.Name="Selected activity" />
-      <Expander x:Name="DiagnosticReferences" Header="Technical references" IsVisible="{Binding HasDiagnosticSelection}"
-                AutomationProperties.Name="Technical references for the selected activity record">
-        <controls:NamedTextBlock Text="{Binding SelectionReferences}" TextWrapping="Wrap" />
-      </Expander>
-    </StackPanel>
-    <StackPanel IsVisible="{Binding HasAuditSelection}">
-    <StackPanel x:Name="AuditDetails" Spacing="10"
-                DataContext="{Binding SelectedAudit}" x:DataType="local:AuditRecordDetails">
-      <controls:NamedTextBlock x:Name="AuditSummary" Text="{Binding Summary}" FontSize="16" TextWrapping="Wrap"
-                               AutomationProperties.Name="What the audit records" />
-      <ItemsControl ItemsSource="{Binding Sections}">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="local:AuditDetailSection">
-            <StackPanel Spacing="4" Margin="0,0,0,4">
-              <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" TextWrapping="Wrap" />
-              <controls:NamedTextBlock Text="{Binding Text}" TextWrapping="Wrap" />
-            </StackPanel>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-      <Expander x:Name="AuditReferences" Header="Technical references" AutomationProperties.Name="Technical references for the selected audit record">
-        <controls:NamedTextBlock Text="{Binding References}" TextWrapping="Wrap" />
-      </Expander>
-    </StackPanel>
-    </StackPanel>
   </StackPanel>
   </ScrollViewer>
+  <Grid x:Name="ResultsLayout" Grid.Row="1" Margin="0,8,0,8">
+    <Grid x:Name="RecordsPane" RowDefinitions="Auto,*">
+      <TextBlock x:Name="VisibleRecords" Margin="0,0,0,6" TextWrapping="Wrap"
+                 AutomationProperties.Name="Visible and loaded activity records" />
+      <controls:ScrollableListBox x:Name="Records" Grid.Row="1" ItemsSource="{Binding Records}" SelectedItem="{Binding SelectedRecord, Mode=OneWay}"
+          IsVisible="{Binding HasPage}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+          ScrollViewer.VerticalScrollBarVisibility="Visible" ScrollViewer.AllowAutoHide="False"
+          AutomationProperties.Name="Activity records; scroll to read all loaded records">
+        <ListBox.ItemsPanel>
+          <ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate>
+        </ListBox.ItemsPanel>
+      </controls:ScrollableListBox>
+    </Grid>
+  </Grid>
+  <Button x:Name="Next" Grid.Row="2" Content="More records" IsVisible="{Binding CanNext}" IsEnabled="{Binding CanNext}" />
+  </Grid>
 </UserControl>

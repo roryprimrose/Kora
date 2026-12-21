@@ -44,6 +44,40 @@ public sealed partial class AdaptiveInteractionTests
     }
 
     [Fact]
+    public async Task ManagementDeleteRevealsTheSelectedConversationAndCancelsWithoutDiscardingInput()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            await f.Run("show sessions");
+            await f.SelectConversation();
+            f.Sessions.Open();
+            var view = f.Sessions.ManagementView!;
+            var target = f.Model.SelectedSessionRecord!;
+            f.Model.ComposerBody = "unsent management input";
+            var conversation = view.FindControl<Expander>("ManagementConversation")!;
+            conversation.IsExpanded = false;
+            view.FindControl<Button>("PreviewDisposition")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await view.ConversationOperation;
+            Dispatcher.UIThread.RunJobs();
+            var question = view.FindControl<SessionDeleteQuestion>("DeleteQuestion")!;
+            conversation.IsExpanded.Should().BeTrue(f.Model.Status);
+            question.IsEffectivelyVisible.Should().BeTrue(f.Model.Status);
+            f.Model.SessionDeletePrompt.Should().Contain(target.Metadata!.Name.Value);
+            f.Model.SessionDeleteReviewText.Should().Contain("haven't sent");
+            f.Model.HasSessionDeleteReview.Should().BeFalse();
+            var cancel = question.FindControl<Button>("CancelSessionDelete")!;
+            cancel.IsFocused.Should().BeTrue();
+            cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            f.Model.CanConfirmDisposition.Should().BeFalse();
+            f.Model.ComposerBody.Should().Be("unsent management input");
+            (await f.Native.Interactions.ReadMetadataAsync(target.Authority.SessionId, f.Native.Token)).Should().Be(target);
+            f.Admission.Calls.Should().Be(0);
+        });
+    }
+
+    [Fact]
     public async Task HostedSessionManagementCompletesCreateAndRenameWithoutOpeningAnotherWindow()
     {
         await HeadlessSession.RunAsync(async () =>

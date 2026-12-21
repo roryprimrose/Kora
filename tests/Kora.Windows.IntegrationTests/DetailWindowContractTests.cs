@@ -111,12 +111,11 @@ public sealed class DetailWindowContractTests
         DetailKeyboardNavigation.Resolve(key, modifiers).ToString().Should().Be(expected);
 
     [Fact]
-    public void DocumentationOnlyOpensItsExactCurrentPageExplicitlyAndRendererIsSharedWithGrants()
+    public void DocumentationRendersInPlaceAndRendererIsSharedWithGrants()
     {
-        Read("DocumentationView.axaml").Should().Contain("Open details (native)");
-        Read("DocumentationView.axaml.cs").Should().Contain("var page = currentPage ?? throw new InvalidOperationException")
-            .And.Contain("OpenEmbeddedPage(page, owner)")
-            .And.Contain("currentPage = page").And.Contain("MarkdownDocumentRenderer.Render(page.Markdown, documentation.GetImages())");
+        Read("DocumentationView.axaml").Should().NotContain("OpenDetails");
+        Read("DocumentationView.axaml.cs").Should().NotContain("OpenEmbeddedPage")
+            .And.Contain("MarkdownDocumentRenderer.Render(page.Markdown, documentation.GetImages())");
         Read("MarkdownDocumentRenderer.cs").Should().Contain("Renderer.Render(markdown, images: images)").And.NotContain("Markdown.Parse");
         Read("NativeDetailRenderer.cs").Should().Contain("MaximumNestingDepth = NativeDetailProfile.MaximumNesting")
             .And.NotContain("UseAdvancedExtensions").And.NotContain("ToHtml").And.NotContain("HttpClient");

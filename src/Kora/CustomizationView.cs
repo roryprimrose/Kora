@@ -144,7 +144,7 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
             run("Filter");
         };
         var browseTop = new StackPanel { Spacing = 8 };
-        browseTop.Children.Add(new TextBlock { Text = "Customizations", FontSize = 22, FontWeight = FontWeight.SemiBold });
+        browseTop.Children.Add(new TextBlock { Classes = { "standalone-heading" }, Text = "Customizations", FontSize = 22, FontWeight = FontWeight.SemiBold });
         var filterLabel = new TextBlock { Text = "Filter artifacts" };
         browseTop.Children.Add(filterLabel);
         var filter = new DockPanel { LastChildFill = true };

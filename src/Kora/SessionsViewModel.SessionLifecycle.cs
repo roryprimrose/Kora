@@ -1,4 +1,5 @@
-using Kora.Core.Commands;
+using Avalonia.Threading;
+
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
 
@@ -6,134 +7,139 @@ namespace Kora;
 
 internal sealed partial class SessionsViewModel
 {
-    private sealed record NativeLifecycleReview(SessionWorkspaceEntry Target, bool Active, Func<bool> Current);
-    private NativeLifecycleReview? lifecycleReview;
     private SessionDispositionPreview? sidebarDeletePreview;
-    private bool sidebarMetadataObserved;
-    private long sidebarMetadataRevision;
     internal long SessionLifecycleInputRevision => Interlocked.Read(ref composerBufferRevision);
 
-    internal Func<bool> CaptureSidebarReviewEligibility()
+    internal Func<bool> CaptureDeleteReviewEligibility()
     {
-        var lifecycle = lifecycleReview;
-        var deletion = sidebarDeletePreview;
-        return () => ReferenceEquals(lifecycleReview, lifecycle) && ReferenceEquals(sidebarDeletePreview, deletion);
+        var deletion = dispositionPreview;
+        return () => deletion is not null && ReferenceEquals(dispositionPreview, deletion);
     }
 
     public bool IsDoneConversation => selected is { Authority.IsActive: false };
-    public bool HasSessionLifecycleReview => lifecycleReview is { } review && review.Current();
-    public bool CanConfirmSessionLifecycle => CanRead && HasSessionLifecycleReview;
-    public string SessionLifecycleConfirmLabel => lifecycleReview?.Active == true ? "Resume session" : "Mark done";
-    public string SessionLifecycleReviewText => HasSessionLifecycleReview && lifecycleReview is { } review
-        ? (review.Active ? "Resume \"" : "Mark \"") + (review.Target.Metadata?.Name.Value ?? SessionName.Default)
-            + (review.Active ? "\" active again? Old work and permissions will not restart."
-                : "\" done? Its history stays available, but session permissions end.")
-            + (ComposerDirty ? "\nThis discards the message you haven't sent in this session. Cancel keeps it." : "")
-            + "\nRunning work, waiting questions or an uncertain outcome prevent this change. Finish the work or resolve it in Session management first."
+    public bool HasSessionDeleteReview => sidebarDeletePreview is not null && CanConfirmDisposition;
+    public bool HasManagementDeleteReview => sidebarDeletePreview is null && CanConfirmDisposition;
+    public string SessionDeletePrompt => CanConfirmDisposition && dispositionPreview is { } preview
+        ? "Delete \"" + (preview.Session.Metadata?.Name.Value ?? SessionName.Default) + "\"?"
         : string.Empty;
-    public bool HasSessionDeleteReview => sidebarDeletePreview is { } preview && ReferenceEquals(preview, dispositionPreview)
-        && CanConfirmDisposition;
-    public string SessionDeleteReviewText => HasSessionDeleteReview && sidebarDeletePreview is { } preview
-        ? DescribeDispositionReadback(preview)
-            + (ComposerDirty ? "\nThis also discards the message you haven't sent in this session." : "")
-            + "\nThis cannot be undone. Cancel keeps the conversation."
+    public string SessionDeleteReviewText => CanConfirmDisposition
+        ? "This removes the session's messages, saved text, session memories, attachments and screenshots from Kora."
+            + (ComposerDirty ? " You'll also lose the message you haven't sent." : "")
+            + " This cannot be undone.\nOriginal files, exports, provider copies, device memories, Always permissions, audit records and logs are kept."
         : string.Empty;
 
-    internal void ReviewSessionLifecycle(bool active, Func<bool> admitted)
+    internal async Task ChangeNativeLifecycleAsync(SessionWorkspaceEntry target, bool active, Func<bool> admitted)
     {
-        if (!(active ? CanResume : CanDone) || !admitted()) { ReportSessionLifecycleStale(); return; }
-        CancelSidebarLifecycleReviews();
-        if (!sidebarMetadataObserved)
-        {
-            service.SessionMetadataChanging += OnSidebarMetadataChanging;
-            sidebarMetadataObserved = true;
-        }
-        var target = RequireSelected();
-        var selection = selectionEpoch;
-        var control = access.ControlRevision;
-        var buffer = Interlocked.Read(ref composerBufferRevision);
-        var metadata = Interlocked.Read(ref sidebarMetadataRevision);
-        bool Current() => !closed && access.CanInspect && access.CanControl && admitted()
-            && selected == target && selectionEpoch == selection && access.ControlRevision == control
-            && Interlocked.Read(ref composerBufferRevision) == buffer && Interlocked.Read(ref sidebarMetadataRevision) == metadata;
-        lifecycleReview = new(target, active, Current);
-        NotifySessionLifecycle();
-    }
-
-    private void OnSidebarMetadataChanging(HostId<SessionIdentity> session)
-    {
-        var review = lifecycleReview;
-        if (review?.Target.Authority.SessionId != session) { return; }
-        Interlocked.Increment(ref sidebarMetadataRevision);
-        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-        {
-            if (ReferenceEquals(lifecycleReview, review)) { CancelSidebarLifecycleReviews(); }
-        });
-    }
-
-    private void ReleaseSidebarLifecycleSources()
-    {
-        if (sidebarMetadataObserved) { service.SessionMetadataChanging -= OnSidebarMetadataChanging; }
-        sidebarMetadataObserved = false;
-    }
-
-    internal async Task ConfirmSessionLifecycleAsync(Func<bool> admitted)
-    {
-        if (!CanConfirmSessionLifecycle || lifecycleReview is not { } review || !admitted())
+        if (!CanControlSessionRows || target.Authority.IsActive == active || !admitted())
         { ReportSessionLifecycleStale(); return; }
-        bool Current() => ReferenceEquals(lifecycleReview, review) && review.Current() && admitted();
-        await ChangeLifecycleAsync(review.Active, Current);
-        lifecycleReview = null;
-        NotifySessionLifecycle();
-        if (!string.IsNullOrEmpty(status))
+        if (CanConfirmDisposition || CanCancelStopAndDelete)
         {
-            status += " Finish running work or waiting questions first. For an uncertain outcome, inspect Session management before a fresh review.";
-            OnPropertyChanged(nameof(Status));
+            ReportNavigationStatus("Finish or cancel the delete review before changing a session.");
+            return;
         }
+        var session = target.Authority.SessionId;
+        if (HasUnsentRetentionInput(session))
+        {
+            ReportNavigationStatus("Open this session to check its unsent message. To remove it, choose Discard this unsent message in Session management.");
+            return;
+        }
+        var original = selected;
+        var selection = selectionEpoch;
+        var control = access.ControlRevision;
+        var buffer = SessionLifecycleInputRevision;
+        var changed = 0;
+        void OnChanging(HostId<SessionIdentity> id)
+        {
+            if (id == session) { Interlocked.Exchange(ref changed, 1); }
+        }
+        bool Current() => !closed && access.CanInspect && access.CanControl && admitted()
+            && selected == original && selectionEpoch == selection && access.ControlRevision == control
+            && SessionLifecycleInputRevision == buffer && Volatile.Read(ref changed) == 0;
+        service.SessionMetadataChanging += OnChanging;
+        try
+        {
+            await ChangeLifecycleAsync(active, Current, target);
+        }
+        finally { service.SessionMetadataChanging -= OnChanging; }
+        if (original == target && selected is { } updated && updated.Authority.SessionId == session
+            && updated.Authority.IsActive == active && CanReadConversation && string.IsNullOrEmpty(status))
+        { await ReadConversationAsync(repairTitle: false); }
     }
 
-    internal async Task ReviewSidebarDeleteAsync(Func<bool> admitted)
+    private async Task<string?> SessionChangeBlockerAsync(SessionWorkspaceEntry target, Func<bool> admitted)
     {
-        CancelSidebarLifecycleReviews();
+        var session = target.Authority.SessionId;
+        var work = await service.ReadWorkAsync(session, lifetime.Token);
+        if (!admitted() || work.Session != target) { return StaleSessionAction; }
+        if (!work.PendingQuestions.IsEmpty)
+        { return "This session has a pending question. Open the session and answer or cancel the question first."; }
+        if (work.Tasks.Any(task => !task.Task.IsTerminal) || work.PendingCount != 0)
+        { return "This session has unfinished work. Wait for it to finish or check the work in Session management."; }
+        // Some Unknown tasks have since been settled. Only the store can distinguish those from a live hold.
+        if (work.OmittedTasks != 0 || work.Tasks.Any(task => task.Task.State == HostTaskState.Unknown))
+        {
+            var observation = await service.ReadRetentionAsync(session, lifetime.Token);
+            if (!admitted() || observation.Generation != target.Authority.Generation) { return StaleSessionAction; }
+            if (observation.WorkHoldObserved)
+            { return "Work in this session is unfinished or its outcome is uncertain. Check the work in Session management before changing the session."; }
+        }
+        return null;
+    }
+
+    internal async Task ReviewNativeDeleteAsync(Func<bool> admitted, bool inChat)
+    {
         if (!CanPreviewDisposition || !admitted()) { ReportSessionLifecycleStale(); return; }
+        if (CanCancelStopAndDelete)
+        {
+            ReportNavigationStatus("Finish or cancel the stop and delete review first.");
+            return;
+        }
         var target = RequireSelected();
         var selection = selectionEpoch;
         var control = access.ControlRevision;
-        var buffer = Interlocked.Read(ref composerBufferRevision);
-        bool Current() => !closed && admitted() && selected == target && selectionEpoch == selection
-            && access.ControlRevision == control && Interlocked.Read(ref composerBufferRevision) == buffer;
-        var command = new SessionDispositionReviewCommand(target.Authority.SessionId.Value,
-            target.Authority.Generation.Value, target.Metadata?.Revision.Value ?? 0);
-        if (await ReviewDispositionAsync(command, RequestOrigin.LocalUi, Current, Current, lifetime.Token))
-        { sidebarDeletePreview = dispositionPreview; }
-        else if (!string.IsNullOrEmpty(status))
+        bool Presented() => !closed && admitted() && selected == target && selectionEpoch == selection
+            && access.CanInspect && access.CanControl && access.ControlRevision == control;
+        if (conversationPage is null || !ConversationReadingAvailable || conversationSourceHeld)
         {
-            status += " Delete needs an idle conversation. Finish running work and questions, or inspect uncertain work in Session management; nothing is stopped automatically.";
-            OnPropertyChanged(nameof(Status));
+            await ReadConversationAsync(admitted: Presented, repairTitle: false);
         }
-        NotifySessionLifecycle();
-    }
-
-    internal async Task ConfirmSidebarDeleteAsync(Func<bool> admitted)
-    {
-        if (!HasSessionDeleteReview || !admitted()) { ReportSessionLifecycleStale(); return; }
-        await ConfirmDispositionAsync();
-        NotifySessionLifecycle();
+        if (!Presented() || !CanPreviewDisposition || conversationPage is not { } page
+            || !ConversationReadingAvailable || conversationSourceHeld)
+        {
+            if (!closed && access.CanInspect)
+            { ReportNavigationStatus("The conversation couldn't be shown. Open the session again before deleting it."); }
+            return;
+        }
+        var buffer = SessionLifecycleInputRevision;
+        bool Current() => Presented() && ReferenceEquals(page, conversationPage) && !conversationSourceHeld
+            && SessionLifecycleInputRevision == buffer;
+        // Allow the selected page and the narrow conversation pane to lay out before revealing the question.
+        if (!await Dispatcher.UIThread.InvokeAsync(Current, DispatcherPriority.Loaded) || !Current() || !CanPreviewDisposition)
+        { ReportSessionLifecycleStale(); return; }
+        await RunAsync(async () =>
+        {
+            if (!await ProtectDispositionComposerAsync()) { return; }
+            if (await SessionChangeBlockerAsync(target, Current) is { } reason) { status = reason; return; }
+            await PrepareDispositionAsync(target.Authority.SessionId, target.Authority.Generation,
+                target.Metadata?.Revision.Value ?? 0, Current, Current, lifetime.Token);
+            if (inChat) { sidebarDeletePreview = dispositionPreview; }
+        }, activitySession: target.Authority.SessionId);
     }
 
     internal void CancelSidebarLifecycleReviews()
     {
-        lifecycleReview = null;
         if (sidebarDeletePreview is { } preview && ReferenceEquals(preview, dispositionPreview))
         { RevokeDispositionReview(); }
         sidebarDeletePreview = null;
         NotifySessionLifecycle();
     }
 
+    private const string StaleSessionAction = "The session or action changed. Select the session again before continuing.";
+
     internal void ReportSessionLifecycleStale()
     {
         if (closed || !access.CanInspect) { return; }
-        status = "The session or review changed. Nothing new was requested. Choose the session again and start a fresh review.";
+        status = StaleSessionAction;
         OnPropertyChanged(nameof(Status));
         NotifySessionLifecycle();
     }
@@ -141,11 +147,9 @@ internal sealed partial class SessionsViewModel
     private void NotifySessionLifecycle()
     {
         OnPropertyChanged(nameof(IsDoneConversation));
-        OnPropertyChanged(nameof(HasSessionLifecycleReview));
-        OnPropertyChanged(nameof(CanConfirmSessionLifecycle));
-        OnPropertyChanged(nameof(SessionLifecycleConfirmLabel));
-        OnPropertyChanged(nameof(SessionLifecycleReviewText));
         OnPropertyChanged(nameof(HasSessionDeleteReview));
+        OnPropertyChanged(nameof(HasManagementDeleteReview));
+        OnPropertyChanged(nameof(SessionDeletePrompt));
         OnPropertyChanged(nameof(SessionDeleteReviewText));
     }
 }

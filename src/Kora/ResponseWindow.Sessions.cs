@@ -76,7 +76,10 @@ public sealed partial class ResponseWindow
     internal void ShowSessions(bool expanded, bool activate = true, bool preservePresentation = false) =>
         ShowWorkbench(expanded, activate, preservePresentation, present: null);
 
-    private void ShowWorkbench(bool expanded, bool activate, bool preservePresentation, Action? present)
+    internal void ShowStartupSessions(bool expanded) =>
+        ShowWorkbench(expanded, activate: false, preservePresentation: false, present: null, openChat: false);
+
+    private void ShowWorkbench(bool expanded, bool activate, bool preservePresentation, Action? present, bool openChat = true)
     {
         if (sessionWindowClosed || !viewModel.CanRevealPrivatePresentation) { return; }
         // Prepare an expanded target while hidden so the first shown frame is final, not compact-then-expanded.
@@ -84,7 +87,7 @@ public sealed partial class ResponseWindow
         var preparedHidden = !IsVisible && expanded;
         if (preparedHidden)
         {
-            SetExpanded(expanded, preservePresentation);
+            SetExpanded(expanded, preservePresentation, openChat);
             if (IsExpanded == expanded) { present?.Invoke(); }
         }
         if (!IsVisible)
@@ -105,13 +108,13 @@ public sealed partial class ResponseWindow
         RestoreMinimizedState();
         if (!preparedHidden)
         {
-            SetExpanded(expanded, preservePresentation);
+            SetExpanded(expanded, preservePresentation, openChat);
             if (IsExpanded == expanded) { present?.Invoke(); }
         }
         if (activate) { Activate(); }
     }
 
-    private void SetExpanded(bool expanded, bool preservePresentation = false)
+    private void SetExpanded(bool expanded, bool preservePresentation = false, bool openChat = true)
     {
         var wasExpanded = IsExpanded;
         var targetBounds = expanded ? expandedBounds : compactBounds;
@@ -172,7 +175,7 @@ public sealed partial class ResponseWindow
         UpdateActivityNavigation();
         FlushPlacement();
         RestartResponseTimeout();
-        if (!expanded || SessionWorkspace.IsVisible) { _ = SessionWorkspace.OpenMostRecentChat(); }
+        if (openChat && (!expanded || SessionWorkspace.IsVisible)) { _ = SessionWorkspace.OpenMostRecentChat(); }
     }
 
     private void MoveIfNeeded(PixelPoint target)

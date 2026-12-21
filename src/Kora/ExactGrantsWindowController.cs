@@ -36,7 +36,12 @@ internal sealed class ExactGrantsWindowController : IDisposable
     internal void BindWorkbench(Func<Window> owner, Action<ExactGrantsView> present)
     {
         getWorkbench = owner;
-        presentWorkbench = present;
+        presentWorkbench = target =>
+        {
+            present(target);
+            // The shared host can attach the view while hidden, then reveal only its parent.
+            target.RefreshPresentation();
+        };
     }
 
     internal ExactGrantsWindowController(MainViewModel main, IExactGrantStore store, ExactGrantControlAdmission control,

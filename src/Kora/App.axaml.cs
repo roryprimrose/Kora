@@ -148,8 +148,7 @@ public sealed partial class App : Avalonia.Application
             documentationWindow = new DocumentationWindowController(
                 Services.GetRequiredService<IUserDocumentationProvider>(),
                 viewModel,
-                Services.GetRequiredService<ILogger<DocumentationWindowController>>(),
-                detailWindow);
+                Services.GetRequiredService<ILogger<DocumentationWindowController>>());
             responseWindow = new ResponseWindowController(
                 viewModel,
                 Services.GetRequiredService<ILogger<ResponseWindowController>>(), detailWindow,
@@ -555,7 +554,12 @@ public sealed partial class App : Avalonia.Application
         manualStartupPresentation ??= new(Services.GetRequiredService<StartupPresentationConfigurationService>(),
             host, (expanded, admitted) => (sessionsWindow ?? throw new InvalidOperationException("The startup workspace is unavailable."))
                 .ShowStartupWorkspace(expanded, admitted));
-        try { await manualStartupPresentation.ApplyAsync(AppliesStartupPresentation, CancellationToken.None); }
+        try
+        {
+            var showInitialResponse = !host.IsListening && host.IsPresenceDisplayEnabled
+                && host.IsVisualResponseVisible && !string.IsNullOrWhiteSpace(host.ResponseTitle);
+            await manualStartupPresentation.ApplyAsync(AppliesStartupPresentation, CancellationToken.None, showInitialResponse);
+        }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
             or InvalidOperationException or OperationCanceledException)
         {

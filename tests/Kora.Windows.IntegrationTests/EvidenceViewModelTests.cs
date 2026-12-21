@@ -23,12 +23,17 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class EvidenceViewModelTests
 {
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task LinkedApplicationLogFailureExplainsValidationInterruptionOrLeaseAndRestoresWithoutWidening(bool validation)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task LinkedReadFailureExplainsValidationInterruptionOrLeaseAndRestoresWithoutWidening(bool validation, bool exact)
     {
         using var listener = Listen();
         var origin = AuditRecord("session.provider-profile", SecurityAuditOutcome.Requested);
+        var reference = new EvidenceReference(EvidenceSource.Span, new(Guid.NewGuid()));
+        var segment = new EvidenceSegment(origin.Trace!.TraceId, origin.Trace.SpanId, EvidenceSegmentStatus.Present, reference);
+        origin = origin with { RelatedSegments = [segment] };
         EvidenceQuery? linked = null;
         var reader = new CallbackReader((query, _) =>
         {
@@ -42,15 +47,16 @@ public sealed class EvidenceViewModelTests
         await viewer.SearchAsync();
         viewer.Select(origin);
         var records = viewer.Records;
-        await viewer.ReadActivityAsync();
-        viewer.ActivityStatus.Should().StartWith("Application logs search failed.")
+        if (exact) { await viewer.NavigateAsync(segment); }
+        else { await viewer.ReadActivityAsync(); }
+        viewer.ActivityStatus.Should().StartWith(exact ? "Activity search failed." : "Application logs search failed.")
             .And.Contain(validation ? "interrupted while checking" : "still in use")
             .And.Contain("Back to results").And.NotContain("private").And.NotContain("cause is unknown")
             .And.NotContain("No application logs were found").And.NotContain("Choose Refresh");
         linked!.Source.Should().Be(EvidenceSource.All);
         linked.SessionId.Should().Be(origin.Host!.SessionId);
-        linked.TraceId.Should().Be(origin.Trace!.TraceId);
-        linked.SpanId.Should().Be(origin.Trace.SpanId);
+        if (exact) { linked.Record.Should().Be(reference); linked.TraceId.Should().BeNull(); linked.SpanId.Should().BeNull(); }
+        else { linked.TraceId.Should().Be(origin.Trace!.TraceId); linked.SpanId.Should().Be(origin.Trace.SpanId); }
         viewer.CanBackToResults.Should().BeTrue();
         viewer.BackToResults().Should().BeSameAs(origin);
         viewer.Records.Should().BeSameAs(records);
@@ -86,8 +92,8 @@ public sealed class EvidenceViewModelTests
     {
         var record = AuditRecord(action, SecurityAuditOutcome.Succeeded);
         var details = AuditRecordDetails.Create(record);
-        details.Summary.Should().Contain("Created a control conversation for " + purpose)
-            .And.Contain("does not record changing the settings themselves");
+        details.Summary.Should().Contain("Kora created a conversation for " + purpose)
+            .And.Contain("does not confirm a change to those settings");
         details.Metadata.Should().StartWith(LocalTimeDisplay.Format(record.CommittedUtc))
             .And.EndWith("Committed interaction audit");
         details.References.Should()
@@ -127,7 +133,7 @@ public sealed class EvidenceViewModelTests
     {
         var record = AuditRecord("session.provider-profile", SecurityAuditOutcome.Requested);
         var details = AuditRecordDetails.Create(record);
-        details.Summary.Should().Be("A typed command requested a change to this conversation's AI settings.");
+        details.Summary.Should().Be("A typed command requested a change to a conversation's AI settings.");
         details.Sections.Should().BeEmpty();
         details.References.Should().Contain("SecurityApproval").And.Contain("TypedCommand");
         details.Summary.Should().NotContain("allowed").And.NotContain("completed").And.NotContain("No reason");
@@ -136,6 +142,21 @@ public sealed class EvidenceViewModelTests
         details.Summary.Should().Contain("was not confirmed");
         details.Sections.Should().BeEmpty("an unknown technical code is not a human explanation");
         details.References.Should().Contain("opaque-code");
+    }
+
+    [Fact]
+    public void Profile_write_request_is_distinguished_only_by_its_typed_change_without_claiming_completion()
+    {
+        var request = AuditRecord("session.provider-profile", SecurityAuditOutcome.Requested);
+        var writing = request with { AuthorityProvenance = request.AuthorityProvenance! with
+            { Changes = [new("session-provider-profile", request.Host!.SessionId.Value.ToString("D"), 2, new string('a', 64))] } };
+        ActivityDisplay.Statement(request).Should().Contain("requested a change to a conversation's AI settings");
+        ActivityDisplay.Statement(writing).Should().Be("A typed command requested saving a conversation's AI settings.")
+            .And.NotContain("Kora changed").And.NotContain("Succeeded");
+        ActivityDisplay.Statement(writing with { Audit = writing.Audit!.WithOutcome(SecurityAuditOutcome.Succeeded) })
+            .Should().Contain("Kora changed").And.Contain("changed values aren't included");
+        ActivityDisplay.Statement(writing with { Audit = writing.Audit!.WithOutcome(SecurityAuditOutcome.Failed, "io-error") })
+            .Should().Contain("failed").And.Contain("required read or write failed").And.NotContain("Kora changed");
     }
 
     [Fact]
@@ -188,7 +209,7 @@ public sealed class EvidenceViewModelTests
         viewer.Select(origin);
         await viewer.ReadRequestAsync();
         viewer.Records.Should().ContainSingle().Which.Should().BeSameAs(origin);
-        viewer.DestinationTitle.Should().Be("This request");
+        viewer.DestinationTitle.Should().Be("Matching request records");
         viewer.DestinationDescription.Should().Contain("this request and audit reference, not the full history");
         viewer.RequestSummary.Should().NotContain("Saved final outcomes").And.NotContain("Succeeded");
         queries.Should().HaveCount(2);
@@ -231,8 +252,8 @@ public sealed class EvidenceViewModelTests
         await viewer.ReadTraceAsync();
         ActivityDisplay.Title(origin).Should().Be(ActivityDisplay.Title(other));
         viewer.Records.Should().HaveCount(2);
-        viewer.ShowRowAction(origin).Should().BeFalse();
-        viewer.ShowRowAction(other).Should().BeTrue("a display-name match is not action identity");
+        AuditRecordDetails.Create(origin).References.Should().Contain(origin.Audit!.ActionId);
+        AuditRecordDetails.Create(other).References.Should().Contain(other.Audit!.ActionId, "a display-name match is not action identity");
         viewer.ActivityStatus.Should().Contain("incomplete").And.NotContain("End of these results");
         viewer.SelectedRecord.Should().BeSameAs(origin);
         viewer.IsStartingRecord(other).Should().BeFalse();

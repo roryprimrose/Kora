@@ -57,23 +57,33 @@ It is resizable and stays open while you read; ordinary response timeout does no
 Drag the assistant name in the header to move it. **Hide** dismisses presentation
 without answering or rejecting anything; tray/Show sessions brings it back.
 
-The left pane lists a bounded page of sessions, Active by default. Select **+**
+The left pane lists a bounded page of Active and Done sessions. Select **+**
 (New session) to start a session in place: Kora creates an empty Active session named
 "New session" and opens it, ready to type. Your other sessions' unsent messages are
-kept. The visible lifecycle filter offers **Active** to hide done sessions,
-**All** to show separate Active and Done groups, or **Done** only. The groups
-apply to this bounded page, not all saved sessions. Group headings cannot be
-selected and do not count in spoken session numbers. The search button shows
+kept. Separate **Active** and **Done** headings replace the sidebar's lifecycle
+dropdown. The groups
+apply to this bounded page, not all saved sessions. The smaller, muted group
+headings have their own chevrons and hover areas, separate from session rows.
+Choose a heading to collapse or expand that group. Both start expanded and
+work independently; collapsing does not close or switch your conversation or
+discard unsent text. Expanding restores the current session's highlight.
+Tab to a heading and use Space or Enter to toggle it, or Left/Right to collapse
+or expand it. Kora saves each choice on this device, including when both groups
+are closed, across window changes and app restarts. These choices do not change
+search results or the page. Headings are not sessions and do not count in spoken
+session numbers. Opening a session still works when its group is closed;
+automatic selection, refresh and private-access changes do not reopen it or
+overwrite your choices. Session management keeps its separate lifecycle filter.
+The search button shows
 name search. The **...** menu has **Mark selected session done**,
-**Resume selected session**, **Delete selected session...**, **Next page**,
+**Restore selected session**, **Delete selected session...**, **Next page**,
 **Permissions...** and **Session management...**. The list updates itself
 when any session is added, renamed, finished, resumed or removed, including by
 voice or another window, and the open session stays in it. Background progress
 does not rearrange this page. A session that accepts messages is always open:
-showing Sessions, refreshing or changing the filter opens the most recently used
+showing Sessions or refreshing opens the most recently used
 Active session on the page. When there is none, Kora starts a "New session",
-except when the expanded list is filtered to Done. That view opens the most
-recently used Done session, or stays empty without creating a chat. Name search
+unless you are browsing Done sessions in Session management. Name search
 results are never chosen for you
 ([selection](../src/Kora/SessionsViewModel.RecentChat.cs#L43)).
 
@@ -87,26 +97,30 @@ to save it. Renaming a Done session leaves it Done.
 
 ### Finish, resume or delete a session
 
-Hover over an Active session or focus it with the keyboard to show the
-**Mark done** tick on the right. Choose the tick or **Mark done** in the
-row menu to review the change. You can also use the selected session's
-**...** menu. The session stays Active until you confirm.
+Hover over a session or focus it with the keyboard. Choose the **Mark done**
+tick to move an Active session to Done, or **Restore session** to move it back
+to Active. You can also use the row menu or the selected session's **...** menu.
+Each action takes one click. You don't have to open the session first.
 
-Read the review and choose **Mark done** or **Cancel**. Marking done
-keeps history and ends session permissions. It discards that session's unsent
-message; the review warns when text is present. Other sessions' input is kept.
-Work that is running, waiting for an answer or has an uncertain outcome must
-be finished or resolved first. These actions do not stop it automatically.
+Marking a session done keeps its history and ends its session permissions.
+You can still read it without restarting its retention clock. Restoring it
+lets you send messages again. It doesn't rerun work or restore approvals.
 
-Done sessions remain readable without becoming active or renewing their
-retention clock. Choose **Resume session**, then confirm the inline review
-before sending another message. Resume does not rerun old work or restore old
-approvals.
+If the session has an unsent message, check it first. Send it if appropriate
+or choose **Discard this unsent message...** in **Session management** if
+you no longer need it. Other sessions' input is kept. Finish running work,
+answer pending questions or check uncertain outcomes in **Session management**
+first. Kora won't stop work automatically.
 
-To delete the selected conversation, choose **Delete session...**. Review its
-name, the data being removed and the exclusions, then separately choose
-**Delete session**. **Cancel** keeps the conversation and unsent message.
-Deletion cannot be undone. Audit records, diagnostics, Always permissions,
+To delete a Done conversation, choose its **Delete session** icon. For the
+selected conversation, **Delete session...** is also available. Kora opens
+that conversation and asks before deleting it. Check the name and what you'll
+lose. Expand **What will be deleted and kept** for the full inventory.
+Choose **Delete session** to confirm. **Cancel** or **Escape** keeps the
+conversation and unsent message.
+Deletion cannot be undone. Kora removes the session's messages, saved text,
+session-only memories and owned attachment and screenshot copies, not your
+original files. Audit records, diagnostics, Always permissions,
 device-profile memories and provider accounts have independent lifetimes;
 user exports and provider-side copies are not erased.
 
@@ -243,7 +257,9 @@ operation, not a presentation switch. Close uses the existing
 unsent-message protection and leaves Kora running in the tray.
 
 Compact and expanded position/size are remembered separately across hiding,
-minimizing, reopening and restart. A minimized/maximized window keeps its normal
+minimizing, reopening and restart, along with your independent Active and Done
+group choices. The saved layout contains no session names, IDs or messages.
+A minimized/maximized window keeps its normal
 restore rectangle. If a display or work area changes, placement is fitted to the
 available area. Saved geometry never restores a question approval, sends input
 or enables capture. A saved-placement error is reported instead of being treated

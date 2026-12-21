@@ -236,6 +236,8 @@ In **Settings > Appearance > When Kora starts**, choose what Kora shows when it 
 
 The choice saves as soon as you pick it. **Reset setting** in the cog menu returns to the default ([Settings control](../src/Kora.Application/ViewModels/MainViewModel.StartupPresentation.cs)).
 
+Kora opens the window without choosing a conversation or taking keyboard focus. To type, choose a session or **New session**. In the Chat window, use the arrow at the top. Setup and permission messages can still appear when you choose the tray icon only.
+
 In Debug builds, **Always show** under **Response visibility** also shows Chat
 when you start with the tray option. Choose **Hide when idle** to turn this off.
 

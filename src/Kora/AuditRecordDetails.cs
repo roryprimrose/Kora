@@ -70,7 +70,17 @@ internal sealed record AuditRecordDetails(string Action, string Result, string S
         var audit = record.Audit!;
         var subject = audit.ActionId switch
         {
-            "session.provider-profile" => "a change to this conversation's AI settings",
+            "session.provider-profile" => record.AuthorityProvenance?.Changes.Any(change =>
+                string.Equals(change.Kind, "session-provider-profile", StringComparison.Ordinal)) == true
+                && audit.Outcome == SecurityAuditOutcome.Requested
+                    ? "saving a conversation's AI settings" : "a change to a conversation's AI settings",
+            "session.title.placeholder" => "a new conversation with a temporary name",
+            "session.create.named" or "session.create" => "a new conversation",
+            "session.title.provisional" => "a conversation name based on its first message",
+            "session.title.generated" => "an automatically suggested conversation name",
+            "session.rename" => "a conversation name change",
+            "session.retention.archive" => "archiving a conversation",
+            "session.retention.delete" => "deleting a conversation",
             "session.create.logon-startup-control" => "a control conversation for startup settings",
             "session.create.audio-control" => "a control conversation for audio controls",
             "session.create.routing-control" => "a control conversation for routing requests",
@@ -90,7 +100,28 @@ internal sealed record AuditRecordDetails(string Action, string Result, string S
         if (audit.Outcome == SecurityAuditOutcome.Succeeded && audit.ActionId is
             "session.create.logon-startup-control" or "session.create.audio-control" or "session.create.routing-control")
         {
-            return "Created " + subject + ". This does not record changing the settings themselves.";
+            return "Kora created " + subject.Replace("a control conversation", "a conversation", StringComparison.Ordinal)
+                + ". This record does not confirm a change to those settings.";
+        }
+        if (audit.Outcome == SecurityAuditOutcome.Succeeded)
+        {
+            var completed = audit.ActionId switch
+            {
+                "session.retention.archive" => audit.Initiator == SecurityAuditInitiator.System
+                    ? "Kora automatically archived a conversation." : "Kora archived a conversation.",
+                "session.retention.delete" => audit.Initiator == SecurityAuditInitiator.System
+                    ? "Kora automatically deleted a conversation." : "Kora deleted a conversation.",
+                "session.title.placeholder" => "Kora created a new conversation with a temporary name.",
+                "session.create.named" or "session.create" => "Kora created a conversation.",
+                "session.title.provisional" => "Kora named a conversation from its first message.",
+                "session.title.generated" => "Kora applied an automatically suggested conversation name.",
+                "session.rename" => "Kora renamed a conversation.",
+                "session.provider-profile" => "Kora changed a conversation's AI settings. The changed values aren't included in this record.",
+                "conversation.draft.save" => "Kora saved a conversation's unsent text.",
+                "conversation.draft.clear" => "Kora cleared a conversation's saved unsent text.",
+                _ => null,
+            };
+            if (completed is not null) { return completed; }
         }
         return audit.Outcome switch
         {
@@ -160,6 +191,8 @@ internal sealed record AuditRecordDetails(string Action, string Result, string S
             $"Initiator: {audit.Initiator}", $"Category: {audit.Category}", $"Outcome: {audit.Outcome}",
             $"Record: {record.Reference.Id.Value:D}", $"Audit event: {audit.CorrelationId:D}",
         };
+        if (ActivityDisplay.AffectedConversation(record) is { } affected)
+        { lines.Add($"Affected conversation: {affected.Value:D}"); }
         if (audit.ReasonCode is { } reason) { lines.Add("Reason code: " + reason); }
         if (record.AuditSequence is { } sequence) { lines.Add($"Commit sequence: {sequence}"); }
         if (record.Host is { } host)

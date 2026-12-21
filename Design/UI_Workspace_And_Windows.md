@@ -117,10 +117,12 @@ and expanded details. Hover is subtle, selection keeps an accent edge, and
 keyboard focus has a separate outline. Session activity uses integrated rows,
 not stacked grey cards. Scrolling, reviews and unavailable explanations remain.
 
-Audit rows show the action and a right-aligned textual outcome; Logs show a
-severity indicator, severity name and recorded message. Both show local time and
-source underneath. Diagnostic fields remain in selected details and protected raw
-data. Related record actions appear on hover, selection or keyboard focus.
+Audit and Logs rows lead with a self-contained plain-English event statement,
+not an action category and detached status. Logs retain a severity indicator
+and readable severity name. Both show local time and source underneath.
+Known reasons and limits are visible; technical references expand in the row.
+Selection does not open a repeating details pane. Related record actions
+appear on hover, selection or keyboard focus.
 Session lists show names and Active/Done state, plus attention text when recorded;
 internal session and work identities/revisions are available in details rather
 than dominating the list. List presentation never infers runtime progress.
@@ -238,6 +240,19 @@ replacing session metadata or closing the presenter retires that callback; it ca
 restore old task controls on a new selection or reopened presenter. Fresh explicit
 running-work inspection remains available. This does not change stop/delete,
 last-view-close, submitted-work ownership or physical-resource joins.
+
+### Expanded workbench pane headers
+
+The [expanded workbench](../src/Kora/ResponseWindow.axaml) shows the [selected pane header](../src/Kora/Controls/WorkbenchPaneHeader.axaml)
+once, separate from the app caption. Its rounded accent badge uses the selected rail
+button's geometry, without its notification badges. Related screens keep the parent
+icon and name their own task. A short subtitle describes the task; evidence scope,
+limitations and linked-record context remain visible. The compact Chat window has
+no pane header. Standalone windows retain their own titles and branding.
+
+The [Documentation view](../src/Kora/DocumentationView.axaml) shows the selected page
+in place. Its header has no Details action. Search filters the ordered links by title and
+bundled page text, not link targets. It never navigates, reloads the open page or sends the query.
 
 ### Presented-list voice selection
 
@@ -431,8 +446,8 @@ or grants. Fresh Search/Refresh is explicit.
 The supporting reader has at most eight exact document descriptors, with only
 the selected conversation's tabs shown. Inactive readers release their bodies;
 tab selection revalidates the original source rather than selecting a newer result.
-Conversation, assistant, observation, answer-context, activity, bounded evidence,
-embedded guide and still-current response sources use their authoritative
+Conversation, assistant, observation, answer-context, activity, bounded evidence
+and still-current response sources use their authoritative
 resolvers. A replaced response cannot be reopened as its replacement. Descriptors
 are memory-only and private closure clears labels, references and reading positions.
 Work/Attention withdraws its private overview and pending Stop All presentation
@@ -910,8 +925,8 @@ logical disposition and inventoried retention deletion. General artifact/
 response/script bodies remain unavailable, not substituted from volatile
 file/skill/lexical sources. No new rendering or persistence pipeline exists.
 
-Documentation now offers **Open details** for the explicitly selected embedded
-page. The separate native window is bound to one host-admitted immutable
+Documentation reads embedded pages directly without navigating to Sessions or
+opening a second reader. A separate native Details window is bound to one host-admitted immutable
 item/revision/digest, with trusted provenance and sensitivity outside its
 content viewport. Rendered/Source, native search and exact-source Unicode
 copy are passive controls. Reopening activates the exact reference's window;
@@ -927,10 +942,8 @@ presentation; it never delegates to response Dismiss, task cancellation,
 session Done/delete or approval. Reading/search/copy do not call meaningful
 session-activity notification.
 
-Production entries are **Documentation > Open details** and the exact
-selected-session history receipt route above, not compact response History.
-The documentation page's process-local identity must not be portrayed as a
-durable conversation. The typed finalized-response handoff exists, but its
+The exact selected-session history receipt route above remains separate from
+the guide and compact response History. The typed finalized-response handoff exists, but its
 durable resolver, native response dispatch, shared question/offer targeting and
 general artifact integration remain separately owned and uncomposed. Rich clipboard,
 HTML, diagrams, source/diff language highlighting and export are not delivered.
@@ -1131,7 +1144,42 @@ Question/definition editing drafts retain their own explicit contracts. Existing
 
 ### Session List
 
-In expanded Sessions, **Search and filter sessions** filters all accessible Active and Done
+Active rows keep their contextual **Mark done** tick. Done rows reserve
+trailing space for **Restore session**, then **Delete session**, visible on
+hover or keyboard focus without moving text. Mark done and Restore act on the
+exact eligible row in one gesture without opening a different conversation,
+discarding unsent input or changing the saved group expansion choices.
+Delete opens the target conversation and an inline question using the shared
+native question layout. Cancel has focus and Escape cancels. Only a separate
+confirmation can delete the session. The review explains
+owned session-content loss and independent audit/log retention; it does not
+promise removal of original files, exports or provider copies.
+
+The bounded sidebar always includes separate lightweight **Active** and **Done**
+group headers, never labels inside the first session row. Muted smaller type,
+small disclosure chevrons and subtly indented rows distinguish them. Each has
+its own pointer, keyboard focus and accessible expand/collapse target; headers
+never inherit a row's hover, selection, accent, tick or context menu. Both start
+expanded for new users and toggle independently by pointer/Space/Enter/Left/Right.
+The existing device-local atomic workbench layout preference stores both choices,
+including both collapsed; legacy layout values default both to expanded.
+Restoration, mode/pane changes and recreated windows keep those choices.
+Ordered writes span window recreation and are joined at shutdown. Invalid or
+failed reads/writes are reported and do not become confirmed saved defaults.
+No titles, session identities or conversation content belong in this preference.
+Collapse does not select, close or reopen a chat,
+change canonical rows/ordinals/search/paging, discard input, or change retention.
+Expansion restores the selected row's highlight. Explicit navigation opens the
+requested conversation without changing saved group choices. Automatic
+selection, refresh/search, empty groups and privacy retirement never expand a
+group or rewrite that preference. Retired private access clears group contents
+before they can reappear. The sidebar has no lifecycle dropdown or fallback
+flat list; its All projection does not overwrite Session management's distinct
+lifecycle filter. Audit and Logs scope lifecycle headings use
+**Active sessions** / **Done sessions** for the same `Authority.IsActive` state;
+this is not a rename of actual archive/retention operations or stored enums.
+
+In expanded Sessions, **Search sessions** filters all accessible Active and Done
 conversations as the user types, after a 150 ms coalescing delay. It matches
 retained user messages, model answers, commands and Kora reply titles/bodies
 using shared whole-word OR matching, NFC and invariant case. Search reads every
@@ -1206,7 +1254,7 @@ The current **Activity history** surface uses **Audit** and **Logs** tabs
 with both descriptions visible and a shared, responsive search row. The X
 inside the text box clears all filters and returns focus there. Related
 records are reached from the event's own links. Selected records use formatted
-details, with exact references separately disclosed. There is no whole-page
+statements, with permitted exact references available through single-record copy. There is no whole-page
 raw viewer, dedicated Find, AI question panel, page export or
 merged history. `open activity history` opens without reading.
 Audit/Logs filters and the related Sessions search/name fields share opt-in
@@ -1224,18 +1272,45 @@ summary and only meaningful recorded reasons, decisions or consequences.
 Missing reasons have no empty section. Control-conversation creation does not
 mean its settings changed; a recorded approval does not establish completion
 or current permission. Initiators, exact codes, typed changed-item references,
-IDs, revisions and digests remain under **Technical references**.
+IDs, revisions and digests are not primary row text. The technical-reference
+expansion is removed. Rows show a concise category, an application/session
+icon based only on typed host context and a readable actual result/severity.
+A theme-aware left result border remains distinct from selection and keyboard
+focus. Requested and unconfirmed results never use the success colour.
 Whole-page raw and dedicated Find controls are retired.
-**Application logs** reads saved diagnostics for the exact session and
+Rows reserve a trailing contextual icon column, revealed on hover, selection
+or keyboard focus without moving text. The 16-pixel **View application logs**
+icon reuses the rail/header Logs geometry inside a 28-pixel target. Its neighbour,
+**More record actions**, opens the existing exact-target context menu, including
+applicable copy, matching-request, operation and problem-report actions.
+No routine third-line navigation links compete with the statement; supporting
+report disclosures remain visible. Both icons have muted transparent resting
+styles, subtle hover surfaces and distinct keyboard focus.
+**View application logs** reads saved diagnostics for the exact session and
 operation. A complete empty result says **No application logs were found for
 this audit record** without inferring deletion or whether logging occurred.
 Partial, unavailable and known-gap results retain their distinct disclosures.
-**Related activity** uses a short title and action context once, compact
-outcome-first rows and a clear back link. Differing action IDs remain visible
+**View events for this operation** is offered only when another loaded record has the
+same source/session/trace and a different record ID, without eager per-row reads.
+It uses the existing operation query across retained dates without prior search
+filters and labels that scope; diagnostic queries retain their existing source
+family. Suppress it when the operation scope is already open or a complete
+unrestricted loaded superset is proven identical. A filtered page, continuation,
+missing source or partial/gapped read cannot establish that equivalence.
+Its destination uses event statements and a clear back link. Differing actions remain visible
 even when their display names match. An exact matching origin is labelled
 **Starting record**, independently of selection. Each receipt remains a row;
 time, names, trace or shared context never establish one attempt or causal order.
-**This request** retains the exact source/session/request/audit-correlation
+The list is flat, not a hierarchy. Selection uses the row background; keyboard
+focus reserves the same outline geometry at rest and in use, without a new
+left selection bracket or content indentation. Result edges stay independent.
+Unexplained **Linked record** actions are absent from ordinary and linked rows;
+recorded segments can describe different operation connections, not necessarily
+parents. Keep the existing exact authorized record route and Back semantics,
+without inventing a replacement affordance, destination purpose or extra read.
+Validation interruption and lease-timeout failures on those routes retain
+distinct plain-English explanations and **Back to results** recovery.
+**Matching request records**, secondary in the exact row's context menu, retains the exact source/session/request/audit-correlation
 lookup and is not labelled a complete action history. Two requests and a success
 may have different audit correlations. Partial pages and gaps remain explicit.
 Logs distinguish actual problems or observations, recorded operations and audit
@@ -1243,6 +1318,50 @@ copies. Details show recorded facts and existing admitted recovery when
 available, never guessed impact, cause or executable advice from log properties.
 Responsive narrow/768-pixel/wide rows and details retain keyboard focus,
 selection, private admission and scrolling in both themes.
+The activity view uses a bounded header and remaining-height results, not an
+outer scrolling stack with a capped nested list. Results have a persistent
+scrollbar and actual visible/loaded counts; paging stays outside the scrolling
+list. No selected-record pane duplicates the primary statement.
+Right-click, Shift+F10 and the context-menu key target the invoked row even
+when another row is selected. **Copy details...** opens an in-surface native
+disclosure confirmation for a single labelled Unicode plain-text list.
+The host revalidates exact record instance/page/filter, source/private revision
+and presentation lifetime before the protected atomic clipboard transfer.
+Permitted typed identifiers supplement the statement/category/result/time;
+raw templates, arbitrary fields, scopes and private payloads are not copied.
+Reviews retire and clear on source, filter, admission or presentation loss.
+No generic shortcut or page-copy authority is added. Clipboard history/sync
+and other-app exposure are disclosed; confirmed platform completion, refusal
+and uncertain failure remain distinct. Automatic archive names match the single typed
+affected session-change ID to already-admitted session-choice metadata, never
+the host request or work item. **Current name** is not an archive-time title.
+Missing/ambiguous identities, unavailable names, metadata invalidation and
+private-access changes fail closed without additional reads. Without a safely
+known name the archive statement is simply **Kora automatically archived a
+conversation.**, without an unavailable-name placeholder.
+Scope dropdowns separate application choices, Active sessions and Done
+sessions with non-selectable muted headings. One dropdown contains **Search
+sessions**, bounded loading/more controls and no-match recovery. Typing filters
+only loaded choices; navigation stages a choice without querying records or
+changing the exact selected scope. Explicit click/Enter/Space commits; Escape
+cancels. Private-access, view or inventory retirement closes the popup and
+rejects stale choices. Both search inputs keep the existing clipboard restrictions.
+They use the canonical Sessions browse service, including its conversation
+presence/visibility policy, not the raw inventory of all retained work sessions
+or a name-based visibility policy. A single **Application only** choice retains the
+no-session record predicate; internal session records are not reclassified.
+**All activity** and exact authorized links keep those records accessible.
+Canonical mutable continuations scan at most 50 metadata rows per click and
+preserve pages with no visible matches. Session changes invalidate choice
+inventory and names without an automatic read or loss of the exact filter;
+**Load sessions** explicitly reloads, and **Load more sessions** continues.
+Duplicate names remain separate exact-session choices, not duplicate sessions
+or grounds for merging records. No dates or disambiguating identifiers are invented.
+Supported scalar placeholders use only admitted,
+non-sensitive facts; omitted, withheld, structured payload or unsupported fields
+produce an honest unavailable-message explanation, never raw placeholders or
+arbitrary payload interpolation. Known window-update operations and links are
+described separately without interpreting links as completion.
 While a linked search is pending, **Back to results** and **Cancel search**
 request cancellation and immediately restore the previous authorized page,
 filters and selection. Late readers cannot replace restored/new results.

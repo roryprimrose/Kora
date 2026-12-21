@@ -7,7 +7,7 @@
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="24" Spacing="12">
       <WrapPanel>
-        <TextBlock Text="New request" FontSize="22" FontWeight="SemiBold" />
+        <TextBlock Classes="standalone-heading" Text="New request" FontSize="22" FontWeight="SemiBold" />
         <Button x:Name="CloseNewRequest" Content="Close new request"
             AutomationProperties.Name="Close this isolated memory composer with explicit discard protection; no session deletion" />
       </WrapPanel>

@@ -11,10 +11,12 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
 {
     private enum ReadPhase { Admission, Validation, ValidationAfterEarlierRetry, Snapshot, Execute, Advance, Project }
     private enum IntegrityRetryState { NotEligible, Unused, ThisSegment, EarlierSegment }
+    internal enum Measurement { ScanStarted, MergeStarted, RelatedLookup }
 
     private readonly Func<Func<EvidenceSegmentReadSet, EvidenceReadBatch>, CancellationToken, EvidenceReadBatch> readSegments;
     private readonly TimeProvider queryClock;
     private readonly ILogger<WindowsSegmentedEvidenceReader> logger;
+    private readonly Action<Measurement>? measure;
 
     public WindowsSegmentedEvidenceReader(WindowsSegmentedEvidenceSink sink)
         : this(sink, NullLogger<WindowsSegmentedEvidenceReader>.Instance) { }
@@ -26,11 +28,13 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
 
     internal WindowsSegmentedEvidenceReader(
         Func<Func<EvidenceSegmentReadSet, EvidenceReadBatch>, CancellationToken, EvidenceReadBatch> readSegments,
-        TimeProvider? queryClock = null, ILogger<WindowsSegmentedEvidenceReader>? logger = null)
+        TimeProvider? queryClock = null, ILogger<WindowsSegmentedEvidenceReader>? logger = null,
+        Action<Measurement>? measure = null)
     {
         this.readSegments = readSegments;
         this.queryClock = queryClock ?? TimeProvider.System;
         this.logger = logger ?? NullLogger<WindowsSegmentedEvidenceReader>.Instance;
+        this.measure = measure;
     }
 
     public ValueTask<EvidenceReadBatch> ReadAsync(EvidenceQuery query, EvidenceReadCheckpoint? checkpoint,
@@ -131,6 +135,7 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
                 ? Comparer<EvidencePosition>.Create((left, right) => EvidencePositionComparer.Instance.Compare(right, left))
                 : (IComparer<EvidencePosition>)EvidencePositionComparer.Instance;
             var queue = new PriorityQueue<SegmentReader, EvidencePosition>(comparer);
+            measure?.Invoke(Measurement.ScanStarted);
             // Validation of a later segment must not spend an earlier segment's scan budget.
             // Arm every connection before the first SELECT; never renew during the merge.
             foreach (var reader in readers)
@@ -144,6 +149,7 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
                 phase = ReadPhase.Advance;
                 if (reader.MoveNext(token)) { queue.Enqueue(reader, reader.Position!); }
             }
+            measure?.Invoke(Measurement.MergeStarted);
             var candidates = new List<EvidenceCandidate>();
             var scannedThrough = checkpoint?.After;
             var scanned = 0;
@@ -158,10 +164,10 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
                 }
                 scanned++;
                 phase = ReadPhase.Project;
-                var record = WindowsSqliteEvidenceReader.Project(reader.Connection, reader.Rows, position,
-                    query.SessionId, reader.Ceiling, now, Resolve, reader.View.AuditBase);
                 scannedThrough = position;
-                if (WindowsSqliteEvidenceReader.Matches(record, query))
+                var record = WindowsSqliteEvidenceReader.ProjectMatchingLevel(reader.Connection, reader.Rows, position,
+                    query, reader.Ceiling, now, Resolve, reader.View.AuditBase);
+                if (record is not null && WindowsSqliteEvidenceReader.Matches(record, query))
                 {
                     candidates.Add(new(position, record));
                     if (candidates.Count == query.Limit + 1)
@@ -181,7 +187,7 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
         }
     }
 
-    private static EvidenceSegment ResolveSegment(IReadOnlyList<SegmentReader> readers, string trace, string span,
+    private EvidenceSegment ResolveSegment(IReadOnlyList<SegmentReader> readers, string trace, string span,
         HostId<SessionIdentity>? session, bool applicationOnly, DateTimeOffset now, CancellationToken token)
     {
         EvidencePosition? first = null;
@@ -202,6 +208,7 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
             command.Parameters.AddWithValue("$ceiling", reader.Ceiling.Span);
             command.Parameters.AddWithValue("$session", session is { } identity ? identity.Value.ToString("D") : DBNull.Value);
             command.Parameters.AddWithValue("$application", applicationOnly ? 1 : 0);
+            measure?.Invoke(Measurement.RelatedLookup);
             using var rows = command.ExecuteReader();
             if (!rows.Read()) { continue; }
             var position = new EvidencePosition(rows.GetInt64(2), EvidenceSource.Span, rows.GetString(0), -1);

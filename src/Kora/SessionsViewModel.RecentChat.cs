@@ -9,7 +9,7 @@ internal sealed partial class SessionsViewModel
     /// The presented ordinary list, so the workbench attempts automatic selection once per list change.
     /// Null during name search, where matches are never chosen for the user.
     /// </summary>
-    internal object? AutomaticSelectionSource => contentSearchUsed || listSearchMode || sessions is null ? null : (sessions, sessionFilter);
+    internal object? AutomaticSelectionSource => contentSearchUsed || listSearchMode || sessions is null ? null : (sessions, EffectiveSessionFilter);
 
     private Func<ListReloadTrigger, Task>? automaticChatSelection;
 
@@ -40,7 +40,7 @@ internal sealed partial class SessionsViewModel
         if (!HasSessionListPage) { await RefreshAsync(); }
         if (closed || selected is not null || !HasSessionListPage) { return; }
         // Creation is bounded: once the loaded page holds an Active chat, no further chat is created.
-        var browsingDone = anyLifecycle && sessionFilter == SessionListFilter.Done;
+        var browsingDone = anyLifecycle && EffectiveSessionFilter == SessionListFilter.Done;
         if (!browsingDone && !listSearchMode && access.CanControl && sessions is { } page
             && !page.Records.Any(entry => entry.Authority.IsActive))
         {

@@ -1,14 +1,12 @@
 using System.ComponentModel;
 
 using Avalonia.Controls;
-using Avalonia.Markup.Xaml;
+using Avalonia.Interactivity;
 
 using Kora.Application.Documentation;
-using Kora.Application.Hosting;
 using Kora.Application.ViewModels;
-using Kora.Core.Diagnostics;
-using Kora.Core.Hosting;
 
+using Markdig;
 
 namespace Kora;
 
@@ -16,9 +14,7 @@ public sealed partial class DocumentationView : UserControl, IDisposable
 {
     private readonly MainViewModel viewModel;
     private readonly IUserDocumentationProvider documentation;
-    private readonly StackPanel documentPanel;
-    private readonly ScrollViewer documentScrollViewer;
-    private UserDocumentationPage? currentPage;
+    private readonly List<(Button Link, string SearchText)> pageLinks = [];
     private readonly Window owner;
     private bool disposed;
     internal event EventHandler? TitleChanged;
@@ -29,8 +25,7 @@ public sealed partial class DocumentationView : UserControl, IDisposable
     public DocumentationView(
         IUserDocumentationProvider documentation,
         MainViewModel viewModel,
-        Window owner,
-        DetailWindowController? details = null)
+        Window owner)
     {
         ArgumentNullException.ThrowIfNull(documentation);
         ArgumentNullException.ThrowIfNull(viewModel);
@@ -38,41 +33,16 @@ public sealed partial class DocumentationView : UserControl, IDisposable
         this.documentation = documentation;
         this.viewModel = viewModel;
         this.owner = owner;
-        AvaloniaXamlLoader.Load(this);
+        InitializeComponent();
         DataContext = viewModel;
-        documentPanel = this.FindControl<StackPanel>("DocumentPanel")
-            ?? throw new InvalidOperationException("The documentation content panel is unavailable.");
-        documentScrollViewer = this.FindControl<ScrollViewer>("DocumentScrollViewer")
-            ?? throw new InvalidOperationException("The documentation scroll viewer is unavailable.");
-        var navigationPanel = this.FindControl<StackPanel>("NavigationPanel")
-            ?? throw new InvalidOperationException("The documentation navigation panel is unavailable.");
-        details ??= (Avalonia.Application.Current as App)?.Details;
-        var detailController = details;
-        var openDetails = this.FindControl<Button>("OpenDetails")
-            ?? throw new InvalidOperationException("The native detail button is unavailable.");
-        openDetails.IsEnabled = detailController is not null;
-        openDetails.Click += (_, _) =>
+        GuideLayout.SizeChanged += (_, args) =>
         {
-            if (!disposed && IsEffectivelyVisible && owner.IsVisible && owner.WindowState != WindowState.Minimized
-                && viewModel.CanRevealPrivatePresentation && currentPage is not null && detailController is not null)
-            {
-                HostRequestRunner.Run(RequestOrigin.LocalUi, () =>
-                {
-                    var page = currentPage ?? throw new InvalidOperationException("The original documentation page is unavailable.");
-                    var text = detailController.OpenEmbeddedPage(page, owner);
-                    var status = this.FindControl<TextBlock>("DetailOpenStatus")
-                        ?? throw new InvalidOperationException("The native details status is unavailable.");
-                    var actions = this.FindControl<Controls.FeedbackActionsView>("DetailOpenFeedback")
-                        ?? throw new InvalidOperationException("The native details feedback is unavailable.");
-                    status.Text = text;
-                    if (detailController.OpenFailureFeedback is { } feedback)
-                    {
-                        actions.SetStatusFeedback(status, text, feedback.Actions,
-                            () => !disposed && ReferenceEquals(currentPage, page) && feedback.IsCurrent);
-                    }
-                    else { actions.Feedback = null; }
-                }, HostActivityLayer.Desktop, HostOperation.Presentation);
-            }
+            var narrow = args.NewSize.Width < 540;
+            GuideLayout.ColumnDefinitions[0].Width = narrow ? GridLength.Star : new(270);
+            GuideLayout.ColumnDefinitions[1].Width = narrow ? new(0) : GridLength.Star;
+            GuideLayout.RowDefinitions[1].Height = narrow ? new(2, GridUnitType.Star) : new(0);
+            Grid.SetColumn(DocumentScrollViewer, narrow ? 0 : 1);
+            Grid.SetRow(DocumentScrollViewer, narrow ? 1 : 0);
         };
 
         foreach (var page in documentation.GetPages())
@@ -84,13 +54,37 @@ public sealed partial class DocumentationView : UserControl, IDisposable
                 HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Left,
             };
             button.Click += (_, _) => OpenPage(page);
-            navigationPanel.Children.Add(button);
+            NavigationPanel.Children.Add(button);
+            pageLinks.Add((button, page.Title + " " + Markdown.ToPlainText(page.Markdown)));
         }
 
+        DocumentationFilter.TextChanged += OnSearchChanged;
+        ClearDocumentationSearch.Click += OnClearSearch;
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
         owner.Closed += OnClosed;
         UpdateTitle();
         RenderPage(documentation.GetStartPage());
+    }
+
+    private void OnSearchChanged(object? sender, TextChangedEventArgs args)
+    {
+        var query = DocumentationFilter.Text ?? string.Empty;
+        ClearDocumentationSearch.IsEnabled = query.Length != 0;
+        var terms = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var anyMatches = false;
+        foreach (var (link, text) in pageLinks)
+        {
+            link.IsVisible = terms.All(term => text.Contains(term, StringComparison.OrdinalIgnoreCase));
+            anyMatches |= link.IsVisible;
+        }
+        NoMatchingPages.IsVisible = !anyMatches;
+        NavigationScrollViewer.Offset = default;
+    }
+
+    private void OnClearSearch(object? sender, RoutedEventArgs args)
+    {
+        DocumentationFilter.Text = string.Empty;
+        DocumentationFilter.Focus();
     }
 
     private void OpenPage(UserDocumentationPage page)
@@ -106,15 +100,13 @@ public sealed partial class DocumentationView : UserControl, IDisposable
 
     private void RenderPage(UserDocumentationPage page)
     {
-        currentPage = page;
-        this.FindControl<TextBlock>("DetailOpenStatus")!.Text = string.Empty;
-        documentPanel.Children.Clear();
+        DocumentPanel.Children.Clear();
         foreach (var control in MarkdownDocumentRenderer.Render(page.Markdown, documentation.GetImages()))
         {
-            documentPanel.Children.Add(control);
+            DocumentPanel.Children.Add(control);
         }
 
-        documentScrollViewer.Offset = default;
+        DocumentScrollViewer.Offset = default;
     }
 
     private void OnViewModelPropertyChanged(
@@ -138,10 +130,12 @@ public sealed partial class DocumentationView : UserControl, IDisposable
     {
         if (disposed) { return; }
         disposed = true;
-        currentPage = null;
-        documentPanel.Children.Clear();
-        this.FindControl<StackPanel>("NavigationPanel")!.Children.Clear();
-        this.FindControl<TextBlock>("DetailOpenStatus")!.Text = string.Empty;
+        DocumentationFilter.TextChanged -= OnSearchChanged;
+        ClearDocumentationSearch.Click -= OnClearSearch;
+        DocumentationFilter.Text = string.Empty;
+        pageLinks.Clear();
+        DocumentPanel.Children.Clear();
+        NavigationPanel.Children.Clear();
         DataContext = null;
         viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         owner.Closed -= OnClosed;

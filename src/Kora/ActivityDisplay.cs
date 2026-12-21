@@ -1,11 +1,95 @@
+using System.Globalization;
+using System.Text;
 using Kora.Application.Presentation;
 using Kora.Core.Diagnostics;
+using Kora.Core.Hosting;
+using Kora.Core.Auditing;
+using Kora.Core.Interaction;
+using Serilog.Parsing;
 using static Kora.EvidenceViewModel;
 
 namespace Kora;
 
-internal static class ActivityDisplay
+internal static partial class ActivityDisplay
 {
+    internal static string Category(EvidenceRecord record) => record.Audit?.Category switch
+    {
+        SecurityAuditCategory.ConfigurationWrite => "Settings change",
+        SecurityAuditCategory.ResourceWrite => "Resource change",
+        SecurityAuditCategory.ApplicationExecution => "Application action",
+        SecurityAuditCategory.ScriptExecution => "Script execution",
+        SecurityAuditCategory.SecurityApproval => "Security approval",
+        SecurityAuditCategory.ProtectedOperation => "Protected operation",
+        _ => DiagnosticArea(record.Category),
+    };
+
+    internal static string Context(EvidenceRecord record) => record.Host is null ? "Application activity" : "Session activity";
+
+    internal static string Result(EvidenceRecord record)
+    {
+        if (record.Audit is { Outcome: SecurityAuditOutcome.Succeeded }
+            && record.AuthorityProvenance?.InteractionOutcome is { } stage) { return AuditRecordDetails.InteractionStage(stage); }
+        return record.Audit?.Outcome == SecurityAuditOutcome.Unknown ? "Unconfirmed" : Outcome(record) is { Length: > 0 } outcome
+            ? outcome : "Unconfirmed";
+    }
+
+    internal static string ResultBrush(EvidenceRecord record) => record.Audit?.Outcome switch
+    {
+        SecurityAuditOutcome.Failed or SecurityAuditOutcome.Denied => "KoraErrorBrush",
+        SecurityAuditOutcome.Cancelled => "KoraWarningBrush",
+        SecurityAuditOutcome.Succeeded when record.AuthorityProvenance?.InteractionOutcome is null => "KoraSuccessBrush",
+        SecurityAuditOutcome.Requested => "KoraAccentBrush",
+        not null => "KoraMutedForegroundBrush",
+        _ when record.Reference.Source == EvidenceSource.Link => "KoraMutedForegroundBrush",
+        _ when record.Level is "Error" or "Critical" || record.Outcome == HostOperationOutcome.Failed => "KoraErrorBrush",
+        _ when record.Level is "Warning" || record.Outcome == HostOperationOutcome.Cancelled => "KoraWarningBrush",
+        _ when record.Outcome == HostOperationOutcome.Completed => "KoraSuccessBrush",
+        _ => "KoraMutedForegroundBrush",
+    };
+
+    internal static string CopyDetails(EvidenceRecord record, string statement)
+    {
+        var lines = new List<string>
+        {
+            "Statement: " + statement, "Category: " + Category(record), "Related to: " + Context(record),
+            "Result: " + Result(record), "Time (local): " + Time(record), "Source: " + SourceName(record.Reference.Source),
+            $"Record ID: {record.Reference.Id.Value:D}", "Retention: " + record.Retention,
+        };
+        if (record.Audit is { } audit)
+        {
+            lines.Add("Action: " + audit.ActionId);
+            lines.Add("Initiator: " + audit.Initiator);
+            lines.Add($"Audit ID: {audit.CorrelationId:D}");
+            if (Guid.TryParseExact(audit.TargetId, "D", out var target)) { lines.Add($"Target ID: {target:D}"); }
+        }
+        if (record.Host is { } host)
+        {
+            lines.Add($"Session ID: {host.SessionId.Value:D}");
+            lines.Add($"Request ID: {host.RequestId.Value:D}");
+            lines.Add($"Work item ID: {host.TaskId.Value:D}");
+        }
+        if (AffectedConversation(record) is { } affected) { lines.Add($"Affected session ID: {affected.Value:D}"); }
+        if (record.AuditSequence is { } sequence) { lines.Add("Commit sequence: " + sequence.ToString(CultureInfo.InvariantCulture)); }
+        if (record.EventId is { } eventId) { lines.Add("Event ID: " + eventId.ToString(CultureInfo.InvariantCulture)); }
+        if (record.ContentOmitted) { lines.Add("Record limits: Some content did not fit on this page."); }
+        if (record.AuthorityProvenance is { } provenance)
+        {
+            lines.Add("Trace ID: " + provenance.TraceId);
+            lines.Add("Span ID: " + provenance.SpanId);
+            lines.Add("Commit digest: " + provenance.CommitDigest);
+            lines.Add("Intent revision: " + provenance.IntentRevision.Value.ToString(CultureInfo.InvariantCulture));
+            lines.Add("Session generation: " + provenance.SessionGeneration.Value.ToString(CultureInfo.InvariantCulture));
+        }
+        else if (record.Trace is { } trace)
+        {
+            lines.Add("Trace ID: " + trace.TraceId);
+            lines.Add("Span ID: " + trace.SpanId);
+        }
+        lines.Add("Raw fields, message templates, scopes and private payloads are not included.");
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    private static readonly MessageTemplateParser MessageParser = new();
     internal static string SourceName(EvidenceSource source) => source switch
     {
         EvidenceSource.AuthorityAudit => "Committed interaction audit",
@@ -22,7 +106,7 @@ internal static class ActivityDisplay
     internal static string PageSummary(EvidencePage page, EvidenceQuery query, bool linked = false)
     {
         var count = page.Records.Count;
-        var summary = count == 0 ? string.Empty : $"{count} {(count == 1 ? "record" : "records")}.";
+        var summary = string.Empty;
         if (EvidenceViewModel.HasUnavailableSource(page, query.Source))
         {
             summary += linked
@@ -55,28 +139,53 @@ internal static class ActivityDisplay
     {
         return link switch
         {
-            LinkedView.Request or LinkedView.Diagnostics or LinkedView.Trace or LinkedView.Segment => Title(record),
+            LinkedView.Request or LinkedView.Diagnostics or LinkedView.Trace or LinkedView.Segment => Statement(record),
             _ => throw new ArgumentOutOfRangeException(nameof(link)),
         };
     }
 
     internal static string Summary(EvidenceRecord record)
     {
-        var outcome = record.Audit is not null ? Outcome(record) : record.Outcome?.ToString() ?? string.Empty;
         var severity = Severity(record);
-        return (severity.Length == 0 ? string.Empty : severity + ": ") + Title(record)
-            + (record.Audit is null && record.EventName is { } name ? " · " + name : string.Empty)
-            + (outcome.Length == 0 ? string.Empty : ": " + outcome) + "\n" + Metadata(record);
+        return (severity.Length == 0 ? string.Empty : severity + ": ") + Statement(record) + "\n" + Metadata(record);
+    }
+
+    internal static string Statement(EvidenceRecord record)
+    {
+        if (record.Audit is not null)
+        {
+            var details = AuditRecordDetails.Create(record);
+            var reason = details.Sections.FirstOrDefault(section =>
+                string.Equals(section.Heading, "Reason", StringComparison.Ordinal))?.Text;
+            return details.Summary + (reason is null ? string.Empty : " " + reason);
+        }
+        return Explanation(record);
+    }
+
+    internal static HostId<SessionIdentity>? AffectedConversation(EvidenceRecord record)
+    {
+        if (record.Reference.Source != EvidenceSource.AuthorityAudit
+            || record.Audit?.ActionId is not ("session.retention.archive" or "session.retention.delete")
+            || record.AuthorityProvenance is not { } provenance) { return null; }
+        var changes = provenance.Changes.Where(change => string.Equals(change.Kind, "session", StringComparison.Ordinal)).ToArray();
+        return changes.Length == 1 && Guid.TryParseExact(changes[0].Id, "D", out var id) && id != Guid.Empty
+            ? new HostId<SessionIdentity>(id) : null;
     }
 
     internal static string Title(EvidenceRecord record) => record.Audit is { } audit
         ? ActionName(audit.ActionId)
-        : !string.IsNullOrWhiteSpace(record.Text) ? record.Text
-            : record.EventName ?? record.Trace?.Name ?? record.Category ?? "Diagnostic event";
+        : record.Reference.Source == EvidenceSource.Link
+            ? record.Trace?.Name is "presentation.update" ? "Related window update" : "Related operation"
+        : record.Reference.Source == EvidenceSource.Span
+            ? record.Trace?.Name is "presentation.update" ? "Window update" : "Recorded operation"
+        : KnownDiagnostic(record) is { } known ? known
+        : !string.IsNullOrWhiteSpace(record.Text) ? DiagnosticMessage(record)
+            : record.EventName ?? "Diagnostic record";
 
     internal static string Outcome(EvidenceRecord record)
     {
-        var outcome = record.Audit?.Outcome.ToString() ?? record.Outcome?.ToString() ?? Severity(record);
+        var outcome = record.Reference.Source == EvidenceSource.Link ? "Linked"
+            : record.Audit?.Outcome.ToString() ?? record.Outcome?.ToString() ?? Severity(record);
         if (record.AuthorityProvenance?.InteractionOutcome is { } stage)
         {
             var interaction = AuditRecordDetails.InteractionStage(stage);
@@ -101,9 +210,32 @@ internal static class ActivityDisplay
     internal static string Explanation(EvidenceRecord record)
     {
         if (record.Audit is not null) { return AuditRecordDetails.Create(record).Summary; }
-        var lines = new List<string> { Title(record) };
-        if (record.Reference.Source == EvidenceSource.Span && record.Outcome is { } outcome)
-        { lines.Add("Recorded operation: " + outcome + "."); }
+        var explanation = record.Reference.Source switch
+        {
+            EvidenceSource.Link when record.Trace?.Name is "presentation.update" =>
+                "This record links to an update of Kora's windows. A link does not confirm that the update succeeded.",
+            EvidenceSource.Link => "This record links two recorded operations. A link does not confirm either operation's result.",
+            EvidenceSource.Span when record.Trace?.Name is "presentation.update" => record.Outcome switch
+            {
+                HostOperationOutcome.Completed =>
+                    "Kora recorded a completed window update. This does not confirm that every window was shown.",
+                HostOperationOutcome.Failed =>
+                    "Kora recorded a failed window update. This record does not identify why it failed.",
+                _ => "Kora recorded a window update. Its completion is not confirmed by this record.",
+            },
+            _ => Title(record),
+        };
+        var lines = new List<string> { explanation };
+        if (record.Reference.Source == EvidenceSource.Span && record.Trace?.Name is not "presentation.update")
+        {
+            lines[0] = record.Outcome switch
+            {
+                HostOperationOutcome.Completed => "Kora completed a recorded operation. Its purpose isn't described in this record.",
+                HostOperationOutcome.Failed => "A Kora operation failed. Its purpose and cause aren't described in this record.",
+                HostOperationOutcome.Cancelled => "A Kora operation was cancelled. Earlier effects aren't confirmed as undone.",
+                _ => "A Kora operation was recorded. Its purpose and completion aren't confirmed by this record.",
+            };
+        }
         if (record.ContentOmitted) { lines.Add("Some content did not fit on this page."); }
         if (record.Retention == EvidenceSegmentStatus.ExpiredButPresent)
         { lines.Add("Past its deletion date, but still present."); }
@@ -115,6 +247,8 @@ internal static class ActivityDisplay
     internal static string References(EvidenceRecord record)
     {
         var lines = new List<string> { SourceName(record.Reference.Source), $"Record: {record.Reference.Id.Value:D}", $"Retention: {record.Retention}" };
+        if (record.Text is { } template) { lines.Add("Message template: " + template); }
+        if (record.Outcome is { } outcome) { lines.Add("Recorded outcome: " + outcome); }
         if (Time(record) is { Length: > 0 } time) { lines.Add(time); }
         if (record.EventName is { } name) { lines.Add("Event: " + name); }
         if (record.EventId is { } id) { lines.Add("Event ID: " + id); }
@@ -141,6 +275,63 @@ internal static class ActivityDisplay
         return string.Join("\n", lines);
     }
 
+    private static string DiagnosticMessage(EvidenceRecord record)
+    {
+        if (record.Text is "Sessions workspace failed; exception type {ExceptionType}."
+            or "Native Sessions workspace failed; exception type {ExceptionType}.")
+        { return "A conversation operation failed. This older record does not identify which operation or why."; }
+        var message = new StringBuilder();
+        foreach (var token in MessageParser.Parse(record.Text!).Tokens)
+        {
+            if (token is TextToken literal) { message.Append(literal.Text); continue; }
+            if (token is not PropertyToken property || property.Destructuring != Destructuring.Default
+                || property.Alignment is not null || property.Format is not (null or "l")
+                || EvidenceFieldPolicy.IsSensitive(property.PropertyName)
+                || !record.Properties.TryGetValue(property.PropertyName, out var value)
+                || !TryDisplayValue(property.PropertyName, value, out var text))
+            {
+                return record.Level is "Error" or "Critical"
+                    ? "An application error was recorded. Its message details are unavailable."
+                    : "An application event was recorded. Its message details are unavailable.";
+            }
+            message.Append(text);
+        }
+        return message.ToString();
+    }
+
+    private static bool TryDisplayValue(string name, EvidenceValue value, out string text)
+    {
+        text = string.Empty;
+        var canonical = value.CanonicalValue;
+        if (canonical is null || canonical.Length > 1024 || canonical is "[redacted]") { return false; }
+        switch (value.Kind)
+        {
+            case EvidenceValueKind.Text when name is "Operation" or "Readiness" or "Status" or "Outcome"
+                or "Reason" or "StartupPhase" or "DeviceType" or "DependencyId" or "CallState":
+                if (canonical.Any(character => char.IsControl(character) || character is '{' or '}' or '[' or ']')
+                    || Guid.TryParse(canonical, out _)) { return false; }
+                text = canonical;
+                return canonical.Length != 0;
+            case EvidenceValueKind.Boolean when canonical is "true" or "false":
+                text = canonical;
+                return true;
+            case EvidenceValueKind.WholeNumber when decimal.TryParse(canonical, NumberStyles.AllowLeadingSign,
+                CultureInfo.InvariantCulture, out var number):
+                text = number.ToString(CultureInfo.InvariantCulture);
+                return true;
+            case EvidenceValueKind.Real when double.TryParse(canonical, NumberStyles.Float,
+                CultureInfo.InvariantCulture, out var realNumber) && double.IsFinite(realNumber):
+                text = realNumber.ToString(CultureInfo.InvariantCulture);
+                return true;
+            case EvidenceValueKind.Timestamp when DateTimeOffset.TryParseExact(canonical, "O",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var timestamp):
+                text = LocalTimeDisplay.Format(timestamp);
+                return true;
+            default:
+                return false;
+        }
+    }
+
     internal static string ActionName(string action) => action switch
     {
         "conversation.submit" => "Submit a message",
@@ -157,6 +348,10 @@ internal static class ActivityDisplay
         "session.create.logon-startup-control" => "Create a conversation for startup settings",
         "session.create.audio-control" => "Create a conversation for audio controls",
         "session.provider-profile" => "Change AI settings",
+        "session.title.placeholder" => "Create a conversation with a temporary name",
+        "session.title.provisional" => "Name a conversation from its first message",
+        "session.title.generated" => "Apply a suggested conversation name",
+        "session.rename" => "Rename a conversation",
         "session.retention.delete" => "Delete a conversation",
         "session.retention.archive" => "Archive a conversation",
         "host.query.version" => "Check the app version",

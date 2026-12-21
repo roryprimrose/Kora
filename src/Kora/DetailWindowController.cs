@@ -106,7 +106,7 @@ public sealed partial class DetailWindowController : IDisposable
         this.markdownDisplay = markdownDisplay;
     }
 
-    // This is a host-only route from the guide's explicit button, never an action/schema/model route.
+    // Host-only embedded reader, never an action/schema/model route.
     internal string OpenEmbeddedPage(UserDocumentationPage page, Window? owner)
     {
         OpenFailureFeedback = null;

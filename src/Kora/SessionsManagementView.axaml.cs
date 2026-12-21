@@ -49,6 +49,7 @@ internal sealed partial class SessionsManagementView : UserControl, IDisposable
         lifetime = new(this, window, () => !disposed && model.CanPresentDetails);
         lifetime.PresentationChanged += (_, _) =>
         {
+            if (lifetime.IsPresented) { model.SetSidebarSessionList(false); }
             model.SetStopAndDeleteSurfaceOpen(lifetime.IsPresented);
             model.SetRoutineQuietSurfaceOpen(lifetime.IsPresented);
             model.SetProviderSurfaceOpen(lifetime.IsPresented);
@@ -257,10 +258,34 @@ internal sealed partial class SessionsManagementView : UserControl, IDisposable
         DisableCompletionNotices.Click += async (_, _) => await model.DisableCompletionNoticesAsync();
         Evidence.Click += async (_, _) => await model.ReadEvidenceAsync();
         NextEvidence.Click += async (_, _) => await model.ReadEvidenceAsync(next: true);
-        Done.Click += async (_, _) => await model.ChangeLifecycleAsync(active: false);
-        Resume.Click += async (_, _) => await model.ChangeLifecycleAsync(active: true);
-        PreviewDisposition.Click += async (_, _) => await model.PreviewDispositionAsync();
-        ConfirmDisposition.Click += async (_, _) => await model.ConfirmDispositionAsync();
+        DeleteQuestion.TrackOperation = operation => ConversationOperation = operation;
+        DeleteQuestion.ReturnFocus = PreviewDisposition;
+        ManagementConversation.Collapsed += (_, _) => model.RevokeDispositionReview();
+        DeleteQuestion.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == IsVisibleProperty && DeleteQuestion.IsVisible) { ManagementConversation.IsExpanded = true; }
+        };
+        foreach (var button in new[] { Done, Resume, PreviewDisposition })
+        {
+            NativeSessionGesture.Bind(button, () =>
+            {
+                var presented = CapturePresentation();
+                var selection = model.CaptureDraftPresentationEligibility();
+                var target = model.SelectedSessionRecord;
+                var input = model.SessionLifecycleInputRevision;
+                bool Current() => presented() && selection();
+                return () =>
+                {
+                    if (!Current() || target is null || input != model.SessionLifecycleInputRevision)
+                    { model.ReportSessionLifecycleStale(); return Task.CompletedTask; }
+                    if (button != PreviewDisposition)
+                    { return ConversationOperation = model.ChangeNativeLifecycleAsync(target, button == Resume, Current); }
+                    ManagementConversation.IsExpanded = true;
+                    AnswerSourceRecords.BringIntoView();
+                    return ConversationOperation = model.ReviewNativeDeleteAsync(Current, inChat: false);
+                };
+            });
+        }
         ReviewStopAndDelete.Click += async (_, _) => await (StopAndDeleteOperation = model.ReviewStopAndDeleteAsync());
         ConfirmStopAndDelete.Click += async (_, _) => await (StopAndDeleteOperation = model.ConfirmStopAndDeleteAsync());
         CancelStopAndDelete.Click += (_, _) => model.CancelStopAndDeleteReview();

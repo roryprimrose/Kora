@@ -19,8 +19,24 @@ public sealed class WorkbenchPlacementTests
     [InlineData("1\n-\n-\nNormal")]
     [InlineData("1\n0|0|480|360|1\n-\nNormal")]
     [InlineData("1\n-\n0|0|1280|820|1\nMaximized")]
-    public void Partial_placement_keeps_unobserved_modes_absent(string text) =>
-        WorkbenchPlacement.Parse(text).Serialize().Should().Be(text);
+    public void Partial_legacy_placement_keeps_unobserved_modes_absent_and_defaults_groups_open(string text)
+    {
+        var saved = WorkbenchPlacement.Parse(text);
+        saved.ActiveSessionsExpanded.Should().BeTrue();
+        saved.DoneSessionsExpanded.Should().BeTrue();
+        WorkbenchPlacement.Parse(saved.Serialize()).Should().Be(saved);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Independent_group_choices_round_trip(bool active, bool done)
+    {
+        var saved = new WorkbenchPlacement(null, null, false, active, done);
+        WorkbenchPlacement.Parse(saved.Serialize()).Should().Be(saved);
+    }
 
     [Theory]
     [InlineData("")]
@@ -28,6 +44,10 @@ public sealed class WorkbenchPlacementTests
     [InlineData("1\n-\n-\nMinimized")]
     [InlineData("1\n-\n-\nNormal\nextra")]
     [InlineData("1\nbad\n-\nNormal")]
+    [InlineData("2\n-\n-\nNormal\ntrue\nExpanded")]
+    [InlineData("2\n-\n-\nNormal\nExpanded\nfalse")]
+    [InlineData("2\n-\n-\nNormal\nExpanded\nCollapsed\nextra")]
+    [InlineData("3\n-\n-\nNormal\nExpanded\nCollapsed")]
     [InlineData("1\nx|0|480|360|1\n-\nNormal")]
     [InlineData("1\n0|y|480|360|1\n-\nNormal")]
     [InlineData("1\n0|0|wide|360|1\n-\nNormal")]

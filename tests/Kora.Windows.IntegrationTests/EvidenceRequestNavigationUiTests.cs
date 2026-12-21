@@ -9,6 +9,7 @@ using Avalonia.Styling;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Markup.Xaml.Styling;
 using Avalonia.VisualTree;
 
 using AwesomeAssertions;
@@ -49,19 +50,21 @@ public sealed class EvidenceRequestNavigationUiTests
                 NullLogger<EvidenceViewModel>.Instance, initialSource: EvidenceSource.Log);
             var window = new EvidenceWindow(model) { Width = width, Height = 900,
                 RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light };
+            window.Resources.MergedDictionaries.Add(new ResourceInclude(new Uri("avares://Kora/"))
+            { Source = new Uri("avares://Kora/Assets/ThemeResources.axaml") });
             window.Show();
             try
             {
                 await model.SearchAsync();
                 window.UpdateLayout();
                 using (window.CaptureRenderedFrame()) { }
-                var root = window.FindControl<StackPanel>("EvidenceLayoutRoot")!;
+                var root = window.FindControl<Grid>("EvidenceLayoutRoot")!;
                 var search = window.FindControl<TextBox>("SearchText")!;
                 var clear = window.FindControl<Button>("ResetFilters")!;
                 clear.IsVisible.Should().BeFalse();
                 var fields = new Control[]
                 {
-                    search, window.FindControl<TextBox>("ScopeSearch")!, window.FindControl<ComboBox>("ScopeChoice")!,
+                    search, window.FindControl<Avalonia.Controls.Primitives.ToggleButton>("ScopeChoice")!,
                     window.FindControl<ComboBox>("TimePeriod")!, window.FindControl<ComboBox>("Level")!,
                 };
                 foreach (var field in fields)
@@ -72,18 +75,21 @@ public sealed class EvidenceRequestNavigationUiTests
                     (point.X + field.Bounds.Width).Should().BeLessThanOrEqualTo(root.Bounds.Width + 1);
                 }
                 fields[1].Bounds.Width.Should().Be(220);
-                fields[2].Bounds.Width.Should().Be(220);
                 var scope = fields[1].TranslatePoint(default, root)!.Value;
-                var when = fields[3].TranslatePoint(default, root)!.Value;
-                var minimum = fields[4].TranslatePoint(default, root)!.Value;
+                var when = fields[2].TranslatePoint(default, root)!.Value;
+                var minimum = fields[3].TranslatePoint(default, root)!.Value;
                 var message = search.TranslatePoint(default, root)!.Value;
                 if (width == 1280)
                 {
                     when.Y.Should().Be(scope.Y);
                     minimum.Y.Should().Be(scope.Y);
                     message.Y.Should().Be(scope.Y);
+                    window.FindControl<Button>("Search")!.TranslatePoint(default, root)!.Value.Y.Should().Be(scope.Y);
+                    window.FindControl<Button>("RestoreFilters")!.TranslatePoint(default, root)!.Value.Y.Should().Be(scope.Y);
                 }
                 else { message.Y.Should().BeGreaterThan(scope.Y); }
+                (TopLevel.GetTopLevel(window.FindControl<TextBox>("ScopeSearch")!)?.IsVisible).Should().NotBeTrue();
+                AutomationProperties.GetName(search).Should().Be("Search logs");
                 model.SafeText = "Exact filter";
                 window.UpdateLayout();
                 using (window.CaptureRenderedFrame()) { }
@@ -101,6 +107,7 @@ public sealed class EvidenceRequestNavigationUiTests
                 clear.IsVisible.Should().BeFalse();
                 model.ResetSearch(EvidenceSource.AuthorityAudit);
                 window.UpdateLayout();
+                AutomationProperties.GetName(search).Should().Be("Search audit");
                 window.FindControl<ComboBox>("AuditResult")!.Bounds.Height.Should().Be(32);
             }
             finally { window.Close(); }
@@ -139,6 +146,9 @@ public sealed class EvidenceRequestNavigationUiTests
                 back.IsEnabled.Should().BeTrue();
                 stop.IsEffectivelyVisible.Should().BeTrue();
                 stop.IsEnabled.Should().BeTrue();
+                var status = window.FindControl<TextBlock>("SearchStatus")!;
+                status.Text.Should().BeEmpty();
+                ControlAutomationPeer.CreatePeerForElement(status)!.GetName().Should().Contain("Searching");
                 var action = cancel ? stop : back;
                 action.Focus().Should().BeTrue();
                 window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
@@ -149,6 +159,7 @@ public sealed class EvidenceRequestNavigationUiTests
                 list.IsKeyboardFocusWithin.Should().BeTrue();
                 reader.Queries.Should().HaveCount(2);
                 stop.IsVisible.Should().BeFalse();
+                status.Text.Should().Be(model.ActivityStatus);
                 reader.Held.SetResult(new(new(0, 0, 0, 0), [], null, false, false));
                 await pending;
                 model.Records.Should().BeSameAs(page);
@@ -192,32 +203,43 @@ public sealed class EvidenceRequestNavigationUiTests
                 Reference = new(EvidenceSource.AuthorityAudit, new(Guid.NewGuid())), AuditSequence = 3,
                 Audit = completedAudit, CorrelationId = completedAudit.CorrelationId,
             };
-            var reader = new Reader(origin, origin) { Related = [origin, otherRequest, completed] };
+            var reader = new Reader(origin, origin) { First = [origin, otherRequest], Related = [origin, otherRequest, completed] };
             var model = new EvidenceViewModel(Storage.WindowsDailyEvidenceReaderTests.Service(reader), () => true,
                 NullLogger<EvidenceViewModel>.Instance, initialSource: EvidenceSource.AuthorityAudit);
             var window = new EvidenceWindow(model) { Width = width, Height = 900,
                 RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light };
+            window.Resources.MergedDictionaries.Add(new ResourceInclude(new Uri("avares://Kora/"))
+            { Source = new Uri("avares://Kora/Assets/ThemeResources.axaml") });
             window.Show();
             try
             {
                 await model.SearchAsync();
                 var list = window.FindControl<ListBox>("Records")!;
                 list.SelectedItem = origin;
-                RowLink(window, origin, "Related activity").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                window.UpdateLayout();
+                var originRow = (ListBoxItem)list.ContainerFromItem(origin)!;
+                originRow.GetVisualDescendants().OfType<Button>().Single(button =>
+                    string.Equals(button.Name, "RecordMenu", StringComparison.Ordinal))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                originRow.ContextMenu!.Items.OfType<MenuItem>().Single(item =>
+                    string.Equals(item.Header as string, "View events for this operation", StringComparison.Ordinal))
+                    .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                await window.View.RecordActionOperation;
                 window.UpdateLayout();
                 using (window.CaptureRenderedFrame()) { }
                 model.Records.Should().HaveCount(3);
                 model.Records.Select(record => record.Audit!.CorrelationId).Should().OnlyHaveUniqueItems();
-                model.DestinationTitle.Should().Be("Related activity");
-                model.Relationship.Should().Be("Change AI settings").And.NotContain("Trace");
+                model.DestinationTitle.Should().Be("Events for this operation");
+                model.DestinationDescription.Should().Contain("without the previous search filters")
+                    .And.Contain("not a parent-and-child view");
+                model.Relationship.Should().Be("A typed command requested a change to a conversation's AI settings.").And.NotContain("Trace");
                 model.SelectedRecord.Should().BeSameAs(origin);
                 list.SelectedItem.Should().BeSameAs(origin);
                 model.SelectedAudit!.Result.Should().Be("Requested");
-                window.FindControl<StackPanel>("AuditDetails")!.IsEffectivelyVisible.Should().BeTrue();
                 window.FindControl<Expander>("RawData").Should().BeNull();
-                window.FindControl<Expander>("AuditReferences")!.IsExpanded.Should().BeFalse();
-                window.FindControl<TextBlock>("AuditSummary")!.Text.Should()
-                    .Be("A typed command requested a change to this conversation's AI settings.");
+                list.ContainerFromItem(origin)!.GetVisualDescendants().OfType<Expander>().Should().BeEmpty();
+                list.ContainerFromItem(origin)!.GetVisualDescendants().OfType<TextBlock>().Single(text => string.Equals(text.Name, "RecordStatement", StringComparison.Ordinal)).Text.Should()
+                    .Be("A typed command requested a change to a conversation's AI settings.");
                 window.GetVisualDescendants().OfType<TextBlock>().Should().NotContain(text =>
                     text.IsEffectivelyVisible && text.Text != null && (text.Text.Contains("No reason", StringComparison.Ordinal)
                         || text.Text.Contains("Recorded action:", StringComparison.Ordinal)
@@ -226,8 +248,8 @@ public sealed class EvidenceRequestNavigationUiTests
                 {
                     var container = list.ContainerFromItem(record)!;
                     var result = container.GetVisualDescendants().OfType<TextBlock>()
-                        .Single(text => string.Equals(text.Name, "RecordStage", StringComparison.Ordinal));
-                    result.Text.Should().Be(record.Audit!.Outcome.ToString());
+                        .Single(text => string.Equals(text.Name, "RecordStatement", StringComparison.Ordinal));
+                    result.Text.Should().Be(ActivityDisplay.Statement(record));
                     result.IsEffectivelyVisible.Should().BeTrue();
                     result.Bounds.Width.Should().BeGreaterThan(0);
                     var point = result.TranslatePoint(default, container)!.Value;
@@ -303,10 +325,12 @@ public sealed class EvidenceRequestNavigationUiTests
                 window.UpdateLayout();
                 model.SelectionDetails.Should().Contain("Connection delayed");
                 var originalLink = RowLink(window, log, "Application logs");
-                originalLink.IsEffectivelyVisible.Should().BeFalse("secondary record actions are contextual");
+                originalLink.GetVisualAncestors().OfType<StackPanel>().First().Opacity.Should().Be(0,
+                    "secondary record actions are contextual");
                 list.SelectedItem = log;
                 window.UpdateLayout();
-                originalLink.IsEffectivelyVisible.Should().BeTrue("selection exposes keyboard-accessible actions");
+                originalLink.GetVisualAncestors().OfType<StackPanel>().First().Opacity.Should().Be(1,
+                    "selection exposes keyboard-accessible actions");
                 originalLink.Focus().Should().BeTrue();
                 window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
                 reader.Queries.Last().SessionId.Should().Be(host.SessionId);
@@ -388,7 +412,14 @@ public sealed class EvidenceRequestNavigationUiTests
                 await model.SearchAsync();
                 window.FindControl<ListBox>("Records")!.SelectedItem = model.Records.Single();
                 model.RequestSummary.Should().Contain("failed").And.NotContain("provider.unavailable");
-                RowLink(window, auditRecord, "This request").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                window.UpdateLayout();
+                var row = window.FindControl<ListBox>("Records")!.ContainerFromItem(auditRecord)!;
+                row.Focus();
+                window.KeyPress(Key.F10, RawInputModifiers.Shift, PhysicalKey.F10, null);
+                var request = row.ContextMenu!.Items.OfType<MenuItem>().Single(item =>
+                    string.Equals(item.Header as string, "Matching request records", StringComparison.Ordinal));
+                request.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                await window.View.RecordActionOperation;
                 model.Records.Should().ContainSingle();
                 model.DestinationDescription.Should().Contain("not the full history");
                 model.RequestSummary.Should().NotContain("Saved final outcomes");
@@ -398,7 +429,10 @@ public sealed class EvidenceRequestNavigationUiTests
                 window.FindControl<ListBox>("Records")!.SelectedItem = model.Records.Single();
                 model.CanReadRequest.Should().BeFalse();
                 model.RequestSummary.Should().Contain("diagnostic correlation only, not an authoritative audit outcome");
-                RowLink(window, span, "Linked record").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                window.FindControl<ListBox>("Records")!.ContainerFromItem(span)!.GetVisualDescendants()
+                    .OfType<HyperlinkButton>().Should().NotContain(link =>
+                        (link.Content as string)!.StartsWith("Linked record", StringComparison.Ordinal));
+                await model.NavigateAsync(segment);
                 model.Records.Should().ContainSingle().Which.Should().Be(span);
                 reader.Queries.Should().HaveCount(4);
                 reader.Queries[1].RequestId.Should().Be(host.RequestId);
@@ -413,13 +447,12 @@ public sealed class EvidenceRequestNavigationUiTests
         });
     }
 
-    private static HyperlinkButton RowLink(EvidenceWindow window, EvidenceRecord record, string label)
+    private static Button RowLink(EvidenceWindow window, EvidenceRecord record, string label)
     {
         window.UpdateLayout();
         var row = window.FindControl<ListBox>("Records")!.ContainerFromItem(record)!;
-        var link = row.GetVisualDescendants().OfType<HyperlinkButton>().Single(item =>
-            string.Equals(item.Content as string, label, StringComparison.Ordinal));
-        link.NavigateUri.Should().BeNull();
+        var link = row.GetVisualDescendants().OfType<Button>().Single(item =>
+            string.Equals(AutomationProperties.GetName(item), "View " + label.ToLowerInvariant(), StringComparison.Ordinal));
         link.DataContext.Should().BeSameAs(record);
         return link;
     }
@@ -432,6 +465,7 @@ public sealed class EvidenceRequestNavigationUiTests
         internal TaskCompletionSource<EvidenceReadBatch>? Held { get; init; }
         internal CancellationToken HeldToken { get; private set; }
         internal IReadOnlyList<EvidenceRecord>? Related { get; init; }
+        internal IReadOnlyList<EvidenceRecord>? First { get; init; }
         internal List<EvidenceQuery> Queries { get; } = [];
         public ValueTask<EvidenceReadBatch> ReadAsync(EvidenceQuery query, EvidenceReadCheckpoint? checkpoint,
             HostRequest request, DateTimeOffset now, CancellationToken cancellationToken)
@@ -444,6 +478,13 @@ public sealed class EvidenceRequestNavigationUiTests
             {
                 return ValueTask.FromResult(new EvidenceReadBatch(new(0, 0, 0, 0),
                     Related.Select((record, index) => new EvidenceCandidate(
+                        new(index + 1, record.Reference.Source, record.Reference.Id.Value.ToString("D"), -1), record)).ToArray(),
+                    null, false, false));
+            }
+            if (query.TraceId is null && First is not null)
+            {
+                return ValueTask.FromResult(new EvidenceReadBatch(new(0, 0, 0, 0),
+                    First.Select((record, index) => new EvidenceCandidate(
                         new(index + 1, record.Reference.Source, record.Reference.Id.Value.ToString("D"), -1), record)).ToArray(),
                     null, false, false));
             }

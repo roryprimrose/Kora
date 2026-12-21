@@ -169,42 +169,129 @@ session, request and time scope instead of applying these manual defaults.
 Choose **When** and optionally a **Result**
 or **Minimum level**. For example, **Warning** includes Warning, Error and
 Critical. **Any level** includes all levels. To narrow the search, enter part of a recorded action name
-(such as `conversation`) or text from a log message or saved value. Choose
+(such as `conversation`) in **Search audit**, or text from a log message or saved
+value in **Search logs**. Choose
 **Refresh**. Manual filter changes update the results after a short pause.
 The **X** clears only search text; **Reset filters** restores the destination defaults.
-Scope choices include all activity, application-only records and retained Active/Done sessions.
-Application-only never reclassifies a session record because its session was deleted.
-While a search is running, the status says **Searching saved activity on this
-device**. A moving bar appears beside it unless motion is reduced in Kora or Windows.
-It shows that the search is active, not how much time remains.
+Open **Scope** to see **All activity**, **Application only** and the same
+visible conversations as Sessions. Kora's record-keeping sessions and unnamed
+sessions appear only when the canonical Sessions service lists them, including
+when they have conversation content. Other retained session events remain
+available through **All activity** and their exact links; they aren't deleted
+or changed into application-only events.
+Use **Search sessions** inside the dropdown to filter the loaded choices.
+Typing or moving through choices does not change the scope or search the records.
+Click a choice, or focus it and press Enter or Space, to apply it.
+Press Escape to close the dropdown without changing the scope.
+The dropdown separates **Active sessions** and **Done sessions** with
+non-selectable headings. Conversations with the same name stay separate choices;
+the selected filter uses the exact conversation, not its name.
+**Done** is the same lifecycle state shown in Sessions, with **Mark done** and
+**Restore session**. An audit event saying that Kora archived a conversation
+still describes that recorded retention action; its wording is not changed.
+**Application only** means records not linked to a conversation. It never reclassifies
+a session record because its session was deleted or isn't listed in Sessions.
+Choose **Load sessions** for a fresh set of choices, then **Load more sessions**
+for the next bounded page. The list may have more matches after a page with none;
+each click scans at most 50 metadata records. It isn't an atomic snapshot.
+Session changes retire old choices and names. An exact selected filter remains
+selected without a stale name until you load the choices again.
+While a search is running, **Cancel search** stays available and a moving bar
+appears unless motion is reduced in Kora or Windows. The bar shows that the search
+is active, not how much time remains. Screen readers receive the search status
+without a repeated visible progress sentence. Result, failure and partial-search
+messages appear when the read finishes.
 
 Times are local, with presets or a custom local date/time range. Results are newest first.
 Even a page with no matches may have **More records**. A partial search can't tell you
-that nothing happened. Select a row to see the recorded result and any
-known explanation. **Technical references** shows exact identifiers separately.
+that nothing happened. Each row explains what was requested, allowed, completed
+or failed without needing to select it. Known reasons and record limits stay
+in the row. Each row also shows its category and recorded result or severity.
+An application or conversation icon identifies whether the record has a session
+context; it does not identify who initiated it. A persistent coloured left edge
+indicates its result separately from selection and keyboard focus. Requests and
+unconfirmed outcomes do not use the success colour.
+The list fills the available height. Its scrollbar stays visible, and the line
+above it distinguishes visible records from records already loaded. Scroll to
+read the rest of that page; **More records** stays below the list for another page.
+Selecting a row does not open a pane that repeats its statement. There is no
+technical-reference expansion. Right-click a record, or focus it and press
+**Shift+F10** or the context-menu key, for that record's secondary actions.
+Diagnostic messages use supported,
+already-admitted named facts; missing or withheld values get an explicit
+unavailable-message explanation.
+Windows privacy observations show the recorded Windows session and microphone
+permission states. Microphone cleanup reports distinguish earlier recording
+from confirmed resource release; a check or observation is not permission to
+record. Conversation failures identify the operation and stage when recorded.
+Older failures without that context do not guess which operation failed.
+When three error records have the exact same request and a verified parent/child
+operation link for one interrupted activity search, one row explains the failure.
+Choose **Show supporting reports (2)** to reveal the two original reports, each
+with its own actions. The loaded-record count still includes them. Incomplete,
+ambiguous or unrelated reports remain separate; this does not change stored
+records, search filters or paging.
 Activity history has no whole-page raw viewer, dedicated Find, AI question panel,
-copy or export action.
+page copy or export action.
+Hover over or select a row, or move keyboard focus into it, to reveal its
+right-hand actions. Choose **More record actions** (the three dots) for the
+same menu available by right-click, **Shift+F10** or the context-menu key.
+The three-dot menu opens below its button, aligned to its right edge; Windows
+can move it to keep it on screen. Right-click opens the menu at the pointer.
+For one record, choose **Copy details...**, read the disclosure, then choose
+**Copy details** or **Cancel**. The confirmed copy replaces the clipboard with a
+labelled plain-text list: the statement, category, result, local time, source and
+permitted typed technical identifiers. Raw templates, arbitrary properties,
+scopes and private payloads are excluded. Other apps and clipboard history or
+sync may retain copied details outside Kora's retention and access controls.
+Changing records, filters, source or private access retires that review.
+Copy success is reported only after the platform write completes; a failure
+does not confirm a copy or cause an automatic retry. Ordinary clipboard
+shortcuts and full-page copying remain blocked.
 For one conversation message, choose **Show audit record** on that message.
 
-Follow **This request** on an audit record to read only records matching its
+The optional **Matching request records** action in the record's context menu
+on a typed audit record reads only records matching its
 original session, request and audit reference. This does not include the full
 history of an action: another request can have a different audit reference.
 The read stays in its source, without the search filters; **More records**
 continues the bounded snapshot. Each receipt keeps its recorded outcome.
 A request or approval is not confirmation that the operation finished.
 
-**Application logs** separately reads events linked to the same operation
+The **View application logs** icon separately reads events linked to the same operation
 in the original session. The heading identifies the record you followed.
 **Back to results** or **Alt+Left** returns to the original search page and
 selected event without another read. It doesn't refresh older results.
 If private access or the selected session changes, start a new search.
 
-**Related activity** shows each connected receipt separately, with its outcome
-first and its local time. Matching action names, times or connections do not
-prove that the records form one attempt. **Starting record** is distinct from
+**View events for this operation** in the row menu appears only when the loaded results include
+another record in the same source, conversation and recorded operation.
+It reads that operation across retained dates, without the previous search
+filters; diagnostic records keep their existing diagnostic source scope.
+It can include events not shown on the previous page. The action is omitted
+when the same operation scope is already open, or the complete unrestricted
+loaded result is known to contain only those events. Filtered, partial or
+paged results do not prove that there are no other events.
+It does not make an extra read to check every row. Each receipt remains
+separate, with a plain-English statement and local time.
+All rows are peers; the selected background and keyboard outline do not
+indicate a parent row or change its indentation. Generic **Linked record**
+actions are not shown: a stored reference alone does not explain a useful
+destination or establish whether it points to a parent operation or another
+linked operation. Existing precise authorized record routes remain unchanged.
+Matching action names, times or connections do not prove that the records
+form one attempt. **Starting record** is distinct from
 selection. Application messages, recorded operations and diagnostic audit
 copies keep their source labels where mixed. Details explain only recorded
 facts; they do not guess an impact or recommend an unrecorded recovery.
+
+An automatic archive identifies the affected conversation using the exact
+session change in the receipt, not its work-item or host-request identity.
+When that conversation's name is already available in the private session
+choices, the row shows **Current name**. This is not a saved name from the time
+of archive. A rename, removal or private-access change retires that name;
+missing or unavailable names are not guessed. Loading session choices is an
+explicit read, not an extra read for every audit row.
 
 For technical connections, follow **Linked record** on the event to inspect a
 recorded parent or explicit causal link. Missing/foreign segments stay

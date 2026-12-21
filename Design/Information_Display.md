@@ -637,14 +637,40 @@ state. Portable parser/Application tests, maintained Release/analyzers and raw
 Unrelated E/Q, providers, hardware, installed accessibility and retired
 experiments are not implementation prerequisites or newly qualified here.
 
-Audit and Logs show selected-record details, not a whole-page raw viewer.
+Audit and Logs show self-contained event statements, category, typed
+application/session context, result/severity and local time, not a whole-page
+raw viewer. A persistent theme-aware result edge is separate from focus and
+selection; requests and unknown outcomes never imply success.
 Dedicated Find controls, shortcuts and voice bindings are retired here; normal
 search filters and other admitted viewers' Find routes are unchanged. Removing
 these controls does not remove private clipboard protection or presentation
-admission. IDs and exact references remain separately disclosed.
+admission. Technical-reference expansions are removed. A native row context
+menu supports right-click, Shift+F10 and the context-menu key on the exact
+invoked row, including a nonselected row. Existing exact matching-request and
+related navigation remain secondary actions.
+Rows are flat peers with constant selection/focus geometry. Generic
+**Linked record** affordances are removed because a reference alone explains
+neither destination usefulness nor parentage. **View events for this operation**
+uses the existing exact session/operation scope across retained dates without
+the preceding search filters, not a child-row expansion. Another loaded exact
+source/session/trace/different-ID record is still required. Already-open scopes
+and complete unrestricted identical sets suppress redundant navigation;
+filtered, partial or paged results do not imply completeness. Back preserves
+the original frozen page without a new read.
+**Copy details...** reviews only that admitted record and requires a separate
+native confirmation explaining clipboard replacement and other-app/history/sync
+exposure. A labelled Unicode plain-text list includes the statement,
+category/result/local time/source and safe typed identifiers/revisions.
+Raw templates, arbitrary properties/scopes and private payloads are excluded.
+The host revalidates the exact record/page/filter, current privacy/access
+revision and native presentation immediately before the existing protected
+atomic transfer. Retirement clears review text and consent; stale confirmation
+cannot copy or retarget another row. Success follows platform completion;
+failure or uncertain access change is explicit, never automatically retried.
+Generic selection/shortcut/page-copy routes remain blocked.
 [Presentation regressions](../tests/Kora.Windows.IntegrationTests/EvidencePresentationTests.cs)
 cover the retired controls and retained ordinary search/privacy behavior.
-General Ask Evidence, source search beyond existing filters, copy/export and
+General Ask Evidence, source search beyond existing filters, page copy/export and
 new audit authority remain unavailable.
 
 The confirmed device-local [reader text scale](#bounded-native-reader-text-scale)
@@ -992,9 +1018,9 @@ Related: [Interaction and Sessions](Interaction_And_Sessions.md), [Ambient UI](A
 
 Retained ASSISTANT entries expose **Context submitted for this answer** as a separate exact native metadata source, with immutable host provenance rather than model-produced citations. It reuses private Details admission, bounded inert rendering, exact-answer return and no-copy restrictions; it neither opens source bodies nor replaces approval/question controls ([user operation](../docs/responses-and-calls.md#inspect-context-submitted-for-a-retained-answer), [admission](../src/Kora.Core/Presentation/AdmittedDetailContent.cs)).
 
-The existing Documentation page has an explicit native **Open details**
-action. It opens a separate passive native window for the exact embedded page
-snapshot, not the latest response, a website, or a newly inferred answer.
+Documentation displays bundled pages in place. Selecting a guide link does
+not open a Details reader or send the page to a conversation.
+For a separately admitted native Details snapshot, the following rules apply.
 The host assigns an opaque typed item reference, positive revision, SHA-256
 digest, title, provenance and sensitivity. Embedded pages explicitly have
 **no durable session authority**; their viewer identity is process-local.
@@ -1626,7 +1652,8 @@ security decisions:
 
 | Scenario | Primary surface | Reuse of detail rendering | Authority boundary |
 |---|---|---|---|
-| Long answer, documentation, commands/settings report, model result | Integrated session Details pane | Full document or immutable item | Read-only; content links request native navigation |
+| Long answer, commands/settings report, model result | Integrated session Details pane | Full document or immutable item | Read-only; content links request native navigation |
+| Documentation | Help pane or standalone Documentation window | Selected bundled guide page | Read-only; search filters page links without opening a Details tab |
 | Session list, conversation, queue, lifecycle, evidence filters | Sessions workspace | Open one answer/artifact/evidence record in its session-bound content pane | Session selection and lifecycle controls are typed native controls |
 | Explicit session-command log/audit result | Integrated session Details pane | Bounded typed record/query-result page via the existing Evidence owners | Exact source/query scope, authority labels and retention remain distinct; no command replay or implicit egress |
 | Skill discovery and review | Skills management/review surface | Render purpose/instructions Markdown and exact manifest/source/diff tabs | Enable, disable, save, test, and capability review are separate native workflows |
@@ -1987,7 +2014,7 @@ load network content, invoke commands, open the microphone, or dispatch tools.
 Navigation is provided by the host-owned page list, and shared dynamic theme
 resources apply System, Light, or Dark immediately.
 
-Embedded guide pages, in the Documentation window or opened in Details, may
+Embedded guide pages in Documentation may
 show bundled pictures from `docs/images`. The build embeds only lowercase
 hyphenated `.png` files, each at most 256 KiB and 1024 pixels per side, authored
 at twice their displayed size. An optional `<name>.light.png` with identical

@@ -194,7 +194,8 @@ public sealed class AdaptiveSessionNameSearchTests
         }
         internal async Task Select(HostId<SessionIdentity> session)
         {
-            View.FindControl<ListBox>("SessionList")!.SelectedItem = Model.Sessions.Single(row => row.Authority.SessionId == session);
+            var entry = Model.Sessions.Single(row => row.Authority.SessionId == session);
+            View.SessionListFor(entry).SelectedItem = entry;
             await View.Operation;
         }
         internal async Task Click(string name)

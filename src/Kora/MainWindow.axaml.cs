@@ -307,7 +307,9 @@ public sealed partial class MainWindow : Window
         else
         {
             Opacity = 1;
-            viewModel.ShowPresentation();
+            // A full Show would attach Chat before the normal startup choice can own the window.
+            if (App.AppliesStartupPresentation) { viewModel.NotifyPresenceInteraction(); }
+            else { viewModel.ShowPresentation(); }
         }
 
         Opacity = 1;

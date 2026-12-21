@@ -396,7 +396,7 @@ try {
         $guide = Open-Window 'Guide and owned immutable details' 'Kora Documentation'
         $results = @()
         foreach ($iteration in 1..3) {
-            $detail = Open-NewOwnedWindow $guide 'Open native details for the current embedded page'
+            $detail = Open-NewOwnedWindow $script:launcher 'Open immutable start page for the guide lifetime trial'
             $identity = (Get-IdElement $detail 'DigestLabel').Current.Name
             Check-Native ($identity -cmatch 'SHA-256: ([A-Fa-f0-9]{64})') 'Native detail must expose a complete immutable digest.'
             $expectedDigest = $Matches[1].ToLowerInvariant()
@@ -415,7 +415,7 @@ try {
             Check-Native (@(Get-OwnedWindows | Where-Object { $_.Current.Name -ceq 'Kora Documentation' }).Count -eq 1) 'Closing a detail must retain its guide owner.'
             $results += @{ iteration = $iteration; exactSourceDigestMatched = $true; utf8Bytes = $bytes.Length; ownerRetained = $true; clipboardOperations = 0 }
         }
-        $detail = Open-NewOwnedWindow $guide 'Open native details for the current embedded page'
+        $detail = Open-NewOwnedWindow $script:launcher 'Open immutable start page for the guide lifetime trial'
         Invoke-Named $script:launcher 'Close immutable detail and refuse deferred stale render'
         $null = Wait-Native { (Get-NamedElement $script:launcher 'Native fixture status' -Prefix).Current.Name.Contains('Refused deferred render', [StringComparison]::Ordinal) } 'closed-generation render refused'
         Check-Native (@(Get-OwnedWindows).Count -eq 2) 'Refused deferred detail must not restore a closed native window.'

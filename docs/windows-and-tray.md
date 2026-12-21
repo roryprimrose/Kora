@@ -505,8 +505,8 @@ missing conversation/session sources remain unavailable.
 
 Selection and browsing do not redirect questions, approvals, voice input or
 the session message box, and never resume. **Mark Done** and
-**Resume session** are explicit actions on the displayed ID
-and expected generation. Live/Unknown work and unresolved questions block
+**Restore session** take effect in one click on the exact session shown.
+Check any unsent message first. Live/Unknown work and unresolved questions block
 them; Kora does not cancel or abandon work to make them eligible. Ownership,
 privacy, call policy/revision, committed control intent and atomic authoritative
 audit are checked by the writer, not inferred from the display. A conflict or
@@ -566,11 +566,11 @@ Cancel deletion while joining prevents delayed deletion but does not abandon an 
 Unconfirmed deletion receipts require inspection, not automatic retry. Only confirmed deletion discards the reviewed conversation's input; other memory buffers, independent audit/diagnostics, Perpetual grants and external copies keep their existing rules
 ([coordinator](../src/Kora.Application/Hosting/SessionConversationService.StopAndDelete.cs), [disposition scope](../src/Kora.Core/Storage/SessionDispositionPreview.cs), [native regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.StopAndDelete.cs)).
 
-For explicit removal from the live workspace, select the exact existing ID and
-choose **Preview removal**. Review the displayed ID, name (only a
-label), generation, metadata revision, row counts and retained-data warning.
-Nothing changes during preview. **Confirm removal** is a separate
-deliberate action using that single-use host-held preview. There is no
+To delete a session, select it and choose **Delete session...**. Check the
+conversation and the warning. Expand **What will be deleted and kept** for
+the exact ID, name, generation, metadata revision, counts and exclusions.
+Nothing is deleted until you choose **Delete session** in the question.
+Choose **Cancel** or press **Escape** to keep it. There is no
 typed `session delete`, model, name-based or automatic deletion route.
 
 Original typed/current-name activated voice may open this **same preview** with `review session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>`. Separately, `confirm session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` confirms only the matching open preview ([grammar](../src/Kora.Core/Commands/SessionDispositionReviewCommand.cs)).
@@ -716,13 +716,16 @@ content, selects a session or resurrects a closed/historical question.
 Navigation status is separate; answer or cancel only through the existing
 explicit controls.
 
-Choose **Documentation**, select a guide page, then **Open details** to read
-that exact page in a separate native window. Its host-owned title, provenance,
-revision, digest and sensitivity stay outside the document. Opening the same
-page again activates its existing viewer; it does not regenerate the page or
-silently replace an older revision.
+### Find a Help page
 
-Use the native Rendered/Source and search controls to inspect the complete
+In the workbench, choose **Help** to open **Documentation**. Type in **Search help pages**
+to filter the links by page title or text. The page you're reading stays open until you
+choose another link. Read the selected page in Documentation without leaving Help.
+Choose **Clear documentation search** to show all pages again.
+
+### Read a document in Details
+
+In a Details reader, use the Rendered/Source and search controls to inspect the complete
 admitted item. Native headings and code are styled; emphasis is plain text,
 and tables, images, HTML and diagrams use labelled exact-source fallback.
 Use **Plain text** for cross-block selection/search. **Ctrl+F** finds,
@@ -763,7 +766,7 @@ Search accepts at most **256 characters**. Closing/hiding details is
 presentation only; it does not stop work, finish a session or delete source.
 Privacy closure clears and closes details rather than restoring them on unlock.
 
-This is an embedded-document reader, not durable conversation history or
+This is a document reader, not durable conversation history or
 general response routing. Full conversation/history, verbal detail offers, rich HTML,
 diagrams, export and full script/diff review remain planned. Native visual and
 assistive-technology trials remain pending.

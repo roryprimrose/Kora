@@ -5,11 +5,12 @@ namespace Kora;
 internal sealed partial class EvidenceViewModel
 {
     internal enum LinkedView { Request, Diagnostics, Trace, Segment }
-    private sealed record Results(EvidenceQuery Query, EvidencePage Page, EvidenceRecord? Selection, string Status, string Text);
+    private sealed record Results(EvidenceQuery Query, EvidencePage Page, EvidenceRecord? Selection, string Status, string Text, bool FirstPage);
 
     // Keep one bounded page, never a stack of earlier pages or any review/approval state.
     private Results? results;
     private Results? pendingResults;
+    private bool firstPage;
     private LinkedView? linkedView;
     private string relationship = string.Empty;
     private long? pageAccessRevision;
@@ -24,13 +25,57 @@ internal sealed partial class EvidenceViewModel
     internal bool OffersRequest(EvidenceRecord record) => inspectedRequest is null && IsTypedRequest(record);
     internal bool OffersDiagnostics(EvidenceRecord record) => currentQuery?.SpanId is null
         && record.Host is not null && HasTrace(record);
-    internal bool OffersTrace(EvidenceRecord record) => HasTrace(record)
-        && (currentQuery?.TraceId is null || currentQuery.SpanId is not null || currentQuery.Record is not null);
+    internal bool OffersTrace(EvidenceRecord record) => record.Host is { } host && TraceId(record) is { } trace
+        && Records.Any(other => other.Reference.Source == record.Reference.Source
+            && other.Reference.Id != record.Reference.Id && other.Host?.SessionId == host.SessionId
+            && string.Equals(TraceId(other), trace, StringComparison.Ordinal))
+        && !RepeatsOperationScope(record);
+
+    private EvidenceQuery OperationQuery(EvidenceRecord record) => new()
+    {
+        Order = EvidenceOrder.NewestFirst,
+        Source = currentQuery?.Source == EvidenceSource.CombinedLog ? EvidenceSource.CombinedLog
+            : record.Reference.Source == EvidenceSource.AuthorityAudit ? EvidenceSource.AuthorityAudit
+            : record.Reference.Source == EvidenceSource.DailyLog ? EvidenceSource.DailyLog : EvidenceSource.All,
+        TraceId = TraceId(record) ?? throw new InvalidOperationException("Select a record with operation correlation."),
+        SessionId = currentQuery?.SessionId ?? record.Host?.SessionId,
+    };
+
+    private bool RepeatsOperationScope(EvidenceRecord record)
+    {
+        if (currentQuery is null) { return false; }
+        var target = OperationQuery(record);
+        var current = currentQuery with { Limit = target.Limit, Order = target.Order };
+        if (current == target) { return true; }
+        return firstPage && page is { Status: EvidencePageStatus.Available, Cursor: null }
+            && !HasUnavailableSource(page, currentQuery.Source) && page.DailyReport is not { IngestionGaps: > 0 }
+            && current == target with { TraceId = current.TraceId, SessionId = current.SessionId }
+            && Records.All(other => other.Host?.SessionId == target.SessionId
+                && string.Equals(TraceId(other), target.TraceId, StringComparison.Ordinal));
+    }
+    private static string? TraceId(EvidenceRecord record) => record.AuthorityProvenance?.TraceId ?? record.Trace?.TraceId;
     private static bool HasTrace(EvidenceRecord record) => record.Trace is not null || record.AuthorityProvenance is not null;
 
     internal bool IsCurrentRow(EvidenceRecord record, IReadOnlyList<EvidenceRecord> original, int revision) =>
         CanQuery && ScopeCurrent() && revision == filterRevision && ReferenceEquals(original, Records)
         && Records.Any(item => ReferenceEquals(item, record));
+
+    internal Func<bool> CaptureRowAdmission(EvidenceRecord record)
+    {
+        var original = Records;
+        var revision = filterRevision;
+        var access = accessRevision?.Invoke();
+        long names;
+        lock (scopeNameGate) { names = scopeNameRevision; }
+        return () =>
+        {
+            lock (scopeNameGate)
+            {
+                return names == scopeNameRevision && access == accessRevision?.Invoke()
+                    && IsCurrentRow(record, original, revision);
+            }
+        };
+    }
     public string SearchScope
     {
         get
@@ -54,10 +99,6 @@ internal sealed partial class EvidenceViewModel
         && sessionCurrent?.Invoke() != false;
 
     internal bool IsStartingRecord(EvidenceRecord record) => results?.Selection?.Reference == record.Reference;
-
-    internal bool ShowRowAction(EvidenceRecord record) => linkedView != LinkedView.Trace
-        || record.Audit is null || results?.Selection?.Audit is not { } origin
-        || !string.Equals(origin.ActionId, record.Audit.ActionId, StringComparison.Ordinal);
 
     internal bool ShowRowSource(EvidenceRecord record) => record.Reference.Source is not (EvidenceSource.AuthorityAudit or EvidenceSource.Log)
         || Records.Any(item => item.Reference.Source != record.Reference.Source);
@@ -96,6 +137,7 @@ internal sealed partial class EvidenceViewModel
         }
         currentQuery = original.Query;
         page = original.Page;
+        firstPage = original.FirstPage;
         resultText = original.Text;
         selected = original.Selection;
         Notify();

@@ -20,7 +20,7 @@
       AutomationProperties.Name="Session management controls; scroll to reach complete reviews">
   <Grid x:Name="ManagementLayout" Margin="24" MinWidth="320" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" RowSpacing="12">
     <WrapPanel ItemSpacing="10" LineSpacing="6">
-      <TextBlock Text="Sessions" FontSize="20" FontWeight="SemiBold" />
+      <TextBlock Classes="standalone-heading" Text="Sessions" FontSize="20" FontWeight="SemiBold" />
       <Button x:Name="NewRequest" Classes="action-icon" IsEnabled="{Binding CanRead}" AutomationProperties.Name="New request">
         <StackPanel Orientation="Horizontal" Spacing="6"><Path Data="M 8,2 L 8,14 M 2,8 L 14,8" /><TextBlock Text="_New request" /></StackPanel>
       </Button>
@@ -56,7 +56,7 @@
             AutomationProperties.Name="Open Always permissions and grants for the exact selected session" />
     <local:SessionPermissionControls />
     <local:SessionRequestReviewPanel x:Name="OriginalRequestReview" />
-    <Expander Header="Conversation" IsExpanded="True">
+    <Expander x:Name="ManagementConversation" Header="Conversation" IsExpanded="True">
       <StackPanel Spacing="6">
         <controls:NamedTextBlock x:Name="ComposerTargetLabel" Text="{Binding ComposerTarget}" TextWrapping="Wrap"
             AutomationProperties.Name="Conversation name and exact session identity for this message" />
@@ -81,6 +81,7 @@
         <TextBlock Text="These are new messages. The page above hasn't changed; choose Load conversation to see everything in order."
             IsVisible="{Binding HasConversationUpdates}" TextWrapping="Wrap" />
         <ItemsControl ItemsSource="{Binding ConversationUpdates}" ItemTemplate="{StaticResource ConversationMessageTemplate}" />
+        <local:SessionDeleteQuestion x:Name="DeleteQuestion" IsVisible="{Binding HasManagementDeleteReview, FallbackValue=False}" />
         <WrapPanel>
           <Button x:Name="ReadSelectedAnswer" Content="Read selected answer aloud" IsEnabled="{Binding CanReadSelectedAnswer}" />
           <Button x:Name="CancelAnswerRead" Content="Cancel answer reading" IsEnabled="{Binding CanCancelAnswerRead}" />
@@ -670,7 +671,7 @@
             </ListBox.ItemTemplate>
           </ListBox>
         <ScrollViewer Grid.Row="1">
-          <controls:NamedTextBlock Text="{Binding Detail}" TextWrapping="Wrap" FontFamily="Consolas"
+          <controls:NamedTextBlock Text="{Binding Detail}" IsVisible="{Binding !HasManagementDeleteReview}" TextWrapping="Wrap" FontFamily="Consolas"
                      AutomationProperties.Name="Typed question, exact task and evidence details; inspection is not approval"
                      AutomationProperties.AutomationId="SessionDetail" />
         </ScrollViewer>
@@ -874,11 +875,8 @@
       <Button x:Name="Evidence" Content="Show selected records" IsEnabled="{Binding CanEvidence}" />
       <Button x:Name="NextEvidence" Content="More records" IsEnabled="{Binding CanNextEvidence}" />
       <Button x:Name="Done" Content="Mark _Done" IsEnabled="{Binding CanDone}" AutomationProperties.Name="Explicitly mark the displayed selected session ID Done using its expected generation" />
-      <Button x:Name="Resume" Content="Res_ume session" IsEnabled="{Binding CanResume}" AutomationProperties.Name="Explicitly resume the displayed selected session ID without task or approval replay" />
-      <Button x:Name="PreviewDisposition" Content="Preview removal" IsEnabled="{Binding CanPreviewDisposition}"
-              AutomationProperties.Name="Preview exact selected session ID, revisions, live rows to remove and retained copies; does not delete" />
-      <Button x:Name="ConfirmDisposition" Content="Confirm removal" IsEnabled="{Binding CanConfirmDisposition}"
-              AutomationProperties.Name="Explicitly confirm the previewed exact session logical disposition; not forensic deletion" />
+      <Button x:Name="Resume" Content="_Restore session" IsEnabled="{Binding CanResume}" />
+      <Button x:Name="PreviewDisposition" Content="Delete session..." IsEnabled="{Binding CanPreviewDisposition}" />
       <Button x:Name="ReviewStopAndDelete" Content="Review _stop and delete" IsEnabled="{Binding CanReviewStopAndDelete}"
               AutomationProperties.Name="Review stopping this selected conversation's running work, then deleting this conversation. Review has no effects." />
       <Button x:Name="ConfirmStopAndDelete" Content="Confirm stop and _delete" IsEnabled="{Binding CanConfirmStopAndDelete}"

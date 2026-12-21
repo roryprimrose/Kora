@@ -19,7 +19,7 @@ public sealed class LocalWorkbenchPlacementPreferencesTests : IDisposable
         var store = new LocalPreferenceStore(paths);
         store.WriteText("unrelated.txt", "unchanged");
         var placement = new WorkbenchPlacement(new(-120, 25, 480, 360, 1),
-            new(50, 20, 1280, 820, 1.5), true);
+            new(50, 20, 1280, 820, 1.5), true, false, true);
         preferences.Save(placement);
         new LocalWorkbenchPlacementPreferences(store).Load().Should().Be(placement);
         store.ReadText("unrelated.txt").Should().Be("unchanged");

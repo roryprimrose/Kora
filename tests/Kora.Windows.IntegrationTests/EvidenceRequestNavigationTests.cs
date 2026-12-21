@@ -152,7 +152,7 @@ public sealed class EvidenceRequestNavigationTests
         Mutate(fixture, "DELETE FROM security_audit_events;");
         await viewer.ReadRequestAsync();
         viewer.Records.Should().BeEmpty();
-        viewer.Status.Should().Contain("The Evidence search failed.").And.NotContain("InvalidDataException");
+        viewer.Status.Should().Contain("Activity search failed.").And.NotContain("InvalidDataException");
         viewer.RequestSummary.Should().NotContain("Evidence of the request is saved.").And.NotContain("Succeeded");
         viewer.Close();
     }

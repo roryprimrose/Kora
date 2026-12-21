@@ -68,7 +68,7 @@ internal sealed partial class SessionsViewModel
     public bool CanNextListSearch => CanSearchList && sessions is not null && listSearch?.Next is not null;
     public bool CanCancelListSearch => !closed && listSearchCancellation is not null;
 
-    private bool IsListQueryValid => SessionListSearch.IsValid(listSearchKind, sessionFilter, listQuery,
+    private bool IsListQueryValid => SessionListSearch.IsValid(listSearchKind, EffectiveSessionFilter, listQuery,
         nameAvailability: listNameAvailability);
 
     private string ListQueryHint => IsListQueryValid
@@ -143,7 +143,7 @@ internal sealed partial class SessionsViewModel
         var epoch = listSearchEpoch;
         var selection = selectionEpoch;
         var admission = access.ControlRevision;
-        var query = SessionListSearch.Parse(listSearchKind, sessionFilter, listQuery,
+        var query = SessionListSearch.Parse(listSearchKind, EffectiveSessionFilter, listQuery,
             nameAvailability: listNameAvailability);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         listSearchCancellation = cancellation;

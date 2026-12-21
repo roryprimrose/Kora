@@ -38,7 +38,7 @@ public sealed partial class SessionsConversationTests
             try
             {
                 await RunContentSearch(composed.Model, clock, "needle");
-                interaction.FindControl<ListBox>("SessionList")!.SelectedItem = composed.Model.Sessions.Single();
+                interaction.SessionListFor(composed.Model.Sessions.Single()).SelectedItem = composed.Model.Sessions.Single();
                 await interaction.Operation;
                 ReadingLayout(window);
                 var scroll = interaction.FindControl<ScrollViewer>("ConversationScroll")!;

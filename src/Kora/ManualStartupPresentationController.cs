@@ -15,7 +15,7 @@ internal sealed class ManualStartupPresentationController(StartupPresentationCon
     internal static bool AppliesToLaunch(IReadOnlyList<string> args) =>
         args.Count == 0 || args.Count == 1 && string.Equals(args[0], ManualLaunchArgument, StringComparison.Ordinal);
 
-    internal async Task ApplyAsync(bool manualLaunch, CancellationToken token)
+    internal async Task ApplyAsync(bool manualLaunch, CancellationToken token, bool showInitialResponse = false)
     {
         if (applied) { throw new InvalidOperationException("Manual startup presentation has already been consumed; no deferred replay is permitted."); }
         applied = true;
@@ -31,7 +31,8 @@ internal sealed class ManualStartupPresentationController(StartupPresentationCon
         { throw new InvalidDataException("Manual startup intent changed before native publication; review it again."); }
         token.ThrowIfCancellationRequested();
         if (!Eligible()) { throw new InvalidOperationException("Manual startup presentation admission changed before native publication."); }
-        if (saved is StartupPresentation.Workspace or StartupPresentation.Compact)
+        // Keep initialization notices (including first-run consent) on the same passive surface.
+        if (saved is StartupPresentation.Workspace or StartupPresentation.Compact || showInitialResponse)
         { showWorkspace(saved == StartupPresentation.Workspace, Eligible); }
 #if DEBUG
         else if (main.IsResponseAlwaysVisible && main.State != Core.AssistantState.Hidden)

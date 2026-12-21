@@ -2171,19 +2171,24 @@ never substitute a row with the same name or position. Rename uses the existing
 name validation and metadata operation for both Active and Done sessions.
 
 Eligible Active rows reserve space on the right for a **Mark done** tick shown
-on pointer hover or keyboard focus. Both the tick and the row menu open the
-same review as the selected session's menu, not an immediate lifecycle change.
-
-The selected conversation's menu offers Mark done, Resume and Delete.
-Done/Resume show an inline exact-target review, including the intentional
-target-only unsent-input retirement when text is present. Cancel preserves
-input. A Done conversation remains readable with its composer disabled and a
-visible explicit Resume action. Expanded Done-only browsing selects the most
+on pointer hover or keyboard focus. Mark done and Restore session use one
+deliberate native gesture from the row, its menu or the selected conversation.
+The original row acts by identity, not by switching selection. Unsent or
+held input on the target blocks these native actions before lifecycle
+retirement. Other sessions' input and group choices are unchanged. Neither
+action answers questions or replays work or permissions. A Done conversation
+remains readable with its composer disabled and a visible explicit Restore
+action. Expanded Done-only browsing selects the most
 recently used Done row without creating an Active replacement; an empty Done
 page stays empty. Active and compact automatic-selection behavior is unchanged.
 
 Delete reuses the authoritative disposition preview, complete inventory and
-separate original-native confirmation in the primary window. Native gesture,
+separate original-native confirmation in the primary window. Open the exact
+conversation before showing the transient inline question. Keep the loss,
+independent retention and irreversible effect visible, with the full inventory
+expandable. Cancel is initially focused; Escape cancels. This uses the shared
+native layout without creating a durable question or replacing a pending one.
+Native gesture,
 selection, generation, metadata, input, private and presentation lifetimes
 cannot retarget a review. Live or uncertain work is refused rather than
 automatically cancelled. The existing worker, policy, storage, audit and

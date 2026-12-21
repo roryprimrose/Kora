@@ -408,7 +408,6 @@ public sealed class EmbeddedUserDocumentationProviderTests
             "skill-and-task-execution-design",
             "troubleshooting",
             "session-instructions",
-            "evidence-answers",
             "agent-profile-authoring",
             "claude-requests",
             "conversation-notices",
@@ -419,6 +418,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
             "folder-answers",
             "mcp-transport",
             "independent-agent-runs",
+            "evidence-answers",
             "knowledge-sources",
             "code-highlighting",
             "external-browser",
@@ -814,7 +814,8 @@ public sealed class EmbeddedUserDocumentationProviderTests
     {
         var pages = new EmbeddedUserDocumentationProvider().GetPages();
         var windows = pages.Single(page => string.Equals(page.Id, "windows-and-tray", StringComparison.Ordinal));
-        windows.Markdown.Should().Contain("**Open details**");
+        windows.Markdown.Should().Contain("**Search help pages**").And.Contain("**Clear documentation search**")
+            .And.NotContain("**Open details**");
         windows.Markdown.Should().Contain("**256 KiB UTF-8**");
         windows.Markdown.Should().Contain("**512 blocks**");
         windows.Markdown.Should().Contain("**4,096 nodes**");

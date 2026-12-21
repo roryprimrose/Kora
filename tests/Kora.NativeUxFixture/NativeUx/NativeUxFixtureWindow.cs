@@ -94,6 +94,13 @@ internal sealed class NativeUxFixtureWindow : Window, IDisposable
             session.Main.ShowDocumentation();
             return Task.CompletedTask;
         });
+        AddAction(content, "Open immutable start page for the guide lifetime trial", () =>
+        {
+            var owner = desktop.Windows.OfType<DocumentationWindow>().Single(window => window.IsVisible);
+            var controller = details ?? throw new InvalidOperationException("The detail controller is unavailable.");
+            status.Text = controller.OpenEmbeddedPage(session.Documents.GetStartPage(), owner);
+            return Task.CompletedTask;
+        });
         AddAction(content, "Appearance (scratch settings only)", () =>
         {
             session.Main.ShowSettings();
@@ -350,7 +357,7 @@ internal sealed class NativeUxFixtureWindow : Window, IDisposable
             controllers.Add(details);
             controllers.Add(new SettingsWindowController(session.Main, NullLogger<SettingsWindowController>.Instance));
             controllers.Add(new DocumentationWindowController(session.Documents, session.Main,
-                NullLogger<DocumentationWindowController>.Instance, details));
+                NullLogger<DocumentationWindowController>.Instance));
             questions = new NativeQuestionHost(session.Interactions, TimeProvider.System, NullLogger<NativeQuestionViewModel>.Instance);
             questions.BindWorkspace(session.Sessions);
             controllers.Add(new QuestionWindowController(session.Main, questions, session.VersionQuery,

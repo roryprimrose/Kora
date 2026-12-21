@@ -108,20 +108,21 @@ internal sealed partial class EvidenceViewModel
     public bool IsLogs => Source == EvidenceSource.Log;
     public string DestinationTitle => linkedView switch
     {
-        LinkedView.Trace => "Related activity",
+        LinkedView.Trace => "Events for this operation",
         LinkedView.Diagnostics => "Application logs",
-        LinkedView.Request => "This request",
-        LinkedView.Segment => "Linked record",
+        LinkedView.Request => "Matching request records",
+        LinkedView.Segment => "Referenced event",
         _ => IsLogs ? "Logs" : "Audit",
     };
     public string DestinationDescription => linkedView == LinkedView.Request
         ? "Records matching this request and audit reference, not the full history."
-        : linkedView == LinkedView.Trace ? "Connected records, not a complete action history."
+        : linkedView == LinkedView.Trace ? "Saved events for the same conversation and recorded operation, across retained dates and without the previous search filters. More records may be available. This is not a parent-and-child view or a complete action history."
+        : linkedView == LinkedView.Segment ? "One exact saved event from a recorded reference. The reference does not establish a parent-and-child relationship."
         : IsLinked ? string.Empty : IsLogs ? "App events, warnings and errors."
         : Source == EvidenceSource.Audit ? "Recorded diagnostic audit details; not committed interaction receipts."
         : "Requests, decisions and recorded outcomes.";
-    public string SearchLabel => IsAudit ? "Action contains" : "Message or saved value contains";
-    public string SearchHint => IsAudit ? "Optional, e.g. session" : "Optional words";
+    public string SearchLabel => IsAudit ? "Search audit" : "Search logs";
+    public string SearchHint => IsAudit ? "Search recorded actions" : "Search messages or saved values";
     public string Period
     {
         get => period;

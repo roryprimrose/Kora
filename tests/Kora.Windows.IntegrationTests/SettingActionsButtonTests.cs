@@ -80,10 +80,12 @@ public sealed class SettingActionsButtonTests
                 bounds.Width.Should().Be(32);
                 bounds.Height.Should().Be(32);
                 var icon = actions.Content.Should().BeOfType<Avalonia.Controls.Shapes.Path>().Which;
+                icon.Data.Should().BeSameAs(WorkbenchIcons.Settings);
                 icon.Width.Should().Be(14);
                 icon.Height.Should().Be(14);
                 icon.Fill.Should().BeNull();
                 icon.StrokeThickness.Should().Be(1.2);
+                icon.StrokeLineCap.Should().Be(PenLineCap.Round);
                 icon.StrokeJoin.Should().Be(PenLineJoin.Round);
                 BrushColor(icon.Stroke).Should().Be(ResourceColor(window, "KoraMutedForegroundBrush"));
                 BrushColor(presenter.Background).Should().Be(Colors.Transparent);
@@ -302,8 +304,15 @@ public sealed class SettingActionsButtonTests
                 actions.Padding.Should().Be(new Thickness(6));
                 var icon = actions.Content.Should().BeOfType<Avalonia.Controls.Shapes.Path>().Which;
                 icon.Bounds.Size.Should().Be(new Size(14, 14));
-                icon.Data!.FillContains(new Point(9, 9)).Should().BeFalse();
-                icon.Data.FillContains(new Point(9, 2)).Should().BeTrue();
+                icon.Data!.FillContains(new Point(12, 12)).Should().BeFalse();
+                icon.Data.FillContains(new Point(12, 9)).Should().BeFalse();
+                icon.Data.FillContains(new Point(12, 8.5)).Should().BeTrue();
+                for (var step = 0; step < 12; step++)
+                {
+                    var angle = step * Math.PI / 6;
+                    var point = new Point(12 + 8.5 * Math.Sin(angle), 12 - 8.5 * Math.Cos(angle));
+                    icon.Data.FillContains(point).Should().Be(step % 2 == 0, "six teeth alternate with six gaps");
+                }
                 ControlAutomationPeer.CreatePeerForElement(actions)!.GetName()
                     .Should().Be("Response timeout actions");
                 ToolTip.GetTip(actions).Should().Be("Response timeout actions");

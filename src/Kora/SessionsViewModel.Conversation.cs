@@ -262,7 +262,7 @@ internal sealed partial class SessionsViewModel
             message.Request.RequestId.Value, observationId);
     }, sourceRead: true, origin: origin, searchDetailEpoch:
         ConversationSearchMessages.Any(record => ReferenceEquals(record, message)) ? conversationSearchEpoch : null);
-    public bool CanCompose => CanReadConversation && access.CanControl && selected?.Authority.IsActive == true
+    public bool CanCompose => CanReadConversation && !HasCurrentDisposition && access.CanControl && selected?.Authority.IsActive == true
         && !conversationHeld && !conversationSourceHeld;
     public bool CanSubmitConversation => CanCompose && !string.IsNullOrWhiteSpace(composerBody)
         && (!assistantReply || ReplySourceCurrent);
@@ -285,7 +285,7 @@ internal sealed partial class SessionsViewModel
     }
 
     public async Task ReadConversationAsync(bool next = false, RequestOrigin origin = RequestOrigin.LocalUi,
-        Func<bool>? admitted = null)
+        Func<bool>? admitted = null, bool repairTitle = true)
     {
         await RunConversationAsync(async (target, live) =>
     {
@@ -319,7 +319,7 @@ internal sealed partial class SessionsViewModel
         else if (conversationHeld) { conversationStatus = readStatus; }
         else { SetRoutineConversationStatus(readStatus); }
         }, sourceRead: true, origin: origin);
-        if (!next && !conversationSourceHeld) { await RepairObservedTitleAsync(origin, admitted); }
+        if (repairTitle && !next && !conversationSourceHeld) { await RepairObservedTitleAsync(origin, admitted); }
     }
 
     public Task SubmitConversationAsync() => SubmitConversationAsync(null);

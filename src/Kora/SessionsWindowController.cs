@@ -105,9 +105,6 @@ internal sealed partial class SessionsWindowController(
             && ReferenceEquals(presentation, owner) && ReferenceEquals(interaction, surface);
         if (expanded && !interactionListInitialized && state.CanRead)
         {
-            // The first expanded list shows Active sessions, even when the compact chat already loaded a page.
-            // Apply it before showing: re-presenting an open chat starts a background re-read.
-            state.SessionFilter = SessionListFilter.Active;
             interactionListInitialized = true;
         }
         surface.ShowSessions(expanded);
@@ -144,7 +141,7 @@ internal sealed partial class SessionsWindowController(
             owner.Revoke();
             throw new InvalidOperationException("Startup workspace admission changed before native publication.");
         }
-        surface.ShowSessions(expanded, activate: false);
+        surface.ShowStartupSessions(expanded);
         if (!admitted() || !access.CanInspect || !surface.IsVisible)
         {
             owner.Revoke();

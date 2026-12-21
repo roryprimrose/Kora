@@ -99,6 +99,7 @@ internal sealed partial class SessionInteractionView : UserControl
             }
         };
         BindChatModelPreparation();
+        BindSessionGroups();
         BindSessionLifecycle();
         ConversationTabs.SelectionChanged += (_, _) =>
         {
@@ -131,21 +132,25 @@ internal sealed partial class SessionInteractionView : UserControl
             if (DataContext is SessionsViewModel model)
             { await (CancellationOperation = model.CancelRunningConversationAsync()); }
         };
-        SessionList.SelectionChanged += async (_, args) =>
+        foreach (var list in SessionLists)
         {
-            if (args.AddedItems.Count == 1 && args.AddedItems[0] is SessionWorkspaceEntry entry
-                && DataContext is SessionsViewModel selectedModel
-                && (selectedModel.SelectedSessionRecord != entry
-                    || selectedModel.HasContentSearch && selectedModel.SelectedContentOccurrence is null))
+            list.SelectionChanged += async (_, args) =>
             {
-                if (selectedModel.HasContentSearch)
+                if (!updatingSessionGroups && list.IsEffectivelyVisible
+                    && args.AddedItems.Count == 1 && args.AddedItems[0] is SessionWorkspaceEntry entry
+                    && DataContext is SessionsViewModel selectedModel
+                    && (selectedModel.SelectedSessionRecord != entry
+                        || selectedModel.HasContentSearch && selectedModel.SelectedContentOccurrence is null))
                 {
-                    await Run(model => model.OpenContentSessionAsync(entry));
-                    RevealContentOccurrence();
+                    if (selectedModel.HasContentSearch)
+                    {
+                        await Run(model => model.OpenContentSessionAsync(entry));
+                        RevealContentOccurrence();
+                    }
+                    else { await Run(model => SelectAndLoadAsync(model, entry)); }
                 }
-                else { await Run(model => SelectAndLoadAsync(model, entry)); }
-            }
-        };
+            };
+        }
         ActivityList.SelectionChanged += (_, args) =>
         {
             if (DataContext is SessionsViewModel model && args.AddedItems.Count == 1
@@ -283,6 +288,7 @@ internal sealed partial class SessionInteractionView : UserControl
         {
             observedModel.PropertyChanged -= OnModelChanged;
             observedModel.ReleaseAutomaticChatSelection(ReselectWhenClearedAsync);
+            observedModel.SetSidebarSessionList(false);
         }
         HideDetails();
         observedModel = DataContext as SessionsViewModel;
@@ -290,6 +296,8 @@ internal sealed partial class SessionInteractionView : UserControl
         conversationReader.Bind(observedModel);
         selectedSession = observedModel?.SelectedSessionRecord?.Authority.SessionId.Value;
         if (observedModel is not null) { observedModel.PropertyChanged += OnModelChanged; }
+        UpdateSidebarListMode();
+        UpdateSessionGroups();
         ScheduleChatModelPreparation();
     }
 
@@ -298,6 +306,8 @@ internal sealed partial class SessionInteractionView : UserControl
 
     private void OnModelChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName is nameof(SessionsViewModel.Sessions) or nameof(SessionsViewModel.SelectedListSession))
+        { UpdateSessionGroups(); }
         auditPresentation?.Refresh();
         if (switcherSource?.Invoke() == false) { RetireSessionSwitcher(); }
         conversationReader.Refresh();

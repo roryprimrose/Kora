@@ -113,16 +113,43 @@ public sealed partial class ResponseWindow
         AuditActivity.IsEnabled = openEvidence is not null && ActiveActivity != WorkbenchActivity.Audit;
         LogsActivity.IsEnabled = openLogs is not null && ActiveActivity != WorkbenchActivity.Logs;
         CustomizationsActivity.IsEnabled = openCustomizations is not null && ActiveActivity != WorkbenchActivity.Customizations;
-        SessionsActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Sessions
-            or WorkbenchActivity.SessionManagement or WorkbenchActivity.NewRequest or WorkbenchActivity.Attachments);
-        PermissionsActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Permissions);
-        AuditActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Audit);
-        LogsActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Logs);
-        CustomizationsActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Customizations
-            or WorkbenchActivity.SharedSkills or WorkbenchActivity.AgentEditor
-            or WorkbenchActivity.SkillEditor or WorkbenchActivity.ObservationEditor);
-        HelpActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Help);
-        SettingsActivity.Classes.Set(ActiveActivityClass, ActiveActivity is WorkbenchActivity.Settings);
+        var (rail, icon, title, subtitle) = ActiveActivity switch
+        {
+            WorkbenchActivity.Sessions => (SessionsActivity, SessionsIcon, "Sessions", "Start or continue a conversation."),
+            WorkbenchActivity.SessionManagement => (SessionsActivity, SessionsIcon, "Session management", "Manage conversations and review their history."),
+            WorkbenchActivity.NewRequest => (SessionsActivity, SessionsIcon, "New request", "Start a separate conversation."),
+            WorkbenchActivity.Attachments => (SessionsActivity, SessionsIcon, "Attachments", "Find attachment details across sessions."),
+            WorkbenchActivity.Permissions => (PermissionsActivity, PermissionsIcon, "Permissions", "Review permissions for actions and web addresses."),
+            WorkbenchActivity.Audit => (AuditActivity, AuditIcon, "Audit", "Requests, decisions and recorded outcomes."),
+            WorkbenchActivity.Logs => (LogsActivity, LogsIcon, "Logs", "App events, warnings and errors."),
+            WorkbenchActivity.Customizations => (CustomizationsActivity, CustomizationsIcon, "Customizations", "Manage tools, skills, agents and instructions."),
+            WorkbenchActivity.SharedSkills => (CustomizationsActivity, CustomizationsIcon, "Shared skills", "Review instructions from shared folders."),
+            WorkbenchActivity.AgentEditor => (CustomizationsActivity, CustomizationsIcon, "Agent profile", "Edit a local agent's instructions."),
+            WorkbenchActivity.SkillEditor => (CustomizationsActivity, CustomizationsIcon, "Skill editor", "Write and review a local skill."),
+            WorkbenchActivity.ObservationEditor => (CustomizationsActivity, CustomizationsIcon, "Observation workflow", "Arrange and review the steps to run."),
+            WorkbenchActivity.Settings => (SettingsActivity, SettingsIcon, "Settings", "Choose how the app looks and works."),
+            WorkbenchActivity.Help => (HelpActivity, HelpIcon, "Documentation", $"{viewModel.AssistantName} user guide"),
+            _ => throw new InvalidOperationException("The workbench activity has no navigation destination."),
+        };
+        SessionsActivity.Classes.Set(ActiveActivityClass, rail == SessionsActivity);
+        PermissionsActivity.Classes.Set(ActiveActivityClass, rail == PermissionsActivity);
+        AuditActivity.Classes.Set(ActiveActivityClass, rail == AuditActivity);
+        LogsActivity.Classes.Set(ActiveActivityClass, rail == LogsActivity);
+        CustomizationsActivity.Classes.Set(ActiveActivityClass, rail == CustomizationsActivity);
+        HelpActivity.Classes.Set(ActiveActivityClass, rail == HelpActivity);
+        SettingsActivity.Classes.Set(ActiveActivityClass, rail == SettingsActivity);
+
+        // The guide owns its live assistant-name binding and standalone branding.
+        PaneHeader.IsVisible = IsExpanded && PresentedHostedView is not DocumentationView;
+        if (PresentedHostedView is DocumentationView guide)
+        {
+            guide.GuideHeader.SetIcon(icon.Data);
+            return;
+        }
+        PaneHeader.SetIcon(icon.Data);
+        PaneHeader.Heading = title;
+        PaneHeader.Subtitle = PresentedHostedView is EvidenceView { DataContext: EvidenceViewModel { IsLinked: false } evidence }
+            ? evidence.DestinationDescription : subtitle;
     }
 
     private const string ActiveActivityClass = "active";

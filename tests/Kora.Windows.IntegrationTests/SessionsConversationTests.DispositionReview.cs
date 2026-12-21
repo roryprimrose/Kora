@@ -137,7 +137,8 @@ public sealed partial class SessionsConversationTests
             .And.Contain("waits 0").And.Contain("durable file attachments 0")
             .And.Contain("provider overrides 0").And.Contain("conversation messages 0")
             .And.Contain("saved conversation drafts 1").And.Contain(SessionDispositionPreview.Scope);
-        model.Status.Should().Contain("Nothing has been deleted yet").And.Contain("choose Confirm");
+        model.SessionDeletePrompt.Should().Contain(subject.Metadata!.Name.Value);
+        model.SessionDeleteReviewText.Should().Contain("cannot be undone");
         model.CanConfirmDisposition.Should().BeTrue();
         var commandDetail = model.Detail;
         await model.PreviewDispositionAsync();

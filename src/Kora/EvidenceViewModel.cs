@@ -96,6 +96,7 @@ internal sealed partial class EvidenceViewModel(
         : string.Equals(status, EvidencePage.StorageDisclosure, StringComparison.Ordinal)
             ? "Loading recent activity on this device."
             : status;
+    public string VisibleActivityStatus => IsSearching ? string.Empty : ActivityStatus;
     public string SelectionDetails => selected is not null ? ActivityDisplay.Explanation(selected)
         : inspectedRequest is not null ? RequestSummary
         : Records.Count == 0 ? string.Empty : "Select a record for details.";
@@ -246,16 +247,8 @@ internal sealed partial class EvidenceViewModel(
         SpanId = selected.Trace?.SpanId ?? selected.AuthorityProvenance?.SpanId,
     }, next: false, link: LinkedView.Diagnostics);
 
-    public Task ReadTraceAsync() => RunAsync(() => new()
-    {
-        Order = EvidenceOrder.NewestFirst,
-        Source = currentQuery?.Source == EvidenceSource.CombinedLog ? EvidenceSource.CombinedLog
-            : selected?.Reference.Source == EvidenceSource.AuthorityAudit ? EvidenceSource.AuthorityAudit
-            : selected?.Reference.Source == EvidenceSource.DailyLog ? EvidenceSource.DailyLog : EvidenceSource.All,
-        TraceId = selected?.Trace?.TraceId ?? selected?.AuthorityProvenance?.TraceId
-            ?? throw new InvalidOperationException("Select a record with trace correlation."),
-        SessionId = currentQuery?.SessionId ?? selected?.Host?.SessionId,
-    }, next: false, link: LinkedView.Trace);
+    public Task ReadTraceAsync() => RunAsync(() => OperationQuery(selected
+        ?? throw new InvalidOperationException("Select a record with operation correlation.")), next: false, link: LinkedView.Trace);
 
     public Task NavigateAsync(EvidenceSegment segment) => RunAsync(() =>
     {
@@ -308,7 +301,7 @@ internal sealed partial class EvidenceViewModel(
             { throw new InvalidOperationException("Evidence inspection is denied by host ownership, original input or privacy."); }
             if (link is not null && selected is not null && page is not null && currentQuery is not null)
             {
-                results ??= new(currentQuery, page, selected, status, resultText);
+                results ??= new(currentQuery, page, selected, status, resultText, firstPage);
                 linkedView = link;
                 relationship = ActivityDisplay.Relationship(link.Value, selected);
             }
@@ -320,7 +313,7 @@ internal sealed partial class EvidenceViewModel(
             stage = SearchStage.Display;
             cancellation.Token.ThrowIfCancellationRequested();
             pendingResults = page is not null && currentQuery is not null
-                ? new(currentQuery, page, selected, status, resultText) : null;
+                ? new(currentQuery, page, selected, status, resultText, firstPage) : null;
             ClearPage("Searching saved activity on this device.", preserveIssue: issueRead);
             IsSearching = true;
             Notify();
@@ -332,6 +325,7 @@ internal sealed partial class EvidenceViewModel(
             { throw new OperationCanceledException("Evidence presentation retired."); }
             currentQuery = target;
             page = result;
+            firstPage = !next;
             inspectedRequest = requestSubject;
             selected = linkedView == LinkedView.Trace ? result.Records.FirstOrDefault(IsStartingRecord)
                 ?? (result.Records.Count == 0 ? null : result.Records[0]) : null;
@@ -400,9 +394,9 @@ internal sealed partial class EvidenceViewModel(
                 UnauthorizedAccessException => "Access to saved activity was denied. Check your account's storage permissions.",
                 InvalidDataException when next => "The previous page or its continuation couldn't be verified.",
                 InvalidDataException or System.Text.Json.JsonException => "Kora couldn't verify the saved activity. No results are shown.",
-                EvidenceValidationInterruptedException when target?.Source == EvidenceSource.Log || linkedView == LinkedView.Diagnostics =>
+                EvidenceValidationInterruptedException =>
                     "Kora was interrupted while checking saved activity. No results are shown.",
-                StorageLeaseTimeoutException when target?.Source == EvidenceSource.Log || linkedView == LinkedView.Diagnostics =>
+                StorageLeaseTimeoutException =>
                     "Saved activity is still in use. This read did not finish.",
                 IOException or System.Data.Common.DbException => "Kora couldn't read the saved activity. No results are shown.",
                 TimeoutException => "Reading saved activity took too long.",
@@ -412,7 +406,7 @@ internal sealed partial class EvidenceViewModel(
             {
                 EvidenceSource.Log => "Logs",
                 EvidenceSource.AuthorityAudit => "Audit",
-                _ => "The Evidence",
+                _ => "Activity",
             };
             return $"{subject} search failed. {problem} {recovery}";
         }
@@ -427,6 +421,7 @@ internal sealed partial class EvidenceViewModel(
     {
         if (closed) { return; }
         closed = true;
+        UnbindScopes();
         lifetime.Cancel();
         if (activeReads == 0) { lifetime.Dispose(); }
         Clear("Evidence viewer closed; retained sources were not changed.");
@@ -452,6 +447,7 @@ internal sealed partial class EvidenceViewModel(
     internal void RefreshPresentationAdmission()
     {
         if (closed) { return; }
+        if (!canInspect() || !ScopeInventoryCurrent) { ClearScopes(); }
         if (page is null && !busy && canInspect()) { status = EvidencePage.StorageDisclosure; }
         Notify();
     }
@@ -473,6 +469,7 @@ internal sealed partial class EvidenceViewModel(
         problemReportRevision++;
         RetireExport();
         page = null;
+        firstPage = false;
         selected = null;
         inspectedRequest = null;
         currentQuery = null;
@@ -485,6 +482,7 @@ internal sealed partial class EvidenceViewModel(
         NotifyNavigation();
         OnPropertyChanged(nameof(Status));
         OnPropertyChanged(nameof(ActivityStatus));
+        OnPropertyChanged(nameof(VisibleActivityStatus));
         OnPropertyChanged(nameof(IsSearching));
         OnPropertyChanged(nameof(SelectionDetails));
         OnPropertyChanged(nameof(HasPage));
@@ -514,8 +512,14 @@ internal sealed partial class EvidenceViewModel(
 
     internal bool EnsurePresentationAdmission()
     {
-        if (!closed && canInspect()) { RefreshIssueAdmission(); return !closed && canInspect(); }
+        if (!closed && canInspect() && ScopeCurrent())
+        {
+            if (!ScopeInventoryCurrent) { ClearScopes(); }
+            RefreshIssueAdmission();
+            return !closed && canInspect() && ScopeCurrent();
+        }
         Clear("Diagnostic records were cleared because this view or private app access is no longer available. Open Diagnostics in the unlocked app, then choose Refresh for a fresh read.");
+        ClearScopes();
         Notify();
         return false;
     }

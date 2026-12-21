@@ -11,6 +11,7 @@ public sealed partial class ExactGrantsView : UserControl, IDisposable
     private readonly NativeViewLifetime lifetime;
     private bool disposed;
     internal bool IsNativePresented => lifetime.IsPresented;
+    internal void RefreshPresentation() => lifetime.Refresh();
 
     public ExactGrantsView() => throw new InvalidOperationException("Permission grants require an explicit host-owned view.");
 

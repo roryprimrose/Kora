@@ -354,8 +354,17 @@ Work/All Work are bounded independent observations, not global completeness or p
 
 Native Audit/Logs whole-page raw, dedicated Find and AI question/answer routes
 are retired. Normal admitted searches, formatted selected-record details and
-exact references remain. Private clipboard protections and presentation
-admission are unchanged; no model, conversation, export or transmission route
+exact references remain. Single-record **Copy details...** is a separately
+admitted native disclosure, not permission for raw/page copy or file export.
+The exact invoked row opens a native confirmation explaining clipboard
+replacement and other-app/history/sync exposure. Only its admitted statement,
+category, result, local time, source and allowlisted typed technical identifiers
+enter a labelled plain-text transfer through the protected atomic clipboard
+writer. Arbitrary properties/scopes, raw message templates and private payloads
+are excluded. Record/page/filter, access revision and native presentation are
+revalidated at final confirmation and immediately before the write; retirement
+clears the review. No automatic retries or clipboard clearing/restoration occur.
+Generic clipboard routes stay blocked. No model, conversation, file-export or transmission route
 is added. Former answer voice phrases remain reserved refusals, not Chat input.
 Filter/source/page/read changes, failures, cancellation, private revocation
 and closure retire private presentation; late reads cannot restore it.

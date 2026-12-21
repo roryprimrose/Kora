@@ -98,6 +98,17 @@ public sealed partial class CustomizationDiscoveryWindowTests
             window.Preview.Text.Should().Contain(question).And.Contain("EXACT SHARED METADATA")
                 .And.Contain("\"availability\":\"NotObserved\"").And.NotContain(source.Location).And.NotContain("BODY-SECRET");
             window.Confirm.IsEnabled.Should().BeTrue();
+            window.ProposeAgent.IsChecked = true;
+            window.Confirm.IsEnabled.Should().BeFalse();
+            window.Preview.Text.Should().BeNullOrEmpty();
+            window.ProposeSkill.IsChecked = true;
+            window.ProposeAgent.IsChecked.Should().BeFalse();
+            window.AskOnly.IsChecked = true;
+            window.ProposeSkill.IsChecked.Should().BeFalse();
+            window.ReadSkill.IsVisible.Should().BeFalse();
+            transport.Requests.Should().BeEmpty();
+            await Click("Read selected primary metadata and preview exact shared fields");
+            window.Confirm.IsEnabled.Should().BeTrue();
             if (changeSource) { await File.WriteAllBytesAsync(source.Location, ArtifactFileDocument.Encode("malformed source", false), f.Token); }
             await Click("Share only this reviewed metadata for ONE local answer");
             if (changeSource)

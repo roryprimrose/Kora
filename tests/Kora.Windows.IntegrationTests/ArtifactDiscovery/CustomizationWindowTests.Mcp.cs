@@ -98,7 +98,7 @@ public sealed partial class CustomizationWindowTests
             {
                 var entry = await store.Create(CustomizationKind.McpServer, CustomizationScope.Kora, "example", f.Token);
                 await store.Save(entry, null, [new(entry.PrimaryFile, System.Text.Encoding.UTF8.GetBytes(
-                    "{\"url\":\"https://original.invalid/PRIVATE-ORIGINAL-PATH\"}"))],
+                    "{ /* keep this */ \"url\":\"https://original.invalid/PRIVATE-ORIGINAL-PATH\", }"))],
                     () => true, operation => Task.FromResult(operation()), f.Token);
                 original = await File.ReadAllBytesAsync(path, f.Token);
             }
@@ -173,7 +173,7 @@ public sealed partial class CustomizationWindowTests
                     await readback;
                     if (existing) { (await File.ReadAllBytesAsync(path, f.Token)).Should().Equal(original!); }
                     else { File.Exists(path).Should().BeFalse("the first reply cannot publish"); }
-                    if (state is "edited-confirm") { editor.McpHttpType.IsChecked = editor.McpHttpType.IsChecked != true; }
+                    if (state is "edited-confirm") { editor.McpUrl.Text = "https://changed.invalid/PRIVATE-CHANGE"; }
                     else { await Say(state is "cancel-confirm" ? "Cancel customization review" : "Save disabled and excluded"); }
                 }
             }
@@ -191,7 +191,13 @@ public sealed partial class CustomizationWindowTests
             if (state is "complete" or "existing")
             {
                 speech.Spoken.Should().HaveCount(2 + consentReadbacks);
-                (await File.ReadAllTextAsync(path, f.Token)).Should().Contain("https://endpoint.invalid/PRIVATE-ENDPOINT-PATH");
+                var saved = await File.ReadAllTextAsync(path, f.Token);
+                saved.Should().Contain("https://endpoint.invalid/PRIVATE-ENDPOINT-PATH");
+                if (existing)
+                {
+                    saved.Should().Be(System.Text.Encoding.UTF8.GetString(original!).Replace(
+                        "https://original.invalid/PRIVATE-ORIGINAL-PATH", "https://endpoint.invalid/PRIVATE-ENDPOINT-PATH", StringComparison.Ordinal));
+                }
                 management.IsDisabled((await store.List(f.Token)).Single()).Should().BeTrue();
                 mcp.Load().Single().IsIncluded.Should().BeFalse();
                 audit.Events.Where(entry => entry.ActionId is "definition.source.save").Should().HaveCount(2)
@@ -274,7 +280,6 @@ public sealed partial class CustomizationWindowTests
             else { await Run("add an MCP server named example"); }
             editor.Should().NotBeNull();
             editor!.McpUrl.Text = "https://first.invalid/mcp";
-            editor.McpHttpType.IsChecked = false;
             var path = Path.Combine(f.RoamingRoot, "Mcp", "mcp.json");
             File.Exists(path).Should().BeFalse();
             editor.Editor.IsVisible.Should().BeFalse();
@@ -352,7 +357,8 @@ public sealed partial class CustomizationWindowTests
             await controller.WaitForOperation().WaitAsync(TimeSpan.FromSeconds(20), f.Token);
             mcp.Load().Single().IsIncluded.Should().BeFalse();
             management.IsDisabled(source).Should().BeTrue();
-            File.ReadAllText(path).Should().Contain("https://second.invalid/mcp").And.NotContain("https://first.invalid/mcp");
+            File.ReadAllText(path).Should().Contain("\"type\": \"http\"").And.Be(
+                System.Text.Encoding.UTF8.GetString(before).Replace("https://first.invalid/mcp", "https://second.invalid/mcp", StringComparison.Ordinal));
             preferences.Load().IncludedMcpServerIds.Should().BeEmpty();
             authoring.Calls.Should().Be(0);
         });

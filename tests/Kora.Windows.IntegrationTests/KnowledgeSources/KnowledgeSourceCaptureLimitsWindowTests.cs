@@ -60,8 +60,14 @@ public sealed class KnowledgeSourceCaptureLimitsWindowTests
                     var original = (await store.ListAsync(fixture.Token)).Single();
                     var list = window.GetVisualDescendants().OfType<ListBox>().Single();
                     list.SelectedIndex = 0;
+                    Field(window, "Maximum number of files").IsEffectivelyVisible.Should().BeFalse();
                     await Press(window, "Show limits");
+                    Field(window, "Maximum number of files").IsEffectivelyVisible.Should().BeTrue();
                     Field(window, "Maximum number of files").Text.Should().Be("32");
+                    Field(window, "Maximum number of files").Text = "33";
+                    await Press(window, "Lower limits");
+                    window.GetVisualDescendants().OfType<Button>().Should().NotContain(b => Equals(b.Content, "Save limits"));
+                    preferences.Load(original.Id).Should().BeNull();
                     Field(window, "Maximum number of files").Text = "2";
                     Field(window, "Maximum bytes per file").Text = "16";
                     Field(window, "Maximum total bytes").Text = "32";
@@ -77,6 +83,11 @@ public sealed class KnowledgeSourceCaptureLimitsWindowTests
                     await Press(window, "Lower limits");
                     await Press(window, "Save limits");
                     preferences.Load(original.Id).Should().Be(new KnowledgeSourceCaptureLimits(1, 16, 32));
+                    await Press(window, "Show limits");
+                    Field(window, "Maximum number of files").Text.Should().Be("1");
+                    list.SelectedIndex = -1;
+                    Field(window, "Maximum number of files").IsEffectivelyVisible.Should().BeFalse();
+                    list.SelectedIndex = 0;
                     (await store.ListAsync(fixture.Token)).Single().Version.Should().Be(original.Version);
                     await Press(window, "Refresh selected source");
                     manager.Review!.Metadata.CaptureLimits.Should().Be(new KnowledgeSourceCaptureLimits(1, 16, 32));

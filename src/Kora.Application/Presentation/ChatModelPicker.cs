@@ -100,7 +100,7 @@ internal static class ChatModelPicker
         if (account == HostedModelAccount.SettingsUnknown)
         { return ("Kora couldn't confirm whether online models are allowed. Check Settings > Models.", RecoveryAction.None); }
         if (account == HostedModelAccount.OnlineDisabled)
-        { return ("Online models are off. Turn on Allow online models in Settings > Models > For new chats.", RecoveryAction.None); }
+        { return ("Online models are off. Turn on Allow online models in Settings > Models > All chats.", RecoveryAction.None); }
         if (refresh?.Phase == ProviderCatalogueRefreshPhase.WaitingForAdmission)
         { return ("Kora needs private access to check models. Unlock the window that owns this session.", RecoveryAction.None); }
         if (account == HostedModelAccount.Unavailable)
@@ -192,7 +192,7 @@ internal static class ChatModelPicker
         if (service == ProviderService.Local ? !execution.LocalModelsEnabled : !execution.HostedModelsEnabled)
         { return (service == ProviderService.Local ? "On-device models are turned off." : "Online models are turned off.")
             + (service == ProviderService.Local ? " Turn on Allow on-device models under Models > Ollama."
-                : " Turn on Allow online models under Models > For new chats."); }
+                : " Turn on Allow online models under Models > All chats."); }
         var current = snapshot.Observation.For(service);
         var phase = refresh?.For(service).Phase;
         if (phase is ProviderCatalogueRefreshPhase.NotLoaded or ProviderCatalogueRefreshPhase.Refreshing)

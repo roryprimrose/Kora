@@ -39,18 +39,25 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>The confirmed provider's models and pins. Viewing setup for another provider never selects it.</summary>
-    public IReadOnlyList<ChatModelGroup> ProviderModelGroups => ProviderDisplay is { } snapshot
-        ? GetProviderModelGroups(snapshot, providerModelSearch, snapshot.App.Service) : [];
+    /// <summary>One cached list for new chats. Browsing providers and pins never selects a default.</summary>
+    public IReadOnlyList<ChatModelGroup> ProviderModelGroups => GetProviderModelGroups(ProviderDisplay, providerModelSearch);
 
     internal ProviderSelectionSnapshot? ProviderDisplay => providerProfileConfiguration?.Display;
     internal ProviderService SavedModelService => providerProfileConfiguration?.Get().Saved?.Service ?? ProviderService.Unset;
 
     internal IReadOnlyList<ChatModelGroup> GetProviderModelGroups(ProviderSelectionSnapshot? snapshot, string search,
-        ProviderService? onlyService = null) =>
-        snapshot is null ? [] : ChatModelPicker.SettingsGroups(snapshot, search, pinnedModels?.Current, providerModelSections,
+        ProviderService? onlyService = null)
+    {
+        if (snapshot is null) { return []; }
+        var groups = ChatModelPicker.SettingsGroups(snapshot, search, pinnedModels?.Current, providerModelSections,
             providerProfileConfiguration?.CatalogueRefresh?.Get(),
             CanObserveChatModelExecution ? ObserveChatModelExecution() : null, onlyService);
+        if (!HasCopilotAccessIssue) { return groups; }
+        // A refused renewal can precede cache invalidation. The combined pinned group also contains hosted rows.
+        return [.. groups.Where(group => group.Service != ProviderService.Copilot).Select(group =>
+            group.Service != ProviderService.Unset ? group : new ChatModelGroup(group.Service, group.Title, group.Status, [], [],
+                [.. group.Other.Where(row => row.Service != ProviderService.Copilot)], false, providerModelSections, settings: true))];
+    }
 
     /// <summary>Why pins are unavailable or the last native pin change failed; null when there is nothing to report.</summary>
     public string? ProviderModelPinStatus => providerModelPinStatus ?? (pinnedModels is { Current: null } ? PinnedModelService.UnreadableText : null);
@@ -65,11 +72,15 @@ public sealed partial class MainViewModel
     {
         ArgumentNullException.ThrowIfNull(row);
         if (!CanChangeProviderProfile || !row.Enabled || row.Model is not { } model || row.SettingsSnapshot is not { } snapshot
-            || row.Service != snapshot.App.Service || row.Service != ProviderDisplay?.App.Service
+            || ProviderDisplay is not { } current || !ProviderProfileConfigurationService.Same(snapshot.App, current.App)
+            || row.Service == ProviderService.Unset
             || providerProfileConfiguration!.Choices.SingleOrDefault(choice => choice.Service == row.Service) is not { } service
-            || !CanObserveChatModelExecution || (row.Service == ProviderService.Local ? !LocalModelsEnabled : !HostedModelsEnabled))
+            || !CanPickProvider(row.Service)
+            || !snapshot.Models(row.Service).Any(item => ReferenceEquals(item, model))
+            || snapshot.Observation.For(row.Service).Account != current.Observation.For(row.Service).Account
+            || !current.Models(row.Service).Any(item => item.Id == model.Id && item.Binding == model.Binding))
         {
-            providerModelSelectionError = "This model choice can't be confirmed. Choose an available model for the selected provider. Your saved choice is unchanged.";
+            providerModelSelectionError = "This model choice can't be confirmed. Choose an available model for new chats. Your saved choice is unchanged.";
             OnPropertyChanged(nameof(ProviderProfileDraftStatus));
             return false;
         }
@@ -82,6 +93,10 @@ public sealed partial class MainViewModel
         SelectedProviderContext = ProviderProfileRules.Prefill(model.Context, saved?.Context);
         return true;
     }
+
+    private bool CanPickProvider(ProviderService service) => CanObserveChatModelExecution
+        && (service == ProviderService.Local ? LocalModelsEnabled
+            : HostedModelsEnabled && (service != ProviderService.Copilot || !HasCopilotAccessIssue));
 
     internal void ToggleProviderModelPin(ChatModelRow row)
     {

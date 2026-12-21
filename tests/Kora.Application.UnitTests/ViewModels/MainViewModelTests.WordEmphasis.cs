@@ -11,7 +11,7 @@ public sealed partial class MainViewModelTests
     [InlineData("typed")]
     [InlineData("native")]
     [InlineData("activated")]
-    public async Task Word_emphasis_setting_uses_shared_reviewed_choices_without_enabling_captions_or_output(string route)
+    public async Task Word_emphasis_cannot_be_enabled_but_legacy_values_can_be_inspected_and_reset(string route)
     {
         var fixture = new Fixture(enableSpeechText: true);
         await using var admission = fixture.OutputAdmission;
@@ -21,30 +21,41 @@ public sealed partial class MainViewModelTests
         {
             await fixture.ViewModel.RefreshSpeechTextCommand.ExecuteAsync();
             fixture.ViewModel.SelectedSpeechCaptionOption = SpeechCaptionOption.WordEmphasis;
-            fixture.ViewModel.SelectedSpeechCaptionChoice = fixture.ViewModel.SpeechCaptionOptionChoices
-                .Single(choice => choice.CaptionValue == new SpeechCaptionValue.WordEmphasis(true));
-            await fixture.ViewModel.SaveSpeechCaptionOptionCommand.ExecuteAsync();
+            fixture.ViewModel.SpeechCaptionOptionChoices.Select(choice => choice.CaptionValue)
+                .Should().Equal(new SpeechCaptionValue.WordEmphasis(false));
+            var current = fixture.ViewModel.SpeechCaptionOptionChoices.Single();
+            var retired = new Kora.Application.Configuration.SpeechTextChoice(null, current.Revision,
+                current.Owner, current.Session, current.Origin, current.Eligible, new SpeechCaptionValue.WordEmphasis(true));
+            retired.Label.Should().Be("On");
+            fixture.ViewModel.SelectedCaptionEmphasisChoice = retired;
+            await fixture.ViewModel.SaveCaptionEmphasisCommand.ExecuteAsync();
         }
         else if (route is "activated")
         {
             await fixture.RaiseActivatedTranscriptAsync("Kora, set settings.responses.presentation.speech-text-word-emphasis to true", 1);
         }
         else { await fixture.RunAsync("set settings.responses.presentation.speech-text-word-emphasis to true"); }
-        fixture.CaptionPreferences.Options.Should().Be(new SpeechCaptionOptions(SpeechCaptionPlacement.BottomRight, 5, true));
+        fixture.ViewModel.Transcript.Should().Contain("unavailable").And.Contain("No settings changed");
+        fixture.CaptionPreferences.Options.Should().BeNull();
         fixture.CaptionPreferences.Mode.Should().BeNull();
-        fixture.ViewModel.SpeechTextConfigurationStatus.Should().Contain("saved: on").And.Contain("effective preference: on")
-            .And.Contain("Word emphasis needs verified timing for the selected voice and playback profile. Without it, captions keep ordinary text.");
+        fixture.ViewModel.HasSavedCaptionEmphasis.Should().BeFalse();
         fixture.TextToSpeech.SpokenText.Should().BeNull();
 
         fixture.ViewModel.SpeechCaptionEmphasis.Should().BeNull();
-        fixture.Audit.Events.Should().Contain(item => string.Equals(item.ActionId, "configuration.speech-caption-word-emphasis", StringComparison.Ordinal)
+        fixture.Audit.Events.Should().NotContain(item => string.Equals(item.ActionId, "configuration.speech-caption-word-emphasis", StringComparison.Ordinal)
             && item.Outcome == SecurityAuditOutcome.Succeeded);
+        fixture.CaptionPreferences.Options = new(SpeechCaptionPlacement.BottomRight, 5, true);
         await fixture.RunAsync("get settings.responses.presentation.speech-text-word-emphasis");
+        fixture.ViewModel.HasSavedCaptionEmphasis.Should().BeTrue();
+        fixture.ViewModel.SpeechTextConfigurationStatus.Should().Contain("Word emphasis is saved but unavailable");
         fixture.ViewModel.ResponseBody.Should().Contain("\"saved\":\"true\"").And.Contain("\"effective\":\"true\"")
-            .And.Contain("not alignment readiness");
+            .And.Contain("Word emphasis is unavailable");
         fixture.ViewModel.SelectedSpeechCaptionOption = SpeechCaptionOption.WordEmphasis;
         await fixture.ViewModel.ResetSpeechCaptionOptionCommand.ExecuteAsync();
         fixture.CaptionPreferences.Options.Should().Be(SpeechCaptionOptions.Default);
+        fixture.ViewModel.HasSavedCaptionEmphasis.Should().BeFalse();
+        fixture.Audit.Events.Should().ContainSingle(item => string.Equals(item.ActionId, "configuration.speech-caption-word-emphasis", StringComparison.Ordinal)
+            && item.Outcome == SecurityAuditOutcome.Succeeded);
         fixture.CaptionPreferences.Mode.Should().BeNull();
         fixture.TextToSpeech.SpokenText.Should().BeNull();
     }
@@ -54,9 +65,9 @@ public sealed partial class MainViewModelTests
     {
         var fixture = new Fixture(enableSpeechText: true);
         await using var admission = fixture.OutputAdmission;
+        fixture.CaptionPreferences.Options = new(SpeechCaptionPlacement.BottomRight, 5, true);
         await fixture.ViewModel.InitializeAsync();
         await fixture.RunAsync("set settings.responses.presentation.speech-text to CurrentUtterance");
-        await fixture.RunAsync("set settings.responses.presentation.speech-text-word-emphasis to true");
         fixture.TextToSpeech.ClearSpokenResponse();
         fixture.TextToSpeech.SpeakGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var calls = fixture.TextToSpeech.SpeakCalls;

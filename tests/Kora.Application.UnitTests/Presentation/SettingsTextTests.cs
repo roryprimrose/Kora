@@ -304,14 +304,16 @@ public sealed class SettingsTextTests
     public void Captions_distinguish_off_on_and_unavailable()
     {
         var state = new SpeechTextState("observed", 1, null, SpeechTextMode.Off, "default", true, null);
-        SettingsText.Describe(state).Should().Be("Captions are off. Using the default."
-            + " Word emphasis saved: not saved; effective preference: off."
-            + " Word emphasis needs verified timing for the selected voice and playback profile. Without it, captions keep ordinary text.");
+        SettingsText.Describe(state).Should().Be("Captions are off. Using the default.");
         SettingsText.Describe(state with { SavedCaptionOptions = SpeechCaptionOptions.Default,
-            EffectiveCaptionOptions = SpeechCaptionOptions.Default }).Should().Contain("Word emphasis saved: off")
-            .And.Contain("effective preference: off");
+            EffectiveCaptionOptions = SpeechCaptionOptions.Default }).Should().Be("Captions are off. Using the default.");
         SettingsText.Describe(state with { Effective = SpeechTextMode.CurrentUtterance })
-            .Should().Contain("Show the words I speak");
+            .Should().Be("Show the words I speak. Using the default.");
+        SettingsText.Describe(state with { Effective = SpeechTextMode.CurrentSentence, Source = "saved",
+            SavedCaptionOptions = new(SpeechCaptionPlacement.BottomRight, 5, true) })
+            .Should().Contain("Sentence captions are saved but unavailable. The complete answer remains on screen.")
+            .And.Contain("Choose Show spoken words").And.Contain("Word emphasis is saved but unavailable.")
+            .And.Contain("Clear saved word emphasis in the Speech captions menu");
         SettingsText.Describe(state with { Available = false }).Should().StartWith("This setting could not be used.")
             .And.NotContain("Captions are off");
     }

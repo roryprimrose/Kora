@@ -32,6 +32,7 @@ public sealed class SpeechSetupComparison(ISpeechSetupComparisonRuntime runtime,
     private long revision;
 
     public event EventHandler? Changed;
+    public bool HasProfiles => runtime.GetComparisonProfiles().Count > 0;
     public const string Disclosure = "Explicit local microphone use: two captures per reviewed profile, at most two profiles, "
         + "ten seconds per capture. Say the same inert phrase each time. Audio is discarded after each joined attempt. "
         + "Text is visible only in this memory-only comparison and cleared on privacy change or close. "

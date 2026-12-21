@@ -928,13 +928,13 @@
             <StackPanel controls:SettingsSearch.Group="Setup" Spacing="5" Margin="0,8,0,0">
               <TextBlock Text="Setup" FontSize="18" FontWeight="SemiBold" />
               <TextBlock
-                  Text="Compare and download local speech components."
+                  Text="Manage local speech components."
                   Classes="muted"
                   FontSize="12"
                   TextWrapping="Wrap" />
             </StackPanel>
 
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.setup.setup-comparison" controls:SettingsSearch.Group="Setup">
+            <Border x:Name="SpeechComparisonCard" Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.setup.setup-comparison" controls:SettingsSearch.Group="Setup">
               <StackPanel Spacing="8">
                 <TextBlock Text="Compare speech recognition setups" Classes="settings-title" />
                 <TextBlock Text="{Binding SpeechComparisonDisclosure}" Classes="settings-description" TextWrapping="Wrap" />
@@ -1290,6 +1290,8 @@
                       <MenuItem Header="Refresh" Command="{Binding RefreshSpeechTextCommand}" IsEnabled="{Binding CanChangeSpeechText}" AutomationProperties.Name="Refresh captions" />
                       <Separator />
                       <MenuItem Header="Turn captions off" Command="{Binding ResetSpeechTextCommand}" IsEnabled="{Binding CanChangeSpeechText}" />
+                      <MenuItem Header="Clear saved word emphasis" Command="{Binding ResetCaptionEmphasisCommand}"
+                                IsVisible="{Binding HasSavedCaptionEmphasis}" IsEnabled="{Binding CanChangeSpeechText}" />
                     </MenuFlyout>
                   </controls:SettingActionsButton.Flyout>
                 </controls:SettingActionsButton>
@@ -1333,21 +1335,6 @@
                     ApplyCommand="{Binding SaveCaptionDelayCommand}" IsEnabled="{Binding CanChangeSpeechText}" />
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Keep captions after speech"
                     ResetCommand="{Binding ResetCaptionDelayCommand}" IsEnabled="{Binding CanChangeSpeechText}" />
-              </Grid>
-            </Border>
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.responses.presentation.speech-text-word-emphasis" controls:SettingsSearch.Group="Presentation" controls:SettingsSearch.Value="{Binding SelectedCaptionEmphasisChoice.Label}">
-              <Grid ColumnDefinitions="*,300,Auto" ColumnSpacing="24" RowDefinitions="Auto,*" RowSpacing="4">
-                <TextBlock Text="Caption word emphasis" Classes="settings-title" />
-                <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock Text="Underline spoken words only when qualified word timing is available. Choosing this does not enable captions or qualify a speech provider."
-                             Classes="settings-description" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding SpeechTextConfigurationStatus}" Classes="settings-description" TextWrapping="Wrap" />
-                </StackPanel>
-                <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding CaptionEmphasisChoices}" SelectedItem="{Binding SelectedCaptionEmphasisChoice}"
-                    DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeSpeechText}" controls:SettingApply.Command="{Binding SaveCaptionEmphasisCommand}"
-                    PlaceholderText="Choose word emphasis" AutomationProperties.Name="Caption word emphasis" />
-                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Caption word emphasis"
-                    ResetCommand="{Binding ResetCaptionEmphasisCommand}" IsEnabled="{Binding CanChangeSpeechText}" />
               </Grid>
             </Border>
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.responses.presentation.speech-text-screen" controls:SettingsSearch.Group="Presentation">
@@ -1420,25 +1407,6 @@
                     />
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Current task"
                                                ResetCommand="{Binding ResetTaskResponseModeCommand}" />
-              </Grid>
-            </Border>
-
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.responses.output.muted-output-fallback" controls:SettingsSearch.Group="Output" controls:SettingsSearch.Value="{Binding FallbackToVisualWhenOutputMuted}">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
-                <TextBlock Text="Old muted-speaker setting (no longer used)" Classes="settings-title" />
-                <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock
-                      Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='This setting no longer does anything. If speech is muted or unavailable, {0} always shows the full response on screen.'}"
-                      Classes="settings-description"
-                      TextWrapping="Wrap" />
-                </StackPanel>
-                <CheckBox Grid.Row="1"
-                    Grid.Column="1"
-                    Content="Saved value (has no effect)"
-                    IsChecked="{Binding FallbackToVisualWhenOutputMuted}"
-                    />
-                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Old muted-speaker setting (no longer used)"
-                                               ResetCommand="{Binding ResetMutedOutputFallbackCommand}" />
               </Grid>
             </Border>
 
@@ -1876,6 +1844,19 @@
       <controls:SettingsPage x:Name="ProvidersTab" Header="Models">
           <StackPanel Margin="30,4,30,30" Spacing="16">
             <TextBlock Text="Models" FontSize="28" FontWeight="SemiBold" />
+            <Border Classes="settings-card" controls:SettingsSearch.Group="All chats" controls:SettingsSearch.Id="settings.models.hosted-enabled" controls:SettingsSearch.Value="{Binding HostedModelsEnabled}">
+              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+                <TextBlock Text="All chats" Classes="settings-title" />
+                <StackPanel Grid.Row="1" Spacing="8">
+                  <TextBlock Text="{Binding HostedModelExecutionDescription}" Classes="settings-description" TextWrapping="Wrap" />
+                  <TextBlock Text="This applies to all chats. Choose a provider under Models to sign in. Turning this on sends nothing by itself."
+                             Classes="settings-description" TextWrapping="Wrap" />
+                </StackPanel>
+                <CheckBox Grid.Row="1" Grid.Column="1" Content="Allow online models" IsChecked="{Binding HostedModelsEnabled}" />
+                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Online models"
+                                               ResetCommand="{Binding ResetHostedModelsCommand}" />
+              </Grid>
+            </Border>
             <StackPanel controls:SettingsSearch.Group="For new chats" controls:SettingsSearch.Id="settings.providers.profile" Spacing="8">
               <controls:SettingsSearch.Value>
                 <MultiBinding StringFormat="{}{0} {1} {2} {3} {4}">
@@ -1893,30 +1874,23 @@
                     <MenuFlyout>
                       <MenuItem Header="Refresh selected service" Command="{Binding RefreshProviderProfileCommand}" IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="Refresh models for the selected service" />
                       <Separator />
+                      <MenuItem x:Name="ClearDefaultModel" Header="Clear default model for new chats" />
                       <MenuItem Header="Review pending service change" Click="OnReviewHandoffClicked" AutomationProperties.Name="Review pending AI service change" />
                     </MenuFlyout>
                   </controls:SettingActionsButton.Flyout>
                 </controls:SettingActionsButton>
               </Grid>
-              <TextBlock Text="Choose a provider, then a model. Each provider remembers its own choices. Existing chats keep their models."
+              <TextBlock Text="Choose a model for new chats. Existing chats keep their models. Pinning a model makes it easier to find without selecting it."
                          Classes="settings-description" TextWrapping="Wrap" />
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-                <TextBlock Text="Provider" VerticalAlignment="Center" TextWrapping="Wrap" />
-                <ComboBox x:Name="ProviderServiceSelector" Grid.Column="1" ItemsSource="{Binding ProviderServiceChoices}"
-                          SelectedItem="{Binding SelectedProviderServiceChoice}" DisplayMemberBinding="{Binding Label}"
-                          IsEnabled="{Binding CanChangeProviderProfile}" PlaceholderText="Choose a provider"
-                          controls:SettingApply.Command="{Binding SaveProviderServiceCommand}" AutomationProperties.Name="Provider for new chats" />
-              </Grid>
               <TextBlock x:Name="ModelRecovery" Text="{Binding ProviderProfileConfigurationStatus}" Classes="settings-description" TextWrapping="Wrap" />
               <TextBlock x:Name="ModelSetup" Classes="settings-description" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-              <Expander x:Name="DefaultModelChooser" HorizontalAlignment="Stretch" AutomationProperties.Name="Model and pins for the selected provider">
+              <Expander x:Name="DefaultModelChooser" HorizontalAlignment="Stretch" AutomationProperties.Name="Default model for new chats">
                 <StackPanel Spacing="8">
-                  <TextBlock Text="Choose a model for new chats. Pin models for quick access in any chat. Pinning doesn’t select a model." Classes="settings-description" TextWrapping="Wrap" />
                   <TextBox Text="{Binding ProviderModelSearch, Mode=TwoWay}" PlaceholderText="Search models"
-                           IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="Search the selected provider’s models" />
+                           IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="Search models across providers" />
                   <controls:ModelPickerList x:Name="ProviderModelPicker" SettingsPresentation="True" Groups="{Binding ProviderModelGroups}" Search="{Binding ProviderModelSearch}" ShowDetails="False"
                       IsEnabled="{Binding CanChangeProviderProfile}" RowInvoked="OnProviderModelRow" PinToggled="OnProviderModelPin"
-                      AutomationProperties.Name="Models for the selected provider" />
+                      AutomationProperties.Name="Models for new chats" />
                 </StackPanel>
               </Expander>
               <TextBlock Text="{Binding ProviderModelPinStatus}" Classes="settings-description" TextWrapping="Wrap"
@@ -1946,29 +1920,6 @@
                 <Button Content="Discard AI service suggestion" Command="{Binding DiscardProviderSuggestionCommand}" IsEnabled="{Binding CanReviewProviderSuggestion}" />
               </StackPanel>
             </StackPanel>
-            <Border Classes="settings-card" controls:SettingsSearch.Group="For new chats" controls:SettingsSearch.Id="settings.models.hosted-enabled" controls:SettingsSearch.Value="{Binding HostedModelsEnabled}">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
-                <TextBlock Text="Online models" Classes="settings-title" />
-                <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock
-                      Text="{Binding HostedModelExecutionDescription}"
-                      Classes="settings-description"
-                      TextWrapping="Wrap" />
-                  <TextBlock
-                      Text="This applies to all chats. Choose a provider under Models to sign in. Turning this on sends nothing by itself."
-                      Classes="settings-description"
-                      TextWrapping="Wrap" />
-                </StackPanel>
-                <CheckBox Grid.Row="1"
-                    Grid.Column="1"
-                    Content="Allow online models"
-                    IsChecked="{Binding HostedModelsEnabled}"
-                    />
-                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Online models"
-                                               ResetCommand="{Binding ResetHostedModelsCommand}" />
-              </Grid>
-            </Border>
-
           <StackPanel controls:SettingsSearch.Group="For new chats" controls:SettingsSearch.Id="settings.providers.default-mode" Spacing="6" controls:SettingsSearch.Value="{Binding SelectedProviderModeChoice.Label}">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
               <TextBlock Text="AI service mode for new sessions" Classes="settings-title" TextWrapping="Wrap" />

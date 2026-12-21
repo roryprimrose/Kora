@@ -205,15 +205,17 @@ public sealed class SettingsResetMenuTests
             .Where(attribute => attribute.Name.LocalName is "Command" or "ResetCommand"
                 && attribute.Value.StartsWith("{Binding Reset", StringComparison.Ordinal))
             .ToArray();
-        bindings.Should().HaveCount(62);
-        bindings.Select(attribute => attribute.Value).Distinct(StringComparer.Ordinal).Should().HaveCount(62);
+        bindings.Should().HaveCount(61);
+        bindings.Select(attribute => attribute.Value).Distinct(StringComparer.Ordinal).Should().HaveCount(61);
+        bindings.Select(attribute => attribute.Value).Should().NotContain("{Binding ResetMutedOutputFallbackCommand}")
+            .And.Contain("{Binding ResetCaptionEmphasisCommand}");
         bindings.Select(attribute => attribute.Value).Should().Contain(
             ["{Binding ResetOrdinaryDeadlineCommand}", "{Binding ResetLogonStartupCommand}",
                 "{Binding ResetAutomaticVoiceRepliesCommand}", "{Binding ResetDetailPresentationSettingCommand}",
                 "{Binding ResetMarkdownDisplaySettingCommand}", "{Binding ResetEnterSubmitsCommand}"]);
         elements.Count(element =>
             string.Equals(element.Name.LocalName, nameof(SettingActionsButton), StringComparison.Ordinal))
-            .Should().Be(80);
+            .Should().Be(78);
         elements.Where(element => element.Name.LocalName is nameof(SettingActionsButton))
             .Select(element => AssistantNameXaml.Resolve(element.Attribute("SettingName")?.Value)).Should().Contain(
                 ["Ordinary turn check-in interval", "Conversations working at once",
@@ -268,7 +270,7 @@ public sealed class SettingsResetMenuTests
     [Theory]
     [InlineData("Appearance", 19, 19, 0)]
     [InlineData("Speech & audio", 25, 24, 5)]
-    [InlineData("Responses", 12, 11, 5)]
+    [InlineData("Responses", 10, 9, 5)]
     [InlineData("Sessions", 3, 3, 2)]
     [InlineData("Logging", 2, 2, 2)]
     [InlineData("Calls", 6, 5, 3)]
@@ -313,7 +315,6 @@ public sealed class SettingsResetMenuTests
                     ("Responses", "settings.responses.presentation.speech-text", "Speech captions", fixture.Main.ResetSpeechTextCommand),
                     ("Responses", "settings.responses.presentation.speech-text-placement", "Caption position", fixture.Main.ResetCaptionPlacementCommand),
                     ("Responses", "settings.responses.presentation.speech-text-dismissal-delay", "Keep captions after speech", fixture.Main.ResetCaptionDelayCommand),
-                    ("Responses", "settings.responses.presentation.speech-text-word-emphasis", "Caption word emphasis", fixture.Main.ResetCaptionEmphasisCommand),
                     ("Responses", "settings.responses.presentation.speech-text-screen", "Caption screen", null),
                     ("Sessions", "settings.sessions.retention.inactive-sessions", "Session inactivity retention", fixture.Main.ResetSessionRetentionCommand),
                     ("Models", "settings.providers.default-mode", "AI service preferences", null),
@@ -365,6 +366,11 @@ public sealed class SettingsResetMenuTests
                         foreach (var item in flyout.Items.OfType<MenuItem>())
                         {
                             item.DataContext.Should().BeSameAs(cog.DataContext);
+                            if (ReferenceEquals(item.Command, fixture.Main.ResetCaptionEmphasisCommand))
+                            {
+                                item.IsVisible.Should().BeFalse("there is no legacy emphasis preference to clear");
+                                continue;
+                            }
                             ControlAutomationPeer.CreatePeerForElement(item)!.GetName().Should().NotBeNullOrWhiteSpace();
                             if (item.Header is "Copy Setting ID")
                             {
@@ -375,6 +381,12 @@ public sealed class SettingsResetMenuTests
                             if (item.Header is "Review pending service change")
                             {
                                 cog.SettingName.Should().Be("For new chats");
+                                continue;
+                            }
+                            if (item.Header is "Clear default model for new chats")
+                            {
+                                cog.SettingName.Should().Be("For new chats");
+                                item.IsVisible.Should().BeFalse("there is no default model in this fixture");
                                 continue;
                             }
                             if (cog.FindAncestorOfType<CaptionDisplaySelector>() is not null)
@@ -517,7 +529,7 @@ public sealed class SettingsResetMenuTests
 
                 catalogue.Observations.Should().Be(observations, "browsing locally never observes providers");
                 fixture.Main.SelectedProviderServiceChoice!.Service.Should().Be(ProviderService.Unset);
-                fixture.Main.ProviderModelGroups.Should().BeEmpty("no provider was chosen for new chats");
+                fixture.Main.ProviderModelGroups.SelectMany(group => group.Rows).Should().NotContain(row => row.IsCurrent);
                 fixture.Main.GetProviderModelGroups(fixture.Main.ProviderDisplay, string.Empty).Select(group => group.Service)
                     .Should().BeEquivalentTo([ProviderService.Local, ProviderService.Copilot, ProviderService.Claude]);
                 preferences.Load()!.Serialize().Should().Be(saved.Serialize());
@@ -634,7 +646,8 @@ public sealed class SettingsResetMenuTests
                 var flyout = (MenuFlyout)cog.Flyout!;
                 flyout.IsOpen.Should().BeTrue();
                 var items = flyout.Items.OfType<MenuItem>().ToArray();
-                items.Select(item => item.Header).Should().Equal("Refresh selected service", "Review pending service change", "Copy Setting ID");
+                items.Select(item => item.Header).Should().Equal("Refresh selected service", "Clear default model for new chats",
+                    "Review pending service change", "Copy Setting ID");
                 items[^1].Items.Should().BeEmpty();
                 items[^1].Command.Should().NotBeNull();
                 var refresh = items[0];
@@ -678,7 +691,7 @@ public sealed class SettingsResetMenuTests
                 window.FindControl<Expander>("DefaultModelChooser")!.IsExpanded = true;
                 window.UpdateLayout();
                 window.GetVisualDescendants().OfType<ModelPickerList>().Single(picker =>
-                    string.Equals(AutomationProperties.GetName(picker), "Models for the selected provider", StringComparison.Ordinal))
+                    string.Equals(AutomationProperties.GetName(picker), "Models for new chats", StringComparison.Ordinal))
                     .IsEffectivelyEnabled.Should().BeTrue();
                 await fixture.Main.ApplyProviderProfileCommand.ExecuteAsync();
                 preferences.Load()!.Serialize().Should().Be(saved.Serialize(), "the new model's options are not chosen yet");

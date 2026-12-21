@@ -31,7 +31,7 @@ public sealed class SpeechTextConfigurationService(
                 held ? "unavailable" : saved is null ? "default" : "saved", !held,
                 held ? "Speech-text preference or admission/evidence is unconfirmed. Captions remain off; inspect saved state and audit receipts before explicit repair."
                     : saved == SpeechTextMode.CurrentSentence
-                        ? "CurrentSentence is a saved request, not alignment readiness. Sentence captions are unavailable without exact-profile qualified playback evidence; the complete answer remains on screen."
+                        ? "Sentence captions are saved but unavailable. The complete answer remains on screen. Choose Show spoken words in Speech captions to see the full spoken text."
                         : null,
                 savedOptions, held ? null : savedOptions ?? SpeechCaptionOptions.Default);
         }
@@ -87,14 +87,14 @@ public sealed class SpeechTextConfigurationService(
                     savedOptions = preferences.LoadOptions();
                     revision = checked(revision + 1);
                     expectedRevision = revision;
-                    choices = Array.AsReadOnly(Enum.GetValues<SpeechTextMode>().Select(mode =>
+                    choices = Array.AsReadOnly(SpeechTextState.SupportedModes.Select(mode =>
                         new SpeechTextChoice(mode, revision, owner, authority, request.Origin, eligible)).ToArray());
                     captionChoices = Array.AsReadOnly(
                         Enum.GetValues<SpeechCaptionPlacement>().Select(placement => (SpeechCaptionValue)new SpeechCaptionValue.Placement(placement))
                             .Concat(Enumerable.Range(SpeechCaptionOptions.MinimumDelaySeconds,
                                 SpeechCaptionOptions.MaximumDelaySeconds - SpeechCaptionOptions.MinimumDelaySeconds + 1)
                                 .Select(seconds => new SpeechCaptionValue.Delay(seconds)))
-                            .Concat([new SpeechCaptionValue.WordEmphasis(false), new SpeechCaptionValue.WordEmphasis(true)])
+                            .Append(new SpeechCaptionValue.WordEmphasis(false))
                             .Select(value => new SpeechTextChoice(null, revision, owner, authority, request.Origin, eligible, value)).ToArray());
                     Changed?.Invoke(this, EventArgs.Empty);
                     return true;

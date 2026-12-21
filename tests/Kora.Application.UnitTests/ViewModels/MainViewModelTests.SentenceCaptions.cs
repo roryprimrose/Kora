@@ -15,8 +15,9 @@ public sealed partial class MainViewModelTests
     {
         var fixture = new Fixture(enableSpeechText: true);
         await using var admission = fixture.OutputAdmission;
+        fixture.CaptionPreferences.Mode = SpeechTextMode.CurrentSentence;
         await fixture.ViewModel.InitializeAsync();
-        await fixture.RunAsync("set settings.responses.presentation.speech-text to CurrentSentence");
+        await fixture.ViewModel.RefreshSpeechTextCommand.ExecuteAsync();
         fixture.TextToSpeech.ClearSpokenResponse();
         void Revoke()
         {
@@ -42,7 +43,7 @@ public sealed partial class MainViewModelTests
     [InlineData("typed")]
     [InlineData("native")]
     [InlineData("activated")]
-    public async Task Sentence_controls_share_audited_preferences_without_starting_speech(string route)
+    public async Task Sentence_controls_refuse_new_requests_but_allow_legacy_status_and_reset(string route)
     {
         var fixture = new Fixture(enableSpeechText: true);
         await using var admission = fixture.OutputAdmission;
@@ -51,8 +52,12 @@ public sealed partial class MainViewModelTests
         if (route is "native")
         {
             await fixture.ViewModel.RefreshSpeechTextCommand.ExecuteAsync();
-            fixture.ViewModel.SelectedSpeechTextChoice = fixture.ViewModel.SpeechTextChoices
-                .Single(choice => choice.Mode == SpeechTextMode.CurrentSentence);
+            fixture.ViewModel.SpeechTextChoices.Select(choice => choice.Mode)
+                .Should().Equal(SpeechTextMode.Off, SpeechTextMode.CurrentUtterance);
+            var current = fixture.ViewModel.SpeechTextChoices[0];
+            fixture.ViewModel.SelectedSpeechTextChoice = new(SpeechTextMode.CurrentSentence, current.Revision,
+                current.Owner, current.Session, current.Origin, current.Eligible);
+            fixture.ViewModel.SelectedSpeechTextChoice.Label.Should().Contain("unavailable");
             await fixture.ViewModel.SaveSpeechTextCommand.ExecuteAsync();
         }
         else if (route is "activated")
@@ -60,8 +65,8 @@ public sealed partial class MainViewModelTests
             await fixture.RaiseActivatedTranscriptAsync("Kora, set settings.responses.presentation.speech-text to CurrentSentence", 1);
         }
         else { await fixture.RunAsync("set settings.responses.presentation.speech-text to CurrentSentence"); }
-        fixture.CaptionPreferences.Mode.Should().Be(SpeechTextMode.CurrentSentence);
-        fixture.ViewModel.SpeechTextConfigurationStatus.Should().Contain("They require verified sentence timing for the selected playback profile; otherwise the complete answer remains on screen.");
+        fixture.CaptionPreferences.Mode.Should().BeNull();
+        fixture.ViewModel.Transcript.Should().Contain("unavailable").And.Contain("Show spoken words");
         if (route is "activated")
         {
             fixture.Voice.StartedPhrases.Should().Contain("set settings.responses.presentation.speech-text to CurrentSentence");
@@ -69,17 +74,22 @@ public sealed partial class MainViewModelTests
         else { fixture.Voice.StartedPhrases.Should().BeEmpty("saving a typed/native preference does not open capture"); }
         fixture.TextToSpeech.SpokenText.Should().BeNull();
 
-        fixture.Audit.Events.Should().Contain(item => string.Equals(item.ActionId, "configuration.speech-text", StringComparison.Ordinal)
+        fixture.Audit.Events.Should().NotContain(item => string.Equals(item.ActionId, "configuration.speech-text", StringComparison.Ordinal)
             && item.Outcome == SecurityAuditOutcome.Succeeded);
+        fixture.CaptionPreferences.Mode = SpeechTextMode.CurrentSentence;
         await fixture.RunAsync("status settings.responses.presentation.speech-text");
+        fixture.ViewModel.SelectedSpeechTextChoice.Should().BeNull();
+        fixture.ViewModel.SpeechTextConfigurationStatus.Should().Contain("Sentence captions are saved but unavailable.");
         using (var status = JsonDocument.Parse(fixture.ViewModel.ResponseBody))
         {
             status.RootElement.GetProperty("effective").GetString().Should().Be("CurrentSentence");
             status.RootElement.GetProperty("recovery").GetString().Should().Be(
-                "CurrentSentence is a saved request, not alignment readiness. Sentence captions are unavailable without exact-profile qualified playback evidence; the complete answer remains on screen.");
+                "Sentence captions are saved but unavailable. The complete answer remains on screen. Choose Show spoken words in Speech captions to see the full spoken text.");
         }
         await fixture.RunAsync("reset settings.responses.presentation.speech-text");
         fixture.CaptionPreferences.Mode.Should().Be(SpeechTextMode.Off);
+        fixture.Audit.Events.Should().ContainSingle(item => string.Equals(item.ActionId, "configuration.speech-text", StringComparison.Ordinal)
+            && item.Outcome == SecurityAuditOutcome.Succeeded);
     }
 
     [Theory]
@@ -89,9 +99,10 @@ public sealed partial class MainViewModelTests
     {
         var fixture = new Fixture(subscribeToWindowActions: !unavailable, enableSpeechText: true);
         await using var admission = fixture.OutputAdmission;
+        fixture.CaptionPreferences.Mode = SpeechTextMode.CurrentSentence;
         await fixture.ViewModel.InitializeAsync();
+        await fixture.ViewModel.RefreshSpeechTextCommand.ExecuteAsync();
         fixture.ViewModel.DefaultResponseMode = ResponseOutputMode.VoiceOnly;
-        await fixture.RunAsync("set settings.responses.presentation.speech-text to CurrentSentence");
         fixture.TextToSpeech.ClearSpokenResponse();
         fixture.TextToSpeech.SpeakGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var calls = fixture.TextToSpeech.SpeakCalls;

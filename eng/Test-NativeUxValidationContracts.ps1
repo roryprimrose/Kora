@@ -16,6 +16,57 @@ function Reject {
     try { & $Action | Out-Null } catch { $failure = $_ }
     Check ($null -ne $failure -and $failure.Exception.Message.Contains($Message, [StringComparison]::Ordinal)) $Name
 }
+function Test-ActivityObservation {
+    param($MechanicsAst, $WorkstationAst)
+    # Exercise W05's real checks without running either desktop driver.
+    foreach ($source in @{'Check-Native' = $MechanicsAst; 'Assert-ActivitySpan' = $WorkstationAst}.GetEnumerator()) {
+        $definition = @($source.Value.FindAll({
+            param($node)
+            $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $source.Key
+        }, $false))
+        Check ($definition.Count -eq 1) "One $($source.Key) definition is required"
+        . ([scriptblock]::Create($definition[0].Extent.Text))
+    }
+    $expected = @{ LinkedTrace = 'linked'; LinkedSpan = 'operation'; LinkedSession = 'current'
+        RetainedTrace = 'source'; RetainedSpan = 'target'; RetainedSession = 'foreign'
+        MissingTrace = 'missing'; MissingSpan = 'absent' }
+    $observation = @'
+{"IsLinked":false,"Page":{"Status":"Available","Cursor":null,"Records":[{
+    "Reference":{"Source":"Span","Citation":"kora-evidence:span:one","Id":{"Value":"one"}},
+    "Trace":{"TraceId":"linked","SpanId":"operation"},"Host":{"SessionId":{"Value":"current"}},
+    "RelatedSegments":[
+        {"TraceId":"source","SpanId":"target","Status":"Present","Record":{"Source":"Span","Citation":"kora-evidence:span:two","Id":{"Value":"two"}}},
+        {"TraceId":"missing","SpanId":"absent","Status":"MissingOrRemoved","Record":null}
+    ]
+}]}}
+'@ | ConvertFrom-Json -AsHashtable -DateKind String
+    $original = Assert-ActivitySpan $observation $expected
+    Check ($original -ceq 'kora-evidence:span:one') 'W05 accepts the exact initial operation and retained/missing pair'
+    Reject 'W05 refuses a stale initial observation after navigation' {
+        Assert-ActivitySpan $observation $expected -Confined
+    } 'navigation state'
+    $observation.IsLinked = $true
+    Reject 'W05 refuses a retained foreign target after navigation' {
+        Assert-ActivitySpan $observation $expected -Confined
+    } 'session-confined'
+    $target = $observation.Page.Records[0].RelatedSegments[0]
+    $target.Status = 'MissingOrRemoved'
+    $target.Record = $null
+    Check ((Assert-ActivitySpan $observation $expected -Confined) -ceq $original) 'W05 accepts the same operation with both targets unavailable'
+    $target.TraceId = 'unrelated'
+    Reject 'W05 refuses a changed target even with the correct unavailable count' {
+        Assert-ActivitySpan $observation $expected -Confined
+    } 'explicit link identities'
+    $target.TraceId = 'source'
+    $observation.Page.Records += @{ Reference = @{ Source = 'Link'; Citation = 'other' }; Host = @{ SessionId = @{ Value = 'foreign' } } }
+    Reject 'W05 refuses foreign session rows alongside a correctly confined span' {
+        Assert-ActivitySpan $observation $expected -Confined
+    } 'session-confined'
+    $observation.Page.Cursor = 'more'
+    Reject 'W05 refuses an incomplete observation' {
+        Assert-ActivitySpan $observation $expected -Confined
+    } 'complete activity snapshot'
+}
 function New-CompletedObservations {
     $value = Get-NativeUxObservationTemplate | ConvertTo-Json -Depth 10 | ConvertFrom-Json -AsHashtable -DateKind String
     $value.operatorConfirmed = $true
@@ -176,7 +227,7 @@ Reject 'Headless-only evidence cannot be signed off' {
 $mechanics = Join-Path $PSScriptRoot 'Invoke-NativeUxMechanics.ps1'
 $tokens = $null
 $errors = $null
-$null = [Management.Automation.Language.Parser]::ParseFile($mechanics, [ref]$tokens, [ref]$errors)
+$mechanicsAst = [Management.Automation.Language.Parser]::ParseFile($mechanics, [ref]$tokens, [ref]$errors)
 Check ($errors.Count -eq 0) 'Native mechanics script parses'
 Reject 'Native desktop automation requires separate explicit approval' {
     & $mechanics -PreparedDirectory $OutputDirectory -OutputDirectory (Join-Path $OutputDirectory 'denied-mechanics') `
@@ -195,8 +246,9 @@ Reject 'Unbounded desktop approval cannot launch' {
 Check (!(Test-Path -LiteralPath (Join-Path $OutputDirectory 'validate-mechanics')) -and
     !(Test-Path -LiteralPath (Join-Path $OutputDirectory 'denied-mechanics'))) 'ValidateOnly and denied automation create no native trial or output'
 $workstation = Join-Path $PSScriptRoot 'Invoke-NativeUxWorkstation.ps1'
-$null = [Management.Automation.Language.Parser]::ParseFile($workstation, [ref]$tokens, [ref]$errors)
+$workstationAst = [Management.Automation.Language.Parser]::ParseFile($workstation, [ref]$tokens, [ref]$errors)
 Check ($errors.Count -eq 0) 'Expanded workstation driver parses'
+Test-ActivityObservation $mechanicsAst $workstationAst
 Reject 'Expanded workstation automation needs its own explicit desktop approval' {
     & $workstation -PreparedDirectory $OutputDirectory -OutputDirectory (Join-Path $OutputDirectory 'denied-workstation') `
         -DeadlineUtc ([DateTimeOffset]::UtcNow.AddMinutes(5))

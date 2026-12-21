@@ -133,35 +133,26 @@ function Read-NativeJson {
     if (!$body.StartsWith('{', [StringComparison]::Ordinal)) { throw 'Native result has no complete structured JSON object.' }
     $body | ConvertFrom-Json -AsHashtable -DateKind String
 }
-function Read-ActivityPage {
-    param([Windows.Automation.AutomationElement] $Window, [switch] $Confined)
-    $scope = 'Search results: Database diagnostics and audit copies only'
-    if ($Confined) { $scope += ' for one session' }
+function Read-ActivityObservation {
+    $action = 'Inspect synthetic linked activity page'
+    $previous = (Get-NamedElement $script:launcher 'Native fixture status' -Prefix).Current.Name
+    Invoke-Named $script:launcher $action
     $null = Wait-Native {
-        $message = (Get-NamedElement $Window 'Search results:' -Prefix).Current.Name
-        $message.StartsWith("$scope.", [StringComparison]::Ordinal) -and
-            $message.EndsWith('End of these results.', [StringComparison]::Ordinal)
-    } "complete synthetic activity page ($scope)"
-    $raw = Get-IdElement $Window 'RawData'
-    $expand = [Windows.Automation.ExpandCollapsePattern]$raw.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
-    Check-Native ($raw.Current.IsEnabled -and $expand.Current.ExpandCollapseState -eq
-        [Windows.Automation.ExpandCollapseState]::Collapsed) 'Each loaded activity page must start with raw data closed.'
-    $expand.Expand()
-    $null = Wait-Native {
-        $body = $Window.FindFirst([Windows.Automation.TreeScope]::Descendants,
-            [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, 'EvidenceBody'))
-        if ($null -ne $body) {
-            Assert-OwnedElement $body
-            $body.Current.Name.Contains('"Records":', [StringComparison]::Ordinal)
-        }
-    } 'explicitly opened read-only activity page'
-    Read-NativeJson $Window 'Bounded structured evidence result, read only, no copy or export'
+        $message = (Get-NamedElement $script:launcher 'Native fixture status' -Prefix).Current.Name
+        $message -cne $previous -and $message.StartsWith('Native fixture status: {', [StringComparison]::Ordinal) -and
+            (Get-NamedElement $script:launcher $action).Current.IsEnabled
+    } 'fresh fixture observation of the loaded activity records'
+    Read-NativeJson $script:launcher 'Native fixture status'
 }
 function Assert-ActivitySpan {
-    param([hashtable] $Page, [hashtable] $Expected, [switch] $Confined)
+    param([hashtable] $Observation, [hashtable] $Expected, [switch] $Confined)
+    Check-Native ($Observation.IsLinked -is [bool] -and $Observation.IsLinked -eq $Confined.IsPresent) `
+        'The loaded activity observation must match the requested navigation state.'
+    $page = $Observation.Page
+    Check-Native ($page -is [hashtable] -and $page.Status -ceq 'Available' -and $page.Contains('Cursor') -and
+        $null -eq $page.Cursor -and $page.Records -is [array]) 'Expected a complete activity snapshot.'
     $spans = @($Page.Records | Where-Object { $_.Reference.Source -ceq 'Span' })
-    Check-Native ($Page.Status -ceq 'Available' -and $null -eq $Page.Cursor -and $spans.Count -eq 1) `
-        'Expected one recorded operation in a complete activity snapshot.'
+    Check-Native ($spans.Count -eq 1) 'Expected one recorded operation in a complete activity snapshot.'
     $span = $spans[0]
     Check-Native ($span.Trace.TraceId -ceq $Expected.LinkedTrace -and $span.Trace.SpanId -ceq $Expected.LinkedSpan -and
         $span.Host.SessionId.Value -ceq $Expected.LinkedSession -and $Expected.LinkedSession -cne $Expected.RetainedSession -and
@@ -186,24 +177,29 @@ function Assert-ActivitySpan {
 }
 function Get-ActivitySpanRow {
     param([Windows.Automation.AutomationElement] $Window, [switch] $Confined)
-    $list = Get-NamedElement $Window 'Activity records in saved order'
-    $rows = @(Get-ListItems $list | Where-Object { (Get-NativeText $_).Contains('Recorded operation', [StringComparison]::Ordinal) })
-    Check-Native ($rows.Count -eq 1) 'Expected exactly one visible recorded operation for the seeded trace.'
-    $row = $rows[0]
+    $row = Wait-Native {
+        Assert-OwnedElement $Window
+        $list = $Window.FindFirst([Windows.Automation.TreeScope]::Descendants,
+            [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,
+                'Activity records; scroll to read all loaded records'))
+        if ($null -eq $list) { return }
+        $rows = @(Get-ListItems $list | Where-Object { ((Get-NativeText $_) -split "`n") -ccontains 'Recorded operation' })
+        Check-Native ($rows.Count -le 1) 'Ambiguous recorded operation for the seeded trace.'
+        if ($rows.Count -eq 1 -and (((Get-NativeText $rows[0]) -split "`n") -ccontains 'Starting record') -eq $Confined.IsPresent) {
+            $rows[0]
+        }
+    } 'one recorded operation in the requested activity view'
+    foreach ($id in 'RawData', 'EvidenceBody') {
+        $retired = $Window.FindFirst([Windows.Automation.TreeScope]::Descendants,
+            [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, $id))
+        Check-Native ($null -eq $retired) 'Activity history must not expose a raw page viewer.'
+    }
     $links = @($row.FindAll([Windows.Automation.TreeScope]::Descendants,
         [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::IsInvokePatternAvailableProperty, $true)) |
         Where-Object { $_.Current.Name.StartsWith('Linked record', [StringComparison]::Ordinal) })
-    $text = Get-NativeText $row
-    if ($Confined) {
-        Check-Native ($links.Count -eq 0 -and $text.Contains('Unavailable linked records: 2', [StringComparison]::Ordinal)) `
-            'The confined operation must show two unavailable targets and offer neither link.'
-    } else {
-        Check-Native ($links.Count -eq 1 -and $links[0].Current.IsEnabled -and
-            $links[0].Current.Name.StartsWith('Linked record 1:', [StringComparison]::Ordinal) -and
-            $text.Contains('Unavailable linked records: 1', [StringComparison]::Ordinal)) `
-            'Only the retained first target may be linked on the original operation.'
-        Assert-OwnedElement $links[0]
-    }
+    $missing = if ($Confined) { 2 } else { 1 }
+    Check-Native ($links.Count -eq 0 -and ((Get-NativeText $row) -split "`n") -ccontains "Unavailable linked records: $missing") `
+        "The operation must show $missing unavailable target(s) and no generic link."
     $row
 }
 function Open-NewOwnedWindow {
@@ -434,17 +430,27 @@ try {
             'linked session (?<LinkedSession>[a-f0-9-]{36}); retained session (?<RetainedSession>[a-f0-9-]{36})\.'
         Check-Native ($status -cmatch $pattern) 'The trusted fixture did not expose exact link identities.'
         $expected = $Matches
-        Check-Native ((Get-IdElement $window 'Scope').Current.Name.Contains('Prepared trace:', [StringComparison]::Ordinal)) `
-            'Activity history must show the prepared trace scope before Search.'
-        Invoke-Id $window 'Search'
-        $original = Assert-ActivitySpan (Read-ActivityPage $window) $expected
+        Check-Native ((Get-IdElement $window 'Scope').Current.Name.Contains('Prepared trace: Database diagnostics and audit copies only.', [StringComparison]::Ordinal)) `
+            'Activity history must show the prepared database trace scope before Refresh.'
+        Invoke-Named $window 'Refresh saved activity'
         $row = Get-ActivitySpanRow $window
+        $original = Assert-ActivitySpan (Read-ActivityObservation) $expected
         Select-NativeItem $row
-        $diagnostics = Get-NamedElement $row 'Supporting diagnostics: ' -Prefix
-        Invoke-Named $window $diagnostics.Current.Name
-        $confined = Assert-ActivitySpan (Read-ActivityPage $window -Confined) $expected -Confined
-        Check-Native ($confined -ceq $original) 'Supporting diagnostics must remain on the original operation.'
+        # Other records can offer the same action. Focus the exact selected row's button, not a window-wide name match.
+        $diagnostics = Get-NamedElement $row 'View application logs'
+        $receipt.lastAction = $diagnostics.Current.Name
+        [KoraFixtureKeyboard]::Activate($script:fixturePid, $window.Current.NativeWindowHandle)
+        $diagnostics.SetFocus()
+        $null = Wait-Native {
+            $focus = [Windows.Automation.AutomationElement]::FocusedElement
+            $focus.Current.ProcessId -eq $script:fixturePid -and
+                ($focus.GetRuntimeId() -join ',') -ceq ($diagnostics.GetRuntimeId() -join ',')
+        } 'exact recorded operation log action focus'
+        Check-Native $diagnostics.Current.IsEnabled 'View application logs must be enabled on the original operation.'
+        [KoraFixtureKeyboard]::Space($script:fixturePid, $window.Current.NativeWindowHandle)
         $null = Get-ActivitySpanRow $window -Confined
+        $confined = Assert-ActivitySpan (Read-ActivityObservation) $expected -Confined
+        Check-Native ($confined -ceq $original) 'Application logs must remain on the original operation.'
         Close-OwnedWindow $window
         @{ retainedAndMissingDistinguished = $true; crossSessionConfinement = $true; linksConferAuthority = $false; copyOrExportOperations = 0 }
     }

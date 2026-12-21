@@ -126,7 +126,7 @@ function Exact-Text {
     param([string] $Name)
     (Get-NamedElement $script:grantWindow $Name -Prefix).Current.Name
 }
-function Exact-List { Get-NamedElement $script:grantWindow 'Permission grants: exact operation grants and URI rules' }
+function Exact-List { Get-NamedElement $script:grantWindow 'Permissions: action permissions and web address rules' }
 function Exact-Items {
     $list = Exact-List
     Assert-OwnedElement $list
@@ -134,20 +134,81 @@ function Exact-Items {
         [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,
             [Windows.Automation.ControlType]::ListItem)))
 }
-function Exact-DisplayedId {
-    param([string[]] $Text)
-    $ids = @($Text | Where-Object { $_ -cmatch '\A[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\z' } |
-        Sort-Object -Unique)
-    if ($ids.Count -ne 1) { throw 'A retained native list item must disclose one exact approval ID.' }
-    $ids[0]
+function Exact-Present {
+    param([string] $Name, [Windows.Automation.AutomationElement] $Root = $script:grantWindow)
+    Assert-OwnedElement $Root
+    @($Root.FindAll([Windows.Automation.TreeScope]::Descendants,
+        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $Name)))
+}
+function Exact-Enabled {
+    param([string] $Name)
+    @(Exact-Present $Name | Where-Object { $_.Current.IsEnabled -and !$_.Current.IsOffscreen }).Count -gt 0
+}
+function Assert-ExactRetired {
+    # Hidden review controls leave the UIA tree, so absent and disabled are both retired; neither may be actionable.
+    param([string] $Name, [string] $Description)
+    Check-Native (!(Exact-Enabled $Name)) $Description
+}
+function Open-ExactTechnicalDetails {
+    foreach ($expander in Exact-Present 'Technical details') {
+        Assert-OwnedElement $expander
+        $pattern = $null
+        if ($expander.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$pattern)) {
+            if ($pattern.Current.ExpandCollapseState -eq [Windows.Automation.ExpandCollapseState]::Collapsed) { $pattern.Expand() }
+        } elseif ($expander.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$pattern) -and
+            $pattern.Current.ToggleState -eq [Windows.Automation.ToggleState]::Off) { $pattern.Toggle() }
+    }
+}
+function Exact-Value {
+    # Exact IDs and revisions are troubleshooting details: read them only from the opt-in Technical details value.
+    param([string] $Name)
+    Open-ExactTechnicalDetails
+    $found = @(Exact-Present $Name)
+    if ($found.Count -eq 0) { return $null }
+    if ($found.Count -ne 1) { throw "Expected one owned native value '$Name', found $($found.Count)." }
+    Assert-OwnedElement $found[0]
+    $value = $null
+    if (!$found[0].TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$value)) {
+        throw "Owned native value has no read-only ValuePattern: $Name"
+    }
+    $value.Current.Value
+}
+function Exact-InspectedId {
+    $match = [regex]::Match("$(Exact-Value 'Current exact grant inspection')",
+        'Approval ID: ([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12});')
+    if ($match.Success) { $match.Groups[1].Value }
+}
+function Select-ExactItem {
+    param([Windows.Automation.AutomationElement] $Item, [switch] $Add)
+    Assert-OwnedElement $Item
+    $selection = [Windows.Automation.SelectionItemPattern]$Item.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern)
+    if ($Add) { $selection.AddToSelection() } else { $selection.Select() }
+    $null = Wait-Native { $selection.Current.IsSelected } 'explicit native exact row selection'
 }
 function Exact-ItemId {
+    # The list shows readable targets only; disclose the exact ID through the selected row's opt-in Details.
+    param([Windows.Automation.AutomationElement] $Item)
+    Select-ExactItem $Item
+    $null = Wait-Native { Exact-Enabled 'Inspect current selected exact grant ID' } 'single exact row Details available'
+    Invoke-Named $script:grantWindow 'Inspect current selected exact grant ID'
+    Wait-Native { $id = Exact-InspectedId; if ($id) { $id } } 'opt-in technical details disclosed one exact approval ID'
+}
+function Exact-RowRemoval {
     param([Windows.Automation.AutomationElement] $Item)
     Assert-OwnedElement $Item
-    $text = @($Item.FindAll([Windows.Automation.TreeScope]::Descendants,
+    @($Item.FindAll([Windows.Automation.TreeScope]::Descendants,
         [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,
-            [Windows.Automation.ControlType]::Text)) | ForEach-Object { $_.Current.Name })
-    Exact-DisplayedId $text
+            [Windows.Automation.ControlType]::Button)) |
+        Where-Object { $_.Current.Name.StartsWith('Review removal of ', [StringComparison]::Ordinal) })
+}
+function Show-ExactRemoved {
+    $name = 'Explicit retained grant history mode; does not include unrelated sessions'
+    $toggle = [Windows.Automation.TogglePattern](Get-NamedElement $script:grantWindow $name).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
+    if ($toggle.Current.ToggleState -ne [Windows.Automation.ToggleState]::On) {
+        Invoke-Named $script:grantWindow $name
+        $null = Wait-Native { $toggle.Current.ToggleState -eq [Windows.Automation.ToggleState]::On } 'explicit used and removed permissions opt-in'
+    }
+    Wait-ExactReady
 }
 function Discover-ExactPage {
     param([string] $FindId)
@@ -185,7 +246,7 @@ function Wait-ExactReady {
 function Refresh-Exact {
     Invoke-Named $script:grantWindow 'Refresh permission inventory: exact page and device URI rules'
     $null = Wait-Native {
-        (Exact-Text 'Current exact grant inspection').Contains('Select one exact retained ID', [StringComparison]::Ordinal)
+        !(Exact-InspectedId) -and !(Exact-Enabled 'Confirm revocation of only this exact inspected ID and revision')
     } 'refresh discarded exact review'
     Wait-ExactReady
 }
@@ -199,23 +260,35 @@ function Next-Exact {
     Wait-ExactReady
 }
 function Select-Exact {
-    param([string] $Id)
+    param([string] $Id, [switch] $IncludeRemoved, [switch] $RowRemoval)
+    if ($IncludeRemoved) { Show-ExactRemoved }
     Refresh-Exact
     for ($page = 0; $page -lt 51; $page++) {
         $items = @(Discover-ExactPage -FindId $Id)
         if ($items.Count -gt 1) { throw 'Exact native selection is ambiguous.' }
         if ($items.Count -eq 1) {
-            Assert-OwnedElement $items[0]
-            $selection = [Windows.Automation.SelectionItemPattern]$items[0].GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern)
-            $selection.Select()
-            $null = Wait-Native {
-                $selection.Current.IsSelected -and (Get-NamedElement $script:grantWindow 'Inspect current selected exact grant ID').Current.IsEnabled
-            } 'current exact native selection'
-            Invoke-Named $script:grantWindow 'Inspect current selected exact grant ID'
-            $null = Wait-Native {
-                (Exact-Text 'Current exact grant inspection').Contains("Approval ID: $Id;", [StringComparison]::Ordinal) -and
-                    (Get-NamedElement $script:grantWindow 'Inspect current selected exact grant ID').Current.IsEnabled
-            } 'fresh exact ID inspection'
+            Select-ExactItem $items[0]
+            if ($RowRemoval) {
+                $remove = @(Exact-RowRemoval $items[0])
+                if ($remove.Count -ne 1) { throw 'The selected current permission row must offer one Remove… review.' }
+                $receipt.lastAction = $remove[0].Current.Name
+                [KoraFixtureKeyboard]::Activate($script:fixturePid, $script:grantWindow.Current.NativeWindowHandle)
+                $remove[0].SetFocus()
+                $null = Wait-Native {
+                    $focused = [Windows.Automation.AutomationElement]::FocusedElement
+                    $focused.Current.ProcessId -eq $script:fixturePid -and
+                        ($focused.GetRuntimeId() -join ',') -ceq ($remove[0].GetRuntimeId() -join ',')
+                } 'exact focus before row Remove… review'
+                if (!$remove[0].Current.IsEnabled) { throw 'Row Remove… review is disabled.' }
+                [KoraFixtureKeyboard]::Space($script:fixturePid, $script:grantWindow.Current.NativeWindowHandle)
+                $null = Wait-Native {
+                    (Exact-Text 'Exact grant operation status').Contains('Check the permission before confirming removal.', [StringComparison]::Ordinal)
+                } 'fresh row Remove… review of the current record'
+            } else {
+                $null = Wait-Native { Exact-Enabled 'Inspect current selected exact grant ID' } 'current exact native selection'
+                Invoke-Named $script:grantWindow 'Inspect current selected exact grant ID'
+            }
+            $null = Wait-Native { (Exact-InspectedId) -ceq $Id } 'fresh exact ID inspection'
             return
         }
         if (!(Get-NamedElement $script:grantWindow 'Read next bounded exact grant page').Current.IsEnabled) { break }
@@ -234,32 +307,20 @@ function Confirm-Exact {
     Invoke-Named $script:grantWindow 'Confirm revocation of only this exact inspected ID and revision'
     $expected = if ($Stale) { 'Exact preview is stale' } else { 'Exact revocation committed and read back' }
     $null = Wait-Native { (Exact-Text 'Exact grant operation status').Contains($expected, [StringComparison]::Ordinal) } $expected
-    Check-Native (!(Get-NamedElement $script:grantWindow 'Confirm revocation of only this exact inspected ID and revision').Current.IsEnabled) 'Exact confirmation must retire after one action.'
-}
-function Exact-ItemText {
-    param([Windows.Automation.AutomationElement] $Item)
-    Assert-OwnedElement $Item
-    @($Item.Current.Name) + @($Item.FindAll([Windows.Automation.TreeScope]::Descendants,
-        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,
-            [Windows.Automation.ControlType]::Text)) | ForEach-Object { $_.Current.Name }) -join "`n"
+    Assert-ExactRetired 'Confirm revocation of only this exact inspected ID and revision' 'Exact confirmation must retire after one action.'
 }
 function Select-ExactBatch {
     param([string[]] $ExcludedIds)
     Refresh-Exact
-    $candidates = @(Exact-Items | Where-Object {
-        $id = Exact-ItemId $_
-        $id -notin $ExcludedIds -and (Exact-ItemText $_).Contains('Active', [StringComparison]::Ordinal)
-    } | Select-Object -First 4)
+    # Only current Active exact rows offer Remove…; status text is no longer shown for Active rows.
+    $candidates = @(Exact-Items | Where-Object { @(Exact-RowRemoval $_).Count -eq 1 -and (Exact-ItemId $_) -notin $ExcludedIds } |
+        Select-Object -First 4)
     if ($candidates.Count -ne 4) { throw 'Four current-page Active exact grants are required for batch mechanics.' }
     $ids = [Collections.Generic.List[string]]::new()
-    for ($index = 0; $index -lt 3; $index++) {
-        $item = $candidates[$index]
-        $selection = [Windows.Automation.SelectionItemPattern]$item.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern)
-        if ($index -eq 0) { $selection.Select() } else { $selection.AddToSelection() }
-        $ids.Add((Exact-ItemId $item))
-    }
+    foreach ($item in $candidates[0..2]) { $ids.Add((Exact-ItemId $item)) }
+    for ($index = 0; $index -lt 3; $index++) { Select-ExactItem $candidates[$index] -Add:($index -gt 0) }
     $null = Wait-Native {
-        (Get-NamedElement $script:grantWindow 'Preview every explicitly selected exact grant').Current.IsEnabled
+        Exact-Enabled 'Preview every explicitly selected exact grant'
     } 'explicit exact batch selection'
     @{ ids = @($ids); extra = $candidates[3] }
 }
@@ -267,7 +328,7 @@ function Preview-ExactBatch {
     param([string[]] $Ids)
     Invoke-Named $script:grantWindow 'Preview every explicitly selected exact grant'
     $null = Wait-Native {
-        $text = Exact-Text 'Complete exact selected batch preview'
+        $text = "$(Exact-Value 'Complete exact selected batch preview')"
         $text.Contains('selected records: 3', [StringComparison]::Ordinal) -and
             @($Ids | Where-Object { !$text.Contains($_, [StringComparison]::Ordinal) }).Count -eq 0
     } 'complete exact selected batch preview'
@@ -283,7 +344,7 @@ function Confirm-ExactBatch {
     $null = Wait-Native {
         (Exact-Text 'Exact grant operation status').Contains('Entire exact reviewed batch committed and read back', [StringComparison]::Ordinal)
     } 'atomic exact batch commit and readback'
-    Check-Native (!(Get-NamedElement $script:grantWindow 'Atomically revoke only the complete exact reviewed selected batch').Current.IsEnabled) 'Batch confirmation must retire after one action.'
+    Assert-ExactRetired 'Atomically revoke only the complete exact reviewed selected batch' 'Batch confirmation must retire after one action.'
 }
 
 try {
@@ -316,9 +377,17 @@ try {
     $target = (Exact-Role $before 'target').Inspection.Grant.Id.Value
     $used = (Exact-Role $before 'used').Inspection.Grant.Id.Value
     $lifecycle = (Exact-Role $before 'lifecycle').Inspection.Grant.Id.Value
-    $script:grantWindow = Open-Window 'Exact grants (scratch host-issued records only)' 'Permission grants'
+    $script:grantWindow = Open-Window 'Exact grants (scratch host-issued records only)' 'Permissions'
     Wait-ExactReady
     Trial $acceptance[0] {
+        foreach ($retired in 'Group this loaded permission inventory by None, artefact type or artefact scope; no read or group selection',
+            'Permission grouping, scope, unknown metadata and independent policy limitations') {
+            Check-Native (@(Exact-Present $retired).Count -eq 0) 'Permission grouping is retired from the flat scoped list.'
+        }
+        foreach ($disclosure in 'Troubleshooting filters', 'Explicit retained grant history mode; does not include unrelated sessions') {
+            Check-Native (@(Exact-Present $disclosure).Count -ge 1) "The opt-in control '$disclosure' must remain available."
+        }
+        Check-Native (@(Exact-Present 'Exact stored grant scope filter, Any by default' | Where-Object { !$_.Current.IsOffscreen }).Count -eq 0) 'Raw inventory filters must stay collapsed under Troubleshooting filters by default.'
         Refresh-Exact
         $seen = [Collections.Generic.HashSet[string]]::new()
         $pageSizes = [Collections.Generic.List[int]]::new()
@@ -332,8 +401,8 @@ try {
         }
         Check-Native ($seen.Count -eq 51 -and $pageSizes.Count -gt 1) 'Native bounded pages must discover all 51 genuine exact IDs.'
         Select-Exact $target
-        Check-Native ((Exact-Text 'Current exact grant inspection').Contains('Current applicability and running-work status are unknown', [StringComparison]::Ordinal)) 'Inspection cannot claim applicability or running-effect status.'
-        Check-Native (!(Get-NamedElement $script:grantWindow 'Confirm revocation of only this exact inspected ID and revision').Current.IsEnabled) 'Passive inspection cannot authorize revocation.'
+        Check-Native ("$(Exact-Value 'Current exact grant inspection')".Contains('Current applicability and running-work status are unknown', [StringComparison]::Ordinal)) 'Inspection cannot claim applicability or running-effect status.'
+        Assert-ExactRetired 'Confirm revocation of only this exact inspected ID and revision' 'Passive inspection cannot authorize revocation.'
         $passive = Read-ExactFixture
         Check-Native (($passive | ConvertTo-Json -Depth 30 -Compress) -ceq ($before | ConvertTo-Json -Depth 30 -Compress)) 'Passive paging and inspection must preserve audit head, grants and retention clocks.'
         @{ exactIds = @($seen); pageSizes = @($pageSizes); passiveAuthorityUnchanged = $true }
@@ -355,7 +424,7 @@ try {
                 $scroll.SetScrollPercent([Windows.Automation.ScrollPattern]::NoScroll, $percent)
                 $null = Wait-Native { [Math]::Abs($scroll.Current.VerticalScrollPercent - $percent) -lt 1 } 'native list scrollbar endpoint'
             }
-            Check-Native ((Exact-Text 'Current exact grant inspection').Contains("Approval ID: $overflowId;", [StringComparison]::Ordinal)) 'Native scrolling cannot retarget the exact preview.'
+            Check-Native ((Exact-InspectedId) -ceq $overflowId) 'Native scrolling cannot retarget the exact preview.'
             @{ inspectedId = $overflowId; nativeVerticalViewSize = $view; endpoints = @(100, 0); fabricatedOverflow = $false }
         }
     } else {
@@ -364,10 +433,10 @@ try {
     Trial $acceptance[2] {
         Review-Exact
         Select-Exact $used
-        Check-Native (!(Get-NamedElement $script:grantWindow 'Confirm revocation of only this exact inspected ID and revision').Current.IsEnabled) 'Selection must retire review.'
+        Assert-ExactRetired 'Confirm revocation of only this exact inspected ID and revision' 'Selection must retire review.'
         Review-Exact
         Refresh-Exact
-        Check-Native (!(Get-NamedElement $script:grantWindow 'Confirm revocation of only this exact inspected ID and revision').Current.IsEnabled) 'Refresh must retire review.'
+        Assert-ExactRetired 'Confirm revocation of only this exact inspected ID and revision' 'Refresh must retire review.'
         @{ selectionAndRefreshRetiredReview = $true }
     }
     Trial $acceptance[3] {
@@ -391,21 +460,21 @@ try {
         Select-Exact $target
         Review-Exact
         Invoke-Named $script:launcher 'Close synthetic privacy/ownership gate'
-        $null = Wait-Native { @(Get-OwnedWindows | Where-Object { $_.Current.Name -ceq 'Permission grants' }).Count -eq 0 } 'privacy retires exact private window'
+        $null = Wait-Native { @(Get-OwnedWindows | Where-Object { $_.Current.Name -ceq 'Permissions' }).Count -eq 0 } 'privacy retires exact private window'
         Invoke-Named $script:launcher 'Reopen synthetic gate (no audio recovery)'
         $null = Wait-Native { (Get-NamedElement $script:launcher 'Exact grants (scratch host-issued records only)').Current.IsEnabled } 'fresh synthetic privacy admission'
-        $script:grantWindow = Open-Window 'Exact grants (scratch host-issued records only)' 'Permission grants'
+        $script:grantWindow = Open-Window 'Exact grants (scratch host-issued records only)' 'Permissions'
         Wait-ExactReady
-        Check-Native (!(Get-NamedElement $script:grantWindow 'Confirm revocation of only this exact inspected ID and revision').Current.IsEnabled) 'A reopened window cannot inherit reviewed authority.'
+        Assert-ExactRetired 'Confirm revocation of only this exact inspected ID and revision' 'A reopened window cannot inherit reviewed authority.'
         @{ realOsTransition = $false; previousWindowRetired = $true; staleReviewNotReplayed = $true }
     }
     Trial $acceptance[6] {
-        Select-Exact $target
+        Select-Exact $target -RowRemoval
         Review-Exact
         Confirm-Exact
         Check-Native ((Exact-Text 'Exact grant operation status').Contains('not stopped or rolled back', [StringComparison]::Ordinal)) 'Revocation must not promise stopping or rollback.'
-        Select-Exact $target
-        $text = Exact-Text 'Current exact grant inspection'
+        Select-Exact $target -IncludeRemoved
+        $text = "$(Exact-Value 'Current exact grant inspection')"
         Check-Native ($text.Contains('revision: 2', [StringComparison]::Ordinal) -and
             $text.Contains('Stored status: Revoked', [StringComparison]::Ordinal) -and
             $text.Contains('Use count: 0', [StringComparison]::Ordinal)) 'Exact revoked record must be read back with unchanged zero use count.'
@@ -415,9 +484,9 @@ try {
     }
     Trial $acceptance[7] {
         Close-OwnedWindow $script:grantWindow
-        $script:grantWindow = Open-Window 'Exact grants (scratch host-issued records only)' 'Permission grants'
+        $script:grantWindow = Open-Window 'Exact grants (scratch host-issued records only)' 'Permissions'
         Wait-ExactReady
-        Select-Exact $target
+        Select-Exact $target -IncludeRemoved
         $after = Read-ExactFixture
         Check-Native ($after.UnrelatedSha256 -ceq $before.UnrelatedSha256) 'All 48 unrelated grants, including Perpetual, must remain byte-equivalent.'
         foreach ($name in 'target', 'perpetual') {
@@ -432,16 +501,16 @@ try {
     Trial $acceptance[8] {
         $selection = Select-ExactBatch @($target, $used, $lifecycle, (Exact-Role $before 'perpetual').Inspection.Grant.Id.Value)
         Preview-ExactBatch $selection.ids
-        Check-Native (!(Get-NamedElement $script:grantWindow 'Atomically revoke only the complete exact reviewed selected batch').Current.IsEnabled) 'Preview alone cannot authorize batch revocation.'
+        Assert-ExactRetired 'Atomically revoke only the complete exact reviewed selected batch' 'Preview alone cannot authorize batch revocation.'
         Review-ExactBatch
         $extra = [Windows.Automation.SelectionItemPattern]$selection.extra.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern)
         $extra.AddToSelection()
         $null = Wait-Native {
-            !(Get-NamedElement $script:grantWindow 'Atomically revoke only the complete exact reviewed selected batch').Current.IsEnabled -and
-                (Exact-Text 'Complete exact selected batch preview').Contains('Select explicit exact IDs', [StringComparison]::Ordinal)
+            !(Exact-Enabled 'Atomically revoke only the complete exact reviewed selected batch') -and
+                !"$(Exact-Value 'Complete exact selected batch preview')".Contains('Batch preview ID:', [StringComparison]::Ordinal)
         } 'changed batch selection retired preview and confirmation'
         Refresh-Exact
-        Check-Native (!(Get-NamedElement $script:grantWindow 'Atomically revoke only the complete exact reviewed selected batch').Current.IsEnabled) 'Refresh cannot retain batch authority.'
+        Assert-ExactRetired 'Atomically revoke only the complete exact reviewed selected batch' 'Refresh cannot retain batch authority.'
         @{ selectedIds = $selection.ids; completePreview = $true; selectionChangeRetired = $true; refreshRetired = $true }
     }
     Trial $acceptance[9] {
@@ -451,14 +520,14 @@ try {
         Review-ExactBatch
         Confirm-ExactBatch
         foreach ($id in $selection.ids) {
-            Select-Exact $id
-            $text = Exact-Text 'Current exact grant inspection'
+            Select-Exact $id -IncludeRemoved
+            $text = "$(Exact-Value 'Current exact grant inspection')"
             Check-Native ($text.Contains('revision: 2', [StringComparison]::Ordinal) -and
                 $text.Contains('Stored status: Revoked', [StringComparison]::Ordinal) -and
                 $text.Contains('Use count: 0', [StringComparison]::Ordinal)) 'Every exact batch target must be revoked and read back.'
         }
-        Select-Exact $target
-        Check-Native ((Exact-Text 'Current exact grant inspection').Contains('Stored status: Revoked', [StringComparison]::Ordinal)) 'The earlier unrelated revoked target must remain unchanged.'
+        Select-Exact $target -IncludeRemoved
+        Check-Native ("$(Exact-Value 'Current exact grant inspection')".Contains('Stored status: Revoked', [StringComparison]::Ordinal)) 'The earlier unrelated revoked target must remain unchanged.'
         $after = Read-ExactFixture
         $perpetualAfter = Exact-Role $after 'perpetual'
         Check-Native (($perpetualBefore | ConvertTo-Json -Depth 20 -Compress) -ceq

@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 
 using Avalonia.Controls;
 using Avalonia.Automation.Peers;
@@ -75,6 +75,18 @@ public sealed partial class NativeUxFixtureContractTests
                 var list = window.GetLogicalDescendants().OfType<ListBox>().Single(item =>
                     string.Equals(Avalonia.Automation.AutomationProperties.GetName(item), "Permissions: action permissions and web address rules", StringComparison.Ordinal));
                 list.Items.Count.Should().Be(records.Length);
+                window.UpdateLayout();
+                var controls = window.GetLogicalDescendants().OfType<Control>().ToArray();
+                controls.Should().NotContain(control => string.Equals(control.Name, "PermissionGrouping", StringComparison.Ordinal));
+                var filters = controls.OfType<Expander>().Single(control => string.Equals(control.Name, "InventoryTroubleshooting", StringComparison.Ordinal));
+                filters.Header.Should().Be("Troubleshooting filters");
+                filters.IsExpanded.Should().BeFalse();
+                controls.OfType<Expander>().Single(control => string.Equals(control.Name, "WebsiteRules", StringComparison.Ordinal)).Header.Should().Be("Manage website rules");
+                controls.OfType<CheckBox>().Should().ContainSingle(control =>
+                    Equals(control.Content, "Include used and removed permissions") && control.IsChecked == false);
+                var ids = records.Select(item => item.Grant.Id.Value.ToString("D")).ToArray();
+                state.PermissionRows.Should().OnlyContain(row => row.CanReviewRemoval
+                    && !ids.Any(id => row.Name.Contains(id, StringComparison.Ordinal)));
                 var inspected = window.FindControl<TextBox>("ExactInspection")!;
                 var inspectionPeer = ControlAutomationPeer.CreatePeerForElement(inspected)!;
                 inspectionPeer.GetName().Should().Be("Current exact grant inspection");

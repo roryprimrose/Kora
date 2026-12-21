@@ -191,10 +191,14 @@ public sealed class SettingsChoiceLoadingTests
                 browser.IsSettingVisible("settings.models.github-copilot.account").Should().BeFalse();
                 browser.IsSettingVisible("settings.models.local-enabled").Should().BeFalse();
                 window.FindControl<Expander>("DefaultModelChooser")!.IsVisible.Should().BeFalse();
+                browser.ShowGroup(page, "All chats");
+                browser.IsSettingVisible("settings.models.hosted-enabled").Should().BeTrue();
+                browser.IsSettingVisible("settings.providers.profile").Should().BeFalse();
                 foreach (var alias in NewChatQueries)
                 {
                     browser.ShowFilter(alias);
                     browser.IsSettingVisible("settings.providers.profile").Should().BeTrue(alias);
+                    browser.IsSettingVisible("settings.models.hosted-enabled").Should().BeFalse(alias);
                     browser.IsSettingVisible("settings.models.github-copilot.account").Should().BeFalse(alias);
                 }
                 foreach (var (title, id) in new[]
@@ -507,9 +511,9 @@ public sealed class SettingsChoiceLoadingTests
                 source.Calls.Should().Be(calls, "opening Settings reads the cache, not the provider");
                 preferences.Writes.Should().Be(0);
                 preferences.Value!.Service.Should().Be(ProviderService.Unset);
-                var selector = window.FindControl<ComboBox>("ProviderServiceSelector")!;
-                selector.SelectedItem.Should().BeSameAs(f.Main.SelectedProviderServiceChoice);
-                f.Main.ProviderModelGroups.Should().BeEmpty();
+                window.FindControl<ComboBox>("ProviderServiceSelector").Should().BeNull();
+                f.Main.ProviderModelGroups.SelectMany(group => group.Rows).Select(row => row.Service)
+                    .Should().BeEquivalentTo([ProviderService.Copilot, ProviderService.Local]);
                 var picker = window.FindControl<ModelPickerList>("ProviderModelPicker")!;
                 var browser = window.FindControl<SettingsBrowser>("SettingsTabs")!;
                 browser.ShowFilter("Models");
@@ -540,13 +544,7 @@ public sealed class SettingsChoiceLoadingTests
                 var writes = 0;
                 foreach (var service in new[] { ProviderService.Copilot, ProviderService.Local, ProviderService.Copilot, ProviderService.Local })
                 {
-                    selector.SelectedItem = f.Main.ProviderServiceChoices.Single(choice => choice.Service == service);
-                    preferences.Writes.Should().Be(writes, "programmatic selection is not a user gesture");
-                    await f.Main.SaveProviderServiceCommand.ExecuteAsync();
-                    Dispatcher.UIThread.RunJobs();
-                    preferences.Writes.Should().Be(++writes);
-                    preferences.Value.Service.Should().Be(service);
-                    f.Main.ProviderModelGroups.SelectMany(group => group.Rows).Should().OnlyContain(row => row.Service == service);
+                    var previous = preferences.Value.Serialize();
                     chooser.IsExpanded = true;
                     Dispatcher.UIThread.RunJobs();
                     window.UpdateLayout();
@@ -569,6 +567,7 @@ public sealed class SettingsChoiceLoadingTests
                     Dispatcher.UIThread.RunJobs();
                     window.UpdateLayout();
                     preferences.Writes.Should().Be(writes, "cache publication and pin rebinding cannot apply a setting");
+                    preferences.Value.Serialize().Should().Be(previous, "browsing never changes the provider or model");
                     var row = Row(service);
                     row.Focus().Should().BeTrue();
                     window.KeyPress(Key.Space, Avalonia.Input.RawInputModifiers.None, PhysicalKey.Space, " ");
@@ -579,6 +578,8 @@ public sealed class SettingsChoiceLoadingTests
                     preferences.Writes.Should().Be(++writes, f.Main.ProviderProfileDraftStatus + " / " + f.Main.ResponseTitle + " / " + f.Main.ResponseBody);
                     preferences.Value.Service.Should().Be(service);
                     preferences.Value.For(service)!.ModelBinding.Should().Be(Kora.Testing.TestModelBindings.For("same-model"));
+                    chooser.Header.Should().Be(Kora.Application.Presentation.SettingsText.Service(service) + " · "
+                        + f.Main.SelectedProviderProfileModel!.Label);
                     (f.Main.LocalModelsEnabled, f.Main.HostedModelsEnabled).Should().Be((true, true));
                 }
                 f.Main.GetProviderModelGroups(f.Main.ProviderDisplay, string.Empty)
@@ -610,6 +611,16 @@ public sealed class SettingsChoiceLoadingTests
                 browser.IsSettingVisible("settings.models.local-enabled").Should().BeTrue("a disabled saved default needs recovery");
                 window.FindControl<TextBlock>("OllamaModelsStatus")!.Text.Should().Contain("turned off");
                 preferences.Writes.Should().Be(writes);
+                var saved = preferences.Value.For(ProviderService.Local);
+                var clear = window.FindControl<MenuItem>("ClearDefaultModel")!;
+                clear.IsVisible.Should().BeTrue();
+                await ((AsyncCommand)clear.Command!).ExecuteAsync();
+                Dispatcher.UIThread.RunJobs();
+                preferences.Writes.Should().Be(writes + 1);
+                preferences.Value.Service.Should().Be(ProviderService.Unset);
+                preferences.Value.For(ProviderService.Local).Should().Be(saved);
+                clear.IsVisible.Should().BeFalse();
+                (f.Main.LocalModelsEnabled, f.Main.HostedModelsEnabled).Should().Be((false, false));
             }
             finally { window.Close(); }
         });
@@ -725,7 +736,7 @@ public sealed class SettingsChoiceLoadingTests
                 status.Text.Should().Contain("1 model available").And.Contain("Last checked:");
                 picker.IsEffectivelyVisible.Should().BeTrue();
                 picker.GetVisualDescendants().OfType<Button>().Should().ContainSingle(button =>
-                    button.IsEffectivelyVisible && !button.IsEffectivelyEnabled && button.Classes.Contains("model-row"));
+                    button.IsEffectivelyVisible && button.IsEffectivelyEnabled && button.Classes.Contains("model-row"));
                 browser.ShowGroup(page, "For new chats");
                 browser.ShowGroup(page, title);
                 source.Calls.Should().Be(calls + 1, "a fresh list is reused");
@@ -752,6 +763,15 @@ public sealed class SettingsChoiceLoadingTests
                 preferences.Writes.Should().Be(0);
                 f.Main.SelectedProviderServiceChoice!.Service.Should().Be(ProviderService.Unset);
                 f.Main.IsCopilotSignedIn.Should().BeTrue();
+                var row = picker.GetVisualDescendants().OfType<Button>().Single(button =>
+                    button.IsEffectivelyVisible && button.Classes.Contains("model-row"));
+                row.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await window.View.ProviderModelOperation;
+                Dispatcher.UIThread.RunJobs();
+                preferences.Writes.Should().Be(1);
+                preferences.Value!.Service.Should().Be(service);
+                preferences.Value.For(service)!.ModelBinding.Should().Be(Kora.Testing.TestModelBindings.For("same-model"));
+                browser.IsSettingVisible("settings.providers.profile").Should().BeTrue();
             }
             finally
             {

@@ -205,7 +205,7 @@ public sealed class ChatModelPickerTests
     [Theory]
     [InlineData("auth", "Sign in under Models")]
     [InlineData("checking", "Checking this service")]
-    [InlineData("off", "Online models are turned off")]
+    [InlineData("off", "Online models are turned off. Turn on Allow online models under Models > All chats.")]
     [InlineData("expired", "out of date")]
     public void SettingsUnavailableServicesKeepPinnedRowsDisabledAndExplainTheirActualState(string condition, string expected)
     {
@@ -391,7 +391,7 @@ public sealed class ChatModelPickerTests
             (HostedModelAccount.CliRequired, ProviderCatalogueRefreshPhase.Unavailable, "verified GitHub Copilot CLI"),
             (HostedModelAccount.SigningIn, ProviderCatalogueRefreshPhase.Unavailable, "sign-in is in progress"),
             (HostedModelAccount.SettingsUnknown, ProviderCatalogueRefreshPhase.WaitingForAdmission, "couldn't confirm"),
-            (HostedModelAccount.OnlineDisabled, ProviderCatalogueRefreshPhase.WaitingForAdmission, "Online models are off"),
+            (HostedModelAccount.OnlineDisabled, ProviderCatalogueRefreshPhase.WaitingForAdmission, "Online models are off. Turn on Allow online models in Settings > Models > All chats."),
         })
         {
             var group = HostedGroup(account, phase, ProviderService.Copilot);

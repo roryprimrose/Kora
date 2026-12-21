@@ -15,7 +15,6 @@ public sealed class ProviderProfileConfigurationUiContractTests
         var controls = XDocument.Load(Path.Combine(root, "src", "Kora", "SettingsView.axaml")).Descendants().ToArray();
         foreach (var (selected, source, apply) in new[]
         {
-            ("SelectedProviderServiceChoice", "ProviderServiceChoices", "SaveProviderServiceCommand"),
             ("SelectedProviderReasoning", "ProviderReasoningChoices", "ApplyProviderProfileCommand"),
             ("SelectedProviderContext", "ProviderContextChoices", "ApplyProviderProfileCommand"),
         })
@@ -41,7 +40,8 @@ public sealed class ProviderProfileConfigurationUiContractTests
         controls.Where(control => string.Equals(control.Attribute("SelectedItem")?.Value, "{Binding SelectedProviderProfileModel}", StringComparison.Ordinal))
             .Should().BeEmpty();
         controls.SelectMany(control => control.Attributes()).Should().NotContain(attribute =>
-            attribute.Value.Contains("SaveProviderProfileCommand", StringComparison.Ordinal)
+            attribute.Value.Contains("SaveProviderServiceCommand", StringComparison.Ordinal)
+            || attribute.Value.Contains("SaveProviderProfileCommand", StringComparison.Ordinal)
             || attribute.Value.Contains("ReviewProviderModel", StringComparison.Ordinal)
             || attribute.Value.Contains("ReviewProviderReasoning", StringComparison.Ordinal)
             || attribute.Value.Contains("ReviewProviderContext", StringComparison.Ordinal)

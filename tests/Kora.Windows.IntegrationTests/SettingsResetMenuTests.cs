@@ -383,6 +383,12 @@ public sealed class SettingsResetMenuTests
                                 cog.SettingName.Should().Be("For new chats");
                                 continue;
                             }
+                            if (item.Header is "Clear default model for new chats")
+                            {
+                                cog.SettingName.Should().Be("For new chats");
+                                item.IsVisible.Should().BeFalse("there is no default model in this fixture");
+                                continue;
+                            }
                             if (cog.FindAncestorOfType<CaptionDisplaySelector>() is not null)
                             {
                                 item.Command.Should().BeNull();
@@ -523,7 +529,7 @@ public sealed class SettingsResetMenuTests
 
                 catalogue.Observations.Should().Be(observations, "browsing locally never observes providers");
                 fixture.Main.SelectedProviderServiceChoice!.Service.Should().Be(ProviderService.Unset);
-                fixture.Main.ProviderModelGroups.Should().BeEmpty("no provider was chosen for new chats");
+                fixture.Main.ProviderModelGroups.SelectMany(group => group.Rows).Should().NotContain(row => row.IsCurrent);
                 fixture.Main.GetProviderModelGroups(fixture.Main.ProviderDisplay, string.Empty).Select(group => group.Service)
                     .Should().BeEquivalentTo([ProviderService.Local, ProviderService.Copilot, ProviderService.Claude]);
                 preferences.Load()!.Serialize().Should().Be(saved.Serialize());
@@ -640,7 +646,8 @@ public sealed class SettingsResetMenuTests
                 var flyout = (MenuFlyout)cog.Flyout!;
                 flyout.IsOpen.Should().BeTrue();
                 var items = flyout.Items.OfType<MenuItem>().ToArray();
-                items.Select(item => item.Header).Should().Equal("Refresh selected service", "Review pending service change", "Copy Setting ID");
+                items.Select(item => item.Header).Should().Equal("Refresh selected service", "Clear default model for new chats",
+                    "Review pending service change", "Copy Setting ID");
                 items[^1].Items.Should().BeEmpty();
                 items[^1].Command.Should().NotBeNull();
                 var refresh = items[0];
@@ -684,7 +691,7 @@ public sealed class SettingsResetMenuTests
                 window.FindControl<Expander>("DefaultModelChooser")!.IsExpanded = true;
                 window.UpdateLayout();
                 window.GetVisualDescendants().OfType<ModelPickerList>().Single(picker =>
-                    string.Equals(AutomationProperties.GetName(picker), "Models for the selected provider", StringComparison.Ordinal))
+                    string.Equals(AutomationProperties.GetName(picker), "Models for new chats", StringComparison.Ordinal))
                     .IsEffectivelyEnabled.Should().BeTrue();
                 await fixture.Main.ApplyProviderProfileCommand.ExecuteAsync();
                 preferences.Load()!.Serialize().Should().Be(saved.Serialize(), "the new model's options are not chosen yet");

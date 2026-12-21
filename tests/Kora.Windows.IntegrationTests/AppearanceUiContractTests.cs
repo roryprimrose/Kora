@@ -223,6 +223,7 @@ public sealed class AppearanceUiContractTests
                         group.Should().Be(id switch
                         {
                             "settings.models.claude-reply-size" => "Claude",
+                            "settings.models.hosted-enabled" => "All chats",
                             "settings.models.local-enabled" or "settings.models.on-device-reply-size" => "Ollama",
                             _ => "For new chats",
                         }, "moving an existing setting must preserve its command ID");

@@ -81,6 +81,7 @@ internal sealed partial class SessionInteractionView
 
     private void RetireResponsivePresentation(bool resize = false)
     {
+        AttachmentMenu.IsOpen = false;
         Interlocked.Increment(ref conversationPresentationRevision);
         if (resize) { replyPresentation.RetireForResize(); }
         else { replyPresentation.Retire(); }

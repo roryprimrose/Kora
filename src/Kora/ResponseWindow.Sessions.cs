@@ -76,6 +76,20 @@ public sealed partial class ResponseWindow
     internal void ShowSessions(bool expanded, bool activate = true, bool preservePresentation = false) =>
         ShowWorkbench(expanded, activate, preservePresentation, present: null);
 
+    internal async Task StartNewSessionAsync()
+    {
+        // Automatic selection can itself create a session on an empty page.
+        ShowWorkbench(presentationModeSelected ? IsExpanded : savedExpanded, activate: true,
+            preservePresentation: false, present: null, openChat: false);
+        if (!IsSessionWorkspacePresented || !viewModel.CanRevealPrivatePresentation
+            || SessionWorkspace.DataContext is not SessionsViewModel { CanControlSessionRows: true })
+        {
+            viewModel.ReportHostInteractionFailure("A new session couldn't start. Open Sessions and choose New session when it's available.");
+            return;
+        }
+        await SessionWorkspace.StartNewChatAsync();
+    }
+
     internal void ShowStartupSessions(bool expanded)
     {
         if (expanded)

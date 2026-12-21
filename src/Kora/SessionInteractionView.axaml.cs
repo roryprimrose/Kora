@@ -29,6 +29,7 @@ internal sealed partial class SessionInteractionView : UserControl
     private NativeViewLifetime? auditPresentation;
     private CancellationTokenSource? switcherRead;
     private Func<bool>? switcherSource;
+    private Func<bool>? attachmentSource;
     private readonly ConversationViewport conversationReader;
     private Guid? selectedSession;
     private readonly Dictionary<DetailContentReference, DetailReadingPosition> readingPositions = [];
@@ -94,7 +95,7 @@ internal sealed partial class SessionInteractionView : UserControl
             {
                 presentation.PresentationChanged += (_, _) =>
                 {
-                    if (!presentation.IsPresented) { RetireSessionSwitcher(); }
+                    if (!presentation.IsPresented) { RetireSessionSwitcher(); AttachmentMenu.IsOpen = false; }
                 };
             }
         };
@@ -122,6 +123,11 @@ internal sealed partial class SessionInteractionView : UserControl
         ReadSessionAudit.Click += async (_, _) => await Run(model => model.ReadEvidenceDetailsAsync(EvidenceSource.AuthorityAudit));
         NativeSessionGesture.Bind(CheckWork, CaptureWorkCheck);
         NativeSessionGesture.Bind(CheckUncertainWork, CaptureWorkCheck);
+        AttachmentMenu.Opened += (_, _) => OpenAttachmentMenu();
+        AttachmentMenu.Closed += (_, _) => attachmentSource = null;
+        NativeSessionGesture.Bind(AttachFile, () => CaptureAttachmentAction(AttachFile, model => model.OpenAttachment(attach: true)));
+        NativeSessionGesture.Bind(InspectAttachment, () => CaptureAttachmentAction(InspectAttachment, model => model.OpenAttachment(attach: false)));
+        NativeSessionGesture.Bind(AnswerAttachment, () => CaptureAttachmentAction(AnswerAttachment, model => model.OpenAttachmentAnswerAsync()));
         ReadActivity.Click += async (_, _) => await Run(model => model.ReadHistoryAsync());
         NextActivity.Click += async (_, _) => await Run(model => model.ReadHistoryAsync(next: true));
         ActivityDetails.Click += async (_, _) => await Run(model => model.OpenHistoryDetailAsync());
@@ -182,6 +188,7 @@ internal sealed partial class SessionInteractionView : UserControl
         CloseMenuOnEscape(SessionSwitcherMenu, SessionSwitcherButton);
         CloseMenuOnEscape(SessionListMenu, SessionListMenuButton);
         CloseMenuOnEscape(ChatMenu, ChatMenuButton);
+        CloseMenuOnEscape(AttachmentMenu, AttachmentButton);
         CloseMenuOnEscape(PermissionMenu, PermissionChip);
         CloseMenuOnEscape(ModelMenu, ModelChip);
         DetachedFromVisualTree += (_, _) =>
@@ -312,6 +319,7 @@ internal sealed partial class SessionInteractionView : UserControl
         { UpdateSessionGroups(); }
         auditPresentation?.Refresh();
         if (switcherSource?.Invoke() == false) { RetireSessionSwitcher(); }
+        if (attachmentSource?.Invoke() == false) { AttachmentMenu.IsOpen = false; }
         conversationReader.Refresh();
         UpdateNewMessagesLink();
         var current = observedModel?.SelectedSessionRecord?.Authority.SessionId.Value;
@@ -630,6 +638,52 @@ internal sealed partial class SessionInteractionView : UserControl
         RevealDetails();
     }
 
+    internal void BindChatActions(Action openDraft, Action browseAttachments)
+    {
+        DraftNewRequest.IsVisible = SwitcherDraftNewRequest.IsVisible = BrowseAttachments.IsVisible = true;
+        DraftNewRequest.Click += (_, _) => OpenDraft(SessionListMenu);
+        SwitcherDraftNewRequest.Click += (_, _) => OpenDraft(SessionSwitcherMenu);
+        NativeSessionGesture.Bind(BrowseAttachments, () => CaptureAttachmentAction(BrowseAttachments, _ =>
+        {
+            browseAttachments();
+            return Task.CompletedTask;
+        }));
+
+        void OpenDraft(Popup menu)
+        {
+            if (!menu.IsOpen || auditPresentation?.IsPresented != true || observedModel?.CanRead != true) { return; }
+            menu.IsOpen = false;
+            openDraft();
+        }
+    }
+
+    private void OpenAttachmentMenu()
+    {
+        auditPresentation?.Refresh();
+        var presentation = auditPresentation?.Capture();
+        var model = observedModel;
+        var selection = model?.CaptureCompactSessionSource();
+        var revision = ConversationPresentationRevision;
+        attachmentSource = () => ReferenceEquals(model, observedModel) && presentation?.Invoke() == true
+            && selection?.Invoke() == true && revision == ConversationPresentationRevision;
+        if (!attachmentSource()) { AttachmentMenu.IsOpen = false; return; }
+        if (AttachFile.IsEnabled) { AttachFile.Focus(); }
+        else if (InspectAttachment.IsEnabled) { InspectAttachment.Focus(); }
+        else { BrowseAttachments.Focus(); }
+    }
+
+    private Func<Task> CaptureAttachmentAction(Button button, Func<SessionsViewModel, Task> action)
+    {
+        var source = attachmentSource;
+        return () =>
+        {
+            if (source is null || source != attachmentSource || !AttachmentMenu.IsOpen || !button.IsEffectivelyEnabled)
+            { return Task.CompletedTask; }
+            AttachmentMenu.IsOpen = false;
+            return source() ? Run(action) : Task.CompletedTask;
+        };
+    }
+
     private Func<Task> CaptureWorkCheck()
     {
         var model = observedModel;
@@ -690,10 +744,17 @@ internal sealed partial class SessionInteractionView : UserControl
     // Selecting a session in the chat list opens it.
     private static Task SelectAndLoadAsync(SessionsViewModel model, SessionWorkspaceEntry entry) => model.OpenAsync(entry);
 
-    private async Task StartNewChatAsync()
+    internal async Task StartNewChatAsync()
     {
+        var previous = observedModel?.SelectedSessionRecord;
         await Run(model => model.NewChatAsync());
-        if (DataContext is SessionsViewModel { CanCompose: true }) { SessionComposer.Focus(); }
+        if (DataContext is SessionsViewModel { CanCompose: true } current && current.SelectedSessionRecord != previous
+            && IsEffectivelyVisible)
+        {
+            if (IsNarrow && narrowSidebarRequested) { OnToggleSessionSidebar(this, new RoutedEventArgs()); }
+            ConversationTabs.SelectedItem = ConversationTab;
+            SessionComposer.Focus();
+        }
     }
 
     private void RetireSessionSwitcher()

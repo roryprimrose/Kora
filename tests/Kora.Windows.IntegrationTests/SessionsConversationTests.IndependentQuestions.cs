@@ -139,6 +139,10 @@ public sealed partial class SessionsConversationTests
                 (await f.Store.ReadQuestionsAsync(second, f.Token)).Should().ContainSingle();
                 model.AttentionSummary.Should().Contain("Test conversation: permission needed");
                 extraWindows.Should().Be(0, "the null-owner tool route must join the existing compact chat");
+                var compactAction = owner.FindControl<Button>("CompactAttention")!;
+                var expandedAction = owner.SessionView.FindControl<Button>("OpenAttentionSession")!;
+                compactAction.IsEffectivelyVisible.Should().BeTrue();
+                expandedAction.IsEffectivelyVisible.Should().BeFalse();
 
                 await model.OpenNextAttentionAsync();
                 model.SelectedSessionRecord.Should().Be(secondEntry);
@@ -165,7 +169,13 @@ public sealed partial class SessionsConversationTests
                 secondQuestion.Completion.IsCompleted.Should().BeFalse();
                 (await f.Store.ReadGrantsAsync(f.Token)).Should().BeEmpty();
 
-                await model.OpenNextAttentionAsync();
+                owner.ShowSessions(expanded: true);
+                compactAction.IsEffectivelyVisible.Should().BeFalse();
+                expandedAction.IsEffectivelyVisible.Should().BeTrue();
+                expandedAction.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await owner.SessionView.Operation;
+                model.SelectedSessionRecord.Should().Be(secondEntry);
+                owner.ShowSessions(expanded: false);
                 await secondView.Operation;
                 secondQuestion.CanSubmit.Should().BeFalse("selection cannot renew the retired exact review");
                 secondQuestion.Edit(new(["once"]));

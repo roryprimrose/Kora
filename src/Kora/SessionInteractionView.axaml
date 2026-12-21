@@ -422,6 +422,9 @@
           <Button Name="OpenConversationDetail" Content="Details"
               IsEnabled="{Binding $parent[UserControl].DataContext.CanOpenConversationDetails}"
               AutomationProperties.Name="Message details" />
+          <Button Name="ReviewOriginalMessageReuse" Content="Reuse message..."
+              IsEnabled="{Binding $parent[UserControl].DataContext.CanReviewOriginalMessageReuse}"
+              AutomationProperties.Name="Review copying your original message into a separate unsaved request" />
           <Button Name="ReadRequestAudit" Content="Audit"
               IsEnabled="{Binding $parent[UserControl].DataContext.CanReadConversation}"
               AutomationProperties.Name="Read committed audit evidence for this exact original message request and task; no replay or model call" />
@@ -467,6 +470,7 @@
                 <Separator />
                 <Button x:Name="NextSessions" Content="Next page" IsEnabled="{Binding CanNext}" />
                 <Separator />
+                <Button x:Name="DraftNewRequest" Content="Draft a request without saving" IsVisible="False" IsEnabled="{Binding CanRead}" />
                 <Button Content="Permissions..." Command="{Binding PermissionGrantsCommand}" IsEnabled="{Binding CanRead}"
                     AutomationProperties.Name="Open Always permissions and grants for the exact selected session" />
                 <Button x:Name="ManageSessions" Content="Session management..." />
@@ -548,6 +552,7 @@
                     <TextBlock Text="New session" />
                   </StackPanel>
                 </Button>
+                <Button x:Name="SwitcherDraftNewRequest" Content="Draft a request without saving" IsVisible="False" IsEnabled="{Binding CanRead}" />
                 <TextBlock x:Name="SessionSwitcherStatus" TextWrapping="Wrap" Classes="muted" Margin="8,4"
                     IsVisible="False" />
                 <Separator x:Name="SessionSwitcherSeparator" IsVisible="False" />
@@ -637,8 +642,14 @@
             IsVisible="{Binding !#SessionSidebar.IsVisible}" AutomationProperties.LiveSetting="Polite"
             AutomationProperties.Name="Session navigation outcome or failure" />
         <Button x:Name="OpenAttentionSession" Classes="link" HorizontalAlignment="Left"
-            IsVisible="{Binding HasOtherSessionsNeedingAttention}" Click="OnOpenAttention"
+            Click="OnOpenAttention"
             AutomationProperties.Name="Open the next conversation that needs you">
+          <Button.IsVisible>
+            <MultiBinding Converter="{x:Static BoolConverters.And}">
+              <Binding Path="HasOtherSessionsNeedingAttention" />
+              <Binding Path="!#SessionSwitcherButton.IsVisible" />
+            </MultiBinding>
+          </Button.IsVisible>
           <StackPanel Orientation="Horizontal" Spacing="6">
             <Ellipse Width="8" Height="8" Fill="{DynamicResource KoraAccentBrush}" VerticalAlignment="Center" />
             <TextBlock Text="{Binding AttentionSummary}" TextWrapping="Wrap" />
@@ -903,6 +914,29 @@
               </Popup>
             </Grid>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+              <ToggleButton x:Name="AttachmentButton" Classes="icon chip" Width="28" Padding="0"
+                  ToolTip.Tip="Attach a file or ask about an attachment" AutomationProperties.Name="Attachments">
+                <Path Data="M 5,9 L 10,4 A 1.5,1.5 0 0 1 12,6 L 6,12 A 3,3 0 0 1 2,8 L 8,2 A 4.5,4.5 0 0 1 14,8 L 8,14" />
+              </ToggleButton>
+              <Popup x:Name="AttachmentMenu" PlacementTarget="AttachmentButton" Placement="TopEdgeAlignedRight"
+                  IsOpen="{Binding #AttachmentButton.IsChecked, Mode=TwoWay}" IsLightDismissEnabled="True">
+                <Border Classes="menu chat-choice-menu">
+                  <StackPanel>
+                    <Button x:Name="AttachFile" Content="Attach a file..." IsEnabled="{Binding CanAttachFile}" />
+                    <Button x:Name="AnswerAttachment" Content="Ask about this attachment...">
+                      <Button.IsEnabled>
+                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                          <Binding Path="CanCompose" />
+                          <Binding Path="CanAttachFile" />
+                        </MultiBinding>
+                      </Button.IsEnabled>
+                    </Button>
+                    <Button x:Name="InspectAttachment" Content="View or remove attachment..." IsEnabled="{Binding CanInspectAttachment}" />
+                    <Separator IsVisible="{Binding #BrowseAttachments.IsVisible}" />
+                    <Button x:Name="BrowseAttachments" Content="Find attachments across sessions..." IsVisible="False" IsEnabled="{Binding CanRead}" />
+                  </StackPanel>
+                </Border>
+              </Popup>
               <Button x:Name="SessionPushToTalk" Classes="icon composer-action" IsVisible="False"
                   ToolTip.Tip="Push to talk (hold)" AutomationProperties.Name="Push to talk; hold while speaking">
                 <Path Data="M 8,1.75 A 2.25,2.25 0 0 1 10.25,4 L 10.25,7.5 A 2.25,2.25 0 0 1 5.75,7.5 L 5.75,4 A 2.25,2.25 0 0 1 8,1.75 Z M 3.5,7.5 A 4.5,4.5 0 0 0 12.5,7.5 M 8,12 L 8,14.25 M 5.5,14.25 L 10.5,14.25" />

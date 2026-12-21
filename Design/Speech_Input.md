@@ -462,12 +462,27 @@ accurate on Kora commands.
 
 | Option | Disposition and reason |
 |---|---|
-| sherpa-onnx + Silero VAD + Moonshine Tiny Streaming English | **First candidate.** A Windows x64 CPU .NET adapter, a VAD already used by Kora and Moonshine's smallest English streaming model are a bounded starting point for measuring end-of-speech latency and resource use. The [pinned sherpa-onnx .NET API](Dependency_Catalogue.md#proposed-local-transcription-dependency-pins) only exposes the offline Moonshine configuration. VAD around offline decoding simulates streaming; it does not run the proposed stateful streaming model. A supported route for that exact model must be established before the combination can be offered. |
-| [Whisper.net](https://github.com/sandrohanea/whisper.net) with [Whisper](https://github.com/openai/whisper/blob/main/model-card.md) | **Second candidate.** A .NET binding to a local runtime with model-size and language choices. Select exact CPU runtime and model pins separately; check invented text, repetition, accents and cold/warm latency. Never use it to retry the first profile's audio. |
-| [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) | **Comparison only.** Useful as an accuracy/resource reference; published throughput does not establish feasibility for an exact converted model and Windows CPU backend. |
+| Whisper.net `1.9.6` + Whisper `base.en` | **First candidate.** The [pinned Windows x64 CPU package and local decoding API](Dependency_Catalogue.md#proposed-local-transcription-dependency-pins) can read the English model from a local file and decode a bounded utterance after Kora endpointing. This isolates the recognizer change without adding a second segmenter. Decoder segments are not live action input. |
+| sherpa-onnx `2.0.4` + offline Moonshine Tiny English int8 + Silero VAD | **Second candidate.** The [pinned .NET API](Dependency_Catalogue.md#proposed-local-transcription-dependency-pins) can segment incoming speech with VAD and decode each completed segment offline. This produces near-live results at segment boundaries, not incremental hypotheses from a stateful streaming model. Segment cuts, joining and trailing silence add variables to qualify. Never use it to retry the first profile's audio. |
+| Moonshine Tiny Streaming English on sherpa-onnx `2.0.4` | **Retired.** The pinned .NET online configuration does not expose Moonshine. Offline decoding with VAD cannot run the stateful streaming model. |
+| [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) | **Comparison only.** The pinned Whisper.net release also exposes Parakeet, but that is a separate engine, runtime and weights. Published throughput does not establish the resource fit of its converted model on D-007 Windows CPU hardware. |
 | [Vosk](https://alphacephei.com/vosk/) | **Rejected for this profile.** Offline streaming, C# bindings and adjustable vocabulary are useful, but a separate engine and model family add packaging and calibration work without evidence of better short-command and open-ended recognition for Kora. A restricted vocabulary cannot replace the speech used for open-ended requests. |
 | [faster-whisper](https://github.com/SYSTRAN/faster-whisper) | **Rejected for this profile.** Its Python/CTranslate2 distribution adds a Python runtime or a separately maintained native bridge and dependency set. Whisper.net is the narrower Windows/.NET route for evaluating Whisper. |
 | [Windows online voice typing](https://support.microsoft.com/en-us/accessibility/windows/use-voice-typing-to-talk-instead-of-type-on-your-pc) / [Azure Speech](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/speech-to-text) | **Rejected.** Online speech processing requires network access and sends speech off-device, violating the local input contract. These are not the installed `System.Speech` baseline and cannot be fallbacks. |
+
+The [Moonshine authors' paper](https://arxiv.org/html/2410.15608) reports
+eight-dataset mean word error rates of 10.32% for Whisper `base.en`, 12.66%
+for Moonshine Tiny and 12.81% for Whisper `tiny.en` (Tables 2 and 3).
+It reports up to a 3x latency reduction for the Moonshine models compared
+with their corresponding Whisper sizes (Tiny versus `tiny.en`, Base versus
+`base.en`), not a latency result for the two pinned Kora candidates.
+Neither result measures these exports, the Windows .NET backends, Silero
+endpoint delay or Kora's command and accent mix. [OpenAI's model card](https://github.com/openai/whisper/blob/main/model-card.md)
+warns that Whisper can invent unspoken text and repeat text. The Moonshine
+paper reports repeated tokens on some subsecond utterances; VAD is not
+evidence that Moonshine avoids false text. Test both on short commands,
+silence, background noise and playback, with no action from partial or stale
+text.
 
 The additional profile stays unavailable until its exact Windows CPU stack
 passes the [Configurable Local Speech Input Gate](Acceptance_Criteria.md#configurable-local-speech-input-gate)

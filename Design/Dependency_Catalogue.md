@@ -184,22 +184,25 @@ measurements rather than treating candidate availability as acceptance.
 
 These are source and package catalogue identities for the
 [D-002 proposal](Decision_Register.md#first-additional-local-transcription-profile---2026-12-22),
-not an approved or interoperable dependency set. The target for evaluation is
-Windows x64 CPU. No dependencies or lock files change.
+not approved dependency sets. The target for evaluation is Windows x64 CPU.
+No dependencies or lock files change.
 
 | Component | Verified upstream identity and licence |
 |---|---|
+| Whisper.net and whisper.cpp (first candidate) | [Stable `1.9.6` release](https://github.com/sandrohanea/whisper.net/releases/tag/1.9.6), commit `eb7fdccbe5cfd3ad2102f7360aed8621c0ea4902`; [Whisper.net MIT licence](https://github.com/sandrohanea/whisper.net/blob/1.9.6/LICENSE) and [whisper.cpp MIT licence at the submodule revision](https://github.com/ggml-org/whisper.cpp/blob/96ec4d9823e9d0211944172da35f9f29134af990/LICENSE). Pin [managed `Whisper.net` `1.9.6`](https://www.nuget.org/packages/Whisper.net/1.9.6) and [native `Whisper.net.Runtime` `1.9.6`](https://www.nuget.org/packages/Whisper.net.Runtime/1.9.6). The [tagged API and runtime docs](https://github.com/sandrohanea/whisper.net/blob/1.9.6/readme.md) show `WhisperFactory.FromPath` and `ProcessAsync` for local decoding, and list Windows 11 or Windows Server 2022 or newer, the VS 2022 x64 C++ redistributable, and AVX, AVX2, FMA and F16C for this CPU runtime. [`Whisper.net.Runtime.NoAvx` `1.9.6`](https://www.nuget.org/packages/Whisper.net.Runtime.NoAvx/1.9.6) is published but not part of this profile; it would need separate qualification, not silent substitution. |
+| Whisper `base.en` | English-only, non-quantized GGML `classic/ggml-base.en.bin` from the [Whisper.net publisher mirror at the `v5` revision](https://huggingface.co/sandrohanea/whisper.net/blob/3172f1d6a8051229081aeb628e7021e0ee6217a3/classic/ggml-base.en.bin). [OpenAI lists the original code and weights as MIT](https://github.com/openai/whisper#license). The candidate loads a prepared local file; the publisher's downloader is not part of capture or decoding. |
 | sherpa-onnx source and .NET packages | [Release `v2.0.4`](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v2.0.4), commit `4d40f91e0ddedf4bc7937aee5a2ca5862785a745`, [Apache-2.0 source licence](https://github.com/k2-fsa/sherpa-onnx/blob/4d40f91e0ddedf4bc7937aee5a2ca5862785a745/LICENSE). NuGet lists [managed `org.k2fsa.sherpa.onnx` `2.0.4`](https://www.nuget.org/packages/org.k2fsa.sherpa.onnx/2.0.4) and [native `org.k2fsa.sherpa.onnx.runtime.win-x64` `2.0.4`](https://www.nuget.org/packages/org.k2fsa.sherpa.onnx.runtime.win-x64/2.0.4). The managed package declares minimum versions for multiple runtime packages; this is not a resolved Windows-only dependency set. |
-| Silero VAD | [Release `v6.2`](https://github.com/snakers4/silero-vad/releases/tag/v6.2), commit `be95df9152c0d7618fa1edfeb296fc3dae32376f`, upstream `src/silero_vad/data/silero_vad.onnx` and [MIT licence](https://github.com/snakers4/silero-vad/blob/be95df9152c0d7618fa1edfeb296fc3dae32376f/LICENSE). This is the source identity used by the existing hands-free data offer, not VAD qualification for the proposed stack. |
-| Moonshine Tiny Streaming English | Publisher's [English Tiny Streaming model](https://github.com/moonshine-ai/moonshine/blob/d8d8fa29d05ca67441a7719e70099f9f48917a93/docs/models/available-models.md#current-models) (34 million parameters); [catalogue](https://github.com/moonshine-ai/moonshine/blob/d8d8fa29d05ca67441a7719e70099f9f48917a93/core/moonshine-model-catalog.cpp) at Moonshine `v0.1.6`, commit `d8d8fa29d05ca67441a7719e70099f9f48917a93`, identifies `MOONSHINE_MODEL_ARCH_TINY_STREAMING` as `tiny-streaming-en/quantized_26_11_02`. The publisher's [MIT terms](https://github.com/moonshine-ai/moonshine/blob/d8d8fa29d05ca67441a7719e70099f9f48917a93/LICENSE) explicitly cover all streaming models. The tag pins the catalogue and licence, not the bytes served by the model host or a Kora runtime dependency. |
+| Offline Moonshine Tiny English int8 (second candidate) | sherpa-onnx [`asr-models` asset](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models) `sherpa-onnx-moonshine-tiny-en-int8.tar.bz2` (asset `201857349`). The [tagged .NET example](https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/dotnet-examples/offline-decode-files/run-moonshine.sh) uses `preprocess.onnx`, `encode.int8.onnx`, `uncached_decode.int8.onnx`, `cached_decode.int8.onnx` and `tokens.txt`. [Moonshine's publisher terms](https://github.com/moonshine-ai/moonshine/blob/v0.1.6/LICENSE) cover the original English model under MIT; that does not verify the converted archive's contents or notices. |
+| Silero VAD for near-live segmentation | The [tagged sherpa-onnx segmentation example](https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/nodejs-examples/test-vad-with-non-streaming-asr-moonshine.js) pairs that offline model with `silero_vad.onnx` from the same `asr-models` release (asset `271935959`). [Silero's source licence is MIT](https://github.com/snakers4/silero-vad/blob/v6.2/LICENSE); the asset's exact upstream revision and equivalence to Kora's existing Silero `v6.2` payload are not verified. |
 
 At the sherpa-onnx pin, [.NET streaming configuration](https://github.com/k2-fsa/sherpa-onnx/blob/4d40f91e0ddedf4bc7937aee5a2ca5862785a745/scripts/dotnet/OnlineModelConfig.cs)
-has no Moonshine entry; [Moonshine configuration](https://github.com/k2-fsa/sherpa-onnx/blob/4d40f91e0ddedf4bc7937aee5a2ca5862785a745/scripts/dotnet/OfflineMoonshineModelConfig.cs)
-is offline. The sherpa-onnx [Moonshine exports](https://k2-fsa.github.io/sherpa/onnx/moonshine/models-v2.html)
-for offline decoding with VAD are not the proposed streaming model.
+has no Moonshine entry. The second candidate uses the [.NET VAD segment queue](https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/scripts/dotnet/VoiceActivityDetector.cs)
+and [.NET offline recognizer](https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/scripts/dotnet/OfflineRecognizer.cs)
+to decode completed segments. The retired Tiny Streaming model is not a
+dependency pin.
 
-**Unverified:** per-file byte digests for the model payloads in the proposed
-profile, native payload hashes and the exact native dependency set, and
+**Unverified:** per-file byte digests for the model payloads, native payload
+hashes and the exact resolved native dependency sets, and
 redistribution terms and notices for the final model/native payloads as
 shipped or mirrored by Kora. The upstream licence statements do not close
 that review. No model or package bytes were acquired or tested for this
@@ -212,8 +215,9 @@ passes for the exact supported stack.
 ## Known Future Capability Dependencies
 
 The [local speech-input comparison](Speech_Input.md#provider-choices-and-selection)
-keeps Windows recognition as the baseline, Whisper.net as the second candidate
-and Parakeet as a comparison reference. No new dependency is admitted.
+keeps Windows recognition as the baseline, Whisper.net as the first candidate,
+offline Moonshine with Silero VAD as the second and Parakeet as a comparison
+reference. No new dependency is admitted.
 When qualified, independently installable speech components must appear in the
 same approved catalogue for optional install-time assistance and Settings,
 following the [speech setup lifecycle](Environment_Setup.md#optional-local-speech-component-lifecycle).

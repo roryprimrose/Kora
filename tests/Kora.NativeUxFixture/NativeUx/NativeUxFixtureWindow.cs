@@ -127,6 +127,18 @@ internal sealed class NativeUxFixtureWindow : Window, IDisposable
         {
             AddAction(content, "Exact grants (scratch host-issued records only)", () =>
             {
+                controllers.OfType<ExactGrantsWindowController>().Single().Open(
+                    session.ExactSession, name: NativeUxFixtureSession.ExactSessionName);
+                return Task.CompletedTask;
+            });
+            AddAction(content, "Lifecycle conversation exact grants (scratch host-issued records only)", () =>
+            {
+                controllers.OfType<ExactGrantsWindowController>().Single().Open(
+                    session.ExactLifecycleSession, name: NativeUxFixtureSession.ExactLifecycleSessionName);
+                return Task.CompletedTask;
+            });
+            AddAction(content, "Device-wide exact grants (scratch host-issued records only)", () =>
+            {
                 controllers.OfType<ExactGrantsWindowController>().Single().Open();
                 return Task.CompletedTask;
             });

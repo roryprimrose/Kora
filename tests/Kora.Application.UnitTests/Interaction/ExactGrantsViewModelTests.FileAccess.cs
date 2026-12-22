@@ -61,6 +61,7 @@ public sealed partial class ExactGrantsViewModelTests
     [InlineData("cancel")]
     [InlineData("disposed")]
     [InlineData("stale-store")]
+    [InlineData("refresh")]
     public async Task FileRemovalRejectsRetiredReviewsOrAnEntireStaleSelection(string boundary)
     {
         await using var f = new Fixture();
@@ -81,6 +82,7 @@ public sealed partial class ExactGrantsViewModelTests
             case "cancel": await model.AnswerFileAccessRemovalAsync(false, () => true, f.Token); break;
             case "disposed": model.Dispose(); break;
             case "stale-store": files.Store.Rules[rule.Id] = rule.RecordUse(files.Clock.Now); break;
+            case "refresh": await model.RefreshAsync(f.Token); break;
         }
         if (boundary is "stale-store")
         {

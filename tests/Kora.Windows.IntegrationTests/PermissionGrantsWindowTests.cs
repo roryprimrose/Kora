@@ -232,6 +232,8 @@ public sealed class PermissionGrantsWindowTests
     [InlineData(true, "dispose")]
     [InlineData(false, "close")]
     [InlineData(true, "close")]
+    [InlineData(false, "refresh")]
+    [InlineData(true, "refresh")]
     public async Task RetiringReviewRemovesNativeTextSelectionAndAccessibleValueWithoutRevocation(bool batch, string retirement)
     {
         await HeadlessSession.RunAsync(async () =>
@@ -272,6 +274,7 @@ public sealed class PermissionGrantsWindowTests
                     case "hide": window.Hide(); model.SynchronizeAuthority(); break;
                     case "dispose": model.Dispose(); break;
                     case "close": window.Close(); break;
+                    case "refresh": await model.RefreshAsync(f.Token); break;
                     default: throw new InvalidOperationException("Unknown test retirement.");
                 }
                 window.UpdateLayout();

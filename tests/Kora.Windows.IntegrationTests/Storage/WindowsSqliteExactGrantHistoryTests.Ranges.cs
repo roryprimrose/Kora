@@ -84,6 +84,7 @@ public sealed partial class WindowsSqliteExactGrantHistoryTests
                 state.Selected = state.Records[0];
                 await state.InspectAsync(f.Token);
                 await state.ReadHistoryAsync(f.Token);
+                ExpandHistory(window, state, troubleshooting: true);
                 var retention = window.GetVisualDescendants().OfType<ComboBox>().Single(item =>
                     AutomationProperties.GetName(item)?.StartsWith("Exact grant history retention state", StringComparison.Ordinal) == true);
                 retention.Items.Cast<string>().Should().Equal(ExactGrantHistoryQuery.RetentionOptions);

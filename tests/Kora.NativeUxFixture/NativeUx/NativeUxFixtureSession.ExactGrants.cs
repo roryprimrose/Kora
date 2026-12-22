@@ -13,7 +13,13 @@ namespace Kora.NativeUxFixture;
 
 internal sealed partial class NativeUxFixtureSession
 {
+    // The lifecycle seed owns a separate conversation because ending a conversation ends its Session grants.
+    internal const int ExactSeedCount = 52;
+    internal const string ExactSessionName = "Grant fixture conversation";
+    internal const string ExactLifecycleSessionName = "Grant fixture lifecycle conversation";
     private readonly List<OperationGrant> exactGrantSeeds = [];
+    private readonly HostId<SessionIdentity> exactSessionId = new(Guid.NewGuid());
+    private readonly HostId<SessionIdentity> exactLifecycleSessionId = new(Guid.NewGuid());
     private bool exactUseAttempted;
     private bool exactLifecycleAttempted;
     private bool exactDenialAttempted;
@@ -25,11 +31,13 @@ internal sealed partial class NativeUxFixtureSession
     internal OperationGrant ExactLifecycleTarget => ExactSeed(2);
     internal OperationGrant ExactPerpetual => ExactSeed(3);
     internal HostInteractionOutcome? ExactConsumeOutcome { get; private set; }
+    internal HostId<SessionIdentity> ExactSession => exactSessionId;
+    internal HostId<SessionIdentity> ExactLifecycleSession => exactLifecycleSessionId;
 
     private OperationGrant ExactSeed(int index)
     {
         RequireValidationAccess();
-        if (!ExactGrants || exactGrantSeeds.Count != 51)
+        if (!ExactGrants || exactGrantSeeds.Count != ExactSeedCount)
         {
             throw new InvalidOperationException("The optional exact-grants scratch fixture is unavailable.");
         }
@@ -40,14 +48,18 @@ internal sealed partial class NativeUxFixtureSession
     {
         var authorization = new HostAuthorizationService(Interactions, Time);
         ExactGrantControl = new(Interactions, Interactions, new(Tasks), authorization);
-        for (var index = 0; index < 51; index++)
+        for (var index = 0; index < ExactSeedCount; index++)
         {
-            var request = new HostRequest(new(Guid.NewGuid()), new(Guid.NewGuid()), new(Guid.NewGuid()),
-                RequestOrigin.LocalUi, new(Guid.NewGuid()));
+            var lifecycle = index == 2;
+            var request = new HostRequest(new(Guid.NewGuid()), lifecycle ? exactLifecycleSessionId : exactSessionId,
+                new(Guid.NewGuid()), RequestOrigin.LocalUi, new(Guid.NewGuid()));
             using var activity = HostActivity.BeginRoot(request, HostActivityLayer.Desktop, HostOperation.Request);
             var intent = new HostTaskRecord(request, new(1), HostTaskState.IntentRecorded);
             await Tasks.CommitAsync(intent, 0, Token);
-            await Interactions.CreateSessionAsync(request, new($"Grant fixture session {index + 1:00}"), Token);
+            if (index is 0 or 2)
+            {
+                await Interactions.CreateSessionAsync(request, new(lifecycle ? ExactLifecycleSessionName : ExactSessionName), Token);
+            }
             var digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"synthetic-exact-grant-{index:00}")));
             var binding = new ExactOperationBinding($"fixture.inspect.{index:00}", "builtin", "synthetic",
                 digest, digest, digest, digest, digest, digest, digest, digest, digest, new(1));
@@ -59,7 +71,7 @@ internal sealed partial class NativeUxFixtureSession
             {
                 throw new InvalidOperationException("The genuine scratch host approval question was not presented.");
             }
-            var scope = index == 3 ? "perpetual" : index is 1 or 2 ? "session" : "once";
+            var scope = index == 3 ? "perpetual" : "session";
             var decision = await authorization.ApproveAsync(question.Question.Key, new([scope]), RequestOrigin.LocalUi, Token);
             if (decision.Outcome != HostInteractionOutcome.Approved || decision.Grant is null)
             {
@@ -128,7 +140,7 @@ internal sealed partial class NativeUxFixtureSession
         do
         {
             var page = await Interactions.ReadExactGrantPageAsync(cursor, Token);
-            if (++pages > 51 || page.Records.Length > ExactGrantPage.MaximumRecords)
+            if (++pages > ExactSeedCount || page.Records.Length > ExactGrantPage.MaximumRecords)
             {
                 throw new InvalidDataException("Scratch exact inventory exceeded its bounded discovery contract.");
             }
@@ -136,7 +148,7 @@ internal sealed partial class NativeUxFixtureSession
             if (pages == 1) { head = page.Next; }
             cursor = page.Next;
         } while (cursor is not null);
-        if (inventory.Count != 51 || head is null
+        if (inventory.Count != ExactSeedCount || head is null
             || !inventory.Select(item => item.Grant.Id).ToHashSet().SetEquals(exactGrantSeeds.Select(item => item.Id)))
         {
             throw new InvalidDataException("Scratch inventory lost exact IDs or genuine bounded paging.");

@@ -432,20 +432,19 @@ the selected speech/model capability is unavailable.
 
 ## Provider Choices and Selection
 
-These are candidates, not approved dependencies or measured Kora profiles.
-Pin code, native runtime, model bytes, licence and supported environment
-separately before offering a profile. Do not accept arbitrary model URLs,
-executable extensions or loading roots through a settings/model request.
+The installed Windows recognizer (`System.Speech`) is the default and only
+selectable speech-to-text provider. It provides the grammar-capable comparison
+baseline; availability depends on the installed recognizer. The candidates
+below are not approved dependencies or measured Kora profiles. Pin code,
+native runtime, model bytes, licence and supported environment separately
+before offering a profile. Do not accept arbitrary model URLs, executable
+extensions or loading roots through a settings/model request.
 
 | Capability | Candidate and fit | Selection concern |
 |---|---|---|
 | Wake detection | [sherpa-onnx keyword spotting](https://k2-fsa.github.io/sherpa/onnx/kws/index.html) permits configured keywords without retraining | Evaluate custom names first; supported language/tokenization, false activation, latency and native integration still need proof |
 | Wake detection | [openWakeWord](https://github.com/dscripka/openWakeWord) uses prepared wake models and can add voice-specific filters | Custom names need model preparation; code and included pretrained-model licences differ, including non-commercial model terms |
 | Wake detection | [Porcupine](https://github.com/Picovoice/porcupine) provides dedicated keyword detection and Windows/.NET integration | Console-prepared custom profiles, access-key lifecycle, redistribution and local preparation must fit Kora policy; no exception is granted here |
-| Transcription | Existing installed Windows recognizer | Comparison baseline with grammar support; recognizer availability/identity is installation-dependent |
-| Transcription | [Whisper](https://github.com/openai/whisper/blob/main/model-card.md) with a selected local runtime | Size/language choices; assess invented text, repetition, accents and cold/warm latency |
-| Transcription | [Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) with a selected local runtime | Assess the exact converted model/backend on supported Windows hardware, not published throughput alone |
-| Native integration | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), [whisper.cpp](https://github.com/ggml-org/whisper.cpp) or [Whisper.net](https://github.com/sandrohanea/whisper.net) | Verify exact API/runtime support, Windows/CPU requirements, packaging, cancellation and release; wrapper names do not qualify models |
 
 Evaluate sherpa-onnx early for configurable-name fit, but retain the D-002
 candidate comparison before selection. Supporting a display name does not prove
@@ -453,6 +452,48 @@ acoustic wake support; [activation-name validation](Activation_Name.md#productio
 remains authoritative. No silent default-name alias or engine fallback is added.
 Handy's [speech pipeline](https://github.com/cjpais/Handy#how-it-works) is a useful
 VAD/local-ASR reference, not a replacement for Kora's action admission.
+
+### First additional local transcription profile (proposed)
+
+The [D-002 selection proposal](Decision_Register.md#first-additional-local-transcription-profile---2026-12-22)
+orders these options for English speech after activation. It does not change wake
+selection, enable ambient transcription, or establish which engine is more
+accurate on Kora commands.
+
+| Option | Disposition and reason |
+|---|---|
+| Whisper.net `1.9.6` + Whisper `base.en` | **First candidate.** The [pinned Windows x64 CPU package and local decoding API](Dependency_Catalogue.md#proposed-local-transcription-dependency-pins) can read the English model from a local file and decode a bounded utterance after Kora endpointing. This isolates the recognizer change without adding a second segmenter. Decoder segments are not live action input. |
+| sherpa-onnx `2.0.4` + offline Moonshine Tiny English int8 + Silero VAD | **Second candidate.** The [pinned .NET API](Dependency_Catalogue.md#proposed-local-transcription-dependency-pins) can segment incoming speech with VAD and decode each completed segment offline. This produces near-live results at segment boundaries, not incremental hypotheses from a stateful streaming model. Segment cuts, joining and trailing silence add variables to qualify. Never use it to retry the first profile's audio. |
+| Moonshine Tiny Streaming English on sherpa-onnx `2.0.4` | **Retired.** The pinned .NET online configuration does not expose Moonshine. Offline decoding with VAD cannot run the stateful streaming model. |
+| [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) | **Comparison only.** The pinned Whisper.net release also exposes Parakeet, but that is a separate engine, runtime and weights. Published throughput does not establish the resource fit of its converted model on D-007 Windows CPU hardware. |
+| [Vosk](https://alphacephei.com/vosk/) | **Rejected for this profile.** Offline streaming, C# bindings and adjustable vocabulary are useful, but a separate engine and model family add packaging and calibration work without evidence of better short-command and open-ended recognition for Kora. A restricted vocabulary cannot replace the speech used for open-ended requests. |
+| [faster-whisper](https://github.com/SYSTRAN/faster-whisper) | **Rejected for this profile.** Its Python/CTranslate2 distribution adds a Python runtime or a separately maintained native bridge and dependency set. Whisper.net is the narrower Windows/.NET route for evaluating Whisper. |
+| [Windows online voice typing](https://support.microsoft.com/en-us/accessibility/windows/use-voice-typing-to-talk-instead-of-type-on-your-pc) / [Azure Speech](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/speech-to-text) | **Rejected.** Online speech processing requires network access and sends speech off-device, violating the local input contract. These are not the installed `System.Speech` baseline and cannot be fallbacks. |
+
+The [Moonshine authors' paper](https://arxiv.org/html/2410.15608) reports
+eight-dataset mean word error rates of 10.32% for Whisper `base.en`, 12.66%
+for Moonshine Tiny and 12.81% for Whisper `tiny.en` (Tables 2 and 3).
+It reports up to a 3x latency reduction for the Moonshine models compared
+with their corresponding Whisper sizes (Tiny versus `tiny.en`, Base versus
+`base.en`), not a latency result for the two pinned Kora candidates.
+Neither result measures these exports, the Windows .NET backends, Silero
+endpoint delay or Kora's command and accent mix. [OpenAI's model card](https://github.com/openai/whisper/blob/main/model-card.md)
+warns that Whisper can invent unspoken text and repeat text. The Moonshine
+paper reports repeated tokens on some subsecond utterances; VAD is not
+evidence that Moonshine avoids false text. Test both on short commands,
+silence, background noise and playback, with no action from partial or stale
+text.
+
+The additional profile stays unavailable until its exact Windows CPU stack
+passes the [Configurable Local Speech Input Gate](Acceptance_Criteria.md#configurable-local-speech-input-gate)
+on [D-007 reference hardware](Decision_Register.md#decision-inventory).
+Record zero speech-provider network requests even when hosted reasoning is
+selected; silence, noise, playback, hallucination and critical wrong-action
+fixtures; independent confidence calibration; cold and warm startup and
+end-of-speech-to-final-text latency; and idle/peak CPU and memory use,
+including contention with local reasoning. Partial or stale text must never
+route an action. Until then, Windows speech recognition remains the only
+selectable choice, and users can type instead.
 
 Every provider advertises supported languages/names, timing controls,
 personalization, confidence semantics and compute backends. Unsupported
@@ -504,7 +545,11 @@ cancellation and safety controls, including contention with local reasoning.
 Hardware suggestions require explicit acceptance; they cannot weaken selected
 protection or silently change an admitted turn.
 
-The bounded [native/typed/activated review](../src/Kora.Application/ViewModels/MainViewModel.SpeechInput.cs) completes an explicit switch or recovery for the existing Windows activated tuple. It also composes exact configured-name selection for `pocketsphinx-5-1-1-en-us-cpu-v1 Cpu CaptureLifetime` when the trusted Windows platform independently qualifies that name/profile. Review displays saved/desired/effective state, the immutable proposed tuple, configured name and required local capabilities; confirmation retains the admitted original request/channel through the [joined cutover](../src/Kora.Application/Configuration/SpeechInputConfigurationService.cs).
+The bounded [native/typed/activated review](../src/Kora.Application/ViewModels/MainViewModel.SpeechInput.cs) completes an explicit switch or recovery for the existing Windows activated tuple. **Settings > Speech & audio > Input > Speech-to-text provider** exposes an inline provider dropdown through this same selection, persistence and audit owner. Windows speech recognition (`System.Speech`) remains the default and only selectable provider. Selecting it preserves an existing PocketSphinx wake tuple; wake selection remains separate.
+
+The catalogue also contains the typed `OnDevice` provider and `on-device-transcription-v1 Cpu CaptureLifetime` placeholder. It is always **unavailable**: no engine/model dependency, download, native runtime or capture route is supplied or approved. Settings disables that choice and explains that users can choose Windows speech recognition or type instead; there is nothing to install from this setting. The authoritative selection service rejects it before review, retirement or persistence, including command requests without a review callback. Existing saved placeholder intent remains unavailable without substituting Windows. The Windows capture factory also rejects that identity before opening a microphone or recognizer. An additional provider must implement the existing profile-runtime/capture boundary with its own immutable tuple and qualification; it must never re-transcribe failed audio through Windows or another provider.
+
+The existing route also composes exact configured-name selection for `pocketsphinx-5-1-1-en-us-cpu-v1 Cpu CaptureLifetime` when the trusted Windows platform independently qualifies that name/profile. Review displays saved/desired/effective state, the immutable proposed tuple, configured name and required local capabilities; confirmation retains the admitted original request/channel through the [joined cutover](../src/Kora.Application/Configuration/SpeechInputConfigurationService.cs).
 
 Cancellation or stale review does not replace saved intent. A pre-write retirement failure keeps the prior desired selection while withholding effective capture; uncertain persistence explicitly withholds saved-state confirmation. The [shared lifecycle](../src/Kora.Application/Voice/HandsFreeVoiceRecognitionService.Profiles.cs) excludes wake, PTT and reply capture throughout the exclusive cutover lease.
 

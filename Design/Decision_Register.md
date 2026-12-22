@@ -1409,12 +1409,12 @@ labelled "Answered by the on-device model; check important facts." The
 | ID | Decision | Owner | Due before | Status | Required evidence |
 |---|---|---|---|---|---|
 | D-001 | Hosted adapter/control-point viability for Copilot, Claude, and Codex | Runtime engineering lead | Each adapter's enablement | Open per adapter; Claude and Copilot are offered through [persistent native sign-in](#persistent-provider-sign-in---2026-12-03) without lifecycle qualification; historical Copilot RT1 and bounded RT2 do not close all-path admission or qualify new bytes; hook-only rejected; Codex remains proposed | Apply the [hosted-service proof](Architecture.md#hosted-service-integration-proof) independently to exact adapter/runtime versions and account classes. Preserve both Copilot artifact pins and [RT2 handoff](../experiments/r02-runtime-lifecycle-proof/EVIDENCE.md#handoffs). Copilot evidence cannot qualify Claude/Codex. Prove final request/tool/context control, storage/diagnostic/endpoints, cancellation, isolation, and exact model/reasoning/context catalogue mapping; qualify applicable lifecycle paths and approved execution PV1 before production admission. |
-| D-002 | Local wake detector, endpointing, and playback rejection | Speech engineering lead | Offered speech-profile enablement | PocketSphinx/Silero "Kora" profile offered under [D13](#ordinary-capability-admission---2026-12-05-d13) after current-host verification, with the [Listen for "Kora"](#field-enabled-kora-wake-word---2026-12-02) setting; acoustic qualification and custom names open | [Speech-input direction and admission evidence](Speech_Input.md#approved-development-direction-and-remaining-admission-evidence); redistribution/licence review, packaged Windows assets, recall/false activation, CPU/memory, immediate-command preservation, self-activation tests; apply I/E/Q, not a monolithic implementation block |
+| D-002 | Local wake detector, endpointing, activated transcription, and playback rejection | Speech engineering lead | Offered speech-profile enablement | PocketSphinx/Silero "Kora" profile offered under [D13](#ordinary-capability-admission---2026-12-05-d13) after current-host verification, with the [Listen for "Kora"](#field-enabled-kora-wake-word---2026-12-02) setting; acoustic qualification and custom names open; [first additional transcription profile proposed](#first-additional-local-transcription-profile---2026-12-22) | [Speech-input direction and admission evidence](Speech_Input.md#approved-development-direction-and-remaining-admission-evidence); redistribution/licence review, packaged Windows assets, recall/false activation, CPU/memory, immediate-command preservation, self-activation tests; apply I/E/Q, not a monolithic implementation block |
 | D-003 | Local inference baseline | Runtime engineering lead | Slice A2 acceptance | Open, release-blocking; R02 identity/licence metadata and unavailable-path evidence recorded; candidate unqualified | [R02 local-inference outcomes and plan](Local_Inference.md): pinned candidate, distribution review, agreed budgets, actual CPU-floor quality/performance/context/cancellation and network-blocked successful answering; owner-reviewed selection |
 | D-004 | Management inference provider envelope | Runtime engineering lead | Model-assisted management enablement | Open, release-blocking for production model-assisted management; released-profile .NET MG1 envelope passes, historical witnesses unchanged | Carry MG1 bytes/deadline/admission/no-retry/Unknown quarantine to R13 using R04 host contracts. Applicable RT2 and management PV1 still require approved account/tier/terms, actual concurrency, quota/rate limit and defensible billed-cost evidence. Byte limits do not bound billed reasoning; deterministic fallback is independent. |
 | D-005 | Unsigned Windows package and notify-only maintenance | Release engineering lead | First production-accepted binary candidate | WiX MSI/custom Burn binary packaging, POC release automation, managed-source build-only tooling and immutable source-tool packaging/channel resolution implemented; source activation/installed/protection acceptance open, production release-blocking; historical NSIS receipts retained | Approved unsigned beta/stable POC publication is not D-005 closure. Static acquisition binds complete tool bytes to canonical exact-source Git identity; production excludes drafts/prereleases, preview explicitly admits published prereleases, and neither executes downloaded code. CI gates, per-release native/redistribution review, lifecycle/logon/upgrades and actual runtime/identity/protection trials remain required; follow R02-D01 through R17-D03 below. No install-capable updater; future signed-metadata trust is separately gated. |
 | D-006 | Optional frequent-speaker learning and verifier | Security and speech leads | Before advertising learned-speaker/owner-aware capability | Accepted optional direction; bounded local personalization/resource choices approved 2026-10-22; engine/privacy proof open | Separate consent, local protected per-SID/device learning, measured recognition benefit, bounded updates/resources, predominant-speaker/drift/playback quality, reset/delete and privacy evidence; separately enrolled verifier FAR/FRR/anti-spoof proof and protected OS workflow |
-| D-007 | Supported Windows/reference hardware matrix | Product and test leads | Slice A1 acceptance; inference qualification before A2 | Open, release-blocking; R02 development inventory is not floor qualification | Windows versions, named reference CPU/RAM, microphones/headsets, accessibility baseline, test machine ownership and reproducible environment; [R02-L1/L3](Implementation_Roadmap.md#r02-local-inference-continuation) supported CPU-only inference-floor evidence |
+| D-007 | Supported Windows/reference hardware matrix | Product and test leads | Slice A1 acceptance; inference qualification before A2 | Open, release-blocking; R02 development inventory is not floor qualification | Windows versions, named reference CPU/RAM, microphones/headsets, accessibility baseline, test machine ownership and reproducible environment; [R02-L1/L3](Implementation_Roadmap.md#r02-local-inference-continuation) supported CPU-only inference-floor evidence; [exact-profile speech qualification](#first-additional-local-transcription-profile---2026-12-22) |
 | D-008 | Approval/grant implementation and audit model | Security engineering lead | Before general side-effecting execution | Accepted scopes/lifetimes and [session-level direction](Session_Permission_Levels.md); enforcement open, release-blocking | Exact use, independent perpetual retention; levels/reviewer/consent; call migration; atomic audit/lifecycle; all-route and race proof |
 | D-009 | Durable session/evidence storage, lifecycle and deletion | Storage and security leads | Revised Slice A3 implementation | Owner-approved standard SQLite/private profile baseline; encryption/key/rekey prerequisites superseded; bounded actual task store delivered, composed evidence/schema/lifecycle acceptance partial | Supplied LocalApplicationData and effective ACLs, pinned standard SQLite, versioned schemas, ordered durable events, W3C/call-time correlation, independent log/audit/span/link persistence and retention, explicit recovery/gaps, copy disclosure, lifecycle/deletion and no replay; D-008 audit authority remains separate |
 | D-010 | Concurrent sessions and resource coordination | Runtime engineering lead | Revised Slice A3 implementation | Accepted bounded concurrency; Node and scoped .NET RT1 conversation topology measured, production isolation/budget proof open | Approved provider concurrency budgets, proposed two-slot baseline, one task per session, canonical shared/exclusive resource leases, outside-change revalidation, fair scheduling, cancellation/unknown-effect races; loopback conversations are not execution-slot proof |
@@ -1573,6 +1573,39 @@ Silero 6.2 "Kora" profile for field use before this acoustic corpus was run
 offered under [D13](#ordinary-capability-admission---2026-12-05-d13) admission.
 Shared wake diagnostics replace the corpus as interim evidence; the corpus and
 thresholds above remain the release bar.
+
+### First additional local transcription profile - 2026-12-22
+
+**Status: Proposed; unavailable.** Under [D-002](#d-002-wake-and-endpointing-engine),
+evaluate Windows x64 CPU Whisper.net `1.9.6` with `base.en` first. The pinned
+.NET release exposes local decoding of the selected model format without adding
+a new endpointing engine. The second candidate is sherpa-onnx `2.0.4` with offline
+Moonshine Tiny English and Silero voice activity detection (VAD) for near-live
+segment finalization. It requires a separate decision and qualification; it is
+not a fallback. The former Moonshine Tiny Streaming proposal is retired: that
+sherpa-onnx .NET release cannot load it as a stateful streaming model.
+See [the comparison](Speech_Input.md#first-additional-local-transcription-profile-proposed)
+and [dependency pins](Dependency_Catalogue.md#proposed-local-transcription-dependency-pins)
+for the evidence and rejected alternatives. This does not replace the
+PocketSphinx/Silero wake profile.
+
+This is reliability work within the [approved voice outcome](MVP_Scope.md#approved-core-outcomes):
+a user whose Windows recognizer misses a spoken English command could
+explicitly choose a qualified on-device profile, then retry after deliberate
+voice activation. Kora owns that selection and capture because only the host
+can apply microphone consent, join the old capture and admit final text
+through the existing routing and approval rules. It is not a tool, MCP
+service or skill. Typed and native interaction stay available; a failed
+recognition does not resend audio or switch providers.
+
+Keep the profile unavailable until the supported Windows runtime, model and
+native payload hashes and redistribution terms are verified, and the
+[Configurable Local Speech Input Gate](Acceptance_Criteria.md#configurable-local-speech-input-gate)
+passes for those exact bytes on [D-007 reference hardware](#decision-inventory).
+That includes zero speech-provider network requests, hallucination and
+critical wrong-action fixtures, independently calibrated admission
+confidence, cold/warm latency, and CPU and memory measurements. No package,
+download, capture or release qualification is approved by this proposal.
 
 ## D-003 Local Inference Baseline
 

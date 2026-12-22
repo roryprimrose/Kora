@@ -1,26 +1,17 @@
 # Memories on this PC
 
-Device-profile memory is optional, explicit local application data for later
-conversations on the same Windows profile. It is not model learning, automatic
-recall, a provider memory feature or a settings file.
+Choose **More session actions > Memories...** in Chat. **This conversation** keeps a memory with one conversation. **This Windows account** makes it available for later conversations on this PC, even if you delete the original conversation. It doesn't follow you to another PC.
 
 You can create, inspect, edit and forget memories without AI. Saving a memory doesn't automatically include it in an answer or enable a model. [Review what to include](reviewed-context.md) before sending a question.
 
 ## Create, review and admit
 
-1. Open **Sessions > Memories** and select an **Active** conversation.
-2. Check **Device profile**. Unchecked means the existing Session scope.
-   Changing scope clears selections, drafts and reviews; it does not move data.
-3. Choose **ResponsePreference**, **WorkflowPreference**, **ExplicitFact** or
-   **Decision**, and enter one small exact value. For example:
-   **ResponsePreference**, `Prefer short explicit examples`.
-4. Select **Add memory**. The candidate is volatile;
-   proposing does not save it, accept it or use it.
-5. Select the proposed row and **Inspect**. Read the entire value,
-   classification and **DeviceProfile** scope. Accept its review only if all
-   three are correct.
-6. Separately select **Admit**. Only this step commits the reviewed value to
-   Kora's authoritative private durable store with its original user lineage.
+1. Open an Active conversation. In **Memories...**, choose **This Windows account**, then **Add memory...**.
+2. Choose a category and enter one memory. For example, choose **ResponsePreference** and enter `Prefer short examples`.
+3. Choose **Review new memory**. Check the entire value, category and Windows account. Choose **Reject** if anything is wrong.
+4. Choose **Accept review**, then **Save memory**. Accepting alone doesn't save it. You can still reject it before saving.
+
+**Replacing a memory removes its old value immediately. You can't undo this.** To edit, open the memory and choose **Edit memory...**. Choose **Cancel** before **Replace and review** to keep the original. After replacement, rejecting the new value or closing without saving won't restore the old one. Check the replacement, then choose **Accept review** and **Save memory** separately.
 
 Values are bounded to 512 UTF-16 code units, 1,024 UTF-8 bytes and 2,048 bytes
 for the complete serialized candidate. Oversize values are rejected, not
@@ -30,33 +21,14 @@ choosing a permitted label is not proof that a value contains no secrets.
 
 ## Keep one reviewed Session memory for later sessions
 
-The native copy review completes a separate scope-change operation, not a move or automatic promotion:
+1. In the original Active conversation, open **Memories... > This conversation**. Open one saved memory that's turned on.
+2. Choose **Copy to this Windows account...**. Check the original value and where it came from. Choose a category for the copy; Kora doesn't choose one for you.
+3. Choose **Propose copy**. Check the complete value, category and destination. Choose **Accept copy**, then **Save and turn on copy**, or choose **Cancel copy**. Accepting doesn't save anything.
+4. Open **This Windows account** and check the new memory. If the result is uncertain, check here before making another copy.
 
-1. Select the original **Active** conversation. Leave **Device profile** unchecked, explicitly **List**, select ONE enabled admitted Session memory, and **View memory**.
-2. Select **Keep for all sessions on this Windows account**. Read the complete current source value, original classification and lineage, and the independent scope/lifetime disclosure.
-3. Choose a **fresh classification** for this copy. No classification is preselected or inherited. Treat the original as lower-trust candidate content; the same forbidden-content and size rules above apply.
-4. Select **Propose copy**. Read the complete new candidate, classification and DeviceProfile scope. This creates a fresh identity and lineage, not a durable value or permission.
-5. Select **Accept complete copy review**, then separately **Admit NEW profile memory**, or **Cancel scope copy**. Acceptance alone saves no value.
-6. Check **Device profile**, explicitly **List**, select the new row and **Inspect**. The new record can be reopened after restart. Its later one-shot local use still requires the separate review and confirmation below.
+The review lasts 60 seconds. If you change the selection, lose private access or the original changes, reopen it and start a fresh review. Changing a memory cancels any pending review to use it for an answer.
 
-Keyboard activation of **Keep**, **Propose** or **Accept** returns focus to the
-beginning of the complete private review, never to an affirmative decision.
-Admission, cancellation and held/error outcomes focus the adjacent read-only
-scope-copy status. A stale source yields the held/error outcome, not its old
-review. Changed selection, lost private control or a hidden or inactive original
-surface prevents a late focus handoff. Returning after native deactivation or
-ancestor visibility loss does not renew that handoff; the actual outcome remains
-readable in the adjacent status without moving your current focus. Focus does not
-accept, save, list or inspect a different memory; readback still requires step 6.
-
-The source-bound service re-reads the exact original before proposing, reviewing and admitting; the canonical transaction compares it again at the actual destination operation.
-Changed, edited, disabled, forgotten, deleted or replaced sources cannot authorize the pending copy. Selection/scope changes, privacy/control loss, cancellation, restart and the sixty-second review expiry retire pending work. Start a fresh review rather than retrying a held result.
-
-Proposing, accepting, rejecting or admitting a copy retires open Session and Device-profile memory-use reviews. Replacement use reviews stay closed until the actual source and transaction work joins, including cancellation or failure.
-A new complete memory-use review and separate confirmation are required afterwards; inspecting the source alone does not change it or retire unrelated use consent.
-
-The original Session memory is unchanged. No grant, receipt, review or retention deadline is copied. Once independently admitted, the new Device-profile memory follows its own lifetime: forgetting the original or deleting its session does **not** delete the profile copy. Disable or forget the new record separately.
-Nothing automatically reads a model, recalls memory, sends content or activates a tool. Model Session proposals cannot copy or promote a memory.
+This makes a copy, not a move. The original keeps its permissions and retention dates. Forgetting the original or deleting the conversation does **not** delete the copy. Turn it off or forget it separately. Saving a copy doesn't share it with a model.
 
 ### Copy by typed command or activated voice
 
@@ -79,15 +51,11 @@ start a fresh list and inspection.
 
 ## Explicitly use in a later conversation
 
-1. Select another **Active** conversation on this same Windows profile.
-2. Open **More session actions > Memories...**, choose **Device profile** and select **List**.
-   Listing returns metadata, not values.
-3. Select one to sixteen enabled, admitted memories in the optional
-   memory-assisted conversation list. Enter the exact question.
-4. **Review** the complete selected values, classifications, scope and question.
-   Review alone does not call a provider.
-5. Separately **Confirm** one local-only, tool-free answer, or **Cancel**.
-   Confirmation is single-use and the review expires after two minutes.
+1. In an Active chat, choose **More session actions > Memories... > This Windows account**.
+2. Choose **Choose memories for a question...**. Only saved memories that are turned on appear. If this choice is missing, check that you have a saved, enabled account memory.
+3. Select **1 to 16** memories yourself. Nothing is preselected. Press Space to select or deselect a row. Enter your question in **Ask a question**, not the Chat message box.
+4. Choose **Review question and selection**. Check every complete value, category, account and the exact question. Review alone doesn't contact a model.
+5. Within **two minutes**, choose **Get answer on this device** or **Cancel**. This permits one answer using only the reviewed selection and question, on this PC, without tools or an online fallback. For another answer, select and review again.
 
 Ordinary conversation **Send** never reads these memories. A foreign profile,
 stale source, changed memory, privacy/ownership loss, cancelled review or
@@ -128,40 +96,15 @@ attempts cannot retain successful-answer submission metadata.
 
 ## Inspect, edit, disable and forget
 
-All management works without inference. Explicitly list, select and inspect
-the exact current revision before acting:
+Open a memory by its date and check the value and scope.
 
-- **Edit** retains the memory identity and creation time, immediately redacts
-  the old durable value and clears its review. The replacement remains volatile
-  until new inspection, review and separate admission. After restart, an
-  interrupted edit has no candidate or review authority; edit again.
-- **Disable** retains the admitted value but closes use. Re-enabling requires
-  edit, inspect, review and separate admission.
-- **Forget** clears the body and receipt and retains a content-free,
-  non-reusable identity tombstone. It is not a promise of forensic erasure.
-- Exact individual actions are supported; existing session batch operations
-  remain Session-only.
+- **Turn off memory** keeps it saved but stops it being used. To use it again, edit, review and save it again.
+- **Forget this memory...** permanently removes that memory from Kora. Check the warning, then choose **Forget memory** or **Cancel**. Forgetting doesn't remove messages or other copies.
+- To change several memories in **This conversation**, choose **Select several**. Choose the action first; changing it clears the selection. Select each memory and choose **Review selected memories**. Check every value before choosing **Turn off selected memories** or **Forget selected memories**. Check the individual results: cancelling doesn't undo completed changes. This isn't how you select account memories for a question.
 
 ### Disable one memory with the keyboard
 
-In **Sessions > Memories**, choose the Session or Device-profile scope and
-explicitly **List**. Tab into the content-free inventory and use the arrow
-keys to select one enabled memory. Select **View memory** with Enter.
-Focus moves to the read-only **Exact memory inspection or retained mutation
-result** field, at the beginning of the complete value, classification, source
-scope and lineage. Use normal text navigation to read the entire result.
-Reading or pressing Enter in that field does not disable or admit anything.
-
-Shift+Tab passes **Forget memory** to **Turn off memory**.
-Deliberately press Enter on **Turn off memory**. Focus returns to the
-same read-only field with the authoritative result: check the exact memory
-identity, scope, new revision and **Disabled** retention state. Disabled keeps
-the admitted value but closes use; it does not renew retention, consent or
-permissions. Explicit List and Inspect after restart can read that retained
-state. Re-enabling still requires edit, inspect, review and separate admission.
-Changing selection, scope, private control or native surface during the
-operation retires the pending focus handoff, not the transaction's outcome.
-If an outcome is uncertain, inspect retained state rather than retrying.
+In **Memories...**, choose **This conversation** or **This Windows account**. Tab to the dated memory and press Enter to read it. Check the complete value and scope. Tab to **Turn off memory** and press Enter. Check the result before leaving. Reading a memory alone doesn't turn it off or approve using it.
 
 Done, deletion and retention of the originating session do not delete
 independently admitted Device-profile memories or transfer any session

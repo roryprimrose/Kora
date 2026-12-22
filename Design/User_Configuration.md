@@ -37,7 +37,7 @@ No provider trial or readiness/profile enablement is implied ([complete grammar,
 
 The [reviewed selected-subset memory workflow](Model_Providers_Memory_And_Knowledge.md#reviewed-selected-subset-session-memory-forget---2026-10-19)
 is an explicit original-user action, not a saved retention setting, model permission or automatic cleanup policy.
-In **Sessions > Session memories**, explicitly list, choose **Disable** or **Forget**, select only visible exact rows,
+In **More session actions > Memories... > This conversation**, choose **Select several**, choose the operation, select only visible exact rows,
 review every complete body/classification/ID/revision and the total count, then separately confirm the displayed operation.
 There is no default Select All. Only admitted Enabled records qualify for Disable; Forget also accepts admitted Disabled records.
 Pending/unreviewed/rejected, already Forgotten, unknown, duplicate, foreign or stale rows do not qualify.
@@ -355,7 +355,7 @@ The planner has no apply-now, policy write, session mutation/removal/hold, revoc
 
 #### Explicit single-conversation apply-now
 
-The separate native **Sessions > Selected-session retention** operation previews the confirmed current policy for one existing ordinary conversation. Exact-ID retention access also works when passive content browsing is held. The original meaningful-activity clock is unchanged; old/new UTC archive and deletion deadlines, a fixed cutoff, expiry, inventory and immediate action are disclosed before a separate confirmation ([native workflow](../src/Kora/SessionsViewModel.RetentionApply.cs)).
+In Chat, **More session actions > How long to keep this conversation... > Preview applying current settings** previews the confirmed current policy for one existing ordinary conversation. **Check retention** in exact-ID search reads dates without reading messages. The original meaningful-activity clock is unchanged; old/new archive and deletion deadlines are stored in UTC and displayed in local time. The cutoff, expiry, inventory and immediate action are disclosed before **Apply now** ([native workflow](../src/Kora/SessionsViewModel.RetentionApply.cs)).
 
 Confirmation durably changes only that conversation's snapshotted intervals. If due at the reviewed cutoff, it archives to Done or performs the existing guarded exact disposition, with deletion taking precedence. A cutoff crossing into a different action requires fresh review; there is no deferred unreviewed purge, retry renewal, bulk action or new scheduler ([domain rules](../src/Kora.Core/Storage/SessionRetentionApplication.cs), [transaction](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.RetentionApply.cs)).
 

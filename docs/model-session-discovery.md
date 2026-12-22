@@ -3,14 +3,13 @@
 This page explains a restricted tool for sharing **reviewed Active conversation
 names and identifiers** with one local AI request. It does not share conversation
 messages or choose a destination for you. To find a conversation yourself,
-use [the session list](windows-and-tray.md#search-session-metadata-in-session-management).
+use [the session list](windows-and-tray.md#find-a-session-by-name-or-id).
 
 ## Availability
 
-**This is unavailable in this build, not a desktop command to try.** No local
-model is approved for release use. Ordinary model requests and other
+**This tool is unavailable in this build.** This doesn't prevent ordinary on-device answers. Ordinary model requests and other
 read-only tools do not gain access to session names through this feature.
-It does not enable session management or automatic destination selection.
+It doesn't change conversations or choose where to send a request.
 
 ## Exact review and result
 

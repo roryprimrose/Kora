@@ -1,7 +1,7 @@
 # Sessions and conversations
 
-Use the expanded Sessions window or the compact conversation to choose a
-conversation, send messages, review results and manage submitted work. For
+Choose **Sessions** to open Chat. Use the session list to switch conversations
+and **More session actions > Activity** to check submitted work. For
 the tray, presence, themes and other windows, see
 [Windows, tray, and appearance](windows-and-tray.md).
 
@@ -35,7 +35,7 @@ Select one conversation in Sessions, then say `Kora, memory list selected` using
 
 Kora reads back the conversation, action and count without speaking memory values. The actions run sequentially, stop at the first failure and leave earlier changes applied. Forget removes application content irreversibly; it does not promise physical erasure. Separately say `Kora, confirm memory choice` within two minutes, or `Kora, cancel memory choice`. Either original typed input or activated voice can answer a batch review.
 
-Voice requires private speech output outside a protected call. Changing the conversation, memory list, privacy or control admission retires the review. The result reports each selected item's outcome; an uncertain result needs inspection, not an automatic retry. Native **Confirm sequential** controls retain the same stop-on-first-failure behavior.
+Voice requires private speech output outside a protected call. Changing the conversation, memory list, privacy or control admission retires the review. Check each result before repeating anything. The [Select several](profile-memory.md#inspect-edit-disable-and-forget) controls also stop at the first failure.
 
 ## Optional local model answer about remaining work
 
@@ -97,22 +97,21 @@ are closed, across window changes and app restarts. These choices do not change
 search results or the page. Headings are not sessions and do not count in spoken
 session numbers. Opening a session still works when its group is closed;
 automatic selection, refresh and private-access changes do not reopen it or
-overwrite your choices. Session management keeps its separate lifecycle filter.
+overwrite your choices.
 The search button opens message search. Select **Search by name or ID** to search the session list instead. The **...** menu has **Mark selected session done**,
 **Restore selected session**, **Delete selected session...**, **Next page**,
-**Permissions...** and **Session management...**. The list updates itself
+**Draft a request without saving** and **Permissions...**. The list updates itself
 when any session is added, renamed, finished, resumed or removed, including by
 voice or another window, and the open session stays in it. Background progress
 does not rearrange this page. A session that accepts messages is always open:
 showing Sessions or refreshing opens the most recently used
-Active session on the page. When there is none, Kora starts a "New session",
-unless you are browsing Done sessions in Session management. Name search
-results are never chosen for you.
+Active session on the page. When there is none, Kora starts a "New session".
+Kora doesn't automatically select a search result.
 
 Right-click a session, or focus it and press **Shift+F10** or the **Menu** key.
 Opening the menu leaves your current conversation open. Choose an action to
 work with that row's session, even if another session has the same name.
-The menu also offers **Permissions...** and **Session management...**.
+Choose **Permissions...** to check permissions for that conversation.
 
 To change a title, choose **Rename**, enter the new name and choose **Rename**
 to save it. Renaming a Done session leaves it Done.
@@ -171,27 +170,27 @@ Chat window, shows **N other sessions need you**; select it to open the next one
 Opening a session clears its finished-reply mark; a waiting question stays marked
 until it is answered or cancelled. The mark records only which session, not content.
 
-To find a conversation here, enter part of its name in the search box, then use
-**Search** or Enter. This is a case-sensitive ordinal name substring search within the
-chosen lifecycle filter, not a transcript search. Editing alone reads nothing.
+To find a conversation by name, select **Search by name or ID**, choose a partial
+name search, enter part of the name and choose **Search** or press Enter.
+Names are case-sensitive. Editing the name alone doesn't search messages.
 Enter the exact text you want to match: names must be nonblank, single-line NFC
 text without control/format characters or surrounding whitespace, at most 120
 Unicode scalars / 480 UTF-8 bytes. Invalid input stays visible without truncation
 or normalization; Search is unavailable.
 
-**More** continues the bounded metadata scan, even when a page has no
-matches but more rows remain. **Cancel** cancels an in-flight scan;
+**Next page** continues the search, even when a page has no
+matches but more rows remain. **Stop** cancels a search in progress;
 late results cannot replace the page. **Clear** or Escape retires the search
 without reading and returns to the ordinary list. Changing the
 query retires captured spoken positions, and replacing a search page retires
 its old selection when it is no longer present. No matching session is selected
 or resumed automatically, and searching never reads conversation bodies.
-Separate memory-only unsent buffers remain attached to their original conversations.
+Unsent messages stay with their original conversations.
 
-With the search controls focused in one visible **Sessions/Chat** or **Session management** list, say `Kora, search session list`, `Kora, next session list search`, `Kora, cancel session list search` or `Kora, clear session list search` (use your configured assistant name). These use the visible search and filters; editing them stays on screen.
+With focus in the name or ID search controls in **Sessions**, say `Kora, search session list`, `Kora, next session list search`, `Kora, cancel session list search` or `Kora, clear session list search` (use your configured assistant name). These commands use the visible search and filters.
 Kora describes the effect before acting and speaks only a result count, never queries, names or results. Clearing an applied search closes its results and reloads the list; failure or cancellation may also reload it. The usual automatic selection may then open a conversation or start a new one. Clearing an idle search that has not been applied only clears it.
 Clear and Cancel completion confirms the action, not the reloaded page or automatic selection. A reload does not invalidate this count-free completion; focus and privacy must still remain valid. Search and Next counts require the result page to remain current.
-Voice can cancel or clear an in-flight search started on screen, and on-screen **Cancel** or **Clear** can stop a voice-started search. Recovery, including any automatic open or create, is attributed to the cancelling channel and linked to its command and the stopped search.
+Voice can cancel or clear a search started on screen, and **Stop** or **Clear** can stop a voice-started search.
 Missing, ambiguous or changed focus refuses without choosing another surface. These commands are separate from [All work metadata voice search](windows-and-tray.md#questions-and-permission-requests-in-other-sessions).
 Keeping voice attribution during list recovery does not add voice commands for these controls.
 
@@ -211,10 +210,8 @@ loaded page, not the current scroll position; Last means the last row on that
 page, not the last saved session. Keep the session list displayed when using
 these commands. A missing or changed target is refused rather than replaced.
 
-The right pane is the selected session's session: its messages, then the message box
-with the permission level, model and Send. Each reply is shown in full, with
-Markdown formatting. A push-to-talk microphone (hold while speaking) appears only
-while wake-word listening is off.
+Chat shows the selected conversation and its message box, permission level, model and **Send**.
+When the microphone button is available, hold it for **Push to talk**. This is a voice request, not [literal dictation](session-dictation.md). To check the reply mode and draft size for one message, open [How to reply to this message...](responses-and-calls.md#choose-output-for-one-new-task) from **More session actions**.
 
 To run a Kora command from the session, start the message with `/` or the assistant
 name, for example **Kora, what version are you running**. Kora runs the command
@@ -262,8 +259,7 @@ waiting. A question hidden this way is withdrawn and any partly typed answer is
 cleared; return to the session and choose **Reopen question** to continue.
 Selection does not retarget them. Authoritative native
 question windows and **Return to current question** remain independent.
-**Session management** opens the existing advanced workspace for additional search,
-providers, retention, evidence and lifecycle operations.
+Use **More session actions** in Chat for retention, memories, instructions and **Activity**.
 
 ## Workbench controls and remembered placement
 
@@ -304,9 +300,9 @@ The Workbench has a vertical activity rail of icons with tooltips. From the top:
 **Customizations**; **Settings** and **Help** sit at the bottom. The current view's icon is
 highlighted across its full button, with a selected edge band. A dot on **Sessions** shows that a question or permission prompt is waiting in any session,
 and a **Pending reviews** icon appears only while hidden review tabs exist. The normal Settings, Help,
-permission inventory, evidence, shared customization editor and Work overview routes use this same window. The existing
+permission inventory, evidence, shared customization editor and Activity use this same window. The existing
 specialist setup/account and native question/review workflows still have
-separate surfaces; dedicated editors are not yet fully consolidated. **Session management** now opens its complete controls inside this same window, sharing the selected session and unsent message with Session.
+separate surfaces.
 
 Collapse keeps the selected conversation as the Chat window. If no session is
 selected, the Chat window opens your most recently used Active session, or
@@ -343,7 +339,7 @@ Questions owned by the response window now appear as original-question cards in 
 
 Complete question, MCP schema, policy and clipboard-snapshot reviews now use supporting native tabs. Hiding or switching a review clears its private displayed text and retires review acknowledgement; it does not answer or approve. **Return to main view** closes the pane, and the **Pending reviews** rail icon returns to the headers without renewing retired consent.
 
-Earlier-message, original model-advisory and mixed-context selections also open in this supporting area from session management. They still require whole-source selection and separate confirmation; leaving a context review releases its selection and consent. Remaining specialist migrations are unfinished; this is not the complete consolidated workbench.
+In **More session actions**, choose **Use earlier messages...** or **Combine messages, instructions and memories...**. Review the complete sources and confirm separately. Leaving the review clears the selection and consent, not the unsent message.
 
 Details supports up to eight exact document tabs. Only the selected conversation's
 tabs are shown. Selecting a tab revalidates its original source; hidden bodies
@@ -601,23 +597,15 @@ Reading leaves unsent input, session lifecycle, meaningful activity, grants and 
 
 ## Workspace surface navigation
 
-Type `open all work` or `open compact conversation`, or use the current assistant-name activated prefix. These exact routes activate the existing tray/UI singleton controllers. `open sessions` now expands the primary interaction window, as do `show sessions`, `show me the current sessions` and `expand conversation`. No model window-focus route is available.
+`open sessions`, `show sessions`, `show me the current sessions` and `expand conversation` open Chat in the workbench. `open compact conversation` returns to compact Chat.
 
-Opening the overview reads nothing. Opening compact retains the shared Sessions selection and memory buffer, showing the original response controls; it does not reload saved content or create a session when no target is selected. Show sessions loads a bounded metadata page if none is present, never conversation bodies. Unsent text and pending questions/approvals remain with their original target. No opening submits, resumes, dispatches or supplies an all-clear claim.
+`open all work` opens the **Requests** list in **Activity**, not a list of all conversations. Choose **Refresh requests** to read the selected conversation's requests. Use **Back to conversation** to return to Chat. Opening Activity doesn't submit, resume or approve work. Unsent text, questions and approvals stay with their original conversation.
 
 If access to the original window changes, Kora won't open it later on your behalf. After you regain access, use the [window command](commands.md#open-existing-workspace-surfaces) again.
 
 ## Compact selected-session conversation
 
-Open **Sessions > Compact conversation**.
-This production entry now collapses/activates the primary interaction window.
-Expand it to use the selected-conversation composer. The legacy compact surface
-described below remains a compatibility projection, not a second normal primary window.
-All projections share the exact selected session and memory composer, not a copied
-buffer or inferred recent target.
-
-With no selected target, open **Sessions**. Selecting metadata does not automatically read conversation bodies or reload a saved draft.
-Use **Load conversation**, bounded Next, and **Refresh work status** explicitly. History reads do not read legacy saved text. Original USER, any separately retained genuine ASSISTANT answer and typed HOST status have distinct roles.
+Type `collapse conversation` to keep the selected conversation in compact Chat. Choose **Open the workbench** to see the full session list and Activity. The separate Compact compatibility window has its own controls, including **Dictate session message...** when available. It isn't the microphone in Chat.
 
 The Chat window and workbench share the same unsent text for each conversation. Switching conversations keeps each message separate. Only sending it adds it to the conversation.
 New request remains a separate fresh-target workflow; opening it never transfers the shared text.
@@ -724,8 +712,8 @@ transcription is inert draft text, including words such as "stop listening",
 buffer is never filled by a late open: releasing before capture opens cancels
 that activation, and opening has a five-second deadline. An empty
 buffer receives the exact literal text; any nonempty buffer first shows complete
-original/transcribed text and requires separate **Append**, **Replace** or
-**Cancel**. Append adds no separator. Neither choice creates, saves, submits,
+original/transcribed text and requires **Add to the end (no space added)**, **Replace your text** or
+**Cancel dictation**. Adding text inserts no separator. Neither choice creates, saves, submits,
 attaches or executes anything. Cancel preserves the original memory.
 Edits (even identical bytes), target rename/lifecycle changes, changed private,
 call/input/device/ownership epochs, Escape, loss of the native arm or closing
@@ -893,8 +881,7 @@ conversation changes neither the question's target nor its original expiry.
 Submitting an answer does not submit the active conversation's composer or grant
 approval.
 
-Return to the original conversation by selecting it in the session list, or choose
-**Load conversation** in Session management, to inspect
+Select the original conversation in the session list to inspect
 its genuine retained ASSISTANT answer or truthful HOST outcome. The other
 conversation's input and any newer original-conversation input remain unchanged.
 Privacy, source loss, expiry and exact-task cancellation still retire the original
@@ -903,12 +890,12 @@ wait; no closed or terminal question is recreated.
 If work refresh observes a changed lifecycle or generation, all conversation
 views retain the unsent text but disable stale composer and Send controls.
 An Active observation alone does not restore eligibility. Select that exact session
-again, or use **Load conversation** in Session management, to recover its
+again, or choose **Reload messages** when offered, to recover its
 current source; other topics' unsent text
 remains independent. Submission uncertainty still requires exact receipt
 inspection and is not cleared by reading.
 
-**Discard this unsent message...** requires confirmation and affects only that session's input. Closing the last conversation window saves every topic's unsent text without asking; it asks to discard only text it couldn't save. Privacy/ownership/session retirement revokes affected private text without saving.
+**Discard unsent message...** requires confirmation and affects only that session's input. Closing the last conversation window saves every topic's unsent text without asking; it asks to discard only text it couldn't save. Privacy/ownership/session retirement revokes affected private text without saving.
 
 Deliberate Kora **Exit** and **Restart** save conversation input the same way, protect New request input with Discard/Cancel and retain definition-editor guards. A separate affected-work review includes submitted running and pending requests in **every conversation**, even when the foreground composer is empty. **Cancel** leaves submitted requests unchanged and releases that review's dispatch hold. A fresh **Confirm** using the original input channel withdraws pending requests, stops running originals and waits for their actual resources before closing or restarting Kora. Uncertain release, failed audit/readback or changed input/private source prevents clean shutdown and shows a recovery message; stopped requests are not replayed and retained history/grants are not deleted.
 
@@ -959,8 +946,7 @@ not queued success. Questions and approvals
 keep their existing fences. Switching sessions after acceptance does not move
 the submitted request or its eventual result. Restart never replays it.
 
-**Current draft size and shape** updates beside the editable buffer in New
-request, Sessions and the expanded conversation window. It shows actual UTF-8
+In Chat, **More session actions > How to reply to this message...** shows draft size while you review the reply mode. In New request and the separate Compact window, size feedback appears beside the draft. It shows actual UTF-8
 bytes, Unicode scalars and UTF-16 code units, with the same submission bounds
 above. There is no separate scalar-count maximum: an astral character counts as
 one scalar but two UTF-16 units. Empty/whitespace input cannot
@@ -1023,14 +1009,14 @@ and Unknown/live work still hold deletion. No new export/clipboard/rich content
 action or forensic-erasure claim is supplied. Full generation/global routing
 and installed/native/provider qualification remain separate.
 
-The selected work surface shows trusted local events with ordinary **category** and **delivery reason** filters. Editing or clearing a filter retires exact event selection; Review, Dismiss and Defer require a fresh visible selection. Engineering source/profile/target/ID/revision/time queries are not normal Sessions controls.
+**Activity** shows notices for the conversation. Use **Open question** or **Read answer** on the relevant notice. **Dismiss notice** and **Remind me in 15 minutes** affect that notice only, not the underlying work.
 
 **Mute routine notices until Kora closes** affects Work and Maintenance notice deliveries/rows only, not failures, required questions, work status or recovery. It does not dispatch, change deadlines or create consent. Clear permits future notices, never backlog replay.
 
-With Sessions management already open, [exact typed/current-name voice notice commands](conversation-notices.md#exact-typed-and-spoken-notice-choices) can read the single selected terminal result (display only), review run-wide routine quiet, or review completion speech consent for the exact active voice session. Voice reads back the session and complete effect before same-channel **confirm notice choice**; forbidden speech, protected calls, changed selection/choice or expiry refuse. No notice or answer body is spoken.
+With the intended conversation selected, [typed or spoken notice commands](conversation-notices.md#exact-typed-and-spoken-notice-choices) can display the selected result, review quiet mode or review spoken notices for the current voice session. Voice reads back the session and effect before **confirm notice choice** on the same channel. No notice or answer body is spoken.
 
 Selected work retains exact task and queue records, explicit unavailable/Unknown states, captured deadlines and omission markers.
-**Refresh selected work**, **Inspect selected work**, eligible **Cancel**, **Remove from queue** and **Clear the queue shown** remain deliberate exact-source operations.
+In **Activity**, choose **Refresh requests** and select a request. **Check selected request** shows its status. Use **Cancel selected request** or **Remove from queue** only for the item you intend to stop or remove.
 Existing queued records are not dropped or automatically replayed.
 
 Diagnostic-only enqueue, capacity, prerequisite, reorder, expired replacement and dispatch product controls are retired.

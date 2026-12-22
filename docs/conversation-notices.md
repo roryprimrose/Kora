@@ -1,12 +1,12 @@
 # Conversation notices
 
-In an already-open **Sessions** window, refresh the selected session's work to see bounded, content-free notices for admitted conversation tasks: completed, failed/unavailable, Unknown, or an exact pending clarification.
+In the already-open conversation, choose **More session actions > Activity**. Choose **Refresh requests** to check work. Notices show when a request finishes, fails, has an unknown outcome or needs an answer.
 
 Hiding Sessions retires a pending notice refresh, including while its independent work snapshot is being published. Reopening does not revive that refresh or spend an unseen completion's delivery budget. Deliberately refresh again to observe the still-current original source; its expiry is unchanged.
 
-Select an exact notice and use **Review**, **Dismiss**, or **Defer**. These actions inspect or suppress content-free status without changing the conversation, work selection or focus.
+Choose **Dismiss notice** to hide that notice or **Remind me in 15 minutes** to see it later if it hasn't expired. Neither action cancels work or answers a question.
 
-For an ordinary conversation clarification, **Review** shows the exact session, task, question and original expiry. Then deliberately select **Answer question** to activate only its existing canonical **Questions** window. Enter an answer and **Submit**, use the existing eligible question voice controls, or **Cancel** there.
+Choose **Open question** to return to the original question. Check the conversation and question before submitting an answer. If you don't want to answer, use the question's cancel control.
 
 The original task continues only after its current canonical answer has been accepted and revalidated. Opening is not an answer, approval, microphone or transmission grant. Claude retains separate complete-body review and consent for each physical send.
 
@@ -16,7 +16,7 @@ Observation and Review cannot answer, approve, retry, dispatch, speak, open a wi
 
 ## Read one exact terminal result
 
-Select one current terminal conversation notice in the already-open **Sessions** management window, then deliberately choose **Read result**, type `read exact result`, or say **Kora, read exact result** using the current assistant name. This opens that task's complete retained **ASSISTANT** answer in the existing integrated **Details** reader, with **Historical** provenance and its original request/task/session identity.
+In **Activity**, choose **Read answer** on the notice. With that notice selected, you can also type `read exact result` or say **Kora, read exact result** using the current assistant name. **Details** shows the complete saved answer marked **Historical**, not a new answer.
 
 **Back to notice** returns focus to that exact still-selected notice in its existing window, not a similarly named conversation or newer message. No conversation-page read, composer replacement, speech, model invocation, continuation or Resume occurs. Reading a result does not review or answer a pending question. The existing Find, reader scale, inert rendering and blocked copy/export policy still apply.
 
@@ -35,14 +35,14 @@ you read them. Questions may expire sooner. Privacy or protected-call changes,
 loss of control, marking a session Done, deletion or restart can withdraw a
 notice. Refresh never renews activity or authority; it does not extend a notice's lifetime.
 
-If source validation takes time, **Dismiss** and **Defer** recheck the original
+If source validation takes time, dismissal and reminders recheck the original
 deadline before applying the choice. Defer starts from the fresh action time
 and still ends no later than the original expiry. An expired notice or a clock
 behind Kora's confirmed watermark cannot be acknowledged as current. Refresh
 selected work and select again after the clock recovers; a held/unconfirmed
 write is not a confirmed dismissal or deferral.
 
-Kora spaces and limits routine notices to reduce interruptions. **Defer** hides
+Kora spaces and limits routine notices to reduce interruptions. **Remind me in 15 minutes** hides
 the current notice for up to fifteen minutes, never beyond its original expiry.
 The one-minute category spacing starts from fresh authoritative delivery time,
 including when refresh waited for the source. A clock rollback during that wait
@@ -52,13 +52,13 @@ is reported in the work panel's gap counts. Unknown is never inferred success.
 
 ## Optional completion voice notices for this run
 
-In the already-open **Sessions** window, review the disclosure beside local events and choose **Speak when work finishes (until Kora closes)**. This separate choice starts Off and does not follow Speech only/VoiceOnly or saved listening consent.
+In **Activity**, choose **Spoken notices...**. Review what Kora may say, then choose **Speak when work finishes until exit**. This starts off and is separate from your reply mode and listening permission.
 
 An explicitly enabled voice conversation must already be active this run. Startup/unlock-restored push-to-talk readiness does not count: explicitly disable then enable listening first, and keep the exact active conversation foreground. If the required voice/session/output profile is unavailable, the operation stays visual.
 
 For a new successfully committed ordinary conversation task, Kora may say only **Your conversation task is complete.** once during a gap. It never reads titles or answers, announces failures/questions, changes focus or activates the microphone. The normal passive visual notice remains.
 
-Choose **Stop speaking when work finishes** at any time. Quiet, capture, prompts, changed input and expired/stale sources suppress without replay. Call changes, listening disable, lock/privacy loss and restart remove the choice; unlock never restores it. Enabling excludes already-current completions. Queued is not delivered; the terminal distinguishes joined completion from cancellation/unconfirmed output.
+Choose **Stop spoken notices** to turn them off. Call changes, turning off listening, locking the PC, losing private access or restarting Kora clear the choice. Unlocking doesn't restore it. Kora won't replay suppressed notices or announce work that finished before you turned this on.
 
 An independently reviewed [speak-once call exception](responses-and-calls.md) applies only to its exact requested response. Completion notices never use or consume that exception and remain suppressed during protected calls.
 
@@ -66,7 +66,7 @@ This remains a bounded selected-session surface, not a general reminder schedule
 
 ## Exact typed and spoken notice choices
 
-Keep **Sessions** management open and select the intended session. The following exact typed commands use that single selection; activated voice also requires the current assistant-name prefix on both the request and confirmation:
+Open **Activity** for the intended conversation. The following typed commands use that selection. For voice, say your assistant's name before both the request and the confirmation:
 
 ```text
 review selected event
@@ -90,7 +90,7 @@ No selected conversation or notice means refusal, not name matching or a newest-
 
 Quiet is one run-wide Work/Maintenance choice, not a per-session mute. Turning it off permits only future new notices, never a muted backlog. Completion speech retains its separate exact active voice-session/run consent and full disclosure. Commands cannot enable listening or restore a retired choice.
 
-Selection, choice revision, visibility, private ownership, assistant-name and call-policy changes retire the review. Protected calls refuse this route. Voice audit records the actual voice channel and fixed operation identifiers, never notice/answer content. **Read result** speaks only the selected session and display-only effect, never the notice or result body; it sends no model request.
+Selection, choice revision, visibility, private ownership, assistant-name and call-policy changes retire the review. Protected calls refuse this route. Voice audit records the actual voice channel and fixed operation identifiers, never notice/answer content. `read exact result` speaks only the selected session and display-only effect, never the notice or result body; it sends no model request.
 
 ## Scheduled proactive speech quiet hours
 

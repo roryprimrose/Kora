@@ -75,29 +75,24 @@ priority over finished-reply notices. Switching preserves each conversation's
 unsent text and does not answer or approve anything. See
 [Sessions needing an answer](waiting-questions.md).
 
-There is no separate Work and attention panel or window. **Sessions** retains
-task inspection and **Stop all work**. Search conversation content using
+There is no separate Work and attention panel or window. **Sessions** opens Chat.
+Choose **More session actions > Activity** or type `open all work` to see requests.
+**Stop all work...** requires a separate review across conversations. Search conversation content using
 **Search and filter sessions** in expanded Sessions. The old All work metadata voice
 commands are not content-search commands; without their original admitted
 target they give guidance rather than running a different search or a model.
 
 Reading work does not select a conversation or allow work to run. If Kora can't
-read work, it says so rather than showing an empty list. Choose **Refresh** in
-the selected session to read its work again. Existing readers keep their
+read work, it says so rather than showing an empty list. Choose **Refresh requests** in
+Activity to read that conversation's requests again. Existing readers keep their
 complete-record limits, omitted results and page continuation; removing the
 panel does not remove these safeguards.
 
-## Search session metadata in Session management
+## Find a session by name or ID
 
-Choose **Browse**, **NameSubstring**, **ExactName** or **ExactId**, then explicitly Search.
-Names remain labels, never action authority.
-Name availability and stored lifecycle remain useful filters; generation, name-revision and Unicode-name-length bounds are no longer browsing controls.
+In **Sessions**, open **Search and filter sessions** and select **Search by name or ID**. Choose **Name contains**, **Exact name** or **Session ID** and enter the name or complete ID. Names are case-sensitive. For **Browse all**, leave the search box empty. Choose **Search**.
 
-Browse requires empty query text. Name queries reuse authoritative name validation; substring/whole-name matching is literal ordinal and case-sensitive. ExactId requires the complete canonical nonempty session GUID. Duplicate names remain independent sessions, while invalid or missing exact sources never fall back to an inventory.
-
-Search and Next retain bounded scanning and complete output, including empty nonmatching pages with continuation.
-**Source**, **NameAscending** and **NameDescending** order only a loaded search page, with unnamed rows last for name ordering.
-Query/source/private changes retire stale results; all internal ID, generation, name and metadata-revision validation remains.
+Conversations can have identical names. Check the conversation before acting. Use **Next page** when available, even if the current page is empty. **Original order**, **This page: A to Z** and **This page: Z to A** order only a loaded search page. To [search messages instead](sessions-window.md#find-content-across-conversations), clear **Search by name or ID**.
 
 ## Native local file inspection
 
@@ -301,7 +296,7 @@ Read a catalogue page and select a row. Use **Private one-line Find** in its det
 
 Status gives UTF-16 start/end-exclusive coordinates and a focusable inert exact match span. At a boundary the span hides; reverse using the last cursor without wrapping. **Clear Find**, or Escape here, clears query/match/status without closing or reading.
 
-The same four spoken Find commands described under **All work** also work here. Exactly one visible, current metadata pane must have focus; focus elsewhere, a retired selection or a closed pane is refused.
+The [spoken Find commands](#activated-voice-for-focused-literal-find) also work here. Exactly one visible, current metadata pane must have focus; focus elsewhere, a retired selection or a closed pane is refused.
 They also work in the shared-skill inspector's focused identity Find pane, excluding skill bodies and uninspected files.
 
 Voice uses the existing speech/privacy, microphone-consent, ownership and protected-call checks. Its readback never speaks the literal or matches, and the typed voice audit contains no query/source content. Queries remain only in the current private Find state, not session history.
@@ -453,27 +448,9 @@ A new deliberate **Push to talk** can capture one command after confirmed releas
 
 ### Minimal durable Sessions
 
-Choose **Sessions**, use exact **open sessions**, or press **Ctrl+Shift+S**
-in the compact response. **Refresh** lists existing Active/Done durable IDs
-and generations with bounded user names and metadata revisions, 25 per page
-(50 maximum at the store). Host control sessions carry a fixed name such as
-**Session routing** or **Maintenance**; only preserved legacy sessions are
-explicitly unnamed.
-Selection reads actual typed question history and current task records, never
-a fabricated conversation or progress.
-Next session/question/task/evidence controls are independently bounded.
-Select an exact task from the current page and choose **Inspect exact selected
-task** for its current durable source/state/question and conflict tokens.
-Selection alone does nothing. **Cancel inspected pre-dispatch wait** is a
-separate deliberate action available only for an admitted current-run
-local-version question still waiting before dispatch. It shares the exact
-typed/activated-voice task workflow and commits task/question/audit atomically.
-Stale, expired, foreign, prior-run, answered, dispatched and Unknown work
-refuses; no worker termination or replay is claimed. The native question's
-Cancel button uses that same host workflow, and committed exact-text
-cancellation closes its outstanding native wait without a late answer.
-**Read selected evidence** uses the separate diagnostic/audit projection;
-missing conversation/session sources remain unavailable.
+Choose **Sessions** or type `open sessions` to open Chat. In the selected conversation, choose **More session actions > Activity** and **Refresh requests**. Select a request and choose **Check selected request**. Selecting it alone doesn't cancel it.
+
+If **Cancel selected request** is available, check the request before cancelling. A cancellation request doesn't prove the work stopped. Use **Check work** to see the current outcome. **Session logs** and **Session audit** are separate reads.
 
 Selection and browsing do not redirect questions, approvals, voice input or
 the session message box, and never resume. **Mark Done** and
@@ -484,13 +461,10 @@ privacy, call policy/revision, committed control intent and atomic authoritative
 audit are checked by the writer, not inferred from the display. A conflict or
 failure reports refusal/recovery; refresh before retrying.
 
-Enter a name and choose **Create session** to deliberately create
-a new immutable session ID, Active generation 1 and metadata revision 1.
+Choose **New session** for an empty Active conversation with its own ID and metadata revision.
 This creates no execution task, executor, model context, question, approval or
 permission; Kora retains an administrative control intent/receipt for audit.
-**Rename selected session** applies only to the displayed exact ID and its observed
-generation/metadata revision. Duplicate names are permitted, never ambiguous
-authority. A stale edit is refused: refresh and select the exact ID again.
+Right-click the session and choose **Rename**. Duplicate names are permitted. If the session changed, select the correct one and check its current name before editing.
 Rename is allowed on Done or unresolved-work sessions without resuming,
 abandoning or resolving work, changing grants or extending meaningful activity.
 
@@ -499,28 +473,18 @@ Names must be nonblank NFC Unicode with no surrounding whitespace, at most
 or line/paragraph separators. Invalid names are refused, never silently
 normalized/truncated. Names are intentional private content, stored only in
 the existing private interaction partition, not raw audit/log/activity content.
-The validated transactional v1-to-v2 metadata upgrade and v3 task consolidation preserve existing
-authority/history and does not invent names. Missing/corrupt/unsupported data
-is unavailable, never replaced with empty authority. Create/Rename require
-the same fresh original-user ownership/privacy/call admission and required
-atomic audit as lifecycle controls; protected/unknown call state denies them.
+If Kora can't verify the session, it doesn't invent a name or treat it as a new conversation. Creation and renaming aren't available during protected calls.
 
 Done/resume each advance generation and invalidate old scoped authority.
 Perpetual records remain independent. Resume does not rerun tasks, revive
 approvals or restore/transmit old context. Privacy closure clears this window.
-Full conversations, general effect work queues, name-based voice targeting, automatic archive,
-full recoverable-copy deletion/retention, export and scheduling are not delivered. No live visual,
-screen-reader or OS-session acceptance is claimed by fixture tests.
 
 ### Bounded passive interaction history
 
-Select a session or enter its canonical exact ID, then explicitly **Load history**.
-Next continues the bounded original snapshot; later appends require a fresh read.
-Select a receipt and **Open record details** to freshly resolve its exact retained provenance into the passive native viewer.
+In **Activity**, choose **Read activity**. **More activity** continues the same snapshot; read again to see newer records. Select an entry and choose **Selected activity details** to inspect it without repeating the action.
 
-**Search history** accepts lexical words and optional receipt kind, task state, decision, question status and answer-channel choices, each with explicit **Any**.
-Predicates AND-compose; editing retires results without reading. Enter searches, Next continues, Cancel suppresses pending results, and Clear/Escape clears query, predicates and results.
-Engineering receipt/task/request/source-ID predicates and revision/generation/sequence ranges remain retired. Ordinary receipt states are passive search choices, not current task, answer or approval authority.
+Choose **Find in activity**. Enter whole words and optionally filter by **Activity**, **Request state**, **Decision**, **Question state** and **Answer channel**. Leave a filter on **Any** to include all its values. A result must match all the filters.
+Choose **Find**, then **More matches** if available. **Stop search** stops a search in progress and **Clear** removes the query, filters and results. Finding a recorded decision doesn't approve a new action.
 
 History remains passive: no question answer, approval, replay, task execution, activity renewal or implicit source repair. Unavailable/redacted citations remain explicit; privacy/source/lifetime changes fence late content. Internal exact receipt identity and snapshot validation remains authoritative.
 
@@ -529,7 +493,7 @@ There is no normal enqueue, dispatch, reorder or expired replacement route; reta
 
 ### Logical session disposition
 
-For a conversation with running work, **Review stop and delete** offers **Stop this conversation's running work, then delete this conversation** as one separately confirmed operation. Review itself stops nothing and preserves input.
+For a conversation with running work, choose **Activity > Stop work and delete this conversation...**. Review itself stops nothing and preserves input. Only **Confirm stop and delete** authorizes the operation for that conversation.
 Read the conversation name, exact unsent/pending input and retained-data disclosure, then explicitly choose **Confirm stop and delete** or **Cancel deletion**.
 The review is scrollable and keyboard-focusable; neither opening it nor pressing a navigation control confirms deletion.
 

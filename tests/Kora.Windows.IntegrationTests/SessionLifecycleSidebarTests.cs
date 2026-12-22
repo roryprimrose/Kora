@@ -877,7 +877,7 @@ public sealed partial class SessionLifecycleSidebarTests
             Controller.CreateInteraction = (model, owner) =>
             {
                 PresentationOwner = owner;
-                return Window = responses.PrepareSessions(model, owner, Controller.Open);
+                return Window = responses.PrepareSessions(model, owner);
             };
             Controller.Bind();
             await Controller.ShowInteractionAsync(true, static () => true);

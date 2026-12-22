@@ -47,7 +47,7 @@ public sealed partial class LocalEventBrokerWindowTests
                 {
                     viewer = state;
                     primary = new(native.Main);
-                    primary.AttachSessions(state, owner, static () => { });
+                    primary.AttachSessions(state, owner);
                     return primary;
                 },
             };

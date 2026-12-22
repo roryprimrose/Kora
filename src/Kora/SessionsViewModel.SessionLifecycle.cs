@@ -18,7 +18,6 @@ internal sealed partial class SessionsViewModel
 
     public bool IsDoneConversation => selected is { Authority.IsActive: false };
     public bool HasSessionDeleteReview => sidebarDeletePreview is not null && CanConfirmDisposition;
-    public bool HasManagementDeleteReview => sidebarDeletePreview is null && CanConfirmDisposition;
     public string SessionDeletePrompt => CanConfirmDisposition && dispositionPreview is { } preview
         ? "Delete \"" + (preview.Session.Metadata?.Name.Value ?? SessionName.Default) + "\"?"
         : string.Empty;
@@ -86,7 +85,7 @@ internal sealed partial class SessionsViewModel
         return null;
     }
 
-    internal async Task ReviewNativeDeleteAsync(Func<bool> admitted, bool inChat)
+    internal async Task ReviewNativeDeleteAsync(Func<bool> admitted)
     {
         if (!CanPreviewDisposition || !admitted()) { ReportSessionLifecycleStale(); return; }
         if (CanCancelStopAndDelete)
@@ -122,7 +121,7 @@ internal sealed partial class SessionsViewModel
             if (await SessionChangeBlockerAsync(target, Current) is { } reason) { status = reason; return; }
             await PrepareDispositionAsync(target.Authority.SessionId, target.Authority.Generation,
                 target.Metadata?.Revision.Value ?? 0, Current, Current, lifetime.Token);
-            if (inChat) { sidebarDeletePreview = dispositionPreview; }
+            sidebarDeletePreview = dispositionPreview;
         }, activitySession: target.Authority.SessionId);
     }
 
@@ -148,7 +147,6 @@ internal sealed partial class SessionsViewModel
     {
         OnPropertyChanged(nameof(IsDoneConversation));
         OnPropertyChanged(nameof(HasSessionDeleteReview));
-        OnPropertyChanged(nameof(HasManagementDeleteReview));
         OnPropertyChanged(nameof(SessionDeletePrompt));
         OnPropertyChanged(nameof(SessionDeleteReviewText));
     }

@@ -50,7 +50,7 @@ public sealed class DesktopLockRecoveryTests
             sessions.Bind();
             sessions.OpenCompact();
             sessions.CreateInteraction = (model, owner) =>
-                interaction = responses.PrepareSessions(model, owner, sessions.Open);
+                interaction = responses.PrepareSessions(model, owner);
             await sessions.ShowInteractionAsync(true, static () => true);
             var original = (SessionsViewModel)interaction!.SessionView.DataContext!;
             await original.SelectAsync(original.Sessions.Single(row => row.Authority.SessionId == target.Authority.SessionId));

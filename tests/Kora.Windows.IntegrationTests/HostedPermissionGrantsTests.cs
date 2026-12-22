@@ -33,7 +33,7 @@ public sealed class HostedPermissionGrantsTests
             await using var sessions = new SessionsWindowController(fixture.Main, fixture.Sessions, fixture.Evidence,
                 fixture.Access, NullLogger<SessionsViewModel>.Instance,
                 conversation: fromLogsWithoutSelection ? null : conversation);
-            sessions.CreateInteraction = (model, owner) => response.PrepareSessions(model, owner, sessions.Open);
+            sessions.CreateInteraction = (model, owner) => response.PrepareSessions(model, owner);
             sessions.Bind();
             using var settings = new SettingsWindowController(fixture.Main, NullLogger<SettingsWindowController>.Instance);
             settings.BindWorkbench(response.PrepareWorkbenchOwner, view => response.ShowHostedView(WorkbenchActivity.Settings, view));

@@ -5,7 +5,7 @@ public enum WorkspaceSurfaceTarget
 {
     /// <summary>Reserved navigation input that is not an exact command.</summary>
     Invalid,
-    /// <summary>Compatibility navigation to the existing Sessions management surface.</summary>
+    /// <summary>Compatibility navigation to request results in Activity.</summary>
     AllWork,
     /// <summary>The existing selected-session compact projection.</summary>
     CompactConversation,

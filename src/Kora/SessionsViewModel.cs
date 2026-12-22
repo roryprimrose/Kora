@@ -497,7 +497,7 @@ internal sealed partial class SessionsViewModel(
     });
 
     internal async Task<bool> ReviewDispositionAsync(SessionDispositionReviewCommand command, RequestOrigin origin,
-        Func<bool> admitted, Func<bool> nativeAdmission, CancellationToken token, bool inChat = false)
+        Func<bool> admitted, Func<bool> nativeAdmission, CancellationToken token)
     {
         if (origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice) || command.Error is not null)
         { throw new InvalidOperationException("Disposition review requires an original user preview request."); }
@@ -511,7 +511,7 @@ internal sealed partial class SessionsViewModel(
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, token);
             await PrepareDispositionAsync(new(command.SessionId), new(command.Generation), command.MetadataRevision,
                 admitted, nativeAdmission, cancellation.Token);
-            if (inChat) { sidebarDeletePreview = dispositionPreview; }
+            sidebarDeletePreview = dispositionPreview;
             displayed = true;
         }, activitySession: new(command.SessionId), origin: origin, activityLinks: causes);
         return displayed && CanConfirmDisposition;

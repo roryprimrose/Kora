@@ -26,7 +26,7 @@ internal sealed class HostedMemoryFixture : IAsyncDisposable
         await native.InitializeAsync();
         Presentation = new SessionsPresentationOwner(model);
         Shell = new ResponseWindow(native.Main);
-        Shell.AttachSessions(model, Presentation, static () => { });
+        Shell.AttachSessions(model, Presentation);
         Shell.ShowSessions(expanded: true);
         LayoutMemoryShell();
     }

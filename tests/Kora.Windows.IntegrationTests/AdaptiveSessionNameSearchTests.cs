@@ -165,7 +165,7 @@ public sealed class AdaptiveSessionNameSearchTests
             responses = new(Native.Main, NullLogger<ResponseWindowController>.Instance);
             Sessions = new(Native.Main, Native.Sessions, Native.Evidence, Native.Access,
                 NullLogger<SessionsViewModel>.Instance, conversation: conversation);
-            Sessions.CreateInteraction = (model, owner) => Window = responses.PrepareSessions(model, owner, Sessions.Open);
+            Sessions.CreateInteraction = (model, owner) => Window = responses.PrepareSessions(model, owner);
             Sessions.Bind();
             commands = new(Native.Main, Native.Access, Sessions);
             commands.Bind();

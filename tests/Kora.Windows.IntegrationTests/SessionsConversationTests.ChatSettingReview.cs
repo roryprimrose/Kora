@@ -16,7 +16,7 @@ public sealed partial class SessionsConversationTests
         SessionsPresentationOwner owner, bool compact)
     {
         var window = new ResponseWindow(main);
-        window.AttachSessions(model, owner, static () => throw new InvalidOperationException("The setting review must stay in Chat."));
+        window.AttachSessions(model, owner);
         window.ShowStartupSessions(expanded: !compact);
         AssertSettingReviewChat(window, compact);
         return window;

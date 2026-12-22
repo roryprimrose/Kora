@@ -45,7 +45,7 @@ public sealed partial class SessionAttachmentWindowTests
                 new NewRequestFindNoAdmission(), storage.Time, NullLogger<SessionConversationService>.Instance);
             using var workspace = new SessionsWindowController(native.Main, sessions, native.Evidence, access,
                 NullLogger<SessionsViewModel>.Instance, attachments: controller, conversation: conversation);
-            workspace.CreateInteraction = (model, owner) => responses.PrepareSessions(model, owner, workspace.Open);
+            workspace.CreateInteraction = (model, owner) => responses.PrepareSessions(model, owner);
             workspace.Bind();
             await workspace.ShowInteractionAsync(false, static () => true);
             var shell = responses.PrepareWorkbenchOwner();

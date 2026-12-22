@@ -63,7 +63,7 @@ public sealed partial class SessionsConversationTests
                 composed.Access, Microsoft.Extensions.Logging.Abstractions.NullLogger<SessionsViewModel>.Instance,
                 memories: composed.Memories, conversation: composed.Conversation, instructionUse: broker);
             ResponseWindow? surface = null;
-            controller.CreateInteraction = (state, owner) => surface = responses.PrepareSessions(state, owner, controller.Open);
+            controller.CreateInteraction = (state, owner) => surface = responses.PrepareSessions(state, owner);
             controller.Bind();
             await controller.ShowInteractionAsync(true, static () => true);
             var model = (SessionsViewModel)surface!.SessionView.DataContext!;

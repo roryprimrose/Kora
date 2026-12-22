@@ -142,7 +142,7 @@ public sealed partial class SessionsConversationTests
             using var controller = new SessionsWindowController(main, composed.Workspace, native.Evidence,
                 composed.Access, NullLogger<SessionsViewModel>.Instance, conversation: composed.Conversation);
             ResponseWindow? surface = null;
-            controller.CreateInteraction = (state, owner) => surface = responses.PrepareSessions(state, owner, controller.Open);
+            controller.CreateInteraction = (state, owner) => surface = responses.PrepareSessions(state, owner);
             controller.Bind();
             await controller.ShowInteractionAsync(true, static () => true);
             var model = (SessionsViewModel)surface!.SessionView.DataContext!;

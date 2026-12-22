@@ -44,7 +44,7 @@ public sealed partial class SessionsConversationTests
             await desktop.InitializeAsync();
             var presentation = new SessionsPresentationOwner(model);
             var parent = new ResponseWindow(desktop.Main);
-            parent.AttachSessions(model, presentation, static () => { });
+            parent.AttachSessions(model, presentation);
             try
             {
                 await PrepareMemoryContext(model);

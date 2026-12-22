@@ -50,7 +50,7 @@ public sealed partial class SessionsConversationTests
                 new(NullLogger<NativeDetailRenderer>.Instance), static () => true,
                 NullLogger<QuestionWindowController>.Instance, () => composed.Access.ControlRevision);
             var owner = new ResponseWindow(native.Main);
-            owner.AttachSessions(model, new SessionsPresentationOwner(model), static () => { });
+            owner.AttachSessions(model, new SessionsPresentationOwner(model));
             controller.BindSessionWorkbench(owner);
             owner.ShowSessions(false);
             owner.Activate();

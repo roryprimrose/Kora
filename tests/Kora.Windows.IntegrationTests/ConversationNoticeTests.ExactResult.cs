@@ -151,7 +151,7 @@ public sealed partial class ConversationNoticeTests
             await viewer.SelectAsync(viewer.Sessions.Single(row => row.Authority.SessionId == exact.SessionId));
             var owner = new SessionsPresentationOwner(viewer);
             primary = new(native.Main);
-            primary.AttachSessions(viewer, owner, static () => { });
+            primary.AttachSessions(viewer, owner);
             primary.ShowSessions(expanded: true);
             primary.SessionView.ShowReviewTarget(activity: true);
             try

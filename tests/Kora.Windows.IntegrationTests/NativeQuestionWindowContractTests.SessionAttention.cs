@@ -140,7 +140,7 @@ public sealed partial class NativeQuestionWindowContractTests
             var chat = new SessionsViewModel(WindowsSqliteSessionWorkspaceTests.Service(f, access),
                 native.Evidence, access, NullLogger<SessionsViewModel>.Instance);
             var owner = new ResponseWindow(native.Main);
-            owner.AttachSessions(chat, new SessionsPresentationOwner(chat), static () => { });
+            owner.AttachSessions(chat, new SessionsPresentationOwner(chat));
             owner.Show();
             owner.Activate();
             try

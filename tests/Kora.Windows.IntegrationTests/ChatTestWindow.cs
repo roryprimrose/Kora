@@ -55,7 +55,7 @@ internal sealed class ChatTestWindow : Window
         controller.CreateInteraction = (model, owner) =>
         {
             var window = new ResponseWindow(main);
-            window.AttachSessions(model, owner, controller.Open);
+            window.AttachSessions(model, owner);
             return window;
         };
 }

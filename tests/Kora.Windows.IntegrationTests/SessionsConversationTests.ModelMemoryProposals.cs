@@ -67,7 +67,7 @@ public sealed partial class SessionsConversationTests
             main.BindEvidenceVoiceSelection(() => new(target, () => selected && model.SelectedSessionRecord == target));
             var owner = new SessionsPresentationOwner(model, main);
             var window = new ResponseWindow(main);
-            window.AttachSessions(model, owner, static () => { });
+            window.AttachSessions(model, owner);
             window.ShowSessions(expanded: true);
             try
             {

@@ -178,7 +178,7 @@ internal sealed partial class SessionInteractionView
                     SessionRenameInput.SelectAll();
                     break;
                 case RowAction.Delete:
-                    await model.ReviewNativeDeleteAsync(Current, inChat: true);
+                    await model.ReviewNativeDeleteAsync(Current);
                     break;
             }
         };

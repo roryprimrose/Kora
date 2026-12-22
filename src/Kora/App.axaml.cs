@@ -373,7 +373,7 @@ public sealed partial class App : Avalonia.Application
                 view => responseWindow.ShowHostedView(WorkbenchActivity.NewRequest, view));
             sessionsWindow.CreateInteraction = (state, owner) =>
             {
-                var primary = responseWindow.PrepareSessions(state, owner, sessionsWindow.Open);
+                var primary = responseWindow.PrepareSessions(state, owner);
                 primary.SessionView.BindChatActions(newRequestWindow.Open, attachmentCatalogue.Open);
                 conversationQuestionWorkbench = primary;
                 questionWindow.BindSessionWorkbench(primary);

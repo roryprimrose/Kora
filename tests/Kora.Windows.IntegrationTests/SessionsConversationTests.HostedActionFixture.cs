@@ -23,7 +23,7 @@ public sealed partial class SessionsConversationTests
         internal void Show(bool expanded = true)
         {
             Window.Closed += (_, _) => closed = true;
-            Window.AttachSessions(model, owner, static () => { });
+            Window.AttachSessions(model, owner);
             Window.ShowSessions(expanded);
             Dispatcher.UIThread.RunJobs();
         }

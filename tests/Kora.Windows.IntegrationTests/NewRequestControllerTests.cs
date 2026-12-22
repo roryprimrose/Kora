@@ -134,7 +134,7 @@ public sealed partial class NewRequestControllerTests
             requests.Bind();
             sessions.CreateInteraction = (model, presentation) =>
             {
-                var primary = responses.PrepareSessions(model, presentation, sessions.Open);
+                var primary = responses.PrepareSessions(model, presentation);
                 primary.SessionView.BindChatActions(requests.Open, () => throw new InvalidOperationException());
                 return primary;
             };

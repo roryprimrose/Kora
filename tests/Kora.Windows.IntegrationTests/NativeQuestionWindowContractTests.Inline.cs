@@ -101,7 +101,7 @@ public sealed partial class NativeQuestionWindowContractTests
             var model = await CreateModelAsync(fixture, static () => true);
             var owner = new ResponseWindow(native.Main);
             var chat = new SessionsViewModel(native.Sessions, native.Evidence, native.Access, NullLogger<SessionsViewModel>.Instance);
-            owner.AttachSessions(chat, new SessionsPresentationOwner(chat), static () => { });
+            owner.AttachSessions(chat, new SessionsPresentationOwner(chat));
             try
             {
                 owner.ShowSessions(true);

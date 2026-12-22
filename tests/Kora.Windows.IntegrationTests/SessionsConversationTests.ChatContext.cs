@@ -439,7 +439,7 @@ public sealed partial class SessionsConversationTests
             model.ComposerBody = "unrelated unsent question";
             var window = new ResponseWindow(native.Main);
             var owner = new SessionsPresentationOwner(model);
-            window.AttachSessions(model, owner, static () => { });
+            window.AttachSessions(model, owner);
             window.ShowSessions(expanded: true);
             try
             {

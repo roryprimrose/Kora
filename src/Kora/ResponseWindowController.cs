@@ -54,12 +54,12 @@ public sealed partial class ResponseWindowController : IDisposable, ICurrentResp
     internal void ShowHostedView(WorkbenchActivity activity, Avalonia.Controls.Control view) =>
         EnsureWindow().ShowHostedView(activity, view);
 
-    internal ResponseWindow PrepareSessions(SessionsViewModel model, SessionsPresentationOwner owner, Action management)
+    internal ResponseWindow PrepareSessions(SessionsViewModel model, SessionsPresentationOwner owner)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         var current = EnsureWindow();
         if (current.SessionView.DataContext is null)
-        { current.AttachSessions(model, owner, management); }
+        { current.AttachSessions(model, owner); }
         else if (!ReferenceEquals(current.SessionView.DataContext, model))
         { throw new InvalidOperationException("The response window belongs to another session presentation."); }
         model.BindAutomaticDetails(this);

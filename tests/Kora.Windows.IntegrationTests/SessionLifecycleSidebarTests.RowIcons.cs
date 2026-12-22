@@ -83,7 +83,36 @@ public sealed partial class SessionLifecycleSidebarTests
             var duplicate = await f.Native.Sessions.CreateAsync(new(f.Done.Metadata!.Name.Value), RequestOrigin.LocalUi, f.Native.Token);
             var other = await f.Native.Sessions.ChangeLifecycleAsync(duplicate.Authority.SessionId,
                 duplicate.Authority.Generation, false, RequestOrigin.LocalUi, f.Native.Token);
+            (f.Done.Authority.SessionId != other.SessionId).Should().BeTrue();
+            bool PageReady(out string state)
+            {
+                var page = f.Model.Sessions;
+                var targetReady = page.Any(item => item.Authority == f.Target.Authority && item.Authority.IsActive);
+                var doneReady = page.Any(item => item.Authority == f.Done.Authority && !item.Authority.IsActive);
+                var otherReady = page.Any(item => item.Authority == other && !item.Authority.IsActive);
+                state = $"page={f.Model.HasSessionListPage}, count={page.Count}, active={targetReady}, done={doneReady}, "
+                    + $"other={otherReady}, reload={f.Model.ListReloadOperation.Status}";
+                return targetReady && doneReady && otherReady;
+            }
+
+            var published = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            void OnPublished(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+            {
+                if (args.PropertyName is nameof(SessionsViewModel.Sessions) && PageReady(out _)) { published.TrySetResult(); }
+            }
+            f.Model.PropertyChanged += OnPublished;
+            try
+            {
+                if (!PageReady(out _)) { await published.Task.WaitAsync(TimeSpan.FromSeconds(10), f.Native.Token); }
+            }
+            catch (TimeoutException exception)
+            {
+                PageReady(out var readiness);
+                throw new TimeoutException($"The sidebar did not publish the committed sessions: {readiness}", exception);
+            }
+            finally { f.Model.PropertyChanged -= OnPublished; }
             await f.Settle();
+            PageReady(out var currentPage).Should().BeTrue("the same sessions must remain available before selection: {0}", currentPage);
             await f.Select(f.Target);
             f.Model.ComposerBody = "keep my current conversation";
             if (selected) { await f.Select(f.Done); }

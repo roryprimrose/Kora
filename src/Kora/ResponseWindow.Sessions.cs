@@ -39,7 +39,7 @@ public sealed partial class ResponseWindow
         return () => presented && epoch == Interlocked.Read(ref sessionPresentationEpoch);
     }
 
-    internal void AttachSessions(SessionsViewModel model, SessionsPresentationOwner owner, Action management)
+    internal void AttachSessions(SessionsViewModel model, SessionsPresentationOwner owner)
     {
         SessionWorkspace.DataContext = model;
         SessionWorkspace.BindListSearchVoice(viewModel, this);

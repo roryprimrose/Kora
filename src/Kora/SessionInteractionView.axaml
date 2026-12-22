@@ -105,6 +105,7 @@
       <Setter Property="Background" Value="{DynamicResource KoraAccentBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource KoraAccentForegroundBrush}" />
       <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
     </Style>
     <Style Selector="Border.chat-choice-menu Button:not(.icon):not(:disabled):pressed /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource KoraPrimaryBrush}" />
@@ -120,6 +121,7 @@
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource KoraMutedForegroundBrush}" />
       <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
     </Style>
     <Style Selector="ToggleButton.session-switcher">
       <Setter Property="HorizontalAlignment" Value="Left" />

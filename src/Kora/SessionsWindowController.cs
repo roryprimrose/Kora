@@ -547,7 +547,7 @@ internal sealed partial class SessionsWindowController(
         if (interaction is null)
         {
             var opened = CreateInteraction is { } create ? create(model!, presentation!) : new ResponseWindow(main);
-            if (CreateInteraction is null) { opened.AttachSessions(model!, presentation!, Open); }
+            if (CreateInteraction is null) { opened.AttachSessions(model!, presentation!); }
             interaction = opened;
             opened.SessionView.ReviewSurfaceChanged += OnReviewSurfaceChanged;
             OnReviewSurfaceChanged(opened.SessionView, EventArgs.Empty);
@@ -794,7 +794,7 @@ internal sealed partial class SessionsWindowController(
             && ReferenceEquals(model, state) && access.CanInspect && access.CanControl && main.CanRevealPrivatePresentation;
         return command.StopRunningWork
             ? await state.ReviewStopAndDeleteCommandAsync(command, origin, admitted, NativeAdmission, token)
-            : await state.ReviewDispositionAsync(command, origin, admitted, NativeAdmission, token, inChat: interaction is not null);
+            : await state.ReviewDispositionAsync(command, origin, admitted, NativeAdmission, token);
     }
 
     public ISessionDispositionReviewPresenter.SessionReviewDecision? CaptureDispositionConfirmation(SessionDispositionReviewCommand command) =>

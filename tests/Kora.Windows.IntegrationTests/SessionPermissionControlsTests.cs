@@ -71,13 +71,15 @@ public sealed class SessionPermissionControlsTests
                 {
                     var row = view.FindControl<Button>(name)!;
                     row.Click += (_, _) => clicks++;
-                    var bounds = row.Bounds;
+                    var opening = row.Bounds;
                     var text = ((StackPanel)row.Content!).Children.OfType<TextBlock>().ToArray();
                     var presenter = ChatRowPresenter(row);
                     root.FocusManager!.Focus(null);
                     root.MouseMove(new Point(1, 1));
                     RenderChatPopup(root);
                     ChatBrushColor(presenter.Background).Should().Be(Colors.Transparent);
+                    var bounds = row.Bounds;
+                    bounds.Should().Be(opening, "the neutral render must not resize the opening row");
                     foreach (var target in new Control[] { text[0], text[1], row })
                     {
                         var point = target.TranslatePoint(new Point(target.Bounds.Width - 5, target.Bounds.Height / 2), root)!.Value;
@@ -89,11 +91,13 @@ public sealed class SessionPermissionControlsTests
                             ChatBrushColor(label.Foreground).Should().Be(ChatResourceColor(window, "KoraAccentForegroundBrush"));
                         }
                         AssertChatRowPixels(root, row, ChatResourceColor(window, "KoraAccentBrush"));
+                        presenter.BorderThickness.Should().Be(row.BorderThickness);
                         row.Bounds.Should().Be(bounds, "hover must not move or resize either line");
                     }
                     var pressed = row.TranslatePoint(new Point(row.Bounds.Width - 5, row.Bounds.Height / 2), root)!.Value;
                     root.MouseDown(pressed, MouseButton.Left);
                     RenderChatPopup(root);
+                    row.Bounds.Should().Be(bounds);
                     ChatBrushColor(presenter.Background).Should().Be(ChatResourceColor(window, "KoraPrimaryBrush"));
                     root.MouseMove(new Point(1, 1));
                     root.MouseUp(new Point(1, 1), MouseButton.Left);
@@ -114,6 +118,7 @@ public sealed class SessionPermissionControlsTests
                     ChatBrushColor(presenter.Background).Should().Be(Colors.Transparent);
                     ChatBrushColor(presenter.Foreground).Should().Be(ChatResourceColor(window, "KoraMutedForegroundBrush"));
                     row.Focus(NavigationMethod.Tab).Should().BeFalse();
+                    presenter.BorderThickness.Should().Be(row.BorderThickness);
                     row.Bounds.Should().Be(bounds);
                     AssertChatRowPixels(root, row, ChatResourceColor(window, "KoraSurfaceBrush"));
                     row.IsEnabled = true;

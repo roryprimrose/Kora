@@ -310,7 +310,7 @@ public sealed class SessionComposerLifecycleTests
             Controller.OpenCompact();
             responses = new(Native.Main, NullLogger<ResponseWindowController>.Instance);
             Controller.CreateInteraction = (model, owner) =>
-                Interaction = responses.PrepareSessions(model, owner, Controller.Open);
+                Interaction = responses.PrepareSessions(model, owner);
             await Controller.ShowInteractionAsync(true, static () => true);
             Model = (SessionsViewModel)Interaction.SessionView.DataContext!;
             Model.SessionFilter = SessionListFilter.All;

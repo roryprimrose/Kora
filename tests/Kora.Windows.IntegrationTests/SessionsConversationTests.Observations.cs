@@ -62,7 +62,7 @@ public sealed partial class SessionsConversationTests
                 composed.Access, NullLogger<SessionsViewModel>.Instance, details: details, conversation: composed.Conversation);
             ResponseWindow? window = null;
             sessions.CreateInteraction = (model, owner) =>
-                window = responses.PrepareSessions(model, owner, sessions.Open);
+                window = responses.PrepareSessions(model, owner);
             sessions.Bind();
             using var commands = new WorkspaceSurfaceCommandController(native.Main, composed.Access, sessions);
             commands.Bind();

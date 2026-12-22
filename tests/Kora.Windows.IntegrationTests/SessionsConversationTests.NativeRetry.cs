@@ -369,7 +369,7 @@ public sealed partial class SessionsConversationTests
             adapter.Inputs.Single().Should().Contain("first context").And.Contain("timeout before restart");
             await model.ChangeNativeLifecycleAsync(model.SelectedSessionRecord!, false, static () => true);
             model.IsDoneConversation.Should().BeTrue(model.Status);
-            await model.ReviewNativeDeleteAsync(static () => true, inChat: true);
+            await model.ReviewNativeDeleteAsync(static () => true);
             model.HasSessionDeleteReview.Should().BeTrue(model.Status);
             await model.ConfirmDispositionAsync();
             f.Count("conversation_messages").Should().Be(0);

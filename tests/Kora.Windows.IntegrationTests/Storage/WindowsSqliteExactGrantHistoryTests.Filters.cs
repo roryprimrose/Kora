@@ -202,6 +202,7 @@ public sealed partial class WindowsSqliteExactGrantHistoryTests
                 await state.InspectAsync(f.Token);
                 state.Reviewed = true;
                 await state.ReadHistoryAsync(f.Token);
+                ExpandHistory(window, state, troubleshooting: true);
                 var outcome = window.GetVisualDescendants().OfType<ComboBox>().Single(item =>
                     AutomationProperties.GetName(item)?.StartsWith("Exact grant history committed event outcome", StringComparison.Ordinal) == true);
                 var initiator = window.GetVisualDescendants().OfType<ComboBox>().Single(item =>

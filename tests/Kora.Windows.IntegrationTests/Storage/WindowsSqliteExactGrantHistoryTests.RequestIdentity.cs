@@ -275,6 +275,7 @@ public sealed partial class WindowsSqliteExactGrantHistoryTests
                 state.Selected = state.Records[0];
                 await state.InspectAsync(f.Token);
                 await state.ReadHistoryAsync(f.Token);
+                ExpandHistory(window, state, troubleshooting: true);
                 var inputs = RequestIdentityControlNames.Select(name => window.GetVisualDescendants().OfType<TextBox>().Single(item =>
                     AutomationProperties.GetName(item)?.StartsWith(name, StringComparison.Ordinal) == true)).ToArray();
                 foreach (var input in inputs)

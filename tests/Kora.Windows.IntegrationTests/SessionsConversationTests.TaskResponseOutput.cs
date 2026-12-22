@@ -41,7 +41,7 @@ public sealed partial class SessionsConversationTests
             await model.SelectAsync(model.Sessions.Single());
             var owner = new SessionsPresentationOwner(model, native.Main);
             var chat = compact ? null : new ChatTestWindow(model, owner);
-            Window window = chat ?? new CompactSessionWindow(model, owner);
+            Window window = chat is null ? new CompactSessionWindow(model, owner) : chat;
             window.Show();
             try
             {

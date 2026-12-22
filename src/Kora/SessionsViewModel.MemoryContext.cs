@@ -3,6 +3,8 @@ using System.Text.Json;
 using Avalonia.Threading;
 using Kora.Application.Memory;
 using Kora.Core.Commands;
+using Kora.Core.Dependencies;
+using Kora.Core.Memory;
 
 namespace Kora;
 
@@ -33,13 +35,30 @@ internal sealed partial class SessionsViewModel
         && !string.IsNullOrWhiteSpace(memoryContextRequest);
     public bool CanConfirmMemoryContext => CanCompose && MemorySourceCurrent && memoryContextReview?.Current == true;
     public bool CanCancelMemoryContext => memoryContextReview is not null || memoryContextSelection.Length > 0;
-    public string ChatMemoryReview => MemorySourceCurrent && memoryContextReview is { Current: true } review
-        && review.Records is [{ Candidate: { } candidate }]
-        ? $"Use this {candidate.ContentClass} memory from "
-            + (deviceProfileMemory ? "this Windows account" : "this conversation")
-            + " for one answer on this device, without tools or other sources. Your question and the result stay in this conversation."
-            + "\n\nMemory:\n" + candidate.Value + "\n\nQuestion:\n" + review.UserRequest
-        : string.Empty;
+    public string ChatMemoryReview
+    {
+        get
+        {
+            if (!MemorySourceCurrent || memoryContextReview is not { Current: true } review) { return string.Empty; }
+            var records = review.Records;
+            if (records.IsEmpty) { return string.Empty; }
+            var scope = deviceProfileMemory ? "this Windows account" : "this conversation";
+            var text = new StringBuilder(records.Length == 1 ? "Use this memory from " : $"Use these {records.Length} memories from ")
+                .Append(scope).Append(" for one answer on this device, without tools or other sources. ")
+                .Append("Your question and the result stay in this conversation. This review expires after two minutes.");
+            for (var index = 0; index < records.Length; index++)
+            {
+                var candidate = records[index].Candidate!;
+                text.Append("\n\n").Append(index + 1).Append(". ").Append(candidate.ContentClass).Append(":\n").Append(candidate.Value);
+            }
+            return text.Append("\n\nQuestion:\n").Append(review.UserRequest).ToString();
+        }
+    }
+
+    private static bool EligibleAccountChoice(MemorySummary row) => row.Scope.Kind == MemoryScopeKind.DeviceProfile
+        && row.Review == MemoryReviewState.Admitted && row.Retention == MemoryRetentionState.Enabled;
+    internal IReadOnlyList<MemorySummary> AccountQuestionChoices => !deviceProfileMemory ? [] : [.. MemoryRecords.Where(EligibleAccountChoice)];
+    public bool HasAccountQuestionChoices => deviceProfileMemory && MemoryRecords.Any(EligibleAccountChoice);
 
     internal void RetireChatMemoryAnswer()
     {
@@ -76,7 +95,7 @@ internal sealed partial class SessionsViewModel
     {
         if (notifying || !CanReadMemories || !MemorySourceCurrent || conversationBusy) { return; }
         RetireMemoryContext();
-        if (selection.Count > Kora.Core.Dependencies.ModelContextEnvelope.MaximumEvidenceItems
+        if (selection.Count > ModelContextEnvelope.MaximumEvidenceItems
             || selection.Any(row => !MemoryRecords.Contains(row)))
         { status = "Choose up to 16 memories from the list."; }
         else { memoryContextSelection = selection.ToArray(); }
@@ -97,7 +116,7 @@ internal sealed partial class SessionsViewModel
         review.Retired += () => Dispatcher.UIThread.Post(NotifyMemoryContext);
         conversationStatus = "Check the memories you chose and your message, then confirm to send or cancel. "
             + "This check expires after two minutes.";
-    });
+    }, requireOriginalInput: deviceProfileMemory);
 
     public Task ConfirmMemoryContextAsync() => RunConversationAsync(async (_, live) =>
     {
@@ -117,7 +136,7 @@ internal sealed partial class SessionsViewModel
                 : string.Empty;
         }
         finally { RetireMemoryContext(clearOutcome: false); }
-    }, submission: true);
+    }, submission: true, requireOriginalInput: deviceProfileMemory);
 
     public void CancelMemoryContext()
     {
@@ -147,7 +166,7 @@ internal sealed partial class SessionsViewModel
     private void NotifyMemoryContext()
     {
         foreach (var name in new[] { nameof(MemoryContextSelection), nameof(MemoryContextRequest),
-            nameof(MemoryContextDetail), nameof(ChatMemoryReview), nameof(MemoryContextOutcome), nameof(CanReviewMemoryContext),
+            nameof(MemoryContextDetail), nameof(ChatMemoryReview), nameof(HasAccountQuestionChoices), nameof(MemoryContextOutcome), nameof(CanReviewMemoryContext),
             nameof(CanConfirmMemoryContext), nameof(CanCancelMemoryContext) })
         { OnPropertyChanged(name); }
     }

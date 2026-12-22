@@ -45,12 +45,14 @@ public sealed partial class AdaptiveInteractionTests
             model.SetCurrentValue(ContentControl.ContentProperty, modelLabel);
             Button[] actions =
             [
+                view.FindControl<Button>("ToolsButton")!,
+                view.FindControl<ToggleButton>("AttachmentButton")!,
                 view.FindControl<Button>("SessionPushToTalk")!,
                 view.FindControl<Button>("StopLocalAnswer")!,
                 view.FindControl<Button>("SubmitMessage")!,
                 view.FindControl<Button>("SubmitOptions")!,
             ];
-            actions[1].IsVisible = true;
+            view.FindControl<Button>("StopLocalAnswer")!.IsVisible = true;
 
             foreach (var expanded in ComposerLayoutModes)
             {
@@ -124,7 +126,7 @@ public sealed partial class AdaptiveInteractionTests
                 HeadlessSession.SetActivation(window, true);
                 window.MouseMove(new Point(1, 1));
                 RenderComposerToolbar(window);
-                foreach (var control in new Button[] { permission, send, options })
+                foreach (var control in new Button[] { permission, view.FindControl<Button>("ToolsButton")!, view.FindControl<ToggleButton>("AttachmentButton")!, send, options })
                 {
                     var bounds = control.Bounds;
                     var presenter = control.GetVisualDescendants().OfType<ContentPresenter>()
@@ -202,6 +204,111 @@ public sealed partial class AdaptiveInteractionTests
 
     private static Color ComposerColor(IBrush? brush) =>
         brush.Should().BeAssignableTo<ISolidColorBrush>().Which.Color;
+
+    [Fact]
+    public async Task TrayNewSessionBypassesRecentSelectionAndCreatesExactlyOneChat()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            f.Sessions.ShowStartupWorkspace(false, static () => true);
+            var window = f.Window!;
+            var before = await f.Native.Interactions.ReadMetadataPageAsync(null, 25, f.Native.Token);
+            var selected = new HashSet<Guid>();
+            f.Model.PropertyChanged += (_, _) =>
+            {
+                if (f.Model.SelectedSessionRecord is { } row) { selected.Add(row.Authority.SessionId.Value); }
+            };
+            window.Hide();
+            await window.StartNewSessionAsync();
+            var created = f.Model.SelectedSessionRecord!;
+            var after = await f.Native.Interactions.ReadMetadataPageAsync(null, 25, f.Native.Token);
+            after.Records.Length.Should().Be(before.Records.Length + 1);
+            before.Records.Should().NotContain(row => row.Authority.SessionId == created.Authority.SessionId);
+            selected.Should().Equal(created.Authority.SessionId.Value);
+            window.IsExpanded.Should().BeFalse();
+            window.IsSessionWorkspacePresented.Should().BeTrue();
+            f.Model.CanCompose.Should().BeTrue();
+            f.Model.ComposerBody.Should().BeEmpty();
+            f.Admission.Calls.Should().Be(0);
+        });
+    }
+
+    [Fact]
+    public async Task ReuseOnChatMessageReviewsOnlyThatOriginalWithoutSubmittingTheCurrentDraft()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            await f.Run("show sessions");
+            f.Admission.AllowUnavailable = true;
+            var view = f.Window!.SessionView;
+            f.Model.ComposerBody = "the original question";
+            view.FindControl<Button>("SubmitMessage")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await view.Operation;
+            Dispatcher.UIThread.RunJobs();
+            f.Window.UpdateLayout();
+            var original = f.Model.ConversationMessages.Single();
+            f.Model.ComposerBody = "not the original";
+            var before = f.Admission.Calls;
+            var reviews = 0;
+            f.Sessions.ReviewOriginalMessageReuse = (source, message, owner, admitted, _) =>
+            {
+                admitted().Should().BeTrue();
+                owner.Should().BeSameAs(f.Window);
+                source.Should().Be(f.Model.SelectedSessionRecord);
+                message.Should().BeSameAs(original);
+                reviews++;
+                return Task.FromResult(string.Empty);
+            };
+            var reuse = view.GetVisualDescendants().OfType<Button>().Single(button =>
+                string.Equals(button.Name, "ReviewOriginalMessageReuse", StringComparison.Ordinal));
+            reuse.Focus(NavigationMethod.Tab).Should().BeTrue();
+            reuse.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await f.Owner!.ReuseOperation;
+            reviews.Should().Be(1);
+            f.Admission.Calls.Should().Be(before);
+            f.Model.ComposerBody.Should().Be("not the original");
+            f.Model.ConversationMessages.Should().ContainSingle();
+        });
+    }
+
+    [Fact]
+    public async Task AttachmentMenuEscapeAndChangedSessionRetireTheOriginalGesture()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            await f.Run("show sessions");
+            var window = f.Window!;
+            var view = window.SessionView;
+            var catalogue = 0;
+            view.BindChatActions(() => throw new InvalidOperationException("Not a draft action"), () => catalogue++);
+            var toggle = view.FindControl<ToggleButton>("AttachmentButton")!;
+            var browse = view.FindControl<Button>("BrowseAttachments")!;
+            HeadlessSession.SetActivation(window, true);
+            toggle.IsChecked = true;
+            Dispatcher.UIThread.RunJobs();
+            browse.Focus().Should().BeTrue();
+            window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            toggle.IsChecked.Should().BeFalse();
+            toggle.IsFocused.Should().BeTrue();
+            window.IsVisible.Should().BeTrue();
+            toggle.IsChecked = true;
+            await f.Model.OpenAsync(f.Model.Sessions.First(row => row != f.Model.SelectedSessionRecord && row.Authority.IsActive));
+            toggle.IsChecked.Should().BeFalse();
+            browse.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            catalogue.Should().Be(0);
+            toggle.IsChecked = true;
+            browse.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            catalogue.Should().Be(1);
+            f.Admission.Calls.Should().Be(0);
+        });
+    }
 
     [Fact]
     public async Task NewChatOpensAnEmptySessionInPlaceAndKeepsTheOtherSessionsUnsentInput()

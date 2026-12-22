@@ -10,6 +10,7 @@ using Avalonia.VisualTree;
 using Kora.Core.Presentation;
 using Kora.Core.Diagnostics;
 using Kora.Application.Diagnostics;
+using Kora.Application.Hosting;
 using Kora.Controls;
 using Kora.Core.Conversation;
 using Avalonia.Interactivity;
@@ -19,7 +20,6 @@ namespace Kora;
 
 internal sealed partial class SessionInteractionView : UserControl
 {
-    internal event EventHandler? ManagementRequested;
     internal Task Operation { get; private set; } = Task.CompletedTask;
     internal Task CancellationOperation { get; private set; } = Task.CompletedTask;
     private SessionDetailView? activeDetails;
@@ -29,6 +29,7 @@ internal sealed partial class SessionInteractionView : UserControl
     private NativeViewLifetime? auditPresentation;
     private CancellationTokenSource? switcherRead;
     private Func<bool>? switcherSource;
+    private Func<bool>? attachmentSource;
     private readonly ConversationViewport conversationReader;
     private Guid? selectedSession;
     private readonly Dictionary<DetailContentReference, DetailReadingPosition> readingPositions = [];
@@ -70,7 +71,6 @@ internal sealed partial class SessionInteractionView : UserControl
         && ConversationTabs.SelectedItem == ConversationTab;
     private long conversationPresentationRevision;
     internal long ConversationPresentationRevision => Interlocked.Read(ref conversationPresentationRevision);
-    internal void NotifyManagementPresentationChanged() => PresentationChanged?.Invoke(this, EventArgs.Empty);
 
     public SessionInteractionView()
     {
@@ -94,17 +94,26 @@ internal sealed partial class SessionInteractionView : UserControl
             {
                 presentation.PresentationChanged += (_, _) =>
                 {
-                    if (!presentation.IsPresented) { RetireSessionSwitcher(); }
+                    if (!presentation.IsPresented) { RetireSessionSwitcher(); AttachmentMenu.IsOpen = false; }
+                    CheckToolsPresentation();
+                    UpdateChatReviewPresentation();
                 };
+                UpdateChatReviewPresentation();
             }
         };
         BindChatModelPreparation();
         BindSessionGroups();
         BindSessionLifecycle();
-        ConversationTabs.SelectionChanged += (_, _) =>
+        BindContextActions();
+        BindSessionReviews();
+        BindTools();
+        ConversationTabs.SelectionChanged += (_, args) =>
         {
+            if (!ReferenceEquals(args.Source, ConversationTabs)) { return; }
             Interlocked.Increment(ref conversationPresentationRevision);
             replyPresentation.Retire();
+            CloseTools();
+            UpdateChatReviewPresentation();
             conversationReader.Suspend();
             ScheduleChatModelPreparation();
         };
@@ -120,7 +129,14 @@ internal sealed partial class SessionInteractionView : UserControl
         };
         ReadSessionLogs.Click += async (_, _) => await Run(model => model.ReadEvidenceDetailsAsync(EvidenceSource.Log));
         ReadSessionAudit.Click += async (_, _) => await Run(model => model.ReadEvidenceDetailsAsync(EvidenceSource.AuthorityAudit));
-        ReadActivity.Click += async (_, _) => await Run(model => model.ReadHistoryAsync());
+        NativeSessionGesture.Bind(CheckWork, CaptureWorkCheck);
+        NativeSessionGesture.Bind(CheckUncertainWork, CaptureWorkCheck);
+        AttachmentMenu.Opened += (_, _) => OpenAttachmentMenu();
+        AttachmentMenu.Closed += (_, _) => attachmentSource = null;
+        NativeSessionGesture.Bind(AttachFile, () => CaptureAttachmentAction(AttachFile, model => model.OpenAttachment(attach: true)));
+        NativeSessionGesture.Bind(InspectAttachment, () => CaptureAttachmentAction(InspectAttachment, model => model.OpenAttachment(attach: false)));
+        NativeSessionGesture.Bind(AnswerAttachment, () => CaptureAttachmentAction(AnswerAttachment, model => model.OpenAttachmentAnswerAsync()));
+        ReadActivity.Click += async (_, _) => { ShowRecordedActivity(); await Run(model => model.ReadHistoryAsync()); };
         NextActivity.Click += async (_, _) => await Run(model => model.ReadHistoryAsync(next: true));
         ActivityDetails.Click += async (_, _) => await Run(model => model.OpenHistoryDetailAsync());
         SubmitMessage.Click += async (_, _) => await Run(model => model.SubmitConversationAsync());
@@ -157,7 +173,6 @@ internal sealed partial class SessionInteractionView : UserControl
                 && args.AddedItems[0] is SessionHistoryEvent entry)
             { model.SelectHistoryRecord(entry); }
         };
-        ManageSessions.Click += (_, _) => ManagementRequested?.Invoke(this, EventArgs.Empty);
         NewConversation.Click += async (_, _) => await StartNewChatAsync();
         SwitcherNewChat.Click += async (_, _) => await StartNewChatAsync();
         SessionSwitcherMenu.Opened += async (_, _) => await (Operation = ReadSessionSwitcherAsync());
@@ -180,14 +195,17 @@ internal sealed partial class SessionInteractionView : UserControl
         CloseMenuOnEscape(SessionSwitcherMenu, SessionSwitcherButton);
         CloseMenuOnEscape(SessionListMenu, SessionListMenuButton);
         CloseMenuOnEscape(ChatMenu, ChatMenuButton);
+        CloseMenuOnEscape(AttachmentMenu, AttachmentButton);
         CloseMenuOnEscape(PermissionMenu, PermissionChip);
         CloseMenuOnEscape(ModelMenu, ModelChip);
         DetachedFromVisualTree += (_, _) =>
         {
+            CloseTools();
             RetireSessionSwitcher();
             HideDetails();
             auditPresentation?.Dispose();
             auditPresentation = null;
+            UpdateChatReviewPresentation();
         };
         DataContextChanged += (_, _) => ObserveModel();
 #pragma warning disable MA0147 // Avalonia routed-event boundary; failures use logged model recovery.
@@ -208,7 +226,23 @@ internal sealed partial class SessionInteractionView : UserControl
     {
         try
         {
-            if (args.Source is Button { Name: "RetryConversationMessage", DataContext: ConversationMessage retry })
+            if (args.Source is Button { DataContext: SessionsViewModel.ChatNotice notice } noticeChoice)
+            {
+                args.Handled = true;
+                await Run(model => OpenNoticeAsync(model, notice, noticeChoice));
+            }
+            else if (args.Source is Button { Name: "OpenAssistantConversationDetail", DataContext: ConversationMessage answerSource }
+                && observedModel is { } answerModel && IsConversationPresented)
+            { answerModel.SelectedAnswerRecord = answerSource; }
+            else if (args.Source is Button { Name: "ReviewRegisteredSettingSuggestion", DataContext: ConversationMessage })
+            { chatReviewOwner = observedModel; }
+            else if (args.Source is Button { Name: "ReviewFailedRetry" or "ReviewExpiredOrdinary" or "ReadSelectedAnswer" or "TryOnDevice"
+                    or "ReviewModelHistoryContext", DataContext: ConversationMessage messageSource } choice)
+            {
+                args.Handled = true;
+                await Run(model => ReviewMessageAsync(model, messageSource, choice));
+            }
+            else if (args.Source is Button { Name: "RetryConversationMessage", DataContext: ConversationMessage retry })
             {
                 args.Handled = true;
                 var native = replyPresentation.Capture();
@@ -283,7 +317,10 @@ internal sealed partial class SessionInteractionView : UserControl
 
     private void ObserveModel()
     {
+        CloseTools();
         RetireSessionSwitcher();
+        RetireChatReviews();
+        UpdateReviewSurface(false);
         if (observedModel is not null)
         {
             observedModel.PropertyChanged -= OnModelChanged;
@@ -296,6 +333,7 @@ internal sealed partial class SessionInteractionView : UserControl
         conversationReader.Bind(observedModel);
         selectedSession = observedModel?.SelectedSessionRecord?.Authority.SessionId.Value;
         if (observedModel is not null) { observedModel.PropertyChanged += OnModelChanged; }
+        UpdateChatReviewPresentation();
         UpdateSidebarListMode();
         UpdateSessionGroups();
         ScheduleChatModelPreparation();
@@ -309,10 +347,15 @@ internal sealed partial class SessionInteractionView : UserControl
         if (args.PropertyName is nameof(SessionsViewModel.Sessions) or nameof(SessionsViewModel.SelectedListSession))
         { UpdateSessionGroups(); }
         auditPresentation?.Refresh();
+        CheckToolsPresentation();
         if (switcherSource?.Invoke() == false) { RetireSessionSwitcher(); }
+        if (attachmentSource?.Invoke() == false) { AttachmentMenu.IsOpen = false; }
         conversationReader.Refresh();
         UpdateNewMessagesLink();
         var current = observedModel?.SelectedSessionRecord?.Authority.SessionId.Value;
+        if (current != selectedSession || observedModel?.CanPresentDetails == false) { RetireChatReviews(); }
+        if (RetentionPanel.IsVisible && (current != selectedSession || observedModel is not { CanPresentDetails: true, HasRetentionTarget: true }))
+        { CloseRetentionPanel(); }
         if (current != selectedSession || observedModel?.CanPresentDetails == false || evidenceAdmission?.Invoke() == false
             || screenshotAdmission?.Invoke() == false
             || observedModel?.IsNoticeResult(activeDetails?.Content) == true
@@ -628,6 +671,71 @@ internal sealed partial class SessionInteractionView : UserControl
         RevealDetails();
     }
 
+    internal void BindChatActions(Action openDraft, Action browseAttachments)
+    {
+        DraftNewRequest.IsVisible = SwitcherDraftNewRequest.IsVisible = BrowseAttachments.IsVisible = true;
+        DraftNewRequest.Click += (_, _) => OpenDraft(SessionListMenu);
+        SwitcherDraftNewRequest.Click += (_, _) => OpenDraft(SessionSwitcherMenu);
+        NativeSessionGesture.Bind(BrowseAttachments, () => CaptureAttachmentAction(BrowseAttachments, _ =>
+        {
+            HostRequestRunner.Run(Kora.Core.Hosting.RequestOrigin.LocalUi, browseAttachments);
+            return Task.CompletedTask;
+        }));
+
+        void OpenDraft(Popup menu)
+        {
+            if (!menu.IsOpen || auditPresentation?.IsPresented != true || observedModel?.CanRead != true) { return; }
+            menu.IsOpen = false;
+            openDraft();
+        }
+    }
+
+    private void OpenAttachmentMenu()
+    {
+        auditPresentation?.Refresh();
+        var presentation = auditPresentation?.Capture();
+        var model = observedModel;
+        var selection = model?.CaptureCompactSessionSource();
+        var revision = ConversationPresentationRevision;
+        attachmentSource = () => ReferenceEquals(model, observedModel) && presentation?.Invoke() == true
+            && selection?.Invoke() == true && revision == ConversationPresentationRevision;
+        if (!attachmentSource()) { AttachmentMenu.IsOpen = false; return; }
+        if (AttachFile.IsEnabled) { AttachFile.Focus(); }
+        else if (InspectAttachment.IsEnabled) { InspectAttachment.Focus(); }
+        else { BrowseAttachments.Focus(); }
+    }
+
+    private Func<Task> CaptureAttachmentAction(Button button, Func<SessionsViewModel, Task> action)
+    {
+        var source = attachmentSource;
+        return () =>
+        {
+            if (source is null || source != attachmentSource || !AttachmentMenu.IsOpen || !button.IsEffectivelyEnabled)
+            { return Task.CompletedTask; }
+            AttachmentMenu.IsOpen = false;
+            if (source()) { return Run(action); }
+            if (button == BrowseAttachments && observedModel?.CanPresentDetails == false)
+            { observedModel.SettingsFeedbackModel?.ReportPrivateWindowUnavailable("Session attachments", true); }
+            return Task.CompletedTask;
+        };
+    }
+
+    private Func<Task> CaptureWorkCheck()
+    {
+        var model = observedModel;
+        var presentation = auditPresentation?.Capture();
+        var selection = model?.CaptureNavigationEligibility();
+        var revision = ConversationPresentationRevision;
+        bool Current() => ReferenceEquals(observedModel, model) && presentation?.Invoke() == true
+            && selection?.Invoke() == true && revision == ConversationPresentationRevision;
+        return () =>
+        {
+            if (model is null || !Current()) { return Task.CompletedTask; }
+            if (ActivityTab.IsSelected) { ShowRequests(); }
+            return Operation = model.CheckConversationWorkAsync(Current);
+        };
+    }
+
     private Task Run(Func<SessionsViewModel, Task> operation) =>
         Operation = DataContext is SessionsViewModel model ? operation(model) : Task.CompletedTask;
 
@@ -676,10 +784,17 @@ internal sealed partial class SessionInteractionView : UserControl
     // Selecting a session in the chat list opens it.
     private static Task SelectAndLoadAsync(SessionsViewModel model, SessionWorkspaceEntry entry) => model.OpenAsync(entry);
 
-    private async Task StartNewChatAsync()
+    internal async Task StartNewChatAsync()
     {
+        var previous = observedModel?.SelectedSessionRecord;
         await Run(model => model.NewChatAsync());
-        if (DataContext is SessionsViewModel { CanCompose: true }) { SessionComposer.Focus(); }
+        if (DataContext is SessionsViewModel { CanCompose: true } current && current.SelectedSessionRecord != previous
+            && IsEffectivelyVisible)
+        {
+            if (IsNarrow && narrowSidebarRequested) { OnToggleSessionSidebar(this, new RoutedEventArgs()); }
+            ConversationTabs.SelectedItem = ConversationTab;
+            SessionComposer.Focus();
+        }
     }
 
     private void RetireSessionSwitcher()
@@ -767,6 +882,7 @@ internal sealed partial class SessionInteractionView : UserControl
         Justification = "Avalonia event requires void; the model operation reports its own failures.")]
     private async void OnModelMenuOpened(object? sender, EventArgs args)
     {
+        CloseProfileChoice();
         ChatModelSearchBox.Focus();
         await Run(model => model.OpenChatModelsAsync());
     }

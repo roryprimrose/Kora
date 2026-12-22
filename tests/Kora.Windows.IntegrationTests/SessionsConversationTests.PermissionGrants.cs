@@ -29,7 +29,7 @@ public sealed partial class SessionsConversationTests
             var model = composition.Model;
             Window window = primary
                 ? new Window { Content = new SessionInteractionView { DataContext = model }, DataContext = model }
-                : new SessionsWindow(model);
+                : new ChatTestWindow(model);
             window.Show();
             try
             {

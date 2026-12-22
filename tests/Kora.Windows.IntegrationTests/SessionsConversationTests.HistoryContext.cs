@@ -28,8 +28,7 @@ public sealed partial class SessionsConversationTests
             var adapter = new HistoryAdapter();
             await using var composed = new Composition(f, adapter: adapter);
             var model = composed.Model;
-            var parent = new SessionsWindow(model);
-            parent.Show();
+            await using var hosted = await OpenHostedActionAsync(model);
             try
             {
                 await model.RefreshAsync();
@@ -39,8 +38,8 @@ public sealed partial class SessionsConversationTests
                 await model.ReadConversationAsync();
                 var original = model.ConversationMessages.Single();
                 model.ComposerBody = "What follows from those messages?";
-                parent.FindControl<Button>("ReviewHistoryContext")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                var window = parent.OwnedWindows.OfType<ConversationHistoryWindow>().Single();
+                await ChooseChatSource(hosted.Chat, "ReviewHistoryContext");
+                var window = hosted.Review<ConversationHistoryView>();
                 try
                 {
                     var sources = window.FindControl<ListBox>("Sources")!;
@@ -71,9 +70,9 @@ public sealed partial class SessionsConversationTests
                     f.Count("host_questions").Should().Be(0);
                     f.Count("scoped_grants").Should().Be(0);
                 }
-                finally { window.Close(); }
+                finally { hosted.Window.Hide(); }
             }
-            finally { parent.ClosePrivate(); }
+            finally { hosted.Window.Hide(); }
         });
     }
 

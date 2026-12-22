@@ -132,7 +132,7 @@ public sealed partial class SessionsConversationTests
             await model.ReadConversationAsync();
             var owner = new SessionsPresentationOwner(model, native.Main);
             var window = new ResponseWindow(native.Main);
-            window.AttachSessions(model, owner, static () => { });
+            window.AttachSessions(model, owner);
             var represented = false;
             var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             model.PropertyChanged += (_, args) =>
@@ -190,7 +190,7 @@ public sealed partial class SessionsConversationTests
             if (initial is "passive-held") { await model.HoldPassiveObservationAsync(); }
             var owner = new SessionsPresentationOwner(model, native.Main);
             var window = new ResponseWindow(native.Main);
-            window.AttachSessions(model, owner, static () => { });
+            window.AttachSessions(model, owner);
             try
             {
                 using (var startup = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem),

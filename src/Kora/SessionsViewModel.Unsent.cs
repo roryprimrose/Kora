@@ -119,7 +119,7 @@ internal sealed partial class SessionsViewModel
             && Interlocked.Read(ref composerBufferRevision) == revision && unsentRevision == buffers;
     }
 
-    internal async Task<bool> ConfirmUnsentDiscardAsync(bool all)
+    internal async Task<bool> ConfirmUnsentDiscardAsync(bool all, Func<bool>? presented = null)
     {
         if (!CanRead || !access.CanControl) { return false; }
         RememberUnsent();
@@ -136,7 +136,7 @@ internal sealed partial class SessionsViewModel
             && selectionEpoch == selection && selected == target && Interlocked.Read(ref composerBufferRevision) == buffer
             && ReferenceEquals(sessions, page)
             && unsentRevision == buffers
-            && (!all || !HasHeldUnsentText);
+            && (!all || !HasHeldUnsentText) && presented?.Invoke() != false;
         protectingComposer = true;
         Notify();
         try

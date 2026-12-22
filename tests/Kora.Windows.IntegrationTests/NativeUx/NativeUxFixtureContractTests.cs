@@ -140,15 +140,15 @@ public sealed partial class NativeUxFixtureContractTests
                 Microsoft.Extensions.Logging.Abstractions.NullLogger<SessionsViewModel>.Instance, fixture.OverflowEvents);
             await viewer.RefreshAsync();
             await viewer.SelectAsync(viewer.Sessions.Single(entry => entry.Authority.SessionId == target.SessionId));
-            var sessionWindow = new SessionsWindow(viewer);
-            sessionWindow.Show();
+            var sessionWindow = new ChatTestWindow(viewer);
+            sessionWindow.ShowActivity();
             try
             {
                 var events = viewer.LocalEvents.ToArray();
                 events.Should().HaveCount(8);
                 var selected = viewer.SelectedLocalEvent;
                 var status = viewer.LocalEventStatus;
-                ScrollToEnd(sessionWindow.FindControl<ListBox>("EventRecords")!);
+                ScrollToEnd(sessionWindow.FindControl<ListBox>("ActivityNotices")!);
                 viewer.LocalEvents.Should().Equal(events);
                 viewer.SelectedLocalEvent.Should().BeSameAs(selected);
                 viewer.LocalEventStatus.Should().Be(status).And.Contain("Notices not shown: 2");
@@ -476,10 +476,14 @@ public sealed partial class NativeUxFixtureContractTests
             await FixtureQueueCommand(fixture, viewer, SessionCommandOperation.QueueEnqueue);
             viewer.SelectWorkRecord(viewer.WorkRecords.Single(record => record.Queue?.Entry.State == SessionQueueState.Pending));
             await viewer.RemoveQueueEntryAsync();
-            await FixtureQueueCommand(fixture, viewer, SessionCommandOperation.QueueEnqueue);
-            await FixtureQueueCommand(fixture, viewer, SessionCommandOperation.QueueDispatch);
-            var window = new SessionsWindow(viewer);
-            window.Show();
+            // Chat's compact rows need more retained requests to overflow at both tested window sizes.
+            for (var index = 0; index < 6; index++)
+            {
+                await FixtureQueueCommand(fixture, viewer, SessionCommandOperation.QueueEnqueue);
+                await FixtureQueueCommand(fixture, viewer, SessionCommandOperation.QueueDispatch);
+            }
+            var window = new ChatTestWindow(viewer);
+            window.ShowActivity();
             try
             {
                 var records = window.FindControl<ListBox>("WorkRecords")!;
@@ -497,12 +501,10 @@ public sealed partial class NativeUxFixtureContractTests
                     Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                     window.UpdateLayout();
                     records.Bounds.Height.Should().BeGreaterThan(0).And.BeLessThan(window.ClientSize.Height);
-                    var pane = window.FindControl<ScrollViewer>("SelectedSessionWorkPane")!;
-                    pane.Viewport.Height.Should().BeGreaterThan(0);
-                    pane.Extent.Height.Should().Be(960, "the inner star grid must have a finite measurement");
-                    var visibleHeight = Math.Min(records.Bounds.Height, pane.Viewport.Height);
-                    records.BringIntoView(new Avalonia.Rect(0, records.Bounds.Height - visibleHeight,
-                        records.Bounds.Width, visibleHeight));
+                    var pane = window.FindControl<Grid>("WorkResults")!;
+                    pane.Bounds.Height.Should().BeGreaterThan(0).And.BeLessThan(window.ClientSize.Height);
+                    records.Bounds.Height.Should().BeLessThanOrEqualTo(pane.Bounds.Height);
+                    records.BringIntoView();
                     records.UpdateLayout();
                     provider.VerticallyScrollable.Should().BeTrue();
                     foreach (var percent in new double[] { 0, 25, 50, 75, 100 })
@@ -512,7 +514,8 @@ public sealed partial class NativeUxFixtureContractTests
                         if (records.ContainerFromItem(pending) is not null) { break; }
                     }
                     records.ContainerFromItem(pending).Should().NotBeNull($"the work viewport must remain usable (bounds {records.Bounds}, scroll {provider.VerticalScrollPercent}, view {provider.VerticalViewSize}; ancestors {string.Join(';', records.GetVisualAncestors().OfType<Control>().Select(control => control.GetType().Name + ':' + control.Bounds))})");
-                    Descendants(peer).Should().Contain(child => child.GetName().Contains(pending.TaskId.ToString("D"), StringComparison.Ordinal));
+                    Descendants(peer).Select(child => (child.GetAutomationId(), child.GetName())).Should()
+                        .Contain(("Request-" + pending.TaskId.ToString("D"), pending.Summary));
                 }
             }
 
@@ -537,13 +540,13 @@ public sealed partial class NativeUxFixtureContractTests
             await viewer.RemoveQueueEntryAsync();
             await FixtureQueueCommand(fixture, viewer, SessionCommandOperation.QueueEnqueue);
             await FixtureQueueCommand(fixture, viewer, SessionCommandOperation.QueueDispatch);
-            var window = new SessionsWindow(viewer);
+            var window = new ChatTestWindow(viewer);
             var records = window.FindControl<ListBox>("WorkRecords")!;
             records.Height = 110;
             var peer = ControlAutomationPeer.CreatePeerForElement(records)!;
             var discovered = await Task.Run(() => peer.GetProvider<Avalonia.Automation.Provider.IScrollProvider>());
             discovered.Should().NotBeNull("native provider discovery occurs off-thread and must not read the template");
-            window.Show();
+            window.ShowActivity();
             try
             {
                 records.UpdateLayout();
@@ -610,11 +613,11 @@ public sealed partial class NativeUxFixtureContractTests
                 await viewer.CreateAsync();
             }
             await viewer.RefreshAsync();
-            var sessionWindow = new SessionsWindow(viewer);
+            var sessionWindow = new ChatTestWindow(viewer);
             sessionWindow.Show();
             try
             {
-                var records = sessionWindow.FindControl<ListBox>("Records")!;
+                var records = sessionWindow.FindControl<ScrollViewer>("SessionGroupViewport")!;
                 records.Height = 90;
                 records.UpdateLayout();
                 var peer = ControlAutomationPeer.CreatePeerForElement(records)!;

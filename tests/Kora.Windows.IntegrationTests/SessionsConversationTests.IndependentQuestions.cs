@@ -50,7 +50,7 @@ public sealed partial class SessionsConversationTests
                 new(NullLogger<NativeDetailRenderer>.Instance), static () => true,
                 NullLogger<QuestionWindowController>.Instance, () => composed.Access.ControlRevision);
             var owner = new ResponseWindow(native.Main);
-            owner.AttachSessions(model, new SessionsPresentationOwner(model), static () => { });
+            owner.AttachSessions(model, new SessionsPresentationOwner(model));
             controller.BindSessionWorkbench(owner);
             owner.ShowSessions(false);
             owner.Activate();
@@ -139,6 +139,10 @@ public sealed partial class SessionsConversationTests
                 (await f.Store.ReadQuestionsAsync(second, f.Token)).Should().ContainSingle();
                 model.AttentionSummary.Should().Contain("Test conversation: permission needed");
                 extraWindows.Should().Be(0, "the null-owner tool route must join the existing compact chat");
+                var compactAction = owner.FindControl<Button>("CompactAttention")!;
+                var expandedAction = owner.SessionView.FindControl<Button>("OpenAttentionSession")!;
+                compactAction.IsEffectivelyVisible.Should().BeTrue();
+                expandedAction.IsEffectivelyVisible.Should().BeFalse();
 
                 await model.OpenNextAttentionAsync();
                 model.SelectedSessionRecord.Should().Be(secondEntry);
@@ -165,7 +169,13 @@ public sealed partial class SessionsConversationTests
                 secondQuestion.Completion.IsCompleted.Should().BeFalse();
                 (await f.Store.ReadGrantsAsync(f.Token)).Should().BeEmpty();
 
-                await model.OpenNextAttentionAsync();
+                owner.ShowSessions(expanded: true);
+                compactAction.IsEffectivelyVisible.Should().BeFalse();
+                expandedAction.IsEffectivelyVisible.Should().BeTrue();
+                expandedAction.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await owner.SessionView.Operation;
+                model.SelectedSessionRecord.Should().Be(secondEntry);
+                owner.ShowSessions(expanded: false);
                 await secondView.Operation;
                 secondQuestion.CanSubmit.Should().BeFalse("selection cannot renew the retired exact review");
                 secondQuestion.Edit(new(["once"]));
@@ -259,7 +269,7 @@ public sealed partial class SessionsConversationTests
             host.BindPrivateRevision(static () => 1);
             var model = composed.Model;
             var presentation = new SessionsPresentationOwner(model);
-            var workspace = compact || primary ? null : new SessionsWindow(model, presentation);
+            var workspace = compact || primary ? null : new ChatTestWindow(model, presentation);
             var compactWindow = compact && !primary ? new CompactSessionWindow(model, presentation) : null;
             var interaction = primary ? new SessionInteractionView { DataContext = model } : null;
             Window owner = workspace ?? (Window?)compactWindow ?? new Window { Content = interaction };
@@ -292,12 +302,12 @@ public sealed partial class SessionsConversationTests
                 model.ComposerBody = "Original request requiring an exact answer";
                 if (ordinary)
                 {
-                    var surface = (Control?)interaction ?? owner;
+                    var surface = (Control?)interaction ?? (Control?)workspace?.Chat ?? owner;
                     surface.FindControl<Button>("SubmitConversationWithClarification").Should().BeNull();
                     surface.FindControl<Button>("SubmitReadOnlyWithClarification").Should().BeNull();
-                    surface.FindControl<Button>(primary ? "SubmitMessage" : "SubmitConversation")!
+                    surface.FindControl<Button>(compactWindow is null ? "SubmitMessage" : "SubmitConversation")!
                         .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    operation = workspace?.ConversationOperation ?? compactWindow?.ConversationOperation ?? interaction!.Operation;
+                    operation = workspace?.Chat.Operation ?? compactWindow?.ConversationOperation ?? interaction!.Operation;
                 }
                 else
                 {

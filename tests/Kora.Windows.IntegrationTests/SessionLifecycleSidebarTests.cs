@@ -48,7 +48,7 @@ public sealed partial class SessionLifecycleSidebarTests
             f.Model.SelectedSessionRecord.Should().Be(f.Other);
             f.Model.ComposerBody.Should().Be("kept with the other session");
             menu.Items.OfType<MenuItem>().Select(item => item.Header).Should().Equal(
-                "Rename", "Mark done", "Delete session...", "Permissions...", "Session management...");
+                "Rename", "Mark done", "Delete session...", "Permissions...");
             await f.Choose(menu, "Rename");
             var input = f.View.FindControl<TextBox>("SessionRenameInput")!;
             input.IsEffectivelyVisible.Should().BeTrue(f.Model.Status);
@@ -104,7 +104,7 @@ public sealed partial class SessionLifecycleSidebarTests
             tick.IsPressed.Should().BeTrue();
             f.Window.MouseUp(point, MouseButton.Left);
             await f.Settle();
-            f.Model.Status.Should().Contain("unsent").And.Contain("Session management");
+            f.Model.Status.Should().Contain("unsent").And.Contain("Discard unsent message");
             f.Model.SelectedSessionRecord.Should().Be(f.Other);
             f.Model.ComposerBody.Should().Be("other unsent");
             (await f.Native.Interactions.ReadMetadataAsync(f.Target.Authority.SessionId, f.Native.Token)).Authority.Should().Be(f.Target.Authority);
@@ -877,7 +877,7 @@ public sealed partial class SessionLifecycleSidebarTests
             Controller.CreateInteraction = (model, owner) =>
             {
                 PresentationOwner = owner;
-                return Window = responses.PrepareSessions(model, owner, Controller.Open);
+                return Window = responses.PrepareSessions(model, owner);
             };
             Controller.Bind();
             await Controller.ShowInteractionAsync(true, static () => true);

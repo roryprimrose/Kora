@@ -1,5 +1,6 @@
 ﻿using System.Text;
 using Kora.Application.Memory;
+using Kora.Application.Presentation;
 using Kora.Core.Commands;
 using Kora.Core.Hosting;
 using Kora.Core.Memory;
@@ -12,6 +13,7 @@ internal sealed partial class SessionsViewModel
     private MemoryBatchReview? memoryBatchReview;
     private MemorySummary[] memoryBatchSelection = [];
     private string memoryBatchDetail = string.Empty;
+    private string chatBatchReadback = string.Empty;
     private long memoryBatchEpoch;
     private CancellationTokenSource? memoryBatchCancellation;
     private MemoryBatchOperation memoryBatchOperation;
@@ -37,6 +39,23 @@ internal sealed partial class SessionsViewModel
     public string MemoryBatchConfirmLabel => $"Confirm sequential {memoryBatchOperation.ToString().ToUpperInvariant()}";
 
     public IReadOnlyList<MemorySummary> MemoryBatchSelection => MemorySourceCurrent ? memoryBatchSelection : [];
+    public string ChatBatchConfirmation => memoryBatchOperation == MemoryBatchOperation.Forget
+        ? "Forget selected memories" : "Turn off selected memories";
+    public string ChatBatchReadback => MemorySourceCurrent ? chatBatchReadback : string.Empty;
+
+    internal Func<Task> CaptureChatBatch(bool confirm, Func<bool> presented)
+    {
+        var current = CaptureMemoryPresentation();
+        var epoch = memoryBatchEpoch;
+        var review = memoryBatchReview;
+        return () =>
+        {
+            if (!current() || !presented() || memoryBatchEpoch != epoch || !ReferenceEquals(review, memoryBatchReview))
+            { return Task.CompletedTask; }
+            if (confirm) { return CanConfirmMemoryBatch ? ConfirmMemoryBatchAsync() : Task.CompletedTask; }
+            return CanReviewMemoryBatch ? RunAsync(() => ReviewMemoryBatchCoreAsync(presented)) : Task.CompletedTask;
+        };
+    }
     public string MemoryBatchDetail
     {
         get
@@ -66,10 +85,10 @@ internal sealed partial class SessionsViewModel
     public Task ReviewMemoryBatchAsync()
     {
         if (notifying) { RetireReentrantMemoryBatch(); return Task.CompletedTask; }
-        return RunAsync(ReviewMemoryBatchCoreAsync);
+        return RunAsync(() => ReviewMemoryBatchCoreAsync(null));
     }
 
-    private async Task ReviewMemoryBatchCoreAsync()
+    private async Task ReviewMemoryBatchCoreAsync(Func<bool>? presented)
     {
         if (deviceProfileMemory) { throw new InvalidOperationException("Device-profile memories use exact individual management, not session batches."); }
         var authority = RequireSelected().Authority;
@@ -80,17 +99,20 @@ internal sealed partial class SessionsViewModel
         memoryBatchReview?.Retire();
         memoryBatchReview = null;
         memoryBatchDetail = string.Empty;
+        chatBatchReadback = string.Empty;
         bool Eligible() => !closed && MemorySourceCurrent && selected?.Authority == authority
-            && memoryBatchEpoch == epoch && access.ControlRevision == control;
+            && memoryBatchEpoch == epoch && access.ControlRevision == control && presented?.Invoke() != false;
         var workflow = memoryBatchWorkflow ??= new(memories
             ?? throw new InvalidOperationException("Memory management is unavailable."));
         var review = await workflow.ReviewAsync(RequestOrigin.LocalUi, operation, authority.SessionId, selection, Eligible, lifetime.Token);
         if (!Eligible()) { throw new OperationCanceledException("The selected memory subset changed."); }
+        var records = review.Records;
+        if (records.IsEmpty) { throw new OperationCanceledException("The memory review is no longer available."); }
         var text = new StringBuilder()
             .AppendLine(System.Globalization.CultureInfo.InvariantCulture,
-                $"Check these {review.Records.Length} memories before you {operation.ToString().ToLowerInvariant()} them.")
+                $"Check these {records.Length} memories before you {operation.ToString().ToLowerInvariant()} them.")
             .AppendLine(MemoryBatchPolicy.Disclosure(operation));
-        foreach (var record in review.Records)
+        foreach (var record in records)
         {
             text.AppendLine(Encoding.UTF8.GetString(MemoryCommandResult.Serialize(new("observed",
                 "Memory content. Looking at it doesn't change anything.")
@@ -98,8 +120,14 @@ internal sealed partial class SessionsViewModel
         }
         memoryBatchReview = review;
         memoryBatchDetail = text.ToString();
-        status = $"Check each memory shown, then confirm to {operation.ToString().ToLowerInvariant()} them or cancel. "
-            + MemoryBatchPolicy.Disclosure(operation);
+        chatBatchReadback = $"{ChatBatchConfirmation} ({records.Length}) in this conversation?\n"
+            + (operation == MemoryBatchOperation.Forget
+                ? "This permanently removes the values from Kora, not messages, backups, other copies or traces on disk. Only a record of removal remains."
+                : "The memories stay saved but Kora will stop using them.")
+            + "\nKora changes one memory at a time. Stopping won't undo earlier changes. Kora won't retry automatically.\n\n"
+            + string.Join("\n\n", records.Select((item, index) =>
+                $"{index + 1}. {LocalTimeDisplay.Format(item.CreatedAt)} · {item.Candidate!.ContentClass} · {item.Retention}\n{item.Candidate.Value}"));
+        status = "Check each selected memory, then confirm or cancel.";
     }
 
     public Task ConfirmMemoryBatchAsync()
@@ -117,6 +145,7 @@ internal sealed partial class SessionsViewModel
         var workflow = memoryBatchWorkflow ?? throw new InvalidOperationException("The memory review is unavailable.");
         memoryBatchReview = null;
         memoryBatchDetail = string.Empty;
+        chatBatchReadback = string.Empty;
         inspectedMemory = null;
         memoryDetail = string.Empty;
         memoryDraft = string.Empty;
@@ -151,7 +180,18 @@ internal sealed partial class SessionsViewModel
                 + string.Join("\n", outcome.Items.Select(item =>
                     $"{item.Id:D} reviewed revision {item.ReviewedRevision}: {item.State}"
                     + (item.ActionResult is { } result ? $" ({result.Outcome}/{result.Reason})" : string.Empty)));
-            status = memoryBatchDetail;
+            chatBatchReadback = $"{ChatBatchConfirmation}: results in review order\n"
+                + string.Join("\n", outcome.Items.Select((item, index) => $"{index + 1}. " + (item.State switch
+                {
+                    MemoryBatchState.Succeeded => review.Operation == MemoryBatchOperation.Forget ? "Forgotten" : "Turned off",
+                    MemoryBatchState.Conflict => "Memory changed",
+                    MemoryBatchState.Cancelled => "Cancelled",
+                    MemoryBatchState.NotAttempted => "Not attempted",
+                    _ => "Change not confirmed",
+                })));
+            status = outcome.StoppedBy is null ? string.Empty
+                : "Kora stopped. Earlier changes remain. Open This conversation in Memories to check any unconfirmed changes.";
+            if (status.Length > 0) { chatBatchReadback += "\n" + status; }
         }
         finally
         {
@@ -184,6 +224,7 @@ internal sealed partial class SessionsViewModel
         memoryBatchReview = null;
         memoryBatchSelection = [];
         memoryBatchDetail = string.Empty;
+        chatBatchReadback = string.Empty;
     }
 
     private void RetireReentrantMemoryBatch()
@@ -208,6 +249,8 @@ internal sealed partial class SessionsViewModel
                 OnPropertyChanged(nameof(MemoryBatchReviewLabel));
                 OnPropertyChanged(nameof(MemoryBatchConfirmLabel));
                 OnPropertyChanged(nameof(MemoryBatchDetail));
+                OnPropertyChanged(nameof(ChatBatchReadback));
+                OnPropertyChanged(nameof(ChatBatchConfirmation));
                 OnPropertyChanged(nameof(CanReviewMemoryBatch));
                 OnPropertyChanged(nameof(CanConfirmMemoryBatch));
                 OnPropertyChanged(nameof(CanCancelMemoryBatch));

@@ -266,12 +266,12 @@ internal sealed partial class SessionsViewModel
         && !conversationHeld && !conversationSourceHeld;
     public bool CanSubmitConversation => CanCompose && !string.IsNullOrWhiteSpace(composerBody)
         && (!assistantReply || ReplySourceCurrent);
-    public async Task DiscardComposerBufferAsync()
+    public async Task DiscardComposerBufferAsync(Func<bool>? presented = null)
     {
         if (!CanReadConversation) { return; }
         try
         {
-            if (!await ConfirmUnsentDiscardAsync(all: false)) { return; }
+            if (!await ConfirmUnsentDiscardAsync(all: false, presented)) { return; }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -535,6 +535,11 @@ internal sealed partial class SessionsViewModel
                 {
                     SetConversationSettingsFeedback(feedback.Message, feedback.Path, feedback.Label, feedback.SourceCurrent);
                 }
+                else if (exception is McpOptionsException options)
+                {
+                    if (stagedMcpAccounts) { mcpOptionsIssue = options.Message; }
+                    else { SetConversationFailure(options.Message); }
+                }
                 else if (exception is ConversationRecoveryException recovery)
                 {
                     conversationStatus = recovery.Message;
@@ -650,5 +655,6 @@ internal sealed partial class SessionsViewModel
             nameof(ComposerDraftSizeFeedback), nameof(CanSubmitConversationWithClarification),
             nameof(McpServers), nameof(McpAccounts), nameof(SelectedMcpServer), nameof(SelectedMcpAccount), nameof(IsMcpActive), nameof(McpResultText), nameof(McpContentText) })
         { OnPropertyChanged(name); }
+        NotifyMcpChoices();
     }
 }

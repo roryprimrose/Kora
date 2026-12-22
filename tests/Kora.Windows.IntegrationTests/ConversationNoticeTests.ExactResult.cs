@@ -151,18 +151,20 @@ public sealed partial class ConversationNoticeTests
             await viewer.SelectAsync(viewer.Sessions.Single(row => row.Authority.SessionId == exact.SessionId));
             var owner = new SessionsPresentationOwner(viewer);
             primary = new(native.Main);
-            primary.AttachSessions(viewer, owner, static () => { });
+            primary.AttachSessions(viewer, owner);
             primary.ShowSessions(expanded: true);
-            var window = new SessionsWindow(viewer, owner);
-            window.Show();
+            primary.SessionView.ShowReviewTarget(activity: true);
             try
             {
                 await viewer.RefreshWorkAsync();
                 viewer.ComposerBody = "independent unsent input";
                 var notice = viewer.LocalEvents.Single(item => item.Event.TaskId == exact.TaskId);
-                var list = window.FindControl<ListBox>("EventRecords")!;
-                list.SelectedItem = notice;
-                var gesture = window.FindControl<Button>("ReadExactNoticeResult")!;
+                var list = primary.SessionView.FindControl<ListBox>("ActivityNotices")!;
+                list.SelectedItem = list.Items.OfType<SessionsViewModel.ChatNotice>().Single(row => row.Source == notice);
+                primary.UpdateLayout();
+                Button ReadResult() => list.GetVisualDescendants().OfType<Button>().Single(item =>
+                    item.Name is "OpenNoticeResult" && item.DataContext is SessionsViewModel.ChatNotice row && row.Source == notice);
+                var gesture = ReadResult();
                 gesture.IsEnabled.Should().BeTrue();
                 primary.SessionView.DetailsVisible.Should().BeFalse("observing and selecting a notice cannot disclose its body");
                 var before = await f.Storage.Store.ReadRetentionAsync(exact.SessionId, f.Token);
@@ -170,7 +172,7 @@ public sealed partial class ConversationNoticeTests
                 var audits = f.Storage.Count("security_audit_events");
                 var selectedWork = viewer.SelectedWorkRecord;
                 gesture.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await window.ConversationOperation;
+                await primary.SessionView.Operation;
                 primary.UpdateLayout();
                 primary.SessionView.DetailsVisible.Should().BeTrue(viewer.Status);
                 var reader = primary.SessionView.GetVisualDescendants().OfType<DetailContentView>().Single();
@@ -186,7 +188,7 @@ public sealed partial class ConversationNoticeTests
                 back.IsEnabled.Should().BeTrue();
                 back.Content.Should().Be("Back to notice");
                 back.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                window.FocusManager!.GetFocusedElement().Should().BeSameAs(gesture);
+                primary.FocusManager!.GetFocusedElement().Should().BeSameAs(ReadResult());
                 viewer.SelectedLocalEvent.Should().Be(notice);
                 viewer.SelectedSessionRecord!.Authority.SessionId.Should().Be(exact.SessionId);
                 viewer.SelectedWorkRecord.Should().BeSameAs(selectedWork);
@@ -207,7 +209,6 @@ public sealed partial class ConversationNoticeTests
             finally
             {
                 viewer.ComposerBody = string.Empty;
-                window.Close();
                 primary.Close();
             }
         });

@@ -23,7 +23,7 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class SessionsWorkWindowTests
 {
     private static readonly string[] FixedProfileButtons = ["EnqueueCapabilities", "EnqueueReadiness", "EnqueueRuntimes"];
-    private static readonly string[] RetiredSourceButtons = ["Done", "Resume", "SubmitConversation", "CancelQueueEntry"];
+    private static readonly string[] RetiredSourceButtons = ["ChatMarkSessionDone", "ChatResumeSession", "SubmitMessage", "CancelQueueEntry"];
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -37,12 +37,13 @@ public sealed class SessionsWorkWindowTests
             await fixture.InitializeAsync();
             using var controller = new SessionsWindowController(fixture.Main, fixture.Sessions, fixture.Evidence,
                 fixture.Access, NullLogger<SessionsViewModel>.Instance);
-            SessionsWindow? opened = null;
-            using var observation = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((window, _) => opened = window);
+            ChatTestWindow.Bind(controller, fixture.Main);
+            ResponseWindow? opened = null;
+            using var observation = Window.WindowOpenedEvent.AddClassHandler<ResponseWindow>((window, _) => opened = window);
             controller.Bind();
-            controller.Open();
+            await controller.ShowInteractionAsync(true, static () => true);
             opened.Should().NotBeNull();
-            var viewer = (SessionsViewModel)opened!.DataContext!;
+            var viewer = (SessionsViewModel)opened!.SessionView.DataContext!;
             await viewer.RefreshAsync();
             var target = fixture.LifecycleTarget!;
             var targetRow = viewer.Sessions.Single(entry => entry.Authority.SessionId == target.SessionId);
@@ -64,7 +65,7 @@ public sealed class SessionsWorkWindowTests
             changed.Generation.Value.Should().Be(target.Generation.Value + 1);
             changed.IsActive.Should().BeFalse();
             opened.IsVisible.Should().BeTrue("exact-source retirement must not dispose the shared composer owner");
-            opened.DataContext.Should().BeSameAs(viewer);
+            opened.SessionView.DataContext.Should().BeSameAs(viewer);
             source().Should().Be(!matching);
             if (matching)
             {
@@ -76,9 +77,9 @@ public sealed class SessionsWorkWindowTests
                 viewer.CanCancelWork.Should().BeFalse();
                 foreach (var name in RetiredSourceButtons)
                 {
-                    opened.FindControl<Button>(name)!.IsEnabled.Should().BeFalse();
+                    opened.SessionView.FindControl<Button>(name)!.IsEnabled.Should().BeFalse();
                 }
-                opened.FindControl<TextBox>("ConversationComposer")!.Text.Should().BeNullOrEmpty();
+                opened.SessionView.FindControl<TextBox>("SessionComposer")!.Text.Should().BeNullOrEmpty();
             }
             else
             {
@@ -90,14 +91,14 @@ public sealed class SessionsWorkWindowTests
             }
             await viewer.JoinForegroundOperationAsync(TimeSpan.FromSeconds(10));
             viewer.CanRead.Should().BeTrue("fresh admitted inspection remains available after exact-source retirement");
-            controller.Open();
+            await controller.ShowInteractionAsync(true, static () => true);
             opened.Should().BeSameAs(originalWindow);
-            opened.DataContext.Should().BeSameAs(viewer);
+            opened.SessionView.DataContext.Should().BeSameAs(viewer);
             viewer.SessionFilter = SessionListFilter.All;
             await viewer.RefreshAsync();
             await viewer.SelectAsync(viewer.Sessions.Single(entry => entry.Authority.SessionId == other.Authority.SessionId));
             viewer.ComposerBody.Should().Be(otherBody);
-            opened.FindControl<TextBox>("ConversationComposer")!.Text.Should().Be(otherBody);
+            opened.SessionView.FindControl<TextBox>("SessionComposer")!.Text.Should().Be(otherBody);
             await viewer.SelectAsync(viewer.Sessions.Single(entry => entry.Authority.SessionId == target.SessionId));
             viewer.SelectedSessionRecord!.Authority.Should().Be(changed);
             viewer.ComposerBody.Should().BeEmpty("the retired target input cannot return after fresh inspection");
@@ -164,8 +165,8 @@ public sealed class SessionsWorkWindowTests
             var row = viewer.WorkRecords.Single();
             viewer.SelectWorkRecord(row);
             viewer.CanCancelWork.Should().BeTrue();
-            var window = new SessionsWindow(viewer);
-            window.Show();
+            var window = new ChatTestWindow(viewer);
+            window.ShowActivity();
             try
             {
                 var close = window.FindControl<Button>("ReadQueue")!;
@@ -197,7 +198,7 @@ public sealed class SessionsWorkWindowTests
                 viewer.SelectWorkRecord(viewer.WorkRecords.Single());
                 viewer.CanCancelWork.Should().BeFalse();
                 fixture.Count("security_audit_events").Should().Be(audits);
-                viewer.SessionFilter = SessionListFilter.Done;
+                await viewer.SelectAsync(null);
                 viewer.WorkRecords.Should().BeEmpty();
                 fixture.Count("security_audit_events").Should().Be(audits);
             }
@@ -221,8 +222,8 @@ public sealed class SessionsWorkWindowTests
             await viewer.SelectAsync(viewer.Sessions.Single());
             var row = viewer.WorkRecords.Single();
             viewer.SelectWorkRecord(row);
-            var window = new SessionsWindow(viewer);
-            window.Show();
+            var window = new ChatTestWindow(viewer);
+            window.ShowActivity();
             try
             {
                 var records = window.FindControl<ListBox>("WorkRecords")!;

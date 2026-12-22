@@ -45,19 +45,26 @@ internal sealed partial class SessionsViewModel
         return Task.CompletedTask;
     });
 
-    public Task ReviewInstructionAsync() => RunConversationAsync(async (target, live) =>
+    public Task ReviewInstructionAsync(Func<bool>? presented = null) => RunConversationAsync(async (target, live) =>
     {
         ClearInstructionReview();
         var choice = instructionChoice ?? throw new InvalidOperationException("Select an enabled owned instruction.");
         var buffer = Interlocked.Read(ref composerBufferRevision);
         var body = composerBody;
-        bool Current() => live() && Interlocked.Read(ref composerBufferRevision) == buffer
+        bool Current() => live() && presented?.Invoke() != false && Interlocked.Read(ref composerBufferRevision) == buffer
             && string.Equals(composerBody, body, StringComparison.Ordinal) && ReferenceEquals(instructionChoice, choice);
         instructionReview = await (instructionUse ?? throw new InvalidOperationException("Instruction use is unavailable."))
             .ReviewAsync(target, choice, body, Current, lifetime.Token);
         conversationStatus = "Check the instruction and your message, then confirm to send them. "
             + "This check expires after two minutes. Nothing has been sent yet.";
     });
+
+    internal Func<Task> CaptureInstructionDecision()
+    {
+        var expected = instructionReview;
+        return () => ReferenceEquals(instructionReview, expected) && CanSubmitInstruction
+            ? SubmitInstructionAsync() : Task.CompletedTask;
+    }
 
     public Task SubmitInstructionAsync() => RunConversationAsync(async (target, live) =>
     {

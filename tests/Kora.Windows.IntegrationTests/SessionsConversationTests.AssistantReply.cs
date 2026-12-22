@@ -63,7 +63,7 @@ public sealed partial class SessionsConversationTests
                 composed.Access, Microsoft.Extensions.Logging.Abstractions.NullLogger<SessionsViewModel>.Instance,
                 conversation: composed.Conversation);
             ResponseWindow? surface = null;
-            controller.CreateInteraction = (state, owner) => surface = responses.PrepareSessions(state, owner, controller.Open);
+            controller.CreateInteraction = (state, owner) => surface = responses.PrepareSessions(state, owner);
             controller.Bind();
             await controller.ShowInteractionAsync(true, static () => true);
             var model = (SessionsViewModel)surface!.SessionView.DataContext!;
@@ -309,7 +309,7 @@ public sealed partial class SessionsConversationTests
             var primary = surface == 2;
             var interaction = new SessionInteractionView { DataContext = model };
             Window window = primary ? new Window { Content = interaction, DataContext = model, Width = 1200, Height = 1000 }
-                : surface == 1 ? new CompactSessionWindow(model, owner) : new SessionsWindow(model, owner);
+                : surface == 1 ? new CompactSessionWindow(model, owner) : new ChatTestWindow(model, owner);
             window.Show();
             try
             {
@@ -326,10 +326,11 @@ public sealed partial class SessionsConversationTests
                 await model.ReadConversationAsync();
                 var source = model.ConversationMessages[0];
                 const string followup = "  expand the second point\r\n e\u0301  ";
-                var composer = primary ? interaction.FindControl<TextBox>("SessionComposer")!
-                    : window.FindControl<TextBox>("ConversationComposer")!;
+                var chat = primary ? interaction : (window as ChatTestWindow)?.Chat;
+                var composer = chat is null ? window.FindControl<TextBox>("ConversationComposer")!
+                    : chat.FindControl<TextBox>("SessionComposer")!;
                 composer.Text = followup;
-                if (!primary) { window.FindControl<ListBox>("AnswerSourceRecords")!.ScrollIntoView(source); }
+                if (window is CompactSessionWindow) { window.FindControl<ListBox>("AnswerSourceRecords")!.ScrollIntoView(source); }
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 var reply = window.GetVisualDescendants().OfType<Button>()
@@ -339,7 +340,7 @@ public sealed partial class SessionsConversationTests
                 reply.IsEnabled.Should().BeTrue();
                 AutomationProperties.GetName(reply).Should().Contain("exact");
                 reply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await (primary ? interaction.Operation : owner.ReplyOperation);
+                await (chat?.Operation ?? owner.ReplyOperation);
                 model.HasAssistantReply.Should().BeTrue(model.ConversationStatus);
                 model.ComposerBody.Should().Be(followup);
                 model.ReplySourceText.Should().Contain(source.AssistantResponse!.Body).And.NotContain(source.Body);
@@ -389,7 +390,7 @@ public sealed partial class SessionsConversationTests
                 f.Count("reviewed_memory").Should().Be(0);
                 (await f.Store.ReadConversationDraftAsync(target.Authority.SessionId, f.Token)).Draft.Body.Should().BeNull();
             }
-            finally { model.Close(); window.Close(); }
+            finally { owner.Revoke(); window.Close(); }
         });
     }
 

@@ -34,6 +34,12 @@ internal sealed partial class AnswerReviewPanel : UserControl
     private SessionsViewModel Model => DataContext as SessionsViewModel
         ?? throw new InvalidOperationException("The exact conversation review owner is unavailable.");
 
+    internal Task ShowUnreviewedAsync()
+    {
+        Answers.IsExpanded = true;
+        return Operation = Read(ConversationAnswerReviewFilter.NotMarkedReviewed);
+    }
+
     private void BindDecision(Button button, bool reviewed)
     {
         Func<Task>? captured = null;

@@ -80,7 +80,7 @@ internal sealed partial class SessionInteractionView
         var revision = ConversationPresentationRevision;
         bool Presented() => current() && revision == ConversationPresentationRevision;
         if (!IsConversationPresented || !Presented()) { model.ReportSessionLifecycleStale(); return; }
-        await model.ReviewNativeDeleteAsync(Presented, inChat: true);
+        await model.ReviewNativeDeleteAsync(Presented);
     }
 
     private void BindLifecycleButton(Button button, Func<SessionsViewModel, Func<bool>, Task> action)

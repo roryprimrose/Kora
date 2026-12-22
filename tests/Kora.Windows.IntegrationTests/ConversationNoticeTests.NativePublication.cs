@@ -29,8 +29,8 @@ public sealed partial class ConversationNoticeTests
             var viewer = f.Viewer(broker);
             await viewer.RefreshAsync();
             await viewer.SelectAsync(viewer.Sessions.Single());
-            var window = new SessionsWindow(viewer);
-            window.Show();
+            var window = new ChatTestWindow(viewer);
+            window.ShowActivity();
             try
             {
                 var request = await f.Submit(ModelTurnOutcome.Succeeded);
@@ -89,7 +89,8 @@ public sealed partial class ConversationNoticeTests
                 f.Storage.Count("security_audit_events").Should().Be(beforeAudits);
                 viewer.SelectedSessionRecord.Should().Be(originalSession);
                 viewer.ComposerBody.Should().Be("independent unsent input");
-                window.FindControl<ListBox>("EventRecords")!.ItemsSource.Should().NotBeNull();
+                window.FindControl<ListBox>("ActivityNotices")!.Items.OfType<SessionsViewModel.ChatNotice>()
+                    .Single().Source.Event.TaskId.Should().Be(request.TaskId);
             }
             finally { window.Close(); }
         });

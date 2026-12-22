@@ -196,7 +196,7 @@ public sealed class PushToTalkUiContractTests
             var response = new ResponseWindow(fixture.Main, timeProvider: clock);
             var chat = new SessionsViewModel(fixture.Sessions, fixture.Evidence, fixture.Access, NullLogger<SessionsViewModel>.Instance);
             var presentation = new SessionsPresentationOwner(chat);
-            response.AttachSessions(chat, presentation, static () => { });
+            response.AttachSessions(chat, presentation);
             try
             {
                 response.Show();

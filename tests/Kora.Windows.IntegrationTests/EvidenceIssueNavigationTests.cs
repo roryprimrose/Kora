@@ -241,7 +241,7 @@ public sealed class EvidenceIssueNavigationTests
             var sessions = new SessionsViewModel(native.Sessions, native.Evidence, native.Access,
                 NullLogger<SessionsViewModel>.Instance);
             var presentation = new SessionsPresentationOwner(sessions, native.Main);
-            var owner = responses.PrepareSessions(sessions, presentation, static () => { });
+            var owner = responses.PrepareSessions(sessions, presentation);
             using var diagnostics = new EvidenceWindowController(native.Main, query, native.Access,
                 NullLogger<EvidenceViewModel>.Instance, native.Access);
             EvidenceView? shown = null;

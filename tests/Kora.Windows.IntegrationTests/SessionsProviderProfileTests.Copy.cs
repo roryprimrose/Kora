@@ -28,6 +28,8 @@ public sealed partial class SessionsProviderProfileTests
         f.Viewer.CanReviewProviderCopy.Should().BeTrue();
         await f.Viewer.ReviewProviderCopy();
         f.Viewer.CanConfirmProviders.Should().BeTrue();
+        f.Viewer.ChatCopyReview.Should().Contain("Current choices:").And.Contain("After copying:")
+            .And.Contain(inherit ? "starting service" : "Claude").And.Contain("Sign-ins and permissions aren't copied");
         using var review = JsonDocument.Parse(f.Viewer.ProviderStatus);
         review.RootElement.GetProperty("source").GetProperty("Session").GetProperty("SessionId").GetProperty("Value")
             .GetGuid().Should().Be(f.Source.Value);
@@ -100,7 +102,7 @@ public sealed partial class SessionsProviderProfileTests
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !File.Exists(Path.Combine(root.FullName, ".github", "copilot-instructions.md"))) { root = root.Parent; }
-        var controls = XDocument.Load(Path.Combine(root!.FullName, "src", "Kora", "SessionsManagementView.axaml")).Descendants().ToArray();
+        var controls = XDocument.Load(Path.Combine(root!.FullName, "src", "Kora", "SessionInteractionView.axaml")).Descendants().ToArray();
         var picker = controls.Single(control => control.Attribute("SelectedItem")?.Value is "{Binding ProviderCopySource, Mode=TwoWay}");
         picker.Attribute("ItemsSource")!.Value.Should().Be("{Binding ProviderCopySources}");
         picker.Attribute("AutomationProperties.Name")!.Value

@@ -35,6 +35,7 @@ public sealed partial class AttachmentCatalogueWindowTests
             window.Show();
             try
             {
+                ShowFilters(window);
                 var picker = window.FindControl<ComboBox>("AttachmentPageOrder")!;
                 var clear = window.FindControl<Button>("ClearAttachmentPageOrder")!;
                 picker.IsEnabled.Should().BeFalse();

@@ -20,7 +20,7 @@ public sealed partial class SessionsConversationTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task OrdinaryConversationDatesAndTaskStateShareNativeViewsAndPreserveChronologicalSnapshot(bool done)
+    public async Task CompactDatesAndTypedTaskStatePreserveChronologicalSnapshot(bool done)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -39,9 +39,7 @@ public sealed partial class SessionsConversationTests
             { await composed.Workspace.ChangeLifecycleAsync(f.Request.SessionId, new(1), false, RequestOrigin.LocalUi, f.Token); }
             var model = composed.Model;
             var owner = new SessionsPresentationOwner(model);
-            var workspace = new SessionsWindow(model, owner);
             var compact = new CompactSessionWindow(model, owner);
-            workspace.Show();
             compact.Show();
             try
             {
@@ -52,22 +50,18 @@ public sealed partial class SessionsConversationTests
                 var audit = WindowsSqliteConversationTests.AuditText(f);
                 compact.FindControl<TextBox>("ConversationQuery")!.Text = "marker";
                 compact.FindControl<TextBox>("ConversationSubmittedFrom")!.Text = submitted;
-                workspace.FindControl<TextBox>("ConversationSubmittedThrough")!.Text = submitted;
-                compact.FindControl<ComboBox>("ConversationTaskState")!.SelectedItem =
-                    model.ConversationTaskStates.Single(option => option.Value == HostTaskState.Unavailable);
-                workspace.FindControl<TextBox>("ConversationSubmittedFrom")!.Text.Should().Be(submitted);
+                model.ConversationSubmittedThrough = submitted;
+                model.ConversationTaskStateChoice = model.ConversationTaskStates.Single(option => option.Value == HostTaskState.Unavailable);
+                model.ConversationSubmittedFrom.Should().Be(submitted);
                 compact.FindControl<TextBox>("ConversationSubmittedThrough")!.Text.Should().Be(submitted);
-                workspace.FindControl<ComboBox>("ConversationTaskState")!.SelectedItem.Should().Be(model.ConversationTaskStateChoice);
+                compact.FindControl<ComboBox>("ConversationTaskState")!.SelectedItem.Should().Be(model.ConversationTaskStateChoice);
                 model.ConversationSearchMessages.Should().BeEmpty("filter edits never search");
                 model.ConversationTaskStates[0].ToString().Should().Be("Any");
-                foreach (var window in new Window[] { workspace, compact })
+                foreach (var name in OrdinaryConversationFilterNames)
                 {
-                    foreach (var name in OrdinaryConversationFilterNames)
-                    {
-                        var control = window.FindControl<Control>(name)!;
-                        ControlAutomationPeer.CreatePeerForElement(control)!.GetName().Should().Contain("editing does not search");
-                        control.Focus().Should().BeTrue();
-                    }
+                    var control = compact.FindControl<Control>(name)!;
+                    ControlAutomationPeer.CreatePeerForElement(control)!.GetName().Should().Contain("editing does not search");
+                    control.Focus().Should().BeTrue();
                 }
                 var field = compact.FindControl<TextBox>("ConversationSubmittedFrom")!;
                 field.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
@@ -75,8 +69,8 @@ public sealed partial class SessionsConversationTests
                 model.ConversationSearchMessages.Select(message => message.Sequence).Should().Equal(Enumerable.Range(2, 25).Select(value => (long)value));
                 model.ConversationSearchMessages.Should().OnlyContain(message => message.SubmittedAt == f.Time.Now.AddHours(-1));
                 model.CanNextConversationSearch.Should().BeTrue();
-                Click(workspace, "NextConversationSearch");
-                await workspace.ConversationOperation;
+                Click(compact, "NextConversationSearch");
+                await compact.ConversationOperation;
                 model.ConversationSearchMessages.Single().Sequence.Should().Be(27);
                 model.CanNextConversationSearch.Should().BeFalse();
                 model.ConversationTaskStateChoice = model.ConversationTaskStates.Single(option => option.Value == HostTaskState.Succeeded);

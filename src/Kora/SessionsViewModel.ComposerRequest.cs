@@ -36,14 +36,14 @@ internal sealed partial class SessionsViewModel
             + "\n\nConfirm separately once, or Cancel and keep the unsent input. Direct Send remains separate."
         : string.Empty;
 
-    internal Func<Task> CaptureComposerRequestReview()
+    internal Func<Task> CaptureComposerRequestReview(Func<bool>? admitted = null)
     {
         var target = selected;
         var buffer = composerBufferRevision;
         var selection = selectionEpoch;
         var control = access.ControlRevision;
         var body = composerBody;
-        return () => ReviewComposerRequestAsync(target, body, buffer, selection, control);
+        return () => ReviewComposerRequestAsync(target, body, buffer, selection, control, admitted: admitted);
     }
 
     public Task ReviewComposerRequestAsync() => CaptureComposerRequestReview()();

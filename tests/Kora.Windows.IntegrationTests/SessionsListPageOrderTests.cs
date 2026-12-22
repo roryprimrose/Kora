@@ -37,7 +37,7 @@ public sealed class SessionsListPageOrderTests
             var model = new SessionsViewModel(service,
                 new(new WindowsSqliteEvidenceReader(sink), access, f.Time, NullLogger<DurableEvidenceQuery>.Instance),
                 access, NullLogger<SessionsViewModel>.Instance);
-            SessionsWindow? window = null;
+            ChatTestWindow? window = null;
             try
             {
                 // Construct the native owner only after setup; Attach starts its refresh timer.
@@ -55,19 +55,18 @@ public sealed class SessionsListPageOrderTests
                 model.ComposerBody = "unsaved exact composer";
                 model.NameDraft = "unsaved name";
                 var decisions = 0;
-                window = new SessionsWindow(model);
+                window = new ChatTestWindow(model);
                 model.DecideComposerDraft = () => { decisions++; return Task.FromResult(ComposerDraftDecision.Cancel); };
                 var audits = f.Count("security_audit_events");
                 var tasks = f.Count("host_tasks");
                 window.Show();
+                window.ShowNameSearch();
                 var combo = window.FindControl<ComboBox>("ListPageOrder")!;
-                var clear = window.FindControl<Button>("ClearListPageOrder")!;
                 combo.ItemsSource.Should().BeEquivalentTo(Enum.GetValues<SessionListPageOrder>());
                 combo.Focus().Should().BeTrue();
                 combo.IsEnabled.Should().BeTrue();
-                ControlAutomationPeer.CreatePeerForElement(combo)!.GetName().Should().Contain("loaded session page only")
-                    .And.Contain("Source").And.Contain("NameDescending").And.Contain("never global");
-                ControlAutomationPeer.CreatePeerForElement(clear)!.GetName().Should().Contain("without reading or changing selection");
+                ControlAutomationPeer.CreatePeerForElement(combo)!.GetName().Should().Contain("this page only")
+                    .And.Contain("Original order");
                 model.ListPageOrderScope.Should().Contain("not your full session list").And.Contain("Unnamed sessions are listed last")
                                     .And.Contain("same name are ordered by ID").And.Contain("Next page continues in the original order");
                 var notified = false;
@@ -87,7 +86,7 @@ public sealed class SessionsListPageOrderTests
                         model.ListPageOrder.Should().Be(order, "binding and reentrant callbacks must not replace the requested order");
                         model.Sessions.Should().Equal(SessionListPageOrdering.Apply([.. source], order));
                         model.SelectedSessionRecord.Should().BeSameAs(exactSelection);
-                        window.FindControl<ListBox>("Records")!.SelectedItem.Should().Be(target);
+                        window.Chat.SessionListFor(target).SelectedItem.Should().Be(target);
                         model.ComposerBody.Should().Be("unsaved exact composer");
                         model.ComposerDirty.Should().BeTrue();
                         model.NameDraft.Should().Be("unsaved name");
@@ -98,7 +97,7 @@ public sealed class SessionsListPageOrderTests
                 }
                 finally { model.PropertyChanged -= Reenter; }
                 notified.Should().BeTrue();
-                clear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                combo.SelectedItem = SessionListPageOrder.Source;
                 model.ListPageOrder.Should().Be(SessionListPageOrder.Source);
                 model.Sessions.Should().Equal(source);
                 model.SelectedSessionRecord.Should().BeSameAs(exactSelection);
@@ -112,7 +111,7 @@ public sealed class SessionsListPageOrderTests
                 model.SelectedSessionRecord.Should().BeNull();
                 live().Should().BeFalse();
                 combo.IsEnabled.Should().BeFalse();
-                clear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                combo.SelectedItem = SessionListPageOrder.NameDescending;
                 model.Sessions.Should().BeEmpty();
             }
             finally { model.Close(); window?.Close(); }

@@ -11,7 +11,7 @@
         <Button x:Name="CloseNewRequest" Content="Close new request"
             AutomationProperties.Name="Close this isolated memory composer with explicit discard protection; no session deletion" />
       </WrapPanel>
-      <TextBlock Text="Write a request to start a new conversation. It won't be added to an existing conversation, and nothing you type here answers a question or approves anything. Kora can't write answers here yet." TextWrapping="Wrap" />
+      <TextBlock Text="Draft a request without saving it. When you're ready, create a new conversation, review your request, then submit it. This draft won't answer a question or approve anything." TextWrapping="Wrap" />
       <StackPanel x:Name="DraftFindPanel" Spacing="4" />
       <TextBox x:Name="NewRequestBody" Text="{Binding Body, Mode=TwoWay}" AcceptsReturn="True"
           Height="150" TextWrapping="Wrap" IsEnabled="{Binding CanEdit}"

@@ -28,14 +28,10 @@ public sealed partial class SessionsConversationTests
             var adapter = new OriginalRequestAdapter();
             await using var composed = new Composition(f, adapter: decision is "unavailable" ? null : adapter);
             var model = composed.Model;
-            var owner = new SessionsPresentationOwner(model);
-            var window = surface switch
-            {
-                "sessions" => new SessionsWindow(model, owner),
-                "compact" => (Window)new CompactSessionWindow(model, owner),
-                _ => new Window { Content = new SessionInteractionView { DataContext = model } },
-            };
-            window.Show();
+            await using var hosted = surface is "interaction" ? null : await OpenHostedActionAsync(model, expanded: surface is not "compact");
+            var chat = hosted?.Chat ?? new SessionInteractionView { DataContext = model };
+            var standalone = hosted is null ? new Window { Content = chat, Width = 1000, Height = 800 } : null;
+            standalone?.Show();
             try
             {
                 await model.RefreshAsync();
@@ -44,11 +40,10 @@ public sealed partial class SessionsConversationTests
                 model.ComposerBody = body;
                 var retention = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
                 var audit = WindowsSqliteConversationTests.AuditText(f);
-                var panel = window.GetLogicalDescendants().OfType<ComposerRequestReviewPanel>().Single();
+                var panel = chat.GetLogicalDescendants().OfType<ComposerRequestReviewPanel>().Single();
                 Button FindButton(string name) => panel.GetLogicalDescendants().OfType<Button>()
                     .Single(item => string.Equals(item.Name, name, StringComparison.Ordinal));
-                FindButton("ReviewComposerRequest").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await panel.Operation;
+                await ChooseChatSource(chat, "ReviewUnsent");
                 model.ComposerRequestReviewText.Should().Contain(body).And.Contain("LocalUi").And.Contain("nothing submitted");
                 model.CanConfirmComposerRequest.Should().BeTrue(model.ConversationStatus);
                 model.ComposerBody.Should().Be(body);
@@ -96,7 +91,7 @@ public sealed partial class SessionsConversationTests
                 WindowsSqliteConversationTests.AuditText(f).Should().NotContain(body);
                 composed.Turns.IsQuiescent.Should().BeTrue();
             }
-            finally { window.Close(); owner.Revoke(); }
+            finally { standalone?.Close(); }
         });
     }
 
@@ -176,32 +171,45 @@ public sealed partial class SessionsConversationTests
             await WindowsSqliteConversationTests.FinishInitial(f);
             var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var timeout = TimeSpan.FromSeconds(30);
+            var armed = 0;
             var reader = new SearchReader(f.Store.ReadConversationPageAsync, f.Store.ReadConversationDraftAsync,
                 async (session, token) =>
                 {
+                    // Opening Chat also reads metadata to restore unsent text. Hold only the review read.
+                    var hold = session == original && Interlocked.CompareExchange(ref armed, 0, 1) == 1;
                     var value = await f.Store.ReadMetadataAsync(session, token);
+                    if (!hold) { return value; }
                     entered.TrySetResult();
-                    await release.Task;
+                    await release.Task.WaitAsync(timeout, f.Token);
                     if (decision is "failure") { throw new IOException("Synthetic composer source refusal."); }
                     return value;
                 });
             await using var composed = new Composition(f, conversationReader: reader, adapter: new OriginalRequestAdapter());
             var model = composed.Model;
-            var window = new SessionsWindow(model);
-            window.Show();
-            try
+            await using (var hosted = await OpenHostedActionAsync(model))
             {
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == original));
+                model.SelectedSessionRecord!.Authority.SessionId.Should().Be(original);
+                entered.Task.IsCompleted.Should().BeFalse();
                 model.ComposerBody = "input retained through awaited review";
+                Interlocked.Exchange(ref armed, 1);
                 var operation = model.ReviewComposerRequestAsync();
-                await entered.Task.WaitAsync(f.Token);
-                model.CanCancelComposerRequest.Should().BeTrue("review preparation has an explicit cancellation route");
-                if (decision is "cancel") { await model.CaptureComposerRequestDecision(false)(); }
-                if (decision is "selection")
-                { await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId != original)); }
-                release.TrySetResult();
-                await operation;
+                try
+                {
+                    (await Task.WhenAny(entered.Task, operation).WaitAsync(timeout, f.Token)).Should().BeSameAs(entered.Task);
+                    operation.IsCompleted.Should().BeFalse("the exact review read is still held");
+                    model.CanCancelComposerRequest.Should().BeTrue("review preparation has an explicit cancellation route");
+                    if (decision is "cancel") { await model.CaptureComposerRequestDecision(false)().WaitAsync(timeout, f.Token); }
+                    if (decision is "selection")
+                    { await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId != original)).WaitAsync(timeout, f.Token); }
+                }
+                finally
+                {
+                    release.TrySetResult();
+                    await operation.WaitAsync(timeout, CancellationToken.None);
+                }
                 model.CanConfirmComposerRequest.Should().BeFalse();
                 model.ComposerRequestReviewText.Should().BeEmpty();
                 model.ComposerBody.Should().Be("input retained through awaited review");
@@ -212,7 +220,6 @@ public sealed partial class SessionsConversationTests
                 f.Count("scoped_grants").Should().Be(0);
                 composed.Turns.IsQuiescent.Should().BeTrue();
             }
-            finally { release.TrySetResult(); window.ClosePrivate(); }
         });
     }
 
@@ -226,25 +233,27 @@ public sealed partial class SessionsConversationTests
             await WindowsSqliteConversationTests.FinishInitial(f);
             await using var composed = new Composition(f);
             var model = composed.Model;
-            var window = new SessionsWindow(model);
-            window.Show();
+            await using var hosted = await OpenHostedActionAsync(model);
             try
             {
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
                 model.ComposerBody = "first input";
-                var panel = window.GetLogicalDescendants().OfType<ComposerRequestReviewPanel>().Single();
-                var review = panel.GetLogicalDescendants().OfType<Button>().Single(item => item.Name is "ReviewComposerRequest");
+                var chat = hosted.Chat;
+                chat.FindControl<Avalonia.Controls.Primitives.ToggleButton>("ChatMenuButton")!.IsChecked = true;
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                var review = chat.FindControl<Button>("ReviewUnsent")!;
+                review.IsEffectivelyVisible.Should().BeTrue();
                 review.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Space });
                 model.ComposerBody = "new input";
                 review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await panel.Operation;
+                await chat.Operation;
                 model.CanConfirmComposerRequest.Should().BeFalse();
                 model.ComposerRequestReviewText.Should().BeEmpty();
                 model.ComposerBody.Should().Be("new input");
                 f.Count("conversation_messages").Should().Be(0);
             }
-            finally { window.ClosePrivate(); }
+            finally { hosted.Window.Hide(); }
         });
     }
 }

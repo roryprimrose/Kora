@@ -79,7 +79,7 @@ public sealed partial class SessionsConversationTests
                 new(composition.Workspace, composition.Conversation, composition.Access, f.Time));
             var owner = new SessionsPresentationOwner(composition.Model, native.Main);
             owner.BindDetailsOffers(offers, settings);
-            var window = primary = responses.PrepareSessions(composition.Model, owner, static () => { });
+            var window = primary = responses.PrepareSessions(composition.Model, owner);
             window.ShowSessions(expanded: true);
             await window.SessionView.AutomaticSelection;
             await ActivateOriginalRequestWindow(window);

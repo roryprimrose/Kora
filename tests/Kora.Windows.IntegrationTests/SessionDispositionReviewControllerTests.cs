@@ -38,16 +38,18 @@ public sealed class SessionDispositionReviewControllerTests
             await f.InitializeAsync();
             using var controller = new SessionsWindowController(f.Main, f.Sessions, f.Evidence, f.Access, NullLogger<SessionsViewModel>.Instance);
             controller.Bind();
-            SessionsWindow? window = null;
-            using var opened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((view, _) => window = view);
-            controller.Open();
-            var model = (SessionsViewModel)window!.DataContext!;
+            ChatTestWindow.Bind(controller, f.Main);
+            ResponseWindow? window = null;
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<ResponseWindow>((view, _) => window = view);
+            await controller.ShowInteractionAsync(true, static () => true);
+            var model = (SessionsViewModel)window!.SessionView.DataContext!;
             await model.RefreshAsync();
             var target = model.Sessions.Single(row => row.Authority.SessionId == f.LifecycleTarget!.SessionId);
             await model.SelectAsync(target);
             f.Main.CommandText = "review session disposition selected";
             await f.Main.RunTypedCommand.ExecuteAsync();
             model.CanConfirmDisposition.Should().BeTrue();
+            window.SessionView.FindControl<SessionDeleteQuestion>("DeleteQuestion")!.IsEffectivelyVisible.Should().BeTrue();
             model.SelectedSessionRecord.Should().Be(target);
             (await f.Interactions.ReadHistoryAsync(target.Authority.SessionId, null, 50, f.Token)).Disposed.Should().BeFalse();
             if (closeOwner) { window.Close(); }
@@ -90,74 +92,91 @@ public sealed class SessionDispositionReviewControllerTests
             await using var conversation = new SessionConversationService(storage.Store, storage.Store, workspace,
                 host.Access, new ApplyNoModel(), storage.Time, NullLogger<SessionConversationService>.Instance);
             var apply = new SessionRetentionApplyService(workspace, conversation, configuration, host.Access);
-            using var controller = new SessionsWindowController(host.Main, workspace, host.Evidence, host.Access,
-                NullLogger<SessionsViewModel>.Instance, conversation: conversation, retentionApply: apply);
-            controller.Bind();
-            SessionsWindow? window = null;
-            using var opened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((view, _) => window = view);
-            controller.Open();
-            var model = (SessionsViewModel)window!.DataContext!;
-            model.HistorySessionId = id.Value.ToString("D");
-            await model.ReadExactRetentionAsync();
-            var metadata = await storage.Store.ReadMetadataAsync(id, storage.Token);
-            var command = new SessionDispositionReviewCommand(id.Value, metadata.Authority.Generation.Value,
-                metadata.Metadata?.Revision.Value ?? 0) { ApplyRetention = true };
-            var audits = storage.Count("security_audit_events");
-            await HostRequestRunner.RunAsync(RequestOrigin.ActivatedVoice, async () =>
+            SessionsViewModel? presented = null;
+            ResponseWindow? hosted = null;
+            try
             {
-                (await controller.ReviewRetentionApplyAsync(command, RequestOrigin.ActivatedVoice,
-                    () => true, storage.Token)).Should().BeTrue();
-                model.CanConfirmRetentionApply.Should().BeTrue();
-                var decision = controller.CaptureRetentionApplyConfirmation(command with { Confirm = true })!;
-                decision.Readback.Should().Be(model.RetentionApplyPreview);
-                decision.Readback.Should().Contain(id.Value.ToString("D")).And.Contain(effect.ToString())
-                    .And.Contain(LocalTimeDisplay.Format(before.ArchiveDue))
-                    .And.Contain(LocalTimeDisplay.Format(before.DeleteDue))
-                    .And.Contain(LocalTimeDisplay.Format(before.LastMeaningfulActivity.AddDays(1)))
-                    .And.Contain(LocalTimeDisplay.Format(before.LastMeaningfulActivity.AddDays(3)))
-                    .And.Contain(LocalTimeDisplay.Format(storage.Time.Now))
-                    .And.Contain(LocalTimeDisplay.Format(storage.Time.Now.AddSeconds(30)));
-                if (effect == SessionRetentionApplyEffect.Delete) { decision.Readback.Should().Contain(SessionDispositionPreview.Scope); }
-                controller.CaptureRetentionApplyConfirmation(command with { Confirm = true, MetadataRevision = command.MetadataRevision + 1 })
-                    .Should().BeNull();
-                (await storage.Store.ReadRetentionAsync(id, storage.Token)).Should().Be(before);
-                storage.Count("security_audit_events").Should().Be(audits);
-                decision.ReadbackCompleted!();
-                (await storage.Store.ReadRetentionAsync(id, storage.Token)).Should().Be(before);
-                if (closeOwner)
+                await using var controller = new SessionsWindowController(host.Main, workspace, host.Evidence, host.Access,
+                    NullLogger<SessionsViewModel>.Instance, conversation: conversation, retentionApply: apply);
+                controller.Bind();
+                ChatTestWindow.Bind(controller, host.Main);
+                var create = controller.CreateInteraction!;
+                controller.CreateInteraction = (state, owner) =>
                 {
-                    window.Close();
-                    decision.IsCurrent().Should().BeFalse();
-                    controller.CaptureRetentionApplyConfirmation(command with { Confirm = true }).Should().BeNull();
-                    (await decision.Execute(RequestOrigin.ActivatedVoice, () => true, storage.Token)).Should().BeFalse();
+                    presented = state;
+                    return hosted = create(state, owner);
+                };
+                await controller.ShowInteractionAsync(true, static () => true);
+                var window = hosted ?? throw new InvalidOperationException("The Chat window was not created.");
+                var model = (SessionsViewModel)window.SessionView.DataContext!;
+                model.HistorySessionId = id.Value.ToString("D");
+                await model.ReadExactRetentionAsync();
+                var metadata = await storage.Store.ReadMetadataAsync(id, storage.Token);
+                var command = new SessionDispositionReviewCommand(id.Value, metadata.Authority.Generation.Value,
+                    metadata.Metadata?.Revision.Value ?? 0) { ApplyRetention = true };
+                var audits = storage.Count("security_audit_events");
+                await HostRequestRunner.RunAsync(RequestOrigin.ActivatedVoice, async () =>
+                {
+                    (await controller.ReviewRetentionApplyAsync(command, RequestOrigin.ActivatedVoice,
+                        () => true, storage.Token)).Should().BeTrue();
+                    model.CanConfirmRetentionApply.Should().BeTrue();
+                    window.SessionView.FindControl<Button>("ConfirmRetentionApply")!.IsEffectivelyVisible.Should().BeTrue();
+                    var decision = controller.CaptureRetentionApplyConfirmation(command with { Confirm = true })!;
+                    decision.Readback.Should().Be(model.RetentionApplyPreview);
+                    decision.Readback.Should().Contain(id.Value.ToString("D")).And.Contain(effect.ToString())
+                        .And.Contain(LocalTimeDisplay.Format(before.ArchiveDue))
+                        .And.Contain(LocalTimeDisplay.Format(before.DeleteDue))
+                        .And.Contain(LocalTimeDisplay.Format(before.LastMeaningfulActivity.AddDays(1)))
+                        .And.Contain(LocalTimeDisplay.Format(before.LastMeaningfulActivity.AddDays(3)))
+                        .And.Contain(LocalTimeDisplay.Format(storage.Time.Now))
+                        .And.Contain(LocalTimeDisplay.Format(storage.Time.Now.AddSeconds(30)));
+                    if (effect == SessionRetentionApplyEffect.Delete) { decision.Readback.Should().Contain(SessionDispositionPreview.Scope); }
+                    controller.CaptureRetentionApplyConfirmation(command with { Confirm = true, MetadataRevision = command.MetadataRevision + 1 })
+                        .Should().BeNull();
                     (await storage.Store.ReadRetentionAsync(id, storage.Token)).Should().Be(before);
                     storage.Count("security_audit_events").Should().Be(audits);
-                    return;
+                    decision.ReadbackCompleted!();
+                    (await storage.Store.ReadRetentionAsync(id, storage.Token)).Should().Be(before);
+                    if (closeOwner)
+                    {
+                        window.Close();
+                        decision.IsCurrent().Should().BeFalse();
+                        controller.CaptureRetentionApplyConfirmation(command with { Confirm = true }).Should().BeNull();
+                        (await decision.Execute(RequestOrigin.ActivatedVoice, () => true, storage.Token)).Should().BeFalse();
+                        (await storage.Store.ReadRetentionAsync(id, storage.Token)).Should().Be(before);
+                        storage.Count("security_audit_events").Should().Be(audits);
+                        return;
+                    }
+                    if (nativeConfirm) { await model.ConfirmRetentionApplyAsync(); }
+                    else { (await decision.Execute(RequestOrigin.ActivatedVoice, () => true, storage.Token)).Should().BeTrue(model.Status); }
+                    decision.IsCurrent().Should().BeFalse();
+                    controller.CaptureRetentionApplyConfirmation(command with { Confirm = true }).Should().BeNull();
+                });
+                if (closeOwner) { return; }
+                model.Status.Should().BeEmpty();
+                var after = await storage.Store.ReadRetentionAsync(id, storage.Token);
+                after.ArchiveDue.Should().Be(before.LastMeaningfulActivity.AddDays(1));
+                after.DeleteDue.Should().Be(before.LastMeaningfulActivity.AddDays(3));
+                after.LastMeaningfulActivity.Should().Be(before.LastMeaningfulActivity);
+                using (var connection = storage.OpenRaw())
+                using (var audit = connection.CreateCommand())
+                {
+                    audit.CommandText = """
+                        SELECT count(*) FROM security_audit_events
+                        WHERE json_extract(envelope,'$.Audit.Initiator')=$voice
+                          AND json_extract(envelope,'$.Audit.ActionId')='session.retention.apply-now';
+                        """;
+                    audit.Parameters.AddWithValue("$voice", (int)SecurityAuditInitiator.VoiceCommand);
+                    audit.ExecuteScalar().Should().Be(2L);
                 }
-                if (nativeConfirm) { await model.ConfirmRetentionApplyAsync(); }
-                else { (await decision.Execute(RequestOrigin.ActivatedVoice, () => true, storage.Token)).Should().BeTrue(model.Status); }
-                decision.IsCurrent().Should().BeFalse();
-                controller.CaptureRetentionApplyConfirmation(command with { Confirm = true }).Should().BeNull();
-            });
-            if (closeOwner) { return; }
-            model.Status.Should().BeEmpty();
-            var after = await storage.Store.ReadRetentionAsync(id, storage.Token);
-            after.ArchiveDue.Should().Be(before.LastMeaningfulActivity.AddDays(1));
-            after.DeleteDue.Should().Be(before.LastMeaningfulActivity.AddDays(3));
-            after.LastMeaningfulActivity.Should().Be(before.LastMeaningfulActivity);
-            using (var connection = storage.OpenRaw())
-            using (var audit = connection.CreateCommand())
-            {
-                audit.CommandText = """
-                    SELECT count(*) FROM security_audit_events
-                    WHERE json_extract(envelope,'$.Audit.Initiator')=$voice
-                      AND json_extract(envelope,'$.Audit.ActionId')='session.retention.apply-now';
-                    """;
-                audit.Parameters.AddWithValue("$voice", (int)SecurityAuditInitiator.VoiceCommand);
-                audit.ExecuteScalar().Should().Be(2L);
+                model.Status.Should().BeEmpty();
+                window.Close();
             }
-            model.Status.Should().BeEmpty();
-            window.Close();
+            finally
+            {
+                await Task.WhenAll(presented?.JoinStoreWorkAsync() ?? Task.CompletedTask,
+                    hosted?.SessionView.AutomaticSelection ?? Task.CompletedTask);
+            }
         });
     }
 
@@ -173,6 +192,7 @@ public sealed class SessionDispositionReviewControllerTests
             using var controller = new SessionsWindowController(host.Main, host.Sessions, host.Evidence,
                 host.Access, NullLogger<SessionsViewModel>.Instance);
             controller.Bind();
+            ChatTestWindow.Bind(controller, host.Main);
             var target = host.LifecycleTarget!;
             var metadata = await host.Interactions.ReadMetadataAsync(target.SessionId, host.Token);
             var exact = target.SessionId.Value.ToString("D") + " " + target.Generation.Value + " "
@@ -219,9 +239,10 @@ public sealed class SessionDispositionReviewControllerTests
             await f.InitializeAsync();
             using var controller = new SessionsWindowController(f.Main, f.Sessions, f.Evidence, f.Access, NullLogger<SessionsViewModel>.Instance);
             controller.Bind();
-            SessionsWindow? window = null;
+            ChatTestWindow.Bind(controller, f.Main);
+            ResponseWindow? window = null;
             var opens = 0;
-            using var opened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((view, _) => { window = view; opens++; });
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<ResponseWindow>((view, _) => { window = view; opens++; });
             var target = f.LifecycleTarget!;
             var metadata = await f.Interactions.ReadMetadataAsync(target.SessionId, f.Token);
             var tasks = await f.Interactions.ReadTaskPageAsync(target.SessionId, null, 50, f.Token);
@@ -231,14 +252,15 @@ public sealed class SessionDispositionReviewControllerTests
             await f.Main.RunTypedCommand.ExecuteAsync();
             opens.Should().Be(1);
             window!.IsVisible.Should().BeTrue();
-            var model = (SessionsViewModel)window.DataContext!;
+            var model = (SessionsViewModel)window.SessionView.DataContext!;
             model.SelectedSessionRecord.Should().Be(metadata);
             model.CanConfirmDisposition.Should().BeTrue();
             model.Detail.Should().Contain("not forensic deletion");
             f.Main.ResponseBody.Should().NotContain(metadata.Metadata?.Name.Value ?? "Unnamed")
                 .And.NotContain(target.SessionId.Value.ToString("D"));
             controller.OpenCompact();
-            window.Close();
+            await controller.InteractionOperation;
+            window.IsExpanded.Should().BeFalse();
             model.CanConfirmDisposition.Should().BeFalse("the original review owner is gone even while Compact still exists");
             f.Main.CommandText = "confirm session disposition " + exact;
             await f.Main.RunTypedCommand.ExecuteAsync();
@@ -247,13 +269,14 @@ public sealed class SessionDispositionReviewControllerTests
             (await f.Interactions.ReadMetadataAsync(target.SessionId, f.Token)).Should().Be(metadata);
             f.Main.CommandText = "review session disposition " + exact;
             await f.Main.RunTypedCommand.ExecuteAsync();
-            opens.Should().Be(2);
+            opens.Should().Be(1, "the compact chat expands in its original owner");
+            window.IsExpanded.Should().BeTrue();
             model.CanConfirmDisposition.Should().BeTrue();
             f.Main.CommandText = "confirm session disposition " + exact;
             await f.Main.RunTypedCommand.ExecuteAsync();
             f.Main.ResponseTitle.Should().Be("Session disposition confirmed.");
             (await f.Interactions.ReadHistoryAsync(target.SessionId, null, 50, f.Token)).Disposed.Should().BeTrue();
-            window!.ClosePrivate();
+            window.Close();
             model.CanConfirmDisposition.Should().BeFalse();
             controller.Dispose();
             var review = () => controller.ReviewDispositionAsync(new(target.SessionId.Value, target.Generation.Value,

@@ -38,7 +38,7 @@ public sealed partial class SessionsConversationTests
             Window owner = surface switch
             {
                 1 => new CompactSessionWindow(model, presentation),
-                2 => new SessionsWindow(model, presentation),
+                2 => new ChatTestWindow(model, presentation),
                 _ => new Window { Content = primary, DataContext = model, Width = 1200, Height = 1000 },
             };
             owner.Show();
@@ -97,7 +97,7 @@ public sealed partial class SessionsConversationTests
                     finally { view.Close(); await view.Operation; view.Release(); }
                 };
                 model.ComposerBody = "unsent stays unchanged";
-                if (surface != 0) { owner.FindControl<ListBox>("AnswerSourceRecords")!.ScrollIntoView(exact); }
+                if (owner is CompactSessionWindow) { owner.FindControl<ListBox>("AnswerSourceRecords")!.ScrollIntoView(exact); }
                 owner.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 var context = owner.GetVisualDescendants().OfType<Button>().Single(control =>
@@ -105,7 +105,8 @@ public sealed partial class SessionsConversationTests
                     && ReferenceEquals(control.DataContext, exact));
                 context.IsEnabled.Should().BeTrue();
                 context.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await (surface == 0 ? primary.Operation : presentation.DetailOperation);
+                var chat = surface == 0 ? primary : (owner as ChatTestWindow)?.Chat;
+                await (chat?.Operation ?? presentation.DetailOperation);
                 var metadata = inspected.Should().ContainSingle().Subject;
                 metadata.Origin.Should().Be(DetailContentOrigin.RetainedAnswerContext);
                 metadata.ConversationMessage.Should().Be(exact);
@@ -118,7 +119,7 @@ public sealed partial class SessionsConversationTests
                 button.IsEnabled.Should().BeTrue();
                 AutomationProperties.GetName(button).Should().Contain("separately confirm");
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await (surface == 0 ? primary.Operation : presentation.DetailOperation);
+                await (chat?.Operation ?? presentation.DetailOperation);
                 writes.Should().Be(cancel ? 0 : 1, model.ConversationStatus);
                 model.ConversationStatus.Should().Contain(cancel ? "cancelled" : "exact UTF-8 bytes verified");
                 inspected.Should().ContainSingle("export must not substitute the historical metadata projection");
@@ -127,7 +128,7 @@ public sealed partial class SessionsConversationTests
                 storage.Count("scoped_grants").Should().Be(0);
                 storage.Count("host_questions").Should().Be(0);
             }
-            finally { model.Close(); owner.Close(); Directory.Delete(root, recursive: true); }
+            finally { presentation.Revoke(); owner.Close(); Directory.Delete(root, recursive: true); }
         });
     }
 

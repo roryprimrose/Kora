@@ -34,11 +34,7 @@ internal sealed partial class SessionsWindowController(
     SessionScreenshotReader? screenshots = null) : IDisposable, ISessionDispositionReviewPresenter,
     ISessionQueueCancellationReviewPresenter, IAsyncDisposable
 {
-    private SessionsWindow? window;
-    private SessionsManagementView? managementView;
-    private Avalonia.Controls.Window? managementOwner;
-    internal SessionsManagementView? ManagementView => managementView;
-    private Avalonia.Controls.Window? ManagementOwner => managementOwner ?? window;
+    private Avalonia.Controls.Window? ReviewOwner => interaction;
     private CompactSessionWindow? compact;
     private ResponseWindow? interaction;
     private bool interactionListInitialized;
@@ -88,18 +84,8 @@ internal sealed partial class SessionsWindowController(
         var state = model!;
         var owner = presentation!;
         var control = access.ControlRevision;
-        if (interaction is null)
-        {
-            var opened = CreateInteraction(state, owner);
-            interaction = opened;
-            opened.Closed += (_, _) =>
-            {
-                Interlocked.Increment(ref evidenceSelectionEpoch);
-                if (ReferenceEquals(interaction, opened)) { interaction = null; }
-                ReleaseUnusedPresentation();
-            };
-        }
-        var surface = interaction;
+        var surface = DetailOwner() as ResponseWindow
+            ?? throw new InvalidOperationException("The conversation workbench is unavailable.");
         bool Live() => !disposed && admitted() && access.CanInspect && access.ControlRevision == control
             && main.CanRevealPrivatePresentation && ReferenceEquals(model, state)
             && ReferenceEquals(presentation, owner) && ReferenceEquals(interaction, surface);
@@ -317,7 +303,7 @@ internal sealed partial class SessionsWindowController(
                 AttachCurrent, async (admitted, presented, selectionAdmitted, token) =>
                 {
                     if (!AttachCurrent() || !admitted()) { throw new InvalidOperationException("The exact attachment target is stale."); }
-                    Open();
+                    OpenReview();
                     await attachments!.OpenPickerAsync(selected!, () => AttachCurrent() && admitted(), presented, selectionAdmitted, token);
                 }) : null;
         }
@@ -358,7 +344,6 @@ internal sealed partial class SessionsWindowController(
             }) : null;
     }
     internal Action? OpenNewRequest { get; set; }
-    internal Action? OpenRetainedAttachments { get; set; }
     internal Action<HostId<SessionIdentity>, string, Func<bool>>? OpenPermissionGrants { get; set; }
     internal Action? SynchronizePermissionGrants { get; set; }
     internal QuestionWindowController? ConversationQuestions { get; set; }
@@ -383,7 +368,6 @@ internal sealed partial class SessionsWindowController(
     {
         var state = model;
         var owner = presentation;
-        var workspaceView = window;
         var compactView = compact;
         var interactionView = interaction;
         var revision = access.ControlRevision;
@@ -393,7 +377,7 @@ internal sealed partial class SessionsWindowController(
         return () => admitted && !disposed && access.ControlRevision == revision
             && PickerOpenersQuiescent?.Invoke() != false
             && ReferenceEquals(model, state) && ReferenceEquals(presentation, owner)
-            && ReferenceEquals(window, workspaceView) && ReferenceEquals(compact, compactView)
+            && ReferenceEquals(compact, compactView)
             && ReferenceEquals(interaction, interactionView) && buffer();
     }
     internal Func<SessionWorkspaceEntry, Kora.Core.Conversation.ConversationMessage, Avalonia.Controls.Window?,
@@ -414,7 +398,7 @@ internal sealed partial class SessionsWindowController(
         {
             instructionScopes = new(main.CaptureSessionInstructionScopeEligibility, () => main.CanRevealPrivatePresentation,
                 main.ReportHostInteractionFailure, scopeCommands, scopeBroker,
-                () => model, () => ManagementOwner ?? (Avalonia.Controls.Window?)compact ?? interaction);
+                () => model, () => ReviewOwner ?? compact);
             main.BindSessionInstructionScopes(instructionScopes.ExecuteAsync, instructionScopes.RevokeAll);
         }
         main.SessionsRequested += OnOpen;
@@ -432,12 +416,7 @@ internal sealed partial class SessionsWindowController(
                 () =>
                 {
                     if (!Current()) { return false; }
-                    var button = managementView?.FindControl<Button>("ReadExactNoticeResult")
-                        ?? window?.FindControl<Button>("ReadExactNoticeResult");
-                    if (button is not { IsVisible: true } || ManagementOwner is not { } owner) { return false; }
-                    owner.Activate();
-                    button.BringIntoView();
-                    return Current() && button.Focus();
+                    return interaction?.SessionView.FocusNoticeResult() == true;
                 }) : null;
         }, localEvents?.CompletionSpeechClock ?? TimeProvider.System);
         main.BindMcpCommands(async (command, origin, token) =>
@@ -478,127 +457,41 @@ internal sealed partial class SessionsWindowController(
         service.SessionMetadataChanging += OnDictationSourceChanging;
     }
 
-    internal void Open(Func<bool> admitted)
+    internal void OpenWork(Func<bool> admitted)
     {
-        if (!admitted())
+        if (disposed || !access.CanInspect || !main.CanRevealPrivatePresentation || !admitted())
         {
             main.ReportPrivateWindowUnavailable("Sessions", true);
             return;
         }
-        Open();
+        OpenReview(activity: true);
+        interaction!.SessionView.ShowRequests();
         if (!admitted()) { presentation?.Revoke(); }
     }
 
     internal void Open()
     {
-        if (disposed || !access.CanInspect)
+        if (disposed || !access.CanInspect || !main.CanRevealPrivatePresentation)
         {
             main.ReportPrivateWindowUnavailable("Sessions", true);
             return;
         }
-
-        if (CreateInteraction is not null)
-        {
-            EnsurePresentation();
-            if (DetailOwner() is not ResponseWindow primary)
-            { throw new InvalidOperationException("The owning workbench is unavailable for session management."); }
-            if (managementView is null)
-            {
-                var opened = new SessionsManagementView(model!, presentation!, primary);
-                opened.BindListSearchVoice(main);
-                managementView = opened;
-                managementOwner = primary;
-                opened.NewRequestRequested += (_, _) => OpenNewRequest?.Invoke();
-                opened.CompactConversationRequested += (_, _) => OpenCompact();
-                opened.CloseRequested += (_, _) => main.ShowSessions();
-                opened.FindControl<Button>("RetainedAttachments")!.IsVisible = OpenRetainedAttachments is not null;
-                opened.RetainedAttachmentsRequested += (_, _) => HostRequestRunner.Run(RequestOrigin.LocalUi, () =>
-                {
-                    if (!ReferenceEquals(managementView, opened) || !opened.CapturePresentation()()
-                        || !access.CanInspect || !main.CanRevealPrivatePresentation || OpenRetainedAttachments is null)
-                    { main.ReportPrivateWindowUnavailable("Session attachments", true); return; }
-                    OpenRetainedAttachments();
-                });
-                opened.PresentationChanged += OnManagementPresentationChanged;
-                primary.BindSessionManagement(opened);
-                primary.Closed += OnManagementOwnerClosed;
-            }
-            primary.ShowHostedView(WorkbenchActivity.SessionManagement, managementView);
-            return;
-        }
-
-        if (window is null)
-        {
-            EnsurePresentation();
-            var opened = new SessionsWindow(model!, presentation);
-            ((SessionsManagementView)opened.Content!).BindListSearchVoice(main);
-            opened.NewRequestRequested += (_, _) => OpenNewRequest?.Invoke();
-            opened.CompactConversationRequested += (_, _) => OpenCompact();
-            opened.FindControl<Button>("RetainedAttachments")!.IsVisible = OpenRetainedAttachments is not null;
-            opened.RetainedAttachmentsRequested += (_, _) =>
-                HostRequestRunner.Run(RequestOrigin.LocalUi, () =>
-                {
-                    if (disposed || !ReferenceEquals(window, opened) || !opened.IsVisible
-                        || !access.CanInspect || !main.CanRevealPrivatePresentation || OpenRetainedAttachments is null)
-                    {
-                        main.ReportPrivateWindowUnavailable("Session attachments", true);
-                        return;
-                    }
-                    OpenRetainedAttachments();
-                });
-            opened.PropertyChanged += (_, args) =>
-            {
-                if (args.Property != Avalonia.Controls.Window.IsVisibleProperty || !ReferenceEquals(window, opened)) { return; }
-                Volatile.Write(ref dispositionOwnerOpen, opened.IsVisible ? 1 : 0);
-                if (!opened.IsVisible)
-                {
-                    Interlocked.Increment(ref dispositionOwnerEpoch);
-                    model?.RevokeDispositionReview();
-                    model?.CancelAnswerRead();
-                }
-            };
-            opened.Closed += (_, _) =>
-            {
-                Interlocked.Increment(ref evidenceSelectionEpoch);
-                if (ReferenceEquals(window, opened))
-                {
-                    Volatile.Write(ref dispositionOwnerOpen, 0);
-                    Interlocked.Increment(ref dispositionOwnerEpoch);
-                    model?.RevokeDispositionReview();
-                    window = null;
-                }
-                ReleaseUnusedPresentation();
-            };
-            window = opened;
-            opened.Show();
-        }
-        window.Activate();
+        OpenReview();
     }
 
-    private void OnManagementPresentationChanged(object? sender, EventArgs args)
+    private void OnReviewSurfaceChanged(object? sender, EventArgs args)
     {
-        Volatile.Write(ref dispositionOwnerOpen, managementView?.CapturePresentation()() == true ? 1 : 0);
+        Volatile.Write(ref dispositionOwnerOpen, interaction?.SessionView.HasReviewSurface == true ? 1 : 0);
         Interlocked.Increment(ref dispositionOwnerEpoch);
     }
 
-    private void OnManagementOwnerClosed(object? sender, EventArgs args) => CloseManagementView();
-
-    private void CloseManagementView()
+    private void OpenReview(bool activity = false)
     {
-        Interlocked.Increment(ref evidenceSelectionEpoch);
-        if (managementView is not { } retired) { return; }
-        managementView = null;
-        retired.PresentationChanged -= OnManagementPresentationChanged;
-        if (managementOwner is { } owner) { owner.Closed -= OnManagementOwnerClosed; }
-        if (managementOwner is ResponseWindow primary)
-        {
-            primary.BindSessionManagement(null);
-            primary.RemoveHostedView(retired);
-        }
-        managementOwner = null;
-        retired.Dispose();
-        Volatile.Write(ref dispositionOwnerOpen, 0);
-        Interlocked.Increment(ref dispositionOwnerEpoch);
+        EnsurePresentation();
+        var primary = EnsureInteraction();
+        primary.ShowSessionReview(activity);
+        if (!primary.IsExpanded || !primary.IsSessionWorkspacePresented || !primary.SessionView.HasReviewSurface)
+        { throw new InvalidOperationException("Open the expanded conversation before reviewing this request."); }
     }
 
     internal void OpenCompact() => OpenCompact(static () => true);
@@ -646,17 +539,27 @@ internal sealed partial class SessionsWindowController(
         compact?.Activate();
     }
 
-    private Avalonia.Controls.Window? DetailOwner()
+    private Avalonia.Controls.Window? DetailOwner() =>
+        CreateInteraction is null ? ReviewOwner ?? compact : EnsureInteraction();
+
+    private ResponseWindow EnsureInteraction()
     {
-        if (CreateInteraction is null) { return window ?? (Avalonia.Controls.Window?)compact; }
         if (interaction is null)
         {
-            var opened = CreateInteraction(model!, presentation!);
+            var opened = CreateInteraction is { } create ? create(model!, presentation!) : new ResponseWindow(main);
+            if (CreateInteraction is null) { opened.AttachSessions(model!, presentation!); }
             interaction = opened;
+            opened.SessionView.ReviewSurfaceChanged += OnReviewSurfaceChanged;
+            OnReviewSurfaceChanged(opened.SessionView, EventArgs.Empty);
             opened.Closed += (_, _) =>
             {
+                opened.SessionView.ReviewSurfaceChanged -= OnReviewSurfaceChanged;
                 Interlocked.Increment(ref evidenceSelectionEpoch);
-                if (ReferenceEquals(interaction, opened)) { interaction = null; }
+                if (ReferenceEquals(interaction, opened))
+                {
+                    interaction = null;
+                    OnReviewSurfaceChanged(null, EventArgs.Empty);
+                }
                 ReleaseUnusedPresentation();
             };
         }
@@ -683,7 +586,7 @@ internal sealed partial class SessionsWindowController(
                 ?? Task.FromResult($"{AssistantNameDisplay.Current.Name} can't show conversation details right now."),
             session => details?.RevokeConversationSession(session),
             (source, original, admitted, token) => ReviewOriginalMessageReuse?.Invoke(source, original,
-                window ?? (Avalonia.Controls.Window?)compact ?? interaction, admitted, token)
+                ReviewOwner ?? compact, admitted, token)
                 ?? Task.FromResult($"{AssistantNameDisplay.Current.Name} can't copy your message into a new request right now."),
             reviewAppearanceSuggestion: main.ReviewAppearanceSuggestionAsync,
             confirmAppearanceSuggestion: main.ConfirmAppearanceSuggestionAsync,
@@ -751,19 +654,19 @@ internal sealed partial class SessionsWindowController(
         {
             model.ConversationNoticeQuestion = questions.CaptureConversationNoticeQuestion;
             model.QuestionPresenter = (request, generation, spec, expiry, admitted, token) =>
-                questions.AskConversationAsync(window ?? (Avalonia.Controls.Window?)compact ?? interaction
+                questions.AskConversationAsync(ReviewOwner ?? compact
                     ?? throw new InvalidOperationException("The exact conversation window is unavailable."),
                     request, generation, spec, expiry, admitted, token);
             model.WebPagePresenter = async (proposal, generation, address, admitted, token) =>
             {
                 var placeholder = new Kora.Core.Interaction.QuestionSpec("Exact page approval",
                     Kora.Core.Interaction.QuestionKind.SingleChoice, [new("once", "Approve once")]);
-                var receipt = await questions.AskConversationAsync(window ?? (Avalonia.Controls.Window?)compact ?? interaction
+                var receipt = await questions.AskConversationAsync(ReviewOwner ?? compact
                     ?? throw new InvalidOperationException("The exact conversation window is unavailable."),
                     proposal.Request, generation, placeholder, proposal.ExpiresAt, admitted, token, proposal, address);
                 return new(receipt.Presented, receipt.Completed);
             };
-            var mcp = new McpNativeReview(questions, () => window ?? (Avalonia.Controls.Window?)compact ?? interaction
+            var mcp = new McpNativeReview(questions, () => ReviewOwner ?? compact
                 ?? throw new InvalidOperationException("The exact conversation window is unavailable."));
             model.McpPresenter = mcp.PresentAsync;
             model.McpSelector = mcp.SelectAsync;
@@ -771,7 +674,7 @@ internal sealed partial class SessionsWindowController(
             model.McpCapabilitySelector = mcp.SelectCapabilityAsync;
             model.McpContentInput = mcp.ContentInputAsync;
             model.McpCapabilityManager = (inventory, admitted, token) => McpCapabilityManagerWindow.ShowAsync(
-                window ?? (Avalonia.Controls.Window?)compact ?? interaction
+                ReviewOwner ?? compact
                     ?? throw new InvalidOperationException("The exact MCP manager owner is unavailable."),
                 model, inventory, admitted, token);
         }
@@ -795,7 +698,7 @@ internal sealed partial class SessionsWindowController(
 
     private void ReleaseUnusedPresentation()
     {
-        if (window is not null || compact is not null || interaction is not null) { return; }
+        if (compact is not null || interaction is not null) { return; }
         if (model is not null) { retiredStopAll = Task.WhenAll(retiredStopAll, model.StopAllOperation); }
         if (model is not null) { model.PropertyChanged -= OnPermissionSourceChanged; }
         AssistantNameDisplay.Current.PropertyChanged -= OnAssistantNameFeedbackChanged;
@@ -864,10 +767,14 @@ internal sealed partial class SessionsWindowController(
         token.ThrowIfCancellationRequested();
         if (disposed || !access.CanInspect || !access.CanControl || !main.CanRevealPrivatePresentation || !admitted())
         { throw new OperationCanceledException("Exact retention navigation is no longer admitted."); }
-        Open();
+        OpenReview();
         if (model is not { } target)
         { throw new InvalidOperationException("The native Sessions window is unavailable."); }
-        await target.OpenRetentionReviewAsync(review, admitted, token);
+        var epoch = Volatile.Read(ref dispositionOwnerEpoch);
+        bool Current() => admitted() && !disposed && ReferenceEquals(model, target)
+            && Volatile.Read(ref dispositionOwnerOpen) == 1 && epoch == Volatile.Read(ref dispositionOwnerEpoch);
+        await target.OpenRetentionReviewAsync(review, Current, token);
+        if (Current()) { interaction?.SessionView.RevealRetention(); }
     }
 
     public async Task<bool> ReviewDispositionAsync(SessionDispositionReviewCommand command, RequestOrigin origin,
@@ -877,12 +784,12 @@ internal sealed partial class SessionsWindowController(
         if (disposed || origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
             || command.Error is not null || !access.CanControl || !main.CanRevealPrivatePresentation || !admitted())
         { throw new OperationCanceledException("Private native disposition review is unavailable."); }
-        Open();
-        var owner = ManagementOwner ?? throw new InvalidOperationException("The native Sessions presentation is unavailable.");
+        OpenReview();
+        var owner = ReviewOwner ?? throw new InvalidOperationException("The native Sessions presentation is unavailable.");
         var state = model ?? throw new InvalidOperationException("The native Sessions presentation is unavailable.");
         var ownerEpoch = Volatile.Read(ref dispositionOwnerEpoch);
         // Storage callbacks consume native-event observations, never Avalonia properties off-thread.
-        bool NativeAdmission() => !disposed && ReferenceEquals(ManagementOwner, owner)
+        bool NativeAdmission() => !disposed && ReferenceEquals(ReviewOwner, owner)
             && Volatile.Read(ref dispositionOwnerOpen) == 1 && ownerEpoch == Volatile.Read(ref dispositionOwnerEpoch)
             && ReferenceEquals(model, state) && access.CanInspect && access.CanControl && main.CanRevealPrivatePresentation;
         return command.StopRunningWork
@@ -901,10 +808,10 @@ internal sealed partial class SessionsWindowController(
     {
         if (!CanCaptureSessionDecision()) { return null; }
         var state = model;
-        var owner = ManagementOwner;
+        var owner = ReviewOwner;
         var epoch = Volatile.Read(ref dispositionOwnerEpoch);
         bool Current() => CanCaptureSessionDecision() && ReferenceEquals(model, state)
-            && ReferenceEquals(ManagementOwner, owner) && epoch == Volatile.Read(ref dispositionOwnerEpoch);
+            && ReferenceEquals(ReviewOwner, owner) && epoch == Volatile.Read(ref dispositionOwnerEpoch);
         var decision = capture();
         return decision is null ? null : decision with
         {
@@ -913,7 +820,7 @@ internal sealed partial class SessionsWindowController(
         };
     }
 
-    private bool CanCaptureSessionDecision() => !disposed && model is not null && ManagementOwner is not null
+    private bool CanCaptureSessionDecision() => !disposed && model is not null && ReviewOwner is not null
         && Volatile.Read(ref dispositionOwnerOpen) == 1 && access.CanInspect && access.CanControl
         && main.CanRevealPrivatePresentation;
 
@@ -987,9 +894,7 @@ internal sealed partial class SessionsWindowController(
         SynchronizePermissionGrants?.Invoke();
         SynchronizePermissionGrants = null;
         OpenPermissionGrants = null;
-        CloseManagementView();
         if (model is not null) { retiredStopAll = Task.WhenAll(retiredStopAll, model.StopAllOperation); }
-        window = null;
         compact = null;
         interaction = null;
         model = null;

@@ -50,7 +50,7 @@ public sealed class SystemTrayController : IDisposable
         ILogger<SystemTrayController> logger,
         Action? inspectEvidence = null,
         Action? inspectSessions = null,
-        Action? newRequest = null,
+        Func<Task>? newSession = null,
         Action? manageCustomizations = null,
         TimeProvider? timeProvider = null)
     {
@@ -72,15 +72,15 @@ public sealed class SystemTrayController : IDisposable
         inputStatusItem.Click += OnInputStatusClicked;
         menu.Add(inputStatusItem);
         menu.Add(showItem);
+        if (newSession is not null)
+        {
+            var newSessionItem = new NativeMenuItem("New session");
+            newSessionItem.Click += (_, _) => RunRecoveryAction(newSession);
+            menu.Add(newSessionItem);
+        }
         var activityItem = new NativeMenuItem("Work in progress");
         activityItem.Click += (_, _) => RunAfterNativeMenuCloses(viewModel.ShowSubmittedWorkActivity);
         menu.Add(activityItem);
-        if (newRequest is not null)
-        {
-            var newRequestItem = new NativeMenuItem("New request");
-            newRequestItem.Click += (_, _) => RunAfterNativeMenuCloses(newRequest);
-            menu.Add(newRequestItem);
-        }
         if (inspectSessions is not null)
         {
             var sessionsItem = new NativeMenuItem("Sessions");

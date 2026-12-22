@@ -11,12 +11,12 @@ internal sealed partial class SessionsWindowController
     public ISessionQueueCancellationReviewPresenter.QueueCancellationDecision? CaptureQueueCancellationDecision(RequestOrigin origin)
     {
         var state = model;
-        var owner = ManagementOwner;
+        var owner = ReviewOwner;
         var epoch = Volatile.Read(ref dispositionOwnerEpoch);
         if (state is null || owner is null || !state.CanConfirmPendingCancellation) { return null; }
         var decision = state.CaptureQueueCancellationDecision(origin);
         if (decision is null) { return null; }
-        bool Current() => !disposed && ReferenceEquals(model, state) && ReferenceEquals(ManagementOwner, owner)
+        bool Current() => !disposed && ReferenceEquals(model, state) && ReferenceEquals(ReviewOwner, owner)
             && Volatile.Read(ref dispositionOwnerOpen) == 1 && Volatile.Read(ref dispositionOwnerEpoch) == epoch
             && main.CanRevealPrivatePresentation && decision.IsCurrent();
         return decision with
@@ -46,13 +46,13 @@ internal sealed partial class SessionsWindowController
             EnsurePresentation();
             var state = model ?? throw new InvalidOperationException("The native Sessions presentation is unavailable.");
             var openingSource = state.CaptureQueueCancellationInputEligibility();
-            Open();
-            var owner = ManagementOwner ?? throw new InvalidOperationException("The native Sessions presentation is unavailable.");
+            OpenReview(activity: true);
+            var owner = ReviewOwner ?? throw new InvalidOperationException("The native Sessions presentation is unavailable.");
             if (!openingSource() || !ReferenceEquals(model, state))
             { throw new OperationCanceledException("Original native source changed while opening Sessions."); }
             var openedEpoch = Volatile.Read(ref dispositionOwnerEpoch);
             // Storage callbacks consume native-event observations, not off-thread Avalonia properties.
-            bool NativeAdmission() => Eligible() && ReferenceEquals(ManagementOwner, owner) && ReferenceEquals(model, state)
+            bool NativeAdmission() => Eligible() && ReferenceEquals(ReviewOwner, owner) && ReferenceEquals(model, state)
                 && Volatile.Read(ref dispositionOwnerOpen) == 1 && openedEpoch == Volatile.Read(ref dispositionOwnerEpoch);
             prepared = await state.PrepareQueueCancellationAsync(preparation, NativeAdmission, token);
         });

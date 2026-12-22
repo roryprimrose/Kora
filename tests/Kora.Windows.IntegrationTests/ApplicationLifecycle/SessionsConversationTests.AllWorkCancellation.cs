@@ -182,7 +182,7 @@ public sealed partial class SessionsConversationTests
             await using var composed = new Composition(f, adapter: adapter);
             var model = composed.Model;
             var presentation = new SessionsPresentationOwner(model);
-            var sessions = new SessionsWindow(model, presentation);
+            var sessions = new ChatTestWindow(model, presentation);
             sessions.Show();
             var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
             Directory.CreateDirectory(parent);
@@ -213,13 +213,13 @@ public sealed partial class SessionsConversationTests
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single(item => item.Authority.SessionId == original));
                 model.ComposerBody = "running original outside the foreground session";
-                sessions.FindControl<Button>("SubmitConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                first = sessions.ConversationOperation;
+                sessions.FindControl<Button>("SubmitMessage")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                first = sessions.Chat.Operation;
                 var running = await adapter.NextAsync().WaitAsync(StopAllSignalBound, f.Token);
                 await WhenModelAsync(model, () => model.CanCompose && !model.ComposerDirty);
                 model.ComposerBody = "pending original outside any loaded overview page";
-                sessions.FindControl<Button>("SubmitConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await sessions.ConversationOperation;
+                sessions.FindControl<Button>("SubmitMessage")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await sessions.Chat.Operation;
                 await model.SelectAsync(model.Sessions.Single(item => item.Authority.SessionId != original));
                 model.ComposerBody.Should().BeEmpty();
                 var other = await composed.Conversation.SubmitQueuedAsync(otherTarget, "pending original in the second session",
@@ -232,7 +232,10 @@ public sealed partial class SessionsConversationTests
                 }
                 else
                 {
-                    sessions.FindControl<Button>("StopAllSubmittedWork")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    sessions.Chat.ShowReviewTarget(activity: true);
+                    var stop = sessions.FindControl<Button>("StopAllSubmittedWork")!;
+                    stop.IsEffectivelyVisible.Should().BeTrue();
+                    stop.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     operation = model.StopAllOperation;
                 }
                 var question = await opened.Task.WaitAsync(StopAllSignalBound, f.Token);

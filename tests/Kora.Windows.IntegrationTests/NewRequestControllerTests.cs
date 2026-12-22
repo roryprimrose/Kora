@@ -1,5 +1,7 @@
 ﻿using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using AwesomeAssertions;
@@ -19,7 +21,7 @@ namespace Kora.Windows.IntegrationTests;
 public sealed partial class NewRequestControllerTests
 {
     [WindowsFact]
-    public async Task TrayAndWorkspaceShareOneIsolatedWindowAndExactNavigationProtectsDirtyNamedBufferBeforePrivacyAndLifecycleRevocation()
+    public async Task WorkspaceReusesOneIsolatedWindowAndExactNavigationProtectsDirtyNamedBufferBeforePrivacyAndLifecycleRevocation()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -38,17 +40,20 @@ public sealed partial class NewRequestControllerTests
             sessions.Bind();
             sessions.OpenNewRequest = controller.Open;
             NewRequestWindow? window = null;
-            SessionsWindow? sessionsWindow = null;
+            ResponseWindow? sessionsWindow = null;
             var opens = 0;
             using var opened = Window.WindowOpenedEvent.AddClassHandler<NewRequestWindow>((view, _) => { window = view; opens++; });
-            using var sessionsOpened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((view, _) => sessionsWindow = view);
+            using var sessionsOpened = Window.WindowOpenedEvent.AddClassHandler<ResponseWindow>((view, _) => sessionsWindow = view);
             sessions.Open();
-            var named = (SessionsViewModel)sessionsWindow!.DataContext!;
+            var chat = sessionsWindow!.SessionView;
+            chat.BindChatActions(controller.Open, () => throw new InvalidOperationException("Not an attachment action."));
+            var named = (SessionsViewModel)chat.DataContext!;
             await named.RefreshAsync();
             var original = named.Sessions.First(entry => entry.Authority.IsActive);
             await named.SelectAsync(original);
             named.ComposerBody = "dirty named-session memory";
-            sessionsWindow.FindControl<Button>("NewRequest")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            chat.FindControl<Avalonia.Controls.Primitives.ToggleButton>("SessionListMenuButton")!.IsChecked = true;
+            chat.FindControl<Button>("DraftNewRequest")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             opens.Should().Be(1);
             var state = ((NewRequestViewModel)window!.DataContext!).Composer;
             state.Body = "isolated native memory";
@@ -110,16 +115,52 @@ public sealed partial class NewRequestControllerTests
     }
 
     [Fact]
-    public void TrayEntryAndWorkspaceKeepTheSameNativeNavigationCallback()
+    public async Task ChatMenusOpenTheSameMemoryOnlyRequestWithoutCreatingOrSubmitting()
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, ".github", "copilot-instructions.md")))
-        { directory = directory.Parent; }
-        var tray = File.ReadAllText(Path.Combine(directory!.FullName, "src", "Kora", "SystemTrayController.cs"));
-        tray.Should().Contain("New request").And.Contain("RunAfterNativeMenuCloses(newRequest)");
-        var app = File.ReadAllText(Path.Combine(directory.FullName, "src", "Kora", "App.axaml.cs"));
-        app.Should().Contain("() => newRequestWindow?.Open()").And.Contain("sessionsWindow.OpenNewRequest = newRequestWindow.Open")
-            .And.Contain("newRequestWindow?.Dispose()");
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new NativeUxFixtureSession(Path.GetFullPath("."), silentCaption: true);
+            await f.InitializeAsync();
+            var conversation = new SessionConversationService(f.Interactions, f.Interactions, f.Sessions, f.Access,
+                new NoAdmission(), TimeProvider.System, NullLogger<SessionConversationService>.Instance);
+            using var responses = new ResponseWindowController(f.Main, NullLogger<ResponseWindowController>.Instance);
+            using var sessions = new SessionsWindowController(f.Main, f.Sessions, f.Evidence, f.Access,
+                NullLogger<SessionsViewModel>.Instance, conversation: conversation);
+            using var requests = new NewRequestWindowController(f.Main, f.Sessions, f.Access,
+                () => new(f.Sessions, conversation, f.Access, NullLogger<NewRequestComposer>.Instance), sessions,
+                new AvaloniaUiDispatcher());
+            requests.BindWorkbench(responses.PrepareWorkbenchOwner,
+                view => responses.ShowHostedView(WorkbenchActivity.NewRequest, view));
+            requests.Bind();
+            sessions.CreateInteraction = (model, presentation) =>
+            {
+                var primary = responses.PrepareSessions(model, presentation);
+                primary.SessionView.BindChatActions(requests.Open, () => throw new InvalidOperationException());
+                return primary;
+            };
+            sessions.Bind();
+            await sessions.ShowInteractionAsync(true, static () => true);
+            var shell = responses.PrepareWorkbenchOwner();
+            var chat = shell.SessionView;
+            var named = (SessionsViewModel)chat.DataContext!;
+            named.ComposerBody = "separate chat message";
+            chat.FindControl<ToggleButton>("SessionListMenuButton")!.IsChecked = true;
+            Dispatcher.UIThread.RunJobs();
+            chat.FindControl<Button>("DraftNewRequest")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var isolated = requests.View!;
+            var draft = ((NewRequestViewModel)isolated.DataContext!).Composer;
+            draft.Body.Should().BeEmpty();
+            draft.Body = "private text";
+            await sessions.ShowInteractionAsync(false, static () => true);
+            chat.FindControl<ToggleButton>("SessionSwitcherButton")!.IsChecked = true;
+            await chat.Operation;
+            chat.FindControl<Button>("SwitcherDraftNewRequest")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            shell.PresentedHostedView.Should().BeSameAs(isolated);
+            draft.Body.Should().Be("private text");
+            draft.Creation.Should().BeNull();
+            draft.Submission.Should().BeNull();
+            named.ComposerBody.Should().Be("separate chat message");
+        });
     }
 
     private sealed class NoAdmission : IModelTurnAdmission

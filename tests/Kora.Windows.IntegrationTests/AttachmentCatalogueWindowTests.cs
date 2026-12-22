@@ -29,6 +29,12 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed partial class AttachmentCatalogueWindowTests
 {
+    private static void ShowFilters(Control view)
+    {
+        view.FindControl<Avalonia.Controls.Primitives.ToggleButton>("ShowAttachmentFilters")!.IsChecked = true;
+        view.UpdateLayout();
+    }
+
     [WindowsFact]
     public async Task NativeExactMediaPickerIsAccessibleExplicitStrictAndRevokesRowsSelectionAndContinuation()
     {
@@ -51,6 +57,7 @@ public sealed partial class AttachmentCatalogueWindowTests
             window.Show();
             try
             {
+                ShowFilters(window);
                 var picker = window.FindControl<ComboBox>("AttachmentMediaType")!;
                 model.MediaType.Should().Be("All");
                 model.MediaTypes.Should().Equal("All", "text/plain", "text/markdown");
@@ -197,6 +204,7 @@ public sealed partial class AttachmentCatalogueWindowTests
             window.Show();
             try
             {
+                ShowFilters(window);
                 var mode = window.FindControl<ComboBox>("AttachmentQueryMode")!;
                 var field = window.FindControl<TextBox>("AttachmentQueryText")!;
                 var search = window.FindControl<Button>("RefreshPage")!;

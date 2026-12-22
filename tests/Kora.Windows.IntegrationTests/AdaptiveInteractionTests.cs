@@ -358,7 +358,7 @@ public sealed partial class AdaptiveInteractionTests
             Sessions.CreateInteraction = (model, owner) =>
             {
                 Owner = owner;
-                return Window = responses.PrepareSessions(model, owner, Sessions.Open);
+                return Window = responses.PrepareSessions(model, owner);
             };
             Sessions.Bind();
             responses.PrepareDetailsHost = Sessions.PrepareDetailsHost;

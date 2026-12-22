@@ -7,14 +7,23 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class WorkspaceRealignmentContractTests
 {
     [Theory]
-    [InlineData("SessionsManagementView.axaml")]
+    [InlineData("SessionInteractionView.axaml")]
     [InlineData("CompactSessionWindow.axaml")]
     public void NormalConversationRetainsContentSearchWithoutEngineeringQueries(string file)
     {
         var controls = Names(file);
-        controls.Should().Contain(["ConversationQuery", "ConversationRole", "SearchConversation",
-            "ReadConversation", "ConversationSearchResults", "SubmitConversation",
-            "ConversationSubmittedFrom", "ConversationSubmittedThrough", "ConversationTaskState"]);
+        if (file is "SessionInteractionView.axaml")
+        {
+            controls.Should().Contain(["ContentQuery", "PreviousContentMatch", "NextContentMatch", "SubmitMessage",
+                "HistoryQuery", "SearchHistory", "ListQuery"]);
+            controls.Should().NotContain("ManageSessions");
+        }
+        else
+        {
+            controls.Should().Contain(["ConversationQuery", "ConversationRole", "SearchConversation",
+                "ReadConversation", "ConversationSearchResults", "SubmitConversation",
+                "ConversationSubmittedFrom", "ConversationSubmittedThrough", "ConversationTaskState"]);
+        }
         controls.Where(name => name.StartsWith("ConversationMinimum", StringComparison.Ordinal)
             || name.StartsWith("ConversationMaximum", StringComparison.Ordinal)
             || name is "ConversationRequestId" or "ConversationTaskId" or "ConversationOutcome" or "ConversationReason").Should().BeEmpty();
@@ -23,18 +32,18 @@ public sealed class WorkspaceRealignmentContractTests
     [Fact]
     public void SessionsRetainsExistingWorkInspectionAndCancellationWithoutDiagnosticAdmission()
     {
-        var controls = Names("SessionsManagementView.axaml");
+        var controls = Names("SessionInteractionView.axaml");
         controls.Should().Contain(["HistoryKind", "HistoryTaskState", "HistoryDecision",
             "HistoryQuestionStatus", "HistoryAnswerChannel"]);
         controls.Should().Contain(["ReadQueue", "InspectWork", "CancelQueueEntry", "RemoveQueueEntry",
-            "ClearQueue", "ReviewPendingCancellation", "ConfirmPendingCancellation", "DiscardPendingCancellation"]);
+            "ReviewPendingCancellation", "ConfirmPendingCancellation", "DiscardPendingCancellation"]);
         controls.Where(name => name.StartsWith("Enqueue", StringComparison.Ordinal)
             || name.Contains("DiagnosticsPlan", StringComparison.Ordinal)
             || name.Contains("QueueMove", StringComparison.Ordinal)
             || name.Contains("ExpiredRequeue", StringComparison.Ordinal)
             || name.StartsWith("ListMinimum", StringComparison.Ordinal)
             || name.StartsWith("ListMaximum", StringComparison.Ordinal)
-            || name is "DispatchQueue" or "PauseQueue" or "ResumeQueue" or "QueuePrerequisites" or "QueueCapabilities"
+            || name is "ClearQueue" or "DispatchQueue" or "PauseQueue" or "ResumeQueue" or "QueuePrerequisites" or "QueueCapabilities"
                 or "NoQueuePrerequisite" or "MoveQueueUp" or "MoveQueueDown" or "HistoryRequestId" or "HistoryTaskId"
                 or "LocalEventTaskIdFilter" or "LocalEventQueueProfileFilter").Should().BeEmpty();
         var settings = XDocument.Load(Source("SettingsView.axaml"));

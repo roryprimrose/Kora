@@ -1,4 +1,6 @@
 using System.Text;
+using Kora.Application.Hosting;
+using Kora.Application.Presentation;
 using Kora.Core.Commands;
 using Kora.Core.Hosting;
 using Kora.Core.Memory;
@@ -180,6 +182,8 @@ internal sealed partial class SessionsViewModel
 
     private void RetireMemorySelection()
     {
+        accountDraftOperation = null;
+        accountCategory = null;
         CancelSessionMemoryCopy();
         RetireMemoryContext();
         RetireMemoryBatch();
@@ -210,6 +214,22 @@ internal sealed partial class SessionsViewModel
     }
     public MemorySummary? SelectedMemory => MemorySourceCurrent ? selectedMemory : null;
     public string MemoryDetail => MemorySourceCurrent ? memoryDetail : string.Empty;
+    public string InspectedMemoryText => MemorySourceCurrent && inspectedMemory?.Candidate?.Value is { } value
+        ? value : string.Empty;
+    public string ChatMemoryReadback
+    {
+        get
+        {
+            if (!MemorySourceCurrent || inspectedMemory is not { Candidate: { } candidate } record) { return ChatMemoryStatus; }
+            var scope = deviceProfileMemory ? "This Windows account" : "This conversation";
+            var state = record.Retention == MemoryRetentionState.Pending ? record.Review.ToString() : record.Retention.ToString();
+            return $"{scope} · {candidate.ContentClass} · {state}\n{LocalTimeDisplay.Format(record.CreatedAt)}\n{candidate.Value}";
+        }
+    }
+    public bool CanAskAboutMemory => CanCompose && CanDisableMemory && inspectedMemory?.Candidate is not null;
+    public IReadOnlyList<MemorySummary> ChatMemoryRows => [.. MemoryRecords.Where(row => row.Retention != MemoryRetentionState.Forgotten)];
+    public string ChatMemoryStatus => MemorySourceCurrent ? chatMemoryStatus : string.Empty;
+    private string chatMemoryStatus = string.Empty;
     public string MemoryDraft
     {
         get => MemorySourceCurrent ? memoryDraft : string.Empty;
@@ -219,6 +239,7 @@ internal sealed partial class SessionsViewModel
             RetireMemoryBatch();
             memoryDraft = value;
             OnPropertyChanged();
+            if (AccountEditorOpen) { NotifyAccountDraft(); }
             NotifyMemoryBatch();
         }
     }
@@ -246,6 +267,94 @@ internal sealed partial class SessionsViewModel
     public bool CanEditMemory => CanInspectMemory && memoryMutationReady && selectedMemory?.Retention != MemoryRetentionState.Forgotten;
     public bool CanDisableMemory => CanInspectMemory && memoryMutationReady && selectedMemory?.Retention == MemoryRetentionState.Enabled;
 
+    private MemoryCommandOperation? accountDraftOperation;
+    private MemoryContentClass? accountCategory;
+    private long accountInputRevision;
+    public bool AccountEditorOpen => deviceProfileMemory && MemorySourceCurrent && accountDraftOperation is not null;
+    public bool ReplacingAccountMemory => AccountEditorOpen && accountDraftOperation == MemoryCommandOperation.Edit;
+    public string AccountDraftText
+    {
+        get => AccountEditorOpen ? memoryDraft : string.Empty;
+        set { if (AccountEditorOpen) { MemoryDraft = value; } }
+    }
+    public MemoryContentClass? AccountCategory
+    {
+        get => AccountEditorOpen ? accountCategory : null;
+        set
+        {
+            if (notifying || !AccountEditorOpen || !CanReadMemories || accountCategory == value) { return; }
+            accountCategory = value;
+            OnPropertyChanged();
+            NotifyAccountDraft();
+        }
+    }
+
+    public string AccountDraftIssue => !AccountEditorOpen ? string.Empty
+        : MemoryPolicy.ValidateCandidate(new(accountCategory ?? MemoryContentClass.Unknown, memoryDraft)) switch
+        {
+            MemoryReason.None => string.Empty,
+            MemoryReason.ContentForbidden => "Choose a category for this memory.",
+            MemoryReason.ValueInvalid => "Enter a memory on one line, without control characters.",
+            _ => "Shorten the memory to fit the 512-character and 1,024-byte limits. Some characters need more space.",
+        };
+    public bool CanSubmitAccountDraft => AccountEditorOpen && CanProposeMemory && AccountDraftIssue.Length == 0
+        && (!ReplacingAccountMemory || CanChangeAccountMemory);
+    public bool CanChangeAccountMemory => deviceProfileMemory && CanEditMemory
+        && inspectedMemory is { Scope.Kind: MemoryScopeKind.DeviceProfile } record
+        && (record.Lineage.CopiedFromSession is null || record.Review == MemoryReviewState.Admitted);
+    public bool CanAcceptAccountMemory => CanChangeAccountMemory && CanReviewMemory;
+    public bool CanSaveAccountMemory => CanChangeAccountMemory && CanAdmitMemory && inspectedMemory?.Candidate is not null;
+    public bool CanRejectAccountMemory => CanAcceptAccountMemory || CanSaveAccountMemory;
+
+    private void NotifyAccountDraft()
+    {
+        accountInputRevision++;
+        OnPropertyChanged(nameof(AccountDraftText));
+        OnPropertyChanged(nameof(AccountDraftIssue));
+        OnPropertyChanged(nameof(CanSubmitAccountDraft));
+    }
+
+    internal void StartAccountDraft(bool edit)
+    {
+        if (notifying || !deviceProfileMemory || !CanProposeMemory || edit && !CanChangeAccountMemory) { return; }
+        if (!edit) { RetireMemorySelection(); }
+        RetireMemoryContext();
+        accountDraftOperation = edit ? MemoryCommandOperation.Edit : MemoryCommandOperation.Propose;
+        accountCategory = inspectedMemory?.Candidate?.ContentClass;
+        memoryDraft = inspectedMemory?.Candidate?.Value ?? string.Empty;
+        accountInputRevision++;
+        NotifyMemories();
+    }
+
+    internal Func<Task> CaptureAccountAction(MemoryCommandOperation operation, bool accept, Func<bool> presented)
+    {
+        var current = CaptureMemoryPresentation();
+        var selection = selectedMemory;
+        var revision = accountInputRevision;
+        bool Live() => presented() && current() && deviceProfileMemory && accountInputRevision == revision
+            && ReferenceEquals(selection, selectedMemory);
+        return () =>
+        {
+            if (!Live() || notifying || !CanReadMemories) { return Task.CompletedTask; }
+            var allowed = operation switch
+            {
+                MemoryCommandOperation.Propose or MemoryCommandOperation.Edit => accountDraftOperation == operation && CanSubmitAccountDraft,
+                MemoryCommandOperation.Review => !AccountEditorOpen && (accept ? CanAcceptAccountMemory : CanRejectAccountMemory),
+                MemoryCommandOperation.Admit => !AccountEditorOpen && CanSaveAccountMemory,
+                _ => false,
+            };
+            if (!allowed) { return Task.CompletedTask; }
+            try { SessionConversationService.RequireOriginalSource(RequestOrigin.LocalUi); }
+            catch (InvalidOperationException exception)
+            {
+                Failure(logger, exception.GetType().Name);
+                ReportNavigationStatus("Use Memories in the Kora window to change a memory for this Windows account.");
+                return Task.CompletedTask;
+            }
+            return RunMemoryAsync(operation, accept, presented: Live);
+        };
+    }
+
     public void SelectMemory(MemorySummary? record)
     {
         if (notifying || !CanReadMemories || record is not null && !MemoryRecords.Contains(record)) { return; }
@@ -264,6 +373,42 @@ internal sealed partial class SessionsViewModel
     public Task DisableMemoryAsync() => RunMemoryAsync(MemoryCommandOperation.Disable);
     public Task ForgetMemoryAsync() => RunMemoryAsync(MemoryCommandOperation.Forget);
 
+    internal Task ReadChatMemoriesAsync(bool device, Func<bool> presented)
+    {
+        if (!CanReadMemories || !presented()) { return Task.CompletedTask; }
+        DeviceProfileMemory = device;
+        ClearMemories();
+        return RunMemoryAsync(MemoryCommandOperation.List, presented: presented);
+    }
+
+    internal Task InspectChatMemoryAsync(MemorySummary row, Func<bool> presented)
+    {
+        if (!presented() || !CanReadMemories || !MemoryRecords.Any(item => ReferenceEquals(item, row)))
+        { ReportNavigationStatus("The memory list changed. Open Memories again to check it."); return Task.CompletedTask; }
+        SelectMemory(row);
+        return RunMemoryAsync(MemoryCommandOperation.Inspect, presented: presented);
+    }
+
+    internal Task ForgetChatMemoryAsync(Func<bool> presented)
+    {
+        if (!presented() || !CanEditMemory || inspectedMemory?.Candidate is null)
+        { ReportNavigationStatus("This memory changed. Open Memories and check it again."); return Task.CompletedTask; }
+        return RunMemoryAsync(MemoryCommandOperation.Forget, presented: presented);
+    }
+
+    internal Task DisableChatMemoryAsync(Func<bool> presented)
+    {
+        if (!presented() || !CanDisableMemory || inspectedMemory?.Candidate is null)
+        { ReportNavigationStatus("This memory changed. Open Memories and check it again."); return Task.CompletedTask; }
+        return RunMemoryAsync(MemoryCommandOperation.Disable, presented: presented);
+    }
+
+    internal void CloseChatMemories()
+    {
+        ClearMemories();
+        NotifyMemories();
+    }
+
     internal Func<bool> CaptureMemoryPresentation()
     {
         var epoch = memoryEpoch;
@@ -280,7 +425,7 @@ internal sealed partial class SessionsViewModel
     }
 
     private Task RunMemoryAsync(MemoryCommandOperation operation, bool accept = false,
-        RequestOrigin origin = RequestOrigin.LocalUi) => RunAsync(async () =>
+        RequestOrigin origin = RequestOrigin.LocalUi, Func<bool>? presented = null) => RunAsync(async () =>
     {
         RetireMemoryBatch();
         var subject = RequireSelected().Authority.SessionId;
@@ -300,17 +445,38 @@ internal sealed partial class SessionsViewModel
         {
             throw new InvalidOperationException("Select and inspect an exact visible memory before a fresh action.");
         }
-        var command = new MemoryCommand(operation, subject.Value, target?.Id, target?.Revision ?? 0, accept,
-            operation is MemoryCommandOperation.Edit or MemoryCommandOperation.Propose ? new(memoryClass, memoryDraft) : null);
+        var accountAction = profileScope && presented is not null && operation is (MemoryCommandOperation.Propose
+            or MemoryCommandOperation.Edit or MemoryCommandOperation.Review or MemoryCommandOperation.Admit);
+        MemoryCandidate? candidate = null;
+        if (operation is MemoryCommandOperation.Edit or MemoryCommandOperation.Propose)
+        {
+            var category = accountAction ? accountCategory ?? throw new InvalidOperationException("Choose a memory category.") : memoryClass;
+            candidate = new(category, memoryDraft);
+        }
+        var command = new MemoryCommand(operation, subject.Value, target?.Id, target?.Revision ?? 0, accept, candidate);
         var management = memories ?? throw new InvalidOperationException("Memory management is unavailable.");
-        bool Eligible() => !closed && access.CanControl && access.ControlRevision == control
+        bool Eligible() => !closed && access.CanControl && access.ControlRevision == control && presented?.Invoke() != false
             && deviceProfileMemory == profileScope && selectionEpoch == epoch
             && memoryEpoch == targetEpoch && selected?.Authority == authority;
         var result = await (profileScope
             ? management.ExecuteDeviceProfileAsync(command, origin, Eligible, lifetime.Token)
-            : management.ExecuteAsync(command, origin, Eligible, lifetime.Token));
-        if (closed || selectionEpoch != epoch || memoryEpoch != targetEpoch || selected?.Authority != authority
-            || !access.CanControl || access.ControlRevision != control)
+            : management.ExecuteAsync(command, origin, Eligible, lifetime.Token,
+                operation is MemoryCommandOperation.Forget or MemoryCommandOperation.Disable && presented is not null ? inspectedMemory : null));
+        MemoryRecord? readback = null;
+        if (accountAction && Eligible() && result.Outcome is nameof(MemoryOutcome.Succeeded)
+            && (operation is MemoryCommandOperation.Propose or MemoryCommandOperation.Edit || accept))
+        {
+            // Inspect only the exact candidate the user just requested, never the rest of the list.
+            var row = result.Memories.Single();
+            var inspection = await management.ExecuteDeviceProfileAsync(
+                new(MemoryCommandOperation.Inspect, subject.Value, row.Id, row.Revision), origin, Eligible, lifetime.Token);
+            readback = inspection.Inspected;
+            if (readback?.Candidate is null || readback.Id.Value != row.Id || readback.Revision.Value != row.Revision
+                || readback.Scope != row.Scope || readback.Scope.Kind != MemoryScopeKind.DeviceProfile
+                || readback.Candidate != (candidate ?? inspectedMemory?.Candidate))
+            { throw new InvalidOperationException("The current account memory could not be inspected."); }
+        }
+        if (!Eligible())
         {
             throw new OperationCanceledException("Memory presentation admission changed.");
         }
@@ -332,20 +498,27 @@ internal sealed partial class SessionsViewModel
         }
         else
         {
-            inspectedMemory = null;
+            inspectedMemory = readback;
             memoryDraft = string.Empty;
             if (result.Memories.SingleOrDefault() is { } updated)
             {
                 if (operation == MemoryCommandOperation.Propose)
                 {
                     memoryRows = [.. memoryRows, updated];
-                    selectedMemory = null;
+                    selectedMemory = accountAction ? updated : null;
                 }
                 else
                 {
                     memoryRows = [.. memoryRows.Select(row => row.Id == updated.Id ? updated : row)];
                     selectedMemory = updated;
                 }
+            }
+            if (accountAction)
+            {
+                accountDraftOperation = null;
+                accountCategory = null;
+                accountInputRevision++;
+                memoryMutationReady = readback is not null;
             }
             ApplyMemoryFilters();
             if (selectedMemory is not null && !visibleMemoryRows.Contains(selectedMemory))
@@ -354,11 +527,36 @@ internal sealed partial class SessionsViewModel
             }
         }
         memoryDetail = Encoding.UTF8.GetString(MemoryCommandResult.Serialize(result));
+        if (presented is not null)
+        {
+            chatMemoryStatus = operation switch
+            {
+                MemoryCommandOperation.List => ChatMemoryRows.Count == 0
+                    ? "No memories are saved here." : "Choose a memory to read it. Nothing is sent to a model.",
+                MemoryCommandOperation.Inspect when result.Inspected?.Candidate is not null => string.Empty,
+                MemoryCommandOperation.Inspect when profileScope && result.Inspected is not null
+                    => "This memory has no saved value. Choose Edit memory to enter a replacement.",
+                MemoryCommandOperation.Propose or MemoryCommandOperation.Edit when readback is not null
+                    => "Check the category and value. Accepting the review does not save this memory.",
+                MemoryCommandOperation.Review when readback is not null => "Accepted but not saved. Save the memory or reject it.",
+                MemoryCommandOperation.Review when !accept && result.Outcome is nameof(MemoryOutcome.Succeeded)
+                    => "Memory rejected. The proposed value wasn't saved.",
+                MemoryCommandOperation.Admit when result.Outcome is nameof(MemoryOutcome.Succeeded)
+                    => "Memory saved for this Windows account. It won't be used automatically.",
+                MemoryCommandOperation.Disable when result.Outcome is nameof(MemoryOutcome.Succeeded) => profileScope
+                    ? "Memory turned off for this Windows account. It remains saved." : "Memory turned off for this conversation. It remains saved.",
+                MemoryCommandOperation.Forget when result.Outcome is nameof(MemoryOutcome.Succeeded) => "Memory forgotten.",
+                _ => "This memory couldn't be confirmed. Open Memories again to check its current state.",
+            };
+            status = string.Empty;
+            return;
+        }
         status = "Memory: " + result.Outcome + ". Check a memory before you save or use it.";
     }, origin: origin);
 
     private void ClearMemories()
     {
+        chatMemoryStatus = string.Empty;
         ClearMemoryContext();
         memoryRows = [];
         visibleMemoryRows = [];
@@ -386,6 +584,11 @@ internal sealed partial class SessionsViewModel
             OnPropertyChanged(nameof(MemoryRecords));
             OnPropertyChanged(nameof(SelectedMemory));
             OnPropertyChanged(nameof(MemoryDetail));
+            OnPropertyChanged(nameof(ChatMemoryStatus));
+            OnPropertyChanged(nameof(ChatMemoryReadback));
+            OnPropertyChanged(nameof(ChatMemoryRows));
+            OnPropertyChanged(nameof(InspectedMemoryText));
+            OnPropertyChanged(nameof(CanAskAboutMemory));
             OnPropertyChanged(nameof(MemoryDraft));
             OnPropertyChanged(nameof(MemoryClass));
             OnPropertyChanged(nameof(CanReadMemories));
@@ -395,6 +598,16 @@ internal sealed partial class SessionsViewModel
             OnPropertyChanged(nameof(CanAdmitMemory));
             OnPropertyChanged(nameof(CanEditMemory));
             OnPropertyChanged(nameof(CanDisableMemory));
+            OnPropertyChanged(nameof(AccountEditorOpen));
+            OnPropertyChanged(nameof(ReplacingAccountMemory));
+            OnPropertyChanged(nameof(AccountDraftText));
+            OnPropertyChanged(nameof(AccountCategory));
+            OnPropertyChanged(nameof(AccountDraftIssue));
+            OnPropertyChanged(nameof(CanSubmitAccountDraft));
+            OnPropertyChanged(nameof(CanChangeAccountMemory));
+            OnPropertyChanged(nameof(CanAcceptAccountMemory));
+            OnPropertyChanged(nameof(CanSaveAccountMemory));
+            OnPropertyChanged(nameof(CanRejectAccountMemory));
             OnPropertyChanged(nameof(CanFilterMemories));
             OnPropertyChanged(nameof(MemoryIdFilter));
             OnPropertyChanged(nameof(MemoryScopeIdentityFilter));

@@ -40,14 +40,26 @@ public sealed partial class SessionsConversationTests
             await model.RefreshAsync();
             await model.SelectAsync(model.Sessions.Single());
             var owner = new SessionsPresentationOwner(model, native.Main);
-            Window window = compact ? new CompactSessionWindow(model, owner) : new SessionsWindow(model, owner);
+            var chat = compact ? null : new ChatTestWindow(model, owner);
+            Window window = chat is null ? new CompactSessionWindow(model, owner) : chat;
             window.Show();
             try
             {
-                var panel = window.GetLogicalDescendants().OfType<TaskResponseOutputPanel>().Single();
                 const string body = "  Original e\u0301🙂\r\nend -- data  ";
                 model.ComposerBody = body;
-                panel.GetLogicalDescendants().OfType<ComboBox>().Single().SelectedItem = mode;
+                TaskResponseOutputPanel panel;
+                if (chat is null)
+                {
+                    panel = window.GetLogicalDescendants().OfType<TaskResponseOutputPanel>().Single();
+                }
+                else
+                {
+                    await ChooseChatSource(chat.Chat, "ChooseTaskOutput");
+                    panel = chat.Chat.FindControl<TaskResponseOutputPanel>("TaskOutputPanel")!;
+                }
+                panel.IsEffectivelyVisible.Should().BeTrue();
+                panel.GetLogicalDescendants().OfType<ComboBox>().Single(choice => string.Equals(choice.Name, "TaskOutputMode", StringComparison.Ordinal))
+                    .SelectedItem = mode;
                 model.TaskOutputMode.Should().Be(mode);
                 f.Count("conversation_messages").Should().Be(0);
                 panel.GetLogicalDescendants().OfType<Button>().Single(button => string.Equals(button.Name, "ReviewTaskOutput", StringComparison.Ordinal))
@@ -73,7 +85,11 @@ public sealed partial class SessionsConversationTests
                 f.Count("host_questions").Should().Be(0);
                 f.Count("scoped_grants").Should().Be(0);
             }
-            finally { owner.Revoke(); }
+            finally
+            {
+                if (chat is null) { owner.Revoke(); }
+                else { chat.ClosePrivate(); }
+            }
         });
     }
 

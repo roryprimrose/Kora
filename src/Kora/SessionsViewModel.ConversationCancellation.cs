@@ -1,7 +1,9 @@
 using Avalonia.Threading;
 
 using Kora.Application.Hosting;
+using Kora.Application.Presentation;
 using Kora.Core.Conversation;
+using Kora.Core.Hosting;
 
 namespace Kora;
 
@@ -13,6 +15,9 @@ internal sealed partial class SessionsViewModel
     private bool observingConversationCancellation;
     private bool cancellingConversation;
     private long runningInspectionEpoch;
+    private string conversationWorkCheck = string.Empty;
+    private long workCheckControl;
+    private bool checkingConversationWork;
     private const string IdleRunningConversationStatus = "Nothing is running in this session.";
     private string runningConversationStatus = IdleRunningConversationStatus;
     // Idle and terminal running-work receipts are routine; waiting, running, cancelling and failures stay visible.
@@ -59,11 +64,19 @@ internal sealed partial class SessionsViewModel
             } + SlowOnDeviceSuggestion(runningConversation),
             ConversationExecutionPhase.Cancelling => "Stopping…",
             ConversationExecutionPhase.Completing => "Finishing…",
-            ConversationExecutionPhase.Unconfirmed => "Couldn't confirm how this reply ended. Check it in Session management.",
+            ConversationExecutionPhase.Unconfirmed => "Couldn't confirm how this reply ended. Choose Check work before sending it again.",
             _ => RunningConversationStatus,
         };
     public bool CanRefreshRunningConversation => !closed && access.CanInspect && selected is { Authority.IsActive: true }
         && conversation is not null && !cancellingConversation;
+    public bool CanCheckConversationWork => CanRefreshRunningConversation && CanRefreshPendingConversation && !checkingConversationWork;
+    public bool NeedsConversationWorkCheck => CanRefreshRunningConversation && (conversationHeld || conversationSourceHeld
+        || runningConversation?.Phase == ConversationExecutionPhase.Unconfirmed
+        || ShowsRunningConversationStatus && (runningConversation is null
+            || runningConversation.Phase is ConversationExecutionPhase.Waiting or ConversationExecutionPhase.Running
+                && conversation?.IsExecutionProgressCurrent(runningConversation) != true));
+    public string ConversationWorkCheck => !closed && access.CanInspect && workCheckControl == access.ControlRevision
+        ? conversationWorkCheck : string.Empty;
     public bool CanCancelRunningConversation => CanRefreshRunningConversation && access.CanControl
         && runningConversation is { Phase: ConversationExecutionPhase.Running or ConversationExecutionPhase.Waiting } current
         && current.Target.Request.SessionId == selected?.Authority.SessionId
@@ -125,6 +138,7 @@ internal sealed partial class SessionsViewModel
                 && current.Target.Request == observation.Target.Request
                 && current.Phase > observation.Phase) { return; }
             runningInspectionEpoch++;
+            conversationWorkCheck = string.Empty;
             runningConversation = observation;
             if (observation.Phase != ConversationExecutionPhase.Running) { provisionalAnswer = null; }
             runningConversationStatus = (observation.Phase switch
@@ -151,6 +165,95 @@ internal sealed partial class SessionsViewModel
         else { conversationDispatcher.Post(Present); }
     }
 
+    internal async Task CheckConversationWorkAsync(Func<bool> presented)
+    {
+        if (!CanCheckConversationWork || !presented()) { return; }
+        var target = RequireSelected();
+        var epoch = selectionEpoch;
+        var control = access.ControlRevision;
+        var inspection = ++runningInspectionEpoch;
+        bool Current() => !closed && access.CanInspect && access.ControlRevision == control
+            && selected == target && selectionEpoch == epoch && presented();
+        bool Live() => Current() && inspection == runningInspectionEpoch;
+        string? result = null;
+        checkingConversationWork = true;
+        workCheckControl = control;
+        conversationWorkCheck = "Checking this conversation's requests…";
+        NotifyConversationCancellation();
+        try
+        {
+            if (passiveObservationIdle is { } idle)
+            {
+                try { await idle.Task.WaitAsync(TimeSpan.FromSeconds(10), lifetime.Token); }
+                catch (TimeoutException) { return; }
+                catch (OperationCanceledException) when (closed) { return; }
+            }
+            if (!Live() || !CanStartPassiveObservation || !CanRefreshPendingConversation) { return; }
+            await RunAsync(async () =>
+            {
+                try
+                {
+                    var pending = await conversation!.ReadPendingConversationAsync(target, Live, lifetime.Token);
+                    if (!Live()) { return; }
+                    var running = await conversation.ReadRunningConversationAsync(target, Live, lifetime.Token);
+                    if (!Live()) { return; }
+                    var work = await service.ReadWorkAsync(target.Authority.SessionId, lifetime.Token);
+                    var previous = CurrentPending;
+                    if (!Live() || work.Session != target || pending.ControlRevision != control
+                        || previous?.Revision > pending.Revision) { return; }
+                    if (previous?.Revision != pending.Revision || previous.DispatchControl != pending.DispatchControl)
+                    { PresentPendingConversation(pending); }
+                    if (!Live()) { return; }
+                    PresentRunningInspection(running);
+                    if (!Current()) { return; }
+                    result = DescribeWorkCheck(work, pending, running);
+                }
+                catch (Exception exception) when (exception is InvalidOperationException or OperationCanceledException
+                    or IOException or UnauthorizedAccessException)
+                {
+                    Failure(logger, exception.GetType().Name);
+                }
+            }, passive: true);
+        }
+        finally
+        {
+            checkingConversationWork = false;
+            conversationWorkCheck = Current()
+                ? result ?? "Couldn't confirm this conversation's work. Choose Check work again to see its current state."
+                : string.Empty;
+            NotifyConversationCancellation();
+        }
+    }
+
+    private string DescribeWorkCheck(Kora.Core.Storage.SessionWorkSnapshot work, ConversationPendingSnapshot pending,
+        ConversationExecutionStatus? running)
+    {
+        var summary = running is null ? "No running reply found." : RunningConversationSummary;
+        if (pending.DispatchControl is not null && pending.Turns.IsEmpty) { summary += " No messages waiting to send."; }
+        if (pending.Turns.Any(turn => turn.Phase == ConversationPendingPhase.Dispatching) && running is null)
+        { summary += " A submitted request is still being processed."; }
+        if (work.Tasks.Any(task => task.Task.State is HostTaskState.Unknown or HostTaskState.Interrupted)
+            || conversationHeld || conversationSourceHeld || running?.Phase == ConversationExecutionPhase.Unconfirmed)
+        { summary += " Some outcomes are uncertain. Check the original messages before sending again."; }
+        if (!work.PendingQuestions.IsEmpty) { summary += " Check the questions waiting for you in this conversation."; }
+        if (work.OmittedTasks != 0 || work.OmittedQuestions != 0 || work.OmittedQueueRecords != 0)
+        { summary += " Some records weren't included."; }
+        return $"Checked this conversation at {LocalTimeDisplay.Format(work.ObservedAt)}. {summary} "
+            + "This doesn't confirm that all requests stopped. Use Activity > Read activity to check recorded outcomes.";
+    }
+
+    private void PresentRunningInspection(ConversationExecutionStatus? observed)
+    {
+        if (observed is not null) { PresentConversationExecution(observed); }
+        else
+        {
+            runningConversation = null;
+            provisionalAnswer = null;
+            runningConversationStatus = routineRunningConversationStatus = IdleRunningConversationStatus;
+            NotifyConversationCancellation();
+        }
+    }
+
     public async Task RefreshRunningConversationAsync()
     {
         if (!CanRefreshRunningConversation) { return; }
@@ -164,14 +267,7 @@ internal sealed partial class SessionsViewModel
         {
             var observed = await conversation!.ReadRunningConversationAsync(target, Live, lifetime.Token);
             if (!Live()) { throw new OperationCanceledException("Original running-work selection changed."); }
-            if (observed is not null) { PresentConversationExecution(observed); }
-            else
-            {
-                runningConversation = null;
-                provisionalAnswer = null;
-                runningConversationStatus = routineRunningConversationStatus = "Nothing is running in this session.";
-                NotifyConversationCancellation();
-            }
+            PresentRunningInspection(observed);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -220,6 +316,10 @@ internal sealed partial class SessionsViewModel
     private void ClearConversationCancellation()
     {
         runningInspectionEpoch++;
+        conversationWorkCheck = string.Empty;
+        pendingConversation = null;
+        pendingConversationTurns = [];
+        selectedPendingConversation = null;
         DiscardPendingClear();
         runningConversation = null;
         runningConversationStatus = routineRunningConversationStatus = IdleRunningConversationStatus;
@@ -240,6 +340,9 @@ internal sealed partial class SessionsViewModel
         OnPropertyChanged(nameof(RunningConversationStatus));
         OnPropertyChanged(nameof(ShowsRunningConversationStatus));
         OnPropertyChanged(nameof(RunningConversationSummary));
+        OnPropertyChanged(nameof(CanCheckConversationWork));
+        OnPropertyChanged(nameof(NeedsConversationWorkCheck));
+        OnPropertyChanged(nameof(ConversationWorkCheck));
         OnPropertyChanged(nameof(CanRefreshRunningConversation));
         OnPropertyChanged(nameof(CanCancelRunningConversation));
         OnPropertyChanged(nameof(ProvisionalAnswer));

@@ -62,7 +62,7 @@ public sealed partial class SessionsConversationTests
                 composed.Access, NullLogger<SessionsViewModel>.Instance, details: details, conversation: composed.Conversation);
             ResponseWindow? window = null;
             sessions.CreateInteraction = (model, owner) =>
-                window = responses.PrepareSessions(model, owner, sessions.Open);
+                window = responses.PrepareSessions(model, owner);
             sessions.Bind();
             using var commands = new WorkspaceSurfaceCommandController(native.Main, composed.Access, sessions);
             commands.Bind();
@@ -171,14 +171,14 @@ public sealed partial class SessionsConversationTests
             var clock = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
             var audit = WindowsSqliteConversationTests.AuditText(f);
             var owner = new SessionsPresentationOwner(state);
-            var window = new SessionsWindow(state, owner);
+            var window = new ChatTestWindow(state, owner);
             window.Show();
             try
             {
                 var button = window.GetVisualDescendants().OfType<Button>().Single(control =>
                     string.Equals(control.Name, "OpenObservedResult", StringComparison.Ordinal));
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await owner.DetailOperation;
+                await window.Chat.Operation;
                 var exact = opened.Should().ContainSingle().Subject;
                 exact.Origin.Should().Be(DetailContentOrigin.RetainedLocalObservation);
                 exact.Kind.Should().Be(DetailContentKind.PlainText);

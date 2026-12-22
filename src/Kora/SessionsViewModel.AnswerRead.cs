@@ -38,7 +38,8 @@ internal sealed partial class SessionsViewModel
             CancelLocalRequestProfile();
             ClearExpiredOrdinary();
             CancelAnswerRead();
-            selectedAnswerRecord = value is not null && ConversationMessages.Any(item => ReferenceEquals(item, value))
+            answerReadStatus = null;
+            selectedAnswerRecord = value is not null && ObservedConversationMessages.Any(item => ReferenceEquals(item, value))
                 ? value : null;
             Interlocked.Increment(ref answerSelectionRevision);
             NotifyAnswerRead();
@@ -49,6 +50,7 @@ internal sealed partial class SessionsViewModel
         && answerReads is not null && answerReadCancellation is null
         && selectedAnswerRecord?.AssistantResponse is not null;
     public bool CanCancelAnswerRead => answerReadCancellation is not null;
+    public bool HasAnswerReadFeedback => selectedAnswerRecord is not null && !string.IsNullOrEmpty(answerReadStatus);
     public string AnswerReadStatus => answerReadStatus ?? $"Choose one of {AssistantNameDisplay.Current.Name}'s answers to hear it read aloud.";
     public SettingsFeedbackActions? AnswerReadStatusFeedback => answerReadStatusFeedback;
 
@@ -63,7 +65,7 @@ internal sealed partial class SessionsViewModel
             && access.ControlRevision == control && epoch == selectionEpoch
             && answerRevision == Interlocked.Read(ref answerSelectionRevision)
             && channelEligible?.Invoke() != false && ReferenceEquals(selectedAnswerRecord, source)
-            && ConversationMessages.Any(item => ReferenceEquals(item, source));
+            && ObservedConversationMessages.Any(item => ReferenceEquals(item, source));
         return async token =>
         {
             if (Interlocked.Exchange(ref used, 1) != 0 || !Live() || answerReadCancellation is not null
@@ -74,7 +76,7 @@ internal sealed partial class SessionsViewModel
                 return;
             }
             var original = HostActivity.RequireCurrent().Request;
-            answerReadStatusFeedback = null;
+            answerReadStatus = null;
             ActivityLink[] links = HostActivity.Current?.Activity is { } cause ? [new(cause.Context)] : [];
             using var activity = HostActivity.BeginRoot(new(original.RequestId, target.Authority.SessionId,
                 original.TaskId, original.Origin, original.InvocationId), HostActivityLayer.Desktop, HostOperation.Request, links);
@@ -159,7 +161,7 @@ internal sealed partial class SessionsViewModel
     {
         NotifyFailedRetry();
         if (selectedAnswerRecord is not null
-            && !ConversationMessages.Any(item => ReferenceEquals(item, selectedAnswerRecord)))
+            && !ObservedConversationMessages.Any(item => ReferenceEquals(item, selectedAnswerRecord)))
         {
             CancelAnswerRead();
             selectedAnswerRecord = null;
@@ -168,6 +170,7 @@ internal sealed partial class SessionsViewModel
         OnPropertyChanged(nameof(CanReadSelectedAnswer));
         OnPropertyChanged(nameof(CanCancelAnswerRead));
         OnPropertyChanged(nameof(AnswerReadStatus));
+        OnPropertyChanged(nameof(HasAnswerReadFeedback));
         OnPropertyChanged(nameof(AnswerReadStatusFeedback));
     }
 }

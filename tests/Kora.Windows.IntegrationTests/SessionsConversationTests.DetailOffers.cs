@@ -298,7 +298,7 @@ public sealed partial class SessionsConversationTests
             var owner = new SessionsPresentationOwner(model);
             var interaction = new SessionInteractionView { DataContext = model };
             Window window = surface == 2 ? new Window { Content = interaction, Width = 1200, Height = 1000 }
-                : surface == 1 ? new CompactSessionWindow(model, owner) : new SessionsWindow(model, owner);
+                : surface == 1 ? new CompactSessionWindow(model, owner) : new ChatTestWindow(model, owner);
             window.Show();
             try
             {

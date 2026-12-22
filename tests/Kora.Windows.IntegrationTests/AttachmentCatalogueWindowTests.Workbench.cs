@@ -57,8 +57,12 @@ public sealed partial class AttachmentCatalogueWindowTests
                 shell.UpdateLayout();
                 view.RefreshPresentation();
                 view.IsNativePresented.Should().BeTrue();
+                var sizeFilter = view.FindControl<TextBox>("AttachmentMinimumBytes")!;
+                sizeFilter.IsEffectivelyVisible.Should().BeFalse();
+                view.FindControl<Button>("RefreshPage")!.IsEffectivelyVisible.Should().BeTrue();
                 reads.Should().Be(0);
                 view.PrepareExactSession(summary.Session.Value, static () => true);
+                sizeFilter.IsEffectivelyVisible.Should().BeTrue("prepared filters must be reviewable before Search");
                 reads.Should().Be(0);
                 view.FindControl<TextBox>("AttachmentQueryText")!.IsFocused.Should().BeTrue();
                 view.FindControl<Button>("RefreshPage")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

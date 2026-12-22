@@ -12,7 +12,7 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class TrayRecoveryTests
 {
     private static readonly string[] NavigationLabels =
-        ["Work in progress", "New request", "Sessions", "Kora Customizations", "Diagnostics"];
+        ["New session", "Work in progress", "Sessions", "Kora Customizations", "Diagnostics"];
 
     [Fact]
     public Task TrayShowsTenRootRowsAndOnlyAHelpSubmenu() => HeadlessSession.RunAsync(async () =>
@@ -31,13 +31,13 @@ public sealed class TrayRecoveryTests
         var selection = fixture.Main.SelectedMicrophone;
         using var tray = new SystemTrayController(fixture.Main, NullLogger<SystemTrayController>.Instance,
             inspectEvidence: () => Open("Diagnostics"), inspectSessions: () => Open("Sessions"),
-            newRequest: () => Open("New request"),
+            newSession: () => { Open("New session"); return Task.CompletedTask; },
             manageCustomizations: () => Open("Kora Customizations"));
         var icon = TrayIcon.GetIcons(Avalonia.Application.Current!)!.Single();
         var menu = icon.Menu!;
         var roots = menu.Items.OfType<NativeMenuItem>().Where(item => item is not NativeMenuItemSeparator).ToArray();
         roots.Select(item => item.Header).Should().Equal(
-            fixture.Main.TrayInputStatus + " - Open listening permission", "Show Kora", "Work in progress", "New request", "Sessions", "Kora Customizations",
+            fixture.Main.TrayInputStatus + " - Open listening permission", "Show Kora", "New session", "Work in progress", "Sessions", "Kora Customizations",
             "Disable listening", "Settings", "Help", "Exit Kora");
         menu.Items.OfType<NativeMenuItemSeparator>().Should().HaveCount(3);
         roots[0].IsEnabled.Should().BeTrue();

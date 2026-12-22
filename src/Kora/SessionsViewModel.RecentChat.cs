@@ -23,7 +23,7 @@ internal sealed partial class SessionsViewModel
     }
 
     private Task SelectChatWhenClearedAsync(ListReloadTrigger? trigger = null) =>
-        closed || contentSearchUsed || selected is not null || automaticChatSelection is not { } select
+        closed || contentSearchUsed || listSearchMode || selected is not null || retentionSubject is not null || automaticChatSelection is not { } select
             ? Task.CompletedTask : select(trigger ?? ListReloadTrigger.Native);
 
     /// <summary>
@@ -36,7 +36,7 @@ internal sealed partial class SessionsViewModel
 
     internal async Task OpenMostRecentChatAsync(ListReloadTrigger trigger, bool anyLifecycle = false)
     {
-        if (closed || selected is not null || conversation is null || !CanRead) { return; }
+        if (closed || selected is not null || listSearchMode || retentionSubject is not null || conversation is null || !CanRead) { return; }
         if (!HasSessionListPage) { await RefreshAsync(); }
         if (closed || selected is not null || !HasSessionListPage) { return; }
         // Creation is bounded: once the loaded page holds an Active chat, no further chat is created.

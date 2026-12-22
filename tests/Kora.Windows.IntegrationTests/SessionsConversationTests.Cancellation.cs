@@ -30,7 +30,7 @@ public sealed partial class SessionsConversationTests
             var store = new HeldDispatchConversationStore(f.Store);
             await using var composed = new Composition(f, adapter: adapter, conversationStore: store);
             var model = composed.Model;
-            var window = new SessionsWindow(model);
+            var window = new ChatTestWindow(model);
             window.Show();
             try
             {
@@ -38,20 +38,20 @@ public sealed partial class SessionsConversationTests
                 await model.SelectAsync(model.Sessions.Single());
                 await model.ReadConversationAsync();
                 model.ComposerBody = "stop this exact waiting conversation";
-                window.FindControl<Button>("SubmitConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                window.Chat.FindControl<Button>("SubmitMessage")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var dispatched = await store.Committed.Task.WaitAsync(f.Token);
                 await model.RefreshRunningConversationAsync();
                 model.RunningConversationStatus.Should().Contain("Waiting");
-                var cancel = window.FindControl<Button>("CancelRunningConversation")!;
+                var cancel = window.Chat.FindControl<Button>("StopLocalAnswer")!;
                 cancel.IsEnabled.Should().BeTrue();
                 cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                var stopping = window.ConversationCancellationOperation;
+                var stopping = window.Chat.CancellationOperation;
                 stopping.IsCompleted.Should().BeFalse("the original dispatch commit still owns the lease transition");
                 store.Release.SetResult();
                 await stopping.WaitAsync(f.Token);
                 adapter.Release.TrySetResult(new(ModelTurnOutcome.Succeeded, ModelProviderSelection.OllamaCandidate,
                     new("late forbidden answer", null)));
-                await window.ConversationOperation.WaitAsync(f.Token);
+                await window.Chat.Operation.WaitAsync(f.Token);
                 await WhenModelAsync(model, () => model.RunningConversationStatus.Contains("Finished: Cancelled", StringComparison.Ordinal));
                 var request = dispatched.Message.Request;
                 var stored = await f.Store.ReadConversationMessageAsync(request.SessionId, request.RequestId, f.Token);
@@ -84,7 +84,7 @@ public sealed partial class SessionsConversationTests
             var adapter = new GateableConversationAdapter();
             await using var composed = new Composition(f, adapter: adapter);
             var model = composed.Model;
-            var window = new SessionsWindow(model);
+            var window = new ChatTestWindow(model);
             window.Show();
             try
             {
@@ -92,17 +92,17 @@ public sealed partial class SessionsConversationTests
                 await model.SelectAsync(model.Sessions.Single());
                 await model.ReadConversationAsync();
                 model.ComposerBody = "original admitted conversation request";
-                window.FindControl<Button>("SubmitConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                window.Chat.FindControl<Button>("SubmitMessage")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var provenance = await adapter.Started.Task;
                 await model.RefreshRunningConversationAsync();
                 model.RunningConversationStatus.Should().Contain("Cancel stops only this message");
                 model.RunningConversationStatus.Should().Contain("of 1 allowed at once");
-                var cancel = window.FindControl<Button>("CancelRunningConversation")!;
+                var cancel = window.Chat.FindControl<Button>("StopLocalAnswer")!;
                 cancel.IsEnabled.Should().BeTrue();
                 cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await window.ConversationCancellationOperation;
+                await window.Chat.CancellationOperation;
                 model.RunningConversationStatus.Should().Contain("Stopping").And.Contain("waiting for the work to stop");
-                window.ConversationOperation.IsCompleted.Should().BeFalse();
+                window.Chat.Operation.IsCompleted.Should().BeFalse();
                 model.CanCancelRunningConversation.Should().BeFalse();
                 model.ConversationMessages.Should().ContainSingle().Which.Outcome.Should().BeNull(
                     "accepted original intent is visible, but neither success nor terminal cancellation precedes the physical join");
@@ -116,7 +116,7 @@ public sealed partial class SessionsConversationTests
                     physicalJoin.IsCompleted.Should().BeFalse("retiring UI observation cannot release the host-owned physical worker");
                 }
                 adapter.Release.SetResult(new(ModelTurnOutcome.Succeeded, provenance.Selection, new("late forbidden answer", null)));
-                await window.ConversationOperation;
+                await window.Chat.Operation;
                 if (physicalJoin is not null) { await physicalJoin; }
                 var stored = await f.Store.ReadConversationMessageAsync(provenance.Request.SessionId, provenance.Request.RequestId, f.Token);
                 stored.AssistantResponse.Should().BeNull();

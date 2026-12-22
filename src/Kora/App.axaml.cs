@@ -286,8 +286,17 @@ public sealed partial class App : Avalonia.Application
                 viewModel,
                 Services.GetRequiredService<ILogger<SystemTrayController>>(),
                 () => evidenceWindow?.Open(),
-                () => sessionsWindow?.Open(),
-                () => newRequestWindow?.Open(),
+                viewModel.ShowSessions,
+                () =>
+                {
+                    if (sessionsWindow is null || !viewModel.CanRevealPrivatePresentation)
+                    {
+                        viewModel.ReportPrivateWindowUnavailable("New session", true);
+                        return Task.CompletedTask;
+                    }
+                    sessionsWindow.PrepareDetailsHost();
+                    return responseWindow.PrepareWorkbenchOwner().StartNewSessionAsync();
+                },
                 () => customizations.Open());
             evidenceWindow = new EvidenceWindowController(viewModel,
                 Services.GetRequiredService<Kora.Application.Diagnostics.DurableEvidenceQuery>(),
@@ -351,13 +360,6 @@ public sealed partial class App : Avalonia.Application
             sessionsWindow.Bind();
             viewModel.BindSessionKnowledgeSourceOpener(sessionsWindow);
             sessionsWindow.McpCapabilityObserved = inventory => customizations?.ObserveMcpCapabilities(inventory);
-            sessionsWindow.CreateInteraction = (state, owner) =>
-            {
-                var primary = responseWindow.PrepareSessions(state, owner, sessionsWindow.Open);
-                conversationQuestionWorkbench = primary;
-                questionWindow.BindSessionWorkbench(primary);
-                return primary;
-            };
             responseWindow.PrepareDetailsHost = sessionsWindow.PrepareDetailsHost;
             viewModel.BindSessionRetentionCommands(Services.GetRequiredService<SessionRetentionCommandService>(),
                 sessionsWindow.OpenRetentionReviewAsync);
@@ -369,12 +371,19 @@ public sealed partial class App : Avalonia.Application
             newRequestWindow.Bind();
             newRequestWindow.BindWorkbench(responseWindow.PrepareWorkbenchOwner,
                 view => responseWindow.ShowHostedView(WorkbenchActivity.NewRequest, view));
+            sessionsWindow.CreateInteraction = (state, owner) =>
+            {
+                var primary = responseWindow.PrepareSessions(state, owner);
+                primary.SessionView.BindChatActions(newRequestWindow.Open, attachmentCatalogue.Open);
+                conversationQuestionWorkbench = primary;
+                questionWindow.BindSessionWorkbench(primary);
+                return primary;
+            };
             BindSessionRouting(viewModel);
             ConversationShutdownGuard.Bind(viewModel, newRequestWindow, sessionsWindow, sessionRouting, evidenceWindow);
             BindApplicationLifecycle(viewModel, nativeQuestions);
             sessionsWindow.ConversationQuestions = questionWindow;
             sessionsWindow.OpenNewRequest = newRequestWindow.Open;
-            sessionsWindow.OpenRetainedAttachments = attachmentCatalogue.Open;
             sessionsWindow.OpenPermissionGrants = (target, name, admitted) => exactGrants?.Open(target, admitted, name);
             sessionsWindow.SynchronizePermissionGrants = () => exactGrants?.SynchronizeSessionAdmission();
             sessionsWindow.ReviewOriginalMessageReuse = newRequestWindow.ReviewOriginalReuseAsync;

@@ -51,7 +51,7 @@ public sealed class ExactAnswerExportControllerTests
             using var responses = new ResponseWindowController(fixture.Main, NullLogger<ResponseWindowController>.Instance);
             using var controller = new SessionsWindowController(fixture.Main, fixture.Sessions, fixture.Evidence,
                 fixture.Access, NullLogger<SessionsViewModel>.Instance, conversation: conversation, answerExports: exports);
-            controller.CreateInteraction = (state, presentation) => responses.PrepareSessions(state, presentation, controller.Open);
+            controller.CreateInteraction = (state, presentation) => responses.PrepareSessions(state, presentation);
             await controller.ShowInteractionAsync(true, static () => true);
             var owner = responses.PrepareWorkbenchOwner();
             var model = (SessionsViewModel)owner.SessionView.DataContext!;

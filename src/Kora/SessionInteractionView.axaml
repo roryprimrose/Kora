@@ -105,6 +105,7 @@
       <Setter Property="Background" Value="{DynamicResource KoraAccentBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource KoraAccentForegroundBrush}" />
       <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
     </Style>
     <Style Selector="Border.chat-choice-menu Button:not(.icon):not(:disabled):pressed /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource KoraPrimaryBrush}" />
@@ -120,6 +121,7 @@
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource KoraMutedForegroundBrush}" />
       <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
     </Style>
     <Style Selector="ToggleButton.session-switcher">
       <Setter Property="HorizontalAlignment" Value="Left" />
@@ -318,6 +320,11 @@
       </Grid>
     </DataTemplate>
     <local:ObservationChoicesConverter x:Key="ObservationChoices" />
+    <local:ChatMessageActionConverter x:Key="MessageAction" />
+    <local:SessionSearchChoiceConverter x:Key="SearchChoice" />
+    <DataTemplate x:Key="SearchChoiceLabel">
+      <TextBlock Text="{Binding Converter={StaticResource SearchChoice}}" />
+    </DataTemplate>
     <local:KoraEntriesAfterConverter x:Key="KoraEntriesAfter" />
     <local:ScreenshotThumbnailsConverter x:Key="ScreenshotThumbnails" />
     <DataTemplate x:Key="KoraEntry">
@@ -390,8 +397,17 @@
             TextWrapping="Wrap" Classes="muted" FontSize="12" />
         <local:ClarificationExchangeView Workspace="{Binding $parent[UserControl].DataContext}" />
         <WrapPanel Classes="message-actions">
-          <Button Name="RetryConversationMessage" Content="_Retry"
-              IsVisible="{Binding Outcome, Converter={x:Static ObjectConverters.IsNotNull}}"
+          <Button Name="ReviewFailedRetry" Content="Try this request again..."
+              IsVisible="{Binding Converter={StaticResource MessageAction}, ConverterParameter=failed}"
+              IsEnabled="{Binding $parent[UserControl].DataContext.CanCompose}" />
+          <Button Name="TryOnDevice" Content="Try a different on-device model..."
+              IsVisible="{Binding Converter={StaticResource MessageAction}, ConverterParameter=failed}"
+              IsEnabled="{Binding $parent[UserControl].DataContext.CanInspectProviders}" />
+          <Button Name="ReviewExpiredOrdinary" Content="Send expired text as a new request..."
+              IsVisible="{Binding Converter={StaticResource MessageAction}, ConverterParameter=expired}"
+              IsEnabled="{Binding $parent[UserControl].DataContext.CanCompose}" />
+          <Button Name="RetryConversationMessage" Content="_Retry from here..."
+              IsVisible="{Binding Converter={StaticResource MessageAction}, ConverterParameter=branch}"
               IsEnabled="{Binding $parent[UserControl].DataContext.CanReviewNativeRetry}"
               AutomationProperties.Name="Review retrying this message with the current model and earlier conversation" />
           <Button Name="ReplyToAssistantAnswer" Content="_Reply" IsVisible="{Binding HasAssistantResponse}"
@@ -400,6 +416,14 @@
           <Button Name="OpenAssistantConversationDetail" Content="Full answer" IsVisible="{Binding HasAssistantResponse}"
               IsEnabled="{Binding $parent[UserControl].DataContext.CanOpenConversationDetails}"
               AutomationProperties.Name="Open full detailed answer" />
+          <Button Name="ReadSelectedAnswer" Content="Read aloud" IsVisible="{Binding HasAssistantResponse}"
+              IsEnabled="{Binding $parent[UserControl].DataContext.CanReadConversation}" />
+          <Button Name="ReviewRegisteredSettingSuggestion" Content="Review setting change..."
+              IsVisible="{Binding Converter={StaticResource MessageAction}, ConverterParameter=setting}"
+              IsEnabled="{Binding $parent[UserControl].DataContext.CanReviewRegisteredSettingSuggestion}" />
+          <Button Name="ReviewModelHistoryContext" Content="Choose earlier messages..."
+              IsVisible="{Binding Converter={StaticResource MessageAction}, ConverterParameter=history}"
+              IsEnabled="{Binding $parent[UserControl].DataContext.CanCompose}" />
           <Button Name="ReviewModelMemoryProposal" Content="Remember..." IsVisible="{Binding HasAssistantResponse}"
               IsEnabled="{Binding $parent[UserControl].DataContext.CanReviewModelMemoryProposal}"
               AutomationProperties.Name="Explicitly inspect this actual retained answer; separate acceptance and session-only memory admission" />
@@ -422,6 +446,9 @@
           <Button Name="OpenConversationDetail" Content="Details"
               IsEnabled="{Binding $parent[UserControl].DataContext.CanOpenConversationDetails}"
               AutomationProperties.Name="Message details" />
+          <Button Name="ReviewOriginalMessageReuse" Content="Reuse message..."
+              IsEnabled="{Binding $parent[UserControl].DataContext.CanReviewOriginalMessageReuse}"
+              AutomationProperties.Name="Review copying your original message into a separate unsaved request" />
           <Button Name="ReadRequestAudit" Content="Audit"
               IsEnabled="{Binding $parent[UserControl].DataContext.CanReadConversation}"
               AutomationProperties.Name="Read committed audit evidence for this exact original message request and task; no replay or model call" />
@@ -467,15 +494,17 @@
                 <Separator />
                 <Button x:Name="NextSessions" Content="Next page" IsEnabled="{Binding CanNext}" />
                 <Separator />
+                <Button x:Name="DraftNewRequest" Content="Draft a request without saving" IsVisible="False" IsEnabled="{Binding CanRead}" />
                 <Button Content="Permissions..." Command="{Binding PermissionGrantsCommand}" IsEnabled="{Binding CanRead}"
                     AutomationProperties.Name="Open Always permissions and grants for the exact selected session" />
-                <Button x:Name="ManageSessions" Content="Session management..." />
               </StackPanel>
             </Border>
           </Popup>
         </StackPanel>
       </Grid>
       <StackPanel Spacing="6" IsVisible="{Binding #ToggleSessionSearch.IsChecked}">
+        <CheckBox x:Name="SearchSessionNames" Content="Search by name or ID" />
+        <StackPanel Spacing="4" IsVisible="{Binding !#SearchSessionNames.IsChecked}">
         <TextBox x:Name="ContentQuery" Classes="activity-input" Text="{Binding ContentQuery, Mode=TwoWay}"
             IsEnabled="{Binding CanEditContentQuery}" Classes.invalid="{Binding ContentQueryInvalid}" PlaceholderText="Search all conversations"
             AutomationProperties.Name="Search retained messages, answers and commands in all sessions as you type; Escape clears">
@@ -487,6 +516,29 @@
         </WrapPanel>
         <TextBlock Text="{Binding ContentSearchStatus}" TextWrapping="Wrap"
             AutomationProperties.Name="Conversation search progress or recovery" />
+        </StackPanel>
+        <StackPanel x:Name="NameSearch" Spacing="4" IsVisible="{Binding #SearchSessionNames.IsChecked}">
+          <ComboBox x:Name="ListSearchKind" ItemsSource="{Binding ListSearchKinds}" ItemTemplate="{StaticResource SearchChoiceLabel}"
+              SelectedItem="{Binding ListSearchKind, Mode=TwoWay}" IsEnabled="{Binding CanEditListSearch}"
+              AutomationProperties.Name="Find conversations by part of a name, a whole name or an exact ID, or browse all. Names are case-sensitive." />
+          <ComboBox x:Name="ListNameAvailability" ItemsSource="{Binding ListNameAvailabilities}" ItemTemplate="{StaticResource SearchChoiceLabel}"
+              SelectedItem="{Binding ListNameAvailability, Mode=TwoWay}" IsEnabled="{Binding CanEditListSearch}"
+              IsVisible="{Binding BrowseSessionNames}" AutomationProperties.Name="All conversations, named only or unnamed only" />
+          <TextBox x:Name="ListQuery" Text="{Binding ListQuery, Mode=TwoWay}" IsEnabled="{Binding CanEditListSearch}"
+              PlaceholderText="Name or ID" AutomationProperties.Name="Session name or ID, not message content" />
+          <WrapPanel>
+            <Button x:Name="SearchList" Content="Search" IsEnabled="{Binding CanSearchList}" />
+            <Button x:Name="NextListSearch" Content="Next page" IsVisible="{Binding CanNextListSearch}"
+                AutomationProperties.Name="Continue searching, including after zero matches" />
+            <Button x:Name="CancelListSearch" Content="Stop" IsVisible="{Binding CanCancelListSearch}" />
+            <Button x:Name="ClearListSearch" Content="Clear" IsEnabled="{Binding CanEditListSearch}" />
+            <Button x:Name="ReadExactRetention" Content="Check retention" IsVisible="{Binding CanReadListedRetention}"
+                AutomationProperties.HelpText="Read only the retention dates for this ID. The name and messages are not read." />
+          </WrapPanel>
+          <ComboBox x:Name="ListPageOrder" ItemsSource="{Binding ListPageOrders}" ItemTemplate="{StaticResource SearchChoiceLabel}"
+              SelectedItem="{Binding ListPageOrder, Mode=TwoWay}" IsVisible="{Binding CanOrderListPage}" IsEnabled="{Binding CanOrderListPage}"
+              AutomationProperties.Name="Sort this page only. Original order restores the order in which the results were found." />
+        </StackPanel>
       </StackPanel>
       </StackPanel>
       <ScrollViewer Grid.Row="1" x:Name="SessionGroupViewport" IsVisible="False"
@@ -548,6 +600,7 @@
                     <TextBlock Text="New session" />
                   </StackPanel>
                 </Button>
+                <Button x:Name="SwitcherDraftNewRequest" Content="Draft a request without saving" IsVisible="False" IsEnabled="{Binding CanRead}" />
                 <TextBlock x:Name="SessionSwitcherStatus" TextWrapping="Wrap" Classes="muted" Margin="8,4"
                     IsVisible="False" />
                 <Separator x:Name="SessionSwitcherSeparator" IsVisible="False" />
@@ -588,16 +641,30 @@
           <Popup x:Name="ChatMenu" PlacementTarget="ChatMenuButton" Placement="BottomEdgeAlignedRight"
               IsLightDismissEnabled="True" IsOpen="{Binding #ChatMenuButton.IsChecked, Mode=TwoWay}">
             <Border Classes="menu chat-choice-menu">
+              <ScrollViewer MaxHeight="480" HorizontalScrollBarVisibility="Disabled">
               <StackPanel>
                 <Button x:Name="ChatMarkSessionDone" Content="Mark session done" IsEnabled="{Binding CanDone}" />
                 <Button x:Name="ChatResumeSession" Content="Restore session" IsEnabled="{Binding CanResume}" />
                 <Button x:Name="ChatDeleteSession" Content="Delete session..." IsEnabled="{Binding CanPreviewDisposition}" />
+                <Button x:Name="ShowRetention" Content="How long to keep this conversation..." IsEnabled="{Binding CanRefreshRetention}" />
+                <Button x:Name="ReviewUnsent" Content="Review unsent message once..." IsVisible="{Binding CanReviewComposerRequest}" />
+                <Button x:Name="ChooseTaskOutput" Content="How to reply to this message..." IsVisible="{Binding CanReviewTaskOutput}" />
+                <Button x:Name="DiscardComposer" Content="Discard unsent message..." IsVisible="{Binding ComposerDirty}"
+                    IsEnabled="{Binding CanReadConversation}" />
+                <Button x:Name="ShowMemories" Content="Memories..." IsEnabled="{Binding CanReadMemories}" />
+                <Button x:Name="SessionInstructionScopes" Content="Instructions for this conversation..." IsEnabled="{Binding CanCompose}" />
+                <Button x:Name="UseInstruction" Content="Use an instruction once..." IsVisible="{Binding ComposerDirty}"
+                    IsEnabled="{Binding CanRefreshInstructions}" />
+                <Button x:Name="ReviewHistoryContext" Content="Use earlier messages..." IsEnabled="{Binding CanOpenHistoryContext}" />
+                <Button x:Name="OpenMixedContext" Content="Combine messages, instructions and memories..." IsEnabled="{Binding CanOpenMixedContext}" />
+                <Button x:Name="ConversationKnowledgeSource" Content="Documentation source..." IsEnabled="{Binding CanCompose}" />
                 <Separator />
                 <Button x:Name="ShowActivity" Content="Activity" Click="OnShowActivity"
                     AutomationProperties.Name="Show retained activity for this session" />
                 <Button x:Name="ReadSessionLogs" Content="Session logs" IsEnabled="{Binding CanEvidence}" />
                 <Button x:Name="ReadSessionAudit" Content="Session audit" IsEnabled="{Binding CanEvidence}" />
               </StackPanel>
+              </ScrollViewer>
             </Border>
           </Popup>
         </StackPanel>
@@ -637,8 +704,14 @@
             IsVisible="{Binding !#SessionSidebar.IsVisible}" AutomationProperties.LiveSetting="Polite"
             AutomationProperties.Name="Session navigation outcome or failure" />
         <Button x:Name="OpenAttentionSession" Classes="link" HorizontalAlignment="Left"
-            IsVisible="{Binding HasOtherSessionsNeedingAttention}" Click="OnOpenAttention"
+            Click="OnOpenAttention"
             AutomationProperties.Name="Open the next conversation that needs you">
+          <Button.IsVisible>
+            <MultiBinding Converter="{x:Static BoolConverters.And}">
+              <Binding Path="HasOtherSessionsNeedingAttention" />
+              <Binding Path="!#SessionSwitcherButton.IsVisible" />
+            </MultiBinding>
+          </Button.IsVisible>
           <StackPanel Orientation="Horizontal" Spacing="6">
             <Ellipse Width="8" Height="8" Fill="{DynamicResource KoraAccentBrush}" VerticalAlignment="Center" />
             <TextBlock Text="{Binding AttentionSummary}" TextWrapping="Wrap" />
@@ -708,9 +781,76 @@
               <Button Grid.Column="1" x:Name="BackToChat" Content="Back to conversation" Click="OnBackToChat" />
             </Grid>
             <WrapPanel Grid.Row="1">
+              <Button x:Name="CheckWork" Content="Check work" IsEnabled="{Binding CanCheckConversationWork}"
+                  AutomationProperties.Name="Check running and waiting requests in this conversation" />
               <Button x:Name="ReadActivity" Content="Read activity" IsEnabled="{Binding CanHistory}" />
               <Button x:Name="NextActivity" Content="More activity" IsEnabled="{Binding CanNextHistory}" />
+              <Button x:Name="ReviewAnswers" Content="Review answers" IsEnabled="{Binding CanReadConversation}" />
+              <Button x:Name="ToggleRoutineNotices" Content="{Binding RoutineNoticeChoice}" IsVisible="{Binding CanChangeRoutineQuiet}"
+                  AutomationProperties.Name="{Binding RoutineQuietStatus}" ToolTip.Tip="{Binding RoutineQuietStatus}" />
+              <Button x:Name="ShowCompletionNotices" Content="Spoken notices..." IsVisible="{Binding CanDisableCompletionNotices}" />
+              <Button x:Name="StopAllSubmittedWork" Content="Stop all work..." IsEnabled="{Binding CanStopAll}"
+                  AutomationProperties.Name="Stop all work after a full host review of all conversations, not just this page"
+                  AutomationProperties.HelpText="Review submitted requests across all conversations. Nothing stops until you confirm." />
+              <Button x:Name="ReviewStopAndDelete" Content="Stop work and delete this conversation..."
+                  IsVisible="{Binding CanReviewStopAndDelete}"
+                  AutomationProperties.Name="Review stopping this selected conversation's running work, then deleting this conversation. Review has no effects." />
             </WrapPanel>
+            <Grid Grid.Row="2" RowDefinitions="Auto,Auto,*">
+                <controls:ScrollableListBox x:Name="ActivityNotices" MaxHeight="150" IsVisible="{Binding ChatNotices, Converter={StaticResource NonEmpty}}"
+                    ItemsSource="{Binding ChatNotices}" AutomationProperties.Name="Conversation notices; pending questions remain independent">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate>
+                      <StackPanel Spacing="3">
+                        <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
+                        <WrapPanel>
+                          <TextBlock Text="{Binding Source.Event.ObservedAt, Converter={x:Static controls:LocalTimeConverter.Instance}}" Classes="muted" />
+                          <TextBlock Text="{Binding Source.Event.ExpiresAt, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat=' · Expires {0}'}"
+                              IsVisible="{Binding HasQuestion}" Classes="muted" />
+                          <Button Name="OpenNoticeQuestion" Content="Open question" IsVisible="{Binding HasQuestion}" />
+                          <Button Name="OpenNoticeResult" Content="Read answer" IsVisible="{Binding HasAnswer}" />
+                          <Button Name="LaterNotice" Content="Remind me in 15 minutes" AutomationProperties.Name="Remind me in 15 minutes or at expiry; no work deadline extension" />
+                          <Button Name="DismissNotice" Content="Dismiss notice" />
+                        </WrapPanel>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </controls:ScrollableListBox>
+            <StackPanel Grid.Row="1" x:Name="HistorySearch" IsVisible="False" Spacing="4">
+              <TextBox x:Name="HistoryQuery" Text="{Binding HistoryQuery, Mode=TwoWay}" PlaceholderText="Find words in activity"
+                  AutomationProperties.Name="Find whole-word Unicode matches in this conversation's activity" />
+              <WrapPanel>
+                <Button x:Name="SearchHistory" Content="Find" IsEnabled="{Binding CanSearchHistory}" />
+                <Button x:Name="NextHistorySearch" Content="More matches" IsVisible="{Binding CanNextHistorySearch}" />
+                <Button x:Name="CancelHistorySearch" Content="Stop search" IsVisible="{Binding CanCancelHistorySearch}" />
+                <Button x:Name="ClearHistorySearch" Content="Clear" />
+                <StackPanel Margin="4,0">
+                  <TextBlock Text="Activity" Classes="muted" />
+                  <ComboBox x:Name="HistoryKind" ItemsSource="{Binding HistoryKinds}" SelectedItem="{Binding HistoryKindChoice}"
+                      AutomationProperties.Name="Activity type or Any; editing does not read" />
+                </StackPanel>
+                <StackPanel Margin="4,0">
+                  <TextBlock Text="Request state" Classes="muted" />
+                  <ComboBox x:Name="HistoryTaskState" ItemsSource="{Binding HistoryTaskStates}" SelectedItem="{Binding HistoryTaskStateChoice}"
+                      AutomationProperties.Name="Request state or Any; editing does not read" />
+                </StackPanel>
+                <StackPanel Margin="4,0">
+                  <TextBlock Text="Decision" Classes="muted" />
+                  <ComboBox x:Name="HistoryDecision" ItemsSource="{Binding HistoryDecisions}" SelectedItem="{Binding HistoryDecisionChoice}"
+                      AutomationProperties.Name="Decision or Any; editing does not read" />
+                </StackPanel>
+                <StackPanel Margin="4,0">
+                  <TextBlock Text="Question state" Classes="muted" />
+                  <ComboBox x:Name="HistoryQuestionStatus" ItemsSource="{Binding HistoryQuestionStatuses}" SelectedItem="{Binding HistoryQuestionStatusChoice}"
+                      AutomationProperties.Name="Question state or Any; editing does not read" />
+                </StackPanel>
+                <StackPanel Margin="4,0">
+                  <TextBlock Text="Answer channel" Classes="muted" />
+                  <ComboBox x:Name="HistoryAnswerChannel" ItemsSource="{Binding HistoryAnswerChannels}" SelectedItem="{Binding HistoryAnswerChannelChoice}"
+                      AutomationProperties.Name="Answer channel or Any; editing does not read" />
+                </StackPanel>
+              </WrapPanel>
+            </StackPanel>
             <controls:ScrollableListBox Grid.Row="2" x:Name="ActivityList" ItemsSource="{Binding HistoryRecords}"
                 SelectedItem="{Binding SelectedHistoryRecord, Mode=OneWay}"
                 AutomationProperties.Name="Inert retained activity for the selected session; never grants or answers"
@@ -729,8 +869,33 @@
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </controls:ScrollableListBox>
-            <Button Grid.Row="3" x:Name="ActivityDetails" Content="Selected activity details"
-                IsEnabled="{Binding CanOpenHistoryDetail}" HorizontalAlignment="Left" />
+            <Grid Grid.Row="2" x:Name="WorkResults" RowDefinitions="*,Auto" IsVisible="False">
+              <controls:ScrollableListBox x:Name="WorkRecords" ItemsSource="{Binding WorkRecords}"
+                  SelectedItem="{Binding SelectedWorkRecord, Mode=OneWay}"
+                  AutomationProperties.Name="Requests in this conversation; selection is passive">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <controls:NamedTextBlock Text="{Binding Summary}" TextWrapping="Wrap"
+                        AutomationProperties.Name="{Binding Summary}" AutomationProperties.AutomationId="{Binding TaskId, StringFormat='Request-{0:D}'}" />
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </controls:ScrollableListBox>
+              <WrapPanel Grid.Row="1">
+                <Button x:Name="ReadQueue" Content="Refresh requests" IsEnabled="{Binding CanRefreshWork}" />
+                <Button x:Name="AnswerRemainingWork" Content="What work remains?" IsEnabled="{Binding CanAnswerRemainingWork}"
+                    AutomationProperties.Name="Check remaining work in the selected conversation without changing it" />
+                <Button x:Name="InspectWork" Content="Check selected request" IsVisible="{Binding CanInspectWork}" />
+                <Button x:Name="CancelQueueEntry" Content="Cancel selected request" IsVisible="{Binding CanCancelWork}" IsEnabled="{Binding CanCancelWork}" />
+                <Button x:Name="RemoveQueueEntry" Content="Remove from queue" IsVisible="{Binding CanRemoveQueueEntry}"
+                    AutomationProperties.Name="Remove only the exact selected pending queue ID. Its history stays available." />
+              </WrapPanel>
+            </Grid>
+            </Grid>
+            <WrapPanel Grid.Row="3" IsVisible="{Binding !#WorkResults.IsVisible}">
+              <Button x:Name="ActivityDetails" Content="Selected activity details" IsEnabled="{Binding CanOpenHistoryDetail}"
+                  AutomationProperties.Name="Open the selected activity in read-only native details" />
+              <ToggleButton x:Name="FindActivity" Content="Find in activity" />
+            </WrapPanel>
           </Grid>
         </TabItem>
       </TabControl>
@@ -741,14 +906,214 @@
           <!-- App-wide questions and permission prompts are moved here by the window; selection never retargets them. -->
           <ContentControl x:Name="QuestionHost" IsVisible="False" />
           <local:SessionDeleteQuestion x:Name="DeleteQuestion" IsVisible="{Binding HasSessionDeleteReview, FallbackValue=False}" />
+          <StackPanel x:Name="CompletionNotices" IsVisible="False" Spacing="4">
+            <TextBlock Text="{Binding CompletionNoticeDisclosure}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding CompletionNoticeStatus}" TextWrapping="Wrap" />
+            <WrapPanel>
+              <Button x:Name="EnableCompletionNotices" Content="Speak when work finishes until exit" IsEnabled="{Binding CanEnableCompletionNotices}" />
+              <Button x:Name="DisableCompletionNotices" Content="Stop spoken notices" IsEnabled="{Binding CanDisableCompletionNotices}" />
+              <Button x:Name="CloseCompletionNotices" Content="Close" />
+            </WrapPanel>
+          </StackPanel>
+          <StackPanel x:Name="RetentionPanel" Spacing="4" IsVisible="False">
+            <TextBlock Text="{Binding RetentionHeading}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding RetentionStatus}" IsVisible="{Binding !CanConfirmRetention}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding RetentionPreview}" IsVisible="{Binding CanConfirmRetention}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding RetentionApplyPreview}" IsVisible="{Binding CanConfirmRetentionApply}" TextWrapping="Wrap" />
+            <WrapPanel>
+              <Button x:Name="KeepSession" Content="Keep this conversation" IsVisible="{Binding CanKeepSession}" />
+              <Button x:Name="OrdinaryRetention" Content="Use normal retention" IsVisible="{Binding CanUseOrdinaryRetention}" />
+              <Button x:Name="ReviewRetentionApply" Content="Preview applying current settings" IsVisible="{Binding CanReviewRetentionApply}" />
+              <Button x:Name="ConfirmRetention" Content="Confirm change" IsVisible="{Binding CanConfirmRetention}" />
+              <Button x:Name="ConfirmRetentionApply" Content="Apply now" IsVisible="{Binding CanConfirmRetentionApply}" />
+              <Button x:Name="CloseRetention" Content="Close" AutomationProperties.HelpText="Close without applying any pending change." />
+            </WrapPanel>
+          </StackPanel>
+          <controls:NamedTextBlock Text="{Binding StopAllStatus}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+              IsVisible="{Binding StopAllStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <controls:NamedTextBlock Text="{Binding StopAndDeleteStatus}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+              IsVisible="{Binding StopAndDeleteStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <WrapPanel IsVisible="{Binding CanCancelStopAndDelete}">
+            <Button x:Name="CancelStopAndDelete" Content="Cancel deletion"
+                AutomationProperties.HelpText="Any request already stopping will still finish stopping." />
+            <Button x:Name="ConfirmStopAndDelete" Classes="destructive" Content="Confirm stop and delete"
+                AutomationProperties.HelpText="Stop the reviewed request, then delete this conversation and its unsent text."
+                IsEnabled="{Binding CanConfirmStopAndDelete}" />
+          </WrapPanel>
+          <StackPanel x:Name="ActivityReviews" IsVisible="{Binding #ActivityTab.IsSelected}" Spacing="4">
+            <local:SessionMetricsPanel IsVisible="{Binding #WorkResults.IsVisible}" />
+            <local:AnswerReviewPanel x:Name="AnswerReviews" IsVisible="False" />
+            <TextBlock Text="{Binding RemainingWorkStatus}" TextWrapping="Wrap"
+                IsVisible="{Binding RemainingWorkStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <StackPanel IsVisible="{Binding PendingCancellationEntries, Converter={StaticResource NonEmpty}}" Spacing="4">
+              <TextBlock Text="Choose waiting requests to cancel. Running work and history are kept." TextWrapping="Wrap" />
+              <controls:ScrollableListBox x:Name="PendingCancellationEntries" MaxHeight="120" SelectionMode="Multiple,Toggle"
+                  ItemsSource="{Binding PendingCancellationEntries}" IsEnabled="{Binding CanSelectPendingCancellation}"
+                  AutomationProperties.Name="Waiting work in this conversation">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <WrapPanel>
+                      <TextBlock Text="{Binding Position, StringFormat='Request {0} · '}" />
+                      <TextBlock Text="{Binding ReadProfile}" />
+                      <TextBlock Text="{Binding ExpiresAt, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat=' · Expires {0}'}" />
+                    </WrapPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </controls:ScrollableListBox>
+              <Button x:Name="ReviewPendingCancellation" Content="Review cancellation" IsEnabled="{Binding CanReviewPendingCancellation}" />
+              <StackPanel IsVisible="{Binding CanDiscardPendingCancellation}">
+                <TextBlock Text="{Binding PendingCancellationStatus}" TextWrapping="Wrap" />
+                <WrapPanel>
+                  <Button x:Name="DiscardPendingCancellation" Content="Keep requests" />
+                  <Button x:Name="ConfirmPendingCancellation" Content="Cancel these requests" IsEnabled="{Binding CanConfirmPendingCancellation}" />
+                </WrapPanel>
+              </StackPanel>
+            </StackPanel>
+          </StackPanel>
           <local:ComposerRequestReviewPanel x:Name="ComposerReview" ShowReviewEntry="False" />
-          <local:TaskResponseOutputPanel IsVisible="{Binding CanConfirmTaskOutput}" />
+          <StackPanel x:Name="TaskOutputOptions" IsVisible="False" Spacing="4">
+            <local:TaskResponseOutputPanel x:Name="TaskOutputPanel" />
+            <controls:NamedTextBlock x:Name="DraftSizeFeedback" Text="{Binding ComposerDraftSizeFeedback}"
+                Classes="muted" TextWrapping="Wrap" AutomationProperties.Name="Current editable shared conversation draft size and shape" />
+          </StackPanel>
           <local:TurnCheckInPanel IsVisible="{Binding HasTurnCheckIn}" />
-          <local:PendingConversationPanel IsVisible="{Binding PendingConversationTurns, Converter={StaticResource NonEmpty}}" />
+          <StackPanel x:Name="McpPanel" IsVisible="False" Spacing="4">
+            <DockPanel>
+              <Button x:Name="CloseMcp" DockPanel.Dock="Right" Content="Close tools" IsVisible="{Binding !IsMcpActive}" />
+              <Button x:Name="CancelMcp" DockPanel.Dock="Right" Content="Stop tool operation" IsVisible="{Binding IsMcpActive}"
+                  AutomationProperties.HelpText="Waits for the connection to close. Stopping cannot undo work already done." />
+              <TextBlock Text="Tools" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </DockPanel>
+            <TextBlock Text="{Binding McpOptionsHint}" TextWrapping="Wrap" />
+            <StackPanel Spacing="4" IsEnabled="{Binding CanCompose}">
+              <ComboBox x:Name="McpServer" ItemsSource="{Binding McpServers}" SelectedItem="{Binding SelectedMcpServer, Mode=TwoWay}"
+                  IsVisible="{Binding McpServers, Converter={StaticResource NonEmpty}}" DisplayMemberBinding="{Binding Display}"
+                  PlaceholderText="Choose a server" AutomationProperties.Name="MCP server" />
+              <Button x:Name="LoadMcpAccounts" Content="Show accounts" IsVisible="{Binding NeedsMcpAccounts}"
+                  AutomationProperties.HelpText="Read available accounts for online servers. This doesn't connect to a server." />
+              <ComboBox x:Name="McpAccount" ItemsSource="{Binding McpAccounts}" SelectedItem="{Binding SelectedMcpAccount, Mode=TwoWay}"
+                  IsVisible="{Binding McpAccounts, Converter={StaticResource NonEmpty}}" DisplayMemberBinding="{Binding DisplayName}"
+                  PlaceholderText="Choose an account" AutomationProperties.Name="MCP account" />
+              <WrapPanel IsVisible="{Binding CanChooseMcpAction}">
+                <ComboBox x:Name="McpAction" PlaceholderText="Choose an action" AutomationProperties.Name="Tool action">
+                  <ComboBoxItem x:Name="InvokeMcp" Content="Run a read-only tool" />
+                  <ComboBoxItem x:Name="ReadMcpResource" Content="Read a resource" />
+                  <ComboBoxItem x:Name="ReadMcpTemplate" Content="Read a resource from a template" />
+                  <ComboBoxItem x:Name="PreviewMcpPrompt" Content="Preview a prompt" />
+                  <ComboBoxItem x:Name="ManageMcpCapabilities" Content="Manage server capabilities" />
+                </ComboBox>
+                <Button x:Name="ContinueMcp" Content="Continue"
+                    IsVisible="{Binding #McpAction.SelectedItem, Converter={x:Static ObjectConverters.IsNotNull}}"
+                    AutomationProperties.Name="Continue to review this tool action" />
+              </WrapPanel>
+            </StackPanel>
+            <TextBox Text="{Binding McpResultText, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                MaxHeight="180" IsUndoEnabled="False" AutomationProperties.Name="Tool result"
+                IsVisible="{Binding McpResultText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBox Text="{Binding McpContentText, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                MaxHeight="180" IsUndoEnabled="False" AutomationProperties.Name="Resource or prompt text"
+                IsVisible="{Binding McpContentText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <local:McpResultFollowUpControls x:Name="McpResultFollowUp"
+                IsVisible="{Binding McpResultText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          </StackPanel>
+          <ContentControl x:Name="ChatMemoryHost" IsVisible="False" />
+          <StackPanel x:Name="RequestModelPanel" IsVisible="False" Spacing="4">
+            <TextBlock x:Name="RequestModelTitle" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <WrapPanel>
+              <ComboBox x:Name="RequestProfileService" ItemsSource="{Binding RequestProfileServices}"
+                  SelectedItem="{Binding RequestProfileService, Mode=TwoWay}" AutomationProperties.Name="Service for this message" />
+              <ComboBox ItemsSource="{Binding LocalRequestModels}" SelectedItem="{Binding LocalRequestModel, Mode=TwoWay}"
+                  DisplayMemberBinding="{Binding Label}" PlaceholderText="Model" AutomationProperties.Name="Model for this message" />
+              <ComboBox ItemsSource="{Binding LocalRequestReasonings}" SelectedItem="{Binding LocalRequestReasoning, Mode=TwoWay}"
+                  DisplayMemberBinding="{Binding Label}" PlaceholderText="Effort" AutomationProperties.Name="Effort for this message" />
+              <ComboBox ItemsSource="{Binding LocalRequestContexts}" SelectedItem="{Binding LocalRequestContext, Mode=TwoWay}"
+                  DisplayMemberBinding="{Binding Label}" PlaceholderText="Context size" AutomationProperties.Name="Context size for this message" />
+            </WrapPanel>
+            <TextBlock Text="{Binding LocalRequestProfileText}" TextWrapping="Wrap" />
+            <WrapPanel>
+              <Button x:Name="ReviewLocalRequestProfile" Content="Review message" IsEnabled="{Binding CanReviewLocalRequestProfile}" />
+              <Button x:Name="ReviewFailedLocalProfile" Content="Review new attempt" IsEnabled="{Binding CanReviewFailedLocalProfile}" />
+              <Button x:Name="ConfirmLocalRequestProfile" Content="Send this request" IsVisible="{Binding CanConfirmLocalRequestProfile}" />
+              <Button x:Name="CancelLocalRequestProfile" Content="Cancel" />
+            </WrapPanel>
+          </StackPanel>
+          <StackPanel x:Name="CopyProfilePanel" IsVisible="False" Spacing="4">
+            <TextBlock Text="Copy model choices from another conversation" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <ComboBox ItemsSource="{Binding ProviderCopySources}" SelectedItem="{Binding ProviderCopySource, Mode=TwoWay}"
+                AutomationProperties.Name="Explicit exact source for model choices; the open conversation is the destination">
+              <ComboBox.ItemTemplate>
+                <DataTemplate><TextBlock Text="{Binding Metadata.Name.Value, TargetNullValue='Unnamed conversation', FallbackValue='Unnamed conversation'}" /></DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBlock Text="{Binding ChatCopyReview}" TextWrapping="Wrap" />
+            <WrapPanel>
+              <Button x:Name="ReviewProviderCopy" Content="Review copy" IsEnabled="{Binding CanReviewProviderCopy}" />
+              <Button x:Name="ConfirmProviders" Content="Copy choices" IsEnabled="{Binding CanConfirmProviders}" />
+              <Button x:Name="CancelProviders" Content="Cancel" />
+            </WrapPanel>
+          </StackPanel>
+          <StackPanel x:Name="InstructionPanel" IsVisible="False" Spacing="4">
+            <TextBlock Text="Use one instruction with this message" FontWeight="SemiBold" />
+            <ComboBox x:Name="InstructionSelection" ItemsSource="{Binding InstructionChoices}"
+                SelectedItem="{Binding InstructionChoice, Mode=TwoWay}" IsEnabled="{Binding CanRefreshInstructions}"
+                AutomationProperties.Name="Instruction for this message">
+              <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBlock Text="{Binding InstructionReviewText}" IsVisible="{Binding CanSubmitInstruction}" TextWrapping="Wrap" />
+            <WrapPanel>
+              <Button x:Name="ReviewInstruction" Content="Review instruction and message" IsVisible="{Binding !CanSubmitInstruction}" IsEnabled="{Binding CanReviewInstruction}" />
+              <Button x:Name="SubmitInstruction" Content="Send on this device" IsVisible="{Binding CanSubmitInstruction}" />
+              <Button x:Name="ClearInstruction" Content="Cancel" />
+            </WrapPanel>
+          </StackPanel>
+          <StackPanel IsVisible="{Binding CanConfirmFailedRetry}" Spacing="4">
+            <TextBlock x:Name="FailedRetryReview" Text="{Binding FailedRetryReviewText}" TextWrapping="Wrap" Focusable="True" />
+            <WrapPanel>
+              <Button x:Name="ConfirmFailedRetry" Content="Try again" IsEnabled="{Binding CanConfirmFailedRetry}" />
+              <Button x:Name="CancelFailedRetry" Content="Cancel" />
+            </WrapPanel>
+          </StackPanel>
+          <StackPanel IsVisible="{Binding CanConfirmExpiredOrdinary}" Spacing="4">
+            <controls:NamedTextBlock x:Name="ExpiredOrdinaryReview" Text="{Binding ExpiredOrdinaryReviewText}" TextWrapping="Wrap" Focusable="True" />
+            <WrapPanel>
+              <Button x:Name="ConfirmExpiredOrdinary" Content="Send as new request on this device" IsEnabled="{Binding CanConfirmExpiredOrdinary}" />
+              <Button x:Name="CancelExpiredOrdinary" Content="Cancel" />
+            </WrapPanel>
+          </StackPanel>
+          <StackPanel IsVisible="{Binding CanCancelRegisteredSettingSuggestion}" Spacing="4">
+            <StackPanel IsVisible="{Binding HasRegisteredSettingCollection}">
+              <TextBlock Text="Choose one change to review. Each change needs your approval." TextWrapping="Wrap" />
+              <TextBox x:Name="RegisteredSettingCollectionReadback" Text="{Binding RegisteredSettingCollectionText, Mode=OneWay}"
+                  IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" AutomationProperties.Name="Suggested changes" />
+              <ComboBox x:Name="RegisteredSettingCollectionChoice" ItemsSource="{Binding RegisteredSettingCollectionMembers}"
+                  SelectedItem="{Binding SelectedRegisteredSettingMember}" AutomationProperties.Name="Setting to review">
+                <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Descriptor.Description}" /></DataTemplate></ComboBox.ItemTemplate>
+              </ComboBox>
+              <Button Name="ReviewSelectedRegisteredSetting" Content="Review this change" IsEnabled="{Binding CanReviewSelectedRegisteredSetting}" />
+            </StackPanel>
+            <TextBlock x:Name="RegisteredSettingReviewReadback" Text="{Binding RegisteredSettingSuggestionDescription}"
+                TextWrapping="Wrap" Focusable="True" AutomationProperties.Name="Current and proposed values" />
+            <WrapPanel>
+              <Button Name="ConfirmRegisteredSettingSuggestion" Content="Apply setting change" IsVisible="{Binding CanConfirmRegisteredSettingSuggestion}" />
+              <Button Name="CancelRegisteredSettingSuggestion" Content="Cancel" />
+            </WrapPanel>
+          </StackPanel>
+          <Button x:Name="CancelAnswerRead" Content="Stop reading" IsVisible="{Binding CanCancelAnswerRead}" />
+          <TextBlock Text="{Binding AnswerReadStatus}" IsVisible="{Binding HasAnswerReadFeedback}" TextWrapping="Wrap" />
+          <controls:FeedbackActionsView Model="{Binding SettingsFeedbackModel}" Feedback="{Binding AnswerReadStatusFeedback}" />
           <TextBlock Text="{Binding RunningConversationSummary}" Classes="muted status"
               IsVisible="{Binding ShowsRunningConversationStatus}"
               AutomationProperties.Name="Reply progress"
               AutomationProperties.HelpText="{Binding RunningConversationStatus}" />
+          <WrapPanel IsVisible="{Binding NeedsConversationWorkCheck}">
+            <Button x:Name="CheckUncertainWork" Content="Check work" IsEnabled="{Binding CanCheckConversationWork}" />
+            <Button x:Name="ReloadOriginalMessages" Content="Reload messages" IsEnabled="{Binding CanReadConversation}"
+                AutomationProperties.HelpText="Check the original conversation without sending or retrying any message." />
+          </WrapPanel>
+          <controls:NamedTextBlock x:Name="WorkCheckResult" Text="{Binding ConversationWorkCheck}" TextWrapping="Wrap"
+              IsVisible="{Binding ConversationWorkCheck, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+              AutomationProperties.LiveSetting="Polite" />
+          <local:PendingConversationPanel IsVisible="{Binding ShowsPendingConversation}" />
           <Border x:Name="ConversationStatusLine" IsVisible="{Binding ShowsConversationStatus}"
               Classes.failure="{Binding IsConversationStatusFailure}" Padding="10,6" CornerRadius="6"
               Background="{DynamicResource KoraSurfaceAltBrush}">
@@ -866,6 +1231,8 @@
                                 AutomationProperties.HelpText="Apply the current For new chats choices to this chat once. Later changes won’t affect it." />
                         <Button x:Name="ChatModelRefresh" Content="Refresh" Click="OnChatModelRefresh"
                             AutomationProperties.Name="Refresh models without changing this session" />
+                        <Button x:Name="UseModelOnce" Content="For this message only..." IsVisible="{Binding CanReviewComposerRequest}" />
+                        <Button x:Name="CopyModel" Content="Copy from another chat..." IsEnabled="{Binding CanCompose}" />
                         <Button x:Name="ChatModelResetPins" Content="Reset pinned models" Click="OnChatModelResetPins"
                             IsVisible="{Binding CanResetChatPins}" AutomationProperties.Name="Reset pinned models: clears only an unreadable pinned list; no model choice changes" />
                       </WrapPanel>
@@ -896,6 +1263,34 @@
               </Popup>
             </Grid>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+              <Button x:Name="ToolsButton" Classes="icon composer-action" IsEnabled="{Binding CanCompose}"
+                  IsVisible="{Binding #ConversationTab.IsSelected}"
+                  ToolTip.Tip="Tools" AutomationProperties.Name="Tools">
+                <PathIcon Data="M 5,2 L 11,2 L 11,5 L 15,5 L 15,14 L 1,14 L 1,5 L 5,5 Z M 6,3 L 6,5 L 10,5 L 10,3 Z M 2,6 L 2,8 L 7,8 L 7,7 L 9,7 L 9,8 L 14,8 L 14,6 Z M 2,9 L 2,13 L 14,13 L 14,9 L 9,9 L 9,10 L 7,10 L 7,9 Z" />
+              </Button>
+              <ToggleButton x:Name="AttachmentButton" Classes="icon chip" Width="28" Padding="0"
+                  ToolTip.Tip="Attach a file or ask about an attachment" AutomationProperties.Name="Attachments">
+                <Path Data="M 5,9 L 10,4 A 1.5,1.5 0 0 1 12,6 L 6,12 A 3,3 0 0 1 2,8 L 8,2 A 4.5,4.5 0 0 1 14,8 L 8,14" />
+              </ToggleButton>
+              <Popup x:Name="AttachmentMenu" PlacementTarget="AttachmentButton" Placement="TopEdgeAlignedRight"
+                  IsOpen="{Binding #AttachmentButton.IsChecked, Mode=TwoWay}" IsLightDismissEnabled="True">
+                <Border Classes="menu chat-choice-menu">
+                  <StackPanel>
+                    <Button x:Name="AttachFile" Content="Attach a file..." IsEnabled="{Binding CanAttachFile}" />
+                    <Button x:Name="AnswerAttachment" Content="Ask about this attachment...">
+                      <Button.IsEnabled>
+                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                          <Binding Path="CanCompose" />
+                          <Binding Path="CanAttachFile" />
+                        </MultiBinding>
+                      </Button.IsEnabled>
+                    </Button>
+                    <Button x:Name="InspectAttachment" Content="View or remove attachment..." IsEnabled="{Binding CanInspectAttachment}" />
+                    <Separator IsVisible="{Binding #BrowseAttachments.IsVisible}" />
+                    <Button x:Name="BrowseAttachments" Content="Find attachments across sessions..." IsVisible="False" IsEnabled="{Binding CanRead}" />
+                  </StackPanel>
+                </Border>
+              </Popup>
               <Button x:Name="SessionPushToTalk" Classes="icon composer-action" IsVisible="False"
                   ToolTip.Tip="Push to talk (hold)" AutomationProperties.Name="Push to talk; hold while speaking">
                 <Path Data="M 8,1.75 A 2.25,2.25 0 0 1 10.25,4 L 10.25,7.5 A 2.25,2.25 0 0 1 5.75,7.5 L 5.75,4 A 2.25,2.25 0 0 1 8,1.75 Z M 3.5,7.5 A 4.5,4.5 0 0 0 12.5,7.5 M 8,12 L 8,14.25 M 5.5,14.25 L 10.5,14.25" />

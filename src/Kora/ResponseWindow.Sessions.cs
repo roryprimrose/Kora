@@ -39,9 +39,10 @@ public sealed partial class ResponseWindow
         return () => presented && epoch == Interlocked.Read(ref sessionPresentationEpoch);
     }
 
-    internal void AttachSessions(SessionsViewModel model, SessionsPresentationOwner owner, Action management)
+    internal void AttachSessions(SessionsViewModel model, SessionsPresentationOwner owner)
     {
         SessionWorkspace.DataContext = model;
+        SessionWorkspace.BindListSearchVoice(viewModel, this);
         BindSessionQuestions(model);
         model.BindPendingRequestCapture(session =>
         {
@@ -68,13 +69,33 @@ public sealed partial class ResponseWindow
             },
         });
         if (!IsExpanded) { SessionWorkspace.IsVisible = true; }
-        SessionWorkspace.ManagementRequested += (_, _) => management();
         SessionWorkspace.PresentationChanged += (_, _) => Interlocked.Increment(ref sessionPresentationEpoch);
         owner.Attach(this);
     }
 
     internal void ShowSessions(bool expanded, bool activate = true, bool preservePresentation = false) =>
         ShowWorkbench(expanded, activate, preservePresentation, present: null);
+
+    internal void ShowSessionReview(bool activity)
+    {
+        // An addressed command must never open (or create) the most recent chat as a side effect.
+        ShowWorkbench(true, activate: true, preservePresentation: false,
+            present: () => SessionWorkspace.ShowReviewTarget(activity), openChat: false);
+    }
+
+    internal async Task StartNewSessionAsync()
+    {
+        // Automatic selection can itself create a session on an empty page.
+        ShowWorkbench(presentationModeSelected ? IsExpanded : savedExpanded, activate: true,
+            preservePresentation: false, present: null, openChat: false);
+        if (!IsSessionWorkspacePresented || !viewModel.CanRevealPrivatePresentation
+            || SessionWorkspace.DataContext is not SessionsViewModel { CanControlSessionRows: true })
+        {
+            viewModel.ReportHostInteractionFailure("A new session couldn't start. Open Sessions and choose New session when it's available.");
+            return;
+        }
+        await SessionWorkspace.StartNewChatAsync();
+    }
 
     internal void ShowStartupSessions(bool expanded)
     {

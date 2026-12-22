@@ -43,20 +43,25 @@ internal sealed partial class SessionsPresentationOwner
     private async Task ReviewRegisteredSettingAndFocusAsync(Window surface, Button source, ConversationMessage message)
     {
         var originalFocus = surface.FocusManager?.GetFocusedElement() as Control;
-        var readback = surface.FindControl<TextBlock>("RegisteredSettingReviewReadback");
-        var followReview = source.IsFocused && readback is not null && readback.Focus();
+        var chat = surface is ResponseWindow response && response.SessionView.IsConversationPresented
+            ? response.SessionView : null;
+        var readback = chat?.FindControl<TextBlock>("RegisteredSettingReviewReadback")
+            ?? surface.FindControl<TextBlock>("RegisteredSettingReviewReadback");
+        var followReview = source.IsFocused && (chat is not null || readback?.Focus() == true);
         await model.ReviewRegisteredSettingSuggestionAsync(message);
-        if (!revoked && surface.IsActive && surface.IsVisible && followReview && readback is { IsFocused: true }
+        if (!revoked && surface.IsActive && surface.IsVisible && followReview && readback is not null
+            && (readback.IsFocused || chat?.IsConversationPresented == true && (source.IsFocused || surface.FocusManager?.GetFocusedElement() is null))
             && registeredSettingReviewSource is { } current
             && ReferenceEquals(current.Surface, surface) && ReferenceEquals(current.Message, message))
         {
             if (model.HasRegisteredSettingCollection)
             {
-                var collection = surface.FindControl<TextBox>("RegisteredSettingCollectionReadback");
+                var collection = chat?.FindControl<TextBox>("RegisteredSettingCollectionReadback")
+                    ?? surface.FindControl<TextBox>("RegisteredSettingCollectionReadback");
                 collection?.BringIntoView();
                 collection?.Focus();
             }
-            else if (model.CanConfirmRegisteredSettingSuggestion) { readback.BringIntoView(); }
+            else if (model.CanConfirmRegisteredSettingSuggestion) { readback.BringIntoView(); readback.Focus(); }
             else { ReturnToRegisteredSettingSource(surface); }
         }
 
@@ -70,7 +75,9 @@ internal sealed partial class SessionsPresentationOwner
         await model.ReviewSelectedRegisteredSettingAsync();
         if (followReview && !revoked && surface.IsActive && surface.IsVisible && model.CanConfirmRegisteredSettingSuggestion)
         {
-            var readback = surface.FindControl<TextBlock>("RegisteredSettingReviewReadback");
+            var readback = surface is ResponseWindow response && response.SessionView.IsConversationPresented
+                ? response.SessionView.FindControl<TextBlock>("RegisteredSettingReviewReadback")
+                : surface.FindControl<TextBlock>("RegisteredSettingReviewReadback");
             readback?.BringIntoView();
             readback?.Focus();
         }
@@ -119,7 +126,7 @@ internal sealed partial class SessionsPresentationOwner
         registeredSettingReviewSource = null;
         if (!revoked && surface.IsActive && surface.IsVisible && source is { } original
             && ReferenceEquals(original.Surface, surface) && model.CanReviewRegisteredSettingSuggestion
-            && model.ConversationMessages.Any(row => ReferenceEquals(row, original.Message)))
+            && model.ObservedConversationMessages.Any(row => ReferenceEquals(row, original.Message)))
         {
             surface.FindControl<ListBox>("AnswerSourceRecords")?.ScrollIntoView(original.Message);
             surface.UpdateLayout();

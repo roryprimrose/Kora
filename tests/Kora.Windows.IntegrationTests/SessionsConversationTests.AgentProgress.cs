@@ -35,7 +35,7 @@ public sealed partial class SessionsConversationTests
             await using var composed = new Composition(f, adapter: adapter);
             var dispatcher = new ReorderedAgentDispatcher();
             var model = CreateDeferredPresentation(f, composed, dispatcher);
-            var window = new SessionsWindow(model);
+            var window = new ChatTestWindow(model);
             window.Show();
             Task operation = Task.CompletedTask;
             try
@@ -100,7 +100,7 @@ public sealed partial class SessionsConversationTests
             var adapter = new HeldAgentStepAdapter();
             await using var composed = new Composition(f, adapter: adapter);
             var model = composed.Model;
-            var sessions = new SessionsWindow(model);
+            var sessions = new ChatTestWindow(model);
             sessions.Show();
             var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
             Directory.CreateDirectory(parent);
@@ -147,8 +147,8 @@ public sealed partial class SessionsConversationTests
                 statuses.Should().OnlyContain(status => status.Target.Request == provenance.Request);
                 if (ending is "cancel")
                 {
-                    sessions.FindControl<Button>("CancelRunningConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    await sessions.ConversationCancellationOperation;
+                    sessions.Chat.FindControl<Button>("StopLocalAnswer")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await sessions.Chat.CancellationOperation;
                     model.RunningConversationStatus.Should().Contain("Stopping").And.Contain("waiting for the work to stop");
                     model.RunningConversationSummary.Should().Be("Stopping…");
                     model.CanCancelRunningConversation.Should().BeFalse();
@@ -218,8 +218,11 @@ public sealed partial class SessionsConversationTests
                     .Should().Be(1, "late callbacks cannot start another observation or revive step progress");
                 if (ending is "success" or "cancel")
                 {
-                    sessions.FindControl<Button>("ReadConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    await sessions.ConversationOperation;
+                    await model.ReadConversationAsync();
+                    sessions.UpdateLayout();
+                    sessions.Chat.GetVisualDescendants().OfType<Button>().Single(button =>
+                        button.Name is "OpenConversationDetail" && ReferenceEquals(button.DataContext, model.ConversationMessages.Single()))
+                        .IsEffectivelyVisible.Should().BeTrue("the exact retained turn is shown in Chat");
                     model.ConversationMessages.Should().ContainSingle().Which.Should().Be(retained);
                 }
                 adapter.Calls.Should().Be(1);

@@ -41,8 +41,8 @@ public sealed class CompactSessionControllerTests
                 fixture.Access, NullLogger<SessionsViewModel>.Instance, conversation: conversation)
             { ConversationQuestions = questionController };
             SessionsViewModel? model = null;
-            using var workspaceOpened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((view, _) =>
-                model = (SessionsViewModel)view.DataContext!);
+            using var workspaceOpened = Window.WindowOpenedEvent.AddClassHandler<ResponseWindow>((view, _) =>
+                model = (SessionsViewModel)view.SessionView.DataContext!);
             using var compactOpened = Window.WindowOpenedEvent.AddClassHandler<CompactSessionWindow>((view, _) =>
                 model = (SessionsViewModel)view.DataContext!);
             if (compact) { controller.OpenCompact(); }
@@ -76,11 +76,11 @@ public sealed class CompactSessionControllerTests
             using var controller = new SessionsWindowController(fixture.Main, fixture.Sessions, fixture.Evidence,
                 fixture.Access, NullLogger<SessionsViewModel>.Instance, conversation: conversation);
             controller.Bind();
-            SessionsWindow? workspace = null;
+            ResponseWindow? workspace = null;
             CompactSessionWindow? compact = null;
             var workspaceOpens = 0;
             var compactOpens = 0;
-            using var workspaceOpened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((view, _) =>
+            using var workspaceOpened = Window.WindowOpenedEvent.AddClassHandler<ResponseWindow>((view, _) =>
             { workspace = view; workspaceOpens++; });
             using var compactOpened = Window.WindowOpenedEvent.AddClassHandler<CompactSessionWindow>((view, _) =>
             { compact = view; compactOpens++; });
@@ -92,21 +92,22 @@ public sealed class CompactSessionControllerTests
             compactOpens.Should().Be(1);
             compact.FindControl<Button>("Sessions")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             workspaceOpens.Should().Be(1);
-            workspace!.DataContext.Should().BeSameAs(model);
+            workspace!.SessionView.DataContext.Should().BeSameAs(model);
             await model.RefreshAsync();
             var original = model.Sessions.Single(entry => entry.Authority.SessionId == fixture.LifecycleTarget!.SessionId);
             await model.SelectAsync(original);
             await model.ReadConversationAsync();
             model.ComposerBody = "same native buffer, no duplicate state";
-            workspace.FindControl<Button>("CompactConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            workspace.FindControl<Button>("CollapseWorkbench")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            workspace.IsExpanded.Should().BeFalse();
             compactOpens.Should().Be(1);
             workspace.Close();
             model.ComposerBody.Should().Be("same native buffer, no duplicate state");
             controller.Open();
             workspaceOpens.Should().Be(2);
-            workspace!.DataContext.Should().BeSameAs(model);
+            workspace!.SessionView.DataContext.Should().BeSameAs(model);
             model.SelectedSessionRecord!.Authority.SessionId.Should().Be(original.Authority.SessionId);
-            workspace.FindControl<TextBox>("ConversationComposer")!.Text.Should().Be("same native buffer, no duplicate state");
+            workspace.SessionView.FindControl<TextBox>("SessionComposer")!.Text.Should().Be("same native buffer, no duplicate state");
             compact.Close();
             model.CanRead.Should().BeTrue();
             model.ComposerBody.Should().Be("same native buffer, no duplicate state");
@@ -160,7 +161,7 @@ public sealed class CompactSessionControllerTests
         tray.Should().NotContain("Compact selected-session conversation").And.NotContain("compactConversation")
             .And.Contain("showItem.Click += (_, _) => ShowWindow()");
         var controller = File.ReadAllText(Path.Combine(directory.FullName, "src", "Kora", "SessionsWindowController.cs"));
-        controller.Should().Contain("opened.CompactConversationRequested += (_, _) => OpenCompact()");
+        controller.Should().Contain("ShowInteractionAsync(false, admitted)").And.NotContain("CompactConversationRequested");
     }
 
     private sealed class NoAdmission : IModelTurnAdmission, IApplicationInfo

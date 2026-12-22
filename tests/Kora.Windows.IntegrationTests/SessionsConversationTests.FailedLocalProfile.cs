@@ -29,15 +29,15 @@ public sealed partial class SessionsConversationTests
             await using var composed = new Composition(f, adapter: adapter,
                 localRequestCatalogue: new SessionsProviderProfileTests.Catalogue(f.Time));
             var model = composed.Model;
-            var window = new SessionsWindow(model);
+            var window = new ChatTestWindow(model);
             window.Show();
             try
             {
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
-                await model.RefreshProviders();
                 const string body = "  unchanged original failed input e\u0301\r\n  ";
                 model.ComposerBody = body;
+                await window.OpenRequestModelAsync();
                 model.LocalRequestModel = model.LocalRequestModels[0];
                 model.LocalRequestReasoning = model.LocalRequestReasonings[0];
                 model.LocalRequestContext = model.LocalRequestContexts[0];
@@ -47,16 +47,17 @@ public sealed partial class SessionsConversationTests
                 var original = model.ConversationMessages.Single();
                 original.Outcome.Should().Be(ModelTurnOutcome.QuotaExceeded);
                 var policy = await f.Store.ReadProviderProfile(f.Request.SessionId, f.Token);
-                model.SelectedAnswerRecord = original;
+                await ClickMessageAction(window.Chat, "TryOnDevice", original);
+                model.LocalRequestModel = model.LocalRequestModels[0];
                 model.LocalRequestReasoning = model.LocalRequestReasonings[^1];
                 model.LocalRequestContext = model.LocalRequestContexts[^1];
                 model.ComposerBody = body;
                 model.CanReviewFailedLocalProfile.Should().BeTrue(model.ConversationStatus);
                 window.FindControl<Button>("ReviewFailedLocalProfile")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await window.ConversationOperation;
+                await window.Chat.Operation;
                 model.CanConfirmLocalRequestProfile.Should().BeTrue(model.ConversationStatus);
                 model.LocalRequestProfileText.Should().Contain(body).And.Contain("Original provider: Ollama")
-                    .And.Contain("effort-next").And.Contain("window-next").And.Contain("NEW LOCAL attempt");
+                    .And.Contain("effort-next").And.Contain("window-next").And.Contain("New on-device attempt");
                 f.Count("conversation_messages").Should().Be(1);
                 adapter.Calls.Should().Be(1);
                 var confirm = model.CaptureLocalRequestProfileDecision(true);

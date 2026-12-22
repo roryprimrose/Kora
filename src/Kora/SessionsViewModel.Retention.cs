@@ -11,6 +11,8 @@ internal sealed partial class SessionsViewModel
     private SessionRetentionObservation? retentionObservation;
     private RetentionReview? retentionReview;
     private HostId<SessionIdentity>? retentionSubject;
+    private bool listedRetention;
+    internal bool HasRetentionTarget => selected is not null || retentionSubject is not null;
 
     private sealed record RetentionReview(SessionRetentionObservation Observation, bool Keep,
         long SelectionEpoch, long ControlRevision, RequestOrigin? CommandOrigin = null);
@@ -18,6 +20,8 @@ internal sealed partial class SessionsViewModel
     public string RetentionStatus => retentionObservation is { } observed
         ? DescribeRetention(observed)
         : "Refresh the session to see when it will be archived or deleted.";
+    public string RetentionHeading => !closed && access.CanInspect && selected is null && retentionSubject is { } subject
+        ? $"How long to keep conversation {subject.Value:D}" : "How long to keep this conversation";
 
     public string RetentionPreview => retentionReview is { } review
         ? (review.Keep ? "Confirm to keep this session: it won't be archived or deleted automatically."
@@ -30,7 +34,9 @@ internal sealed partial class SessionsViewModel
 
     public bool CanReadExactRetention => CanRead
         && SessionListSearch.IsValid(SessionListSearchKind.ExactId, SessionListFilter.All, historySessionId);
-    public bool CanRefreshRetention => CanRead && (selected is not null || retentionSubject is not null);
+    public bool CanReadListedRetention => CanRead && listSearchKind == SessionListSearchKind.ExactId
+        && SessionListSearch.IsValid(SessionListSearchKind.ExactId, SessionListFilter.All, listQuery);
+    public bool CanRefreshRetention => CanRead && HasRetentionTarget;
     public bool CanKeepSession => CanRefreshRetention && access.CanControl
         && retentionObservation is { State.Perpetual: false, State.Purged: false, Removed: false }
         && RetentionSubjectMatches;
@@ -43,11 +49,13 @@ internal sealed partial class SessionsViewModel
         && RetentionSubjectMatches;
 
     public Task RefreshRetentionAsync() => RunAsync(ReadSelectedRetentionAsync);
-    public Task ReadExactRetentionAsync() => RunAsync(async () =>
+    public Task ReadExactRetentionAsync(bool fromList = false) => RunAsync(async () =>
     {
-        var query = new SessionListSearch(SessionListSearchKind.ExactId, SessionListFilter.All, historySessionId);
+        var query = new SessionListSearch(SessionListSearchKind.ExactId, SessionListFilter.All, fromList ? listQuery : historySessionId);
         var id = new HostId<SessionIdentity>(query.ExactId!.Value);
         ClearSelection();
+        listedRetention = fromList;
+        if (fromList) { historySessionId = string.Empty; }
         retentionSubject = id;
         await ReadSelectedRetentionAsync();
         status = string.Empty;
@@ -85,6 +93,16 @@ internal sealed partial class SessionsViewModel
         NotifyRetention();
     }
 
+    internal Func<Task> CaptureRetentionPreview(bool keep)
+    {
+        var observed = retentionObservation;
+        return () =>
+        {
+            if (ReferenceEquals(observed, retentionObservation)) { PreviewRetention(keep); }
+            return Task.CompletedTask;
+        };
+    }
+
     internal async Task OpenRetentionReviewAsync(SessionRetentionReview review, Func<bool> admitted, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
@@ -92,7 +110,8 @@ internal sealed partial class SessionsViewModel
         { throw new InvalidOperationException("Native retention review requires an idle admitted private surface."); }
         await RunAsync(async () =>
         {
-            ClearSelection();
+            if (selected?.Authority.SessionId != review.Observation.State.SessionId) { ClearSelection(); }
+            listedRetention = false;
             retentionSubject = review.Observation.State.SessionId;
             historySessionId = retentionSubject.Value.Value.ToString("D");
             await ReadSelectedRetentionAsync();
@@ -111,6 +130,24 @@ internal sealed partial class SessionsViewModel
     public void CancelRetentionReview()
     {
         retentionReview = null;
+        NotifyRetention();
+    }
+
+    internal Func<Task> CaptureRetentionDecision(bool apply)
+    {
+        var hold = retentionReview;
+        var change = applyRetentionReview;
+        return apply
+            ? () => ReferenceEquals(change, applyRetentionReview) && CanConfirmRetentionApply
+                ? ConfirmRetentionApplyAsync() : Task.CompletedTask
+            : () => ReferenceEquals(hold, retentionReview) && CanConfirmRetention
+                ? ConfirmRetentionAsync() : Task.CompletedTask;
+    }
+
+    internal void RetireRetentionReview()
+    {
+        retentionReview = null;
+        ClearRetentionApplication();
         NotifyRetention();
     }
 
@@ -150,6 +187,7 @@ internal sealed partial class SessionsViewModel
         retentionObservation = null;
         retentionReview = null;
         retentionSubject = null;
+        listedRetention = false;
     }
 
     private void NotifyRetention()
@@ -158,11 +196,13 @@ internal sealed partial class SessionsViewModel
         OnPropertyChanged(nameof(CanReviewRetentionApply));
         OnPropertyChanged(nameof(CanConfirmRetentionApply));
         OnPropertyChanged(nameof(RetentionStatus));
+        OnPropertyChanged(nameof(RetentionHeading));
         OnPropertyChanged(nameof(RetentionPreview));
         OnPropertyChanged(nameof(CanRefreshRetention));
         OnPropertyChanged(nameof(CanKeepSession));
         OnPropertyChanged(nameof(CanUseOrdinaryRetention));
         OnPropertyChanged(nameof(CanConfirmRetention));
         OnPropertyChanged(nameof(CanReadExactRetention));
+        OnPropertyChanged(nameof(CanReadListedRetention));
     }
 }

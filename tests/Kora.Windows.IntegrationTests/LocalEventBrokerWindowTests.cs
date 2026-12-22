@@ -1,5 +1,6 @@
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
+using Avalonia.VisualTree;
 
 using AwesomeAssertions;
 
@@ -47,8 +48,8 @@ public sealed partial class LocalEventBrokerWindowTests
             var viewer = f.Viewer(broker);
             await viewer.RefreshAsync();
             await viewer.SelectAsync(viewer.Sessions.Single());
-            var window = new SessionsWindow(viewer);
-            window.Show();
+            var window = new ChatTestWindow(viewer);
+            window.ShowActivity();
             try
             {
                 viewer.CaptureNoticeVoiceCommand(NoticeVoiceCommand.Operation.DismissSelectedEvent, () => true, () => true)
@@ -96,8 +97,8 @@ public sealed partial class LocalEventBrokerWindowTests
             var viewer = f.Viewer(broker);
             await viewer.RefreshAsync();
             await viewer.SelectAsync(viewer.Sessions.Single());
-            var window = new SessionsWindow(viewer);
-            window.Show();
+            var window = new ChatTestWindow(viewer);
+            window.ShowActivity();
             try
             {
                 viewer.SelectLocalEvent(viewer.LocalEvents.Single());
@@ -137,8 +138,8 @@ public sealed partial class LocalEventBrokerWindowTests
             await viewer.SelectAsync(viewer.Sessions.Single());
             viewer.LocalEvents.Should().ContainSingle().Which.Event.Type.Should().Be(LocalEventType.UserAttention);
             viewer.PendingQuestions.Should().ContainSingle().Which.Key.Should().Be(question.Key);
-            var window = new SessionsWindow(viewer);
-            window.Show();
+            var window = new ChatTestWindow(viewer);
+            window.ShowActivity();
             try
             {
                 var refresh = window.FindControl<Button>("ReadQueue")!;
@@ -151,11 +152,13 @@ public sealed partial class LocalEventBrokerWindowTests
                 viewer.LocalEvents.Should().ContainSingle().Which.Event.Category.Should().Be(LocalEventCategory.Attention);
                 viewer.PendingQuestions.Single().Key.Should().Be(question.Key);
                 await viewer.ClearRoutineQuietAsync();
-                await viewer.ResetRoutineQuietAsync();
                 broker.RoutineQuiet.Enabled.Should().BeFalse();
                 window.FocusManager!.GetFocusedElement().Should().BeSameAs(refresh);
                 viewer.LocalEvents.Single().Reason.Should().Be(LocalEventReason.PresentedNoReplay);
                 viewer.LocalEvents.Single().DisplaySummary.Should().Contain("No new notification");
+                window.UpdateLayout();
+                var later = window.GetVisualDescendants().OfType<Button>().Single(item => item.Name is "LaterNotice");
+                ControlAutomationPeer.CreatePeerForElement(later)!.GetName().Should().Contain("no work deadline extension");
                 viewer.SelectLocalEvent(viewer.LocalEvents.Single());
                 await viewer.ReviewLocalEventAsync();
                 var selected = viewer.SelectedLocalEvent!;
@@ -174,10 +177,8 @@ public sealed partial class LocalEventBrokerWindowTests
                 f.Storage.Count("security_audit_events").Should().Be(audits);
                 (await f.Storage.Store.ReadRetentionAsync(f.Storage.Request.SessionId, f.Token)).Should().Be(before);
                 (await f.Storage.Store.ReadHistoryAsync(f.Storage.Request.SessionId, null, 50, f.Token)).Should().BeEquivalentTo(history);
-                ControlAutomationPeer.CreatePeerForElement(window.FindControl<ListBox>("EventRecords")!)!
+                ControlAutomationPeer.CreatePeerForElement(window.FindControl<ListBox>("ActivityNotices")!)!
                     .GetName().Should().Contain("pending questions remain independent");
-                ControlAutomationPeer.CreatePeerForElement(window.FindControl<Button>("DeferLocalEvent")!)!
-                    .GetName().Should().Contain("no work deadline extension");
                 var held = viewer.SelectedLocalEvent.Event;
                 window.Close();
                 viewer.LocalEvents.Should().BeEmpty();
@@ -206,15 +207,15 @@ public sealed partial class LocalEventBrokerWindowTests
             await viewer.QuietRoutineNoticesAsync();
             broker.RoutineQuiet.Enabled.Should().BeFalse();
             viewer.Status.Should().Contain("couldn't change the quiet notices setting");
-            var window = new SessionsWindow(viewer);
-            window.Show();
+            var window = new ChatTestWindow(viewer);
+            window.ShowActivity();
             try
             {
-                var quietButton = window.FindControl<Button>("QuietRoutineNotices")!;
+                var quietButton = window.FindControl<Button>("ToggleRoutineNotices")!;
                 quietButton.IsEnabled.Should().BeTrue();
                 ControlAutomationPeer.CreatePeerForElement(quietButton)!.GetName().Should().Contain("Kora restarts");
-                window.FindControl<Button>("ClearRoutineQuiet")!.IsEnabled.Should().BeTrue();
-                window.FindControl<Button>("ResetRoutineQuiet")!.IsEnabled.Should().BeTrue();
+                quietButton.Content.Should().Be("Mute routine notices until exit");
+                window.FindControl<Button>("ResetRoutineQuiet").Should().BeNull();
                 using (var nonUser = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem),
                     HostActivityLayer.Application, HostOperation.Request))
                 {
@@ -225,6 +226,7 @@ public sealed partial class LocalEventBrokerWindowTests
                 }
                 await viewer.QuietRoutineNoticesAsync();
                 broker.RoutineQuiet.Enabled.Should().BeTrue();
+                quietButton.Content.Should().Be("Unmute routine notices");
                 var current = await f.Storage.Store.ReadQueueAsync(f.Storage.Request.SessionId, f.Token);
                 await queue.ExecuteCommandAsync(new(SessionCommandOperation.QueueEnqueue, f.Storage.Request.SessionId.Value, 1)
                 { QueueRevision = current.Revision, WorkRequestId = Guid.NewGuid(), TaskId = Guid.NewGuid() },
@@ -244,7 +246,7 @@ public sealed partial class LocalEventBrokerWindowTests
                 viewer.WorkRecords.Should().Contain(row => row.Queue!.Entry.State == SessionQueueState.Pending);
                 await viewer.ClearRoutineQuietAsync();
                 viewer.LocalEvents.Should().ContainSingle().Which.Reason.Should().Be(LocalEventReason.RoutineSuppressedNoReplay);
-                await viewer.ResetRoutineQuietAsync();
+                broker.RoutineQuiet.Enabled.Should().BeFalse();
                 var shownRevision = broker.RoutineQuiet.Revision;
                 window.Hide();
                 viewer.CanChangeRoutineQuiet.Should().BeFalse();
@@ -288,8 +290,8 @@ public sealed partial class LocalEventBrokerWindowTests
             var viewer = f.Viewer(broker);
             await viewer.RefreshAsync();
             await viewer.SelectAsync(viewer.Sessions.Single());
-            var window = new SessionsWindow(viewer);
-            window.Show();
+            var window = new ChatTestWindow(viewer);
+            window.ShowActivity();
             try
             {
                 var work = viewer.WorkRecords.ToArray();

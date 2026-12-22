@@ -239,8 +239,8 @@ public sealed partial class SessionsConversationTests
             await using var adapter = new BoundedModelTurnAdapter(transport, f.Time, NullLogger<BoundedModelTurnAdapter>.Instance);
             await using var composed = new Composition(f, adapter: adapter);
             var model = composed.Model;
-            var parent = new SessionsWindow(model);
-            parent.Show();
+            await using var hosted = await OpenHostedActionAsync(model);
+            var window = hosted.Window;
             try
             {
                 await model.RefreshAsync();
@@ -284,15 +284,12 @@ public sealed partial class SessionsConversationTests
                 model.ComposerBody = " \r\n unrelated unsent composer e\u0301 \t ";
                 var unsent = model.ComposerBody;
                 var source = model.ConversationMessages.Single(message => message.Request == original.Message.Request);
-                parent.FindControl<ListBox>("AnswerSourceRecords")!.SelectedItem = source;
-                model.CanOpenModelHistoryContext.Should().BeTrue(model.ConversationStatus);
-                parent.FindControl<Button>("ReviewModelHistoryContext")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await parent.ModelHistoryContextOperation;
+                await ClickMessageAction(hosted.Chat, "ReviewModelHistoryContext", source);
                 model.HasModelHistoryContext.Should().BeTrue(model.ConversationStatus);
-                var window = parent.OwnedWindows.OfType<ModelHistoryContextWindow>().Single();
+                var view = hosted.Review<ModelHistoryContextView>();
                 try
                 {
-                    var sources = window.FindControl<ListBox>("Sources")!;
+                    var sources = view.FindControl<ListBox>("Sources")!;
                     sources.SelectedItems!.Count.Should().Be(0);
                     model.HistoryContextCandidates.Should().HaveCount(2);
                     model.HistoryContextCandidates.Should().OnlyContain(candidate => candidate.Sequence < source.Sequence);
@@ -306,19 +303,19 @@ public sealed partial class SessionsConversationTests
                     HistoryReviewKey(window, Key.End, PhysicalKey.End);
                     sources.SelectedItems!.Cast<object>().Should().ContainSingle().Which.Should().BeSameAs(chosen);
                     HistoryReviewKey(window, Key.Tab, PhysicalKey.Tab);
-                    window.FocusManager!.GetFocusedElement().Should().BeSameAs(window.FindControl<Button>("Review"));
+                    window.FocusManager!.GetFocusedElement().Should().BeSameAs(view.FindControl<Button>("Review"));
                     HistoryReviewKey(window, Key.Space, PhysicalKey.Space, symbol: " ");
-                    await window.Operation;
+                    await view.Operation;
                     model.HistoryContextReviewText.Should().Contain(chosen.Body).And.Contain(question)
                         .And.NotContain("earlier original private message").And.NotContain(NativeHistoryAdvisory).And.NotContain(unsent);
                     transport.Requests.Should().HaveCount(2);
                     f.Count("conversation_messages").Should().Be(2);
                     window.UpdateLayout();
-                    var reviewControl = window.GetVisualDescendants().OfType<Control>().Single(control =>
+                    var reviewControl = view.GetVisualDescendants().OfType<Control>().Single(control =>
                         AutomationProperties.GetName(control) is "Complete selected sources, unchanged original question and local-only no-tools destination");
-                    for (var index = 0; index < 8 && !window.FindControl<Button>("Review")!.IsFocused; index++)
+                    for (var index = 0; index < 8 && !view.FindControl<Button>("Review")!.IsFocused; index++)
                     { HistoryReviewKey(window, Key.Tab, PhysicalKey.Tab); }
-                    window.FindControl<Button>("Review")!.IsFocused.Should().BeTrue();
+                    view.FindControl<Button>("Review")!.IsFocused.Should().BeTrue();
                     HistoryReviewKey(window, Key.Tab, PhysicalKey.Tab);
                     window.FocusManager.GetFocusedElement().Should().BeSameAs(reviewControl,
                         "the mandatory complete source review must be reachable before separate confirmation");
@@ -351,9 +348,9 @@ public sealed partial class SessionsConversationTests
                     reader.CaretIndex.Should().Be(0);
                     transport.Requests.Should().HaveCount(2, "reading and selection cannot confirm");
                     HistoryReviewKey(window, Key.Tab, PhysicalKey.Tab);
-                    window.FocusManager.GetFocusedElement().Should().BeSameAs(window.FindControl<Button>("Confirm"));
+                    window.FocusManager.GetFocusedElement().Should().BeSameAs(view.FindControl<Button>("Confirm"));
                     HistoryReviewKey(window, Key.Space, PhysicalKey.Space, symbol: " ");
-                    await window.Operation;
+                    await view.Operation;
                     transport.Requests.Should().HaveCount(3);
                     var request = transport.Requests[2];
                     request.Context.UserRequest.Should().Be(question);
@@ -397,9 +394,9 @@ public sealed partial class SessionsConversationTests
                     model.ConversationUpdates.Should().BeEmpty();
                     model.ComposerBody.Should().Be(unsent);
                 }
-                finally { window.Close(); }
+                finally { window.Hide(); }
             }
-            finally { parent.ClosePrivate(); }
+            finally { window.Hide(); }
         });
     }
 

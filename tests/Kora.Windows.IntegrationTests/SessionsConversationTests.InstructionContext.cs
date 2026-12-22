@@ -1,7 +1,6 @@
 using System.Text.Json;
 
 using Avalonia.Controls;
-using Avalonia.Interactivity;
 
 using AwesomeAssertions;
 
@@ -35,26 +34,25 @@ public sealed partial class SessionsConversationTests
             await using var subject = new Composition(f, adapter: new InstructionAnswerAdapter(),
                 instructionFactory: access => new(catalogue, revisions, source, f.Store, access, f.Time));
             var model = subject.Model;
-            var window = new SessionsWindow(model);
-            window.Show();
+            await using var hosted = await OpenHostedActionAsync(model);
+            var chat = hosted.Chat;
             try
             {
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
                 await model.ReadConversationAsync();
                 model.ComposerBody = "Use concise guidance for this answer.";
-                window.FindControl<Button>("RefreshInstructions")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await window.ConversationOperation;
+                await ChooseChatSource(chat, "UseInstruction");
                 source.Reads.Should().Be(0, "candidate enumeration never reads sources");
-                window.FindControl<ComboBox>("InstructionSelection")!.SelectedItem = model.InstructionChoices.Single();
+                chat.FindControl<ComboBox>("InstructionSelection")!.SelectedItem = model.InstructionChoices.Single();
                 model.CanSubmitInstruction.Should().BeFalse();
-                window.FindControl<Button>("ReviewInstruction")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await window.ConversationOperation;
+                ClickHostedAction(chat, "ReviewInstruction");
+                await chat.Operation;
                 model.InstructionReviewText.Should().Contain(snapshot.Document.Text).And.Contain(model.ComposerBody);
                 model.CanSubmitInstruction.Should().BeTrue();
                 f.Count("conversation_messages").Should().Be(0);
-                window.FindControl<Button>("SubmitInstruction")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await window.ConversationOperation;
+                ClickHostedAction(chat, "SubmitInstruction");
+                await chat.Operation;
                 model.ConversationStatus.Should().BeEmpty("a genuine retained answer is routine");
                 var answer = model.ConversationMessages.Single();
                 answer.AssistantResponse!.Body.Should().Be("An actual retained local answer.");
@@ -66,11 +64,11 @@ public sealed partial class SessionsConversationTests
                 model.ComposerBody = "Next ordinary request";
                 await model.SubmitConversationAsync();
                 model.ConversationMessages[^1].AssistantResponse!.Body.Should().Be("An ordinary answer without instruction evidence.");
-                window.ClosePrivate();
+                hosted.Window.Hide();
                 model.InstructionChoices.Should().BeEmpty();
                 model.InstructionChoice.Should().BeNull();
             }
-            finally { window.ClosePrivate(); }
+            finally { hosted.Window.Hide(); }
         });
     }
 

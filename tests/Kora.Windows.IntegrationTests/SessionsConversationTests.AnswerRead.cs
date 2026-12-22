@@ -1,4 +1,6 @@
 using Avalonia.Controls;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 using AwesomeAssertions;
 
@@ -33,19 +35,20 @@ public sealed partial class SessionsConversationTests
             await model.SelectAsync(model.Sessions.Single());
             await model.ReadConversationAsync();
             var source = model.ConversationMessages.Single();
-            var owner = new SessionsPresentationOwner(model);
-            Window surface = compact ? new CompactSessionWindow(model, owner) : new SessionsWindow(model, owner);
-            surface.Show();
+            await using var hosted = await OpenHostedActionAsync(model, expanded: !compact);
             try
             {
-                surface.FindControl<Button>("ReadSelectedAnswer")!.IsEnabled.Should().BeFalse();
-                surface.FindControl<ListBox>("AnswerSourceRecords")!.SelectedItem = source;
+                hosted.Window.IsExpanded.Should().Be(!compact);
+                model.SelectedAnswerRecord.Should().BeNull();
+                playback.Calls.Should().Be(0, "presenting the answer cannot autoplay");
+                hosted.Window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                var read = hosted.Chat.GetVisualDescendants().OfType<Button>().Single(button =>
+                    button.Name is "ReadSelectedAnswer" && ReferenceEquals(button.DataContext, source) && button.IsEffectivelyVisible);
+                read.BringIntoView();
+                ActivateAnswerReview(hosted.Window, read, compact ? "enter" : "pointer");
+                await hosted.Chat.Operation;
                 model.SelectedAnswerRecord.Should().BeSameAs(source);
-                playback.Calls.Should().Be(0, "selection cannot autoplay");
-                surface.FindControl<Button>("ReadSelectedAnswer")!.IsEnabled.Should().BeTrue();
-                Click(surface, "ReadSelectedAnswer");
-                await (surface is CompactSessionWindow compactView ? compactView.ConversationOperation
-                    : ((SessionsWindow)surface).ConversationOperation);
                 playback.Calls.Should().Be(1);
                 playback.Body.Should().Be(source.AssistantResponse!.Body);
                 playback.Request!.SessionId.Should().Be(source.Request.SessionId);
@@ -63,7 +66,7 @@ public sealed partial class SessionsConversationTests
                 await model.ReadSelectedAnswerAsync();
                 playback.Calls.Should().Be(2);
             }
-            finally { owner.Revoke(); }
+            finally { hosted.Window.Hide(); }
         });
     }
 

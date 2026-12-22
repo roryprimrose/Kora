@@ -1,5 +1,4 @@
 using Avalonia.Controls;
-using Avalonia.Interactivity;
 
 using AwesomeAssertions;
 
@@ -35,14 +34,10 @@ public sealed partial class SessionsConversationTests
             var adapter = new OriginalRequestAdapter();
             await using var composed = new Composition(f, adapter: adapter);
             var model = composed.Model;
-            var owner = new SessionsPresentationOwner(model);
-            Window window = surface switch
-            {
-                "chat" => new Window { Content = new SessionInteractionView { DataContext = model }, Width = 1000, Height = 800 },
-                "compact" => new CompactSessionWindow(model, owner),
-                _ => new SessionsWindow(model, owner)
-            };
-            window.Show();
+            await using var hosted = surface is "chat" ? null : await OpenHostedActionAsync(model, expanded: surface is not "compact");
+            var chat = hosted?.Chat ?? new SessionInteractionView { DataContext = model };
+            var standalone = hosted is null ? new Window { Content = chat, Width = 1000, Height = 800 } : null;
+            standalone?.Show();
             try
             {
                 await model.RefreshAsync();
@@ -51,8 +46,7 @@ public sealed partial class SessionsConversationTests
                 await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == original));
                 await model.ReadConversationAsync();
                 model.ComposerBody.Should().Be(body, "opening the conversation restores its saved unsent text");
-                if (window.Content is SessionInteractionView reviewChat) { await ChooseChatSource(reviewChat, "ReviewUnsent"); }
-                else { await model.ReviewComposerRequestAsync(); }
+                await ChooseChatSource(chat, "ReviewUnsent");
                 model.CanConfirmComposerRequest.Should().BeTrue(model.ConversationStatus);
                 var confirmOldReview = model.CaptureComposerRequestDecision(true);
                 var reopenOldReview = model.CaptureComposerRequestReview();
@@ -68,19 +62,9 @@ public sealed partial class SessionsConversationTests
                 {
                     (await model.ConfirmUnsentDiscardAsync(all: true)).Should().Be(discard);
                 }
-                else if (window.Content is SessionInteractionView chat)
-                {
-                    await ChooseChatSource(chat, "DiscardComposer");
-                }
                 else
                 {
-                    var button = window.FindControl<Button>("DiscardComposer")!;
-                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    await (surface switch
-                    {
-                        "compact" => ((CompactSessionWindow)window).ConversationOperation,
-                        _ => ((SessionsWindow)window).ConversationOperation
-                    });
+                    await ChooseChatSource(chat, "DiscardComposer");
                 }
                 decisions.Should().Be(1);
                 model.ComposerBody.Should().Be(discard ? string.Empty : body);
@@ -119,7 +103,7 @@ public sealed partial class SessionsConversationTests
                 WindowsSqliteConversationTests.AuditText(f).Should().NotContain(body);
                 composed.Turns.IsQuiescent.Should().BeTrue();
             }
-            finally { owner.Revoke(); window.Close(); }
+            finally { standalone?.Close(); }
         });
     }
 }

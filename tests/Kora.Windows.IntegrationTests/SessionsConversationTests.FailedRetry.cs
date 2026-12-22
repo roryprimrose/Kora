@@ -1,7 +1,6 @@
 using System.Text.Json;
 
 using Avalonia.Controls;
-using Avalonia.Interactivity;
 
 using AwesomeAssertions;
 
@@ -27,39 +26,37 @@ public sealed partial class SessionsConversationTests
             var adapter = new FailedRetryAdapter();
             await using var composed = new Composition(f, adapter: adapter);
             var model = composed.Model;
-            var window = new SessionsWindow(model);
-            window.Show();
+            await using var hosted = await OpenHostedActionAsync(model);
+            var chat = hosted.Chat;
             try
             {
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
                 const string body = "  original failed USER e\u0301\r\ninput  ";
                 model.ComposerBody = body;
-                Click("SubmitConversation");
-                await window.ConversationOperation;
+                ClickHostedAction(chat, "SubmitMessage");
+                await chat.Operation;
                 var failed = model.ConversationMessages.Single();
                 failed.Outcome.Should().Be(ModelTurnOutcome.QuotaExceeded);
                 failed.Execution!.Selection.Should().Be(ModelProviderSelection.OllamaCandidate);
                 model.ComposerBody = "unrelated unsent input must survive";
                 await model.ReadConversationAsync();
-                model.SelectedAnswerRecord = model.ConversationMessages.Single();
-                Click("ReviewFailedRetry");
-                await window.ConversationOperation;
-                window.FindControl<TextBox>("FailedRetryReview")!.Text.Should().Contain(body).And.Contain("Ollama")
+                var source = model.ConversationMessages.Single();
+                await ClickMessageAction(chat, "ReviewFailedRetry", source);
+                chat.FindControl<TextBlock>("FailedRetryReview")!.Text.Should().Contain(body).And.Contain("Ollama")
                     .And.Contain("A new attempt, not replay. The original failure and unsent input stay unchanged.");
                 model.ComposerBody.Should().Be("unrelated unsent input must survive");
                 f.Count("conversation_messages").Should().Be(1);
                 adapter.Calls.Should().Be(1);
-                Click("CancelFailedRetry");
+                ClickHostedAction(chat, "CancelFailedRetry");
                 model.CanConfirmFailedRetry.Should().BeFalse();
                 model.ComposerBody.Should().Be("unrelated unsent input must survive");
-                Click("ReviewFailedRetry");
-                await window.ConversationOperation;
+                await ClickMessageAction(chat, "ReviewFailedRetry", source);
                 await model.RefreshPendingConversationAsync();
                 model.CanResumePendingConversation.Should().BeTrue("the failed lane stays held until its existing explicit resume");
                 await model.ResumePendingConversationAsync();
-                Click("ConfirmFailedRetry");
-                await window.ConversationOperation;
+                ClickHostedAction(chat, "ConfirmFailedRetry");
+                await chat.Operation;
                 adapter.Calls.Should().Be(2);
                 model.ConversationMessages.Should().ContainSingle().Which.Should().Be(failed);
                 model.ConversationUpdates.Single().AssistantResponse!.Body.Should().Be("genuine new answer");
@@ -83,9 +80,7 @@ public sealed partial class SessionsConversationTests
                 WindowsSqliteConversationTests.AuditText(f).Should().NotContain(body).And.NotContain("genuine new answer");
                 composed.Turns.IsQuiescent.Should().BeTrue();
             }
-            finally { window.ClosePrivate(); }
-
-            void Click(string name) => window.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            finally { hosted.Window.Hide(); }
         });
     }
 
@@ -99,8 +94,7 @@ public sealed partial class SessionsConversationTests
             await WindowsSqliteConversationTests.FinishInitial(f);
             await using var composed = new Composition(f);
             var model = composed.Model;
-            var window = new SessionsWindow(model);
-            window.Show();
+            await using var hosted = await OpenHostedActionAsync(model);
             try
             {
                 await model.RefreshAsync();
@@ -117,7 +111,7 @@ public sealed partial class SessionsConversationTests
                 f.Count("conversation_messages").Should().Be(1);
                 f.Count("conversation_drafts").Should().Be(0);
             }
-            finally { window.ClosePrivate(); }
+            finally { hosted.Window.Hide(); }
         });
     }
 
@@ -134,8 +128,7 @@ public sealed partial class SessionsConversationTests
             var adapter = new FailedRetryAdapter { HoldSecond = true };
             await using var composed = new Composition(f, adapter: adapter);
             var model = composed.Model;
-            var window = new SessionsWindow(model);
-            window.Show();
+            await using var hosted = await OpenHostedActionAsync(model);
             try
             {
                 await model.RefreshAsync();
@@ -154,13 +147,14 @@ public sealed partial class SessionsConversationTests
                 Task? physicalJoin = null;
                 if (withdraw)
                 {
-                    window.ClosePrivate();
+                    hosted.Revoke();
                     physicalJoin = composed.Conversation.DisposeAsync().AsTask();
                     physicalJoin.IsCompleted.Should().BeFalse("private withdrawal does not prove a non-cooperative provider stopped");
                 }
                 else
                 {
-                    await model.CancelRunningConversationAsync();
+                    ClickHostedAction(hosted.Chat, "StopLocalAnswer");
+                    await hosted.Chat.CancellationOperation;
                     model.RunningConversationStatus.Should().Contain("Stopping");
                 }
                 operation.IsCompleted.Should().BeFalse();
@@ -180,7 +174,7 @@ public sealed partial class SessionsConversationTests
             finally
             {
                 adapter.Release.TrySetResult(new(ModelTurnOutcome.Unknown, ModelProviderSelection.OllamaCandidate));
-                window.ClosePrivate();
+                hosted.Revoke();
                 await composed.Conversation.DisposeAsync();
             }
         });

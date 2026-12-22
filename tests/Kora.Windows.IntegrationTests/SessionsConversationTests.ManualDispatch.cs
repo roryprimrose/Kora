@@ -83,8 +83,7 @@ public sealed partial class SessionsConversationTests
             var adapter = new PendingTurnAdapter();
             await using var composed = new Composition(f, adapter: adapter);
             var model = composed.Model;
-            var window = new SessionsWindow(model);
-            window.Show();
+            await using var hosted = await OpenHostedActionAsync(model);
             try
             {
                 await model.RefreshAsync();
@@ -100,9 +99,9 @@ public sealed partial class SessionsConversationTests
                 var pending = model.PendingConversationTurns.Single();
                 var originalRecord = await f.Store.ReadConversationMessageAsync(original, first.Provenance.Request.RequestId, f.Token);
                 var retention = await f.Store.ReadRetentionAsync(original, f.Token);
-                var panel = window.GetLogicalDescendants().OfType<PendingConversationPanel>().Single();
+                var panel = hosted.Chat.GetLogicalDescendants().OfType<PendingConversationPanel>().Single();
                 model.CanHoldConversationDispatch.Should().BeTrue();
-                panel.FindControl<Button>("HoldDispatch")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                ClickHostedAction(panel, "HoldDispatch");
                 await panel.Operation;
                 model.PendingConversationStatus.Should().Contain("Manual hold", model.ConversationStatus).And.NotContain("held after failure");
                 model.CanReleaseConversationDispatch.Should().BeTrue();
@@ -130,7 +129,7 @@ public sealed partial class SessionsConversationTests
                 await model.SelectAsync(model.Sessions.Single(item => item.Authority.SessionId == original));
                 model.ComposerBody.Should().Be("unsent stays independent");
                 await model.RefreshPendingConversationAsync();
-                panel.FindControl<Button>("ReleaseDispatch")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                ClickHostedAction(panel, "ReleaseDispatch");
                 await panel.Operation;
                 var resumed = await adapter.NextAsync();
                 resumed.Provenance.Request.Should().Be(pending.Submission.Message.Request);
@@ -150,7 +149,7 @@ public sealed partial class SessionsConversationTests
                 history.Messages.Select(item => item.Body).Should().Equal("running original", "pending original");
                 history.Messages.Should().OnlyContain(item => item.Outcome == ModelTurnOutcome.Succeeded);
             }
-            finally { adapter.ReleaseAll(); window.ClosePrivate(); await composed.Conversation.DisposeAsync(); }
+            finally { adapter.ReleaseAll(); }
         });
     }
 }

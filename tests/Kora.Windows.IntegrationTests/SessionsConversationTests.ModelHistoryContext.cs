@@ -226,6 +226,7 @@ public sealed partial class SessionsConversationTests
     [InlineData(RequestOrigin.ActivatedVoice)]
     public async Task NativeModelHistoryAdvisoryCompletesOriginalQuestionThroughRealSharedFlowWithoutTouchingUnsentText(RequestOrigin origin)
     {
+        var output = TestContext.Current.TestOutputHelper!;
         await HeadlessSession.RunAsync(async () =>
         {
             using var f = new InteractionStorageFixture();
@@ -306,6 +307,14 @@ public sealed partial class SessionsConversationTests
                     window.FocusManager!.GetFocusedElement().Should().BeSameAs(view.FindControl<Button>("Review"));
                     HistoryReviewKey(window, Key.Space, PhysicalKey.Space, symbol: " ");
                     await view.Operation;
+                    Control? TraceFocus(string step)
+                    {
+                        var focusedControl = window.FocusManager!.GetFocusedElement() as Control;
+                        var label = focusedControl is null ? "no focus" : $"{focusedControl.GetType().Name}#{focusedControl.Name}";
+                        output.WriteLine($"{step}: {label}");
+                        return focusedControl;
+                    }
+                    var afterReview = TraceFocus("After review");
                     model.HistoryContextReviewText.Should().Contain(chosen.Body).And.Contain(question)
                         .And.NotContain("earlier original private message").And.NotContain(NativeHistoryAdvisory).And.NotContain(unsent);
                     transport.Requests.Should().HaveCount(2);
@@ -313,11 +322,15 @@ public sealed partial class SessionsConversationTests
                     window.UpdateLayout();
                     var reviewControl = view.GetVisualDescendants().OfType<Control>().Single(control =>
                         AutomationProperties.GetName(control) is "Complete selected sources, unchanged original question and local-only no-tools destination");
-                    for (var index = 0; index < 8 && !view.FindControl<Button>("Review")!.IsFocused; index++)
-                    { HistoryReviewKey(window, Key.Tab, PhysicalKey.Tab); }
-                    view.FindControl<Button>("Review")!.IsFocused.Should().BeTrue();
+                    var reviewButton = view.FindControl<Button>("Review")!;
+                    var confirmButton = view.FindControl<Button>("Confirm")!;
+                    afterReview.Should().BeSameAs(reviewControl, "keyboard review must focus the complete readback, not confirmation");
+                    TraceFocus("After layout").Should().BeSameAs(reviewControl);
+                    HistoryReviewKey(window, Key.Tab, PhysicalKey.Tab, RawInputModifiers.Shift);
+                    TraceFocus("Shift+Tab from reader").Should().BeSameAs(reviewButton);
+                    reviewButton.IsFocused.Should().BeTrue();
                     HistoryReviewKey(window, Key.Tab, PhysicalKey.Tab);
-                    window.FocusManager.GetFocusedElement().Should().BeSameAs(reviewControl,
+                    TraceFocus("Tab from Review").Should().BeSameAs(reviewControl,
                         "the mandatory complete source review must be reachable before separate confirmation");
                     var reader = reviewControl.Should().BeOfType<TextBox>().Subject;
                     var value = ControlAutomationPeer.CreatePeerForElement(reader)!.GetProvider<IValueProvider>()!;
@@ -348,7 +361,7 @@ public sealed partial class SessionsConversationTests
                     reader.CaretIndex.Should().Be(0);
                     transport.Requests.Should().HaveCount(2, "reading and selection cannot confirm");
                     HistoryReviewKey(window, Key.Tab, PhysicalKey.Tab);
-                    window.FocusManager.GetFocusedElement().Should().BeSameAs(view.FindControl<Button>("Confirm"));
+                    TraceFocus("Tab from reader").Should().BeSameAs(confirmButton);
                     HistoryReviewKey(window, Key.Space, PhysicalKey.Space, symbol: " ");
                     await view.Operation;
                     transport.Requests.Should().HaveCount(3);
@@ -397,6 +410,74 @@ public sealed partial class SessionsConversationTests
                 finally { window.Hide(); }
             }
             finally { window.Hide(); }
+        });
+    }
+
+    [Theory]
+    [InlineData("selection")]
+    [InlineData("away")]
+    public async Task HostedHistoryReviewDoesNotReclaimFocusAfterSelectionOrFocusChangesDuringScroll(string change)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var transport = new HistoryProposalTransport();
+            await using var adapter = new BoundedModelTurnAdapter(transport, f.Time, NullLogger<BoundedModelTurnAdapter>.Instance);
+            await using var composed = new Composition(f, adapter: adapter);
+            var model = composed.Model;
+            await using var hosted = await OpenHostedActionAsync(model);
+            var window = hosted.Window;
+            await model.RefreshAsync();
+            await model.SelectAsync(model.Sessions.Single());
+            model.ComposerBody = "earlier";
+            await model.SubmitConversationAsync();
+            model.ComposerBody = "original question";
+            await model.SubmitConversationAsync();
+            await model.ReadConversationAsync();
+            model.ComposerBody = "unrelated unsent text";
+            var source = model.ConversationMessages.Single(message => message.AssistantResponse!.Body is NativeHistoryAdvisory);
+            await ClickMessageAction(hosted.Chat, "ReviewModelHistoryContext", source);
+            var view = hosted.Review<ModelHistoryContextView>();
+            var sources = view.FindControl<ListBox>("Sources")!;
+            var reader = view.FindControl<TextBox>("CompleteReview")!;
+            var observed = false;
+            Control? movedTo = null;
+            reader.AddHandler(Control.RequestBringIntoViewEvent, (_, _) =>
+            {
+                if (observed || !model.CanConfirmHistoryContext) { return; }
+                observed = true;
+                if (change is "selection") { model.SelectHistoryContext([]); }
+                else
+                {
+                    HistoryReviewKey(window, Key.Tab, PhysicalKey.Tab);
+                    movedTo = window.FocusManager!.GetFocusedElement() as Control;
+                }
+            });
+            sources.ContainerFromIndex(0)!.Focus().Should().BeTrue();
+            HistoryReviewKey(window, Key.End, PhysicalKey.End);
+            HistoryReviewKey(window, Key.Tab, PhysicalKey.Tab);
+            view.FindControl<Button>("Review")!.IsFocused.Should().BeTrue();
+            HistoryReviewKey(window, Key.Space, PhysicalKey.Space, symbol: " ");
+            await view.Operation;
+            window.UpdateLayout();
+            observed.Should().BeTrue("the real scroll callback must run before the keyboard handoff");
+            reader.IsFocused.Should().BeFalse();
+            view.FindControl<Button>("Confirm")!.IsFocused.Should().BeFalse();
+            if (change is "selection")
+            {
+                model.CanConfirmHistoryContext.Should().BeFalse();
+                reader.Text.Should().BeNullOrEmpty();
+            }
+            else
+            {
+                movedTo.Should().NotBeNull().And.NotBeSameAs(reader);
+                window.FocusManager!.GetFocusedElement().Should().BeSameAs(movedTo);
+            }
+            transport.Requests.Should().HaveCount(2);
+            f.Count("conversation_messages").Should().Be(2);
+            model.ComposerBody.Should().Be("unrelated unsent text");
         });
     }
 

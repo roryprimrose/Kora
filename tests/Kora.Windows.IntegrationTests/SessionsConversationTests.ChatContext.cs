@@ -179,13 +179,18 @@ public sealed partial class SessionsConversationTests
             await f.InitializeAsync();
             await WindowsSqliteConversationTests.FinishInitial(f);
             await using var composition = new Composition(f, adapter: new LocalProfileAdapter());
+            using var native = new NativeUxFixtureSession(Path.GetFullPath("."));
+            await native.InitializeAsync();
+            native.Main.BindSessionCommands(composition.Workspace,
+                new(composition.Workspace, composition.Conversation, composition.Access, f.Time));
             var model = composition.Model;
             await model.RefreshAsync();
             await model.SelectAsync(model.Sessions.Single());
-            var window = new ChatTestWindow(model);
-            window.Show();
+            var owner = new SessionsPresentationOwner(model, native.Main);
+            var window = new ChatTestWindow(model, owner);
             try
             {
+                window.Show();
                 const string body = "  My question\r\nunchanged  ";
                 model.ComposerBody = body;
                 var panel = window.FindControl<TaskResponseOutputPanel>("TaskOutputPanel")!;
@@ -198,12 +203,14 @@ public sealed partial class SessionsConversationTests
                 size.IsEffectivelyVisible.Should().BeTrue();
                 size.Text.Should().Be(model.ComposerDraftSizeFeedback);
                 panel.Children.OfType<ComboBox>().Single().SelectedItem = TaskResponseMode.VisualOnly;
+                model.TaskOutputMode.Should().Be(TaskResponseMode.VisualOnly, "the picker must apply to this message only");
                 var review = panel.Children.OfType<Button>().Single(button => button.Name is "ReviewTaskOutput");
                 review.IsEffectivelyEnabled.Should().BeTrue();
                 review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await panel.Operation;
-                model.TaskOutputReviewText.Should().Contain(body).And.Contain("VisualOnly");
                 model.CanConfirmTaskOutput.Should().BeTrue(model.ConversationStatus);
+                model.TaskOutputReviewText.Should().Contain(body).And.Contain("Declared output: VisualOnly");
+                f.Count("conversation_messages").Should().Be(0);
                 window.Chat.ShowReviewTarget(activity: true);
                 window.Chat.ShowReviewTarget(activity: false);
                 panel.IsEffectivelyVisible.Should().BeFalse();
@@ -215,6 +222,9 @@ public sealed partial class SessionsConversationTests
                 await ChooseChatSource(window.Chat, "ChooseTaskOutput");
                 review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await panel.Operation;
+                model.CanConfirmTaskOutput.Should().BeTrue(model.ConversationStatus);
+                model.TaskOutputReviewText.Should().Contain(body).And.Contain("Declared output: VisualOnly");
+                f.Count("conversation_messages").Should().Be(0);
                 var confirm = panel.GetLogicalDescendants().OfType<Button>().Single(button => button.Name is "ConfirmTaskOutput");
                 confirm.IsEffectivelyVisible.Should().BeTrue();
                 confirm.IsEffectivelyEnabled.Should().BeTrue(model.ConversationStatus);
@@ -223,10 +233,12 @@ public sealed partial class SessionsConversationTests
                 var sent = model.ConversationMessages.Single();
                 sent.Body.Should().Be(body);
                 sent.AssistantResponse!.Body.Should().Be("Genuine chosen local answer");
+                native.Main.ResponseBody.Should().Be(sent.AssistantResponse.Body);
+                f.Count("conversation_messages").Should().Be(1);
                 model.ComposerBody.Should().BeEmpty();
                 model.CanConfirmTaskOutput.Should().BeFalse();
             }
-            finally { window.ClosePrivate(); }
+            finally { window.ClosePrivate(); await owner.CloseOperation; }
         });
     }
 

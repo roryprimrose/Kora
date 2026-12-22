@@ -82,7 +82,8 @@ public sealed partial class AdaptiveInteractionTests
         await HeadlessSession.RunAsync(async () =>
         {
             using var f = new Fixture();
-            await f.Initialize();
+            // The unanswered first-launch greeting supplies real, usable actions inside the compact frame.
+            await f.Initialize(firstLaunch: true);
             f.Native.Main.CommandText = "Unsent resized input";
             var saved = new MemoryPlacement();
             var area = new PixelRect(0, 0, 1920, 1080);
@@ -91,7 +92,11 @@ public sealed partial class AdaptiveInteractionTests
             {
                 window.ShowResponse();
                 await window.PlacementOperation;
+                HeadlessSession.SetActivation(window, true);
                 window.UpdateLayout();
+                window.FindControl<Border>("KoraStatusLine")!.GetVisualDescendants().OfType<HyperlinkButton>()
+                    .Where(link => link.IsEffectivelyVisible && link.IsEffectivelyEnabled).Select(AutomationProperties.GetName)
+                    .Should().Equal("Continue without voice", "Review listening permission");
                 window.CanResize.Should().BeTrue();
                 window.ShowInTaskbar.Should().BeTrue();
                 window.CanMinimize.Should().BeTrue();
@@ -195,9 +200,15 @@ public sealed partial class AdaptiveInteractionTests
                 restored.Width.Should().Be(660);
                 restored.Height.Should().Be(640);
                 restored.Position.Should().Be(new PixelPoint(100, 50));
+                HeadlessSession.SetActivation(restored, true);
                 CompactResponseWorkingAreaTests.AssertCompactFrameFillsViewport(restored);
+                restored.FindControl<Border>("KoraStatusLine")!.GetVisualDescendants().OfType<HyperlinkButton>()
+                    .Where(link => link.IsEffectivelyVisible && link.IsEffectivelyEnabled).Select(AutomationProperties.GetName)
+                    .Should().Equal("Continue without voice", "Review listening permission");
                 f.Native.Main.CommandText.Should().Be("Unsent resized input");
                 f.Admission.Calls.Should().Be(0);
+                f.Native.Main.NeedsVoiceConsent.Should().BeTrue("showing the greeting never answers the listening question");
+                f.Window.Should().BeNull("the greeting was presented before the chat controller could open a session window");
             }
             finally
             {
@@ -589,7 +600,8 @@ public sealed partial class AdaptiveInteractionTests
         await HeadlessSession.RunAsync(async () =>
         {
             using var f = new Fixture();
-            await f.Initialize();
+            // The unanswered first-launch greeting supplies real, usable actions inside the compact frame.
+            await f.Initialize(firstLaunch: true);
             f.Native.Main.CommandText = "Unsent geometry regression input";
             var area = new PixelRect(-1800, -200, 1600, 1200);
             var saved = new MemoryPlacement
@@ -606,7 +618,11 @@ public sealed partial class AdaptiveInteractionTests
                 window.Height.Should().Be(720);
                 window.Position.Should().Be(new PixelPoint(area.Right - (int)Math.Ceiling(860 * scale),
                     area.Bottom - (int)Math.Ceiling(720 * scale)));
+                HeadlessSession.SetActivation(window, true);
                 AssertCompactGeometry();
+                window.FindControl<Border>("KoraStatusLine")!.GetVisualDescendants().OfType<HyperlinkButton>()
+                    .Where(link => link.IsEffectivelyVisible && link.IsEffectivelyEnabled).Select(AutomationProperties.GetName)
+                    .Should().Equal("Continue without voice", "Review listening permission");
 
                 window.Width = 740;
                 window.Height = 650;
@@ -623,6 +639,8 @@ public sealed partial class AdaptiveInteractionTests
                 AssertCompactGeometry();
                 f.Native.Main.CommandText.Should().Be("Unsent geometry regression input");
                 f.Admission.Calls.Should().Be(0);
+                f.Native.Main.NeedsVoiceConsent.Should().BeTrue("showing the greeting never answers the listening question");
+                f.Window.Should().BeNull("the greeting was presented before the chat controller could open a session window");
 
                 void AssertCompactGeometry()
                 {

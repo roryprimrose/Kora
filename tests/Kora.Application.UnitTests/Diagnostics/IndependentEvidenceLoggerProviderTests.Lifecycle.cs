@@ -19,6 +19,8 @@ public sealed partial class IndependentEvidenceLoggerProviderTests
         using var copy = new Sink("copy");
         using var projection = new Sink("projection", blocked: true);
         var provider = Create(copy, projection);
+        IOException closed;
+        Exception? shutdown;
         try
         {
             await FaultLastGapAfterDelivery(provider, copy, projection);
@@ -27,7 +29,7 @@ public sealed partial class IndependentEvidenceLoggerProviderTests
             var complete = CompleteActivity;
             complete.Should().NotThrow();
             var log = () => Log(provider.CreateLogger("closed-capture"), 0);
-            log.Should().Throw<IOException>().WithMessage("*durable admission is closed*");
+            closed = log.Should().Throw<IOException>().WithMessage("*durable admission is closed*").Which;
             await FluentActions.Awaiting(() => provider.FlushAsync(TestContext.Current.CancellationToken))
                 .Should().ThrowAsync<IOException>();
             copy.Activities.Should().BeEmpty();
@@ -39,8 +41,20 @@ public sealed partial class IndependentEvidenceLoggerProviderTests
         {
             copy.Release.Set();
             projection.Release.Set();
-            await FluentActions.Awaiting(() => provider.DisposeAsync().AsTask()).Should().ThrowAsync<IOException>();
+            shutdown = await Record.ExceptionAsync(() => provider.DisposeAsync().AsTask());
         }
+        var joined = shutdown.Should().BeOfType<IOException>().Which.InnerException.Should().BeOfType<AggregateException>()
+            .Which.InnerExceptions;
+        joined.Should().HaveCount(2);
+        var retained = joined[1].Should().BeSameAs(closed.InnerException).And.BeOfType<IOException>().Which;
+        var writerFailure = joined[0].Should().BeOfType<IOException>().Which.InnerException.Should().BeOfType<IOException>().Which;
+        var injected = writerFailure.InnerException.Should().BeOfType<AggregateException>()
+            .Which.InnerExceptions.Should().ContainSingle().Which.Should().BeOfType<IOException>().Which;
+        injected.InnerException.Should().BeNull();
+        var captureErrors = retained.InnerException.Should().BeOfType<AggregateException>().Which.InnerExceptions;
+        captureErrors.Should().HaveCount(2);
+        captureErrors[0].Should().BeOfType<IOException>().Which.InnerException.Should().BeSameAs(writerFailure);
+        captureErrors[1].Should().BeOfType<IOException>().Which.InnerException.Should().BeNull();
         using var freshCopy = new Sink("fresh-copy");
         using var freshProjection = new Sink("fresh-projection");
         await using var fresh = Create(freshCopy, freshProjection);

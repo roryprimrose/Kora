@@ -150,22 +150,32 @@ public sealed class DailyFileLoggerFactoryTests
         {
             using var fileLogger = Kora.DailyFileLoggerFactory.Create(paths, health);
             var file = new Kora.FileEvidenceSink(fileLogger, health);
-            using var provider = new EvidenceLoggerProvider([file, database], gaps);
-            using var factory = LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Debug).AddProvider(provider));
-            var bridge = new LoggerSecurityAuditLog(factory.CreateLogger<LoggerSecurityAuditLog>());
+            var provider = new EvidenceLoggerProvider([file, database], gaps);
             var audit = Audit();
-            using var host = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
-                HostActivityLayer.Application, HostOperation.Request);
-            bridge.Write(audit);
-            if (fileFails) { health.Fail(); }
-            else { checkpoint.Fail = true; }
+            IOException? denied = null;
+            Exception? shutdown;
+            using (var host = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+                HostActivityLayer.Application, HostOperation.Request))
+            {
+                try
+                {
+                    using var factory = LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Debug).AddProvider(provider));
+                    var bridge = new LoggerSecurityAuditLog(factory.CreateLogger<LoggerSecurityAuditLog>());
+                    bridge.Write(audit);
+                    if (fileFails) { health.Fail(); }
+                    else { checkpoint.Fail = true; }
 
-            var terminal = () => bridge.Write(audit.WithOutcome(SecurityAuditOutcome.Succeeded));
-
-            try { terminal.Should().Throw<IOException>(); }
-            finally { provider.Dispose(); }
-            gaps.Items.Should().NotBeEmpty().And.OnlyContain(gap => gap.Sink == (fileFails ? file.Name : database.Name)
-                && gap.Reason == EvidenceGapReason.SinkFailure);
+                    var terminal = () => bridge.Write(audit.WithOutcome(SecurityAuditOutcome.Succeeded));
+                    terminal.Should().Throw<IOException>();
+                    var later = () => bridge.Write(Audit());
+                    denied = later.Should().Throw<IOException>().Which;
+                }
+                finally { shutdown = Record.Exception(provider.Dispose); }
+            }
+            var failingSink = fileFails ? file.Name : database.Name;
+            var (retained, cause) = AssertRetainedActivityFailure(shutdown, gaps.Items, failingSink);
+            denied!.InnerException.Should().BeSameAs(retained);
+            if (!fileFails) { checkpoint.Failures.Should().Contain(cause); }
             var copies = ReadCopies(paths);
             copies.Should().HaveCount(fileFails ? 1 : 2);
             copies[0].Audit.Should().BeEquivalentTo(audit);
@@ -189,6 +199,27 @@ public sealed class DailyFileLoggerFactoryTests
         }
         finally { Serilog.Debugging.SelfLog.Disable(); }
     }
+
+    private static (IOException Retained, IOException Cause) AssertRetainedActivityFailure(Exception? shutdown,
+        IReadOnlyCollection<EvidenceGap> gaps, string failingSink)
+    {
+        var retained = shutdown.Should().BeOfType<IOException>().Which.InnerException.Should().BeOfType<AggregateException>()
+            .Which.InnerExceptions.Should().ContainSingle().Which.Should().BeOfType<IOException>().Which;
+        var delivery = retained.InnerException.Should().BeOfType<AggregateException>()
+            .Which.InnerExceptions.Should().ContainSingle().Which.Should().BeOfType<IOException>().Which;
+        var cause = delivery.InnerException.Should().BeOfType<AggregateException>()
+            .Which.InnerExceptions.Should().ContainSingle().Which;
+        gaps.Should().OnlyContain(gap => gap.Reason == EvidenceGapReason.SinkFailure
+            && (string.Equals(gap.Sink, failingSink, StringComparison.Ordinal)
+                || string.Equals(gap.Sink, ActivityCaptureGap, StringComparison.Ordinal)));
+        var capture = gaps.First(gap => string.Equals(gap.Sink, ActivityCaptureGap, StringComparison.Ordinal));
+        capture.ExceptionType.Should().Be(typeof(IOException).FullName);
+        gaps.Should().ContainSingle(gap => string.Equals(gap.Sink, failingSink, StringComparison.Ordinal)
+            && gap.EvidenceId == capture.EvidenceId).Which.ExceptionType.Should().Be(typeof(IOException).FullName);
+        return (retained, cause.Should().BeOfType<IOException>().Which);
+    }
+
+    private const string ActivityCaptureGap = "activity.capture";
 
     private static List<AuditEnvelope> ReadCopies(OwnedStorageFixture paths)
     {
@@ -240,10 +271,14 @@ public sealed class DailyFileLoggerFactoryTests
     private sealed class FailedCommit : ISqliteTransactionCheckpoint
     {
         internal bool Fail { get; set; }
+        internal List<IOException> Failures { get; } = [];
         public void BeforeWrite(SqliteConnection connection, SqliteTransaction transaction) { }
         public void BeforeCommit(SqliteConnection connection, SqliteTransaction transaction)
         {
-            if (Fail) { throw new IOException("Synthetic required audit commit failure."); }
+            if (!Fail) { return; }
+            var failure = new IOException("Synthetic required audit commit failure.");
+            Failures.Add(failure);
+            throw failure;
         }
     }
 }

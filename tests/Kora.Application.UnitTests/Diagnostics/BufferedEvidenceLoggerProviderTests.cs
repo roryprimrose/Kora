@@ -158,6 +158,56 @@ public sealed class BufferedEvidenceLoggerProviderTests
         await dispose.Should().ThrowAsync<IOException>();
     }
 
+    [Fact]
+    public async Task SharedBufferedActivityFailurePreservesTheOperationFailureAndClosesLaterAdmission()
+    {
+        var injected = new IOException("Fixture activity sink unavailable.");
+        using var failing = new GatedSink { ActivityFailure = injected };
+        using var healthy = new GatedSink();
+        failing.Release.Set();
+        healthy.Release.Set();
+        var provider = new EvidenceLoggerProvider([failing, healthy], healthy, bufferDiagnostics: true);
+        var original = new InvalidOperationException("Fixture operation failed.");
+        Exception? shutdown;
+        try
+        {
+            Action operation = () =>
+            {
+                using var host = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+                    HostActivityLayer.Application, HostOperation.Request);
+                host.Complete(HostOperationOutcome.Failed);
+                throw original;
+            };
+            operation.Should().Throw<InvalidOperationException>().Which.Should().BeSameAs(original);
+            await FluentActions.Awaiting(() => provider.FlushAsync(TestContext.Current.CancellationToken))
+                .Should().ThrowAsync<IOException>();
+            var span = healthy.Activities.Should().ContainSingle().Which;
+            span.Outcome.Should().Be(HostOperationOutcome.Failed);
+            var gap = healthy.Gaps.Should().ContainSingle().Which;
+            gap.Reason.Should().Be(EvidenceGapReason.SinkFailure);
+            gap.EvidenceId.Should().Be(span.EvidenceId);
+            gap.ExceptionType.Should().Be(typeof(IOException).FullName);
+            var laterLog = () => Log(provider.CreateLogger("fixture"), State(1));
+            laterLog.Should().Throw<IOException>().WithMessage("*durable admission is closed*");
+            var audit = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.ConfigurationWrite,
+                "fixture.save", SecurityAuditOutcome.Requested, SecurityAuditInitiator.LocalUser, "fixture.target");
+            var auditState = new TrustedAuditState(audit);
+            var laterAudit = () => provider.CreateLogger("fixture").Log(LogLevel.Information, new EventId(150),
+                auditState, null, static (_, _) => "unused");
+            laterAudit.Should().Throw<IOException>().WithMessage("*durable admission is closed*");
+        }
+        finally { shutdown = await Record.ExceptionAsync(() => provider.DisposeAsync().AsTask()); }
+        var background = shutdown.Should().BeOfType<IOException>().Which.InnerException.Should().BeOfType<AggregateException>()
+            .Which.InnerExceptions.Should().ContainSingle().Which.Should().BeOfType<IOException>().Which;
+        var delivery = background.InnerException.Should().BeOfType<IOException>().Which;
+        delivery.InnerException.Should().BeOfType<AggregateException>()
+            .Which.InnerExceptions.Should().ContainSingle().Which.Should().BeSameAs(injected);
+        healthy.Activities.Should().ContainSingle();
+        healthy.Audits.Should().BeEmpty();
+        failing.Audits.Should().BeEmpty();
+        healthy.Diagnostics.Should().BeEmpty();
+    }
+
     private static Dictionary<string, object?> State(int sequence) => new(StringComparer.Ordinal)
     {
         ["{OriginalFormat}"] = "Fixture {Sequence}.",
@@ -180,6 +230,7 @@ public sealed class BufferedEvidenceLoggerProviderTests
         public ConcurrentQueue<AuditEnvelope> Audits { get; } = new();
         public ConcurrentQueue<EvidenceGap> Gaps { get; } = new();
         public bool Fail { get; init; }
+        public IOException? ActivityFailure { get; init; }
         public bool PersistenceHadHostContext { get; private set; }
         public Action PrepareDiagnostic(DiagnosticEnvelope envelope) => () => WriteDiagnostic(envelope);
         public Action PrepareActivity(CompletedActivityEnvelope envelope) => () => WriteActivity(envelope);
@@ -191,7 +242,11 @@ public sealed class BufferedEvidenceLoggerProviderTests
             if (Fail) { throw new IOException("Fixture sink unavailable."); }
             Diagnostics.Enqueue(envelope);
         }
-        public void WriteActivity(CompletedActivityEnvelope envelope) => Activities.Enqueue(envelope);
+        public void WriteActivity(CompletedActivityEnvelope envelope)
+        {
+            if (ActivityFailure is { } failure) { throw failure; }
+            Activities.Enqueue(envelope);
+        }
         public void WriteAudit(AuditEnvelope envelope)
         {
             AuditStarted.TrySetResult();

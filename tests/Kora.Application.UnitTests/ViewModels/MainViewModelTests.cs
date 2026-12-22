@@ -5577,12 +5577,23 @@ public sealed partial class MainViewModelTests : IDisposable
             "local.inference", "Local model inference (Ollama)",
             DependencyReadiness.Missing, "Approval is required.");
         await fixture.ViewModel.InitializeAsync();
+        await fixture.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
+        var blocker = fixture.ViewModel.SetupTasks.Should()
+            .ContainSingle(task => string.Equals(task.Id, "local.inference", StringComparison.Ordinal)).Which;
+        blocker.State.Should().Be(SetupTaskState.NeedsAction);
+        blocker.Name.Should().Be("Local model inference (Ollama)");
+        blocker.Detail.Should().Be("Approval is required.");
 
         await fixture.RunAsync("show task progress");
 
         fixture.ViewModel.ResponseTitle.Should().Be("No setup task is running.");
         fixture.ViewModel.ResponseBody.Should().Contain("Local model inference (Ollama) needs your action.");
         fixture.ViewModel.ResponseBody.Should().Contain("Approval is required.");
+        fixture.ViewModel.ResponseBody.Should().NotContain("There is no active or pending setup task.");
+        var action = fixture.ViewModel.ResponseActions.Should().ContainSingle().Which;
+        action.Kind.Should().Be(ResponseActionKind.OpenSettings);
+        action.Label.Should().Be("Review readiness");
+        action.SettingsPath.Should().Be("settings.readiness");
     }
 
     [Fact]

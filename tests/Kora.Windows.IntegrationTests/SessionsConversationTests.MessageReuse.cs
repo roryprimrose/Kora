@@ -41,7 +41,7 @@ public sealed partial class SessionsConversationTests
             var tasks = f.Count("host_tasks");
             var audits = f.Count("security_audit_events");
             var owner = new SessionsPresentationOwner(model);
-            var sessions = new SessionsWindow(model, owner);
+            var sessions = new ChatTestWindow(model, owner);
             var compact = new CompactSessionWindow(model, owner);
             sessions.Show(); compact.Show();
             try

@@ -52,7 +52,7 @@ public sealed partial class SessionsConversationTests
             await using var composed = new Composition(f, copilot: runtime);
             var model = composed.Model;
             var owner = new SessionsPresentationOwner(model);
-            var window = new SessionsWindow(model, owner);
+            var window = new ChatTestWindow(model, owner);
             window.Show();
             Task operation = Task.CompletedTask;
             try
@@ -63,8 +63,8 @@ public sealed partial class SessionsConversationTests
                 model.ComposerBody = "original native Copilot stream";
                 window.FindControl<Button>("SubmitCopilotAnswerStream").Should().BeNull();
                 window.FindControl<Button>("SubmitCopilotConversation").Should().BeNull();
-                window.FindControl<Button>("SubmitConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                operation = window.ConversationOperation;
+                window.Chat.FindControl<Button>("SubmitMessage")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                operation = window.Chat.Operation;
                 (await Task.WhenAny(entered.Task, operation).WaitAsync(f.Token)).Should().BeSameAs(entered.Task,
                     model.ConversationStatus);
                 model.ProvisionalAnswer.Should().Be("safe preview");
@@ -93,7 +93,7 @@ public sealed partial class SessionsConversationTests
                 release.TrySetResult();
                 await operation;
                 owner.Revoke();
-                window.Close();
+                window.ClosePrivate();
             }
         });
     }

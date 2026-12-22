@@ -77,7 +77,7 @@ public sealed partial class SessionsConversationTests
             await using var composed = new Composition(f);
             var model = composed.Model;
             var owner = new SessionsPresentationOwner(model);
-            var sessions = new SessionsWindow(model, owner);
+            var sessions = new ChatTestWindow(model, owner);
             sessions.Show();
             var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
             Directory.CreateDirectory(parent);
@@ -151,7 +151,7 @@ public sealed partial class SessionsConversationTests
             await using var composed = new Composition(f, adapter: adapter);
             var model = composed.Model;
             var owner = new SessionsPresentationOwner(model);
-            var sessions = new SessionsWindow(model, owner);
+            var sessions = new ChatTestWindow(model, owner);
             sessions.Show();
             var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
             Directory.CreateDirectory(parent);
@@ -168,15 +168,15 @@ public sealed partial class SessionsConversationTests
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single(item => item.Authority.SessionId == original));
                 model.ComposerBody = "running original in another session";
-                sessions.FindControl<Button>("SubmitConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                first = sessions.ConversationOperation;
+                sessions.Chat.FindControl<Button>("SubmitMessage")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                first = sessions.Chat.Operation;
                 var running = await adapter.NextAsync();
                 await WhenModelAsync(model, () => model.CanCompose && !model.ComposerDirty);
                 if (addPending)
                 {
                     model.ComposerBody = "pending original in another session";
-                    sessions.FindControl<Button>("SubmitConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    await sessions.ConversationOperation;
+                    sessions.Chat.FindControl<Button>("SubmitMessage")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await sessions.Chat.Operation;
                 }
                 await model.SelectAsync(model.Sessions.Single(item => item.Authority.SessionId != original));
 
@@ -223,7 +223,7 @@ public sealed partial class SessionsConversationTests
             await using var composed = new Composition(f, adapter: adapter);
             var model = composed.Model;
             var owner = new SessionsPresentationOwner(model);
-            var sessions = new SessionsWindow(model, owner);
+            var sessions = new ChatTestWindow(model, owner);
             sessions.Show();
             var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
             Directory.CreateDirectory(parent);
@@ -253,13 +253,13 @@ public sealed partial class SessionsConversationTests
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single(item => item.Authority.SessionId == original));
                 model.ComposerBody = "running original in another session";
-                sessions.FindControl<Button>("SubmitConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                first = sessions.ConversationOperation;
+                sessions.Chat.FindControl<Button>("SubmitMessage")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                first = sessions.Chat.Operation;
                 running = await adapter.NextAsync().WaitAsync(TimeSpan.FromSeconds(30), f.Token);
                 await WhenModelAsync(model, () => model.CanCompose && !model.ComposerDirty);
                 model.ComposerBody = "pending original in another session";
-                sessions.FindControl<Button>("SubmitConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await sessions.ConversationOperation;
+                sessions.Chat.FindControl<Button>("SubmitMessage")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await sessions.Chat.Operation;
                 await model.SelectAsync(model.Sessions.Single(item => item.Authority.SessionId != original));
                 model.ComposerBody.Should().BeEmpty();
                 var exiting = native.Main.ExitAsync();

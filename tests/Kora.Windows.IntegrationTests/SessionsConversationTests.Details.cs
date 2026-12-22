@@ -253,7 +253,7 @@ public sealed partial class SessionsConversationTests
             var retained = model.ConversationMessages.Single();
             var clock = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
             var owner = new SessionsPresentationOwner(model);
-            var sessions = new SessionsWindow(model, owner);
+            var sessions = new ChatTestWindow(model, owner);
             var compact = new CompactSessionWindow(model, owner);
             sessions.Show();
             compact.Show();
@@ -262,10 +262,13 @@ public sealed partial class SessionsConversationTests
                 opened.Should().BeEmpty("opening either surface does not automatically open Details");
                 foreach (var window in new Window[] { sessions, compact })
                 {
+                    await WhenModelAsync(model, () => model.CanOpenConversationDetails);
+                    window.UpdateLayout();
                     var button = window.GetVisualDescendants().OfType<Button>()
                         .Single(control => string.Equals(control.Name, "OpenConversationDetail", StringComparison.Ordinal));
                     button.DataContext.Should().BeSameAs(retained);
-                    button.IsEnabled.Should().BeTrue();
+                    model.CanOpenConversationDetails.Should().BeTrue(model.ConversationStatus);
+                    button.IsEffectivelyEnabled.Should().BeTrue("{0} must admit passive Details for a done conversation", window.GetType().Name);
                     button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     await owner.DetailOperation;
                 }

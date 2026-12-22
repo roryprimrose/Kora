@@ -97,7 +97,7 @@ public sealed partial class SessionsConversationTests
             native.Main.CommandText = "set assistant name to Nova";
             await native.Main.RunTypedCommand.ExecuteAsync();
             var owner = new SessionsPresentationOwner(composed.Model, native.Main);
-            Window window = compact ? new CompactSessionWindow(composed.Model, owner) : new SessionsWindow(composed.Model, owner);
+            Window window = compact ? new CompactSessionWindow(composed.Model, owner) : new ChatTestWindow(composed.Model, owner);
             window.Show();
             await ActivateOriginalRequestWindow(window);
             try
@@ -178,13 +178,13 @@ public sealed partial class SessionsConversationTests
                 WindowsSqliteConversationTests.AuditText(f).Should().NotContain(body)
                     .And.NotContain("Genuine local original-request answer");
 
-                window.FindControl<ListBox>("AnswerSourceRecords")!.ScrollIntoView(message);
+                if (compact) { window.FindControl<ListBox>("AnswerSourceRecords")!.ScrollIntoView(message); }
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
                 var reply = window.GetVisualDescendants().OfType<Button>()
                     .Single(button => button.Name is "ReplyToAssistantAnswer" && ReferenceEquals(button.DataContext, message));
                 reply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await owner.ReplyOperation;
+                await (window is ChatTestWindow chat ? chat.Chat.Operation : owner.ReplyOperation);
                 composed.Model.HasAssistantReply.Should().BeTrue(composed.Model.ConversationStatus);
                 composed.Model.ReplySourceText.Should().Contain(message.AssistantResponse.Body);
                 composed.Model.ComposerBody.Should().Be("independent unsent input");
@@ -248,7 +248,7 @@ public sealed partial class SessionsConversationTests
             native.Main.BindSessionCommands(composed.Workspace,
                 new(composed.Workspace, composed.Conversation, composed.Access, f.Time));
             var owner = new SessionsPresentationOwner(composed.Model, native.Main);
-            var window = new SessionsWindow(composed.Model, owner);
+            var window = new ChatTestWindow(composed.Model, owner);
             window.Show();
             await ActivateOriginalRequestWindow(window);
             try
@@ -327,7 +327,7 @@ public sealed partial class SessionsConversationTests
                 new(composed.Workspace, composed.Conversation, composed.Access, f.Time));
             var model = composed.Model;
             var owner = new SessionsPresentationOwner(model, native.Main);
-            var window = new SessionsWindow(model, owner);
+            var window = new ChatTestWindow(model, owner);
             window.Show();
             await ActivateOriginalRequestWindow(window);
             var other = new CompactSessionWindow(model, owner);

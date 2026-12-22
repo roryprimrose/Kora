@@ -175,7 +175,7 @@ public sealed partial class SessionsConversationTests
             var otherDispatcher = new DeferredConversationDispatcher();
             var model = CreateDeferredPresentation(f, composed, dispatcher);
             var other = CreateDeferredPresentation(f, composed, otherDispatcher);
-            var window = new SessionsWindow(model);
+            var window = new ChatTestWindow(model);
             window.Show();
             Task? submission = null;
             Task? deletion = null;

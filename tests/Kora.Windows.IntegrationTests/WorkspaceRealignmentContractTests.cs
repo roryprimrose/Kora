@@ -82,12 +82,25 @@ public sealed class WorkspaceRealignmentContractTests
     [Fact]
     public void ActivityHistoryOffersScopedSearchAndPageDetailsInsteadOfEngineeringQueryFields()
     {
-        var controls = Names("EvidenceView.axaml");
+        var view = XDocument.Load(Source("EvidenceView.axaml"));
+        var controls = Names(view);
         controls.Should().Contain(["ScopeChoice", "ScopeSearch", "TimePeriod", "Level", "AuditResult",
-            "SearchText", "ResetFilters", "Records", "Next", "RawData", "LiteralQuery", "EvidenceBody"]);
+            "SearchText", "ResetFilters", "Search", "SearchStatus", "VisibleRecords", "Records", "Next",
+            "RecordCopyReview", "RecordCopyStatement", "ConfirmRecordCopy", "CancelRecordCopy"]);
+        Control("SearchText").Attribute("Text")?.Value.Should().Be("{Binding SafeText}");
+        Control("Records").Attribute("ItemsSource")?.Value.Should().Be("{Binding Records}");
+        Control("Records").Attribute("SelectedItem")?.Value.Should().Be("{Binding SelectedRecord, Mode=OneWay}");
+        Control("Next").Attribute("IsEnabled")?.Value.Should().Be("{Binding CanNext}");
+        Control("RecordCopyReview").Attribute("IsVisible")?.Value.Should().Be("False");
+        controls.Should().NotIntersectWith(["RawData", "EvidenceBody", "LiteralQuery", "FindFirst", "FindNext",
+            "FindPrevious", "ClearLiteral", "FindOutcome", "LiteralMatch", "AskEvidence", "EvidenceAnswerPanel"]);
         controls.Should().NotIntersectWith(["SpanId", "TraceSource", "TraceSourceVersion",
             "ActivityName", "ActivityKind", "TraceFlags", "ParentSpanId", "OperationOutcome",
             "FromAuditSequence", "UntilAuditSequence", "FromDueUtc", "UntilDueUtc"]);
+
+        XElement Control(string name) => view.Descendants().Single(element =>
+            element.Attributes().Any(attribute => string.Equals(attribute.Name.LocalName, "Name", StringComparison.Ordinal)
+                && string.Equals(attribute.Value, name, StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -107,7 +120,9 @@ public sealed class WorkspaceRealignmentContractTests
             .Select(window => window.File).Should().BeEmpty();
     }
 
-    private static string[] Names(string file) => XDocument.Load(Source(file)).Descendants()
+    private static string[] Names(string file) => Names(XDocument.Load(Source(file)));
+
+    private static string[] Names(XDocument view) => view.Descendants()
         .Attributes().Where(attribute => string.Equals(attribute.Name.LocalName, "Name", StringComparison.Ordinal))
         .Select(attribute => attribute.Value).ToArray();
 

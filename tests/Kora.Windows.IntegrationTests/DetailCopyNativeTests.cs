@@ -152,8 +152,9 @@ public sealed class DetailCopyNativeTests
                 state.RenderState.Should().Be(DetailRenderState.Rendered);
                 var semantic = state.ActiveText;
                 semantic.Should().StartWith("Getting started").And.NotBe(page.Markdown)
-                    .And.Contain("1. Confirm the microphone shown in Settings.")
-                    .And.EndWith("or launch Kora.");
+                    .And.Contain("1. Open Microphone (destination: setting:settings.speech-audio.input.device). "
+                        + "Choose System to follow the Windows default, or select a specific microphone.")
+                    .And.EndWith("requests that need your attention.");
                 var all = window!.FindControl<Button>("CopyAll")!;
                 var source = window.FindControl<Button>("CopySource")!;
                 ControlAutomationPeer.CreatePeerForElement(all)!.GetName().Should().Contain("complete active view");
@@ -176,7 +177,7 @@ public sealed class DetailCopyNativeTests
                 Encoding.UTF8.GetString(renderedTransfer.TryGetValue(NativeDetailClipboard.MarkdownFormat)!).Should().Be(page.Markdown);
                 var html = Encoding.UTF8.GetString(renderedTransfer.TryGetValue(NativeDetailClipboard.HtmlFormat)!);
                 html.Should().Contain("<h1>Getting started</h1>").And.Contain("<ol start=\"1\">")
-                    .And.Contain("or launch Kora.").And.NotContain("href=").And.NotContain("SHA-256:");
+                    .And.Contain("requests that need your attention.").And.NotContain("href=").And.NotContain("SHA-256:");
                 state.Status.Should().StartWith("Complete rendered Markdown copied");
                 state.MatchStart.Should().Be(match);
                 reader.SelectedText.Should().Be("microphone", "Copy all must not replace the revealed selection");

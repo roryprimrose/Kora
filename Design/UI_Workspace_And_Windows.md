@@ -461,7 +461,9 @@ Work/Attention withdraws its private overview and pending Stop All presentation
 on hide/detach/minimize; returning requires explicit Refresh and never renews a
 review or confirmation. Its narrow layout stacks the bounded reading panes.
 
-The [full session-management view](../src/Kora/SessionsManagementView.axaml) now shares the same owner and selected-session model with Session. Create/rename, lifecycle, retention, work, providers and existing conversation controls remain available without another management window. Leaving or minimizing retires native reviews; narrow layouts stack the session list and selected work.
+**Sessions** opens [Chat](../src/Kora/SessionInteractionView.axaml). There is no separate management pane. The session list owns creation, naming and lifecycle actions. **More session actions** owns retention, memory, instructions and contextual reviews. **Activity** presents requests, notices, answer reviews and recorded activity. Leaving a review retires its authority without moving the unsent message.
+
+**Attachments** opens the file picker, one-use question review, inspection/removal or cross-session search. The list menu and compact title switcher offer an isolated **Draft a request without saving**. **How to reply to this message...** shows draft size alongside [one-message reply choices](../src/Kora/TaskResponseOutputPanel.cs); reviewing is not submitting. The separate Compact surface shows size and output controls inline. The Chat microphone is push-to-talk, not the Compact dictation button or New request's literal capture.
 
 Collapse retains the selected [Chat window](../src/Kora/ResponseWindow.Sessions.cs), not an independent Chat window. The separate current-interaction surface and the legacy model-action review controls are retired ([window](../src/Kora/ResponseWindow.axaml)).
 
@@ -477,7 +479,7 @@ The [production controller regression](../tests/Kora.Windows.IntegrationTests/Pe
 
 The supporting pane has at most eight native review entries and rejects another without eviction. **Return to main view** hides the pane; the **Pending reviews** activity rail icon reveals only its headers until an exact review is re-admitted. Narrow layouts use the main reading area with an explicit return path; wide layouts have a native divider ([review regressions](../tests/Kora.Windows.IntegrationTests/NativeReviewTabsTests.cs)).
 
-[Earlier-message selection](../src/Kora/ConversationHistoryView.axaml), [model-history advisory](../src/Kora/ModelHistoryContext/ModelHistoryContextView.axaml) and [mixed-context review](../src/Kora/ReviewedContext/ReviewedContextView.cs) now use supporting views when opened from session management. Native source selection and separate confirmation remain authoritative. Leaving the review clears its private selection and consent without altering independently unsent input or retained messages.
+[Earlier-message selection](../src/Kora/ConversationHistoryView.axaml), [model-history advisory](../src/Kora/ModelHistoryContext/ModelHistoryContextView.axaml) and [mixed-context review](../src/Kora/ReviewedContext/ReviewedContextView.cs) use supporting views from Chat. Native source selection and separate confirmation remain authoritative. Leaving the review clears its private selection and consent without altering independently unsent input or retained messages.
 
 The [isolated New request view](../src/Kora/NewRequestView.axaml) is hosted in the same shell. Hide/leave retires the review and dictation arm but keeps unsent memory; Close requires explicit Discard/Cancel for nonempty input. The [original-message reuse review](../src/Kora/OriginalMessageReuseView.cs) also uses supporting tabs, with no copy, new target or submission before separate confirmation ([hosted operation tests](../tests/Kora.Windows.IntegrationTests/NewRequestControllerTests.Workbench.cs)).
 
@@ -726,7 +728,7 @@ Captured-folder selection and citation navigation clear the old Find subject/que
 
 ### Exact selected-session provider review
 
-**Sessions > Selected-session provider overrides** exposes saved sparse service/model/reasoning/context, the chat's starting choices and separately effective resolved/unavailable state with current catalogue/account provenance. Refresh/review and separate confirmation bind the exact selected session ID, generation/policy revision, private control and selection epoch; stale/hide/close changes never save or retarget.
+The Chat model picker owns the selected conversation's model. **For this message only...** and **Copy from another chat...** are separate reviews, not provider defaults. Refresh/review and separate confirmation bind the exact selected session ID, generation/policy revision, private control and selection epoch; stale/hide/close changes never save or retarget.
 
 Individual resets restore one field from the chat's starting choices; **Apply current new-chat settings once** reviews replacing those choices and clearing all four overrides. The same [exact typed/current-name activated service](Model_Providers_Memory_And_Knowledge.md#session-overrides-and-effective-resolution) owns commits. No selection means select a session, never app fallback.
 
@@ -828,7 +830,7 @@ Pins remain shared with the Sessions and chat surfaces.
 
 ### Delivered Authoritative Sessions Work Surface - 2026-10-09
 
-The [Sessions window](../src/Kora/SessionsWindow.axaml) observes an exact session's retained tasks, questions and queue receipts through the same [workspace service](../src/Kora.Application/Hosting/SessionWorkspaceService.cs) and validated private snapshot used by exact status commands.
+[Activity in Chat](../src/Kora/SessionInteractionView.axaml) observes an exact session's retained tasks, questions and queue receipts through the same [workspace service](../src/Kora.Application/Hosting/SessionWorkspaceService.cs) and validated private snapshot used by exact status commands. `open all work` selects its requests view, not a global snapshot.
 
 New diagnostic enqueue/dispatch, prerequisite, reorder/replacement plans and fixed-read configuration controls are removed. Internal scheduler policy, stored identities/revisions/deadlines, audit and recovery are preserved; existing pending work can still be inspected and cancelled through its original host gate ([compatibility](Work_Management.md#delivered-deterministic-local-version-queue)).
 
@@ -836,7 +838,7 @@ Selected-subset cancellation retains exact current-run membership, complete revi
 
 ### Delivered Session Memory Scope Metadata Filter - 2026-10-15
 
-The separate **Sessions > Session memories** surface exposes exact GUID plus
+Historical behavior of the retired pane follows. The [current memory view](../src/Kora/ChatMemoryView.axaml) uses conversation and Windows-account scopes instead. The original surface exposed exact GUID plus
 **Scope**, **Review** and **Retention** metadata filters over its already-loaded
 bounded snapshot. Each enum starts with visibly selected **Any**; all predicates
 are AND. The 2026-10-16 exact scope identity GUID field (empty for Any) and inclusive
@@ -918,7 +920,7 @@ The [receipt contract](Interaction_And_Sessions.md#delivered-passive-exact-sessi
 owns admission, digest, bounds and passive-only semantics; deterministic headless
 checks do not claim installed-native accessibility qualification.
 
-The [passive lexical increment](Interaction_And_Sessions.md#delivered-passive-exact-session-lexical-history-search---2026-10-09) adds exact-session query, Search/Next/Cancel/Clear controls beside the existing history ID. Enter searches; Escape clears within the focused field. Search results reuse the immutable receipt list and fresh detail viewer without changing selected work or pending-question identities. Complete 64 KiB results and explicit scanned/gap/omitted counts distinguish an empty bounded page from an exhausted snapshot ([controls](../src/Kora/SessionsWindow.axaml), [headless recovery](../tests/Kora.Windows.IntegrationTests/SessionsHistorySearchTests.cs)).
+The [passive lexical increment](Interaction_And_Sessions.md#delivered-passive-exact-session-lexical-history-search---2026-10-09) originally exposed search beside a history ID. The [current Activity controls](../src/Kora/SessionInteractionView.axaml) use **Read activity**, **Find in activity**, **More activity** and **Selected activity details**. Searching does not retarget selected work or pending questions. Complete 64 KiB results and explicit scanned/gap/omitted counts distinguish an empty bounded page from an exhausted snapshot.
 
 The [selected-session receipt increment](Information_Display.md#delivered-immutable-selected-session-receipt-details---2026-10-09)
 now composes this same viewer with the Sessions history page. Select a listed
@@ -1044,7 +1046,7 @@ The explicit [native compact surface](../src/Kora/CompactSessionWindow.axaml) sh
 No target is chosen on open. Explicit Read/Next uses admitted conversation pages; stored USER text and typed HOST outcomes never become assistant output. Metadata catalogue navigation still imports no body.
 
 The [shared presentation owner](../src/Kora/SessionsPresentationOwner.cs) preserves the surviving view, serializes dirty decisions, and releases timers/events only when the presentation is revoked or its last view closes.
-Switching sessions preserves each independent buffer without a discard prompt. Last dirty close protects Discard/Cancel without Save; private/source retirement releases both views' volatile text and fences callbacks ([shared input](../src/Kora/SessionsViewModel.Unsent.cs)).
+Switching sessions preserves each independent buffer without a discard prompt. Closing the last conversation view or exiting normally saves unsent conversation text privately; the isolated New request draft is separate. Private/source retirement releases both views' volatile text and fences callbacks ([shared input](../src/Kora/SessionsViewModel.Unsent.cs)).
 
 The [shared controller](../src/Kora/SessionsWindowController.cs) keeps single-instance activation and exact navigation. Workspace provider/routine-quiet visibility remains workspace-owned.
 Standalone question/approval/voice and legacy response presenters are unchanged. No per-task automatic popup, generation, relatedness, global/voice auto-routing, model context or new storage representation is added.
@@ -1184,8 +1186,7 @@ requested conversation without changing saved group choices. Automatic
 selection, refresh/search, empty groups and privacy retirement never expand a
 group or rewrite that preference. Retired private access clears group contents
 before they can reappear. The sidebar has no lifecycle dropdown or fallback
-flat list; its All projection does not overwrite Session management's distinct
-lifecycle filter. Audit and Logs scope lifecycle headings use
+flat list. Name or ID search is distinct from message search. Audit and Logs scope lifecycle headings use
 **Active sessions** / **Done sessions** for the same `Authority.IsActive` state;
 this is not a rename of actual archive/retention operations or stored enums.
 

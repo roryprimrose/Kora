@@ -42,7 +42,7 @@ Afterwards, explicitly review the selected memories and question again before se
 
 ## Boundaries and availability
 
-Changing the Memories **Device profile** selector discards any unadmitted
+Switching between **This conversation** and **This Windows account** in **Memories...** discards any unsaved
 model-memory review, including an accepted candidate, and disables its decisions.
 Explicitly review the retained answer again before separately accepting and
 admitting it; model proposals remain Session-only regardless of the selector.

@@ -378,7 +378,7 @@ harness or require more trials for rejected local-inference candidates.
 
 #### Delivered exact-session sparse policy
 
-**Sessions > Selected-session provider overrides** and [exact typed/current-name activated syntax](../src/Kora.Application/Configuration/SessionProviderProfileCommand.cs) use [one original-user review service](../src/Kora.Application/Configuration/SessionProviderProfileConfigurationService.cs). Native review and separate confirmation name the immutable session ID, current generation/policy revision, saved sparse fields, proposed fields and current account/catalogue provenance.
+The former provider overrides pane is retired. Chat exposes the model picker for the selected conversation. [Exact typed/current-name activated syntax](../src/Kora.Application/Configuration/SessionProviderProfileCommand.cs) retains the [original-user review service](../src/Kora.Application/Configuration/SessionProviderProfileConfigurationService.cs) bound to the immutable session ID, current generation/policy revision, saved sparse fields, proposed fields and current account/catalogue provenance.
 
 Each unset session field uses the defaults captured for that chat, not current Settings. Explicit service selection may remain desired/unresolved; model/reasoning/context selections require exact current advertised objects and their service/account/catalogue/model binding. Effective resolution first chooses the session service or captured selected service, then that service's captured tuple and sparse fields. Cross-service/account/revision/model-dependent choices fail closed; missing effective fields never substitute another tuple.
 
@@ -407,8 +407,8 @@ Broader natural-language multi-action examples remain proposed, not interpreted 
 
 #### Delivered local request-only profile
 
-**Sessions > Selected-session provider overrides > This request only**, with service **Local**, refreshes the existing bounded local catalogue, then requires explicit model/reasoning/context choices for the unchanged composer input.
-**Review this request only** discloses the exact Active destination, complete tuple, original channel, input and expiry; separate confirmation executes the request through the [ordinary local conversation/instruction-scope owner](../src/Kora.Application/Hosting/SessionConversationService.LocalRequestProfile.cs). Cancel submits and writes nothing.
+The Chat model picker's **For this message only...** uses explicit service, model, effort and context choices for the unchanged composer input.
+**Review message** discloses the exact Active destination, complete tuple, original channel, input and expiry. **Send this request** separately confirms it. On-device execution uses the [ordinary local conversation/instruction-scope owner](../src/Kora.Application/Hosting/SessionConversationService.LocalRequestProfile.cs). Cancel submits and writes nothing.
 
 Exact typed/current-name activated `session request once <session-id> <generation> <metadata-revision> <local-account-id> <catalogue-revision> <model-id> <reasoning-id> <context-id> -- <original body>` uses the same original-user request review and separate `session request confirm`/`cancel`. The body is not rewritten or relabelled; native confirmation of voice input preserves its original admission.
 
@@ -1099,6 +1099,24 @@ Its [exact-answer Reply subset](../docs/reviewed-context.md#reply-deliberately-t
 
 ### Delivered explicit Device-profile operation
 
+The D-014 [Chat memory controls](../src/Kora/ChatMemoryView.axaml) distinguish
+**This conversation** from **This Windows account**. The latter is local to
+the current Windows profile on this PC, with lifetime independent of the
+originating chat. **Add memory...** requires a category and value followed by
+**Review new memory**. **Edit memory...** warns before **Replace and review**:
+replacement immediately removes the old value, even if the replacement is
+later rejected or abandoned. **Accept review** does not persist the new value.
+**Reject** remains available until the separate **Save memory** operation.
+No save or copy grants model-use consent.
+
+**Choose memories for a question...** starts with no selection. Only enabled,
+admitted account memories are eligible. Select 1 to 16 explicitly and review
+all exact values, categories, scope and the question. **Get answer on this
+device** confirms one on-device, tool-free answer within two minutes. No
+other sources, hosted fallback or ordinary Send reuse are allowed. Changed
+selection, input, records, private access or expiry requires a new review.
+The question and result follow conversation retention, not the account memory's lifetime.
+
 The [Device-profile guide](../docs/profile-memory.md) describes the native
 original-user propose, complete inspect/review, separate admission,
 list/edit/disable/forget and later-conversation one-shot local-only answer.
@@ -1111,10 +1129,10 @@ below describe the earlier increments, not this explicit profile route.
 
 ### Explicit selected Session-to-profile copy
 
-An original user can select and inspect ONE current enabled, admitted Session memory, choose **Keep for later sessions in this device profile**, inspect its full current value/class/source and independent lifetimes, choose a fresh classification, then propose a NEW unadmitted DeviceProfile candidate.
+An original user can inspect one enabled, admitted Session memory, choose **Copy to this Windows account...**, check the exact value, category, source and independent lifetime, choose a fresh category and select **Propose copy**. **Accept copy** and **Save and turn on copy** are separate gestures within the same sixty-second review.
 Separate acceptance and admission use the [existing profile admission owner](../src/Kora.Application/Memory/DeviceProfile/MemoryManagementService.SessionCopy.cs) and canonical store; the [complete native journey](../docs/profile-memory.md#keep-one-reviewed-session-memory-for-later-sessions) includes reopening and inspecting the distinct record, not only preparing a copy button.
 
-The [native keyboard handoff](../src/Kora/MemoryProfile/SessionsManagementView.SessionMemoryCopy.cs) focuses the complete current review after review transitions and the adjacent read-only outcome after admission, cancellation or a held failure. It never focuses an affirmative decision or creates readback authority. Original memory selection/control and native surface currentness fence late focus; a stale source yields the held/error outcome, not its old review. Explicit profile list/inspect remains separate.
+The [Chat review owner](../src/Kora/ChatMemoryView.axaml.cs) presents the complete current review and the read-only result. A focus change cannot accept the review or authorize a save. Revalidate the original memory and current private surface before presenting results. Open **This Windows account** to inspect the saved copy separately.
 
 Native root activation and effective ancestor visibility are observed for the entire handoff. Returning to a deactivated or hidden presenter does not renew late focus; source/surface currentness is rechecked after synchronous scroll callbacks and before focus. This presentation retirement neither cancels the independent admitted transaction nor changes its truthful adjacent status. In-flight cancellation retains the operation handle until storage joins. A copy committed before terminal/readback failure remains independently inspectable after restart; uncertainty never claims rollback or renews copy/use authority.
 
@@ -1174,7 +1192,7 @@ free-form memory.
 ### Delivered Native Memory Management Surface - 2026-10-09
 
 The [shared management service](../src/Kora.Application/Memory/MemoryManagementService.cs) composes the existing admission workflow and `IMemoryStore`, without adding a model tool or proposal trigger.
-Native **Sessions > Session memories** and exact typed/activated commands use the same service and fresh original-user [control intent](../src/Kora.Application/Hosting/SessionWorkspaceService.cs).
+The original Session memory surface and exact typed/activated commands used the same service and fresh original-user [control intent](../src/Kora.Application/Hosting/SessionWorkspaceService.cs). The current [Chat memory controls](../src/Kora/ChatMemoryView.axaml) expose only the applicable actions for the selected scope.
 
 The [exact grammar](../src/Kora.Core/Commands/MemoryCommand.cs) provides `memory help`, `memory list <session-id>`, `memory inspect/get <session-id> <memory-id> <revision>`,
 `memory review <session-id> <memory-id> <revision> accept|reject`, `memory admit/disable/forget <session-id> <memory-id> <revision>`, and `memory edit/set <session-id> <memory-id> <revision> <class> "<exact value>"`.
@@ -1206,7 +1224,7 @@ The original 2026-10-09 surface had no create/propose route. The bounded origina
 
 The [shared Application workflow](../src/Kora.Application/Memory/MemoryBatchWorkflow.cs) adds original-user review and separate one-shot confirmation of a finite, explicitly selected subset, bounded by the existing [memory identity limit](../src/Kora.Core/Memory/MemoryPolicy.cs). Only enabled admitted records in one exact active session qualify for disable; there is no automatic Select All.
 
-The [native memory region](../src/Kora/SessionsWindow.axaml) retains the existing single-record controls. A separate keyboard Ctrl/Shift multi-selector is passive. Explicit Review inspects every selected exact ID/revision and displays the complete content, classification and count before Confirm becomes available. Reviewing does not accept candidates or grant retention/disclosure authority.
+The [Chat memory region](../src/Kora/ChatMemoryView.axaml) offers **Turn off memory** for a single enabled record. **This conversation > Select several** supports independent toggles, including Space. **Review selected memories** inspects every selected exact ID/revision and displays the complete content, classification and count before confirmation. Reviewing does not accept candidates or grant retention/disclosure authority.
 
 Confirmation re-inspects the entire exact subset before any disable. Every step then revalidates admission and the complete reviewed record at the authoritative transaction, using the [existing per-record disable/action/audit](../src/Kora.Application/Memory/MemoryAdmissionService.cs). No direct storage writes or new batch commit bypass exist.
 
@@ -1224,8 +1242,8 @@ The complete local full-suite run passed 14,338 tests with no failures/skips. Po
 
 ### Reviewed Selected-Subset Session Memory Forget - 2026-10-19
 
-**Sessions > Session memories** now offers an explicit **Disable / Forget** operation choice
-using the same passive Ctrl/Shift selector, complete original-user review and separate one-shot confirmation.
+The original **Disable / Forget** operation choice is now under **Select several**.
+**Turn off selected memories** and **Forget selected memories** require complete original-user review and separate one-shot confirmation. Neither operation applies to account memories.
 Disable still requires admitted Enabled records. Forget permits only admitted Enabled or Disabled records
 whose complete current bodies, classifications and provenance validate under the existing memory policy.
 Proposed, Reviewed, Rejected, Pending, Forgotten, corrupt, unseen, duplicate or foreign selections fail closed;
@@ -1245,7 +1263,7 @@ No direct SQL deletion or new batch commit authority is introduced.
 **Forget is irreversible application content removal**, not merely Disable.
 It clears Candidate and Receipt while retaining the existing non-reusable identity tombstone.
 This is logical application removal, **not physical or forensic erasure** of SQLite pages, backups or copies.
-The complete review states these limits before the separately labelled **Confirm sequential FORGET**.
+The complete review states these limits before the separate **Forget selected memories** action.
 Actions remain sequential, **not atomic-all**: stop at the first conflict, cancellation, unavailable read/audit
 or uncertain commit. Earlier confirmed tombstones remain committed; subsequent IDs are NotAttempted.
 An unknown commit remains Unavailable, not proof of no change; there is no automatic retry or rollback.
@@ -1268,7 +1286,7 @@ do not establish provider, physical-erasure or broader E/Q qualification.
 
 ### Delivered Original-User Session Memory Proposals - 2026-10-10
 
-Native **Sessions > Session memories > New session memory from draft** and exact `memory propose <session-id> <class> "<exact value>"` typed/activated input reuse the [same management workflow](../src/Kora.Application/Memory/MemoryManagementService.cs) and authoritative admission policy. No existing memory ID is supplied. The host issues identity, initial revision and exact request/session/source lineage.
+The original draft control was retired with the separate management pane. Exact `memory propose <session-id> <class> "<exact value>"` typed/activated input retains the [management workflow](../src/Kora.Application/Memory/MemoryManagementService.cs) and authoritative admission policy. No existing memory ID is supplied. The host issues identity, initial revision and exact request/session/source lineage.
 
 Creation returns only content-free metadata for a volatile Proposed/Pending candidate. No automatic inspection, review, admission, use, recall, context attachment or provider transmission follows. The existing list → exact inspect → explicit accept/reject → separate admit sequence remains required. Only Session scope and the four allowed classes are exposed; an original-user class label is not secrecy detection.
 
@@ -1288,8 +1306,7 @@ Each uses ascending canonical lowercase D GUID text with ordinal comparison to b
 The same authoritative filter validates every candidate row and rejects duplicate identities or more than `MemoryPolicy.MaximumEntries` before filtering or sorting; invalid snapshots never yield partial results. The existing 64-KiB admission boundary is unchanged ([portable tests](../tests/Kora.Core.UnitTests/Memory/MemoryMetadataFilterTests.Ordering.cs)).
 Undefined order fails explicitly with Clear-to-Source recovery, even for an empty result. No content disclosure, persisted file/schema, preference, store/body read or new authority is introduced.
 
-The [native order control](../src/Kora/SessionsWindow.axaml) shares all filters' admission and retirement fences. Order/filter edits, Clear and Escape retire selected/inspected memory, detail, mutation readiness, replacement draft and pending callbacks without I/O, logging, activities or persistence.
-Clear/Escape restore Source; explicit List retains the order; source/session/privacy closure discards it. Revision/time ordering is not current authority, completeness or freshness ([native tests](../tests/Kora.Windows.IntegrationTests/SessionsMemoryFilterTests.cs)).
+The October ordering and filter controls described here belonged to the retired pane. The [current Chat view](../src/Kora/ChatMemoryView.axaml) uses scope choices and dated memory rows. Revision/time ordering is not current authority, completeness or freshness.
 
 The [native memory presentation](../src/Kora/SessionsViewModel.Memory.cs) filters only the complete already-returned `MemorySummary` snapshot after explicit List for the selected exact active session. Exact canonical nonempty D GUID (case-insensitive; empty means Any), nullable typed Scope kind, Review and Retention (Any plus every defined enum) combine with AND. The 2026-10-15 Scope extension uses one portable [metadata filter contract/matcher](../src/Kora.Core/Memory/MemoryMetadataFilter.cs). Invalid GUID or undefined enum fails closed with visible Clear recovery. Every row is validated before exclusion: nonempty GUID, positive revision, nonnull defined non-Unknown scope with nonempty identity, defined Review/Retention and UTC CreatedAt. Malformed metadata invalidates the whole visible result with explicit List-to-refresh recovery, never a partial successful list. No truncation, alternate selector, content loading, storage query or serialization/schema change is introduced. The 128-identity and 64-KiB result bounds remain authoritative.
 

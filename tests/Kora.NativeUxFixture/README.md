@@ -407,7 +407,7 @@ fakes to check bounded viewport discovery, exact/missing lookup and one-step
 pagination; they do not execute the driver launch path or qualify native scrolling.
 
 The optional `--exact-grants-fixture` launch flag cannot be combined with other
-fixture modes. It seeds 51 synthetic grants via genuine host-owned committed
+fixture modes. It seeds 52 synthetic grants via genuine host-owned committed
 intent, proposal, trusted snapshot, approval question and LocalUi answer paths.
 No raw SQL, fabricated grant records, real permission, dispatcher or effect
 execution is used. Exact IDs are generated at **later fixture initialization**,
@@ -416,6 +416,11 @@ bounded inventory and grant digests, origin observations and recorded retention
 clocks. Passive reads do not issue approval/control intent or renew clocks.
 Launcher observation sequence numbers are presentation-only completion markers,
 not authority revisions.
+The shared conversation has 50 Session grants; the lifecycle conversation
+has its own Session grant. Both views also include the same Perpetual grant.
+The device-wide view includes only that Perpetual grant. Follow **Next page**
+while a continuation exists, even after an empty filtered page. Count distinct
+IDs across pages, not visible rows or the sum of overlapping views.
 The production exact inspection and outcome text use the existing
 `NamedTextBlock` peer so native automation exposes the displayed ID/revision
 and current outcome together with their labels; this adds no control authority.
@@ -432,14 +437,14 @@ after exact ownership revalidation; consequential actions are never retried.
 
 | Row | Machine assertion |
 | --- | --- |
-| G01 | All 51 exact IDs through bounded native pages; current inspection, passive audit/grant/clock invariance and no inferred applicability |
+| G01 | Verify 52 stored seeds. The shared view returns 51 distinct IDs across bounded pages, including Perpetual but excluding the lifecycle seed. Device-wide returns Perpetual only. Return to the shared view; inspection changes no audit, grant or retention clock and implies no applicability. |
 | G02 | Genuine overflowing native ScrollPattern extent, viewport and endpoint readback; selection preserved; Blocked rather than simulated if unavailable |
 | G03 | Selection and refresh retire the displayed review |
 | G04 | One authority-only synthetic use advances revision/use count; stale displayed revoke conflicts without effect dispatch |
-| G05 | Genuine origin lifecycle change invalidates stale displayed inspection |
+| G05 | The lifecycle view returns only its own Session grant and Perpetual. Marking its origin Done invalidates stale inspection; the shared conversation remains Active. Return to the shared view. |
 | G06 | Synthetic privacy closes the old window; a fresh window has no replayed review |
-| G07 | Explicit reviewed revoke of target only, immutable readback and subsequent genuine consume denial |
-| G08 | 48 unrelated grants including Perpetual unchanged; target/Perpetual clocks unchanged; fresh-window readback |
+| G07 | Review and remove the target only. It disappears from the active list. Enable **Include used and removed permissions** and inspect revision 2, Revoked, use count 0. Subsequent consume returns Conflict without dispatching an effect. |
+| G08 | Reopen the shared view and include removed permissions to inspect the target. Verify all 49 unrelated grants, including Perpetual, remain byte-equivalent and the target and Perpetual retention clocks are unchanged. |
 | G09 | Complete three-ID current-page batch preview; preview alone grants nothing; selection and refresh retire preview/confirmation |
 | G10 | One atomic reviewed three-ID revocation, revision-2 readback for every target, preserved unrelated single revocation and unchanged Perpetual authority |
 

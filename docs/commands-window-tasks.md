@@ -119,15 +119,12 @@ Resolve the current question or approval first. Privacy, ownership, call activat
 
 - **open sessions**
 
-The configured-name prefix is supported. This expands the same primary
-[interaction window](sessions-window.md#expand-and-collapse-the-interaction-window) as the tray
-and compact response's **Ctrl+Shift+S**. It does not change a pending question
-or approval target, create a conversation, resume a session or call a model.
-Done/resume are explicit selected-ID native actions, not inferred from words
-in history or from selecting a row.
-The separate **Session management** workspace offers **Create session** and **Rename
-selected ID** with bounded durable names and optimistic revisions. These are
-also available through the bounded exact commands below, but not model tools. A name never selects authority,
+The configured-name prefix is supported. Like **Sessions** in the tray, this opens
+[Chat in the workbench](sessions-window.md#expand-and-collapse-the-interaction-window).
+Use **New session** to start a conversation, or right-click a row and choose **Rename**.
+Use `open all work` for the selected conversation's **Activity** requests.
+Opening a view doesn't answer a question, approve work or resume a Done session.
+The exact commands below are not model tools. A name never selects authority,
 and the selected window never redirects global commands. Creation grants no
 execution permission; rename/browse never resumes or changes approvals.
 Native Sessions additionally offers separate

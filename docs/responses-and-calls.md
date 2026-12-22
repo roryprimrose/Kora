@@ -98,7 +98,7 @@ Safety and recovery information remains visible even in VoiceOnly mode.
 
 ### Choose output for one new task
 
-In the selected Active conversation, use **Response output - this new task only** in the expanded, compact or response-window composer. Choose **Inherit**, **VisualOnly**, **Hybrid** or **VoiceOnly**, then **Review this task's input and output**. Inspect the complete original input, conversation, original channel and configured mode. Separately choose **Confirm and submit this task once**, or cancel without submitting.
+In an Active chat, type your message, then choose **More session actions > How to reply to this message...**. The panel also shows the current draft size. Choose **Inherit**, **VisualOnly**, **Hybrid** or **VoiceOnly**, then **Review message and reply mode**. Check the complete message, conversation, channel and reply mode. Choose **Send this message once** or **Cancel**. The separate Compact window shows the reply controls beside the draft.
 
 Inherit captures the ordinary configured mode at review. This choice belongs only to the new submitted task, including its queue wait; it never changes the session or saved default. Editing input or output choice retires the review. The completed status distinguishes configured/effective output and completed speech. Mandatory privacy, call, output-device and speech-limit gates still win; VoiceOnly cannot hide required visuals.
 
@@ -686,10 +686,9 @@ timing still require separately approved acceptance.
 
 ## Reviewed session memory conversation
 
-In **Sessions > Session memories**, explicitly list the exact active session, select one to sixteen enabled reviewed memories in the conversation subset, and enter a request. Selection reads metadata only.
-**Review memories and question** shows every complete value, classification, session scope and request; it does not authorize model use.
+In Chat, choose **More session actions > Memories... > This conversation**. Open a saved memory that's turned on and enter a question. **Review question and selection** shows the complete value, category, scope and question; it doesn't authorize model use. For a question using 1 to 16 account memories, [choose them separately](profile-memory.md#explicitly-use-in-a-later-conversation).
 
-**Get answer (on this device, no tools)** separately authorizes that exact reviewed request. The full serialized input must fit 32768 UTF-8 bytes; nothing is truncated. Reviews expire after two minutes.
+**Get answer on this device** separately authorizes one answer without tools using that exact reviewed request. The full serialized input must fit 32768 UTF-8 bytes; nothing is truncated. Reviews expire after two minutes.
 A genuine final answer is displayed as ASSISTANT and retained through the existing conversation path; unavailable or denied HOST status is not an answer. Unqualified providers remain unavailable.
 
 Changed, disabled, forgotten, foreign, stale or unreviewed memory cannot be used. Memory management, private-access loss, navigation, cancellation and expiry retire pending review/use and clear its source bodies; late provider results cannot become a successful answer.

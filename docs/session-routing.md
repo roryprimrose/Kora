@@ -74,14 +74,11 @@ service availability and [online sending rules](hosted-requests.md#hosted-sends-
 
 ## Choose a profile for this request only
 
-In **Sessions**, select an existing Active conversation and enter the original
-message. Under **AI service for this session**, use **Refresh**, then
-the **This request only** controls to choose **Local**, **Copilot** or **Claude**
-and every advertised model,
-reasoning and context value. These controls are separate from durable session
-override controls.
+In Chat, select an Active conversation and enter your message. Open the model picker,
+choose **For this message only...** and select the service, model, effort and context size.
+This doesn't change the conversation's usual model.
 
-Choose **Review this request only**, inspect the complete destination, profile
+Choose **Review message**, inspect the complete destination, profile
 and unchanged input, then **Send this request**. **Cancel** sends
 nothing and changes no preferences. Input, destination, source, profile or
 authority changes require a fresh review. Subsequent requests inherit ordinary

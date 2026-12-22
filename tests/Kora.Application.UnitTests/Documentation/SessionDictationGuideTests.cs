@@ -15,6 +15,8 @@ public sealed class SessionDictationGuideTests
             .And.Contain("separate buffers for each session")
             .And.Contain("**Active**")
             .And.Contain("**Dictate session message...**")
+            .And.Contain("separate Compact conversation window")
+            .And.Contain("**Push to talk**, not literal dictation")
             .And.Contain("actual microphone release")
             .And.Contain("**Append**, **Replace** or **Cancel dictation**")
             .And.Contain("without adding a space or newline")

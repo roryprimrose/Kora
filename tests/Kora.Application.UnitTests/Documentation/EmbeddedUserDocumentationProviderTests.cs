@@ -337,7 +337,9 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.Contain("**Kora, open next request**")
             .And.Contain("Questions and permission requests take priority over finished-reply notices.")
             .And.Contain("Switching preserves each conversation's unsent text and does not answer or approve anything.")
-            .And.Contain("**Sessions** retains task inspection and **Stop all work**.")
+            .And.Contain("**Sessions** opens Chat.")
+            .And.Contain("`open all work` to see requests")
+            .And.Contain("**Stop all work...** requires a separate review across conversations")
             .And.Contain("without their original admitted target they give guidance rather than running a different search or a model.")
             .And.Contain("Reading work does not select a conversation or allow work to run.")
             .And.Contain("If Kora can't read work, it says so rather than showing an empty list.")
@@ -356,8 +358,10 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.Contain("USER-only with a state yields zero")
             .And.NotContain("generation/revision/sequence/time");
         var windows = pages.Single(page => string.Equals(page.Id, "windows-and-tray", StringComparison.Ordinal)).Markdown;
-        windows.Should().Contain("receipt kind, task state, decision, question status and answer-channel choices")
-            .And.Contain("Engineering receipt/task/request/source-ID predicates and revision/generation/sequence ranges remain retired")
+        windows.Should().Contain("**Find in activity**")
+            .And.Contain("**Activity**, **Request state**, **Decision**, **Question state** and **Answer channel**")
+            .And.Contain("Finding a recorded decision doesn't approve a new action")
+            .And.NotContain("**Search history**")
             .And.NotContain("generation/revision/sequence/time");
         var commands = pages.CommandGuide();
         commands.Should().Contain("inclusive submitted-date bounds and an observed task-state choice with explicit Any")
@@ -369,11 +373,11 @@ public sealed class EmbeddedUserDocumentationProviderTests
     {
         var pages = new EmbeddedUserDocumentationProvider().GetPages();
         var windows = pages.Single(page => string.Equals(page.Id, "windows-and-tray", StringComparison.Ordinal)).Markdown;
-        windows.Should().Contain("Create session").And.Contain("Rename selected session")
+        windows.Should().Contain("**New session**").And.Contain("**Rename**")
             .And.Contain("120 Unicode scalars / 480 UTF-8 bytes").And.Contain("Duplicate names")
             .And.Contain("metadata revision").And.Contain("no execution task")
-            .And.Contain("v1-to-v2").And.Contain("v3 task consolidation").And.Contain("meaningful activity")
-            .And.Contain("Inspect exact selected").And.Contain("Cancel inspected pre-dispatch wait");
+            .And.Contain("meaningful activity").And.Contain("**Check selected request**")
+            .And.Contain("**Cancel selected request**").And.Contain("A cancellation request doesn't prove the work stopped");
         var commands = pages.CommandGuide();
         commands.Should().Contain("Bounded exact-ID session commands").And.Contain("selected window never redirects")
             .And.Contain("session rename").And.Contain("During protected calls").And.Contain("1,024 UTF-8 bytes")
@@ -381,6 +385,21 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.Contain("previous").And.Contain("before dispatch");
         var privacy = pages.Single(page => string.Equals(page.Id, "privacy-safety-and-logs", StringComparison.Ordinal)).Markdown;
         privacy.Should().Contain("Names never").And.Contain("content digest").And.Contain("never invents titles");
+    }
+
+    [Fact]
+    public void AccountMemoryGuideSeparatesReplacementReviewSavingAndOneUseConsent()
+    {
+        var guide = new EmbeddedUserDocumentationProvider().GetPages()
+            .Single(page => string.Equals(page.Id, "profile-memory", StringComparison.Ordinal)).Markdown;
+        guide.Should().Contain("**This Windows account**").And.Contain("**Review new memory**")
+            .And.Contain("**Reject**").And.Contain("**Accept review**, then **Save memory**")
+            .And.Contain("removes its old value immediately").And.Contain("**Replace and review**")
+            .And.Contain("**Copy to this Windows account...**").And.Contain("**Save and turn on copy**")
+            .And.Contain("**Choose memories for a question...**").And.Contain("**1 to 16**")
+            .And.Contain("Nothing is preselected").And.Contain("**Review question and selection**")
+            .And.Contain("**two minutes**").And.Contain("**Get answer on this device**")
+            .And.Contain("without tools or an online fallback");
     }
 
     [Fact]

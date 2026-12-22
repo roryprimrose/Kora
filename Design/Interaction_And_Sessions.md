@@ -1841,7 +1841,7 @@ Disposition and retention remove the owning embedded payload; independent audit/
 
 ### Delivered native New request fresh-session fallback — 2026-10-13
 
-**Tray > New request (fresh session only)** and **Sessions > New request (fresh target)** activate one native memory-only composer. Relatedness inference remains unavailable: this bounded route offers only an explicit fresh **New conversation**, never the selected, named, recent or Done session.
+The original October entry points have changed. **Tray > New session** opens one fresh Chat; it does not open the draft editor. **Draft a request without saving** in the Sessions list menu or compact title switcher opens the isolated memory-only composer. **Create conversation** creates a fresh target; review and submission are separate. It never continues the selected, named, recent or Done session.
 The generic host label is not inferred from the candidate body, model or background content.
 
 Typed **open new request**, optionally addressed to the current assistant name, and activated voice **Kora, open new request** (using the configured name) navigate to this singleton. The [parser](../src/Kora.Core/Commands/NewRequestOpenCommand.cs) accepts no body, target or trailing argument; malformed reserved input never becomes a model request or question answer.
@@ -2164,7 +2164,7 @@ page ordering applies within each lifecycle group.
 Right-click, the Menu key and Shift+F10 open a session row's actions without
 selecting or opening it. The sidebar **...** menu stays available; **Next page**
 is a list action, not a row action. Rename, Mark done or Resume, Delete,
-Permissions and Session management target the invoked row, not the previously
+and Permissions target the invoked row, not the previously
 selected conversation. Navigation preserves per-session unsent input. Recheck
 the exact session, generation, metadata revision and presentation before acting;
 never substitute a row with the same name or position. Rename uses the existing

@@ -71,7 +71,11 @@ review/readback and channel rules remain with the question.
 
 The retired **show sessions needing an answer** overview request stays reserved
 and gives Sessions guidance, not a false saved-work read or model fallback.
-**open all work** is compatibility navigation to Sessions management. Existing
+**Sessions** opens Chat. **open all work** selects the requests view in
+[Activity](../src/Kora/SessionInteractionView.Reviews.cs) for the current conversation.
+It does not dispatch or cancel work, or assert that all sessions are idle.
+**Refresh requests** and **Check selected request** read current state;
+**Stop all work...** requires a separate cross-conversation review. Existing
 shared metadata voice contracts are not silently relabelled content search.
 See the [user guide](../docs/waiting-questions.md).
 

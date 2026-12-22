@@ -55,11 +55,11 @@ unbound or unavailable presentation refuses, never falls back to Browse.
 `prepare attachment catalogue selected` instead prepares the exact conversation currently selected in Sessions. Activated voice requires the configured assistant-name prefix and a permitted spoken conversation-name readback.
 No selection or a selection change refuses; names are never matched. It still only prepares the filter, not a search, attachment inspection or catalogue-row Open.
 
-Open **Sessions**, select the exact Active session, then **Attach a text file**. A trusted native picker opens only metadata; review canonical path/native identity, source and host session, bytes/time, fixed limits and local durable retention/copy disclosure. **Confirm: capture and retain this exact file for this Session** is separate persistence consent, not the existing volatile preview confirmation.
+Open **Sessions**, select the Active conversation, then choose **Attachments > Attach a file...** in Chat. Check the file, conversation, size and what Kora will keep before confirming. Previewing a file doesn't give permission to save it. To ask a question, choose **Ask about this attachment...** and review the selected evidence for that one use.
 
 One immutable UTF-8 `.txt`/`.md`/`.markdown` file per session; maximum 262,144 original bytes including BOM; sixteen retained files across the private profile; no eviction or silent overwrite. Attach refuses a second file. No typed/voice/model attachment path or confirmation command is delivered.
 
-**View or remove attachments** reads full inert historical source and same lexical-lines exact citations after restart, including retained Done sessions. Browsing/search never resume a session, renew activity or trigger cleanup. The snapshot does not watch, refresh or re-read the original file.
+**View or remove attachment...** opens the saved copy, not the original file. It remains available after restart, including in retained Done sessions. Browsing and searching don't resume a session, extend retention or trigger cleanup.
 
 ### Inspect one retained attachment by exact session address
 
@@ -110,7 +110,7 @@ This inspection doesn't add the file to [Knowledge sources](knowledge-sources.md
 
 ## Create and manage reviewed session memories
 
-Native **Sessions > Session memories** and exact typed/current-name activated commands share the original-user workflow. Select an exact active session, choose an allowed classification, enter the exact value, then choose **New session memory from draft**. No existing memory ID is required; Kora issues the identity, lineage and initial revision.
+To propose a memory for one Active conversation, use the commands below. You don't need an existing memory ID. In Chat, choose **More session actions > Memories...** to inspect saved memories. [Adding a memory for this Windows account](profile-memory.md#create-review-and-admit) is a separate choice with a different lifetime.
 
 - `memory help` / `list memories` - Discover exact syntax; no inventory or body
 - `memory propose <session-id> <class> "<exact value>"` - Create only a volatile Proposed/Pending user candidate
@@ -136,21 +136,9 @@ Listening for that confirmation does not cancel its own memory choice. Changing 
 
 Numbers belong only to that unchanged list: changed selection, window/model ownership, control revision, memory identities/revisions, privacy or speech admission refuse rather than choosing another row. Request `memory list selected` again. Voice requires private speech outside a protected call; forbidden or incomplete readback never authorizes an operation. Existing GUID forms remain unchanged.
 
-After creation, list/select the metadata row, **View memory**, explicitly accept/reject its exact content/classification, then separately **Turn on this version**. Proposals and reviewed unadmitted bodies remain volatile; no body reaches disk before admission. The 128-identity bound includes durable shells/tombstones and current volatile proposals. Drafts and unadmitted bodies clear on native closure, session/ownership/privacy changes or restart.
+After `memory propose`, use `memory list` and `memory inspect` to check the exact value and category. Use `memory review` to accept or reject it. Acceptance alone doesn't save anything. Only `memory admit` saves the reviewed version. Unsaved proposals don't survive restart. If a save is uncertain, check the current record before doing anything else.
 
-After **List selected session memories**, native filters narrow only that frozen exact active-session metadata snapshot: a complete nonempty canonical D memory GUID (case-insensitive, empty for Any), **Scope** (Any, Unknown, Session, DeviceProfile, Project, Source), **Review** (Any, Proposed, Reviewed, Admitted, Rejected) and **Retention** (Any, Pending, Enabled, Disabled, Forgotten). Any is visibly selected initially and after Clear. Filters combine with AND; invalid GUIDs or undefined enum values show no results with Clear recovery guidance. Invalid row metadata invalidates the entire result and requires explicit List refresh. Scope is metadata, not permission or provider authority: non-session kinds and Unknown truthfully match no valid rows in the current session-only inventory. There is no content or classification search. Native list metadata omits classification; the selected-command readback includes classification without inspecting or speaking a value.
-
-**Exact memory scope identity GUID** optionally matches the listed row's scope identity, independently of memory ID. Enter a complete nonempty canonical D GUID (case-insensitive), or leave empty for Any; partial GUIDs, alternate formats and surrounding whitespace are invalid. It combines with every other predicate, including inclusive revision and Created UTC ranges. Scope identity is snapshot metadata, not permission, device/provider ownership, scope authority, content or mutation authority; it cannot navigate to another scope.
-
-**Snapshot order** starts at **Source order (default)**, preserving the returned list. Choose **Created oldest**, **Created newest**, **Revision lowest** or **Revision highest** with the arrow keys; Tab/Shift+Tab moves between controls.
-Ties use ascending canonical lowercase D memory GUID text, compared ordinally, even for newest/highest. Ordering is snapshot metadata, not proof of freshness, completeness or current authority.
-
-Typing, changing order or clearing filters does not read storage, inspect content, renew activity or authorize an action. Each edit retires selection, inspected content, detail, replacement draft and mutation eligibility, even if the same row remains visible. Select and inspect again before mutation.
-
-**Clear memory filters** resets all filters and Source order, returning focus to the memory ID field. Escape in any memory filter or order control does the same but keeps control focus. **List** retains filters/order while refreshing explicitly and retiring prior action state.
-Session/private closure discards these volatile choices. No preference or typed-command syntax is added.
-
-These controls are visual-only; values are not speech, transcript/history, preferences, diagnostics or provider context. There is no model-origin/conversational **Remember this** trigger, automatic review/admit/use/recall, context attachment, hosted transmission or broader memory scope. Stale/foreign/missing original intent and changed admission refuse; inspect durable state after a receipt failure rather than assuming rollback or retrying automatically.
+To turn off or forget several memories in this conversation, use [Select several](profile-memory.md#inspect-edit-disable-and-forget). To keep one in other chats, [review a copy](profile-memory.md#keep-one-reviewed-session-memory-for-later-sessions). Neither saving nor copying gives a model permission to use it.
 
 ## Native exact handoff review
 

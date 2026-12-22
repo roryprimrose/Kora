@@ -265,7 +265,7 @@ This feature does not enable ambient name listening, capture during speech playb
 In **Settings > Speech & audio > Input**, **Enter sends the message** is on by default.
 Press **Enter** to use the same **Send** action as the button. **Shift+Enter** adds a new line without sending.
 Turn the setting off to make plain **Enter** add a new line instead. The change applies immediately
-to the chat, Workbench, Sessions management and legacy compact conversation composers, and is saved for the next launch.
+to Chat in the workbench, the Chat window and the separate Compact conversation composer, and is saved for the next launch.
 The cog menu's **Reset** turns Enter-to-send back on without changing the Send or Voice queue choices.
 
 **Ctrl+Enter** still sends in either mode. Enter with Alt or Windows, or Ctrl+Enter with any extra
@@ -778,11 +778,9 @@ Saving a Claude profile doesn't send anything. Settings-routed Claude answers ar
 
 ### Exact session provider overrides
 
-In **Sessions**, select a chat, expand **AI service for this session**, then **Refresh** to see its saved choices and availability.
+In **Sessions**, open the conversation and its [model picker](sessions-window.md#choose-this-sessions-model). **Use current new-chat settings** applies the current defaults to this chat once. Later changes in Settings don't affect this chat. Choosing a model in Chat doesn't change the default.
 
-Reset a single field to the chat's starting choice, or select **Apply current new-chat settings once** to replace the chat's starting choices and clear all four overrides. Review the changes, then choose **Confirm**. Cancel or close to keep the previous choices. Later changes in Settings don't affect this chat. Chat choices never change Settings.
-
-Choose one model, thinking level or conversation size at a time. The other two choices come from the chat's current model settings. If they aren't compatible, choose a complete model and options in the chat picker. Changing a picker invalidates confirmation.
+To use another conversation's model and options, choose **Copy from another chat...**. For a single request, choose [For this message only...](sessions-window.md#choose-a-model-for-one-unsent-message) instead.
 
 A provider can remain selected even when unavailable. Model changes require a current list, available for Copilot and Claude only after signing in under [Accounts](#accounts). Changing the provider alone uses that provider's starting choices for this chat. If the account, available models or chat changes during review, Kora refuses the change rather than choosing a replacement.
 

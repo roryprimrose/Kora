@@ -91,7 +91,7 @@ selection and do not match similarly named IDs or mentions in other descriptions
 Capture timings, summary limits and caption options have separate rows.
 Routing times and archive/deletion limits each share one row and one row ID.
 Old UI IDs no longer navigate; exact input commands keep their own identifiers.
-The **For new chats** and session mode cogs offer refresh and Copy Setting ID, not Reset.
+To remove the choice for future chats without deleting provider profiles, use **Clear default model for new chats** in the **For new chats** cog menu.
 
 In a session's message box, start with your assistant name, for example `Kora, show setting settings.speech-audio.output.windows-rate`:
 
@@ -302,10 +302,9 @@ The trace ID stays out of the search box. The selected source and other filters
 still apply. If Activity history wasn't open, this searches saved diagnostics
 and audit copies, not committed audit decisions. The **X** in the search box removes the
 trace and returns that combined database search to **Logs**.
-Old rows, Details/selection, Find, actions and next-page cursors retire,
-including a pending page; preparation does not search, scan, read or count.
-Click **Search** separately to query the existing bounded retained
-reader. **Next page** remains a separate action over that exact snapshot.
+Preparing the trace clears the old results without reading new records.
+Choose **Refresh** to search, then **More records** if available. There is no
+separate trace ID field. See [Inspect activity records](evidence-answers.md).
 
 `evidence trace help` returns constant syntax/disclosure only; it reads no
 current trace, source, metadata or evidence. Malformed reserved commands do not
@@ -543,10 +542,9 @@ Uncomposed native hosts report unavailable; this does not qualify a model route.
 
 ## Exact current-sentence captions and dismissal delay
 
-Type `show the current sentence`, or say `Kora, show the current sentence`
-using your current assistant name. This saves **CurrentSentence** through the
-same native speech-text setting; actual sentence captions remain unavailable
-without qualified playback alignment. It never estimates progress or replays text.
+`show the current sentence` is unavailable and doesn't change your settings.
+Choose **Show spoken words** in [Speech captions](setting:settings.responses.presentation.speech-text)
+to see the complete spoken text. Kora never estimates progress or replays text.
 
 `keep speech text visible for ten seconds` saves the exact **10-second**
 post-completion dismissal delay. Use canonical numerals 0-30 or English number

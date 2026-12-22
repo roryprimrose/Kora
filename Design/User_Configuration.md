@@ -486,9 +486,10 @@ recovery. `get/status <id>`, `set <id> to <exact value>` and `reset <id>` work
 for each option. Placement/delay/word emphasis use the existing host-held choice identity,
 original channel, admitted session/generation, revision, call/ownership/privacy
 gates, requested/terminal typed audit, atomic save/readback, completed intent
-receipt and durable unconfirmed marker. Native caption position, delay and word
-emphasis each have an independent row, inline value control and row-only reset,
-using the same service. Each save resolves fresh admitted choices while preserving
+receipt and durable unconfirmed marker. Native caption position and delay have
+independent rows. Speech captions offers Off and Show spoken words only;
+the cog can turn captions off or explicitly clear a legacy emphasis preference.
+Each save resolves fresh admitted choices while preserving
 other rows' unsent values. These options do not enable speech text or change its mode ([shared configuration](../src/Kora.Application/Configuration/SpeechTextConfigurationService.cs)).
 
 The independent version-2 **`speech-caption-options.txt`** stores only the exact placement/delay/word-emphasis tuple through `IApplicationDataPaths` and the shared atomic store. Version-1 placement/delay values remain readable with emphasis off; writes use version 2 with canonical `true`/`false` ([store](../src/Kora.Application/Configuration/LocalSpeechTextPreferences.cs)).
@@ -498,7 +499,7 @@ Unknown schema/corner, noncanonical or out-of-range delay, malformed UTF-8,
 unreadable storage or pending evidence throws/refuses, holds captions unavailable
 and requires explicit repair. No corrupt companion is guessed by reset.
 
-Word emphasis is a saved/effective preference, not alignment readiness. No exact production Windows voice/rate/output profile is qualified; it remains unavailable while ordinary caption text stays readable. `get/status settings.responses.presentation.speech-text-word-emphasis` reports both values and this boundary; native option selection, Save and reset use the same path ([state](../src/Kora.Application/Configuration/SpeechTextState.cs)).
+Saved sentence mode or word emphasis does not establish alignment readiness. Neither is offered for new selection. Reject unavailable enablement without silently migrating stored choices. An explicit reset preserves unrelated options ([state](../src/Kora.Application/Configuration/SpeechTextState.cs)).
 
 The implemented [source-bound projection](Information_Display.md#source-bound-word-emphasis) never estimates timing, splits normalized numbers or changes the user's selection. It clears on completion, including retained **PREVIOUS SPEECH**, and every existing source/privacy retirement ([consumer regressions](../tests/Kora.Application.UnitTests/Voice/SpeechCaptionWordTests.cs)).
 
@@ -1986,6 +1987,8 @@ Native and exact `settings.providers.model`, `.reasoning` and `.context` edits r
 
 Choosing a model row in Settings, or in the chat window's model picker, fills in each option not yet chosen: the saved exact ID while still offered, otherwise the only option, otherwise the service's marked provider default, such as Copilot's **Provider default (Medium)**. The complete choice then saves straight away and Settings shows the saved model with its options. A control with several options and no marked default still waits for the user; nothing that isn't offered is filled in ([decision](Decision_Register.md#provider-defaults-filled-in-when-a-model-is-chosen---2026-12-07)).
 
+**Models > All chats > Allow online models** (`settings.models.hosted-enabled`) gates online use globally; it neither signs in nor sends a request. **For new chats** groups cached models by provider. A complete explicit selection saves provider and model together; browsing, refresh, sign-in, pinning and incomplete choices never select a default. **Clear default model for new chats** preserves provider profiles. Existing conversations remain unchanged.
+
 No available model is invented when a service catalogue is unavailable. Desired service can be saved unresolved; saved and effective states remain separate. Unknown/stale/expired/cross-service/account-changed tuples fail closed, without nearby values or local/hosted fallback.
 Sign-in remains unavailable without independent deployment/account approval; credentials are accepted only in the native secure channel. Settings displays the retained saved tuple and selected-service recovery status.
 
@@ -2216,11 +2219,11 @@ Deterministic [complete-route tests](../tests/Kora.Windows.IntegrationTests/Clip
 
 ### Delivered native exact operation grants — 2026-10-10
 
-**Settings > Approvals > Permission grants...** opens the shared management window, also reachable from **Settings > Network > Permission grants...**. It reads exact operation records from the initialized private interaction store, not the legacy tab's named-action list. The same typed inventory includes existing device-local URI permission rules without changing their matching, persistence, audit or consumer-specific consent. URI rows cannot join exact revocation batches. Refresh and Next return at most **50 retained exact records / 64 KiB**, with finite stored-row limits and a continuation bound to that store lifetime and unchanged committed snapshot; URI rules are independently bounded to 64 patterns / 16 KiB and are not affected by exact filters/Next. Source, row or cursor failures are explicit; no empty-success fallback occurs.
+**Permissions** opens device-wide entries. **Permissions...** from a selected conversation includes its own entries first, never another conversation's. Refresh and Next return at most **50 retained exact records / 64 KiB**, with finite stored-row limits and a continuation bound to that store lifetime and unchanged committed snapshot; URI rules are independently bounded to 64 patterns / 16 KiB and are not affected by exact filters/Next. Source, row or cursor failures are explicit; no empty-success fallback occurs.
 
-**Group permissions by** offers **None** (default), **Artefact type**, or **Artefact scope** (Built-in/Kora/User, not Once/Session/Perpetual). This is a cached projection of the displayed page/rules, not a global scan or whole-group selection. Regrouping retires selection, history and confirmations without writes or reads. New host-issued exact records retain validated optional target metadata; absent legacy/unclassifiable metadata and URI artefact ownership remain Unknown. Missing metadata stays omitted from serialization and does not change legacy authority equality. URI Add/Remove/Clear controls now live in this shared window and retain their original host admission; **Clear all URI rules** never clears exact grants.
+One flat list shows **Only in** the named conversation before **Across conversations on this device**. No grouping or whole-group selection is offered. **Include used and removed permissions** and **Troubleshooting filters** cannot broaden access. **Manage website rules** matches addresses, not page-read authority. Website rules cannot join exact revocation batches; clearing them never clears exact grants.
 
-Select one exact approval ID, then **Inspect selected exact ID** to reread current immutable metadata. It shows the actual revision, capability/source/skill, binding/content SHA-256 identities, recorded effect classification, scope, original session/generation, creator channel/time, status, count, last use and retained revocation reason. Raw parameters, scripts, bodies, credentials and provider content are not displayed or logged.
+**Details** rereads the current permission. **Technical details** preserves exact revision, provenance and binding metadata. **Remove…** reviews the selected scope and requires separate confirmation against that unchanged permission. Raw parameters, scripts, bodies, credentials and provider content are not displayed or logged.
 
 The [single and complete selected-batch review panes](../src/Kora/ExactGrantsWindow.axaml) are read-only native text controls. Tab reaches each pane; Ctrl+A selects its displayed metadata locally and Ctrl+Home/End navigates the complete text with scrolling.
 Clipboard transfer and context menus remain blocked. Reading, selecting or navigating text does not confirm revocation; the separate review checkbox and exact revoke button remain mandatory.

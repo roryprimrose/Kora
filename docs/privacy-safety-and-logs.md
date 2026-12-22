@@ -708,7 +708,7 @@ inferred trace is accepted. `evidence trace help` is constant, with no current
 trace/source/metadata read ([command details](commands.md#prepare-an-exact-evidence-trace-filter)).
 
 The selected source and other filters still apply.
-Preparation retires the old page, selection/details, Find, actions and continuation
+Preparation retires the old page, selection, actions and continuation
 and cancels pending pages. It does not read, scan, count or run maintenance.
 Exact native value/focus acknowledgment is required; stale/unavailable admission
 does not fall back to another source or an unfiltered/latest query.
@@ -721,7 +721,7 @@ activity renewal is added.
 
 **Tray > Help > Diagnostics** opens **Audit**. **Logs** is a separate rail destination.
 Optionally enter words and select **Refresh**. Daily files and
-combined file/database searches aren't available here. **Load older records** continues that exact
+combined file/database searches aren't available here. **More records** continues that exact
 snapshot; later records do not silently extend it. Each page includes stable
 `kora-evidence` citations and at most 50 records / 64 KiB of serialized output,
 including metadata. A record too large for one page is explicitly marked
@@ -873,14 +873,10 @@ exporting or asking questions over evidence never extends its retention.
 The future audit configuration flow must preview the affected range and require
 confirmation before shortening existing due dates.
 
-Activity history searches committed audit records and diagnostic logs and
-follows recorded connections without using a model. A future explicit
-Ask Evidence action would reason over a
-bounded selected set, with links to every supporting record and observed facts
-separated from inference. Local reasoning is preferred; sending selected
-evidence to a remote runtime requires preview and approval of that exact
-payload. Log and audit text is historical untrusted data, never an instruction
-or permission.
+[Audit and Logs](evidence-answers.md) search saved records without using a model.
+You can [review a copy of one record](evidence-answers.md#copy-one-record), not
+export a page. A [problem report](problem-reports.md) has its own review.
+Log and audit text records past events. It isn't an instruction or permission.
 
 ## Local preferences
 

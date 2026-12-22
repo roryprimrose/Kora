@@ -19,11 +19,15 @@ Open **More record actions** on a row, right-click it or press **Shift+F10**. De
 
 Choose **Back to results** to return to the previous page. During a related search, **Cancel search** also takes you back. If Kora couldn't check saved activity, don't treat this as an empty result. See [storage and search problems](troubleshooting.md#private-durable-storage-cannot-reopen-after-interruption).
 
+If you have a trace ID, use the [prepare evidence trace command](commands.md#prepare-an-exact-evidence-trace-filter), then choose **Refresh**. There is no manual trace field. When **Review problem report** is offered, [check what you would share](problem-reports.md) before opening GitHub. This doesn't submit an issue.
+
 ## Copy one record
 
 Other apps, clipboard history or sync may keep a copy after Kora deletes the original. Open **More record actions** and choose **Copy details...**. Review the statement, category, result, local time, source and permitted identifiers. Choose **Copy details** to replace the clipboard or **Cancel** to keep it unchanged.
 
 If the record or your access changes, choose **Refresh** and review the record again. A failed copy isn't confirmation that the clipboard changed. Kora doesn't retry automatically. You can't copy or export an entire page or ask AI about it here.
+
+Exporting an original answer from a conversation is separate. It doesn't export Audit or Logs.
 
 ## Voice
 

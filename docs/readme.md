@@ -4,6 +4,8 @@ Type `help` in a conversation and choose **Send**. You don't need a microphone o
 
 ## Start here
 
+Right-click the tray icon and choose **New session** to start a fresh Chat. To return to your current conversation, choose **Show Kora** instead. You can [use Kora without voice](getting-started.md#first-launch).
+
 - [Set up Kora](getting-started.md) or [find a command](commands.md).
 - [Start a conversation](sessions-window.md#expand-and-collapse-the-interaction-window) or [find an earlier message](sessions-window.md#find-content-across-conversations).
 - [Use push-to-talk](getting-started.md#enable-listening) or [start a command by saying "Kora"](voice-and-audio.md#wake-word).
@@ -54,6 +56,8 @@ Open [Details](responses-and-calls.md#brief-answers-and-full-details) to read a 
 - **Unavailable** means something can't run now. **Unknown** or **Unconfirmed** means Kora couldn't verify the result. Check the original conversation before repeating an action.
 
 ## Open this guide
+
+Use [Search help pages](windows-and-tray.md#find-a-help-page) to find a task. Choose a result to jump to the matching section. Links to settings open Settings with the right filter; they don't change your preferences.
 
 Choose **Help > Documentation** from the tray, type `open documentation`, or say **"Kora, open documentation"** with push-to-talk. If you renamed Kora, use your [Assistant name](setting:settings.speech-audio.input.name).
 

@@ -166,7 +166,7 @@ For a Kora-owned instruction or prompt, `Kora, instructions save` or `Kora, prom
 
 ## Discover which selected customizations may help
 
-Type `discover customizations <your question>` or use the current assistant-name activated-voice prefix. With no question, enter it in the private native window. This is a separate metadata-only operation, not the complete-file editing or authoring route below.
+Type `discover customizations <your question>` or use the current assistant-name activated-voice prefix. In **Find a customization**, select one option: **Ask about the selected items**, **Suggest one agent** or **Choose one registered, single-file skill that uses no tools**. A suggestion doesn't enable or run anything.
 
 1. **Refresh supported source choices** lists the supported Kora roaming and User profile skill, agent and instruction choices without reading definition bodies or MCP configuration. Nothing is selected automatically. Private source-path labels distinguish choices but are never shared with the model.
 2. Deliberately select one to six exact entries across the kinds and one existing Active conversation. Enter or review your original question. No conversation is created, resumed or inferred.
@@ -208,8 +208,7 @@ The operation is **LocalOnly** and requires the existing qualified local model p
 
 Use the same `discover customizations <original task>` typed or current-name activated-voice route.
 Select only one to six explicitly registered, included single-file skill sources, choose one existing Active conversation,
-and select **Select one registered single-file zero-tool skill for this unchanged task (not use consent)**.
-Do not also select agent recommendation.
+and select **Choose one registered, single-file skill that uses no tools**. This doesn't approve using the skill.
 
 For this registered-skill selection, **Hear selected skill metadata read scope and answer consent by voice** is the alternative to the native metadata-read control. It names the exact selected sources and reads back the metadata/source-identity scope before any selected-source read. Answer with the complete offered label; cancellation or changed selection authorizes no read. It does not consent to sharing metadata, complete guidance, enablement or invocation.
 
@@ -227,7 +226,7 @@ No automatic catalogue, task rewrite, model path/command/grant, hosted disclosur
 
 ### Review and run one model-recommended local agent
 
-Before reviewing metadata, select **Ask for one agent recommendation (never invocation consent)**.
+Before reviewing metadata, select **Suggest one agent**.
 The same bounded local metadata request may recommend exactly one enabled registered
 Agent from the entries actually returned to it. A recommendation runs nothing and
 is labelled as a proposal, not an answer from that agent.
@@ -428,7 +427,7 @@ Ambiguous names require native source selection.
 1. For an existing entry, separately consent to **Show selected HTTPS entry**. This discloses only the selected supported entry into the private native editor, never to a model.
 2. Enter the exact non-loopback HTTPS endpoint without user-info, whitespace, query or fragment (maximum 2,048 characters).
    Private IP literals are rejected, but Save does not resolve DNS or qualify connectivity.
-   Optionally select **Include explicit type: http**. There are no command, environment, header, credential, account or authentication controls.
+   Enter only the HTTPS address. Don't add a command, headers, account details or credentials.
 3. Select **Save**. Review the destination, exact entry name/identity, complete original and proposed entry, replacement diff and independent exclusion. **Continue to separate Save confirmation** is not Save consent.
 4. Separately select **Save disabled and excluded**. Only verified atomic publication and exact readback report success.
    The entry is catalogued but disabled and independently excluded; no connection, discovery, account, tool or model operation occurs.

@@ -24,14 +24,14 @@ Kora greets you on screen. If available, it uses the name from your Windows prof
 
 Kora checks storage, sound devices, speech, PowerShell and the on-device AI service. If **Settings > Readiness** opens, read the status beside each item. Type `what do you have left to do` or `what are you currently working on` to check later.
 
-- To use commands, [start typing](#use-typed-commands). You don't have to finish AI or voice setup first.
+- To type, choose **Continue without voice**. Kora remembers that choice and keeps the microphone off on future starts. Dismissing the prompt doesn't save a choice. You can [start typing](#use-typed-commands) without setting up AI.
 - To speak, choose **Review voice settings** and [enable listening](#enable-listening). Windows microphone access and Kora's listening permission are separate.
 - For a storage error, [check the recovery steps](troubleshooting.md#private-durable-storage-cannot-reopen-after-interruption). Kora includes its database software. Don't install a separate copy or delete your data.
 - For built-in skills, [check PowerShell setup](tools-and-built-in-skills.md#powershell-for-built-in-skills). If PowerShell 7 is missing, open its cog menu in **Settings > Readiness**, select **Install** and review the installation for your Windows account. Kora verifies PowerShell 7.4 or later. Setup doesn't approve or run a skill.
 
 ## Choose how to get answers
 
-For questions beyond the built-in commands, choose an AI service in [For new chats](setting:settings.providers.profile). To change just one conversation, use [that session's model picker](sessions-window.md#choose-this-sessions-model).
+For questions beyond the built-in commands, open [For new chats](setting:settings.providers.profile). Choose a model under its service and complete any options Kora asks for. This saves the service and model together. To change just one conversation, use [that session's model picker](sessions-window.md#choose-this-sessions-model).
 
 **On this PC:** Kora needs Ollama running and the model you choose installed.
 
@@ -41,7 +41,7 @@ For questions beyond the built-in commands, choose an AI service in [For new cha
 
 Kora labels these answers "Answered by the on-device model; check important facts."
 
-**Online:** [Sign in to GitHub Copilot](copilot-requests.md#sign-in-with-github) or [set up Claude](claude-requests.md#sign-in-to-claude), then choose a model. Choosing an online service allows Kora to send requests to it automatically. Check [what goes online](settings.md#models) before sending private information. Kora doesn't switch to an online service if a local answer fails.
+**Online:** Under **Models > All chats**, turn on [Allow online models](setting:settings.models.hosted-enabled). This doesn't sign you in or send anything. [Sign in to GitHub Copilot](copilot-requests.md#sign-in-with-github) or [set up Claude](claude-requests.md#sign-in-to-claude), then choose a model. Check [what goes online](settings.md#models) before sending private information. Kora doesn't switch to an online service if a local answer fails.
 
 ## After an interrupted run
 

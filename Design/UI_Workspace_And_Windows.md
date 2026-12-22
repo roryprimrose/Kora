@@ -215,9 +215,11 @@ Automatic chat opening owns list loading and the following conversation selectio
   Message/activity Details reuse the original admitted immutable-source resolver.
   This is not a new aggregate event schema, raw model-reasoning viewer, calculator,
   tool-trace store or complete exact-grant-change feed.
-- A named session composer uses the existing admitted submit path and per-session
-  memory-only input. Done browsing never resumes work. Advanced provider, retention,
-  additional search, evidence and lifecycle controls remain under **Session management**.
+- A named session composer uses the admitted submit path and private per-session
+  text restored on reopen, not the isolated request draft. Done browsing never
+  resumes work. Chat owns contextual memory, retention, instruction, source and
+  model reviews. Activity distinguishes selected work, retained results, notices,
+  all-session stop and the single-session stop-and-delete review.
 - In both Chat and Workbench, a thin rounded border encloses the whole composer,
   including its actions. It follows the live presence state, colour transitions
   and Light/Dark palette even when the input or window is not focused or the
@@ -997,7 +999,7 @@ Shared native question/approval components can be hosted in compact or workspace
 
 | Surface | Primary content and controls | Relationship to session/work |
 |---|---|---|
-| Tray and ambient Presence | Tray: input status, Show Kora, Submitted activity, New request, Sessions, Customizations, Disable listening, Settings, Help, Exit. Presence: actual listening/activity/attention | Tray has no Stop speaking, microphone choice or specialist inspector shortcuts; Presence is optional presentation, not the work registry ([tray](../src/Kora/SystemTrayController.cs)) |
+| Tray and ambient Presence | Tray: input status, Show Kora, Work in progress, New session, Sessions, Customizations, Disable listening, Settings, Help, Exit. Presence: actual listening/activity/attention | Tray has no Stop speaking, microphone choice or specialist inspector shortcuts; Presence is optional presentation, not the work registry ([tray](../src/Kora/SystemTrayController.cs)) |
 | Compact session interaction | Selected session identity/state, concise latest interaction, pending native cards, Details/History, session switcher, typed composer | One lightweight selected-session view; showing/hiding/pinning never stops work or marks Done |
 | Sessions workspace | Active/Done session list and search beside full selected conversation; per-session work/queue, questions, history, Evidence mode, and management controls | Primary multi-session and retained-evidence UI; responsive while independent sessions run |
 | Detail/artifact viewer | Exact answer, Markdown/static HTML, citations, script/diff source, provenance/revision; search/copy/export/source controls | Bound to an immutable session/artifact reference; stays on that item when workspace selection changes |
@@ -1099,8 +1101,11 @@ Multiple pending cards expose count and explicit Next/Previous or a list, retain
 No presented approval or edited question disappears under the ordinary feedback auto-hide timer.
 Unanswered/unseen items remain accessible through the workspace/attention entry even if the user explicitly hides the Chat window.
 The composer always names its session; New session is separate from sending to the selected session.
-An explicit New request entry from tray/compact/workspace offers an untargeted composer labeled Auto-route; show the accepted new/related destination before presenting it as a session message.
-The delivered [native New request fallback](Interaction_And_Sessions.md#delivered-native-new-request-fresh-session-fallback--2026-10-13) is narrower: tray and Sessions open/activate one isolated memory composer, explicitly disclose unavailable relatedness inference and offer only fresh **New conversation**.
+Tray **New session** opens one fresh Chat. **Show Kora** still restores the existing presentation.
+**Draft a request without saving** in the Sessions list menu or compact title switcher
+and `open new request` open the [isolated composer](Interaction_And_Sessions.md#delivered-native-new-request-fresh-session-fallback--2026-10-13).
+**Reuse message...** requires review; neither opening a draft nor reusing text submits,
+transfers prior approvals or changes another conversation's unsent text.
 Its [native draft Find](../src/Kora/NewRequestView.Find.cs) searches only the current
 editable in-memory draft, even if dirty or invalid, using the authoritative
 `SnapshotLiteralFind.FindCounted` bounded ordinal one-line grammar and full

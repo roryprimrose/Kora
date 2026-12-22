@@ -180,26 +180,12 @@ Deterministic [native transaction tests](../tests/Kora.Windows.IntegrationTests/
 
 ## Separately reviewed bounded evidence-page export
 
-Activity history does **not** support export. The desktop does not compose a
-page writer, provide a save action or route an evidence picker. The retired
-picker phrase is refused, not offered to fallback routing. This does not change
-separate answer export. The following describes dormant review and writer
-contracts, not a user operation or diagnostic/model-input permission.
-
-The complete original page retains the 50-record/64-KiB bound; only its live
-cursor is omitted from exported bytes. Record/source/gap/DailyReport fields
-remain unchanged. Revalidation rereads the original source checkpoint and
-page position for comparison only, without following a cursor or replacing
-the frozen page. Lost privacy, filters, source or provenance refuses the write.
-
-Separate typed evidence source/review/destination contracts share only the
-[Windows create-only transaction](../src/Kora.Windows/Presentation/WindowsCreateOnlyExportDestination.cs)
-with answer export. Native adapters retain their own format and authority
-requirements. Publication remains no-replace, durable flush and exact readback;
-uncertainty never becomes rollback or an automatic retry. Review retirement
-clears presentation, cancels work and keeps the operation owned until actual
-writer/destination closure; voluntary conversation shutdown joins these operations.
-Exports leave Kora retention and are never opened automatically.
+Retired. Audit and Logs have no evidence-page writer, export review or model
+answer workflow. Reserved phrases cannot fall through to a conversation.
+**Copy details...** reviews one current record and discloses clipboard exposure;
+it cannot copy a page or arbitrary properties. A reviewed problem report and
+an original answer export are separate operations, not alternative ways to
+send this page. Neither changes audit authority or retention.
 
 ## Bounded provisional local answers
 
@@ -566,12 +552,11 @@ Committed interaction audit remains explicitly distinct from the typed
 diagnostic audit projection; file copies and lookalike flags cannot enter this
 navigation.
 
-**Application logs** explicitly leaves the audit source for the
+**View application logs** explicitly leaves the audit source for the
 existing SQLite diagnostic projection, using only the selected record's retained
-trace/span and original host session. **Linked record** on the result follows
-a recorded parent or explicit link. Each hop is a fresh bounded
-read scoped to that session; there is no recursive graph expansion or inferred
-parent. Cycles require explicit user hops, foreign/missing links remain
+trace/span and original host session. **View events for this operation**
+performs a fresh bounded read scoped to that session and source; there is no
+generic link action, recursive graph expansion or inferred parent. Foreign or missing links remain
 unavailable, and expired-but-present segments are labelled. Recorded trace
 correlation is diagnostic data, never audit/effect authority. Uncorrelated legacy
 diagnostics cannot select a request. Filter changes, privacy/ownership loss,
@@ -760,18 +745,14 @@ or proof that an effect occurred. Local hash consistency is not forensic tamper
 resistance or an externally anchored checkpoint; files remain unencrypted and
 user-modifiable. Native installed/accessibility acceptance remains open.
 
-The tray's **Help > Diagnostics** entry opens **Activity history**. Neither
-the search area nor selected details expose a manual identifier form or
-technical source picker. Related-record actions pass exact identifiers
-internally; this is not the clipboard-capable passive detail viewer.
-Search starts a fresh bounded snapshot;
-Next page continues only that snapshot. Selecting a cited record exposes its
-parent/explicit link availability; Follow this trace and Linked record use
-the same typed query service, never paths or SQL.
+The tray's **Help > Diagnostics** entry opens **Audit**. **Logs** is a separate
+destination. **Refresh** starts a bounded snapshot; **More records** continues
+only that snapshot. Related-record actions pass exact typed identifiers, never
+paths or SQL. Trace preparation does not itself read a page.
 
 #### Internal evidence predicates
 
-These are bounded reader and view-model contracts, not fields offered in
+These are bounded reader contracts, not fields offered in
 Activity history. `EvidenceQuery.SpanId` is optional and exact.
 Only empty input means Any. Nonempty input must
 pass the existing portable W3C validator: exactly 16 lowercase hexadecimal
@@ -782,9 +763,7 @@ never identity, permission or audit authority. Link records retain the existing
 source-or-target pair semantics: when both W3C IDs are specified, both must
 match the same end, not separate ends.
 Zero matches disclose only absence within the admitted filtered snapshot.
-Editing or emptying the field performs no read and immediately retires the
-page, selection, continuation and literal-Find state, including late callbacks.
-**Clear filters** and close clear both W3C values. No filter-value logging,
+The ordinary browser does not expose manual trace or span fields. No filter-value logging,
 persistence, export, clipboard, model/tool/speech route, schema/index/cache,
 trace navigation, activity renewal or generated content is added. Complete
 bounded record validation, private/source/authority fences, authenticated
@@ -1088,6 +1067,12 @@ Settings review and privacy checks. It changes only the filter, not preferences
 or permissions. No file, process or external URL opens. The original semantic
 projection, source fallback, Details, grant reviews and chat do not inherit
 Help actions.
+
+Search stays local to the embedded catalogue. Every term must occur in the
+page title or content. Typing changes only the list. Activating a result,
+including the already selected page, opens its best matching section or the
+top for a title-only match. Clearing the filter restores search focus without
+moving the reader. An explicit guide anchor takes precedence over search.
 
 ### Document-local heading and final-table interaction
 

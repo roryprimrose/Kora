@@ -9,6 +9,26 @@ Choose **Open the workbench** to [start or switch conversations](#expand-and-col
 
 Want Enter to add a new line instead of sending? Turn off [Enter sends the message](setting:settings.speech-audio.input.enter-submits). To decide what happens when a reply is still in progress, use [Sending while an answer is running](setting:settings.speech-audio.input.submission-defaults).
 
+## Find a conversation and its actions
+
+Choose **New session** from the tray to start a fresh Chat. To return to an existing one, open **Sessions** and use **Search by name or ID**. That searches the list, not messages. To find something you said, [search message content](#find-content-across-conversations) instead.
+
+In the conversation, open **More session actions**:
+
+- **Memories...** lets you inspect what Kora remembers. Saving a memory doesn't automatically share it. [Review what to include](reviewed-context.md) for one answer.
+- Choose **Instructions for this conversation...** for ongoing guidance or **Use an instruction once...** for a single message. **Use earlier messages...** and **Combine messages, instructions and memories...** let you review the sources before sending.
+- **Review unsent message once...** shows the exact request before sending. **Discard unsent message...** asks before removing just this conversation's text.
+- **How long to keep this conversation...** shows the current retention information. Review any new dates and immediate consequences before confirming. This doesn't change [how long audit records are kept](settings.md#future-only-audit-retention).
+- **Activity** lets you **Check work**, **Read activity**, **Review answers** or manage notices. **Stop all work...** reviews work across conversations and leaves Kora open. **Stop work and delete this conversation...** is a separate destructive review for this conversation only.
+
+## Attach a file or use a tool
+
+1. Choose the paperclip (**Attachments**) and **Attach a file...**. Check the file and the conversation. Use **View or remove attachment...** to check the saved copy later.
+2. To ask a question, choose **Ask about this attachment...**. Enter the question separately. Review the evidence and give permission for this use only. Attaching a file isn't permission to send it to a model.
+3. To find a file in another conversation, choose **Find attachments across sessions...**, then **Search**. Open **More filters and sorting** to narrow the list. It opens automatically for a prepared exact ID.
+
+Choose **Tools** to review an available tool and its inputs before running it. A tool described as read-only isn't necessarily isolated from your device or a network. Check the destination and permissions. [Reviewing a saved result](mcp-result-follow-up.md) doesn't run the tool again.
+
 ## Disable or forget selected session memories by voice
 
 Select one conversation in Sessions, then say `Kora, memory list selected` using the current assistant name. Say `Kora, memory disable 3,1` or `Kora, memory forget 3,1` to choose that exact numbered subset in that order. Numbers refer only to the last unchanged list; they never select all memories.
@@ -34,7 +54,7 @@ No remote fallback, work mutation or provider enablement is introduced.
 
 ## Stop all submitted work without exiting
 
-Open **Sessions**, then choose **Stop all work…**. Opening,
+In Chat, open **More session actions > Activity** and choose **Stop all work...**. Opening,
 Refresh/Search, Find, filtering and selection never stop work. This separate
 control reviews the complete host-owned affected set across conversations,
 including work outside the loaded overview. Confirm the exact review separately,
@@ -78,8 +98,7 @@ search results or the page. Headings are not sessions and do not count in spoken
 session numbers. Opening a session still works when its group is closed;
 automatic selection, refresh and private-access changes do not reopen it or
 overwrite your choices. Session management keeps its separate lifecycle filter.
-The search button shows
-name search. The **...** menu has **Mark selected session done**,
+The search button opens message search. Select **Search by name or ID** to search the session list instead. The **...** menu has **Mark selected session done**,
 **Restore selected session**, **Delete selected session...**, **Next page**,
 **Permissions...** and **Session management...**. The list updates itself
 when any session is added, renamed, finished, resumed or removed, including by
@@ -110,10 +129,7 @@ You can still read it without restarting its retention clock. Restoring it
 lets you send messages again. It doesn't rerun work or restore approvals.
 
 If the session has an unsent message, check it first. Send it if appropriate
-or choose **Discard this unsent message...** in **Session management** if
-you no longer need it. Other sessions' input is kept. Finish running work,
-answer pending questions or check uncertain outcomes in **Session management**
-first. Kora won't stop work automatically.
+or choose **More session actions > Discard unsent message...** if you no longer need it. Other sessions' input is kept. Answer pending questions and use **Activity > Check work** to check uncertain outcomes first. Kora won't stop work automatically.
 
 To delete a Done conversation, choose its **Delete session** icon. For the
 selected conversation, **Delete session...** is also available. Kora opens
@@ -219,8 +235,7 @@ your attention, such as a reply that couldn't be produced. While a reply runs it
 returns), **Stopping…** or **Finishing…**. Queued messages show **Queued: N messages
 waiting to send.**, and a long reply asks **Still working after N minutes. Keep going or stop?**
 In the Workbench, the session's **...** menu has **Activity**, **Session logs**
-and **Session audit**. Answer review flags, session metadata answers and discarding
-unsent text are in Session management.
+and **Session audit**. Choose **Activity > Review answers** to check outstanding answers.
 User input, any genuine assistant answer and native action outcomes are distinct.
 Activity contains the existing task/question/answer/decision records; it is not
 a complete tool trace or exact-grant-change feed. Historical records and their
@@ -382,6 +397,8 @@ case. All stored attempts count toward the chat's existing capacity.
 
 ## Choose a model for one unsent message
 
+Open the model picker in Chat and choose **For this message only...**. Review the message, model and destination before sending. This won't change the conversation's usual model. **Copy from another chat...** is different: it lets you review another chat's model settings for this conversation, not copy its messages.
+
 Enter your message in the conversation in front. Say or type
 `Use <model> for this request only`. To distinguish services or options, use
 `Use <model> from Claude with <effort> effort and <size> context for this request only`.
@@ -427,10 +444,8 @@ a native button: a retry review needs current admission of the original channel.
 
 ## Review a confirmed failure with an alternate local profile
 
-With the conversation open, select one confirmed failed USER request.
-**Refresh providers**, choose **Local** in the **This request only** service picker,
-explicitly choose all three advertised local values, then choose
-**Review failed request with these on-device settings**. Review the unchanged failed
+On the failed message, choose **Try a different on-device model...**.
+Select the model and its options. Review the unchanged failed
 input, original provider/channel, exact conversation, complete new local tuple
 and expiry.
 
@@ -684,7 +699,9 @@ With one current Find surface focused, activated **Kora, find text exact literal
 
 ## New request with a fresh session
 
-Open **Tray > New request** or **Sessions > New request (fresh target)**. The isolated composer now opens in the shared workbench and preserves its own memory draft. This entry never continues the selected, named, recent or Done session or becomes a question/approval input.
+To start typing in a new conversation, choose **New session**. To draft without creating one, open the **...** menu in the expanded Sessions list or the title switcher in compact Chat and choose **Draft a request without saving**. This draft is separate from saved conversation text. It doesn't answer a pending question or approve anything.
+
+To start from an earlier message, choose **Reuse message...** on that message. Review the text in the separate draft before creating a conversation or sending it. Reuse doesn't repeat the original action or carry over an approval.
 
 Without a mouse, type **open new request** or use activated voice **Kora, open new request** with the current configured name. This opens/activates the same composer only. Reopening an already-visible composer retains its current state; Hide or leaving the view retires review/dictation while preserving unsent memory.
 

@@ -171,31 +171,45 @@ public sealed partial class SessionsConversationTests
             await WindowsSqliteConversationTests.FinishInitial(f);
             var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var timeout = TimeSpan.FromSeconds(30);
+            var armed = 0;
             var reader = new SearchReader(f.Store.ReadConversationPageAsync, f.Store.ReadConversationDraftAsync,
                 async (session, token) =>
                 {
+                    // Opening Chat also reads metadata to restore unsent text. Hold only the review read.
+                    var hold = session == original && Interlocked.CompareExchange(ref armed, 0, 1) == 1;
                     var value = await f.Store.ReadMetadataAsync(session, token);
+                    if (!hold) { return value; }
                     entered.TrySetResult();
-                    await release.Task;
+                    await release.Task.WaitAsync(timeout, f.Token);
                     if (decision is "failure") { throw new IOException("Synthetic composer source refusal."); }
                     return value;
                 });
             await using var composed = new Composition(f, conversationReader: reader, adapter: new OriginalRequestAdapter());
             var model = composed.Model;
-            await using var hosted = await OpenHostedActionAsync(model);
-            try
+            await using (var hosted = await OpenHostedActionAsync(model))
             {
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == original));
+                model.SelectedSessionRecord!.Authority.SessionId.Should().Be(original);
+                entered.Task.IsCompleted.Should().BeFalse();
                 model.ComposerBody = "input retained through awaited review";
+                Interlocked.Exchange(ref armed, 1);
                 var operation = model.ReviewComposerRequestAsync();
-                await entered.Task.WaitAsync(f.Token);
-                model.CanCancelComposerRequest.Should().BeTrue("review preparation has an explicit cancellation route");
-                if (decision is "cancel") { await model.CaptureComposerRequestDecision(false)(); }
-                if (decision is "selection")
-                { await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId != original)); }
-                release.TrySetResult();
-                await operation;
+                try
+                {
+                    (await Task.WhenAny(entered.Task, operation).WaitAsync(timeout, f.Token)).Should().BeSameAs(entered.Task);
+                    operation.IsCompleted.Should().BeFalse("the exact review read is still held");
+                    model.CanCancelComposerRequest.Should().BeTrue("review preparation has an explicit cancellation route");
+                    if (decision is "cancel") { await model.CaptureComposerRequestDecision(false)().WaitAsync(timeout, f.Token); }
+                    if (decision is "selection")
+                    { await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId != original)).WaitAsync(timeout, f.Token); }
+                }
+                finally
+                {
+                    release.TrySetResult();
+                    await operation.WaitAsync(timeout, CancellationToken.None);
+                }
                 model.CanConfirmComposerRequest.Should().BeFalse();
                 model.ComposerRequestReviewText.Should().BeEmpty();
                 model.ComposerBody.Should().Be("input retained through awaited review");
@@ -206,7 +220,6 @@ public sealed partial class SessionsConversationTests
                 f.Count("scoped_grants").Should().Be(0);
                 composed.Turns.IsQuiescent.Should().BeTrue();
             }
-            finally { release.TrySetResult(); }
         });
     }
 

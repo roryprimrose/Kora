@@ -291,12 +291,18 @@ public sealed partial class ModelTurnHostTests
                 RequestOrigin.LocalUi, static () => true, Token)).Should().ThrowAsync<InvalidOperationException>();
             await service.Invoking(owner => owner.SubmitAsync(target, "Unrelated submitted request", static () => true, Token))
                 .Should().ThrowAsync<InvalidOperationException>();
+            (await service.Invoking(owner => owner.ReviewApplicationLifecycleAsync(ApplicationLifecycleOperation.Exit,
+                RequestOrigin.LocalUi, static () => true, Token)).Should().ThrowAsync<ApplicationLifecycleRefusedException>())
+                .Which.Reason.Should().Be(ApplicationLifecycleRefusal.TitleCommitRunning);
             f.AutomaticNameWrites.Should().Be(0);
         }
         finally { release.TrySetResult(); await first; }
         f.AutomaticNameWrites.Should().Be(1);
         f.Metadata!.Name.Value.Should().Be("First exact prompt");
         f.Adapter.Calls.Should().Be(0);
+        using var afterCommit = await service.ReviewApplicationLifecycleAsync(ApplicationLifecycleOperation.Exit,
+            RequestOrigin.LocalUi, static () => true, Token);
+        afterCommit.Work.Should().BeEmpty();
     }
 
     [Fact]

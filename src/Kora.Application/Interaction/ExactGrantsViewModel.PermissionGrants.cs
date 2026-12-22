@@ -64,9 +64,9 @@ public sealed partial class ExactGrantsViewModel
         : string.Empty;
     public bool HasFileAccessSelection => SelectedFileAccessRule is not null;
     public bool HasUriRemoval => uriRemoval is not null;
-    public bool CanConfirmUriRemoval => CanRemoveUriRule && access.CanInspect && uriRemoval is not null
+    public bool CanConfirmUriRemoval => access.CanInspect && uriRemoval is not null
         && access.ControlRevision == uriRemovalRevision && selectionVersion == uriRemovalSelection
-        && ReferenceEquals(uriRemoval, SelectedPermission?.Grant);
+        && ReferenceEquals(uriRemoval, RemovableUriRule);
     public string UriRemovalReview => uriRemoval is { } rule
         ? $"Remove the website rule for {rule.Pattern}?{Environment.NewLine}{DeviceScope}."
             + " Kora will stop using this rule for future address matches. Page permissions and running work are unchanged."
@@ -77,8 +77,9 @@ public sealed partial class ExactGrantsViewModel
     public AsyncCommand CancelRemovalCommand { get; }
     public bool CanChangeUriRules => !disposed && !Busy && permissions.CanManageUriRules
         && access.CanControl && nativeAdmission() && uriAdmission();
-    public bool CanRemoveUriRule => CanChangeUriRules && permissionSelectionCount == 1
-        && SelectedPermission?.Grant is UriPermissionGrant;
+    public bool CanRemoveUriRule => RemovableUriRule is not null;
+    private UriPermissionGrant? RemovableUriRule => CanChangeUriRules && permissionSelectionCount == 1
+        ? SelectedPermission?.Grant as UriPermissionGrant : null;
     public string UriPatternInput
     {
         get => uriPatternInput;
@@ -141,7 +142,7 @@ public sealed partial class ExactGrantsViewModel
     private static bool IsConversationPermission(PermissionGrantRecord record) => record switch
     {
         ExactOperationPermissionGrant exact => exact.Inspection.Grant.Scope is OperationGrantScope.Session or OperationGrantScope.Once,
-        FileAccessPermissionGrant file => file.Rule.Lifetime is OperationGrantScope.Session or OperationGrantScope.Once,
+        FileAccessPermissionGrant file => file.Rule.Lifetime == OperationGrantScope.Session,
         _ => false,
     };
 
@@ -157,8 +158,7 @@ public sealed partial class ExactGrantsViewModel
 
     public async Task ReviewRowRemovalAsync(PermissionGrantRow row, CancellationToken token = default)
     {
-        if (disposed || Busy || HostActivity.HasScope || !access.CanInspect || !access.CanControl || !nativeAdmission()
-            || !row.CanReviewRemoval || !ReferenceEquals(SelectedPermission, row) || permissionSelectionCount != 1)
+        if (!CanReviewRowRemoval(row))
         { throw new InvalidOperationException("Select one current permission in the private view before reviewing removal."); }
         CancelRemoval();
         switch (row.Grant)
@@ -167,8 +167,8 @@ public sealed partial class ExactGrantsViewModel
                 batchSelection = [];
                 await InspectAsync(true, token);
                 break;
-            case UriPermissionGrant:
-                ReviewUriRemoval();
+            case UriPermissionGrant uri:
+                ReviewUriRemoval(row, uri);
                 break;
             case FileAccessPermissionGrant file:
                 using (var linked = Begin(token))
@@ -187,12 +187,17 @@ public sealed partial class ExactGrantsViewModel
                     }
                     finally { EndOperation(); }
                 }
-                if (!ReferenceEquals(SelectedPermission, row) || permissionSelectionCount != 1)
+                if (!CanReviewRowRemoval(row))
                 { throw new InvalidOperationException("The selected file-access rule changed before presentation."); }
                 PreviewFileAccessRemoval(false);
                 break;
         }
     }
+
+    // Rechecked after synchronous notifications so a changed selection or authority never retargets the review.
+    private bool CanReviewRowRemoval(PermissionGrantRow row) => !disposed && !Busy && !HostActivity.HasScope
+        && access.CanInspect && access.CanControl && nativeAdmission() && row.CanReviewRemoval
+        && ReferenceEquals(SelectedPermission, row) && permissionSelectionCount == 1;
 
     private void CancelRemoval()
     {
@@ -206,10 +211,9 @@ public sealed partial class ExactGrantsViewModel
         NotifyCommands();
     }
 
-    private void ReviewUriRemoval()
+    private void ReviewUriRemoval(PermissionGrantRow row, UriPermissionGrant uri)
     {
-        if (HostActivity.HasScope || !CanRemoveUriRule || !access.CanInspect
-            || SelectedPermission?.Grant is not UriPermissionGrant uri)
+        if (!CanReviewRowRemoval(row) || !CanRemoveUriRule)
         { throw new InvalidOperationException("Select one current website rule before reviewing removal."); }
         RetireUriRemoval();
         if (!permissions.IsCurrent(uri))

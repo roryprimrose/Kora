@@ -273,6 +273,32 @@ public sealed class ChatModelPickerTests
         draft.OnDeviceOnly.Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData(ProviderService.Claude, ProviderCatalogueStatus.Unavailable, "Kora couldn't load the model list. Check Settings > Models > Claude.")]
+    [InlineData(ProviderService.Copilot, ProviderCatalogueStatus.Unavailable, "Kora couldn't load the model list. Check Settings > Models > GitHub Copilot.")]
+    [InlineData(ProviderService.Claude, ProviderCatalogueStatus.AuthenticationRequired, "Sign in under Settings > Models > Claude to see models.")]
+    public void AnOnlineServiceWithoutASavedModelOrModelListSaysWhereToFixItWithoutAnAccountAction(
+        ProviderService service, ProviderCatalogueStatus status, string expected)
+    {
+        var original = Observation();
+        var observation = new ProviderCatalogueObservation(original.Installation, original.Catalogues.Select(item =>
+            item.Service != service ? item
+                : new ProviderCapabilityCatalogue(service, status, null, item.Revision, item.ObservedAt, item.ValidUntil, [])).ToArray());
+        var app = new ProviderProfilePreferences(ProviderService.Local, []);
+        var draft = new SessionProviderDraft(new(new(new(Guid.NewGuid()), new(1), true), 0, SessionProviderOverrides.Inherit, false),
+            app, observation, null, RequestOrigin.LocalUi, static () => true, 1,
+            SessionProviderOverrides.Inherit.Explain(app, observation, Now), Now);
+
+        var group = ChatModelPicker.Build(draft, null, null, new()).Single(item => item.Service == service);
+
+        group.Status.Should().Be(expected);
+        group.RecoveryLabel.Should().BeNull();
+        var appDefault = group.Defaults.Should().ContainSingle().Which;
+        appDefault.Label.Should().Be("Starting model · unavailable: no model was saved for this provider");
+        appDefault.Enabled.Should().BeFalse();
+        group.Rows.Should().OnlyContain(row => row.Model == null);
+    }
+
     [Fact]
     public void ACurrentEmptyCatalogueExplainsMissingModelsWithoutInventingAnAccountFailure()
     {
@@ -510,6 +536,22 @@ public sealed class ChatModelPickerTests
             app, observation, local, RequestOrigin.LocalUi, static () => true, 1, ProviderSelectionAvailability.Available, Now);
 
         ChatModelPicker.ChipLabel(draft).Should().Be("On-device · Qwen · High");
+    }
+
+    [Fact]
+    public void ASavedOnDeviceStartingModelSaysWhyItCannotStartWhenOllamaIsMissing()
+    {
+        var local = new ProviderProfileTuple(ProviderService.Local, new("account"), new(1), new("model-1"), new("high"), new("window"));
+        var app = new ProviderProfilePreferences(ProviderService.Local, [local]);
+        var observation = Observation();
+        var draft = new SessionProviderDraft(new(new(new(Guid.NewGuid()), new(1), true), 0, SessionProviderOverrides.Inherit, false),
+            app, observation, null, RequestOrigin.LocalUi, static () => true, 1,
+            SessionProviderOverrides.Inherit.Explain(app, observation, Now), Now);
+
+        var group = ChatModelPicker.Build(draft, null, null, new()).Single(item => item.Service == ProviderService.Local);
+
+        group.Defaults.Should().ContainSingle().Which.Should().Match<ChatModelRow>(row => !row.Enabled
+            && row.Label == "Starting model · unavailable: Ollama isn't installed or couldn't be confirmed");
     }
 
     [Fact]

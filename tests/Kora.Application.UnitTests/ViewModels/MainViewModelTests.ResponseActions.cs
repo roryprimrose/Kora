@@ -305,6 +305,7 @@ public sealed partial class MainViewModelTests
     [InlineData("system")]
     [InlineData("invocation")]
     [InlineData("cancelled")]
+    [InlineData("cancelled-while-reading")]
     [InlineData("read-failure")]
     [InlineData("save-failure")]
     public async Task Only_the_current_native_greeting_can_decline_initial_listening_once(string scenario)
@@ -325,6 +326,16 @@ public sealed partial class MainViewModelTests
         if (scenario is "owner" or "rebind") { main.BindVoiceOwnershipGate(() => scenario is not "owner"); }
         if (scenario is "locked") { f.Session.IsUnlocked = false; }
         if (scenario is "read-failure") { f.VoiceConsent.Failure = new IOException(); }
+        using var cancellation = new CancellationTokenSource();
+        if (scenario is "cancelled") { await cancellation.CancelAsync(); }
+        if (scenario is "cancelled-while-reading")
+        {
+            f.VoiceConsent.BeforeLoad = () =>
+            {
+                cancellation.Cancel();
+                cancellation.Token.ThrowIfCancellationRequested();
+            };
+        }
         if (scenario is "save-failure") { f.VoiceConsent.BeforeSave = _ => { writes++; throw new IOException(); }; }
         var origin = scenario switch
         {
@@ -339,7 +350,7 @@ public sealed partial class MainViewModelTests
         var observations = 0;
         bool NativeCurrent() => scenario is not "native" && (scenario is not "retired-after-read" || ++observations == 1);
         Task Click() => frame.ExecuteNativeAsync(main, decline, NativeCurrent,
-            static () => throw new InvalidOperationException("Declining must not navigate."), new CancellationToken(scenario is "cancelled"));
+            static () => throw new InvalidOperationException("Declining must not navigate."), cancellation.Token);
         await Click();
         await Click();
         writes.Should().Be(scenario is "current" or "save-failure" or "granted" ? 1 : 0);
@@ -351,6 +362,11 @@ public sealed partial class MainViewModelTests
         {
             main.ResponseBody.Should().Contain(scenario is "read-failure" ? "Nothing was saved" : "could not be confirmed");
             main.ResponseActions.Should().ContainSingle().Which.SettingsPath.Should().Be("settings.speech-audio.input.listening-permission");
+        }
+        if (scenario is "cancelled-while-reading")
+        {
+            main.ResponseFeedback.Should().BeSameAs(frame);
+            main.ResponseBody.Should().NotContain("Nothing was saved").And.NotContain("could not be confirmed");
         }
         if (scenario is "current")
         {

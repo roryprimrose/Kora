@@ -653,6 +653,7 @@ public sealed partial class ModelTurnHostTests
     [InlineData("source")]
     [InlineData("private")]
     [InlineData("disposed")]
+    [InlineData("held")]
     public async Task LifecycleReviewCannotInventAdmissionOrCleanUpUnknownWork(string fault)
     {
         using var f = new Fixture();
@@ -660,10 +661,17 @@ public sealed partial class ModelTurnHostTests
         await using var service = f.ConversationService(host, execution: host);
         if (fault is "private") { f.CanControl = false; }
         if (fault is "disposed") { await service.DisposeAsync(); }
-        await service.Invoking(value => value.ReviewApplicationLifecycleAsync(
+        using var held = fault is "held" ? await service.ReviewApplicationLifecycleAsync(ApplicationLifecycleOperation.Exit,
+            RequestOrigin.LocalUi, () => true, Token) : null;
+        var refused = await service.Invoking(value => value.ReviewApplicationLifecycleAsync(
             fault is "operation" ? (ApplicationLifecycleOperation)99 : ApplicationLifecycleOperation.Exit,
             fault is "origin" ? RequestOrigin.HostSystem : RequestOrigin.LocalUi, () => fault is not "source", Token))
             .Should().ThrowAsync<Exception>();
+        if (fault is "disposed" or "held")
+        {
+            refused.Which.Should().BeOfType<ApplicationLifecycleRefusedException>().Which.Reason.Should().Be(
+                fault is "held" ? ApplicationLifecycleRefusal.ReviewActive : ApplicationLifecycleRefusal.ConversationsClosed);
+        }
         f.Adapter.Calls.Should().Be(0);
         f.CancelAudit.Events.Should().BeEmpty();
     }

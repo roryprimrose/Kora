@@ -7027,11 +7027,16 @@ public sealed partial class MainViewModelTests : IDisposable
         public sealed class FakeVoiceConsentPreferences : IVoiceConsentPreferences
         {
             public Action<bool>? BeforeSave { get; set; }
+            public Action? BeforeLoad { get; set; }
             public bool? Consent { get; set; } = true;
 
             public Exception? Failure { get; set; }
 
-            public bool? Load() => Failure is { } error ? throw error : Consent;
+            public bool? Load()
+            {
+                BeforeLoad?.Invoke();
+                return Failure is { } error ? throw error : Consent;
+            }
 
             public void Save(bool consent)
             {

@@ -28,7 +28,11 @@ public sealed partial class MainViewModelTests
         BindEvidenceSelection(host);
         host.EvidenceVoiceRequested += capture =>
         {
+            capture.IsCurrent.Should().BeFalse("no native page has been bound yet");
             capture.TryBindPage(3, more, () => true).Should().BeTrue();
+            capture.IsCurrent.Should().BeTrue();
+            capture.TryBindPage(9, !more, () => true).Should().BeFalse("a capture binds only its first native page");
+            (capture.RecordCount, capture.HasMore).Should().Be((3, more));
             return Task.FromResult(true);
         };
         await f.RaiseActivatedTranscriptAsync("Kora, " + phrase, 1);
@@ -84,6 +88,7 @@ public sealed partial class MainViewModelTests
             current = false;
         }
         active.IsAdmitted.Should().BeFalse();
+        active.IsCurrent.Should().BeFalse();
         release.TrySetResult();
         await pending;
         host.Transcript.Should().NotContain("Evidence log:");

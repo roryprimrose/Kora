@@ -15,6 +15,18 @@ namespace Kora.Application.UnitTests.ViewModels;
 public sealed partial class MainViewModelTests
 {
     [Fact]
+    public async Task WithoutSpeechTextSettingsCaptionControlsOfferNothingToChange()
+    {
+        var fixture = new Fixture();
+        using var model = fixture.ViewModel;
+        await model.InitializeAsync();
+        model.SpeechTextChoices.Should().BeEmpty();
+        model.HasSavedCaptionEmphasis.Should().BeFalse();
+        model.CanChangeSpeechText.Should().BeFalse();
+        model.CanChooseSpeechCaptionDisplay.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task IndependentCaptionRowsSaveAndResetOnlyTheirOwnValuesAndPreserveDrafts()
     {
         var fixture = new Fixture(enableSpeechText: true);
@@ -241,6 +253,7 @@ public sealed partial class MainViewModelTests
         fixture.CaptionPreferences.Options.Should().BeNull();
         fixture.Audit.Events.Should().NotContain(item => item.Outcome == Kora.Core.Auditing.SecurityAuditOutcome.Succeeded);
         fixture.ViewModel.SpeechTextConfigurationStatus.Should().Be("This setting could not be used. Speech-text preference or admission/evidence is unconfirmed. Captions remain off; inspect saved state and audit receipts before explicit repair.");
+        fixture.ViewModel.HasSavedCaptionEmphasis.Should().BeFalse("an unconfirmed caption setting offers no emphasis reset");
         fixture.TextToSpeech.SpokenText.Should().BeNull();
         fixture.ViewModel.SpeechCaptionText.Should().BeNull();
 

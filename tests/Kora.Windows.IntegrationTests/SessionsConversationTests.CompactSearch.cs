@@ -20,7 +20,7 @@ public sealed partial class SessionsConversationTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
-    public async Task CompactSearchSharesQueryPagesKeyboardAndSavedBaselineWithoutReadingOnOpenOrTyping(bool done, bool compactFirst)
+    public async Task CompactSearchPagesByKeyboardWithoutChangingChatSearchOrSavedBaseline(bool done, bool compactFirst)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -37,7 +37,7 @@ public sealed partial class SessionsConversationTests
             }
             var model = composed.Model;
             var owner = new SessionsPresentationOwner(model);
-            var workspace = new SessionsWindow(model, owner);
+            var workspace = new ChatTestWindow(model, owner);
             var compact = new CompactSessionWindow(model, owner);
             workspace.Show();
             compact.Show();
@@ -54,19 +54,17 @@ public sealed partial class SessionsConversationTests
                 var audit = WindowsSqliteConversationTests.AuditText(f);
                 var field = compact.FindControl<TextBox>("ConversationQuery")!;
                 field.Text = "marker";
-                workspace.FindControl<TextBox>("ConversationQuery")!.Text.Should().Be("marker");
+                model.ContentQuery.Should().BeEmpty();
                 model.ConversationSearchMessages.Should().BeEmpty();
                 Click(compact, "SearchConversation");
                 await compact.ConversationOperation;
                 model.ConversationSearchMessages.Should().HaveCount(25);
-                workspace.FindControl<ListBox>("ConversationSearchResults")!.ItemsSource!.Cast<ConversationMessage>()
-                    .Should().Equal(model.ConversationSearchMessages);
                 compact.FindControl<ListBox>("ConversationSearchResults")!.ItemsSource!.Cast<ConversationMessage>()
                     .Should().Equal(model.ConversationSearchMessages);
                 model.CanNextConversationSearch.Should().BeTrue();
-                workspace.FindControl<Button>("NextConversationSearch")!.IsEnabled.Should().BeTrue();
-                Click(workspace, "NextConversationSearch");
-                await workspace.ConversationOperation;
+                compact.FindControl<Button>("NextConversationSearch")!.IsEnabled.Should().BeTrue();
+                Click(compact, "NextConversationSearch");
+                await compact.ConversationOperation;
                 model.ConversationSearchMessages.Single().Sequence.Should().Be(26);
                 model.CanNextConversationSearch.Should().BeFalse();
                 model.ConversationSearchStatus.Should().BeEmpty("a search with matches is routine");
@@ -82,23 +80,23 @@ public sealed partial class SessionsConversationTests
                 workspace.IsVisible.Should().BeTrue();
                 model.ConversationQuery.Should().BeEmpty();
                 model.ConversationSearchMessages.Should().BeEmpty();
-                workspace.FindControl<TextBox>("ConversationQuery")!.Text = "Unavailable";
+                model.ConversationQuery = "Unavailable";
                 field.Text.Should().Be("Unavailable");
                 field.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
                 await compact.ConversationOperation;
                 model.ConversationSearchMessages.Should().HaveCount(25);
-                Click(workspace, "ClearConversationSearch");
+                Click(compact, "ClearConversationSearch");
                 model.ConversationQuery.Should().BeEmpty();
                 field.Text = "marker";
-                workspace.FindControl<TextBox>("ConversationQuery")!.RaiseEvent(
-                    new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
-                await workspace.ConversationOperation;
+                field.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+                await compact.ConversationOperation;
                 var first = compactFirst ? (Window)compact : workspace;
-                var survivor = compactFirst ? (Window)workspace : compact;
                 first.Close();
                 model.ConversationSearchMessages.Should().HaveCount(25);
                 model.ConversationQuery.Should().Be("marker");
-                Click(survivor, "ClearConversationSearch");
+                model.ContentQuery.Should().BeEmpty();
+                if (compactFirst) { model.ClearConversationSearch(); }
+                else { Click(compact, "ClearConversationSearch"); }
                 model.ComposerBody = "saved baseline";
                 model.ComposerDirty.Should().BeTrue("nonempty unsent text is never treated as saved");
                 (await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token)).Draft.Body.Should().Be("saved baseline");
@@ -127,9 +125,7 @@ public sealed partial class SessionsConversationTests
             await using var composed = new Composition(f);
             var model = composed.Model;
             var owner = new SessionsPresentationOwner(model);
-            var workspace = new SessionsWindow(model, owner);
             var compact = new CompactSessionWindow(model, owner);
-            workspace.Show();
             compact.Show();
             try
             {
@@ -158,9 +154,7 @@ public sealed partial class SessionsConversationTests
                 model.ConversationSubmittedThrough.Should().BeEmpty();
                 model.ConversationTaskStateChoice.Value.Should().BeNull();
                 model.ConversationSearchMessages.Should().BeEmpty();
-                workspace.FindControl<TextBox>("ConversationQuery")!.Text.Should().BeNullOrEmpty();
                 compact.FindControl<TextBox>("ConversationQuery")!.Text.Should().BeNullOrEmpty();
-                workspace.FindControl<ListBox>("ConversationSearchResults")!.ItemCount.Should().Be(0);
                 compact.FindControl<ListBox>("ConversationSearchResults")!.ItemCount.Should().Be(0);
             }
             finally { owner.Revoke(); }
@@ -206,9 +200,7 @@ public sealed partial class SessionsConversationTests
             await using var composed = new Composition(f, conversationReader: reader);
             var model = composed.Model;
             var owner = new SessionsPresentationOwner(model);
-            var workspace = new SessionsWindow(model, owner);
             var compact = new CompactSessionWindow(model, owner);
-            workspace.Show();
             compact.Show();
             try
             {
@@ -220,17 +212,17 @@ public sealed partial class SessionsConversationTests
                 Click(compact, "SearchConversation");
                 var pending = compact.ConversationOperation;
                 pending.IsCompleted.Should().BeFalse();
-                workspace.FindControl<Button>("CancelConversationSearch")!.IsEnabled.Should().BeTrue();
+                compact.FindControl<Button>("CancelConversationSearch")!.IsEnabled.Should().BeTrue();
                 switch (revoke)
                 {
-                    case "cancel": Click(workspace, "CancelConversationSearch"); break;
+                    case "cancel": Click(compact, "CancelConversationSearch"); break;
                     case "escape": compact.FindControl<TextBox>("ConversationQuery")!.RaiseEvent(
                         new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape }); break;
-                    case "edit": workspace.FindControl<TextBox>("ConversationQuery")!.Text = "new query"; break;
-                    case "role": workspace.FindControl<ComboBox>("ConversationRole")!.SelectedItem = ConversationSearchRole.HOST; break;
-                    case "from": workspace.FindControl<TextBox>("ConversationSubmittedFrom")!.Text = "2026-10-01T00:00:00.0000000+00:00"; break;
+                    case "edit": compact.FindControl<TextBox>("ConversationQuery")!.Text = "new query"; break;
+                    case "role": model.ConversationRole = ConversationSearchRole.HOST; break;
+                    case "from": model.ConversationSubmittedFrom = "2026-10-01T00:00:00.0000000+00:00"; break;
                     case "through": compact.FindControl<TextBox>("ConversationSubmittedThrough")!.Text = "2026-10-31T00:00:00.0000000+00:00"; break;
-                    case "task-state": workspace.FindControl<ComboBox>("ConversationTaskState")!.SelectedItem =
+                    case "task-state": model.ConversationTaskStateChoice =
                         model.ConversationTaskStates.Single(option => option.Value == HostTaskState.Unavailable); break;
                     case "private": composed.Access.CanInspect = false; break;
                     case "control": composed.Access.ControlRevision++; break;
@@ -255,9 +247,7 @@ public sealed partial class SessionsConversationTests
                 model.ConversationQuery.Should().Be(revoke switch
                 { "edit" => "new query", "role" or "from" or "through" or "task-state" => "marker", _ => string.Empty });
                 model.ConversationRole.Should().Be(revoke is "role" ? ConversationSearchRole.HOST : ConversationSearchRole.All);
-                workspace.FindControl<ComboBox>("ConversationRole")!.SelectedItem.Should().Be(model.ConversationRole);
                 compact.FindControl<ComboBox>("ConversationRole")!.SelectedItem.Should().Be(model.ConversationRole);
-                workspace.FindControl<TextBox>("ConversationQuery")!.Text.Should().Be(model.ConversationQuery);
                 compact.FindControl<TextBox>("ConversationQuery")!.Text.Should().Be(model.ConversationQuery);
                 if (revoke is "cancel" or "escape" or "edit" or "role" or "from" or "through" or "task-state" or "lifecycle")
                 { model.ComposerBody.Should().Be("dirty independent"); }

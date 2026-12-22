@@ -61,7 +61,7 @@ public sealed partial class SessionsConversationTests
             }
             var model = composed.Model;
             var owner = new SessionsPresentationOwner(model);
-            var window = new SessionsWindow(model, owner);
+            var window = new CompactSessionWindow(model, owner);
             window.Show();
             try
             {
@@ -107,7 +107,7 @@ public sealed partial class SessionsConversationTests
                 f.Count("host_questions").Should().Be(0);
                 model.SelectedSessionRecord!.Authority.IsActive.Should().Be(!done);
             }
-            finally { window.ClosePrivate(); }
+            finally { owner.Revoke(); }
             model.ConversationSearchMessages.Should().BeEmpty();
         });
     }
@@ -180,7 +180,8 @@ public sealed partial class SessionsConversationTests
             });
             await using var composed = new Composition(f, conversationReader: reader);
             var model = composed.Model;
-            var window = new SessionsWindow(model);
+            var owner = new SessionsPresentationOwner(model);
+            var window = new CompactSessionWindow(model, owner);
             window.Show();
             try
             {
@@ -205,7 +206,7 @@ public sealed partial class SessionsConversationTests
                 model.CanCancelConversationSearch.Should().BeFalse();
                 if (retirement is not "private") { model.ComposerBody.Should().Be("independent input"); }
             }
-            finally { window.ClosePrivate(); }
+            finally             { owner.Revoke(); }
         });
     }
 }

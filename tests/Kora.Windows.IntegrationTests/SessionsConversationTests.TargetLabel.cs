@@ -34,7 +34,7 @@ public sealed partial class SessionsConversationTests
             }
             var model = composed.Model;
             var owner = new SessionsPresentationOwner(model);
-            var workspace = new SessionsWindow(model, owner);
+            var workspace = new ChatTestWindow(model, owner);
             var compact = new CompactSessionWindow(model, owner);
             workspace.Show();
             compact.Show();
@@ -80,14 +80,18 @@ public sealed partial class SessionsConversationTests
                 var auditsBefore = WindowsSqliteConversationTests.AuditText(f);
                 var tasksBefore = f.Count("host_tasks");
                 model.ComposerTarget.Should().Be(expected);
-                foreach (var view in new Window[] { workspace, compact })
+                var label = compact.FindControl<NamedTextBlock>("ComposerTargetLabel")!;
+                label.Text.Should().Be(expected);
+                ControlAutomationPeer.CreatePeerForElement(label)!.GetName().Should().Contain(expected)
+                    .And.NotContain("generation").And.NotContain("revision").And.NotContain("epoch");
+                var title = workspace.FindControl<TextBlock>("ConversationHeading")!;
+                title.Text.Should().Be(model.InteractionTarget);
+                if (model.SelectedSessionRecord is not null)
                 {
-                    var label = view.FindControl<NamedTextBlock>("ComposerTargetLabel")!;
-                    label.Text.Should().Be(expected);
-                    var accessible = ControlAutomationPeer.CreatePeerForElement(label)!.GetName();
-                    accessible.Should().Contain(expected)
-                        .And.NotContain("generation").And.NotContain("revision").And.NotContain("epoch");
+                    title.Text.Should().Contain(expected.Split('\n')[0]["Conversation: ".Length..])
+                        .And.NotContain(model.SelectedSessionRecord.Authority.SessionId.Value.ToString("D"));
                 }
+                HostedSearchFixture.Composer(workspace).Text.Should().Be(model.ComposerBody);
                 WindowsSqliteConversationTests.AuditText(f).Should().Be(auditsBefore);
                 f.Count("host_tasks").Should().Be(tasksBefore);
             }

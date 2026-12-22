@@ -42,8 +42,13 @@ public sealed partial class SessionsConversationTests
             var model = composed.Model;
             await model.RefreshAsync();
             await model.SelectAsync(model.Sessions.Single());
-            var host = new SessionsWindow(model);
+            var host = new ChatTestWindow(model);
             host.Show();
+            host.GetVisualDescendants().OfType<SessionDictationButton>().Should().BeEmpty(
+                "primary Chat must not offer a literal-dictation launcher");
+            var pushToTalk = host.FindControl<Button>("SessionPushToTalk")!;
+            pushToTalk.Should().NotBeOfType<SessionDictationButton>();
+            AutomationProperties.GetName(pushToTalk).Should().Be("Push to talk; hold while speaking");
             using var privacy = new ActivatedVoiceRecognitionTests.FakePrivacy();
             var factory = new ActivatedVoiceRecognitionTests.FakeFactory();
             var native = new ActivatedVoiceRecognitionTests.FakeCapture();
@@ -70,7 +75,7 @@ public sealed partial class SessionsConversationTests
                 Dispatcher.UIThread.RunJobs();
                 preview.Text.Should().Be("PRIVATE_LATEST");
                 model.ComposerBody.Should().BeEmpty();
-                host.FindControl<TextBox>("ConversationComposer")!.Text.Should().BeEmpty();
+                HostedSearchFixture.Composer(host).Text.Should().BeEmpty();
                 adapter.Calls.Should().Be(0);
                 f.Count("conversation_messages").Should().Be(0);
                 f.Count("conversation_drafts").Should().Be(0);

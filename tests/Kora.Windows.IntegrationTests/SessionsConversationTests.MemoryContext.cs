@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using AwesomeAssertions;
+using Kora.Application.Configuration;
 using Kora.Application.Dependencies;
 using Kora.Application.ViewModels;
 using Kora.Core.Diagnostics;
@@ -469,6 +470,154 @@ public sealed partial class SessionsConversationTests
                 wire.RootElement.GetProperty("Evidence").GetArrayLength().Should().Be(0);
             }
             finally { hosted.Shell.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task AccountQuestionReviewsOnlyChosenMemoriesAndRetiresEditedOrExpiredConsent()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var adapter = new MemoryAnswerAdapter();
+            new LocalProviderProfilePreferences(f.Paths).Save(new(ProviderService.Local, [HandoffCatalogue.Local]));
+            await using var composition = new Composition(f, adapter: adapter, memoryContext: true,
+                localRequestCatalogue: new HandoffCatalogue(f));
+            var model = composition.Model;
+            await model.RefreshAsync();
+            await model.SelectAsync(model.Sessions.Single());
+            model.ComposerBody = "Keep this unrelated draft";
+            await using var hosted = new HostedMemoryFixture();
+            await hosted.OpenMemoryChatAsync(model);
+            var panel = await hosted.OpenSavedMemoryPanelAsync(account: true);
+            const string first = "Use only metric units";
+            const string second = "Prefer concise examples";
+            const string excluded = "Unselected private value";
+            foreach (var (category, value) in new[] { (MemoryContentClass.Decision, first),
+                (MemoryContentClass.ResponsePreference, second), (MemoryContentClass.ExplicitFact, excluded) })
+            {
+                await ProposeAccountMemoryAsync(hosted, panel, category, value);
+                await hosted.ClickHostedMemoryAsync(panel, "AcceptAccountMemory");
+                await hosted.ClickHostedMemoryAsync(panel, "SaveAccountMemory");
+            }
+            await hosted.PressHostedMemoryAsync(panel, "AskAccountMemories");
+            var choices = panel.FindControl<ListBox>("AccountQuestionMemories")!;
+            choices.SelectedItems!.Count.Should().Be(0);
+            model.MemoryContextSelection.Should().BeEmpty();
+            model.InspectedMemoryText.Should().BeEmpty();
+            panel.FindControl<Button>("SelectMemories")!.IsEffectivelyVisible.Should().BeFalse();
+            choices.SelectedItems.Add(choices.Items[0]);
+            choices.SelectedItems.Add(choices.Items[1]);
+            var input = panel.FindControl<TextBox>("MemoryQuestion")!;
+            input.Text = "What should I do?";
+            await hosted.ClickHostedMemoryAsync(panel, "ReviewQuestion");
+            model.CanConfirmMemoryContext.Should().BeTrue(model.ConversationStatus);
+            var reader = panel.FindControl<TextBox>("AccountQuestionReview")!;
+            reader.IsReadOnly.Should().BeTrue();
+            reader.Text.Should().Contain("this Windows account").And.Contain("without tools")
+                .And.Contain(first).And.Contain("Decision").And.Contain(second).And.Contain("ResponsePreference")
+                .And.Contain("What should I do?").And.NotContain(excluded);
+            foreach (var row in model.MemoryRecords)
+            {
+                reader.Text.Should().NotContain(row.Id.ToString("D")).And.NotContain(row.Scope.Identity.ToString("D"));
+            }
+            var edited = model.CaptureChatMemoryAnswer();
+            input.Text = "Which two preferences apply?";
+            await edited();
+            reader.Text.Should().BeNullOrEmpty();
+            await hosted.ClickHostedMemoryAsync(panel, "ReviewQuestion");
+            model.CanConfirmMemoryContext.Should().BeTrue(model.ConversationStatus);
+            var changed = model.CaptureChatMemoryAnswer();
+            choices.SelectedItems.Remove(choices.Items[1]);
+            await changed();
+            model.CanConfirmMemoryContext.Should().BeFalse();
+            choices.SelectedItems.Add(choices.Items[1]);
+            await hosted.ClickHostedMemoryAsync(panel, "ReviewQuestion");
+            model.CanConfirmMemoryContext.Should().BeTrue(model.ConversationStatus);
+            var expired = model.CaptureChatMemoryAnswer();
+            f.Time.Now = f.Time.Now.AddMinutes(2);
+            await expired();
+            model.CanConfirmMemoryContext.Should().BeFalse();
+            model.ChatMemoryReview.Should().BeEmpty();
+            f.Count("conversation_messages").Should().Be(0);
+            adapter.Calls.Should().Be(0);
+
+            await hosted.ClickHostedMemoryAsync(panel, "ReviewQuestion");
+            var selected = model.MemoryContextSelection.ToArray();
+            selected.Should().HaveCount(2);
+            var consumed = model.CaptureChatMemoryAnswer();
+            await hosted.PressHostedMemoryAsync(panel, "ConfirmQuestion");
+            await consumed();
+            adapter.Calls.Should().Be(1);
+            using var wire = JsonDocument.Parse(adapter.Wire!);
+            var evidence = wire.RootElement.GetProperty("Evidence").EnumerateArray().ToArray();
+            evidence.Should().HaveCount(2);
+            evidence.Select(row => row.GetProperty("Disclosure").GetInt32()).Should()
+                .OnlyContain(disclosure => disclosure == (int)ModelEvidenceDisclosure.LocalOnly);
+            wire.RootElement.GetProperty("Tools").GetArrayLength().Should().Be(0);
+            wire.RootElement.GetProperty("ToolMode").GetInt32().Should().Be((int)ModelToolMode.None);
+            var content = string.Join("\n", evidence.Select(row => row.GetProperty("Content").GetString()));
+            content.Should().Contain(first).And.Contain(second).And.NotContain(excluded);
+            var message = (await f.Store.ReadConversationPageAsync(f.Request.SessionId, null, 25, f.Token)).Messages.Single();
+            message.Body.Should().Be("Which two preferences apply?");
+            message.SubmittedContext!.ProfileMemorySources.Should().Equal(selected.Select(row =>
+                new SubmittedProfileMemorySource(new(row.Id), new(row.Revision), new(row.Scope.Identity))));
+            model.ComposerBody.Should().Be("Keep this unrelated draft");
+            model.MemoryContextSelection.Should().BeEmpty();
+            f.Count("conversation_messages").Should().Be(1);
+        });
+    }
+
+    [Fact]
+    public async Task AccountQuestionNeverTrimsAnOversizedSelectionOrCarriesItToAnotherScope()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            await using var composition = new Composition(f, memoryContext: true);
+            var model = composition.Model;
+            await model.RefreshAsync();
+            await model.SelectAsync(model.Sessions.Single());
+            model.DeviceProfileMemory = true;
+            for (var index = 0; index < 17; index++)
+            {
+                model.MemoryDraft = $"Account fact {index}";
+                await model.ProposeMemoryAsync();
+                model.SelectMemory(model.MemoryRecords.Single(row => row.Review == MemoryReviewState.Proposed));
+                await model.InspectMemoryAsync();
+                await model.ReviewMemoryAsync(true);
+                await model.AdmitMemoryAsync();
+            }
+            await using var hosted = new HostedMemoryFixture();
+            await hosted.OpenMemoryChatAsync(model);
+            var panel = await hosted.OpenSavedMemoryPanelAsync(account: true);
+            await hosted.ClickHostedMemoryAsync(panel, "AskAccountMemories");
+            var list = panel.FindControl<ListBox>("AccountQuestionMemories")!;
+            list.Items.Count.Should().Be(17);
+            var selection = list.SelectedItems!;
+            foreach (var row in list.Items) { selection.Add(row); }
+            panel.FindControl<TextBox>("MemoryQuestion")!.Text = "Use all selected facts.";
+            selection.Count.Should().Be(17);
+            model.MemoryContextSelection.Should().BeEmpty();
+            panel.FindControl<Button>("ReviewQuestion")!.IsEffectivelyEnabled.Should().BeFalse();
+            panel.FindControl<TextBlock>("AccountSelectionStatus")!.Text.Should().Contain("16");
+            selection.RemoveAt(16);
+            await hosted.ClickHostedMemoryAsync(panel, "ReviewQuestion");
+            model.CanConfirmMemoryContext.Should().BeTrue(model.ConversationStatus);
+            model.MemoryContextSelection.Should().HaveCount(16);
+            var readback = panel.FindControl<TextBox>("AccountQuestionReview")!;
+            readback.Text.Should().Contain("16 memories").And.Contain("Use all selected facts.");
+            var stale = model.CaptureChatMemoryAnswer();
+            await hosted.ClickHostedMemoryAsync(panel, "SessionMemories");
+            await stale();
+            model.MemoryContextSelection.Should().BeEmpty();
+            model.ChatMemoryReview.Should().BeEmpty();
+            readback.Text.Should().BeNullOrEmpty();
+            f.Count("conversation_messages").Should().Be(0);
         });
     }
 

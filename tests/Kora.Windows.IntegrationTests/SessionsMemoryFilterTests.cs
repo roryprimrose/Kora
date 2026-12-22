@@ -22,6 +22,7 @@ using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
 using Kora.Core.Memory;
+using Kora.Core.Memory.DeviceProfile;
 using Kora.Core.Storage;
 using Kora.Core.Tools;
 using Kora.Windows.IntegrationTests.Audio;
@@ -937,7 +938,7 @@ public sealed partial class SessionsMemoryFilterTests
         }
     }
 
-    private sealed class CountingStore(IMemoryStore inner) : IMemoryStore
+    private sealed class CountingStore(WindowsSqliteHostInteractionStore inner) : IMemoryStore, IDeviceProfileMemoryStore
     {
         internal int Calls { get; private set; }
         internal bool Hold { get; set; }
@@ -958,6 +959,15 @@ public sealed partial class SessionsMemoryFilterTests
         {
             Calls++;
             var result = await inner.TransactMemoryAsync(request, boundary, transition, admitted, token);
+            AfterTransaction?.Invoke(result);
+            return result;
+        }
+
+        public async ValueTask<MemoryResult> TransactDeviceProfileMemoryAsync(HostRequest request, MemoryBoundary boundary,
+            Func<ImmutableArray<MemoryRecord>, MemoryStorageCommit> transition, Func<bool> admitted, CancellationToken token)
+        {
+            Calls++;
+            var result = await inner.TransactDeviceProfileMemoryAsync(request, boundary, transition, admitted, token);
             AfterTransaction?.Invoke(result);
             return result;
         }

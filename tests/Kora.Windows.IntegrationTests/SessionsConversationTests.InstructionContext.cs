@@ -36,39 +36,36 @@ public sealed partial class SessionsConversationTests
             var model = subject.Model;
             await using var hosted = await OpenHostedActionAsync(model);
             var chat = hosted.Chat;
-            try
-            {
-                await model.RefreshAsync();
-                await model.SelectAsync(model.Sessions.Single());
-                await model.ReadConversationAsync();
-                model.ComposerBody = "Use concise guidance for this answer.";
-                await ChooseChatSource(chat, "UseInstruction");
-                source.Reads.Should().Be(0, "candidate enumeration never reads sources");
-                chat.FindControl<ComboBox>("InstructionSelection")!.SelectedItem = model.InstructionChoices.Single();
-                model.CanSubmitInstruction.Should().BeFalse();
-                ClickHostedAction(chat, "ReviewInstruction");
-                await chat.Operation;
-                model.InstructionReviewText.Should().Contain(snapshot.Document.Text).And.Contain(model.ComposerBody);
-                model.CanSubmitInstruction.Should().BeTrue();
-                f.Count("conversation_messages").Should().Be(0);
-                ClickHostedAction(chat, "SubmitInstruction");
-                await chat.Operation;
-                model.ConversationStatus.Should().BeEmpty("a genuine retained answer is routine");
-                var answer = model.ConversationMessages.Single();
-                answer.AssistantResponse!.Body.Should().Be("An actual retained local answer.");
-                (await f.Store.ReadConversationMessageAsync(f.Request.SessionId, answer.Request.RequestId, f.Token)).Should().Be(answer);
-                model.CanSubmitInstruction.Should().BeFalse();
-                model.InstructionReviewText.Should().NotContain(snapshot.Document.Text);
-                f.Count("scoped_grants").Should().Be(0);
-                f.Count("host_questions").Should().Be(0);
-                model.ComposerBody = "Next ordinary request";
-                await model.SubmitConversationAsync();
-                model.ConversationMessages[^1].AssistantResponse!.Body.Should().Be("An ordinary answer without instruction evidence.");
-                hosted.Window.Hide();
-                model.InstructionChoices.Should().BeEmpty();
-                model.InstructionChoice.Should().BeNull();
-            }
-            finally { hosted.Window.Hide(); }
+            await model.RefreshAsync();
+            await model.SelectAsync(model.Sessions.Single());
+            await model.ReadConversationAsync();
+            model.ComposerBody = "Use concise guidance for this answer.";
+            await ChooseChatSource(chat, "UseInstruction");
+            source.Reads.Should().Be(0, "candidate enumeration never reads sources");
+            chat.FindControl<ComboBox>("InstructionSelection")!.SelectedItem = model.InstructionChoices.Single();
+            model.CanSubmitInstruction.Should().BeFalse();
+            ClickHostedAction(chat, "ReviewInstruction");
+            await chat.Operation;
+            model.InstructionReviewText.Should().Contain(snapshot.Document.Text).And.Contain(model.ComposerBody);
+            model.CanSubmitInstruction.Should().BeTrue();
+            f.Count("conversation_messages").Should().Be(0);
+            ClickHostedAction(chat, "SubmitInstruction");
+            await chat.Operation;
+            model.ConversationStatus.Should().BeEmpty("a genuine retained answer is routine");
+            var answer = model.ConversationMessages.Single();
+            answer.AssistantResponse!.Body.Should().Be("An actual retained local answer.");
+            (await f.Store.ReadConversationMessageAsync(f.Request.SessionId, answer.Request.RequestId, f.Token)).Should().Be(answer);
+            model.CanSubmitInstruction.Should().BeFalse();
+            model.InstructionReviewText.Should().NotContain(snapshot.Document.Text);
+            f.Count("scoped_grants").Should().Be(0);
+            f.Count("host_questions").Should().Be(0);
+            model.ComposerBody = "Next ordinary request";
+            await model.SubmitConversationAsync();
+            model.ConversationMessages[^1].AssistantResponse!.Body.Should().Be("An ordinary answer without instruction evidence.");
+            hosted.Revoke();
+            await hosted.CloseOperation;
+            model.InstructionChoices.Should().BeEmpty();
+            model.InstructionChoice.Should().BeNull();
         });
     }
 

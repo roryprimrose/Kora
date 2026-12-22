@@ -76,22 +76,24 @@ public sealed partial class SessionsConversationTests
             model.ComposerBody = "Explicitly propose one short-answer preference for this session.";
             await model.SubmitConversationAsync();
             var source = model.ConversationMessages.Single();
-            var owner = new SessionsPresentationOwner(model);
+            await using var hosted = new HostedMemoryFixture();
+            if (surface == 0) { await hosted.OpenMemoryChatAsync(model); }
+            var owner = surface == 0 ? hosted.Presentation : new SessionsPresentationOwner(model);
             Window window = surface switch
             {
-                0 => new SessionsWindow(model, owner),
+                0 => hosted.Shell,
                 1 => new CompactSessionWindow(model, owner),
-                _ => new Window { DataContext = model, Content = new SessionInteractionView { DataContext = model } },
+                _ => new Window { DataContext = model, Content = new SessionInteractionView { DataContext = model }, Width = 1050, Height = 780 },
             };
             if (surface == 2) { owner.Attach(window); }
-            window.Show();
+            if (surface != 0) { window.Show(); }
             try
             {
                 Button Button(string name)
                 {
                     window.UpdateLayout();
                     return window.GetVisualDescendants().OfType<Button>()
-                        .Single(item => string.Equals(item.Name, name, StringComparison.Ordinal));
+                        .Single(item => string.Equals(item.Name, name, StringComparison.Ordinal) && item.IsEffectivelyVisible);
                 }
                 async Task Click(string name)
                 {

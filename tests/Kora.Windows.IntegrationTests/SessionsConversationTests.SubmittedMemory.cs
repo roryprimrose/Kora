@@ -1,8 +1,5 @@
 using System.Text.Json;
 using System.Security.Cryptography;
-using Avalonia.Controls;
-using Avalonia.Interactivity;
-using Avalonia.VisualTree;
 using AwesomeAssertions;
 using Kora.Application.Configuration;
 using Kora.Core.Commands;
@@ -43,11 +40,12 @@ public sealed partial class SessionsConversationTests
                 localRequestCatalogue: new HandoffCatalogue(f)))
             {
                 await PrepareMemoryContext(first.Model, deviceProfile);
+                await using var hosted = new HostedMemoryFixture();
+                await hosted.OpenMemoryChatAsync(first.Model);
+                var panel = await hosted.OpenSavedMemoryPanelAsync(deviceProfile);
                 memory = first.Model.MemoryRecords.Single();
-                first.Model.SelectMemoryContext([memory]);
-                first.Model.MemoryContextRequest = "Question from the exact selected memory.";
-                await first.Model.ReviewMemoryContextAsync();
-                await first.Model.ConfirmMemoryContextAsync();
+                await hosted.OpenSavedMemoryAnswerReviewAsync(panel, memory, "Question from the exact selected memory.");
+                await hosted.ClickHostedMemoryAsync(panel, "ConfirmQuestion");
                 retained = first.Model.ConversationMessages.Single();
                 retained.SubmittedContext.Should().NotBeNull(first.Model.ConversationStatus);
                 if (deviceProfile)
@@ -111,16 +109,9 @@ public sealed partial class SessionsConversationTests
             var audit = WindowsSqliteConversationTests.AuditText(f);
             var tasks = f.Count("host_tasks");
             model.ComposerBody = "independent unsent input";
-            var owner = new SessionsPresentationOwner(model);
-            var window = new SessionsWindow(model, owner);
-            window.Show();
-            window.FindControl<ListBox>("AnswerSourceRecords")!.ScrollIntoView(answer);
-            window.UpdateLayout();
-            var button = window.GetVisualDescendants().OfType<Button>().Single(control =>
-                string.Equals(control.Name, "OpenSubmittedAnswerContext", StringComparison.Ordinal)
-                && control.DataContext is ConversationMessage message && message.Request == answer.Request);
-            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await owner.DetailOperation;
+            await using var hostedDetails = new HostedMemoryFixture();
+            await hostedDetails.OpenMemoryChatAsync(model);
+            await ClickMessageAction(hostedDetails.Chat, "OpenSubmittedAnswerContext", answer);
             var detail = opened.Should().ContainSingle().Subject;
             detail.ConversationMessage.Should().Be(answer);
             detail.Source.Should().Contain(state is "retained" or "profile-mismatch" or "removed"
@@ -149,7 +140,6 @@ public sealed partial class SessionsConversationTests
                 f.Count("host_tasks").Should().Be(tasks);
                 adapter.Calls.Should().Be(1);
                 model.ComposerBody = string.Empty;
-                window.ClosePrivate();
                 return;
             }
             if (state is "retained" && deviceProfile)
@@ -173,8 +163,6 @@ public sealed partial class SessionsConversationTests
                 .Should().ThrowAsync<InvalidOperationException>();
             f.Count("conversation_messages").Should().Be(0);
             f.Count("reviewed_memory").Should().Be(1, "profile retention is independent; Session records retain tombstones");
-            window.ClosePrivate();
-            model.Close();
         });
     }
 }

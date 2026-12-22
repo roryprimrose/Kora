@@ -18,6 +18,8 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionsConversationTests
 {
+    internal static Task OpenMemoryChatMenuAsync(SessionInteractionView chat) => ChooseChatSource(chat, "ShowMemories");
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -227,31 +229,30 @@ public sealed partial class SessionsConversationTests
             var adapter = qualified ? new MemoryAnswerAdapter() : null;
             await using var composition = new Composition(f, adapter: adapter, memoryContext: true);
             var model = composition.Model;
-            var window = new SessionsWindow(model);
-            window.Show();
+            await PrepareMemoryContext(model);
+            await using var hosted = new HostedMemoryFixture();
+            await hosted.OpenMemoryChatAsync(model);
             try
             {
-                await PrepareMemoryContext(model);
+                var panel = await hosted.OpenSavedMemoryPanelAsync();
                 var source = model.MemoryRecords.Single();
-                var list = window.FindControl<ListBox>("MemoryContextRecords")!;
-                list.SelectedItems!.Add(source);
+                model.SelectedMemory.Should().BeNull();
+                model.InspectedMemoryText.Should().BeEmpty();
+                await hosted.OpenSavedMemoryAnswerReviewAsync(panel, source, "Explain the selected decision.");
                 model.MemoryContextSelection.Should().Equal(source);
-                model.MemoryContextRequest = "Explain the selected decision.";
-                var review = window.FindControl<Button>("ReviewMemoryContext")!;
-                review.IsEnabled.Should().BeTrue();
-                review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await window.MemoryContextOperation;
                 model.CanConfirmMemoryContext.Should().BeTrue(model.ConversationStatus);
                 model.MemoryContextDetail.Should().Contain("private reviewed session decision")
                     .And.Contain(nameof(MemoryContentClass.Decision))
                     .And.Contain(source.Scope.Identity.ToString("D"))
                     .And.Contain("Explain the selected decision.");
+                var readback = panel.FindControl<TextBlock>("ReviewText")!;
+                readback.IsEffectivelyVisible.Should().BeTrue();
+                readback.Text.Should().Contain("private reviewed session decision").And.Contain("Explain the selected decision.")
+                    .And.Contain("this conversation").And.Contain("without tools").And.NotContain(source.Scope.Identity.ToString("D"));
                 f.Count("conversation_messages").Should().Be(0);
                 (adapter?.Calls ?? 0).Should().Be(0);
-                var confirm = window.FindControl<Button>("ConfirmMemoryContext")!;
-                confirm.IsEnabled.Should().BeTrue();
-                confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await window.MemoryContextOperation;
+                var confirm = model.CaptureChatMemoryAnswer();
+                await hosted.ClickHostedMemoryAsync(panel, "ConfirmQuestion");
                 var retained = (await f.Store.ReadConversationPageAsync(model.SelectedSessionRecord!.Authority.SessionId,
                     null, 25, f.Token)).Messages.Single();
                 retained.Body.Should().Be("Explain the selected decision.");
@@ -276,13 +277,13 @@ public sealed partial class SessionsConversationTests
                     evidence.GetProperty("Disclosure").GetInt32().Should().Be((int)ModelEvidenceDisclosure.LocalOnly);
                     evidence.GetProperty("Content").GetString().Should().Contain("private reviewed session decision");
                 }
-                await model.ConfirmMemoryContextAsync();
+                await confirm();
                 f.Count("conversation_messages").Should().Be(1, "consumed consent cannot submit again");
-                window.ClosePrivate();
+                await hosted.ClickHostedMemoryAsync(panel, "CloseMemories");
                 model.MemoryContextOutcome.Should().BeEmpty();
                 model.MemoryContextRequest.Should().BeEmpty();
             }
-            finally { window.ClosePrivate(); }
+            finally { hosted.Shell.Close(); }
         });
     }
 
@@ -306,17 +307,16 @@ public sealed partial class SessionsConversationTests
             var adapter = new MemoryAnswerAdapter { Pending = pending.Task };
             await using var composition = new Composition(f, adapter: adapter, memoryContext: true);
             var model = composition.Model;
-            var window = new SessionsWindow(model);
-            window.Show();
+            await PrepareMemoryContext(model, deviceProfile);
+            await using var hosted = new HostedMemoryFixture();
+            await hosted.OpenMemoryChatAsync(model);
             try
             {
-                await PrepareMemoryContext(model, deviceProfile);
+                var panel = await hosted.OpenSavedMemoryPanelAsync(deviceProfile);
                 var source = model.MemoryRecords.Single();
-                model.SelectMemoryContext([source]);
-                model.MemoryContextRequest = "Answer this reviewed fact.";
-                await model.ReviewMemoryContextAsync();
+                await hosted.OpenSavedMemoryAnswerReviewAsync(panel, source, "Answer this reviewed fact.");
                 model.CanConfirmMemoryContext.Should().BeTrue(model.ConversationStatus);
-                var confirmation = model.ConfirmMemoryContextAsync();
+                var confirmation = hosted.ClickHostedMemoryAsync(panel, "ConfirmQuestion");
                 (await Task.WhenAny(adapter.Entered.Task, confirmation).WaitAsync(f.Token)).Should()
                     .BeSameAs(adapter.Entered.Task, model.ConversationStatus);
                 var target = model.SelectedSessionRecord!;
@@ -339,7 +339,7 @@ public sealed partial class SessionsConversationTests
                     }
                 }
                 else if (revoke is "cancel") { model.CancelMemoryContext(); }
-                else { window.ClosePrivate(); }
+                else { hosted.Shell.Close(); }
                 await confirmation;
                 model.MemoryContextDetail.Should().BeEmpty();
                 model.MemoryContextOutcome.Should().NotContain("Answer from reviewed session fact.");
@@ -363,7 +363,6 @@ public sealed partial class SessionsConversationTests
             finally
             {
                 pending.TrySetResult(new(ModelTurnOutcome.Succeeded, ModelProviderSelection.OllamaCandidate, new("late answer", null)));
-                window.ClosePrivate();
             }
         });
     }
@@ -380,21 +379,28 @@ public sealed partial class SessionsConversationTests
             var adapter = new MemoryAnswerAdapter { Pending = pending.Task };
             await using var composition = new Composition(f, adapter: adapter, memoryContext: true);
             var model = composition.Model;
-            var window = new SessionsWindow(model);
-            window.Show();
+            await PrepareMemoryContext(model);
+            await using var hosted = new HostedMemoryFixture();
+            await hosted.OpenMemoryChatAsync(model);
             try
             {
-                await PrepareMemoryContext(model);
-                model.SelectMemoryContext([model.MemoryRecords.Single()]);
-                model.MemoryContextRequest = "Question to cancel.";
-                await model.ReviewMemoryContextAsync();
+                var panel = await hosted.OpenSavedMemoryPanelAsync();
+                await hosted.OpenSavedMemoryAnswerReviewAsync(panel, model.MemoryRecords.Single(), "Question to cancel.");
                 model.CanConfirmMemoryContext.Should().BeTrue(model.ConversationStatus);
-                var confirmation = model.ConfirmMemoryContextAsync();
+                var confirmation = hosted.ClickHostedMemoryAsync(panel, "ConfirmQuestion");
                 (await Task.WhenAny(adapter.Entered.Task, confirmation).WaitAsync(f.Token)).Should()
                     .BeSameAs(adapter.Entered.Task, model.ConversationStatus);
                 var target = model.SelectedSessionRecord!;
                 var running = await composition.Conversation.ReadRunningConversationAsync(target, static () => true, f.Token);
-                var stopping = await composition.Conversation.CancelRunningConversationAsync(running!.Target, static () => true, f.Token);
+                running!.Phase.Should().Be(ConversationExecutionPhase.Running);
+                await model.RefreshRunningConversationAsync();
+                var stop = hosted.FindHostedMemoryButton(hosted.Chat, "StopLocalAnswer");
+                stop.IsEffectivelyVisible.Should().BeTrue();
+                stop.IsEffectivelyEnabled.Should().BeTrue();
+                stop.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await hosted.Chat.CancellationOperation;
+                var stopping = await composition.Conversation.ReadRunningConversationAsync(target, static () => true, f.Token);
+                stopping!.Target.Should().Be(running.Target);
                 stopping.Phase.Should().Be(ConversationExecutionPhase.Cancelling);
                 confirmation.IsCompleted.Should().BeFalse("accepted cancellation must join the noncooperative provider");
                 composition.Turns.IsQuiescent.Should().BeFalse();
@@ -411,13 +417,14 @@ public sealed partial class SessionsConversationTests
             finally
             {
                 pending.TrySetResult(new(ModelTurnOutcome.Succeeded, ModelProviderSelection.OllamaCandidate, new("late answer", null)));
-                window.ClosePrivate();
             }
         });
     }
 
-    [Fact]
-    public async Task NativeMemoryContextQueuedReviewCannotSurviveForgetAndDefaultSendStillExcludesMemory()
+    [Theory]
+    [InlineData("forget")]
+    [InlineData("permission")]
+    public async Task NativeMemoryContextQueuedReviewCannotSurviveSourceOrPermissionChangeAndDefaultSendStillExcludesMemory(string change)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -427,22 +434,32 @@ public sealed partial class SessionsConversationTests
             var adapter = new MemoryAnswerAdapter();
             await using var composition = new Composition(f, adapter: adapter, memoryContext: true);
             var model = composition.Model;
-            var window = new SessionsWindow(model);
-            window.Show();
+            await PrepareMemoryContext(model);
+            await using var hosted = new HostedMemoryFixture();
+            await hosted.OpenMemoryChatAsync(model);
             try
             {
-                await PrepareMemoryContext(model);
+                var panel = await hosted.OpenSavedMemoryPanelAsync();
                 var source = model.MemoryRecords.Single();
-                model.SelectMemoryContext([source]);
-                model.MemoryContextRequest = "Question.";
-                await model.ReviewMemoryContextAsync();
+                await hosted.OpenSavedMemoryAnswerReviewAsync(panel, source, "Question.");
                 model.CanConfirmMemoryContext.Should().BeTrue(model.ConversationStatus);
+                var confirm = model.CaptureChatMemoryAnswer();
                 var session = model.SelectedSessionRecord!.Authority.SessionId;
-                await composition.Memories.ExecuteAsync(new(Kora.Core.Commands.MemoryCommandOperation.Forget,
-                    session.Value, source.Id, source.Revision), RequestOrigin.LocalUi, static () => true, f.Token);
+                if (change is "forget")
+                {
+                    await composition.Memories.ExecuteAsync(new(Kora.Core.Commands.MemoryCommandOperation.Forget,
+                        session.Value, source.Id, source.Revision), RequestOrigin.LocalUi, static () => true, f.Token);
+                }
+                else
+                {
+                    composition.Access.CanControl = false;
+                    composition.Access.ControlRevision++;
+                    model.CanConfirmMemoryContext.Should().BeFalse();
+                    composition.Access.CanControl = true;
+                }
                 model.MemoryContextDetail.Should().BeEmpty();
                 model.CanConfirmMemoryContext.Should().BeFalse();
-                await model.ConfirmMemoryContextAsync();
+                await confirm();
                 f.Count("conversation_messages").Should().Be(0);
                 adapter.Calls.Should().Be(0);
                 model.ComposerBody = "Ordinary new question.";
@@ -451,7 +468,7 @@ public sealed partial class SessionsConversationTests
                 using var wire = JsonDocument.Parse(adapter.Wire!);
                 wire.RootElement.GetProperty("Evidence").GetArrayLength().Should().Be(0);
             }
-            finally { window.ClosePrivate(); }
+            finally { hosted.Shell.Close(); }
         });
     }
 

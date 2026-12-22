@@ -367,13 +367,13 @@ public sealed partial class MainViewModelTests
             main.IsProviderCataloguePreparationAvailable.Should().BeTrue();
             f.AppProviderConfiguration!.CachedDisplay!.App.Service.Should().Be(boundary is "unset" ? ProviderService.Unset : ProviderService.Local);
             main.ProviderProfileModels.Count.Should().Be(boundary is "unset" ? 0 : 1);
-            main.ProviderModelGroups.Should().HaveCount(boundary is "unset" ? 0 : 1);
+            main.ProviderModelGroups.SelectMany(group => group.Rows).Should().ContainSingle().Which.Service.Should().Be(ProviderService.Local);
             if (boundary is "saved-model") { main.SelectedProviderProfileModel!.Id.Value.Should().Be("exact-model"); }
             else { main.SelectedProviderProfileModel.Should().BeNull(); }
             main.ProviderSelectedServiceStatus.Should().Contain("every 15 minutes");
             if (boundary is "current")
             {
-                var cached = main.ProviderModelGroups.Single().Other.Single();
+                var cached = main.ProviderModelGroups.Single(group => group.Service == ProviderService.Local).Other.Single();
                 main.SelectProviderModel(cached).Should().BeFalse("the cached list has no issued service choices yet");
                 main.CanSaveProviderProfile.Should().BeFalse();
                 await main.PrepareProviderProfileAsync(static () => true, TestContext.Current.CancellationToken);
@@ -463,7 +463,7 @@ public sealed partial class MainViewModelTests
     }
 
     [Theory]
-    [InlineData("unset", "Choose a provider and model for new chats, or choose a model in each chat. Built-in commands still work without a model.")]
+    [InlineData("unset", "Choose a model for new chats or choose one in each chat. Built-in commands still work without a model.")]
     [InlineData("missing", "Kora couldn't confirm that Ollama is installed on this PC. Install Ollama, then choose Refresh")]
     [InlineData("auth", "Sign in to Claude under Models > Claude to see its models.")]
     [InlineData("current", "1 model available.")]
@@ -498,7 +498,7 @@ public sealed partial class MainViewModelTests
         var missing = new Fixture();
         missing.ViewModel.CanReviewProviderSuggestion.Should().BeFalse();
         missing.ViewModel.ProviderSuggestionStatus.Should().Contain("No current AI service suggestion");
-        missing.ViewModel.ProviderSelectedServiceStatus.Should().Be("Choose a provider and model for new chats, or choose a model in each chat. Built-in commands still work without a model.");
+        missing.ViewModel.ProviderSelectedServiceStatus.Should().Be("Choose a model for new chats or choose one in each chat. Built-in commands still work without a model.");
         var f = new Fixture(enableProviderProfiles: true);
         await using var admission = f.OutputAdmission;
         if (changedAccount)

@@ -179,8 +179,21 @@ internal sealed partial class RestrictedSqliteDatabase
     internal SqliteConnection OpenReadOnly(CancellationToken cancellationToken) =>
         OpenReadOnly(DefaultProgressTimeout, timeProvider: null, cancellationToken);
 
+    internal sealed class ReadIntegrityRetry
+    {
+        internal bool Used { get; private set; }
+
+        internal void Retry(SqliteConnection connection, TimeSpan timeout, TimeProvider? timeProvider,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Used = true;
+            ValidateIntegrity(connection, timeout, timeProvider, cancellationToken);
+        }
+    }
+
     internal SqliteConnection OpenReadOnly(TimeSpan integrityTimeout, TimeProvider? timeProvider,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, ReadIntegrityRetry? retry = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(integrityTimeout, TimeSpan.Zero);
         cancellationToken.ThrowIfCancellationRequested();
@@ -198,7 +211,13 @@ internal sealed partial class RestrictedSqliteDatabase
             settings.CommandText = "PRAGMA query_only=ON; PRAGMA temp_store=MEMORY;";
             settings.ExecuteNonQuery();
             ValidateSchema(connection, cancellationToken: cancellationToken);
-            ValidateIntegrity(connection, integrityTimeout, timeProvider, cancellationToken);
+            try { ValidateIntegrity(connection, integrityTimeout, timeProvider, cancellationToken); }
+            catch (SqliteException exception) when (exception.SqliteErrorCode == SQLitePCL.raw.SQLITE_INTERRUPT
+                && retry is { Used: false })
+            {
+                // Restart only quick_check, never the schema, row validation, snapshot or query.
+                retry.Retry(connection, integrityTimeout, timeProvider, cancellationToken);
+            }
             VerifyFiles();
             cancellationToken.ThrowIfCancellationRequested();
             return connection;
@@ -233,9 +252,10 @@ internal sealed partial class RestrictedSqliteDatabase
     internal SqliteConnection OpenForRendererAudit(bool created, TimeSpan? integrityTimeout = null) =>
         OpenCore(created, integrityTimeout ?? DefaultProgressTimeout, timeRendererAudit: true, deferIntegrity: false, CancellationToken.None);
 
-    internal static void ValidateDeferredIntegrity(SqliteConnection connection, CancellationToken cancellationToken)
+    internal static void ValidateDeferredIntegrity(SqliteConnection connection, CancellationToken cancellationToken,
+        TimeSpan? timeout = null)
     {
-        try { ValidateIntegrity(connection, DefaultProgressTimeout, cancellationToken: cancellationToken); }
+        try { ValidateIntegrity(connection, timeout ?? DefaultProgressTimeout, cancellationToken: cancellationToken); }
         catch (SqliteException exception) { throw MapOpenFailure(exception, cancellationToken); }
     }
 

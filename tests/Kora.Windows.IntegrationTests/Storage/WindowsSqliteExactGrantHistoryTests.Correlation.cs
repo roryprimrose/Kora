@@ -177,6 +177,7 @@ public sealed partial class WindowsSqliteExactGrantHistoryTests
                 state.Selected = state.Records[0];
                 await state.InspectAsync(f.Token);
                 await state.ReadHistoryAsync(f.Token);
+                ExpandHistory(window, state, troubleshooting: true);
                 var exact = (await f.Store.InspectExactGrantAsync(state.Records[0].Grant.Id, f.Token))!;
                 var row = (await ReadFiltered(f, exact, ExactGrantHistoryQuery.Unfiltered)).Records[0];
                 var correlation = window.GetVisualDescendants().OfType<TextBox>().Single(item =>

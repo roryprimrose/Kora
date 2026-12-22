@@ -95,8 +95,8 @@ public sealed class SessionAttentionTests
             var joined = new TaskCompletionSource<AllWorkStopResult>(TaskCreationOptions.RunContinuationsAsynchronously);
             Func<bool>? original = null;
             model.BindStopAll((current, _) => { original = current; return joined.Task; });
-            var window = new SessionsWindow(model);
-            window.Show();
+            var window = new ChatTestWindow(model);
+            window.ShowActivity();
             try
             {
                 model.CanStopAll.Should().BeFalse();

@@ -21,7 +21,7 @@ internal sealed partial class SessionsViewModel
     }
 
     public bool CanSearchSessionNames => CanRead && !refreshingWork
-        && SessionListSearch.IsValid(SessionListSearchKind.NameSubstring, sessionFilter, listQuery);
+        && SessionListSearch.IsValid(SessionListSearchKind.NameSubstring, EffectiveSessionFilter, listQuery);
 
     public bool CanNextSessionNameSearch => CanNextListSearch
         && listSearchKind == SessionListSearchKind.NameSubstring && listNameAvailability == SessionNameAvailability.Any;
@@ -58,11 +58,11 @@ internal sealed partial class SessionsViewModel
         var page = sessions;
         var control = access.ControlRevision;
         var epoch = listSearchEpoch;
-        var filter = sessionFilter;
+        var filter = EffectiveSessionFilter;
         var order = listPageOrderRevision;
         return () => !closed && access.CanInspect && control == access.ControlRevision
             && ReferenceEquals(sessions, page) && epoch == listSearchEpoch
-            && filter == sessionFilter && order == listPageOrderRevision
+            && filter == EffectiveSessionFilter && order == listPageOrderRevision
             && Sessions.Any(entry => ReferenceEquals(entry, row));
     }
 }

@@ -29,8 +29,30 @@ public sealed partial class MainViewModelTests
         f.ViewModel.SpeechComparisonResults.Should().BeEmpty();
         f.ViewModel.CanTestSpeechComparison.Should().BeFalse();
         f.ViewModel.IsSpeechComparisonRunning.Should().BeFalse();
-        await FluentActions.Awaiting(() => f.ViewModel.ReviewSpeechComparisonCommand.ExecuteAsync()).Should().ThrowAsync<InvalidOperationException>();
+        f.ViewModel.HasSpeechComparisonProfiles.Should().BeFalse();
+        await f.ViewModel.ReviewSpeechComparisonCommand.ExecuteAsync();
+        f.ViewModel.Transcript.Should().Contain("Speech comparison is unavailable");
         await f.ViewModel.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task SpeechComparisonWithoutProfilesRefusesLegacyCommandsBeforeNavigationOrCapture()
+    {
+        var runtime = new SpeechSetupComparisonTests.Runtime { Offered = [] };
+        await using var comparison = new SpeechSetupComparison(runtime, runtime);
+        var f = new Fixture(speechSetupComparison: comparison);
+        await using var model = f.ViewModel;
+        await model.InitializeAsync();
+        var navigation = new SettingsNavigationFake();
+        model.BindSettingsSectionNavigation(navigation);
+        model.HasSpeechComparisonProfiles.Should().BeFalse();
+        await f.RunAsync("compare speech input");
+        model.Transcript.Should().Contain("Speech comparison is unavailable");
+        await f.RaiseActivatedTranscriptAsync("Kora test speech comparison", 1);
+        model.Transcript.Should().Contain("No test started");
+        navigation.Sections.Should().BeEmpty();
+        runtime.Acquisitions.Should().Be(0);
+        runtime.Captures.Should().Be(0);
     }
 
     [Theory]
@@ -107,6 +129,7 @@ public sealed partial class MainViewModelTests
         var title = f.ViewModel.ResponseTitle;
         var body = f.ViewModel.ResponseBody;
         f.ViewModel.SpeechComparisonProfiles.Should().Contain("Installed test profile");
+        f.ViewModel.HasSpeechComparisonProfiles.Should().BeTrue();
         f.ViewModel.SpeechComparisonDisclosure.Should().Contain("Nothing is executed");
         f.ViewModel.CanTestSpeechComparison.Should().BeTrue(f.ViewModel.SpeechComparisonStatus);
         f.ViewModel.IsSpeechComparisonRunning.Should().BeFalse();

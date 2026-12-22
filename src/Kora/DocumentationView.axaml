@@ -5,79 +5,68 @@
     xmlns:controls="using:Kora.Controls"
     Background="{DynamicResource KoraWindowBackgroundBrush}"
     Foreground="{DynamicResource KoraForegroundBrush}">
-  <Grid RowDefinitions="72,*">
-    <Border
-        BorderBrush="{DynamicResource KoraHeaderBorderBrush}"
-        BorderThickness="0,0,0,1"
-        Padding="30,0">
-      <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
-        <Border
-            Width="34"
-            Height="34"
-            Background="{DynamicResource KoraAccentBrush}"
-            CornerRadius="9">
-          <TextBlock
-              Text="{Binding AssistantInitial}"
-              Foreground="{DynamicResource KoraAccentForegroundBrush}"
-              FontSize="23"
-              FontWeight="SemiBold"
-              HorizontalAlignment="Center"
-              VerticalAlignment="Center" />
-        </Border>
-        <StackPanel Grid.Column="1" Margin="13,0,0,0" VerticalAlignment="Center">
-          <TextBlock Text="Documentation" FontSize="20" FontWeight="SemiBold" />
-          <TextBlock
-              Text="{Binding AssistantName, StringFormat='{}{0} user guide'}"
-              Classes="muted"
-              FontSize="11" />
-        </StackPanel>
-        <Button x:Name="OpenDetails" Grid.Column="2" Content="Open details (native)"
-                AutomationProperties.Name="Open native details for the current embedded page" />
-      </Grid>
-    </Border>
+  <Grid RowDefinitions="Auto,*">
+    <controls:WorkbenchPaneHeader x:Name="GuideHeader" Heading="Documentation"
+        AssistantInitial="{Binding AssistantInitial}" Subtitle="{Binding AssistantName, StringFormat='{}{0} user guide'}" />
 
-    <Grid Grid.Row="1" ColumnDefinitions="250,*">
+    <Grid x:Name="GuideLayout" Grid.Row="1" ColumnDefinitions="270,*" RowDefinitions="*,0">
       <Border
           BorderBrush="{DynamicResource KoraHeaderBorderBrush}"
           BorderThickness="0,0,1,0"
           Background="{DynamicResource KoraSurfaceAltBrush}">
-        <ListBox x:Name="NavigationPanel" AutomationProperties.Name="Help pages"
-                 Background="Transparent" BorderThickness="0" Padding="8,10"
-                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                 ScrollViewer.VerticalScrollBarVisibility="Auto">
-          <ListBox.Styles>
-            <Style Selector="ListBoxItem">
-              <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-              <Setter Property="Padding" Value="12,7" />
-              <Setter Property="Foreground" Value="{DynamicResource KoraForegroundBrush}" />
-              <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
-            </Style>
-            <Style Selector="ListBoxItem:pointerover">
-              <Setter Property="Background" Value="{DynamicResource KoraSurfaceBrush}" />
-            </Style>
-            <Style Selector="ListBoxItem:selected">
-              <Setter Property="FontWeight" Value="SemiBold" />
-              <Setter Property="Foreground" Value="{DynamicResource KoraAccentBrush}" />
-              <Setter Property="Background" Value="{DynamicResource KoraSurfaceBrush}" />
-            </Style>
-            <Style Selector="ListBoxItem:focus-visible TextBlock">
-              <Setter Property="TextDecorations" Value="Underline" />
-            </Style>
-          </ListBox.Styles>
-          <ListBox.ItemTemplate>
-            <DataTemplate>
-              <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
+        <Grid RowDefinitions="Auto,*" RowSpacing="12">
+          <StackPanel Margin="22,22,22,0" Spacing="6">
+            <TextBox x:Name="DocumentationFilter" PlaceholderText="Search help pages"
+                     VerticalContentAlignment="Center" IsUndoEnabled="False"
+                     AutomationProperties.Name="Search documentation by title or content">
+              <TextBox.InnerRightContent>
+                <Button x:Name="ClearDocumentationSearch" Content="x" IsEnabled="False"
+                        Width="28" Height="28" MinWidth="0" MinHeight="0" Padding="0" Margin="0,0,2,0"
+                        Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
+                        HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                        ToolTip.Tip="Clear documentation search" AutomationProperties.Name="Clear documentation search" />
+              </TextBox.InnerRightContent>
+            </TextBox>
+            <TextBlock x:Name="NoMatchingPages" IsVisible="False" TextWrapping="Wrap"
+                       Text="No pages match. Try different words or clear the search."
+                       AutomationProperties.LiveSetting="Polite" />
+          </StackPanel>
+          <ListBox x:Name="NavigationPanel" Grid.Row="1" AutomationProperties.Name="Help pages"
+                   Background="Transparent" BorderThickness="0" Padding="8,10"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                   ScrollViewer.VerticalScrollBarVisibility="Auto">
+            <ListBox.Styles>
+              <Style Selector="ListBoxItem">
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="Padding" Value="12,7" />
+                <Setter Property="Foreground" Value="{DynamicResource KoraForegroundBrush}" />
+                <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+              </Style>
+              <Style Selector="ListBoxItem:pointerover">
+                <Setter Property="Background" Value="{DynamicResource KoraSurfaceBrush}" />
+              </Style>
+              <Style Selector="ListBoxItem:selected">
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{DynamicResource KoraAccentBrush}" />
+                <Setter Property="Background" Value="{DynamicResource KoraSurfaceBrush}" />
+              </Style>
+              <Style Selector="ListBoxItem:focus-visible TextBlock">
+                <Setter Property="TextDecorations" Value="Underline" />
+              </Style>
+            </ListBox.Styles>
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Grid>
       </Border>
 
-      <Grid Grid.Column="1" RowDefinitions="Auto,*">
-        <StackPanel Margin="20,8">
-          <controls:NamedTextBlock x:Name="DetailOpenStatus" TextWrapping="Wrap"
-                     AutomationProperties.Name="Native detail open status" />
-          <controls:FeedbackActionsView x:Name="DetailOpenFeedback" Model="{Binding}" />
-        </StackPanel>
+      <Grid x:Name="GuideReader" Grid.Column="1" RowDefinitions="Auto,*">
+        <controls:NamedTextBlock x:Name="GuideStatus" Margin="20,8" TextWrapping="Wrap"
+                     IsVisible="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                     AutomationProperties.Name="Help navigation status" AutomationProperties.LiveSetting="Polite" />
         <ScrollViewer x:Name="DocumentScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
           <StackPanel x:Name="DocumentPanel" Margin="28,12,28,36" Spacing="4" />

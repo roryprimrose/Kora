@@ -139,18 +139,22 @@ public sealed class DurableStorageCompositionTests
         using var paths = new OwnedStorageFixture();
         using var composition = await ComposeAsync(paths, failAuditAt: failAt);
         var invoked = false;
-        var run = () => composition.Query.RunAsync(RequestOrigin.LocalUi, () =>
+        Exception? shutdown;
+        try
         {
-            invoked = true;
-            return Task.CompletedTask;
-        }, TestContext.Current.CancellationToken);
-        await run.Should().ThrowAsync<IOException>();
-        invoked.Should().Be(failAt == SecurityAuditOutcome.Succeeded);
-        HostActivity.Current.Should().BeNull();
-        Activity.Current.Should().BeNull();
+            var run = () => composition.Query.RunAsync(RequestOrigin.LocalUi, () =>
+            {
+                invoked = true;
+                return Task.CompletedTask;
+            }, TestContext.Current.CancellationToken);
+            await run.Should().ThrowAsync<IOException>();
+            invoked.Should().Be(failAt == SecurityAuditOutcome.Succeeded);
+            HostActivity.Current.Should().BeNull();
+            Activity.Current.Should().BeNull();
+        }
+        finally { shutdown = await composition.ShutDownRecordingFailureAsync(); }
         composition.Observed.Audits.Should().Contain(row => row.Audit.Outcome == failAt);
-        composition.Observed.Gaps.Should().NotBeEmpty().And.OnlyContain(gap =>
-            string.Equals(gap.Sink, composition.Sink.Name, StringComparison.Ordinal));
+        AssertRetainedActivityFailure(shutdown, composition.Observed.Gaps, composition.Sink.Name);
         var request = composition.Observed.Audits.Last().Diagnostic.Host!;
         var receipt = await composition.Tasks.ReadTaskAsync(request.TaskId, TestContext.Current.CancellationToken);
         receipt!.State.Should().Be(expectedState);
@@ -336,6 +340,24 @@ public sealed class DurableStorageCompositionTests
         audits.Read().Should().BeFalse();
     }
 
+    private static void AssertRetainedActivityFailure(Exception? shutdown, IReadOnlyCollection<EvidenceGap> gaps, string failingSink)
+    {
+        var retained = shutdown.Should().BeOfType<IOException>().Which.InnerException.Should().BeOfType<AggregateException>()
+            .Which.InnerExceptions.Should().ContainSingle().Which.Should().BeOfType<IOException>().Which;
+        var delivery = retained.InnerException.Should().BeOfType<AggregateException>()
+            .Which.InnerExceptions.Should().ContainSingle().Which.Should().BeOfType<IOException>().Which;
+        delivery.InnerException.Should().BeOfType<AggregateException>()
+            .Which.InnerExceptions.Should().ContainSingle().Which.Should().BeOfType<IOException>()
+            .Which.InnerException.Should().BeOfType<InvalidDataException>();
+        gaps.Should().NotBeEmpty().And.OnlyContain(gap => string.Equals(gap.Sink, failingSink, StringComparison.Ordinal)
+            || (string.Equals(gap.Sink, "activity.capture", StringComparison.Ordinal)
+                && gap.Reason == EvidenceGapReason.SinkFailure));
+        var capture = gaps.First(gap => string.Equals(gap.Sink, "activity.capture", StringComparison.Ordinal));
+        capture.ExceptionType.Should().Be(typeof(IOException).FullName);
+        gaps.Should().ContainSingle(gap => string.Equals(gap.Sink, failingSink, StringComparison.Ordinal)
+            && gap.EvidenceId == capture.EvidenceId).Which.ExceptionType.Should().Be(typeof(IOException).FullName);
+    }
+
     private static SqliteConnection Open(string path)
     {
         var connection = new SqliteConnection(new SqliteConnectionStringBuilder
@@ -350,6 +372,7 @@ public sealed class DurableStorageCompositionTests
     {
         private readonly EvidenceLoggerProvider provider;
         private readonly ILoggerFactory factory;
+        private bool stopped;
 
         internal Composition(WindowsSqliteHostTaskStore tasks, WindowsSqliteEvidenceSink sink,
             IHostTaskStore admitted, IEvidenceSink evidence)
@@ -373,8 +396,16 @@ public sealed class DurableStorageCompositionTests
 
         internal ILogger CreateDiagnosticLogger() => factory.CreateLogger("Kora.Tests.Contextless");
 
+        internal async Task<Exception?> ShutDownRecordingFailureAsync()
+        {
+            stopped = true;
+            factory.Dispose();
+            return await Record.ExceptionAsync(() => provider.DisposeAsync().AsTask());
+        }
+
         public void Dispose()
         {
+            if (stopped) { return; }
             factory.Dispose();
             provider.Dispose();
         }

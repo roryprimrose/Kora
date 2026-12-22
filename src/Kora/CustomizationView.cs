@@ -144,7 +144,7 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
             run("Filter");
         };
         var browseTop = new StackPanel { Spacing = 8 };
-        browseTop.Children.Add(new TextBlock { Text = "Customizations", FontSize = 22, FontWeight = FontWeight.SemiBold });
+        browseTop.Children.Add(new TextBlock { Classes = { "standalone-heading" }, Text = "Customizations", FontSize = 22, FontWeight = FontWeight.SemiBold });
         var filterLabel = new TextBlock { Text = "Filter artifacts" };
         browseTop.Children.Add(filterLabel);
         var filter = new DockPanel { LastChildFill = true };
@@ -672,7 +672,7 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
         CancelReview();
         ClearEditorTools();
         Editor.Text = string.Empty; Request.Text = string.Empty; CopilotTarget.Text = string.Empty; NewName.Text = string.Empty; RequiredPromptInputs.Text = string.Empty;
-        McpUrl.Text = string.Empty; McpHttpType.IsChecked = false;
+        McpUrl.Text = string.Empty;
         FileName.Text = string.Empty; Search.Text = string.Empty;
         Details.Text = string.Empty; Status.Text = string.Empty; VoiceContext.Text = string.Empty; FilterSummary.Text = string.Empty;
         Files.ItemsSource = null; catalogue.Children.Clear(); SelectedSource = null;

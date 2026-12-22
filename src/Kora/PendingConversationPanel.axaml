@@ -5,7 +5,7 @@
   <StackPanel Spacing="6">
     <controls:NamedTextBlock Text="{Binding PendingConversationStatus}" TextWrapping="Wrap"
         AutomationProperties.Name="Submitted conversation queue and held dispatch status; unsent input is not queued" />
-    <controls:ScrollableListBox x:Name="PendingRequests" ItemsSource="{Binding PendingConversationTurns}"
+    <controls:ScrollableListBox x:Name="PendingRequests" ItemsSource="{Binding PendingConversationTurns}" IsVisible="{Binding HasWaitingMessages}"
         SelectedItem="{Binding SelectedPendingConversation, Mode=TwoWay}" MaxHeight="180"
         AutomationProperties.Name="Exact submitted pending requests in arrival order; select one to cancel only that request">
       <ListBox.ItemTemplate>
@@ -20,22 +20,22 @@
     </controls:ScrollableListBox>
     <WrapPanel>
       <Button x:Name="RefreshPending" Content="Refresh" IsEnabled="{Binding CanRefreshPendingConversation}" />
-      <Button x:Name="CancelPending" Content="Cancel selected request" IsEnabled="{Binding CanCancelPendingConversation}"
+      <Button x:Name="CancelPending" Content="Cancel selected request" IsVisible="{Binding HasWaitingMessages}" IsEnabled="{Binding CanCancelPendingConversation}"
           AutomationProperties.HelpText="Deliberately cancels only this exact pending request before provider dispatch, preserving its submitted history. Running work is not cancelled." />
-      <Button x:Name="ResumePending" Content="Resume after a problem" IsEnabled="{Binding CanResumePendingConversation}"
+      <Button x:Name="ResumePending" Content="Resume after a problem" IsVisible="{Binding CanResumePendingConversation}" IsEnabled="{Binding CanResumePendingConversation}"
           AutomationProperties.HelpText="Clears only the failure/cancellation recovery hold, not a manual hold. Revalidates original authority without renewing expiry, changing provider or replaying work." />
-      <Button x:Name="HoldDispatch" Content="Pause sending new requests" IsEnabled="{Binding CanHoldConversationDispatch}"
+      <Button x:Name="HoldDispatch" Content="Pause sending new requests" IsVisible="{Binding CanHoldConversationDispatch}" IsEnabled="{Binding CanHoldConversationDispatch}"
           AutomationProperties.HelpText="Holds new ordinary turns in this exact Active conversation only. Already dispatching or running work continues. Requests and their original expiry remain unchanged." />
-      <Button x:Name="ReleaseDispatch" Content="Resume sending" IsEnabled="{Binding CanReleaseConversationDispatch}"
+      <Button x:Name="ReleaseDispatch" Content="Resume sending" IsVisible="{Binding CanReleaseConversationDispatch}" IsEnabled="{Binding CanReleaseConversationDispatch}"
           AutomationProperties.HelpText="Clears only this conversation's deliberate manual hold. Recovery, source, permission, privacy and expiry fences remain required; no action approval or renewed authority." />
     </WrapPanel>
-    <Button x:Name="ReviewPendingClear" Content="Clear waiting requests..." IsEnabled="{Binding CanReviewPendingClear}"
+    <Button x:Name="ReviewPendingClear" Content="Clear waiting requests..." IsVisible="{Binding HasWaitingMessages}" IsEnabled="{Binding CanReviewPendingClear}"
         AutomationProperties.HelpText="Reviews only this Active ordinary conversation's complete current never-dispatched set. Running work continues. No cancellation until separate confirmation." />
     <ScrollViewer MaxHeight="420" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
       <controls:NamedTextBlock Text="{Binding PendingClearText}" TextWrapping="Wrap"
           AutomationProperties.Name="Complete pending-only clear review or actual per-entry outcomes; running work and history are preserved" />
     </ScrollViewer>
-    <WrapPanel>
+    <WrapPanel IsVisible="{Binding CanDiscardPendingClear}">
       <Button x:Name="ConfirmPendingClear" Content="Clear waiting requests" IsEnabled="{Binding CanConfirmPendingClear}" />
       <Button x:Name="DiscardPendingClear" Content="Cancel" IsEnabled="{Binding CanDiscardPendingClear}" />
     </WrapPanel>

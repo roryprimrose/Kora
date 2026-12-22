@@ -41,6 +41,12 @@ public sealed partial class ExactGrantsViewModel
         && IsFileAccessRemovalCurrent(review) && (review.Origin == RequestOrigin.LocalUi || fileAccessVoiceCurrent?.Invoke() == true);
     public string FileAccessRemovalInspection => fileAccessReview is { } review && IsFileAccessRemovalCurrent(review)
         ? FileAccessRemovalReadback(review) : "Select only file-access rows, then review the frozen selection before a separate confirmation.";
+    public bool HasFileAccessRemoval => fileAccessReview is { } review && IsFileAccessRemovalCurrent(review);
+    public string FileAccessRemovalTargets => fileAccessReview is { Batch: false, Origin: RequestOrigin.LocalUi } review
+        && IsFileAccessRemovalCurrent(review)
+        ? string.Join(Environment.NewLine, review.Rules.Select(rule =>
+            rule.Scope.Location.Path.Value + " — " + new FileAccessPermissionGrant(rule).Detail))
+        : string.Empty;
 
     private void SetFileAccessSelection(IEnumerable<PermissionGrantRow> rows)
     {
@@ -103,6 +109,8 @@ public sealed partial class ExactGrantsViewModel
     private void NotifyFileAccessRemoval()
     {
         OnPropertyChanged(nameof(FileAccessRemovalInspection));
+        OnPropertyChanged(nameof(HasFileAccessRemoval));
+        OnPropertyChanged(nameof(FileAccessRemovalTargets));
         OnPropertyChanged(nameof(CanReviewFileAccessRemoval));
         OnPropertyChanged(nameof(CanConfirmFileAccessRemoval));
         previewFileAccessRemoval?.NotifyCanExecuteChanged();

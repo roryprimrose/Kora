@@ -184,24 +184,24 @@ public sealed partial class SessionsProviderProfileTests
     }
 
     [Fact]
-    public void NativeFieldPickersBindEffectiveModelAndKeepSeparateFullProfileRecovery()
+    public void ChatModelPickerKeepsSessionChoicesSeparateFromOneMessageReview()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !File.Exists(Path.Combine(root.FullName, ".github", "copilot-instructions.md"))) { root = root.Parent; }
-        var controls = XDocument.Load(Path.Combine(root!.FullName, "src", "Kora", "SessionsManagementView.axaml")).Descendants().ToArray();
+        var controls = XDocument.Load(Path.Combine(root!.FullName, "src", "Kora", "SessionInteractionView.axaml")).Descendants().ToArray();
         foreach (var (selected, source) in new[]
         {
-            ("ProviderFieldModel", "ProviderModels"), ("ProviderFieldReasoning", "ProviderFieldReasonings"), ("ProviderFieldContext", "ProviderFieldContexts"),
+            ("ChatDetailReasoning", "ChatDetailReasonings"), ("ChatDetailContext", "ChatDetailContexts"),
+            ("LocalRequestModel", "LocalRequestModels"), ("LocalRequestReasoning", "LocalRequestReasonings"), ("LocalRequestContext", "LocalRequestContexts"),
         })
         {
             var picker = controls.Single(control => string.Equals(control.Attribute("SelectedItem")?.Value, "{Binding " + selected + ", Mode=TwoWay}", StringComparison.Ordinal));
             picker.Attribute("ItemsSource")!.Value.Should().Be("{Binding " + source + "}");
-            picker.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanSelectProviderField}");
         }
         foreach (var (name, enabled) in new[]
         {
-            ("ReviewProviderModel", "CanReviewProviderModelField"), ("ReviewProviderReasoning", "CanReviewProviderReasoningField"),
-            ("ReviewProviderContext", "CanReviewProviderContextField"), ("ReviewProviderTuple", "CanReviewProviderModel"), ("ConfirmProviders", "CanConfirmProviders"),
+            ("ChatDetailApply", "CanApplyChatDetail"), ("ReviewLocalRequestProfile", "CanReviewLocalRequestProfile"),
+            ("ReviewFailedLocalProfile", "CanReviewFailedLocalProfile"), ("ConfirmProviders", "CanConfirmProviders"),
         })
         {
             controls.Single(control => control.Attributes().Any(attribute => attribute.Name.LocalName is "Name" && string.Equals(attribute.Value, name, StringComparison.Ordinal)))

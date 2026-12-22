@@ -15,6 +15,7 @@ public sealed partial class SessionsConversationTests
     [InlineData("selection")]
     [InlineData("cancel")]
     [InlineData("close")]
+    [InlineData("hide-tools")]
     [InlineData("expiry")]
     [InlineData("classification")]
     [InlineData("aba")]
@@ -35,7 +36,16 @@ public sealed partial class SessionsConversationTests
                 case "server": model.SelectedMcpServer = null; break;
                 case "selection": await model.SelectAsync(null); break;
                 case "cancel": Click(panel, "CancelMcpFollowUp"); await panel.Operation; break;
-                case "close": owner.ClosePrivate(); await model.McpFollowUpRetirement; break;
+                case "close": owner.Close(); await model.McpFollowUpRetirement; break;
+                case "hide-tools":
+                    var chat = (SessionInteractionView)owner.Content!;
+                    PressToolButton(chat, "CloseMcp");
+                    await model.McpFollowUpRetirement;
+                    PressToolButton(chat, "ToolsButton");
+                    await chat.Operation;
+                    model.McpResultText.Should().BeEmpty();
+                    model.SelectedMcpServer.Should().BeNull();
+                    break;
                 case "expiry": f.Time.Now = f.Time.Now.AddSeconds(60); break;
                 case "classification": policy.Revision++; break;
                 case "aba":

@@ -23,9 +23,16 @@ internal sealed partial class SessionsViewModel
     public bool CanReviewPendingClear => CanRefreshPendingConversation && access.CanControl && selected?.Authority.IsActive == true;
     public bool CanConfirmPendingClear => CanReviewPendingClear && pendingClearReview is not null;
     public bool CanDiscardPendingClear => !changingPendingConversation && pendingClearReview is not null;
-    public IReadOnlyList<ConversationPendingTurn> PendingConversationTurns => pendingConversation is { } snapshot
-        && !closed && access.CanInspect && snapshot.Session == selected?.Authority.SessionId
-        ? pendingConversationTurns : [];
+    private ConversationPendingSnapshot? CurrentPending => pendingConversation is { } snapshot
+        && !closed && access.CanInspect && snapshot.ControlRevision == access.ControlRevision
+        && snapshot.Session == selected?.Authority.SessionId
+        && (snapshot.DispatchControl is null || snapshot.DispatchControl.Target.Authority == selected.Authority)
+        ? snapshot : null;
+    public IReadOnlyList<ConversationPendingTurn> PendingConversationTurns => CurrentPending is null ? [] : pendingConversationTurns;
+    public bool HasWaitingMessages => PendingConversationTurns.Count != 0;
+    public bool ShowsPendingConversation => HasWaitingMessages || PendingClearText.Length != 0
+        || CurrentPending is { Paused: true } or { ManualHoldReason: ConversationDispatchHoldReason.OriginalUser }
+            or { DispatchControl: null };
     public ConversationPendingTurn? SelectedPendingConversation
     {
         get => selectedPendingConversation;
@@ -38,25 +45,26 @@ internal sealed partial class SessionsViewModel
             OnPropertyChanged(nameof(CanCancelPendingConversation));
         }
     }
-    public string PendingConversationStatus => pendingConversation is { } snapshot && access.CanInspect && !closed
+    public string PendingConversationStatus => CurrentPending is { } snapshot
         ? snapshot.DispatchControl is null
             ? "Earlier work is still finishing; queue controls are unavailable."
             : (snapshot.ManualHoldReason == ConversationDispatchHoldReason.OriginalUser
-            ? "Manual hold: queued messages won't start until you release it. "
+            ? "Manual hold: choose Resume sending to lift it. "
             : string.Empty) + (snapshot.Paused
-            ? "Sending is held after a failure or stop. Resume to continue."
+            ? "Sending is held after a failure or stop. Choose Resume after a problem to lift this hold."
             : "Queued: " + PendingConversationTurns.Count + (PendingConversationTurns.Count == 1 ? " message" : " messages") + " waiting to send.")
         : "Refresh to see messages waiting to send.";
     public bool CanRefreshPendingConversation => CanReadConversation && !changingPendingConversation;
     public bool CanCancelPendingConversation => CanRefreshPendingConversation && access.CanControl
         && selectedPendingConversation is not null && PendingConversationTurns.Contains(selectedPendingConversation);
-    public bool CanResumePendingConversation => CanRefreshPendingConversation && access.CanControl && pendingConversation?.Paused == true;
+    public bool CanResumePendingConversation => CanRefreshPendingConversation && access.CanControl
+        && selected?.Authority.IsActive == true && CurrentPending is { Paused: true, DispatchControl: not null };
     public bool CanHoldConversationDispatch => CanRefreshPendingConversation && access.CanControl
-        && selected?.Authority.IsActive == true && pendingConversation?.DispatchControl?.Target == selected
-        && pendingConversation.ManualHoldReason == ConversationDispatchHoldReason.None;
+        && selected?.Authority.IsActive == true && CurrentPending is { ManualHoldReason: ConversationDispatchHoldReason.None } snapshot
+        && snapshot.DispatchControl?.Target == selected;
     public bool CanReleaseConversationDispatch => CanRefreshPendingConversation && access.CanControl
-        && selected?.Authority.IsActive == true && pendingConversation?.DispatchControl?.Target == selected
-        && pendingConversation.ManualHoldReason == ConversationDispatchHoldReason.OriginalUser;
+        && selected?.Authority.IsActive == true && CurrentPending is { ManualHoldReason: ConversationDispatchHoldReason.OriginalUser } snapshot
+        && snapshot.DispatchControl?.Target == selected;
 
     private Func<PromptSubmissionDefaults?> promptSubmissionDefaults = static () => PromptSubmissionDefaults.Default;
     internal bool EnterSubmitsPrompt => promptSubmissionDefaults()?.EnterSubmits == true;
@@ -266,13 +274,13 @@ internal sealed partial class SessionsViewModel
     });
     public Task CancelPendingConversationAsync() => ChangePendingConversationAsync(async (target, live) =>
     {
-        if (pendingConversation is not { } snapshot || selectedPendingConversation is not { } exact)
+        if (CurrentPending is not { } snapshot || selectedPendingConversation is not { } exact)
         { throw new InvalidOperationException("Select an actual submitted pending request before cancelling."); }
         await conversation!.CancelPendingConversationAsync(target, exact, snapshot.Revision, live, lifetime.Token);
     });
     public Task ResumePendingConversationAsync() => ChangePendingConversationAsync(async (target, live) =>
     {
-        if (pendingConversation is not { } snapshot) { throw new InvalidOperationException("Choose Refresh before resuming."); }
+        if (CurrentPending is not { DispatchControl: not null } snapshot) { throw new InvalidOperationException("Choose Refresh before resuming."); }
         await conversation!.ResumePendingConversationAsync(target, snapshot.Revision, live, lifetime.Token);
     });
     public Task HoldConversationDispatchAsync() => ChangeManualDispatchAsync(ConversationDispatchHoldReason.OriginalUser);
@@ -280,7 +288,7 @@ internal sealed partial class SessionsViewModel
 
     private Task ChangeManualDispatchAsync(ConversationDispatchHoldReason reason) => ChangePendingConversationAsync(async (target, live) =>
     {
-        var exact = pendingConversation?.DispatchControl;
+        var exact = CurrentPending?.DispatchControl;
         if (exact is null || exact.Target != target)
         { throw new InvalidOperationException("Refresh this exact conversation before changing its manual hold."); }
         var snapshot = await conversation!.SetManualDispatchHoldAsync(exact, reason, live, lifetime.Token);
@@ -340,7 +348,8 @@ internal sealed partial class SessionsViewModel
 
     private void NotifyPendingConversation()
     {
-        foreach (var name in new[] { nameof(PendingConversationTurns), nameof(SelectedPendingConversation), nameof(PendingConversationStatus),
+        foreach (var name in new[] { nameof(PendingConversationTurns), nameof(HasWaitingMessages), nameof(ShowsPendingConversation),
+            nameof(SelectedPendingConversation), nameof(PendingConversationStatus),
             nameof(CanRefreshPendingConversation), nameof(CanCancelPendingConversation), nameof(CanResumePendingConversation),
             nameof(PendingClearText), nameof(CanReviewPendingClear), nameof(CanConfirmPendingClear), nameof(CanDiscardPendingClear),
             nameof(CanHoldConversationDispatch), nameof(CanReleaseConversationDispatch) })

@@ -66,8 +66,9 @@ public sealed partial class SessionsConversationTests
             var selected = true;
             main.BindEvidenceVoiceSelection(() => new(target, () => selected && model.SelectedSessionRecord == target));
             var owner = new SessionsPresentationOwner(model, main);
-            var window = new SessionsWindow(model, owner);
-            window.Show();
+            var window = new ResponseWindow(main);
+            window.AttachSessions(model, owner);
+            window.ShowSessions(expanded: true);
             try
             {
                 async Task Say(string phrase)
@@ -154,21 +155,22 @@ public sealed partial class SessionsConversationTests
             await model.RefreshAsync();
             await model.SelectAsync(model.Sessions.Single());
             await model.ReadConversationAsync();
-            model.DeviceProfileMemory = profileMode;
             model.ComposerBody = "Explicitly propose one short-answer preference for this session.";
             await model.SubmitConversationAsync();
             var source = model.ConversationMessages.Single();
-            var owner = new SessionsPresentationOwner(model);
-            var window = new SessionsWindow(model, owner);
-            window.Show();
+            await using var hosted = new HostedMemoryFixture();
+            await hosted.OpenMemoryChatAsync(model);
+            var panel = await hosted.OpenSavedMemoryPanelAsync(profileMode);
+            model.DeviceProfileMemory.Should().Be(profileMode);
             try
             {
-                Button Button(string name) => window.GetVisualDescendants().OfType<Button>()
-                    .Single(item => string.Equals(item.Name, name, StringComparison.Ordinal));
                 async Task Click(string name)
                 {
-                    Button(name).RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
-                    await owner.ModelMemoryOperation;
+                    var button = hosted.FindHostedMemoryButton(hosted.Chat, name);
+                    button.IsEffectivelyVisible.Should().BeTrue(name);
+                    button.IsEffectivelyEnabled.Should().BeTrue(name);
+                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await hosted.Presentation.ModelMemoryOperation;
                 }
 
                 await Click("ReviewModelMemoryProposal");
@@ -178,28 +180,20 @@ public sealed partial class SessionsConversationTests
                 model.CanAdmitModelMemoryProposal.Should().Be(accepted);
                 model.CanRejectModelMemoryProposal.Should().BeTrue();
 
-                var tabs = window.GetVisualDescendants().OfType<TabControl>().Single();
-                tabs.SelectedItem = tabs.Items.OfType<TabItem>()
-                    .Single(item => string.Equals(item.Header as string, "Memories", StringComparison.Ordinal));
-                window.UpdateLayout();
-                Dispatcher.UIThread.RunJobs();
-                var scope = window.GetVisualDescendants().OfType<CheckBox>().Single(item =>
-                    string.Equals(item.Content as string,
-                        "Keep memories for all sessions on this Windows account",
-                        StringComparison.Ordinal));
-                scope.IsEnabled.Should().BeTrue();
-                scope.IsChecked.Should().Be(profileMode);
-                scope.IsChecked = !profileMode;
+                var staleAdmit = hosted.FindHostedMemoryButton(hosted.Chat, "AdmitModelMemoryProposal");
+                await hosted.ClickHostedMemoryAsync(panel, profileMode ? "SessionMemories" : "AccountMemories");
 
                 model.DeviceProfileMemory.Should().Be(!profileMode);
                 model.ModelMemoryProposalDescription.Should().BeEmpty("scope changes discard the volatile candidate");
                 model.CanAcceptModelMemoryProposal.Should().BeFalse();
                 model.CanRejectModelMemoryProposal.Should().BeFalse();
                 model.CanAdmitModelMemoryProposal.Should().BeFalse();
-                Button("AcceptModelMemoryProposal").IsEnabled.Should().BeFalse();
-                Button("RejectModelMemoryProposal").IsEnabled.Should().BeFalse();
-                Button("AdmitModelMemoryProposal").IsEnabled.Should().BeFalse();
-                await Click("AdmitModelMemoryProposal");
+                hosted.LayoutMemoryShell();
+                hosted.FindHostedMemoryButton(hosted.Chat, "AcceptModelMemoryProposal").IsEffectivelyVisible.Should().BeFalse();
+                hosted.FindHostedMemoryButton(hosted.Chat, "RejectModelMemoryProposal").IsEffectivelyVisible.Should().BeFalse();
+                staleAdmit.IsEffectivelyVisible.Should().BeFalse();
+                staleAdmit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await hosted.Presentation.ModelMemoryOperation;
                 f.Count("reviewed_memory").Should().Be(0);
                 var list = new MemoryCommand(MemoryCommandOperation.List, source.Request.SessionId.Value);
                 (await composed.Memories.ExecuteAsync(list, RequestOrigin.LocalUi, () => true, f.Token))
@@ -229,7 +223,7 @@ public sealed partial class SessionsConversationTests
                 (await f.Store.ReadConversationMessageAsync(source.Request.SessionId, source.Request.RequestId, f.Token))
                     .Should().Be(source);
             }
-            finally { owner.Revoke(); }
+            finally { hosted.Presentation.Revoke(); }
         });
     }
 
@@ -261,20 +255,26 @@ public sealed partial class SessionsConversationTests
             model.ComposerBody = "Explicitly propose one short-answer preference for this session.";
             await model.SubmitConversationAsync();
             var answer = model.ConversationMessages.Single();
-            var owner = new SessionsPresentationOwner(model);
+            await using var hosted = new HostedMemoryFixture();
+            if (surface == 0) { await hosted.OpenMemoryChatAsync(model); }
+            var owner = surface == 0 ? hosted.Presentation : new SessionsPresentationOwner(model);
             Window window = surface switch
             {
-                0 => new SessionsWindow(model, owner),
+                0 => hosted.Shell,
                 1 => new CompactSessionWindow(model, owner),
-                _ => new Window { DataContext = model, Content = new SessionInteractionView { DataContext = model } },
+                _ => new Window { DataContext = model, Content = new SessionInteractionView { DataContext = model }, Width = 1050, Height = 780 },
             };
             if (surface == 2) { owner.Attach(window); }
-            window.Show();
+            if (surface != 0) { window.Show(); }
             try
             {
                 f.Count("reviewed_memory").Should().Be(0, "an ordinary successful answer never creates memory");
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
                 var reviewButton = window.GetVisualDescendants().OfType<Button>()
-                    .Single(item => string.Equals(item.Name, "ReviewModelMemoryProposal", StringComparison.Ordinal));
+                    .Single(item => string.Equals(item.Name, "ReviewModelMemoryProposal", StringComparison.Ordinal)
+                        && ReferenceEquals(item.DataContext, answer) && item.IsEffectivelyVisible);
+                reviewButton.IsEffectivelyEnabled.Should().BeTrue();
                 reviewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await owner.ModelMemoryOperation;
                 model.ModelMemoryProposalDescription.Should().Contain("Prefer short answers.")

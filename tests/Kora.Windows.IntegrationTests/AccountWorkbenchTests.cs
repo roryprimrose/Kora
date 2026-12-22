@@ -25,6 +25,76 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class AccountWorkbenchTests
 {
     [Theory]
+    [InlineData(ProviderService.Claude)]
+    [InlineData(ProviderService.Copilot)]
+    public async Task PickerRevalidatesAStaleSignInLinkWithoutOpeningSignOutOrCheckingModels(ProviderService service)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var native = NativeUxTestFixture.Create(OwnedStorageFixture.ScratchParent());
+            await using var admission = new AudioControlAdmission(native.Interactions, native.Interactions, new(native.Tasks));
+            var source = new SessionsProviderProfileTests.CachedPickerSource(new SessionsProviderProfileTests.Catalogue(native.Time));
+            await using var cache = new ProviderCatalogueRefreshService(source, native.Time, NullLogger<ProviderCatalogueRefreshService>.Instance);
+            cache.BindAdmission(static () => new(true, new(true, true)), static _ => true);
+            var prefs = new LocalProviderProfilePreferences(native);
+            var app = new ProviderProfileConfigurationService(prefs, cache, admission, native.Audit, native.Time);
+            await native.InitializeAsync(null, providerProfileConfiguration: app);
+            await cache.StartAsync(native.Token);
+            (await cache.WaitForMetadataAsync(native.Token)).Should().BeTrue();
+            var initial = source.Calls;
+            var f = new ClaudeAccountBrokerTests.Fixture();
+            await using var broker = f.Create();
+            using var controller = new ClaudeAccountWindowController(native.Main, broker, admission,
+                NullLogger<ClaudeAccountWindowController>.Instance);
+            var github = new CopilotAccountBrokerTests.Fixture();
+            await using var copilot = github.Create();
+            using var copilotController = new CopilotAccountWindowController(native.Main, copilot, admission,
+                NullLogger<CopilotAccountWindowController>.Instance);
+            var shell = new ResponseWindow(native.Main);
+            controller.BindWorkbench(() => shell);
+            using var settings = new SettingsWindowController(native.Main, NullLogger<SettingsWindowController>.Instance);
+            settings.BindWorkbench(() => shell, view => shell.ShowHostedView(WorkbenchActivity.Settings, view));
+            copilotController.BindSettingsHost(() => settings.CurrentView);
+            var profiles = new SessionProviderProfileConfigurationService(native.Sessions, native.Interactions, prefs, cache,
+                native.Time, NullLogger<SessionProviderProfileConfigurationService>.Instance, app);
+            var chat = new SessionsViewModel(native.Sessions, native.Evidence, native.Access, NullLogger<SessionsViewModel>.Instance, providers: profiles);
+            chat.BindChatCommands(_ => false, _ => throw new InvalidOperationException("No command is expected."), feedbackModel: native.Main);
+            try
+            {
+                var target = await native.Sessions.CreateAsync(new("Account test"), RequestOrigin.LocalUi, native.Token);
+                await chat.SelectExactAsync(target.Authority.SessionId, static () => true, native.Token);
+                await chat.OpenChatModelsAsync();
+                chat.ChatModelGroups.Single(group => group.Service == service).RecoveryLabel.Should().BeNull();
+                native.Main.HostedModelsEnabled = true;
+                await native.Main.PreferenceUpdate;
+                if (service == ProviderService.Copilot)
+                {
+                    chat.ChatModelGroups.Single(group => group.Service == service).RecoveryLabel.Should().NotBe("Sign in with GitHub");
+                    native.Main.ApplyCopilotCliStatus(new("copilot.cli", "Synthetic CLI", Kora.Core.Dependencies.DependencyReadiness.Ready, "Installed."));
+                }
+                var link = chat.ChatModelGroups.Single(group => group.Service == service);
+                link.RecoveryLabel.Should().Be(service == ProviderService.Claude ? "Sign in to Claude" : "Sign in with GitHub");
+                controller.PresentedView.Should().BeNull();
+                if (service == ProviderService.Claude) { f.Saved = new(ClaudeAccountBrokerTests.Fixture.Credential); }
+                else { github.Saved = new("ghu_newer", "new-account"); }
+                (await chat.RecoverChatModelsAsync(link)).Should().BeFalse();
+                controller.PresentedView.Should().BeNull();
+                settings.CurrentView.Should().BeNull();
+                if (service == ProviderService.Claude) { f.Saved.Should().NotBeNull(); }
+                else { github.Saved.Should().NotBeNull(); }
+                chat.ChatModelGroups.Single(group => group.Service == service).RecoveryLabel.Should().Be("Check availability");
+                (await chat.RecoverChatModelsAsync(link)).Should().BeFalse("a stale sign-in link must not start a check");
+                source.Calls.Should().Be(initial);
+                f.Requests.Should().BeEmpty();
+                github.CredentialDeletes.Should().Be(0);
+                github.GitHub.Should().BeEmpty();
+                github.Starts.Should().Be(0);
+            }
+            finally { chat.Close(); shell.Close(); }
+        });
+    }
+
+    [Theory]
     [InlineData("unavailable")]
     [InlineData("sign-in")]
     [InlineData("sign-out")]
@@ -54,7 +124,15 @@ public sealed class AccountWorkbenchTests
             using var opened = Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) => windows.Add(window));
             try
             {
-                native.Main.ConfigureClaudeAccount();
+                if (action is "sign-out")
+                {
+                    native.Main.OpenClaudeSignIn!().Should().BeFalse("a stale picker link must not present sign-out");
+                    controller.PresentedView.Should().BeNull();
+                    f.Saved.Should().NotBeNull();
+                    f.Audits.Should().BeEmpty();
+                }
+                if (action is "sign-in") { native.Main.OpenClaudeSignIn!().Should().BeTrue(); }
+                else { native.Main.ConfigureClaudeAccount(); }
                 Dispatcher.UIThread.RunJobs();
                 var view = controller.PresentedView!;
                 var buttons = view.GetVisualDescendants().OfType<Button>().ToArray();
@@ -150,8 +228,18 @@ public sealed class AccountWorkbenchTests
             try
             {
                 var before = f.GitHub.Count;
-                using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice), HostActivityLayer.Application, HostOperation.Request))
-                { native.Main.ConfigureCopilotAccount(); }
+                if (action is "sign-out")
+                {
+                    native.Main.OpenCopilotSignInSettings!().Should().BeFalse("a stale picker link must not present sign-out");
+                    settings.CurrentView.Should().BeNull();
+                    f.CredentialDeletes.Should().Be(0);
+                }
+                if (action is "sign-in") { native.Main.OpenCopilotSignInSettings!().Should().BeTrue(); }
+                else
+                {
+                    using var request = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice), HostActivityLayer.Application, HostOperation.Request);
+                    native.Main.ConfigureCopilotAccount();
+                }
                 HeadlessSession.SetActivation(shell, true);
                 var view = settings.CurrentView!;
                 await view.ProviderChoicesOperation;

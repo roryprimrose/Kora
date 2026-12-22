@@ -38,7 +38,7 @@ public sealed partial class SessionsConversationTests
             await native.InitializeAsync();
             var model = composed.Model;
             var owner = new SessionsPresentationOwner(model, native.Main);
-            var window = new SessionsWindow(model, owner);
+            var window = new ChatTestWindow(model, owner);
             window.Show();
             await ActivateOriginalRequestWindow(window);
             try
@@ -135,7 +135,7 @@ public sealed partial class SessionsConversationTests
             await using var composed = new Composition(f, adapter: adapter,
                 localRequestCatalogue: new SessionsProviderProfileTests.Catalogue(f.Time));
             var model = composed.Model;
-            var window = new SessionsWindow(model);
+            var window = new ChatTestWindow(model);
             window.Show();
             try
             {
@@ -181,17 +181,17 @@ public sealed partial class SessionsConversationTests
             var runtime = new CopilotConversationRuntime();
             await using var composed = new Composition(f, copilot: runtime, localRequestCatalogue: new CopilotCatalogue(f));
             var model = composed.Model;
-            var window = new SessionsWindow(model);
+            var window = new ChatTestWindow(model);
             window.Show();
             try
             {
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
-                await model.RefreshProviders();
                 var previous = await f.Store.ReadProviderProfile(f.Request.SessionId, f.Token);
                 var preferences = new Kora.Application.Configuration.LocalProviderProfilePreferences(f.Paths);
                 var app = preferences.Load()!.Serialize();
                 model.ComposerBody = "Exact native hosted request";
+                await window.OpenRequestModelAsync();
                 window.FindControl<ComboBox>("RequestProfileService")!.SelectedItem = ProviderService.Copilot;
                 model.RequestProfileService.Should().Be(ProviderService.Copilot);
                 model.LocalRequestModel = model.LocalRequestModels.Single();
@@ -200,7 +200,7 @@ public sealed partial class SessionsConversationTests
                 await model.ReviewLocalRequestProfileAsync();
                 model.CanConfirmLocalRequestProfile.Should().BeTrue(model.ConversationStatus);
                 model.LocalRequestProfileText.Should().Contain("Copilot").And.Contain("Exact native hosted request")
-                    .And.Contain("separate native approval");
+                    .And.Contain("sends your message online").And.Contain("checked automatically");
                 runtime.Sends.Should().Be(0);
                 var captured = model.CaptureLocalRequestProfileDecision(true);
                 if (changeService) { model.RequestProfileService = ProviderService.Claude; }
@@ -247,22 +247,22 @@ public sealed partial class SessionsConversationTests
             await using var composed = new Composition(f, adapter: adapter,
                 localRequestCatalogue: new SessionsProviderProfileTests.Catalogue(f.Time));
             var model = composed.Model;
-            var window = new SessionsWindow(model);
+            var window = new ChatTestWindow(model);
             window.Show();
             try
             {
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
-                await model.RefreshProviders();
                 var previous = await f.Store.ReadProviderProfile(f.Request.SessionId, f.Token);
                 model.ComposerBody = "  Original e\u0301🙂\r\nend  ";
+                await window.OpenRequestModelAsync();
                 model.CanReviewLocalRequestProfile.Should().BeFalse();
                 model.LocalRequestModel = model.LocalRequestModels[0];
                 model.LocalRequestReasoning = model.LocalRequestReasonings[^1];
                 model.LocalRequestContext = model.LocalRequestContexts[^1];
                 model.CanReviewLocalRequestProfile.Should().BeTrue();
                 window.FindControl<Button>("ReviewLocalRequestProfile")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await window.ConversationOperation;
+                await window.Chat.Operation;
                 model.CanConfirmLocalRequestProfile.Should().BeTrue(model.ConversationStatus);
                 model.LocalRequestProfileText.Should().Contain("This request only").And.Contain("effort-next")
                     .And.Contain("window-next").And.Contain(model.ComposerBody);
@@ -283,7 +283,7 @@ public sealed partial class SessionsConversationTests
                 if (decision is "confirm")
                 {
                     window.FindControl<Button>("ConfirmLocalRequestProfile")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    await window.ConversationOperation;
+                    await window.Chat.Operation;
                     model.ConversationMessages.Single().AssistantResponse!.Body.Should().Be("Genuine chosen local answer");
                     adapter.Profiles.Single()!.Reasoning.Value.Should().Be("effort-next");
                     adapter.Profiles.Single()!.Context.Value.Should().Be("window-next");

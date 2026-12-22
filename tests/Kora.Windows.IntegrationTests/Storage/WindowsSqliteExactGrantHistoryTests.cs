@@ -8,6 +8,7 @@ using System.Text.Json.Nodes;
 
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using AwesomeAssertions;
@@ -472,13 +473,20 @@ public sealed partial class WindowsSqliteExactGrantHistoryTests
                 state.HistoryRows.Should().ContainSingle();
                 state.Reviewed.Should().BeFalse();
                 state.CanRevoke.Should().BeFalse();
+                ExpandHistory(window, state, troubleshooting: false);
                 var list = window.GetVisualDescendants().OfType<ListBox>().Single(item =>
                     string.Equals(AutomationProperties.GetName(item), "Read-only committed exact grant history rows", StringComparison.Ordinal));
                 list.Should().BeOfType<Kora.Controls.ScrollableListBox>();
+                list.IsEffectivelyVisible.Should().BeTrue();
+                list.Items.Cast<string>().Should().ContainSingle().Which.Should().NotContain("Committed exact grant change");
                 list.SelectedIndex = 0;
                 state.CanRevoke.Should().BeFalse();
                 state.BatchReviewed.Should().BeFalse();
                 state.HistoryRows[0].Should().Contain("Committed exact grant change").And.Contain("not viewer authority");
+                ExpandHistory(window, state, troubleshooting: true);
+                list.Items.Cast<string>().Should().Equal(state.HistoryRows);
+                state.CanRevoke.Should().BeFalse();
+                state.BatchReviewed.Should().BeFalse();
                 await state.InspectAsync(f.Token);
                 state.Reviewed = true;
                 state.CanRevoke.Should().BeTrue();
@@ -486,6 +494,59 @@ public sealed partial class WindowsSqliteExactGrantHistoryTests
             finally { window.Close(); }
             state.HistoryRows.Should().BeEmpty();
         });
+    }
+
+    // History and its filters sit in collapsed sections; open them through their visible headers and prove opening reads nothing.
+    private static void ExpandHistory(ExactGrantsWindow window, ExactGrantsViewModel state, bool troubleshooting)
+    {
+        var rows = state.HistoryRows;
+        var status = state.HistoryPageStatus;
+        var summary = state.HistorySummary;
+        var message = state.Message;
+        Disclose(window, "Permission history");
+        if (troubleshooting) { Disclose(window, "Troubleshooting filters and record IDs"); }
+        state.ShowHistoryDiagnostics.Should().Be(troubleshooting);
+        state.HistoryRows.Should().Equal(rows);
+        state.HistoryPageStatus.Should().Be(status);
+        state.HistorySummary.Should().Be(summary);
+        state.Message.Should().Be(message);
+    }
+
+    private static void Disclose(ExactGrantsWindow window, string header)
+    {
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var section = window.GetVisualDescendants().OfType<Expander>()
+            .Where(item => item.IsEffectivelyVisible && string.Equals(item.Header as string, header, StringComparison.Ordinal))
+            .Should().ContainSingle(header).Which;
+        var expansion = Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(section)
+            .GetProvider<Avalonia.Automation.Provider.IExpandCollapseProvider>()!;
+        expansion.Should().NotBeNull(header);
+        if (section.IsExpanded)
+        {
+            expansion.ExpandCollapseState.Should().Be(ExpandCollapseState.Expanded, header);
+            return;
+        }
+        expansion.ExpandCollapseState.Should().Be(ExpandCollapseState.Collapsed, header);
+        var toggle = section.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>()
+            .Should().ContainSingle(item => ReferenceEquals(item.TemplatedParent, section), header).Which;
+        toggle.IsEffectivelyVisible.Should().BeTrue(header);
+        toggle.IsEffectivelyEnabled.Should().BeTrue(header);
+        toggle.BringIntoView();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        using (Avalonia.Headless.HeadlessWindowExtensions.CaptureRenderedFrame(window)) { }
+        var point = Avalonia.VisualExtensions.TranslatePoint(toggle,
+            new Avalonia.Point(toggle.Bounds.Width / 2, toggle.Bounds.Height / 2), window)!.Value;
+        var hit = Avalonia.Input.InputExtensions.InputHitTest(window, point) as Avalonia.Visual;
+        (ReferenceEquals(hit, toggle) || hit?.GetVisualAncestors().Contains(toggle) == true).Should().BeTrue(header);
+        Avalonia.Headless.HeadlessWindowExtensions.MouseMove(window, point, Avalonia.Input.RawInputModifiers.None);
+        Avalonia.Headless.HeadlessWindowExtensions.MouseDown(window, point, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+        Avalonia.Headless.HeadlessWindowExtensions.MouseUp(window, point, Avalonia.Input.MouseButton.Left, Avalonia.Input.RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        section.IsExpanded.Should().BeTrue(header);
+        expansion.ExpandCollapseState.Should().Be(ExpandCollapseState.Expanded, header);
     }
 
     private sealed class Access : ISessionWorkspaceAccess

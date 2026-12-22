@@ -50,6 +50,162 @@ public sealed partial class AdaptiveInteractionTests
     }
 
     [Fact]
+    public async Task Help_search_filters_links_by_title_or_readable_text_without_changing_the_open_page()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            await f.Run("show sessions");
+            var window = f.Window!;
+            var guide = new Guide();
+            using var help = new DocumentationWindowController(guide, f.Native.Main,
+                NullLogger<DocumentationWindowController>.Instance);
+            help.BindWorkbench(() => window, view => window.ShowHostedView(WorkbenchActivity.Help, view));
+            f.Native.Main.ShowDocumentation();
+            var view = (DocumentationView)window.PresentedHostedView!;
+            var search = view.FindControl<TextBox>("DocumentationFilter")!;
+            var clear = view.FindControl<Button>("ClearDocumentationSearch")!;
+            var empty = view.FindControl<TextBlock>("NoMatchingPages")!;
+            var links = view.FindControl<ListBox>("NavigationPanel")!;
+            IEnumerable<string> Titles() => links.Items.Cast<UserDocumentationPage>().Select(page => page.Title);
+            var document = view.FindControl<StackPanel>("DocumentPanel")!;
+            var original = document.Children[0];
+
+            void Filter(string text, params string[] titles)
+            {
+                search.Text = text;
+                Dispatcher.UIThread.RunJobs();
+                Titles().Should().Equal(titles);
+                empty.IsVisible.Should().Be(titles.Length == 0);
+            }
+
+            search.Focus().Should().BeTrue();
+            window.KeyTextInput("  sTaRT ");
+            Dispatcher.UIThread.RunJobs();
+            Titles().Should().Equal("Start");
+            Filter("  VoIcE   \t controls  ", "Audio");
+            document.Children[0].Should().BeSameAs(original);
+            window.UpdateLayout();
+            links.ContainerFromIndex(0)!.Focus().Should().BeTrue();
+            window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            var selected = document.Children[0];
+            selected.Should().NotBeSameAs(original);
+            Filter("hidden-target");
+            empty.Text.Should().Contain("clear the search");
+            Filter("**");
+            clear.IsEnabled.Should().BeTrue();
+            clear.Focus().Should().BeTrue();
+            window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            Dispatcher.UIThread.RunJobs();
+            clear.IsEnabled.Should().BeFalse();
+            search.IsFocused.Should().BeTrue();
+            search.Text.Should().BeEmpty();
+            empty.IsVisible.Should().BeFalse();
+            Titles().Should().Equal("Start", "Audio");
+            links.SelectedIndex.Should().Be(1);
+            document.Children[0].Should().BeSameAs(selected);
+            guide.PageReads.Should().Be(1);
+        });
+    }
+
+    [Fact]
+    public Task Help_search_click_finds_the_best_section_and_preserves_explicit_link_destinations() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            var guide = new SearchGuide();
+            var window = new DocumentationWindow(guide, f.Native.Main);
+            try
+            {
+                window.Show();
+                var search = window.FindControl<TextBox>("DocumentationFilter")!;
+                var navigation = window.FindControl<ListBox>("NavigationPanel")!;
+                var reader = window.FindControl<ScrollViewer>("DocumentScrollViewer")!;
+                var panel = window.FindControl<StackPanel>("DocumentPanel")!;
+                var start = panel.Children[0];
+                const string query = "  MiC   voice voice  ";
+                search.Text = query;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                navigation.ItemCount.Should().Be(1);
+                panel.Children[0].Should().BeSameAs(start);
+                reader.Offset.Y.Should().Be(0);
+
+                void ClickResult()
+                {
+                    var row = navigation.ContainerFromIndex(0)!;
+                    var point = row.TranslatePoint(new Point(row.Bounds.Width / 2, row.Bounds.Height / 2), window)!.Value;
+                    window.MouseDown(point, MouseButton.Left);
+                    window.MouseUp(point, MouseButton.Left);
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+                }
+
+                ClickResult();
+                var heading = panel.Children.OfType<TextBlock>().Last(block => block.Text is "Controls");
+                heading.IsFocused.Should().BeTrue();
+                reader.Offset.Y.Should().BePositive();
+                heading.TranslatePoint(default, reader)!.Value.Y.Should().BeInRange(0, 24);
+                search.Text.Should().Be(query);
+                var link = panel.GetVisualDescendants().OfType<HyperlinkButton>().Single();
+                link.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                window.UpdateLayout();
+                panel.Children.OfType<TextBlock>().Single(block => block.Text is "Introduction").IsFocused.Should().BeTrue();
+                search.Text.Should().Be(query);
+                ClickResult();
+                panel.Children.OfType<TextBlock>().Last(block => block.Text is "Controls").IsFocused.Should().BeTrue();
+                search.Text = "Handbook";
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                reader.Offset.Y.Should().BePositive();
+                ClickResult();
+                reader.Offset.Y.Should().Be(0);
+                guide.PageReads.Should().Be(1);
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
+    public Task Help_search_keyboard_opens_a_matching_heading_on_the_current_page_and_clear_keeps_position() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            var window = new DocumentationWindow(new SearchGuide(), f.Native.Main);
+            try
+            {
+                window.Show();
+                var search = window.FindControl<TextBox>("DocumentationFilter")!;
+                var navigation = window.FindControl<ListBox>("NavigationPanel")!;
+                var reader = window.FindControl<ScrollViewer>("DocumentScrollViewer")!;
+                var panel = window.FindControl<StackPanel>("DocumentPanel")!;
+                search.Text = "Start shortcuts";
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var heading = panel.Children.OfType<TextBlock>().Single(block => block.Text is "Shortcuts");
+                reader.Offset.Y.Should().Be(0);
+                navigation.ContainerFromIndex(0)!.Focus().Should().BeTrue();
+                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+                window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                heading.IsFocused.Should().BeTrue();
+                var position = reader.Offset.Y;
+                position.Should().BePositive();
+                window.FindControl<Button>("ClearDocumentationSearch")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                search.IsFocused.Should().BeTrue();
+                navigation.ItemCount.Should().Be(2);
+                reader.Offset.Y.Should().Be(position);
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
     public async Task Closing_help_owner_cleans_up_without_recreating_a_shell()
     {
         await HeadlessSession.RunAsync(async () =>
@@ -179,9 +335,15 @@ public sealed partial class AdaptiveInteractionTests
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await view.SettingNavigation;
             }
+            var search = view.FindControl<TextBox>("DocumentationFilter")!;
+            search.Text = "Theme";
+            Dispatcher.UIThread.RunJobs();
             await ClickAsync("Not a row");
             window.ActiveActivity.Should().Be(WorkbenchActivity.Help);
-            view.FindControl<TextBlock>("DetailOpenStatus")!.Text.Should().Contain("Settings didn't open");
+            search.Text.Should().Be("Theme");
+            var status = view.FindControl<TextBlock>("GuideStatus")!;
+            status.IsEffectivelyVisible.Should().BeTrue();
+            status.Text.Should().Contain("Settings didn't open");
             await ClickAsync("Theme");
             window.ActiveActivity.Should().Be(WorkbenchActivity.Settings, f.Native.Main.Transcript);
             var browser = ((SettingsView)window.PresentedHostedView!).FindControl<SettingsBrowser>("SettingsTabs")!;
@@ -191,6 +353,27 @@ public sealed partial class AdaptiveInteractionTests
             f.Native.Main.ThemeMode.Should().Be(theme);
             f.Admission.Calls.Should().Be(0);
         });
+
+    private sealed class SearchGuide : IUserDocumentationProvider
+    {
+        private static readonly string Padding = string.Concat(Enumerable.Repeat("More text.\n\n", 32));
+        private readonly UserDocumentationPage[] pages =
+        [
+            new("start", "Start", "# Start\n\nSee shortcuts below.\n\n" + Padding + "## Shortcuts\n\n" + Padding),
+            new("handbook", "Handbook", "# Handbook\n\n## Introduction\n\nVoice [options](mic.md).\n\n"
+                + Padding + "## Controls\n\nVoice only.\n\n" + Padding
+                + "## Controls\n\nChoose a **mic**.\n\nAdjust `voice` volume.\n\n[Return](#introduction)\n\n" + Padding),
+        ];
+
+        public int PageReads { get; private set; }
+        public IReadOnlyList<UserDocumentationPage> GetPages()
+        {
+            PageReads++;
+            return pages;
+        }
+
+        public UserDocumentationPage GetStartPage() => pages[0];
+    }
 
     private sealed class LinkedGuide : IUserDocumentationProvider
     {
@@ -212,7 +395,13 @@ public sealed partial class AdaptiveInteractionTests
     private sealed class Guide : IUserDocumentationProvider
     {
         private readonly UserDocumentationPage page = new("start", "Start", "# Trusted help\nOnly embedded guidance.");
-        public IReadOnlyList<UserDocumentationPage> GetPages() => [page];
+        public int PageReads { get; private set; }
+        public IReadOnlyList<UserDocumentationPage> GetPages()
+        {
+            PageReads++;
+            return [page, new("audio", "Audio", "# Microphones\nUse **voice** [controls](hidden-target.md).")];
+        }
+
         public UserDocumentationPage GetStartPage() => page;
     }
 }

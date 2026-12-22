@@ -38,7 +38,9 @@ public sealed partial class SessionsConversationTests
             await composition.Conversation.SubmitQueuedAsync(target, "private pending original", () => true, f.Token);
             var model = composition.Model;
             var owner = new SessionsPresentationOwner(model);
-            Window window = compact ? new CompactSessionWindow(model, owner) : new SessionsWindow(model, owner);
+            Window window = compact ? new CompactSessionWindow(model, owner)
+                : new Window { Content = new ManagementAnswerPanel(), DataContext = model };
+            if (!compact) { owner.Attach(window); }
             window.Show();
             try
             {

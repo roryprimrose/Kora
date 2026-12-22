@@ -31,21 +31,21 @@ public sealed partial class SessionsConversationTests
             var adapter = new PendingTurnAdapter();
             await using var composed = new Composition(f, adapter: adapter);
             var model = composed.Model;
-            var window = new SessionsWindow(model);
-            window.Show();
+            await using var hosted = await OpenHostedActionAsync(model);
+            var chat = hosted.Chat;
             PendingTurnInvocation? first = null;
             try
             {
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
                 model.ComposerBody = "first original request";
-                window.FindControl<Button>("SubmitConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                var firstOperation = window.ConversationOperation;
+                ClickHostedAction(chat, "SubmitMessage");
+                var firstOperation = chat.Operation;
                 first = await adapter.NextAsync();
                 await WhenModelAsync(model, () => model.CanCompose && !model.ComposerDirty);
                 model.ComposerBody = "  second immutable submitted input\r\n";
-                window.FindControl<Button>("SubmitConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await window.ConversationOperation;
+                ClickHostedAction(chat, "SubmitMessage");
+                await chat.Operation;
                 firstOperation.IsCompleted.Should().BeFalse();
                 adapter.Calls.Should().Be(1);
                 model.ComposerBody.Should().BeEmpty("only the real accepted second intent clears the composer");
@@ -56,9 +56,9 @@ public sealed partial class SessionsConversationTests
                 queued.Submission.Task.State.Should().Be(HostTaskState.IntentRecorded);
                 model.ConversationStatus.Should().Be("Your message is queued.");
                 model.ComposerBody = "unsent next request stays in memory";
-                model.SelectedPendingConversation = queued;
-                var panel = window.GetLogicalDescendants().OfType<PendingConversationPanel>().Single();
-                panel.FindControl<Button>("CancelPending")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var panel = chat.GetLogicalDescendants().OfType<PendingConversationPanel>().Single();
+                panel.FindControl<ListBox>("PendingRequests")!.SelectedItem = queued;
+                ClickHostedAction(panel, "CancelPending");
                 await panel.Operation;
                 var cancelled = await f.Store.ReadConversationMessageAsync(queued.Submission.Message.Request.SessionId,
                     queued.Submission.Message.Request.RequestId, f.Token);
@@ -73,7 +73,7 @@ public sealed partial class SessionsConversationTests
                 await firstOperation;
                 model.PendingConversationStatus.Should().Contain("held");
             }
-            finally { first?.Release(); window.ClosePrivate(); await composed.Conversation.DisposeAsync(); }
+            finally { first?.Release(); }
         });
     }
 
@@ -170,8 +170,7 @@ public sealed partial class SessionsConversationTests
             var adapter = new PendingTurnAdapter();
             await using var composed = new Composition(f, adapter: adapter);
             var model = composed.Model;
-            var window = new SessionsWindow(model);
-            window.Show();
+            await using var hosted = await OpenHostedActionAsync(model);
             try
             {
                 await model.RefreshAsync();
@@ -191,7 +190,7 @@ public sealed partial class SessionsConversationTests
                 (await f.Store.ReadConversationPageAsync(f.Request.SessionId, null, 25, f.Token)).Messages.Should().BeEmpty();
                 (await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token)).Draft.Body.Should().BeNull();
             }
-            finally { adapter.ReleaseAll(); window.ClosePrivate(); }
+            finally { adapter.ReleaseAll(); }
         });
     }
 

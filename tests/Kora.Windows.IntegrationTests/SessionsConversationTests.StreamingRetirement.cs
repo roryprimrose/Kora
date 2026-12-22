@@ -32,7 +32,7 @@ public sealed partial class SessionsConversationTests
             var view = surface is "primary" ? new SessionInteractionView { DataContext = model } : null;
             Window window = surface switch
             {
-                "sessions" => new SessionsWindow(model, owner),
+                "sessions" => new ChatTestWindow(model, owner),
                 "compact" => new CompactSessionWindow(model, owner),
                 _ => new Window { Content = view },
             };

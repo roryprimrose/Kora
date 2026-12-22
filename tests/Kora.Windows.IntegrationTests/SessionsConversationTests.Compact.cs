@@ -24,7 +24,7 @@ public sealed partial class SessionsConversationTests
             await using var composed = new Composition(f);
             var model = composed.Model;
             var owner = new SessionsPresentationOwner(model);
-            var workspace = new SessionsWindow(model, owner);
+            var workspace = new ChatTestWindow(model, owner);
             var compact = new CompactSessionWindow(model, owner);
             workspace.Show();
             compact.Show();
@@ -40,10 +40,10 @@ public sealed partial class SessionsConversationTests
                 await model.SelectAsync(model.Sessions.Single());
                 await model.ReadConversationAsync();
                 const string body = "  shared original e\u0301🙂\r\nsame target  ";
-                workspace.FindControl<TextBox>("ConversationComposer")!.Text = body;
+                workspace.Chat.FindControl<TextBox>("SessionComposer")!.Text = body;
                 compact.FindControl<TextBox>("ConversationComposer")!.Text.Should().Be(body);
                 compact.FindControl<TextBox>("ConversationComposer")!.Text = body + " edited";
-                workspace.FindControl<TextBox>("ConversationComposer")!.Text.Should().Be(body + " edited");
+                workspace.Chat.FindControl<TextBox>("SessionComposer")!.Text.Should().Be(body + " edited");
                 await model.SelectAsync(model.SelectedSessionRecord);
                 model.ComposerBody.Should().Be(body + " edited", "projecting the already-selected row must not clear a shared draft");
                 model.SelectedSessionRecord!.Authority.SessionId.Should().Be(f.Request.SessionId);
@@ -53,15 +53,28 @@ public sealed partial class SessionsConversationTests
                 model.ComposerBody.Should().Be(body + " edited");
                 model.CanSubmitConversation.Should().BeTrue();
                 var surviving = workspaceFirst ? (Window)compact : workspace;
-                Click(surviving, "SubmitConversation");
-                await (workspaceFirst ? compact.ConversationOperation : workspace.ConversationOperation);
+                Click(surviving, workspaceFirst ? "SubmitConversation" : "SubmitMessage");
+                await (workspaceFirst ? compact.ConversationOperation : workspace.Chat.Operation);
                 model.ConversationStatus.Should().Contain("Kora didn't answer this message (Unavailable, UnregisteredModel)");
                 model.ShowsConversationStatus.Should().BeTrue("a turn without an answer stays visible in the chat");
                 model.ComposerBody.Should().BeEmpty();
-                Click(surviving, "ReadConversation");
-                await (workspaceFirst ? compact.ConversationOperation : workspace.ConversationOperation);
-                model.ConversationMessages.Single().Body.Should().Be(body + " edited");
-                model.ConversationMessages.Single().ExpectedTaskState.Should().Be(HostTaskState.Unavailable);
+                if (workspaceFirst)
+                {
+                    Click(compact, "ReadConversation");
+                    await compact.ConversationOperation;
+                }
+                else
+                {
+                    workspace.UpdateLayout();
+                    workspace.Chat.GetVisualDescendants().OfType<TextBlock>().Single(text =>
+                        text.Name is "ContentUserText" && ReferenceEquals(text.DataContext, model.ConversationMessages.Single()))
+                        .Text.Should().Be(body + " edited", "Chat presents the retained original without a manual refresh");
+                }
+                var displayed = model.ConversationMessages.Should().ContainSingle().Which;
+                displayed.Body.Should().Be(body + " edited");
+                displayed.ExpectedTaskState.Should().Be(HostTaskState.Unavailable);
+                (await f.Store.ReadConversationMessageAsync(f.Request.SessionId, displayed.Request.RequestId, f.Token))
+                    .Should().Be(displayed);
                 f.Count("host_questions").Should().Be(0);
                 f.Count("scoped_grants").Should().Be(0);
                 surviving.Close();
@@ -87,7 +100,7 @@ public sealed partial class SessionsConversationTests
             await using var composed = new Composition(f);
             var model = composed.Model;
             var owner = new SessionsPresentationOwner(model);
-            var workspace = new SessionsWindow(model, owner);
+            var workspace = new ChatTestWindow(model, owner);
             var compact = new CompactSessionWindow(model, owner);
             workspace.Show();
             compact.Show();
@@ -153,7 +166,7 @@ public sealed partial class SessionsConversationTests
             await using var composed = new Composition(f);
             var model = composed.Model;
             var owner = new SessionsPresentationOwner(model);
-            var workspace = new SessionsWindow(model, owner);
+            var workspace = new ChatTestWindow(model, owner);
             var compact = new CompactSessionWindow(model, owner);
             workspace.Show();
             compact.Show();
@@ -168,7 +181,7 @@ public sealed partial class SessionsConversationTests
             (await protect).Should().BeFalse();
             workspace.IsVisible.Should().BeFalse();
             compact.IsVisible.Should().BeFalse();
-            workspace.FindControl<TextBox>("ConversationComposer")!.Text.Should().BeNullOrEmpty();
+            workspace.Chat.FindControl<TextBox>("SessionComposer")!.Text.Should().BeNullOrEmpty();
             compact.FindControl<TextBox>("ConversationComposer")!.Text.Should().BeNullOrEmpty();
             model.SelectedSessionRecord.Should().BeNull();
             model.ComposerBody.Should().BeEmpty();
@@ -200,7 +213,7 @@ public sealed partial class SessionsConversationTests
             subject = composed;
             var model = composed.Model;
             var owner = new SessionsPresentationOwner(model);
-            var workspace = new SessionsWindow(model, owner);
+            var workspace = new ChatTestWindow(model, owner);
             var compact = new CompactSessionWindow(model, owner);
             workspace.Show();
             compact.Show();
@@ -224,7 +237,7 @@ public sealed partial class SessionsConversationTests
                     (await f.Store.ReadConversationPageAsync(f.Request.SessionId, null, 25, f.Token))
                         .Messages.Single().Body.Should().Be("single original submission");
                 }
-                workspace.FindControl<TextBox>("ConversationComposer")!.Text.Should().BeNullOrEmpty();
+                workspace.Chat.FindControl<TextBox>("SessionComposer")!.Text.Should().BeNullOrEmpty();
                 compact.FindControl<TextBox>("ConversationComposer")!.Text.Should().BeNullOrEmpty();
             }
             finally { owner.Revoke(); }

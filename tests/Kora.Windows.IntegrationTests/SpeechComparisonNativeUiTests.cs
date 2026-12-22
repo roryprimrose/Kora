@@ -21,6 +21,39 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class SpeechComparisonNativeUiTests
 {
+    private static readonly string[] UnsupportedSettings =
+    [
+        "settings.speech-audio.setup.setup-comparison",
+        "settings.responses.output.muted-output-fallback",
+        "settings.responses.presentation.speech-text-word-emphasis",
+    ];
+
+    [Fact]
+    public async Task Unsupported_settings_cannot_be_revealed_by_search()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var fixture = new NativeUxFixtureSession(Environment.CurrentDirectory, silentCaption: true);
+            await fixture.InitializeAsync();
+            var window = new SettingsWindow(fixture.Main);
+            try
+            {
+                window.Show();
+                var browser = window.FindControl<Kora.Controls.SettingsBrowser>("SettingsTabs")!;
+                foreach (var id in UnsupportedSettings)
+                {
+                    browser.ShowFilter(id);
+                    browser.MatchCount.Should().Be(0, id);
+                }
+                browser.ShowFilter("settings.speech-audio.input.device");
+                browser.MatchCount.Should().Be(1);
+                browser.ShowFilter("settings.responses.presentation.speech-text");
+                browser.MatchCount.Should().Be(1);
+            }
+            finally { window.Close(); }
+        });
+    }
+
     [Fact]
     public async Task ActualSettingsControlsCompleteReviewTestResultsCancelJoinRecoveryAndCloseWithInertFakes()
     {

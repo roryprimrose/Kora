@@ -10,12 +10,16 @@
       <Button x:Name="RefreshPage" Content="_Search" IsEnabled="{Binding CanSearch}" />
       <Button x:Name="NextPage" Content="_Next page" IsEnabled="{Binding CanNext}" />
       <Button x:Name="CancelRead" Content="_Stop loading" IsEnabled="{Binding CanCancel}" />
+      <ComboBox x:Name="AttachmentSessionFilter" ItemsSource="{Binding Filters}" SelectedItem="{Binding Filter, Mode=TwoWay}"
+                IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Stored session lifecycle: All, Active, Done or Removed; independent of removed attachment slots" />
       <CheckBox Content="Include _removed attachments" IsChecked="{Binding IncludeRemoved, Mode=TwoWay}"
                 IsEnabled="{Binding CanEdit}" />
+      <ToggleButton x:Name="ShowAttachmentFilters" Content="More filters and sorting" IsChecked="False" />
       <Button x:Name="ClearQuery" Content="Clear _search" IsEnabled="{Binding CanEdit}" />
     </WrapPanel>
     <ScrollViewer Grid.Row="1" MaxHeight="380" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-    <StackPanel Spacing="6">
+    <StackPanel Spacing="6" IsVisible="{Binding #ShowAttachmentFilters.IsChecked, FallbackValue=False}">
+      <TextBlock Text="These filters still apply when hidden. Clear search resets the session ID and sorting only." TextWrapping="Wrap" />
       <WrapPanel>
         <ComboBox x:Name="AttachmentPageOrder" ItemsSource="{Binding PageOrders}" SelectedItem="{Binding PageOrder, Mode=TwoWay}"
                   IsEnabled="{Binding CanOrderPage}" AutomationProperties.Name="Order this loaded page: Source order, retained byte count ascending or descending (unknown last); metadata only; no read" />
@@ -24,8 +28,6 @@
       </WrapPanel>
       <controls:NamedTextBlock x:Name="AttachmentPageOrderDisclosure" Text="{Binding PageOrderHint}" TextWrapping="Wrap" />
       <WrapPanel>
-        <ComboBox x:Name="AttachmentSessionFilter" ItemsSource="{Binding Filters}" SelectedItem="{Binding Filter, Mode=TwoWay}"
-                  IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Stored session lifecycle: All, Active, Done or Removed; independent of removed attachment slots" />
         <ComboBox x:Name="AttachmentMediaType" ItemsSource="{Binding MediaTypes}" SelectedItem="{Binding MediaType, Mode=TwoWay}"
                   IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Exact retained media type: All, text/plain or text/markdown; removed tombstones match only All; changing performs no read" />
         <ComboBox x:Name="AttachmentQueryMode" ItemsSource="{Binding Modes}" SelectedItem="{Binding Mode, Mode=TwoWay}"
@@ -60,19 +62,15 @@
               <TextBlock Text="{Binding Session.Value, StringFormat='Session: {0}'}" TextWrapping="Wrap" />
               <TextBlock Text="{Binding SessionState, StringFormat='Stored session: {0}'}" />
               <TextBlock Text="{Binding CopyStatus, StringFormat='Copy certification: {0}'}" />
-              <TextBlock Text="{Binding RetainedSessionGeneration.Value, StringFormat='Session generation: {0}', TargetNullValue='Session generation: unavailable (removed provenance)'}" />
-              <TextBlock Text="{Binding RetainedCapturedGeneration.Value, StringFormat='Captured generation: {0}', TargetNullValue='Captured generation: unavailable (removed provenance)'}" />
-              <TextBlock Text="{Binding RetainedStorageRevision.Value, StringFormat='Storage revision: {0}', TargetNullValue='Storage revision: unavailable (removed provenance)'}" />
               <TextBlock Text="{Binding RetainedStoredBytes, StringFormat='Stored original bytes: {0}', TargetNullValue='Stored original bytes: unavailable (removed provenance; no size claim)'}" />
               <TextBlock Text="{Binding MediaType}" />
               <TextBlock Text="{Binding RetainedCapturedAt, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat='Captured: {0}', TargetNullValue='Captured: unavailable (removed provenance)'}" />
-              <TextBlock Text="{Binding RetainedDigest, StringFormat='Original digest header: {0}', TargetNullValue='Original digest: unavailable (removed provenance)'}" TextWrapping="Wrap" />
             </StackPanel>
           </DataTemplate>
         </ListBox.ItemTemplate>
       </controls:ScrollableListBox>
       <ScrollViewer x:Name="MetadataDetailsPane" Grid.Column="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-      <StackPanel x:Name="MetadataFindPanel" Spacing="6">
+      <StackPanel x:Name="MetadataFindPanel" Spacing="6" IsVisible="{Binding CanFindMetadata}">
         <controls:NamedTextBlock Text="Find text in the selected details, matching capitals and spaces exactly. Enter: first match. F3: next. Shift+F3: previous. Escape: clear. Find doesn't open or copy files." TextWrapping="Wrap" />
         <controls:NamedTextBlock x:Name="MetadataFindSpan" Text="{Binding MetadataFindMatch}" TextWrapping="Wrap"
                                 IsVisible="{Binding HasMetadataFindMatch}" Focusable="True"

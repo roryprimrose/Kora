@@ -20,6 +20,7 @@ public sealed class EvidenceLoggerProvider : ILoggerProvider, ISupportExternalSc
     private readonly Dictionary<IEvidenceSink, EvidenceDeliveryGate> deliveryGates = new(ReferenceEqualityComparer.Instance);
     private readonly TaskCompletionSource capturesStopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int captures;
+    private IOException? activityFailure;
     private bool disposed;
     private IExternalScopeProvider scopes = new LoggerExternalScopeProvider();
 
@@ -91,24 +92,37 @@ public sealed class EvidenceLoggerProvider : ILoggerProvider, ISupportExternalSc
             "Buffered evidence shutdown failed after all lanes were joined.").ConfigureAwait(false);
     }
 
-    public Task FlushAsync(CancellationToken cancellationToken = default) =>
-        JoinBuffersAsync(buffers.Select(writer => writer.FlushAsync(cancellationToken)),
-            "Buffered evidence flush failed; independent lanes were attempted.");
+    public async Task FlushAsync(CancellationToken cancellationToken = default)
+    {
+        await JoinBuffersAsync(buffers.Select(writer => writer.FlushAsync(cancellationToken)),
+            "Buffered evidence flush failed; independent lanes were attempted.").ConfigureAwait(false);
+    }
 
-    private static async Task JoinBuffersAsync(IEnumerable<Task> operations, string message)
+    private async Task JoinBuffersAsync(IEnumerable<Task> operations, string message)
     {
         var completion = Task.WhenAll(operations);
         await completion.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        if (completion.Exception is { } failures)
+        var failures = completion.Exception?.Flatten().InnerExceptions.ToList() ?? [];
+        if (Volatile.Read(ref activityFailure) is { } captureFailure) { failures.Add(captureFailure); }
+        if (failures.Count != 0)
         {
-            throw new IOException(message, failures.Flatten());
+            throw new IOException(message, new AggregateException(failures));
         }
         if (completion.IsCanceled) { throw new TaskCanceledException(completion); }
     }
 
     private void RequireBufferedHealth()
     {
+        RequireActivityHealth();
         foreach (var writer in buffers) { writer.RequireHealthy(); }
+    }
+
+    private void RequireActivityHealth()
+    {
+        if (Volatile.Read(ref activityFailure) is { } failure)
+        {
+            throw new IOException("Activity evidence capture failed; durable admission is closed.", failure);
+        }
     }
 
     private Task StopCapture()
@@ -169,14 +183,27 @@ public sealed class EvidenceLoggerProvider : ILoggerProvider, ISupportExternalSc
             host.Outcome, activity.Links.Select(link =>
                 new ActivityLinkEnvelope(link.Context.TraceId.ToHexString(), link.Context.SpanId.ToHexString())).ToArray(),
             host.CorrelationId, host.ApprovalId);
-        if (buffers.Length == 0)
+        try
         {
-            FanOut(completed.EvidenceId, sink => sink.WriteActivity(completed), ordinary: true);
+            if (buffers.Length == 0)
+            {
+                FanOut(completed.EvidenceId, sink => sink.WriteActivity(completed), ordinary: true);
+            }
+            else
+            {
+                QueueOrdinary(completed.EvidenceId, sink => sink.PrepareActivity(completed),
+                    sink => sink.PrepareActivityWrite(completed));
+            }
         }
-        else
+        catch (IOException exception)
         {
-            QueueOrdinary(completed.EvidenceId, sink => sink.PrepareActivity(completed),
-                sink => sink.PrepareActivityWrite(completed));
+            // ActivityStopped runs during arbitrary operation disposal, including dispatcher callbacks.
+            // Keep evidence failure observable without replacing that operation's outcome or exception.
+            List<Exception> errors = [exception];
+            ReportGap(new EvidenceGap(clock.GetUtcNow(), "activity.capture", EvidenceGapReason.SinkFailure,
+                completed.EvidenceId, exception.GetType().FullName), errors);
+            Interlocked.CompareExchange(ref activityFailure,
+                new IOException("Activity evidence capture or gap reporting failed.", new AggregateException(errors)), null);
         }
     }
 

@@ -54,9 +54,9 @@ public sealed class WindowsSqliteEvidenceReader(WindowsSqliteEvidenceSink sink) 
                 return new(snapshot, candidates, scannedThrough, HasMore: true, ScanLimitReached: true);
             }
             var position = Position(rows);
-            var record = Project(connection, rows, position, query.SessionId, snapshot, now, applicationOnly: query.ApplicationOnly);
             scannedThrough = position;
-            if (!Matches(record, query)) { continue; }
+            var record = ProjectMatchingLevel(connection, rows, position, query, snapshot, now);
+            if (record is null || !Matches(record, query)) { continue; }
             candidates.Add(new(position, record));
             if (candidates.Count == query.Limit + 1)
             {
@@ -215,11 +215,11 @@ public sealed class WindowsSqliteEvidenceReader(WindowsSqliteEvidenceSink sink) 
         if (!command.Parameters.Contains(name)) { command.Parameters.AddWithValue(name, value); }
     }
 
-    internal static EvidenceRecord Project(SqliteConnection connection, SqliteDataReader row, EvidencePosition position,
-        HostId<SessionIdentity>? session, EvidenceSnapshot snapshot, DateTimeOffset now,
-        Func<string, string, EvidenceSegment>? resolve = null, long auditBase = 0, bool applicationOnly = false)
+    internal static EvidenceRecord? ProjectMatchingLevel(SqliteConnection connection, SqliteDataReader row, EvidencePosition position,
+        EvidenceQuery query, EvidenceSnapshot snapshot, DateTimeOffset now,
+        Func<string, string, EvidenceSegment>? resolve = null, long auditBase = 0)
     {
-        resolve ??= (trace, span) => Resolve(connection, trace, span, session, snapshot, now, applicationOnly);
+        resolve ??= (trace, span) => Resolve(connection, trace, span, query.SessionId, snapshot, now, query.ApplicationOnly);
         var id = new HostId<EvidenceIdentity>(Guid.ParseExact(position.Id, "D"));
         var committed = new DateTimeOffset(position.CommittedTicks, TimeSpan.Zero);
         var due = new DateTimeOffset(row.GetInt64(4), TimeSpan.Zero);
@@ -229,6 +229,9 @@ public sealed class WindowsSqliteEvidenceReader(WindowsSqliteEvidenceSink sink) 
         {
             var audit = position.Source == EvidenceSource.Audit ? WindowsSqliteEvidenceSink.DecodeAudit(payload) : null;
             var diagnostic = audit?.Diagnostic ?? WindowsSqliteEvidenceSink.DecodeDiagnostic(payload);
+            long? sequence = row.IsDBNull(6) ? null : checked(auditBase + row.GetInt64(6));
+            // Filter the validated envelope, not the SQL rows: skipped levels still consume scan and cursor positions.
+            if (!query.MatchesSeverity(diagnostic.Level)) { return null; }
             var properties = diagnostic.Properties.ToDictionary(pair => pair.Key,
                 pair => EvidenceFieldPolicy.IsSensitive(pair.Key) ? new(EvidenceValueKind.Text, "[redacted]") : pair.Value,
                 StringComparer.Ordinal);
@@ -237,12 +240,13 @@ public sealed class WindowsSqliteEvidenceReader(WindowsSqliteEvidenceSink sink) 
             return new(new(position.Source, id), committed, due, retention, diagnostic.Host, diagnostic.Trace,
                 diagnostic.AuditCorrelationId, diagnostic.ApprovalId, diagnostic.Level, diagnostic.Category,
                 diagnostic.EventId, diagnostic.MessageTemplate, properties, audit?.Audit, null, related,
-                AuditSequence: row.IsDBNull(6) ? null : checked(auditBase + row.GetInt64(6)),
+                AuditSequence: sequence,
                 EventName: diagnostic.EventName, ExceptionType: diagnostic.ExceptionType,
                 ExceptionReport: diagnostic.ExceptionReport);
         }
         var owner = position.Source == EvidenceSource.Link ? ReadOwner(connection, position.Id) : payload;
         var span = WindowsSqliteEvidenceSink.DecodeActivity(owner);
+        if (!query.MatchesSeverity(null)) { return null; }
         var segments = new List<EvidenceSegment>();
         if (span.Trace.ParentSpanId is { } parent)
         {

@@ -24,6 +24,7 @@ internal sealed partial class SessionsViewModel
 
     public IReadOnlyList<SessionListSearchKind> ListSearchKinds { get; } = Enum.GetValues<SessionListSearchKind>();
     public IReadOnlyList<SessionNameAvailability> ListNameAvailabilities { get; } = Enum.GetValues<SessionNameAvailability>();
+    public bool BrowseSessionNames => listSearchKind == SessionListSearchKind.Browse;
     public SessionNameAvailability ListNameAvailability
     {
         get => listNameAvailability;
@@ -57,6 +58,7 @@ internal sealed partial class SessionsViewModel
             if (!CanEditListSearch || !Enum.IsDefined(value)) { return; }
             InvalidateListSearch();
             listSearchKind = value;
+            if (!BrowseSessionNames && sidebarSessionList) { listNameAvailability = SessionNameAvailability.Any; }
             status = ListQueryHint;
             Notify();
         }
@@ -68,7 +70,7 @@ internal sealed partial class SessionsViewModel
     public bool CanNextListSearch => CanSearchList && sessions is not null && listSearch?.Next is not null;
     public bool CanCancelListSearch => !closed && listSearchCancellation is not null;
 
-    private bool IsListQueryValid => SessionListSearch.IsValid(listSearchKind, sessionFilter, listQuery,
+    private bool IsListQueryValid => SessionListSearch.IsValid(listSearchKind, EffectiveSessionFilter, listQuery,
         nameAvailability: listNameAvailability);
 
     private string ListQueryHint => IsListQueryValid
@@ -143,7 +145,7 @@ internal sealed partial class SessionsViewModel
         var epoch = listSearchEpoch;
         var selection = selectionEpoch;
         var admission = access.ControlRevision;
-        var query = SessionListSearch.Parse(listSearchKind, sessionFilter, listQuery,
+        var query = SessionListSearch.Parse(listSearchKind, EffectiveSessionFilter, listQuery,
             nameAvailability: listNameAvailability);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         listSearchCancellation = cancellation;
@@ -176,6 +178,12 @@ internal sealed partial class SessionsViewModel
 
     private void InvalidateListSearch()
     {
+        if (listedRetention)
+        {
+            historySessionId = string.Empty;
+            ClearRetention();
+            selectionEpoch++;
+        }
         listSearchEpoch++;
         listSearchCancellation?.Cancel();
         listSearch = null;
@@ -288,6 +296,7 @@ internal sealed partial class SessionsViewModel
         NotifyListPageOrder();
         OnPropertyChanged(nameof(ListQuery));
         OnPropertyChanged(nameof(ListSearchKind));
+        OnPropertyChanged(nameof(BrowseSessionNames));
         OnPropertyChanged(nameof(ListNameAvailability));
         OnPropertyChanged(nameof(CanEditListSearch));
         OnPropertyChanged(nameof(CanSearchList));

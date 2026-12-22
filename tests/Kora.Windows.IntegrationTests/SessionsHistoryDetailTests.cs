@@ -37,11 +37,11 @@ public sealed class SessionsHistoryDetailTests
             await viewer.SelectAsync(viewer.Sessions.Single());
             viewer.SelectWorkRecord(viewer.WorkRecords.Single());
             var work = viewer.SelectedWorkRecord;
-            var window = new SessionsWindow(viewer);
-            window.Show();
+            var window = new ChatTestWindow(viewer);
+            window.ShowActivity(requests: false);
             try
             {
-                var focus = window.FindControl<Button>("ReadHistory")!;
+                var focus = window.FindControl<Button>("ReadActivity")!;
                 focus.Focus().Should().BeTrue();
                 var clock = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
                 var queue = await f.Store.ReadQueueAsync(f.Request.SessionId, f.Token);
@@ -67,7 +67,7 @@ public sealed class SessionsHistoryDetailTests
                 f.Count("security_audit_events").Should().Be(audits);
                 f.Count("host_task_events").Should().Be(events);
                 f.Count("session_history").Should().Be(history);
-                ControlAutomationPeer.CreatePeerForElement(window.FindControl<Button>("OpenHistoryDetail")!)!
+                ControlAutomationPeer.CreatePeerForElement(window.FindControl<Button>("ActivityDetails")!)!
                     .GetName().Should().Contain("read-only native details");
                 viewer.HistorySessionId = Guid.NewGuid().ToString("D");
                 viewer.HistoryRecords.Should().BeEmpty();

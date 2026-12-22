@@ -1,0 +1,197 @@
+<UserControl x:Class="Kora.ChatMemoryView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Kora.Controls">
+  <StackPanel Spacing="6">
+    <WrapPanel>
+      <Button x:Name="SessionMemories" Content="This conversation" IsEnabled="{Binding CanReadMemories}" />
+      <Button x:Name="AccountMemories" Content="This Windows account" IsEnabled="{Binding CanReadMemories}" />
+      <Button x:Name="SelectMemories" Content="Select several" IsVisible="{Binding !DeviceProfileMemory}"
+          IsEnabled="{Binding CanReadMemories}" />
+      <Button x:Name="CloseMemories" Content="Close memories" />
+    </WrapPanel>
+    <TextBlock x:Name="MemoryScope" FontWeight="SemiBold" TextWrapping="Wrap" />
+    <WrapPanel IsVisible="{Binding DeviceProfileMemory}" IsEnabled="{Binding !AccountEditorOpen}">
+      <Button x:Name="AddAccountMemory" Content="Add memory..." IsEnabled="{Binding CanProposeMemory}" />
+      <Button x:Name="AskAccountMemories" Content="Choose memories for a question..." IsVisible="{Binding HasAccountQuestionChoices}"
+          IsEnabled="{Binding CanCompose}" />
+    </WrapPanel>
+    <StackPanel x:Name="AccountEditor" IsVisible="{Binding AccountEditorOpen}" IsEnabled="{Binding CanReadMemories}" Spacing="4">
+      <TextBlock Text="For this Windows account on this PC, even after you delete this conversation. Don't enter passwords, secrets or health information."
+          TextWrapping="Wrap" />
+      <ComboBox x:Name="AccountMemoryCategory" ItemsSource="{Binding MemoryClasses}" SelectedItem="{Binding AccountCategory, Mode=TwoWay}"
+          PlaceholderText="Choose a category" AutomationProperties.Name="Category for this Windows account memory" />
+      <TextBox x:Name="AccountMemoryValue" Text="{Binding AccountDraftText, Mode=TwoWay}" IsUndoEnabled="False" TextWrapping="Wrap"
+          PlaceholderText="Enter one memory" AutomationProperties.Name="Memory for this Windows account" />
+      <TextBlock Text="{Binding AccountDraftIssue}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+      <TextBlock x:Name="AccountEditWarning" IsVisible="{Binding ReplacingAccountMemory}" TextWrapping="Wrap"
+          Text="Replacing removes the old value immediately. You can't undo this. The replacement isn't saved until you review it and choose Save memory." />
+      <WrapPanel>
+        <Button x:Name="CancelAccountDraft" Content="Cancel" />
+        <Button x:Name="ProposeAccountMemory" Content="Review new memory" IsVisible="{Binding !ReplacingAccountMemory}"
+            IsEnabled="{Binding CanSubmitAccountDraft}" />
+        <Button x:Name="ReplaceAccountMemory" Content="Replace and review" IsVisible="{Binding ReplacingAccountMemory}"
+            IsEnabled="{Binding CanSubmitAccountDraft}" />
+      </WrapPanel>
+    </StackPanel>
+    <StackPanel x:Name="AccountPicker" IsVisible="False" Spacing="4">
+      <TextBlock Text="Choose 1 to 16 memories for this question. Only memories turned on for this Windows account are listed."
+          TextWrapping="Wrap" />
+      <ListBox x:Name="AccountQuestionMemories" SelectionMode="Multiple,Toggle" MaxHeight="160" IsEnabled="{Binding CanReadMemories}"
+          AutomationProperties.Name="Windows account memories for this question. Press Space to select or deselect each one.">
+        <ListBox.ItemTemplate>
+          <DataTemplate>
+            <TextBlock Text="{Binding CreatedAt, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat='Memory from {0}'}" />
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock x:Name="AccountSelectionStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+      <Button x:Name="CloseAccountPicker" Content="Cancel selection" IsEnabled="{Binding CanReadMemories}" />
+    </StackPanel>
+    <StackPanel x:Name="BatchPanel" IsVisible="False" Spacing="4">
+      <ComboBox x:Name="MemoryBatchOperationChoice" ItemsSource="{Binding MemoryBatchOperations}"
+          SelectedItem="{Binding MemoryBatchOperation, Mode=TwoWay}" IsEnabled="{Binding CanReadMemories}"
+          AutomationProperties.Name="Disable or irreversible Forget. Changing this clears the selection." />
+      <TextBlock Text="Choose the memories to change in this conversation. You can only turn off memories that are on." TextWrapping="Wrap" />
+      <ListBox x:Name="MemoryBatchRecords" MaxHeight="160" SelectionMode="Multiple,Toggle"
+          IsEnabled="{Binding CanReadMemories}" AutomationProperties.Name="Memories in this conversation. Use Space to select each one.">
+        <ListBox.ItemTemplate>
+          <DataTemplate>
+            <WrapPanel>
+              <TextBlock Text="{Binding CreatedAt, Converter={x:Static controls:LocalTimeConverter.Instance}}" />
+              <TextBlock Text="{Binding Retention, StringFormat=' · {0}'}" />
+            </WrapPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <Button x:Name="ReviewMemoryBatch" Content="Review selected memories" IsEnabled="{Binding CanReviewMemoryBatch}"
+          AutomationProperties.Name="Review selected memories in this conversation" />
+      <TextBox x:Name="MemoryBatchDetail" Text="{Binding ChatBatchReadback, Mode=OneWay}" IsReadOnly="True" IsUndoEnabled="False"
+          MaxHeight="240" AcceptsReturn="True" TextWrapping="Wrap" AutomationProperties.Name="Selected memories and categories or individual results" />
+      <WrapPanel>
+        <Button x:Name="CancelMemoryBatch" Content="Cancel" AutomationProperties.Name="Cancel changes to selected memories"
+            AutomationProperties.HelpText="Changes already made will remain." />
+        <Button x:Name="ConfirmMemoryBatch" Content="{Binding ChatBatchConfirmation}" IsEnabled="{Binding CanConfirmMemoryBatch}">
+          <AutomationProperties.Name>
+            <MultiBinding StringFormat="{}{0} ({1})">
+              <Binding Path="ChatBatchConfirmation" />
+              <Binding ElementName="MemoryBatchRecords" Path="SelectedItems.Count" />
+            </MultiBinding>
+          </AutomationProperties.Name>
+        </Button>
+      </WrapPanel>
+    </StackPanel>
+    <ItemsControl x:Name="SavedMemories" ItemsSource="{Binding ChatMemoryRows}" IsEnabled="{Binding CanReadMemories}">
+      <ItemsControl.IsVisible>
+        <MultiBinding Converter="{x:Static BoolConverters.And}">
+          <Binding Path="!#BatchPanel.IsVisible" />
+          <Binding Path="!#AccountPicker.IsVisible" />
+          <Binding Path="!AccountEditorOpen" />
+        </MultiBinding>
+      </ItemsControl.IsVisible>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <Button Name="ReadMemory" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="OnReadMemory">
+            <WrapPanel>
+              <TextBlock Text="{Binding CreatedAt, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat='View memory from {0}'}" />
+              <TextBlock Text="{Binding Retention, StringFormat=' · {0}'}" />
+            </WrapPanel>
+          </Button>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <TextBox x:Name="MemoryValue" Text="{Binding ChatMemoryReadback, Mode=OneWay}" IsReadOnly="True"
+        IsUndoEnabled="False" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="240"
+        AutomationProperties.Name="Exact memory, category and scope or result" AutomationProperties.LiveSetting="Polite">
+      <TextBox.IsVisible>
+        <MultiBinding Converter="{x:Static BoolConverters.And}">
+          <Binding Path="!#BatchPanel.IsVisible" />
+          <Binding Path="!#AccountPicker.IsVisible" />
+        </MultiBinding>
+      </TextBox.IsVisible>
+    </TextBox>
+    <StackPanel IsVisible="{Binding !AccountEditorOpen}" Spacing="4">
+      <StackPanel IsVisible="{Binding CanChangeAccountMemory}" Spacing="4">
+        <TextBlock Text="{Binding ChatMemoryStatus}" TextWrapping="Wrap" />
+        <WrapPanel>
+          <Button x:Name="EditAccountMemory" Content="Edit memory..." />
+          <Button x:Name="RejectAccountMemory" Content="Reject" IsVisible="{Binding CanRejectAccountMemory}" />
+          <Button x:Name="AcceptAccountMemory" Content="Accept review" IsVisible="{Binding CanAcceptAccountMemory}" />
+          <Button x:Name="SaveAccountMemory" Content="Save memory" IsVisible="{Binding CanSaveAccountMemory}" />
+        </WrapPanel>
+      </StackPanel>
+    </StackPanel>
+    <StackPanel Spacing="6">
+      <StackPanel.IsVisible>
+        <MultiBinding Converter="{x:Static BoolConverters.And}">
+          <Binding Path="InspectedMemoryText" Converter="{x:Static StringConverters.IsNotNullOrEmpty}" />
+          <Binding Path="!AccountEditorOpen" />
+        </MultiBinding>
+      </StackPanel.IsVisible>
+      <WrapPanel>
+        <Button x:Name="DisableMemory" Content="Turn off memory" IsVisible="{Binding CanDisableMemory}"
+            AutomationProperties.HelpText="Keep this memory saved but stop using it." />
+        <Button x:Name="Forget" Content="Forget this memory..." IsEnabled="{Binding CanEditMemory}" />
+        <Button x:Name="KeepSessionMemory" Content="Copy to this Windows account..." IsVisible="{Binding CanKeepSessionMemory}" />
+      </WrapPanel>
+      <StackPanel x:Name="SessionMemoryCopyPanel" IsVisible="False" Spacing="4">
+        <StackPanel IsVisible="{Binding ChatMemoryCopyReview, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+          <TextBox x:Name="SessionMemoryCopyReview" Text="{Binding ChatMemoryCopyReview, Mode=OneWay}" IsReadOnly="True"
+              IsUndoEnabled="False" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="320"
+              AutomationProperties.Name="Complete current Session source and proposed copy for this Windows account" />
+          <ComboBox x:Name="SessionMemoryCopyClass" ItemsSource="{Binding MemoryClasses}"
+              SelectedItem="{Binding SessionMemoryCopyClass, Mode=TwoWay}" IsVisible="{Binding CanClassifySessionMemoryCopy}"
+              PlaceholderText="Choose a category for this copy" AutomationProperties.Name="Category for this copy" />
+          <WrapPanel>
+            <Button x:Name="ProposeSessionMemoryCopy" Content="Propose copy" IsVisible="{Binding CanClassifySessionMemoryCopy}"
+                IsEnabled="{Binding CanProposeSessionMemoryCopy}" />
+            <Button x:Name="AcceptSessionMemoryCopy" Content="Accept copy" IsVisible="{Binding CanAcceptSessionMemoryCopy}" />
+            <Button x:Name="AdmitSessionMemoryCopy" Content="Save and turn on copy" IsVisible="{Binding CanAdmitSessionMemoryCopy}" />
+            <Button x:Name="CancelSessionMemoryCopy" Content="Cancel copy" />
+          </WrapPanel>
+        </StackPanel>
+        <TextBox x:Name="SessionMemoryCopyStatus" Text="{Binding ConversationStatus, Mode=OneWay}" IsReadOnly="True"
+            IsUndoEnabled="False" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="160"
+            AutomationProperties.Name="Memory copy result" AutomationProperties.LiveSetting="Polite" />
+      </StackPanel>
+      <StackPanel x:Name="ForgetReview" IsVisible="False">
+        <TextBlock Text="This permanently removes the selected memory from Kora, not any messages or other copies. You can't undo this."
+            TextWrapping="Wrap" Focusable="True" x:Name="ForgetWarning" />
+        <WrapPanel>
+          <Button x:Name="Keep" Content="Cancel" />
+          <Button x:Name="ConfirmForget" Content="Forget memory" IsEnabled="{Binding CanEditMemory}" />
+        </WrapPanel>
+      </StackPanel>
+    </StackPanel>
+    <StackPanel IsVisible="{Binding !AccountEditorOpen}">
+      <StackPanel x:Name="Question" Spacing="4">
+        <StackPanel.IsVisible>
+          <MultiBinding Converter="{x:Static BoolConverters.Or}">
+            <Binding Path="CanAskAboutMemory" />
+            <Binding ElementName="AccountPicker" Path="IsVisible" />
+          </MultiBinding>
+        </StackPanel.IsVisible>
+        <TextBox x:Name="MemoryQuestion" Text="{Binding MemoryContextRequest, Mode=TwoWay}" PlaceholderText="Ask a question"
+            AutomationProperties.Name="Question about the selected memories only" AcceptsReturn="True" TextWrapping="Wrap"
+            IsUndoEnabled="False" IsEnabled="{Binding CanCompose}" />
+        <Button x:Name="ReviewQuestion" Content="Review question and selection" IsEnabled="{Binding CanReviewMemoryContext}" />
+        <TextBlock x:Name="ReviewText" Text="{Binding ChatMemoryReview}" TextWrapping="Wrap" Focusable="True"
+            IsVisible="{Binding !#AccountPicker.IsVisible}" />
+        <TextBox x:Name="AccountQuestionReview" Text="{Binding ChatMemoryReview, Mode=OneWay}" MaxHeight="240"
+            IsReadOnly="True" IsUndoEnabled="False" AcceptsReturn="True" ContextMenu="{x:Null}" ContextFlyout="{x:Null}"
+            TextWrapping="Wrap" AutomationProperties.Name="Complete selected Windows account memories, categories and question">
+          <TextBox.IsVisible>
+            <MultiBinding Converter="{x:Static BoolConverters.And}">
+              <Binding ElementName="AccountPicker" Path="IsVisible" />
+              <Binding Path="CanConfirmMemoryContext" />
+            </MultiBinding>
+          </TextBox.IsVisible>
+        </TextBox>
+        <WrapPanel IsVisible="{Binding CanConfirmMemoryContext}">
+          <Button x:Name="ConfirmQuestion" Content="Get answer on this device" />
+          <Button x:Name="CancelQuestion" Content="Cancel" />
+        </WrapPanel>
+      </StackPanel>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

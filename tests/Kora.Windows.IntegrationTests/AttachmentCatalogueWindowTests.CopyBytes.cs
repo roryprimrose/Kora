@@ -46,6 +46,7 @@ public sealed partial class AttachmentCatalogueWindowTests
             window.Show();
             try
             {
+                ShowFilters(window);
                 var picker = window.FindControl<ComboBox>("AttachmentCopyStatus")!;
                 var minimum = window.FindControl<TextBox>("AttachmentMinimumBytes")!;
                 var maximum = window.FindControl<TextBox>("AttachmentMaximumBytes")!;

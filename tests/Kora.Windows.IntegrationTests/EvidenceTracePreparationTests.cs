@@ -110,7 +110,7 @@ public sealed class EvidenceTracePreparationTests
     }
 
     [WindowsFact]
-    public async Task PreparationRetiresRowsSelectionDetailsFindActionsAndCursorIncludingSameValueAndLatePages()
+    public async Task PreparationRetiresRowsSelectionDetailsActionsAndCursorIncludingSameValueAndLatePages()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -121,9 +121,6 @@ public sealed class EvidenceTracePreparationTests
             await model.SearchAsync();
             model.Select(model.Records[0]);
             var segment = model.Segments.Single();
-            model.FindQuery = "needle";
-            model.FindLiteral(Kora.Core.Context.SnapshotFindDirection.First);
-            model.HasFindSelection.Should().BeTrue();
             model.CanReadTrace.Should().BeTrue();
             model.CanNext.Should().BeTrue();
             await f.Run(Command);
@@ -164,7 +161,14 @@ public sealed class EvidenceTracePreparationTests
             var window = f.Window!;
             var model = (EvidenceViewModel)window.DataContext!;
             model.Source = EvidenceSource.All;
+            model.Period = "Any time";
             model.TraceFilter = OtherTrace;
+            // Flush the filters' own debounced search before measuring the queued preparation.
+            await window.View.RefreshNowAsync();
+            var original = new EvidenceQuery { Order = EvidenceOrder.NewestFirst, TraceId = OtherTrace };
+            f.Reader.Queries.Should().Equal(original);
+            f.Reader.Checkpoints.Should().Equal([null]);
+            model.Select(model.Records.Single());
             f.Native.Main.CommandText = Command;
             var preparation = f.Native.Main.RunTypedCommand.ExecuteAsync();
             preparation.IsCompleted.Should().BeFalse();
@@ -172,16 +176,60 @@ public sealed class EvidenceTracePreparationTests
             {
                 case "owner": f.Native.Access.SetOpen(false); f.Native.Access.SetOpen(true); break;
                 case "input": f.Native.Main.CommandText = "evidence trace help"; break;
-                case "source": model.Source = EvidenceSource.AuthorityAudit; break;
-                case "filter-back": model.SafeText = "changed"; model.SafeText = string.Empty; break;
+                case "source":
+                    model.Source = EvidenceSource.AuthorityAudit;
+                    await window.View.RefreshNowAsync();
+                    break;
+                case "filter-back":
+                    model.SafeText = "changed";
+                    model.SafeText = string.Empty;
+                    await window.View.RefreshNowAsync();
+                    break;
                 case "close": window.Close(); break;
-                case "replace": window.Close(); f.OpenBeforePreparation(); break;
+                case "replace":
+                    window.Close();
+                    f.Controller.Open();
+                    await f.Controller.OpeningOperation;
+                    break;
                 case "dispose": f.Controller.Dispose(); break;
                 case "data-context": window.DataContext = null; break;
             }
+            if (boundary is "source" or "filter-back")
+            {
+                f.Reader.Queries.Should().Equal(original, original with
+                {
+                    Source = boundary is "source" ? EvidenceSource.AuthorityAudit : EvidenceSource.All,
+                });
+            }
+            else if (boundary is "replace")
+            {
+                f.Reader.Queries.Should().HaveCount(2);
+                f.Reader.Queries[1].Source.Should().Be(EvidenceSource.AuthorityAudit);
+                f.Reader.Queries[1].TraceId.Should().BeNull();
+            }
+            else { f.Reader.Queries.Should().Equal(original); }
+            f.Reader.Checkpoints.Should().OnlyContain(checkpoint => checkpoint == null);
+            var baseline = f.Reader.Calls;
+            var displayed = boundary is "replace" ? (EvidenceViewModel)f.Window!.DataContext! : model;
+            var records = displayed.Records;
+            var selection = displayed.SelectedRecord;
+            var state = (displayed.LoadedPageStatus, displayed.CanNext, displayed.TraceFilter);
             await preparation;
+            Dispatcher.UIThread.RunJobs();
+            await f.Controller.OpeningOperation;
             f.Native.Main.Transcript.Should().NotContain("filter prepared");
-            f.Reader.Calls.Should().Be(0);
+            f.Reader.Calls.Should().Be(baseline, "rejected preparation cannot issue an evidence read");
+            if (boundary is "owner")
+            {
+                AssertRetired(displayed);
+                displayed.SelectedRecord.Should().BeNull("restoring ownership cannot restore the previous selection");
+            }
+            else
+            {
+                displayed.Records.Should().BeSameAs(records);
+                displayed.SelectedRecord.Should().BeSameAs(selection);
+                (displayed.LoadedPageStatus, displayed.CanNext, displayed.TraceFilter).Should().Be(state);
+            }
             if (!model.IsClosed) { model.TraceFilter.Should().Be(OtherTrace); }
         });
     }
@@ -265,11 +313,7 @@ public sealed class EvidenceTracePreparationTests
     {
         model.Records.Should().BeEmpty();
         model.Segments.Should().BeEmpty();
-        model.ResultText.Should().BeEmpty();
-        model.FindQuery.Should().BeEmpty();
-        model.FindMatchText.Should().BeEmpty();
-        model.HasFindSelection.Should().BeFalse();
-        model.CanFind.Should().BeFalse();
+        model.LoadedPageStatus.Should().BeNull();
         model.CanReadTrace.Should().BeFalse();
         model.CanNext.Should().BeFalse();
     }
@@ -278,26 +322,19 @@ public sealed class EvidenceTracePreparationTests
     {
         foreach (var property in typeof(EvidenceViewModel).GetProperties()
             .Where(property => property.CanWrite && property.PropertyType == typeof(string)
-                && !string.Equals(property.Name, nameof(EvidenceViewModel.TraceFilter), StringComparison.Ordinal)
-                && !string.Equals(property.Name, nameof(EvidenceViewModel.FindQuery), StringComparison.Ordinal)))
+                && !string.Equals(property.Name, nameof(EvidenceViewModel.TraceFilter), StringComparison.Ordinal)))
         {
             property.SetValue(model, "retained-" + property.Name);
         }
         model.Source = EvidenceSource.AuthorityAudit;
         model.Severity = EvidenceSeverity.Warning;
         model.AuditOutcome = Kora.Core.Auditing.SecurityAuditOutcome.Succeeded;
-        model.ParentKind = EvidenceViewModel.TraceParentKindChoices[2];
-        model.TraceVersionAvailability = TraceSourceVersionAvailability.Exact;
-        model.ActivityKind = EvidenceViewModel.ActivityKindChoices[1];
-        model.TraceFlags = EvidenceViewModel.TraceFlagsChoices[1];
-        model.Outcome = EvidenceViewModel.OutcomeChoices[1];
         model.ContentAvailability = EvidenceContentAvailability.Present;
     }
 
     private static IReadOnlyList<KeyValuePair<string, object?>> OtherFilters(EvidenceViewModel model) =>
         typeof(EvidenceViewModel).GetProperties().Where(property => property.CanWrite
-            && !string.Equals(property.Name, nameof(EvidenceViewModel.TraceFilter), StringComparison.Ordinal)
-            && !string.Equals(property.Name, nameof(EvidenceViewModel.FindQuery), StringComparison.Ordinal))
+            && !string.Equals(property.Name, nameof(EvidenceViewModel.TraceFilter), StringComparison.Ordinal))
             .Select(property => KeyValuePair.Create(property.Name, property.GetValue(model))).ToArray();
 
     private sealed class Fixture : IDisposable

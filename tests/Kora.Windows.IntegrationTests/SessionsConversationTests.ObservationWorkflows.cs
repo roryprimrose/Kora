@@ -197,8 +197,16 @@ public sealed partial class SessionsConversationTests
                 await running;
                 window = controller.View ?? window;
             }
+            if (operation is "complete")
+            {
+                await Command("editor");
+                window!.Authoring.IsExpanded.Should().BeFalse();
+                window.Saved.IsEffectivelyVisible.Should().BeTrue();
+                reviews.Should().BeEmpty();
+            }
             await Command("create inspection 1.0.0");
             window.Should().NotBeNull();
+            window!.Authoring.IsExpanded.Should().BeTrue();
             await Command("name: Inspect host readiness");
             await Command("description: Read the version and recorded local runtime");
             await Command("definition: " + definition);
@@ -266,9 +274,11 @@ public sealed partial class SessionsConversationTests
             var saved = await store.Read("inspection", "1.0.0", native.Token);
             saved!.Document.IsAvailableForInvocation.Should().BeFalse();
             saved.Document.Guidance.Should().Be(definition);
+            window!.Authoring.IsExpanded = false;
             await Command("list");
             window!.Saved.SelectedIndex = 0;
             await Command("reopen inspection 1.0.0");
+            window.Authoring.IsExpanded.Should().BeTrue();
             window.Definition.Text.Should().Be(definition);
             await Command("targets");
             window.Targets.SelectedIndex = 0;

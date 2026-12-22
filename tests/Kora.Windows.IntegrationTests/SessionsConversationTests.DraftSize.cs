@@ -1,5 +1,8 @@
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
 
 using AwesomeAssertions;
 
@@ -22,7 +25,7 @@ public sealed partial class SessionsConversationTests
             await using var composed = new Composition(f, conversationReader: reader);
             var model = composed.Model;
             var owner = new SessionsPresentationOwner(model);
-            var workspace = new SessionsWindow(model, owner);
+            var workspace = new ChatTestWindow(model, owner);
             var compact = new CompactSessionWindow(model, owner);
             workspace.Show();
             compact.Show();
@@ -36,11 +39,19 @@ public sealed partial class SessionsConversationTests
                 var reads = reader.Reads;
                 var draftReads = reader.DraftReads;
                 reader.DenyReads = true;
-                var source = workspace.FindControl<TextBox>("ConversationComposer")!;
+                var source = HostedSearchFixture.Composer(workspace);
                 var other = compact.FindControl<TextBox>("ConversationComposer")!;
                 source.MaxLength.Should().Be(0);
                 other.MaxLength.Should().Be(0);
+                var outputOptions = workspace.FindControl<StackPanel>("TaskOutputOptions")!;
+                var workspaceFeedback = workspace.FindControl<NamedTextBlock>("DraftSizeFeedback")!;
+                outputOptions.IsVisible.Should().BeFalse("draft size is secondary Chat information");
+                workspaceFeedback.IsEffectivelyVisible.Should().BeFalse();
                 source.Text = "e\u0301\ud83d\ude42\r\n";
+                AssertShared("9 UTF-8 bytes; 5 Unicode scalars", 6);
+                await OpenDraftSizeFromChatMenu(workspace);
+                outputOptions.IsVisible.Should().BeTrue();
+                workspaceFeedback.IsEffectivelyVisible.Should().BeTrue();
                 AssertShared("9 UTF-8 bytes; 5 Unicode scalars", 6);
                 source.Text = new string('x', 4097);
                 AssertShared("Input shape: over limit", 4097);
@@ -90,16 +101,30 @@ public sealed partial class SessionsConversationTests
 
             void AssertShared(string expected, int length)
             {
-                foreach (var window in new Window[] { workspace, compact })
-                {
-                    var feedback = window.FindControl<NamedTextBlock>("DraftSizeFeedback")!;
-                    feedback.Text.Should().Be(model.ComposerDraftSizeFeedback).And.Contain(expected);
-                    ControlAutomationPeer.CreatePeerForElement(feedback)!.GetName().Should().Contain(expected)
-                        .And.Contain("Current editable shared conversation draft");
-                    window.FindControl<TextBox>("ConversationComposer")!.Text.Should().HaveLength(length);
-                }
+                var feedback = compact.FindControl<NamedTextBlock>("DraftSizeFeedback")!;
+                feedback.Text.Should().Be(model.ComposerDraftSizeFeedback).And.Contain(expected);
+                ControlAutomationPeer.CreatePeerForElement(feedback)!.GetName().Should().Contain(expected)
+                    .And.Contain("Current editable shared conversation draft");
+                var chatFeedback = workspace.FindControl<NamedTextBlock>("DraftSizeFeedback")!;
+                chatFeedback.Text.Should().Be(model.ComposerDraftSizeFeedback).And.Contain(expected);
+                ControlAutomationPeer.CreatePeerForElement(chatFeedback)!.GetName().Should().Contain(expected)
+                    .And.Contain("Current editable shared conversation draft");
+                HostedSearchFixture.Composer(workspace).Text.Should().HaveLength(length);
+                HostedSearchFixture.Composer(compact).Text.Should().HaveLength(length);
             }
         });
+    }
+
+    private static async Task OpenDraftSizeFromChatMenu(ChatTestWindow window)
+    {
+        window.FindControl<ToggleButton>("ChatMenuButton")!.IsChecked = true;
+        Dispatcher.UIThread.RunJobs();
+        var choose = window.FindControl<Button>("ChooseTaskOutput")!;
+        choose.IsEffectivelyVisible.Should().BeTrue();
+        choose.IsEffectivelyEnabled.Should().BeTrue();
+        choose.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await window.Chat.Operation;
+        Dispatcher.UIThread.RunJobs();
     }
 
     [Fact]

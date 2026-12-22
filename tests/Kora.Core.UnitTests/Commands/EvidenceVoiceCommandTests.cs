@@ -11,16 +11,12 @@ public sealed class EvidenceVoiceCommandTests
     [InlineData("next evidence page", EvidenceVoiceOperation.Next)]
     [InlineData("read request audit", EvidenceVoiceOperation.RequestAudit)]
     [InlineData("next request audit page", EvidenceVoiceOperation.RequestAuditNext)]
-    [InlineData("confirm evidence answer", EvidenceVoiceOperation.Confirm)]
-    [InlineData("cancel evidence answer", EvidenceVoiceOperation.Cancel)]
-    [InlineData("evidence question  PrIvAtE question?  ", EvidenceVoiceOperation.Question)]
     public void CurrentNameAndLiteralArePreserved(string phrase, EvidenceVoiceOperation operation)
     {
         EvidenceVoiceCommand.FixedPhrases.Should().Contain(alias => phrase.StartsWith(alias, StringComparison.Ordinal));
         var command = EvidenceVoiceCommand.Parse("Nova, " + phrase, "Nova")!;
         command.Operation.Should().Be(operation);
         command.IsActivated.Should().BeTrue();
-        command.Question.Should().Be(operation == EvidenceVoiceOperation.Question ? " PrIvAtE question?  " : null);
         command.ToString().Should().Be(nameof(EvidenceVoiceCommand));
         EvidenceVoiceCommand.Parse(phrase, "Nova")!.IsActivated.Should().BeFalse();
     }
@@ -42,14 +38,14 @@ public sealed class EvidenceVoiceCommandTests
         EvidenceVoiceCommand.Parse("Nova, " + phrase, "Nova")!.Operation.Should().Be(EvidenceVoiceOperation.Invalid);
 
     [Theory]
-    [InlineData(256, true)]
-    [InlineData(257, false)]
-    public void ExactLiteralBoundIsRejectedWithoutTruncation(int length, bool valid)
+    [InlineData("evidence question private question")]
+    [InlineData("confirm evidence answer")]
+    [InlineData("cancel evidence answer")]
+    public void RetiredAnswersAreReservedButNeverAdmittedOrAdvertised(string phrase)
     {
-        var question = string.Join(' ', Enumerable.Repeat("a", length / 2)) + (length % 2 == 0 ? " a" : " aa");
-        question = question[..length];
-        var command = EvidenceVoiceCommand.Parse("Nova, evidence question " + question, "Nova")!;
-        command.Operation.Should().Be(valid ? EvidenceVoiceOperation.Question : EvidenceVoiceOperation.Invalid);
+        var command = EvidenceVoiceCommand.Parse("Nova, " + phrase, "Nova")!;
+        command.Operation.Should().Be(EvidenceVoiceOperation.Invalid);
+        EvidenceVoiceCommand.FixedPhrases.Should().NotContain(alias => phrase.StartsWith(alias, StringComparison.Ordinal));
     }
 
     [Theory]

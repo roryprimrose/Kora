@@ -1,9 +1,6 @@
 using System.Text.Json;
 
 using Avalonia.Controls;
-using Avalonia.Headless;
-using Avalonia.Interactivity;
-using Avalonia.LogicalTree;
 using AwesomeAssertions;
 using Kora.Application.Memory;
 using Kora.Core.Commands;
@@ -177,37 +174,39 @@ public sealed partial class SessionsMemoryFilterTests
         await HeadlessSession.RunAsync(async () =>
         {
             await using var f = await Fixture.Create();
-            await f.CreateMemory("enabled");
-            await f.Model.ListMemoriesAsync();
-            var window = new SessionsWindow(f.Model);
-            window.Show();
-            try
+            var saved = await f.CreateMemory("enabled");
+            var excluded = await f.CreateMemory("forgotten");
+            await using (var hosted = new HostedMemoryFixture())
             {
-                var tabs = window.GetLogicalDescendants().OfType<TabControl>().Single();
-                tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(tab =>
-                    string.Equals(tab.Header?.ToString(), "Memories", StringComparison.Ordinal));
-                var choice = window.FindControl<ComboBox>("MemoryBatchOperationChoice")!;
-                var list = window.FindControl<ListBox>("MemoryBatchRecords")!;
-                var review = window.FindControl<Button>("ReviewMemoryBatch")!;
-                var confirm = window.FindControl<Button>("ConfirmMemoryBatch")!;
-                var cancel = window.FindControl<Button>("CancelMemoryBatch")!;
-                var detail = window.FindControl<TextBox>("MemoryBatchDetail")!;
-                Avalonia.Automation.AutomationProperties.GetName(choice).Should().Contain("irreversible Forget");
+                await hosted.OpenMemoryChatAsync(f.Model);
+                var panel = await hosted.OpenSavedMemoryPanelAsync();
+                await hosted.PressHostedMemoryAsync(panel, "SelectMemories");
+                var choice = panel.FindControl<ComboBox>("MemoryBatchOperationChoice")!;
+                var list = panel.FindControl<ListBox>("MemoryBatchRecords")!;
+                var review = panel.FindControl<Button>("ReviewMemoryBatch")!;
+                var confirm = panel.FindControl<Button>("ConfirmMemoryBatch")!;
+                var detail = panel.FindControl<TextBox>("MemoryBatchDetail")!;
+                list.Items.Cast<MemorySummary>().Should().ContainSingle().Which.Should().Be(saved);
+                Avalonia.Automation.AutomationProperties.GetName(choice).Should().NotBeNullOrWhiteSpace();
+                choice.Focus().Should().BeTrue();
                 choice.SelectedItem = MemoryBatchOperation.Forget;
                 list.SelectedIndex = 0;
-                review.Content.Should().Be("Review selected forget subset");
-                confirm.Content.Should().Be("Confirm sequential FORGET");
+                review.Content.Should().BeOfType<string>().Which.Should().ContainEquivalentOf("review");
+                confirm.Content.Should().Be("Forget selected memories");
                 confirm.IsEnabled.Should().BeFalse();
-                review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await window.MemoryBatchOperation;
-                detail.Text.Should().Contain("Check these 1 memories before you forget them.").And.Contain("private exact value");
+                await hosted.PressHostedMemoryAsync(panel, "ReviewMemoryBatch");
+                detail.IsFocused.Should().BeTrue();
+                detail.Text.Should().Contain("private exact value").And.ContainEquivalentOf("forget").And.Contain("1")
+                    .And.NotContain(saved.Id.ToString("D")).And.NotContain(excluded.Id.ToString("D"));
+                f.Model.MemoryBatchDetail.Should().Contain("Irreversible").And.Contain(saved.Id.ToString("D"))
+                    .And.NotContain(excluded.Id.ToString("D"));
                 confirm.IsEnabled.Should().BeTrue();
-                cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                detail.Text.Should().BeEmpty();
+                await hosted.PressHostedMemoryAsync(panel, "CancelMemoryBatch");
+                detail.Text.Should().BeNullOrEmpty();
                 confirm.IsEnabled.Should().BeFalse();
                 list.SelectedItems!.Count.Should().Be(0);
+                f.Model.MemoryRecords.Single(row => row.Id == saved.Id).Should().Be(saved);
             }
-            finally { window.Close(); }
         });
     }
 }

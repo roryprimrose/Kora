@@ -23,6 +23,49 @@ public sealed partial class SessionsViewModelTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task ConversationFailureRecordsTheKnownOperationAndStageWithoutGuessingCauseOrDuplicatingTheError(bool admissionDenied)
+    {
+        using var fixture = new InteractionStorageFixture();
+        await fixture.InitializeAsync();
+        var access = new WindowsSqliteSessionWorkspaceTests.Access { CanInspect = !admissionDenied };
+        var sink = new WindowsSqliteEvidenceSink(fixture.Paths);
+        sink.Initialize();
+        var evidence = new DurableEvidenceQuery(new WindowsSqliteEvidenceReader(sink), access, fixture.Time,
+            NullLogger<DurableEvidenceQuery>.Instance);
+        var logger = new FailureLogger();
+        var viewer = new SessionsViewModel(WindowsSqliteSessionWorkspaceTests.Service(fixture, access), evidence, access, logger);
+        try
+        {
+            await viewer.NextAsync();
+            logger.Events.Should().ContainSingle();
+            var entry = logger.Events[0];
+            entry.Id.Should().Be(316);
+            (entry.Properties["SessionOperation"]?.ToString()).Should().Be("NextPage");
+            (entry.Properties["Stage"]?.ToString()).Should().Be(admissionDenied ? "Admission" : "Operation");
+            (entry.Properties["Reason"]?.ToString()).Should().Be(admissionDenied ? "PrivateAccessUnavailable" : "Unknown");
+            entry.Properties["ExceptionType"].Should().Be("InvalidOperationException");
+            entry.Properties.Keys.Should().BeEquivalentTo("SessionOperation", "Stage", "Reason", "ExceptionType", "{OriginalFormat}");
+        }
+        finally { viewer.Close(); }
+    }
+
+    private sealed class FailureLogger : Microsoft.Extensions.Logging.ILogger<SessionsViewModel>
+    {
+        internal List<(int Id, Dictionary<string, object?> Properties)> Events { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId,
+            TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            exception.Should().BeNull("only the exception type is admitted");
+            if (state is IEnumerable<KeyValuePair<string, object?>> values)
+            { Events.Add((eventId.Id, values.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal))); }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task Closing_pending_passive_read_clears_late_records_and_never_changes_lifecycle_or_admits_work(bool next)
     {
         using var fixture = new InteractionStorageFixture();
@@ -140,33 +183,27 @@ public sealed partial class SessionsViewModelTests
     }
 
     [Fact]
-    public void Native_workspace_is_themed_keyboard_accessible_passive_on_selection_and_has_no_reply_or_context_surface()
+    public void Chat_keeps_passive_selection_and_explicit_review_without_exposing_internal_queries()
     {
-        var source = Read("SessionsManagementView.axaml");
+        var source = Read("SessionInteractionView.axaml");
         var document = XDocument.Parse(source);
         source.Should().Contain("DynamicResource").And.Contain("AutomationProperties.Name")
-            .And.Contain("Mark _Done").And.Contain("Res_ume session");
-        document.Descendants().Should().NotContain(element =>
-            element.Name.LocalName == "WebView" || element.Name.LocalName == "SelectableTextBlock");
-        var memoryBatchDetail = document.Descendants().Single(element => element.Name.LocalName is "TextBox"
-            && string.Equals(element.Attribute("Text")?.Value, "{Binding MemoryBatchDetail, Mode=OneWay}", StringComparison.Ordinal));
-        memoryBatchDetail.Attribute("IsReadOnly")!.Value.Should().Be("True");
-        memoryBatchDetail.Attribute("AcceptsReturn")!.Value.Should().Be("True");
-        memoryBatchDetail.Attribute("MaxLength").Should().BeNull("complete reviewed content must not be truncated");
-        memoryBatchDetail.Attribute("AutomationProperties.Name")!.Value.Should().Contain("exact records and classifications")
-            .And.Contain("per-record direct results");
+            .And.Contain("Mark done").And.Contain("Restore session");
+        document.Descendants().Should().NotContain(element => element.Name.LocalName == "WebView");
+        document.Descendants().Where(element => element.Name.LocalName is "SelectableTextBlock")
+            .Select(element => (string?)element.Attribute("Name")).Should().BeEquivalentTo(["ContentTitleText", "ContentReplyText"],
+                "only the existing command title and reply are selectable, never a private review");
+        var memory = Read("ChatMemoryView.axaml");
+        memory.Should().Contain("ChatMemoryRows").And.Contain("InspectedMemoryText").And.Contain("ConfirmForget")
+            .And.Contain("ChatMemoryReview").And.Contain("ConfirmQuestion").And.NotContain("MemoryDetail");
+        XDocument.Parse(memory).Descendants().Should().NotContain(element => element.Attribute("MaxLength") != null,
+            "complete inspected content and the reviewed question must not be truncated");
         foreach (var binding in new[] { "HistoryRequestId", "HistoryTaskId", "HistorySourceId" })
         {
             document.Descendants().Should().NotContain(element => string.Equals((string?)element.Attribute("Text"),
                 "{Binding " + binding + ", Mode=TwoWay}", StringComparison.Ordinal));
         }
-        var scopeIdentity = document.Descendants().Single(element => element.Name.LocalName is "TextBox"
-            && string.Equals(element.Attribute("Text")?.Value,
-                "{Binding MemoryScopeIdentityFilter, Mode=TwoWay}", StringComparison.Ordinal));
-        scopeIdentity.Attribute("MaxLength").Should().BeNull("invalid identities must be rejected, never truncated");
-        scopeIdentity.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanFilterMemories}");
-        scopeIdentity.Attribute("AutomationProperties.Name")!.Value.Should()
-            .Contain("canonical D").And.Contain("Any").And.Contain("snapshot metadata only");
+        memory.Should().NotContain("MemoryScopeIdentityFilter").And.NotContain("MemoryIdFilter");
         foreach (var binding in new[] { "ConversationRequestId", "ConversationTaskId" })
         {
             document.Descendants().Should().NotContain(element => string.Equals((string?)element.Attribute("Text"),
@@ -185,10 +222,8 @@ public sealed partial class SessionsViewModelTests
         foreach (var binding in new[] { "MemoryMinimumRevisionFilter", "MemoryMaximumRevisionFilter",
             "MemoryCreatedFromFilter", "MemoryCreatedUntilFilter" })
         {
-            var range = document.Descendants().Single(element => element.Name.LocalName is "TextBox"
-                && string.Equals(element.Attribute("Text")?.Value, $"{{Binding {binding}, Mode=TwoWay}}", StringComparison.Ordinal));
-            range.Attribute("MaxLength").Should().BeNull("malformed bounds are explicitly rejected, never truncated");
-            range.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanFilterMemories}");
+            memory.Should().NotContain(binding);
+            source.Should().NotContain(binding);
         }
         foreach (var binding in new[] { "LocalEventMinimumRevisionFilter", "LocalEventMaximumRevisionFilter",
             "LocalEventMinimumGenerationFilter", "LocalEventMaximumGenerationFilter",
@@ -199,24 +234,15 @@ public sealed partial class SessionsViewModelTests
                 "{Binding " + binding + "}", StringComparison.Ordinal));
         }
         var conversationQuery = document.Descendants().Single(element => element.Name.LocalName is "TextBox"
-            && element.Attribute("Text")?.Value.Contains("ConversationQuery", StringComparison.Ordinal) == true);
+            && element.Attribute("Text")?.Value.Contains("ContentQuery", StringComparison.Ordinal) == true);
         conversationQuery.Attribute("MaxLength").Should().BeNull("shared lexical validation rejects invalid queries instead of UI truncation");
-        conversationQuery.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanReadConversation}");
-        source.Should().Contain("MemoryDraft, Mode=TwoWay").And.Contain("CanEditMemory")
-            .And.Contain("selection is passive").And.Contain("Accept content")
-            .And.Contain("Turn on this version").And.Contain("not forensic erasure");
-        source.Should().Contain("_Add memory").And.Contain("CanProposeMemory")
-            .And.Contain("DeviceProfileMemory, Mode=TwoWay")
-            .And.Contain("no review, admission, recall or transmission");
-        document.Descendants().Single(element => element.Name.LocalName is "TextBox"
-            && element.Attribute("Text")?.Value.Contains("MemoryDraft", StringComparison.Ordinal) == true)
-            .Attribute("MaxLength").Should().BeNull("the authoritative domain rejects oversized values instead of UI truncation");
-        source.Should().Contain("NameDraft").And.Contain("CanCreate").And.Contain("CanRename");
-        source.Should().Contain("HistorySessionId").And.Contain("CanHistory").And.Contain("CanNextHistory")
-            .And.Contain("Read bounded ordered session history without resuming");
-        var code = Read("SessionsManagementView.axaml.cs");
-        code.Should().Contain("ProposeMemory.Click +=").And.Contain("model.ProposeMemoryAsync()");
-        code.Should().Contain("model.SelectAsync").And.Contain("Key.Escape").And.NotContain("SubmitAsync")
+        conversationQuery.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanEditContentQuery}");
+        source.Should().Contain("selection is passive").And.Contain("CanReadMemories").And.Contain("ReviewModelMemoryProposal")
+            .And.Contain("NewConversation").And.Contain("ConfirmSessionRename").And.Contain("CancelSessionRename");
+        source.Should().Contain("HistoryQuery").And.Contain("CanHistory").And.Contain("CanNextHistory")
+            .And.Contain("Past records are read-only");
+        var code = Read("SessionInteractionView.Reviews.cs");
+        code.Should().Contain("SelectWorkRecord").And.Contain("Key.Escape").And.NotContain("SubmitAsync")
             .And.NotContain("ApproveAsync").And.NotContain("Clipboard").And.NotContain("Reasoner");
         Read("SessionsWindowController.cs").Should().Contain("PrivacyClosureRequested +=")
             .And.Contain("presentation?.Revoke()").And.Contain("SessionsRequested -=");
@@ -227,13 +253,13 @@ public sealed partial class SessionsViewModelTests
         Read("DesktopSessionWorkspaceAccess.cs").Should().Contain("IsCapabilityAdmissionOpen").And.Contain("IsHandoffRecoveryRequired")
             .And.Contain("CanRevealPrivatePresentation").And.Contain("ControlRevision");
         Read("DesktopSessionWorkspaceAccess.cs").Should().Contain("OnPrivacyClosure").And.Contain("AdmissionRevision");
-        source.Should().NotContain("Enqueue local version").And.Contain("Clear the queue shown");
+        source.Should().NotContain("Enqueue local version").And.NotContain("ClearQueue");
         code.Should().Contain("model.RefreshWorkAsync").And.NotContain("model.DispatchQueueAsync")
-            .And.Contain("ClearHistorySearch.Click += (_, _) => { model.ClearHistorySearchInputs(); HistoryQuery.Focus(); }");
+            .And.Contain("ClearHistorySearch.Click += (_, _) => { observedModel?.ClearHistorySearchInputs(); HistoryQuery.Focus(); }");
         Read("SessionsPresentationOwner.cs").Should().Contain("model.Close()")
             .And.Contain("surface.Close()").And.Contain("refresh.Stop()").And.Contain("refresh.Tick -= Refresh");
-        source.Should().Contain("WorkStatus").And.Contain("PendingQuestions").And.Contain("CanRemoveQueueEntry")
-            .And.Contain("Authoritative queued, current, waiting, blocked, cancelled and unknown work");
+        source.Should().Contain("WorkRecords").And.Contain("QuestionHost").And.Contain("CanRemoveQueueEntry")
+            .And.Contain("PendingCancellationEntries").And.Contain("ConversationWorkCheck");
     }
 
     private static string Read(string name)

@@ -7,8 +7,7 @@
     <Button x:Name="ReopenQuestion" Content="Return to this original question" IsVisible="False"
         AutomationProperties.Name="Revalidate and reveal this same question, not the selected conversation or a replacement" />
   <ScrollViewer x:Name="QuestionCard" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-  <Grid x:Name="QuestionLayout" Margin="12" MinWidth="300" MinHeight="420"
-      RowDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto" RowSpacing="8">
+  <controls:NativeQuestionLayout x:Name="QuestionLayout" MinWidth="300" MinHeight="420">
     <StackPanel Spacing="4">
       <TextBlock x:Name="SourceSummary" FontWeight="SemiBold" TextWrapping="Wrap"
           AutomationProperties.Name="Original question context; selection does not retarget this question" />
@@ -17,12 +16,13 @@
       </Expander>
     </StackPanel>
     <TextBlock x:Name="PromptLabel" Grid.Row="1" TextWrapping="Wrap" FontSize="20" />
-    <ScrollViewer Grid.Row="2" MaxHeight="280" HorizontalScrollBarVisibility="Disabled">
+    <Grid Grid.Row="2" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="8">
+    <ScrollViewer MaxHeight="280" HorizontalScrollBarVisibility="Disabled">
       <StackPanel x:Name="ChoicePanel" Spacing="8" />
     </ScrollViewer>
-    <TextBox x:Name="AnswerInput" Grid.Row="3" AcceptsReturn="True" TextWrapping="Wrap"
+    <TextBox x:Name="AnswerInput" Grid.Row="1" AcceptsReturn="True" TextWrapping="Wrap"
         TabIndex="40" AutomationProperties.Name="Bounded text answer - unsubmitted draft" />
-    <Grid Grid.Row="4" RowDefinitions="*,Auto,Auto,Auto" RowSpacing="8">
+    <Grid Grid.Row="2" RowDefinitions="*,Auto,Auto,Auto" RowSpacing="8">
       <TextBox x:Name="ExactReview" IsReadOnly="True" IsUndoEnabled="False"
           MinHeight="100" MaxHeight="240"
           AcceptsReturn="True" TextWrapping="Wrap" ContextMenu="{x:Null}" ContextFlyout="{x:Null}"
@@ -46,12 +46,13 @@
             AutomationProperties.Name="Cancel clipboard answer without cancelling question or losing prior manual draft" />
       </WrapPanel>
     </Grid>
-    <controls:NamedTextBlock x:Name="QuestionStatus" Grid.Row="5" TextWrapping="Wrap"
+    <controls:NamedTextBlock x:Name="QuestionStatus" Grid.Row="3" TextWrapping="Wrap"
         AutomationProperties.Name="Question status and recovery" AutomationProperties.LiveSetting="Polite" />
-    <controls:NamedTextBlock x:Name="VoiceReplyStatus" Grid.Row="6" TextWrapping="Wrap"
+    <controls:NamedTextBlock x:Name="VoiceReplyStatus" Grid.Row="4" TextWrapping="Wrap"
         AutomationProperties.Name="Voice reply state and countdown - microphone status"
         AutomationProperties.LiveSetting="Polite" />
-    <WrapPanel Grid.Row="7">
+    </Grid>
+    <WrapPanel Grid.Row="3">
       <Button x:Name="AnswerByVoice" Content="Answer by _voice" TabIndex="51"
           AutomationProperties.Name="Answer this exact foreground question by voice - local bounded capture" />
       <Button x:Name="HearThenAnswer" Content="_Hear question, then answer by voice" TabIndex="52"
@@ -73,7 +74,7 @@
       <Button x:Name="CloseQuestion" Content="C_lose" TabIndex="45"
           AutomationProperties.Name="Close native presentation without approval or execution" />
     </WrapPanel>
-  </Grid>
+  </controls:NativeQuestionLayout>
   </ScrollViewer>
   </StackPanel>
 </UserControl>

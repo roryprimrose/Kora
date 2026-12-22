@@ -548,7 +548,7 @@ public sealed partial class CustomizationWindowTests
             var response = new ResponseWindow(f.Main, timeProvider: clock);
             var chat = new SessionsViewModel(f.Sessions, f.Evidence, f.Access, NullLogger<SessionsViewModel>.Instance);
             var presentation = new SessionsPresentationOwner(chat);
-            response.AttachSessions(chat, presentation, static () => { });
+            response.AttachSessions(chat, presentation);
             var pendingEnd = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             try
             {

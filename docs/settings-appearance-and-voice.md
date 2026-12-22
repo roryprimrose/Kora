@@ -18,20 +18,18 @@ switches providers automatically or sends failed audio through another provider.
 
 ## Local speech text
 
-[Speech captions](setting:settings.responses.presentation.speech-text) are **Off** by default. In response settings select **Inspect speech
-text**, choose **CurrentUtterance**, then **Save speech text only**. Reset saves
-**Off**. The native caption shows selectable exact approved text only during
+[Speech captions](setting:settings.responses.presentation.speech-text) are **Off** by default. Choose **Show spoken words** to see what Kora says or **Off** to hide captions.
+The caption shows selectable text only during
 matching actual response playback, not while synthesis is pending or speech is
 suppressed. It does not steal focus when shown.
 
 Exact typed or current-name activated commands are `list speech text settings`,
 `get settings.responses.presentation.speech-text`, `status settings.responses.presentation.speech-text`,
 `set settings.responses.presentation.speech-text to Off`, `set settings.responses.presentation.speech-text to CurrentUtterance`,
-`set settings.responses.presentation.speech-text to CurrentSentence`,
 and `reset settings.responses.presentation.speech-text`. These only inspect/save the device-local
 preference; they never speak, replay or open the microphone.
 
-The exact natural command `show the current sentence` saves **CurrentSentence**.
+The command `show the current sentence` is unavailable. It doesn't change the saved choice.
 `keep speech text visible for ten seconds` saves a **10-second** dismissal delay
 without changing caption mode. Delay commands accept canonical numerals 0-30 or
 English number words zero through thirty. Use `one second` / `1 second`;
@@ -41,13 +39,7 @@ out-of-range values are rejected without clamping. Typed input may omit the
 current name; activated voice retains the current-name and protected-channel
 gates. These aliases use the same native save, audit and readback operation.
 
-**Current sentence (unavailable in this build)** is also an explicit native
-choice in Speech and audio settings. It requests the exact source sentence
-reached by actual playback, not a timing estimate or rewritten text. This build
-has no qualified Windows voice/rate/output profile for sentence alignment, so
-sentence captions remain **unavailable**; ordinary speech and the complete visual
-answer remain available. Missing or invalid alignment never becomes an utterance
-caption. Saving this choice does not test your device or enable a provider.
+If you previously saved sentence captions, Kora keeps that choice but can't show them. Choose **Show spoken words** or use **Turn captions off** in the cog menu. Kora won't silently change the saved choice or replay earlier speech.
 
 Captions clear immediately on interruption, replacement, lock,
 ownership/privacy/call change or unconfirmed configuration. Corrupt or pending
@@ -59,8 +51,8 @@ After **normal successful completion**, already-observed text remains for
 uses the original deadline, not a new delay. Pinning never bypasses the immediate
 retirement rules above, and is never saved across responses or restart.
 
-In Settings, **Caption position**, **Keep captions after speech** and
-**Caption word emphasis** are separate rows. Change each value inline; its cog
+In Settings, **Caption position** and **Keep captions after speech**
+are separate rows. Change each value inline; its cog
 resets only that row. **Keep captions after speech** is a slider from **0-30
 seconds**; release the pointer or arrow key to save. **Caption screen** has its
 own row and returns to the main screen until restart. These choices do not
@@ -68,23 +60,13 @@ enable captions:
 
 - `settings.responses.presentation.speech-text-placement` - Choices / bounds: `BottomRight`, `BottomLeft`, `TopRight`, `TopLeft` on the chosen working area, 24-DIP margin. Default and reset: `BottomRight`; primary display unless explicitly selected this run
 - `settings.responses.presentation.speech-text-dismissal-delay` - Choices / bounds: Canonical integer seconds, 0-30. Default and reset: 5
-- `settings.responses.presentation.speech-text-word-emphasis` - Choices / bounds: `true` / `false`; requires qualified source alignment. Default and reset: `false`
 - `settings.responses.presentation.speech-text-pin` - Choices / bounds: `true` / `false`, current observed caption only; run-only. Default and reset: `false`
 
 Each has exact `get/status <id>`, `set <id> to <value>` and `reset <id>`.
 `list speech text settings` discovers the persisted options; exact pin status
 shows its run-only scope. Invalid saved options are rejected, not defaulted.
 
-For optional emphasis change **Caption word emphasis**. The status shows the actual saved/effective preference. Typed or current-name activated input can use `set settings.responses.presentation.speech-text-word-emphasis to true`; reset saves `false` without changing caption mode, position or delay. Pin is a run-only caption command, not a Settings row ID.
-
-**Word emphasis is unavailable in this build:** no exact Windows voice/rate/output profile is qualified. A saved `true` is a request, not a claim that highlighting is active. Unavailable word alignment leaves ordinary sentence/utterance text unchanged; it never estimates timings or starts new speech.
-
-When qualified evidence is available, only the exact engine source range already reached by the output device is underlined. Emphasis never replaces your keyboard/pointer selection or the text you copy; retained **PREVIOUS SPEECH** has no active word.
-
-Sentence alignment has a native callback implementation, but no qualified production Windows profile. Kokoro and legacy providers do not attest alignment; there is no timing, utterance or rewritten-text fallback.
-Recover ordinary utterance captions by explicitly selecting **Show spoken words** for future playback; changing modes never replays retired text.
-Broad natural caption commands and rich browser/HTML/
-diagram rendering remain unimplemented.
+**Word emphasis is unavailable in this build:** Kora never estimates timings or highlights words based on a guess. If you have a saved preference, choose **Clear saved word emphasis** in the **Speech captions** cog menu or type `reset settings.responses.presentation.speech-text-word-emphasis`. This doesn't change caption mode, position or delay. A saved preference never replaces your keyboard/pointer selection. **PREVIOUS SPEECH** has no active word.
 
 **Caption screen — until Kora restarts** is available in **Settings > Responses** and the caption. Choose a connected screen and it applies straight away; the section's top-right cog offers **Use main screen** to reset to the current main screen.
 Labels show ordinal, primary designation and safe working-area geometry; they are not durable display identities. No monitor choice is saved; restart returns to primary.
@@ -147,7 +129,7 @@ defaults, bounds, scope and application timing.
 - `settings.appearance.presence.movement-speed` - Default: `100`. Values / units: 25-200 percent
 - `settings.appearance.presence.speech-scaling` - Default: `true`. Values / units: `true`, `false` (visual sizing only)
 - `settings.appearance.presence.speech-scale-amount` - Default: `100`. Values / units: 0-200 percent
-- `settings.appearance.theme-and-reading.reader-text-scale` - Default: `100`. Values / units: 75-200 integer percent; native source/detail and complete serialized Evidence bodies only
+- `settings.appearance.theme-and-reading.reader-text-scale` - Default: `100`. Values / units: 75-200 integer percent; applies to reading text, including Audit and Logs records
 - `settings.appearance.presence.native-presence-renderer` - Default: `false`. Values / units: `false` = Avalonia; `true` = Native (experimental); an environment startup default applies only without a saved choice
 - `settings.appearance.theme-and-reading.reduced-motion` - Default: `false`. Values / units: `true` freezes presence particles; `false` follows Windows, never overrides Windows reduced motion
 - `settings.appearance.response-window.conversation-on-right` - Default: `false`. Values / units: `false` = conversation left of reviews and contents in the Workbench; `true` = conversation on the right (**Conversation side** in Settings)
@@ -246,7 +228,7 @@ Voice requires the current configured assistant-name prefix ([command reference]
 It submits the existing revision-bound proposal; stale concurrent changes refuse, not overwrite or silently clamp.
 Number words and vague/selected-window requests are not inferred.
 
-It scales only shared native DetailWindow Rendered/Source/continuous text, file/folder/retained attachment source bodies and exact cited/literal-match spans, the native clipboard snapshot source body, admitted complete serialized Evidence page bodies and their inert focused literal-Find spans, and the currently observed native speech-caption content text. New windows and live confirmed changes use original typography, never cumulative scaling. Trusted chrome, search inputs/result navigation, identity/location labels, consent/approval/question/error controls and caption labels, Pin/Unpin and display selector/status retain their own typography. Strings, bytes, digests and offsets are unchanged; the preference grants no content access/copy/export or persistence consent.
+**Reading text size** changes the text in Details, file and folder previews, saved attachment previews, clipboard previews, Audit and Logs records, and speech captions. It also scales highlighted passages in file previews. Each change uses the original text size as its starting point. It doesn't resize buttons, labels, search boxes, questions or warnings. It doesn't change the source or give permission to read, copy, export or save anything.
 
 Unlike the older appearance options, reader-scale writes retain an unconfirmed marker until exact readback and the success audit complete. Invalid or unconfirmed state blocks new scaled readers with an explicit error; inspect saved evidence and audit receipts before repair, never blindly retry. The prior confirmed UI value is not evidence of successful persistence.
 
@@ -384,7 +366,7 @@ not silently replaced by Kora. **Remove downloaded speech data** stays in the
 control's actions menu and is available only while the saved choice is off
 ([complete interaction](voice-and-audio.md#wake-word)).
 
-**Compare speech recognition setups** is separate from profile switching and the no-transcription microphone test. Review an inert phrase and microphone use, explicitly test exact offered installed profiles, inspect bounded memory-only results, or cancel and join cleanup. It leaves settings and listening unchanged. No production comparison profiles are offered yet; review reports unavailable without capture or downloads ([complete interaction and current limits](voice-and-audio.md#local-speech-setup-comparison)).
+There are no supported [speech setup comparisons](voice-and-audio.md#local-speech-setup-comparison). Use the microphone test to check input without transcribing speech.
 
 ### Microphone
 
@@ -737,12 +719,7 @@ Choose **Use default** to remove it. See [output precedence](responses-and-calls
 
 ### Muted speaker fallback
 
-Default: **on**. This independently stored legacy preference is retained for
-compatibility; it cannot suppress mandatory complete visual recovery when the
-effective output is missing, software-muted, zero-volume, unavailable or failed.
-The configured response mode is unchanged. A fresh eligible route can restore
-normal voice-only presentation; no recovery or setting change replays speech.
-Pending questions and approvals retain their exact visual preview.
+If the speaker is missing, muted, at zero volume or can't play the response, Kora shows the complete response on screen. This is automatic, not a switch. Your response mode doesn't change. Unmuting doesn't replay speech. Pending questions and approvals stay visible.
 
 ### Effective output
 

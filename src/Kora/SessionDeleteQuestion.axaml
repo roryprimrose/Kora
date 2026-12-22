@@ -1,0 +1,25 @@
+<UserControl x:Class="Kora.SessionDeleteQuestion"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Kora.Controls"
+    KeyboardNavigation.TabNavigation="Cycle"
+    Background="{DynamicResource KoraWindowBackgroundBrush}">
+  <controls:NativeQuestionLayout>
+    <TextBlock Grid.Row="1" Text="{Binding SessionDeletePrompt}" TextWrapping="Wrap" FontSize="20"
+        AutomationProperties.LiveSetting="Polite" />
+    <StackPanel Grid.Row="2" Spacing="6">
+      <TextBlock Text="{Binding SessionDeleteReviewText}" TextWrapping="Wrap" />
+      <Expander x:Name="Inventory" Header="What will be deleted and kept">
+        <ScrollViewer MaxHeight="150" HorizontalScrollBarVisibility="Disabled" Focusable="True"
+            AutomationProperties.Name="Complete deletion inventory and exclusions">
+          <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" />
+        </ScrollViewer>
+      </Expander>
+    </StackPanel>
+    <WrapPanel Grid.Row="3" ItemSpacing="8">
+      <Button x:Name="CancelSessionDelete" Content="Cancel" />
+      <Button x:Name="ConfirmSessionDelete" Content="Delete session" Classes="destructive"
+          IsEnabled="{Binding CanConfirmDisposition}" />
+    </WrapPanel>
+  </controls:NativeQuestionLayout>
+</UserControl>

@@ -144,7 +144,7 @@ public sealed partial class AdaptiveInteractionTests
                 record.Host!.SessionId == message.Request.SessionId
                 && record.Host.RequestId == message.Request.RequestId && record.Host.TaskId == message.Request.TaskId);
             var body = RequestEvidenceText(view);
-            body.Text.Should().Contain("Submit a message").And.Contain("Committed interaction audit")
+            body.Text.Should().Contain("A message submission was recorded as successful.").And.Contain("Committed interaction audit")
                 .And.NotContain("kora-evidence:").And.NotContain(message.Body);
             await view.RevalidateEvidenceAsync();
             view.DetailsVisible.Should().BeTrue();
@@ -441,7 +441,11 @@ public sealed partial class AdaptiveInteractionTests
             detail.Page.Status.Should().Be(unavailable ? EvidencePageStatus.Unavailable : EvidencePageStatus.Available);
             detail.Label.Should().Contain(unavailable ? "Unavailable" : "0 records");
             var body = RequestEvidenceText(f.Window!.SessionView);
-            body.Text.Should().Contain(unavailable ? "Unavailable" : "Read-only");
+            body.Text.Should().Contain("Read-only");
+            if (unavailable)
+            {
+                body.Text.Should().Contain("Some sources are unavailable. These results are incomplete.");
+            }
             await f.Model.OpenEvidenceDetailsAsync(detail);
             reader.Queries.Should().HaveCount(2).And.OnlyContain(query =>
                 query.Source == EvidenceSource.AuthorityAudit && query.RequestId == message.Request.RequestId
@@ -473,15 +477,15 @@ public sealed partial class AdaptiveInteractionTests
             await f.Model.ReadConversationAsync();
             var message = f.Model.ConversationMessages.Single();
             var owner = f.Owner ?? throw new InvalidOperationException("The primary presentation owner must be composed.");
-            Window surface = compact ? new CompactSessionWindow(f.Model, owner) : new SessionsWindow(f.Model, owner);
-            surface.Show();
-            surface.DataContext.Should().BeSameAs(f.Model);
+            Window surface = compact ? new CompactSessionWindow(f.Model, owner) : f.Window!;
+            if (compact) { surface.Show(); }
+            (compact ? surface.DataContext : f.Window!.SessionView.DataContext).Should().BeSameAs(f.Model);
             surface.UpdateLayout();
             var button = surface.GetVisualDescendants().OfType<Button>().Single(control =>
                 string.Equals(control.Name, "ReadRequestAudit", StringComparison.Ordinal)
                 && ReferenceEquals(control.DataContext, message));
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await owner.DetailOperation;
+            await (compact ? owner.DetailOperation : f.Window!.SessionView.Operation);
             f.Model.EvidenceDetails.Should().ContainSingle().Which.Page.Records.Should().NotBeEmpty()
                 .And.OnlyContain(record => record.Host!.RequestId == message.Request.RequestId);
             f.Window!.SessionView.DetailsVisible.Should().BeTrue();

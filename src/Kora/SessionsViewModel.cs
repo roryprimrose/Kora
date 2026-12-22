@@ -108,6 +108,17 @@ internal sealed partial class SessionsViewModel(
     });
 
     private SessionListFilter sessionFilter;
+    private bool sidebarSessionList;
+    private SessionListFilter EffectiveSessionFilter => sidebarSessionList ? SessionListFilter.All : sessionFilter;
+    internal void SetSidebarSessionList(bool presented)
+    {
+        if (sidebarSessionList == presented || closed) { return; }
+        var previous = EffectiveSessionFilter;
+        sidebarSessionList = presented;
+        if (previous == EffectiveSessionFilter) { return; }
+        InvalidateListSearch();
+        Notify();
+    }
     public IReadOnlyList<SessionListFilter> SessionFilters { get; } = Enum.GetValues<SessionListFilter>();
     public SessionListFilter SessionFilter
     {
@@ -128,9 +139,9 @@ internal sealed partial class SessionsViewModel(
     private IReadOnlyList<SessionWorkspaceEntry> FilteredSessions => listSearchMode && listSearch is not null
         && sessions?.Records == listSearch.Records ? orderedListPage
         : sessions is null ? []
-        : [.. sessions.Records.Where(record => sessionFilter == SessionListFilter.All
-            || record.Authority.IsActive == (sessionFilter == SessionListFilter.Active))];
-    public IReadOnlyList<SessionWorkspaceEntry> Sessions => HasContentSearch ? ContentSessionRecords : sessionFilter == SessionListFilter.All
+        : [.. sessions.Records.Where(record => EffectiveSessionFilter == SessionListFilter.All
+            || record.Authority.IsActive == (EffectiveSessionFilter == SessionListFilter.Active))];
+    public IReadOnlyList<SessionWorkspaceEntry> Sessions => HasContentSearch ? ContentSessionRecords : EffectiveSessionFilter == SessionListFilter.All
         ? [.. FilteredSessions.OrderByDescending(record => record.Authority.IsActive)] : FilteredSessions;
     public SessionWorkspaceEntry? SelectedSessionRecord => selected;
 
@@ -139,12 +150,12 @@ internal sealed partial class SessionsViewModel(
         var navigation = CaptureNavigationEligibility();
         var page = sessions;
         var search = listSearchEpoch;
-        var filter = sessionFilter;
+        var filter = EffectiveSessionFilter;
         var order = listPageOrderRevision;
         var control = access.ControlRevision;
         return () => navigation() && access.CanInspect && access.ControlRevision == control
             && ReferenceEquals(sessions, page) && listSearchEpoch == search
-            && sessionFilter == filter && listPageOrderRevision == order;
+            && EffectiveSessionFilter == filter && listPageOrderRevision == order;
     }
 
     internal async Task<(IReadOnlyList<SessionWorkspaceEntry> Records, bool More)> ReadCompactSessionsAsync(
@@ -257,6 +268,15 @@ internal sealed partial class SessionsViewModel(
         var epoch = selectionEpoch;
         return () => !closed && selectionEpoch == epoch;
     }
+
+    internal Func<bool> CaptureRowNavigation(SessionWorkspaceEntry target)
+    {
+        var control = access.ControlRevision;
+        var search = contentEpoch;
+        var expectedSelection = selectionEpoch + (selected == target && SelectedListSession == target ? 0 : 1);
+        return () => CanRead && access.ControlRevision == control && contentEpoch == search
+            && selectionEpoch == expectedSelection && selected == target && SelectedListSession == target;
+    }
     internal async Task<AdmittedDetailContent> ResolvePickerAnswerAsync(Guid requestId,
         DetailContentReference reference, Func<bool> admitted, CancellationToken token)
     {
@@ -278,7 +298,7 @@ internal sealed partial class SessionsViewModel(
         return () => source() && access.CanInspect && access.CanControl && access.ControlRevision == control && selected == target;
     }
     internal bool ReferencesSession(HostId<SessionIdentity> session) =>
-        !closed && (selected?.Authority.SessionId == session || workSnapshot?.Session.Authority.SessionId == session
+        !closed && (selected?.Authority.SessionId == session || workSnapshot?.Session.Authority.SessionId == session || retentionSubject == session
         || string.Equals(historySessionId, session.Value.ToString("D"), StringComparison.Ordinal));
 
     internal void RevokeSessionPresentation(HostId<SessionIdentity> session)
@@ -456,12 +476,14 @@ internal sealed partial class SessionsViewModel(
     public bool CanNextTasks => CanRead && tasks?.Next is not null;
     public bool CanEvidence => CanRead && selected is not null;
     public bool CanNextEvidence => CanEvidence && evidencePage?.Cursor is not null;
-    public bool CanDone => CanRead && access.CanControl && selected?.Authority.IsActive == true;
-    public bool CanResume => CanRead && access.CanControl && selected?.Authority.IsActive == false;
-    public bool CanCreate => CanRead && access.CanControl && !string.IsNullOrWhiteSpace(nameDraft);
+    public bool CanControlSessionRows => CanRead && access.CanControl;
+    public bool CanDone => CanControlSessionRows && selected?.Authority.IsActive == true;
+    public bool CanResume => CanControlSessionRows && selected?.Authority.IsActive == false;
+    public bool CanCreate => CanControlSessionRows && !string.IsNullOrWhiteSpace(nameDraft);
     public bool CanRename => CanCreate && selected is not null;
-    public bool CanPreviewDisposition => CanRead && access.CanControl && selected is not null;
-    public bool CanConfirmDisposition => CanPreviewDisposition && dispositionPreview is { } preview
+    public bool CanPreviewDisposition => CanControlSessionRows && selected is not null && !HasCurrentDisposition;
+    public bool CanConfirmDisposition => CanControlSessionRows && HasCurrentDisposition;
+    private bool HasCurrentDisposition => dispositionPreview is { } preview
         && selected == preview.Session && service.IsDispositionPreviewCurrent(preview) && dispositionNativeAdmission();
 
     private Func<bool> dispositionNativeAdmission = () => true;
@@ -489,6 +511,7 @@ internal sealed partial class SessionsViewModel(
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, token);
             await PrepareDispositionAsync(new(command.SessionId), new(command.Generation), command.MetadataRevision,
                 admitted, nativeAdmission, cancellation.Token);
+            sidebarDeletePreview = dispositionPreview;
             displayed = true;
         }, activitySession: new(command.SessionId), origin: origin, activityLinks: causes);
         return displayed && CanConfirmDisposition;
@@ -537,6 +560,7 @@ internal sealed partial class SessionsViewModel(
             + ", observations " + preview.Observations.ToString(CultureInfo.InvariantCulture)
             + ", waits " + preview.Waits.ToString(CultureInfo.InvariantCulture)
             + ", durable file attachments " + preview.Attachments.ToString(CultureInfo.InvariantCulture)
+            + ", knowledge-source bindings " + preview.KnowledgeSourceBindings.ToString(CultureInfo.InvariantCulture)
             + ", provider overrides " + preview.ProviderProfiles.ToString(CultureInfo.InvariantCulture)
             + ", conversation messages " + preview.ConversationMessages.ToString(CultureInfo.InvariantCulture)
             + $", {AssistantNameDisplay.Current.Name} session replies " + preview.KoraEntries.ToString(CultureInfo.InvariantCulture)
@@ -544,8 +568,9 @@ internal sealed partial class SessionsViewModel(
             + ", screenshots " + preview.Screenshots.ToString(CultureInfo.InvariantCulture)
             + "\n" + SessionDispositionPreview.Scope;
         dispositionPreview = preview;
-        dispositionNativeAdmission = nativeAdmission;
-        status = "Nothing has been deleted yet. Check the details, then choose Confirm to delete this session.";
+        var input = SessionLifecycleInputRevision;
+        dispositionNativeAdmission = () => nativeAdmission() && SessionLifecycleInputRevision == input;
+        status = string.Empty;
     }
 
     internal void RevokeDispositionReview()
@@ -771,10 +796,13 @@ internal sealed partial class SessionsViewModel(
         Render();
     });
 
-    public Task ChangeLifecycleAsync(bool active, Func<bool>? admitted = null) => RunAsync(async () =>
+    public Task ChangeLifecycleAsync(bool active) => ChangeLifecycleAsync(active, null, selected);
+
+    private Task ChangeLifecycleAsync(bool active, Func<bool>? admitted, SessionWorkspaceEntry? subject) => RunAsync(async () =>
     {
         if (!await ProtectComposerAsync()) { return; }
-        var target = RequireSelected();
+        var target = subject ?? RequireSelected();
+        var wasSelected = selected == target;
         Kora.Core.Authorization.WorkSessionAuthorization changed;
         if (admitted is null)
         {
@@ -783,24 +811,32 @@ internal sealed partial class SessionsViewModel(
         }
         else
         {
-            var observed = await service.SearchListAsync(SessionListSearchKind.ExactId, SessionListFilter.All,
-                target.Authority.SessionId.Value.ToString("D"), null, 1, lifetime.Token);
-            if (!admitted() || observed.Records.SingleOrDefault() != target)
-            { throw new OperationCanceledException("The reviewed session name or source changed before lifecycle confirmation."); }
+            if (await SessionChangeBlockerAsync(target, admitted) is { } reason) { status = reason; return; }
             var result = await service.ExecuteCommandAsync(new(active ? SessionCommandOperation.Resume : SessionCommandOperation.Done,
                 target.Authority.SessionId.Value, target.Authority.Generation.Value), RequestOrigin.LocalUi, admitted, lifetime.Token);
             var committed = result.Sessions.Single();
             changed = new(new(committed.Id), new(committed.Generation), committed.Active);
         }
         RetireUnsent(target.Authority.SessionId);
-        selected = new(changed, target.Metadata);
-        questions = await service.ReadQuestionsAsync(changed.SessionId, null, 25, lifetime.Token);
-        tasks = await service.ReadTasksAsync(changed.SessionId, null, 25, lifetime.Token);
-        await RefreshSelectedWorkAsync();
-        evidencePage = null;
-        Render();
+        if (admitted is not null && listSearchMode) { LeaveListSearch(); }
+        if (wasSelected)
+        {
+            selected = new(changed, target.Metadata);
+            questions = await service.ReadQuestionsAsync(changed.SessionId, null, 25, lifetime.Token);
+            tasks = await service.ReadTasksAsync(changed.SessionId, null, 25, lifetime.Token);
+            await RefreshSelectedWorkAsync();
+            evidencePage = null;
+            Render();
+        }
+        if (admitted is not null)
+        {
+            // Lifecycle revocation clears the list. Publish the new group before completing the gesture.
+            var page = await service.ReadListAsync(listPageAfter, 25, lifetime.Token);
+            if (closed || !access.CanInspect) { throw new OperationCanceledException("Private presentation closed."); }
+            sessions = KeepOpenSession(page);
+        }
         status = string.Empty;
-    });
+    }, activitySession: subject?.Authority.SessionId);
 
     public Task CreateAsync() => RunAsync(async () =>
     {
@@ -815,15 +851,18 @@ internal sealed partial class SessionsViewModel(
         status = string.Empty;
     });
 
-    public Task RenameAsync() => RunAsync(async () =>
+    public Task RenameAsync() => RenameAsync(null);
+
+    internal Task RenameAsync(SessionName? name) => RunAsync(async () =>
     {
         var target = RequireSelected();
         var epoch = selectionEpoch;
         var renamed = await service.RenameAsync(target.Authority.SessionId, target.Authority.Generation,
-            target.Metadata?.Revision.Value ?? 0, new(nameDraft), RequestOrigin.LocalUi, lifetime.Token);
+            target.Metadata?.Revision.Value ?? 0, name ?? new(nameDraft), RequestOrigin.LocalUi, lifetime.Token);
         if (closed || selectionEpoch != epoch || selected != target)
         { throw new OperationCanceledException("The original rename presentation was retired; inspect the exact committed receipt."); }
         selected = renamed;
+        nameDraft = renamed.Metadata!.Name.Value;
         Render();
         status = string.Empty;
     });
@@ -886,7 +925,8 @@ internal sealed partial class SessionsViewModel(
     private async Task RunAsync(Func<Task> operation, bool passive = false,
         HostId<SessionIdentity>? activitySession = null, bool routineNoticeControl = false,
         bool dispatchControl = false, RequestOrigin origin = RequestOrigin.LocalUi,
-        IEnumerable<ActivityLink>? activityLinks = null, Func<ListReloadTrigger?>? recoveryTrigger = null)
+        IEnumerable<ActivityLink>? activityLinks = null, Func<ListReloadTrigger?>? recoveryTrigger = null,
+        [System.Runtime.CompilerServices.CallerMemberName] string caller = "")
     {
         if (busy && !(passive && conversationBusy) || closed || passive && !CanStartPassiveObservation
             || routineNoticeControl && changingRoutineQuiet || dispatchControl && changingQueueControl) { return; }
@@ -910,10 +950,18 @@ internal sealed partial class SessionsViewModel(
             passiveObservationIdle = new(TaskCreationOptions.RunContinuationsAsynchronously);
         }
         else { busy = true; Notify(); }
+        var failureStage = SessionFailureStage.Admission;
+        var failureReason = SessionFailureReason.Unknown;
         try
         {
-            if (!access.CanInspect) { throw new InvalidOperationException("Private desktop ownership is unavailable."); }
+            if (!access.CanInspect)
+            {
+                failureReason = SessionFailureReason.PrivateAccessUnavailable;
+                throw new InvalidOperationException("Private desktop ownership is unavailable.");
+            }
+            failureStage = SessionFailureStage.Operation;
             await operation();
+            failureStage = SessionFailureStage.Presentation;
             if (closed || !access.CanInspect) { throw new OperationCanceledException("Private presentation closed."); }
             activity.Complete(HostOperationOutcome.Completed);
         }
@@ -984,7 +1032,9 @@ internal sealed partial class SessionsViewModel(
                 RequestListReload(RecoveryTrigger());
                 status = "Sessions could not be read. The cause is unknown. No current list is confirmed. Refresh the session list before choosing another operation.";
             }
-            Failure(logger, exception.GetType().Name);
+            var operationKind = FailureOperation(caller);
+            if (operationKind == SessionOperation.Unknown) { Failure(logger, exception.GetType().Name); }
+            else { OperationFailure(logger, operationKind, failureStage, failureReason, exception.GetType().Name); }
             activity.Complete(HostOperationOutcome.Failed);
         }
         finally
@@ -1040,7 +1090,6 @@ internal sealed partial class SessionsViewModel(
 
     private void ClearSelection()
     {
-        lifecycleReview = null;
         ClearMetrics();
         ClearRemainingWork();
         CancelStopAndDeleteReview();
@@ -1085,7 +1134,6 @@ internal sealed partial class SessionsViewModel(
     {
         if (closed) { return; }
         closed = true;
-        ReleaseSidebarLifecycleSources();
         StopObservingListChanges();
         service.SessionPermissionChanged -= OnSessionPermissionChanged;
         if (detailPresentation is not null) { detailPresentation.Changed -= OnDetailPresentationChanged; }
@@ -1145,6 +1193,7 @@ internal sealed partial class SessionsViewModel(
             OnPropertyChanged(nameof(CanNextTasks));
             OnPropertyChanged(nameof(CanEvidence));
             OnPropertyChanged(nameof(CanNextEvidence));
+            OnPropertyChanged(nameof(CanControlSessionRows));
             OnPropertyChanged(nameof(CanDone));
             OnPropertyChanged(nameof(CanResume));
             NotifySessionLifecycle();

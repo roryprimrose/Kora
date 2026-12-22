@@ -27,9 +27,9 @@ public sealed partial class MainViewModelTests
 
     [Theory]
     [InlineData("search session list", SessionMetadataSearchVoiceCommand.Operation.Search, "Sessions list", "sessions-list", 2)]
-    [InlineData("next session list search", SessionMetadataSearchVoiceCommand.Operation.Next, "Session management list", "session-management-list", 0)]
+    [InlineData("next session list search", SessionMetadataSearchVoiceCommand.Operation.Next, "Session list", "session-list", 0)]
     [InlineData("cancel session list search", SessionMetadataSearchVoiceCommand.Operation.Cancel, "Sessions list", "sessions-list", null)]
-    [InlineData("clear session list search", SessionMetadataSearchVoiceCommand.Operation.Clear, "Session management list", "session-management-list", null)]
+    [InlineData("clear session list search", SessionMetadataSearchVoiceCommand.Operation.Clear, "Session list", "session-list", null)]
     public async Task SessionListVoiceUsesItsOwnReadbackAuditTargetAndCountWithoutAllWorkOrContent(
         string phrase, SessionMetadataSearchVoiceCommand.Operation action, string display, string target, int? count)
     {

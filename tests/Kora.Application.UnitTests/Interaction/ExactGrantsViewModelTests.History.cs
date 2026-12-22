@@ -339,6 +339,28 @@ public sealed partial class ExactGrantsViewModelTests
         f.Store.HistoryViewer.Should().BeNull();
     }
 
+    [Fact]
+    public async Task HistoryShowsPlainOverviewRowsUntilDiagnosticsAreRequested()
+    {
+        await using var f = new Fixture();
+        await f.InspectAsync();
+        f.Store.HistoryResult = History(f);
+        await f.State.ReadHistoryAsync(f.Token);
+        var overview = f.State.HistoryDisplayRows;
+        var expected = Kora.Application.Presentation.LocalTimeDisplay.Format(DateTimeOffset.UnixEpoch) + " · Succeeded · On screen";
+        overview.Should().Equal(expected, expected);
+        f.State.HistoryRows.Should().HaveCount(2).And.OnlyContain(row => row.StartsWith("Source: security_audit_events", StringComparison.Ordinal));
+        var changes = new List<string?>();
+        f.State.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+        f.State.ShowHistoryDiagnostics = true;
+        f.State.HistoryDisplayRows.Should().Equal(f.State.HistoryRows);
+        f.State.ShowHistoryDiagnostics = true;
+        changes.Should().Equal(nameof(f.State.ShowHistoryDiagnostics), nameof(f.State.HistoryDisplayRows));
+        f.State.ShowHistoryDiagnostics = false;
+        f.State.HistoryDisplayRows.Should().Equal(overview);
+        f.Store.Revokes.Should().Be(0);
+    }
+
     private static ExactGrantHistoryPage History(Fixture f, string? next = null)
     {
         var request = f.Preview.Grant.ApprovedProposal.Request;

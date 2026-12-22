@@ -149,7 +149,7 @@ public sealed partial class App : Avalonia.Application
                 Services.GetRequiredService<IUserDocumentationProvider>(),
                 viewModel,
                 Services.GetRequiredService<ILogger<DocumentationWindowController>>(),
-                detailWindow, settingsWindow);
+                settingsWindow);
             responseWindow = new ResponseWindowController(
                 viewModel,
                 Services.GetRequiredService<ILogger<ResponseWindowController>>(), detailWindow,
@@ -286,15 +286,24 @@ public sealed partial class App : Avalonia.Application
                 viewModel,
                 Services.GetRequiredService<ILogger<SystemTrayController>>(),
                 () => evidenceWindow?.Open(),
-                () => sessionsWindow?.Open(),
-                () => newRequestWindow?.Open(),
+                viewModel.ShowSessions,
+                () =>
+                {
+                    if (sessionsWindow is null || !viewModel.CanRevealPrivatePresentation)
+                    {
+                        viewModel.ReportPrivateWindowUnavailable("New session", true);
+                        return Task.CompletedTask;
+                    }
+                    sessionsWindow.PrepareDetailsHost();
+                    return responseWindow.PrepareWorkbenchOwner().StartNewSessionAsync();
+                },
                 () => customizations.Open());
             evidenceWindow = new EvidenceWindowController(viewModel,
                 Services.GetRequiredService<Kora.Application.Diagnostics.DurableEvidenceQuery>(),
                 Services.GetRequiredService<Kora.Core.Diagnostics.IEvidenceQueryAccess>(),
                 Services.GetRequiredService<ILogger<EvidenceViewModel>>(),
                 Services.GetRequiredService<Kora.Core.Storage.ISessionWorkspaceAccess>(),
-                CreateEvidenceAnswers(), Services.GetRequiredService<TimeProvider>(),
+                Services.GetRequiredService<TimeProvider>(),
                 Services.GetRequiredService<Kora.Application.Diagnostics.GitHubIssueReportWorkflow>(),
                 Services.GetRequiredService<Kora.Core.Hosting.IApplicationInfo>(),
                 motionSource: Services.GetRequiredService<Func<Kora.Core.Presentation.IMotionPreferenceSource>>()(),
@@ -351,13 +360,6 @@ public sealed partial class App : Avalonia.Application
             sessionsWindow.Bind();
             viewModel.BindSessionKnowledgeSourceOpener(sessionsWindow);
             sessionsWindow.McpCapabilityObserved = inventory => customizations?.ObserveMcpCapabilities(inventory);
-            sessionsWindow.CreateInteraction = (state, owner) =>
-            {
-                var primary = responseWindow.PrepareSessions(state, owner, sessionsWindow.Open);
-                conversationQuestionWorkbench = primary;
-                questionWindow.BindSessionWorkbench(primary);
-                return primary;
-            };
             responseWindow.PrepareDetailsHost = sessionsWindow.PrepareDetailsHost;
             viewModel.BindSessionRetentionCommands(Services.GetRequiredService<SessionRetentionCommandService>(),
                 sessionsWindow.OpenRetentionReviewAsync);
@@ -369,13 +371,20 @@ public sealed partial class App : Avalonia.Application
             newRequestWindow.Bind();
             newRequestWindow.BindWorkbench(responseWindow.PrepareWorkbenchOwner,
                 view => responseWindow.ShowHostedView(WorkbenchActivity.NewRequest, view));
+            sessionsWindow.CreateInteraction = (state, owner) =>
+            {
+                var primary = responseWindow.PrepareSessions(state, owner);
+                primary.SessionView.BindChatActions(newRequestWindow.Open, attachmentCatalogue.Open);
+                conversationQuestionWorkbench = primary;
+                questionWindow.BindSessionWorkbench(primary);
+                return primary;
+            };
             BindSessionRouting(viewModel);
             ConversationShutdownGuard.Bind(viewModel, newRequestWindow, sessionsWindow, sessionRouting, evidenceWindow);
             BindApplicationLifecycle(viewModel, nativeQuestions);
             sessionsWindow.ConversationQuestions = questionWindow;
             sessionsWindow.OpenNewRequest = newRequestWindow.Open;
-            sessionsWindow.OpenRetainedAttachments = attachmentCatalogue.Open;
-            sessionsWindow.OpenPermissionGrants = (target, admitted) => exactGrants?.Open(target, admitted);
+            sessionsWindow.OpenPermissionGrants = (target, name, admitted) => exactGrants?.Open(target, admitted, name);
             sessionsWindow.SynchronizePermissionGrants = () => exactGrants?.SynchronizeSessionAdmission();
             sessionsWindow.ReviewOriginalMessageReuse = newRequestWindow.ReviewOriginalReuseAsync;
             workspaceSurfaceCommands = new(viewModel,
@@ -555,7 +564,12 @@ public sealed partial class App : Avalonia.Application
         manualStartupPresentation ??= new(Services.GetRequiredService<StartupPresentationConfigurationService>(),
             host, (expanded, admitted) => (sessionsWindow ?? throw new InvalidOperationException("The startup workspace is unavailable."))
                 .ShowStartupWorkspace(expanded, admitted));
-        try { await manualStartupPresentation.ApplyAsync(AppliesStartupPresentation, CancellationToken.None); }
+        try
+        {
+            var showInitialResponse = !host.IsListening && host.IsPresenceDisplayEnabled
+                && host.IsVisualResponseVisible && !string.IsNullOrWhiteSpace(host.ResponseTitle);
+            await manualStartupPresentation.ApplyAsync(AppliesStartupPresentation, CancellationToken.None, showInitialResponse);
+        }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
             or InvalidOperationException or OperationCanceledException)
         {

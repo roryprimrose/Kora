@@ -3,7 +3,6 @@ using System.Text;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
-using Avalonia.VisualTree;
 
 using AwesomeAssertions;
 using Kora.Application.Configuration;
@@ -59,16 +58,14 @@ public sealed partial class SessionsConversationTests
             await model.SubmitConversationAsync();
             var answer = model.ConversationMessages.Single();
             var owner = new SessionsPresentationOwner(model);
-            Window window = compact ? new CompactSessionWindow(model, owner) : new SessionsWindow(model, owner);
-            window.Show();
+            var window = ShowSettingReviewChat(native.Main, model, owner, compact);
             try
             {
                 var preferences = new LocalAppearancePreferences(native, NullLogger<LocalAppearancePreferences>.Instance);
                 var restored = new AppearanceConfigurationService(preferences, new AuditLog(),
                     NullLogger<AppearanceConfigurationService>.Instance);
                 restored.Get(option).IsSaved.Should().BeFalse();
-                var review = window.GetVisualDescendants().OfType<Button>()
-                    .Single(button => string.Equals(button.Name, "ReviewRegisteredSettingSuggestion", StringComparison.Ordinal));
+                var review = SettingReviewSource(window, answer);
                 review.DataContext.Should().BeSameAs(answer);
                 review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await owner.RegisteredSettingOperation;
@@ -78,7 +75,7 @@ public sealed partial class SessionsConversationTests
                     .And.Contain("shared device-local");
                 restored.Reload();
                 restored.Get(option).IsSaved.Should().BeFalse("native Review cannot write");
-                window.FindControl<Button>("CancelRegisteredSettingSuggestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                window.SessionView.FindControl<Button>("CancelRegisteredSettingSuggestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 model.RegisteredSettingSuggestionDescription.Should().BeEmpty();
                 model.CanConfirmRegisteredSettingSuggestion.Should().BeFalse();
                 restored.Reload();
@@ -88,7 +85,7 @@ public sealed partial class SessionsConversationTests
                 restored.Get(option).IsSaved.Should().BeFalse("cancelled review cannot be replayed");
                 await model.ReviewRegisteredSettingSuggestionAsync(answer);
                 model.CanConfirmRegisteredSettingSuggestion.Should().BeTrue(model.ConversationStatus);
-                window.FindControl<Button>("ConfirmRegisteredSettingSuggestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                window.SessionView.FindControl<Button>("ConfirmRegisteredSettingSuggestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await owner.RegisteredSettingOperation;
                 Dispatcher.UIThread.RunJobs();
                 model.ConversationStatus.Should().Be("Appearance setting saved on this device.");
@@ -246,16 +243,15 @@ public sealed partial class SessionsConversationTests
             answer.HasAssistantResponse.Should().BeTrue();
             adapter.Calls.Should().Be(1);
             var owner = new SessionsPresentationOwner(model);
-            Window window = compact ? new CompactSessionWindow(model, owner) : new SessionsWindow(model, owner);
-            window.Show();
+            await using var chat = new SettingReviewChatHost(f.Paths.LocalRoot);
+            var window = await chat.OpenAsync(model, owner, compact);
             try
             {
                 var before = appearance.Get(option);
                 var changesValue = !string.Equals(AppearanceCommand.Format(before.Value), value, StringComparison.Ordinal);
                 appearance.Get(option).Value.Should().Be(before.Value);
                 audit.Events.Should().BeEmpty("model completion cannot write or approve an appearance change");
-                var reviewButton = window.GetVisualDescendants().OfType<Button>()
-                    .Single(button => string.Equals(button.Name, "ReviewRegisteredSettingSuggestion", StringComparison.Ordinal));
+                var reviewButton = SettingReviewSource(window, answer);
                 reviewButton.DataContext.Should().BeSameAs(answer);
                 reviewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await owner.RegisteredSettingOperation;
@@ -273,7 +269,7 @@ public sealed partial class SessionsConversationTests
                     .And.Contain("shared device-local");
                 appearance.Get(option).Should().Be(before);
                 audit.Events.Should().BeEmpty();
-                window.FindControl<Button>("CancelRegisteredSettingSuggestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                window.SessionView.FindControl<Button>("CancelRegisteredSettingSuggestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 model.RegisteredSettingSuggestionDescription.Should().BeEmpty();
                 model.CanConfirmRegisteredSettingSuggestion.Should().BeFalse();
                 appearance.Get(option).Should().Be(before);
@@ -281,7 +277,7 @@ public sealed partial class SessionsConversationTests
                 model.ConversationMessages.Should().Contain(row => ReferenceEquals(row, answer));
                 await model.ReviewRegisteredSettingSuggestionAsync(answer);
                 model.CanConfirmRegisteredSettingSuggestion.Should().BeTrue(model.ConversationStatus);
-                window.FindControl<Button>("ConfirmRegisteredSettingSuggestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                window.SessionView.FindControl<Button>("ConfirmRegisteredSettingSuggestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await owner.RegisteredSettingOperation;
                 model.ConversationStatus.Should().NotContain("Unconfirmed");
                 AppearanceCommand.Format(appearance.Get(option).Value).Should().Be(value);

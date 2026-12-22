@@ -16,7 +16,7 @@ public sealed partial class ResponseWindowController : IDisposable, ICurrentResp
     private readonly DetailWindowController? details;
     private readonly IWorkbenchPlacementPreferences? placementPreferences;
     private Task retiredPlacementOperations = Task.CompletedTask;
-    // Device-local geometry confirmed by the last closed window; seeds its replacement so it opens in place.
+    // Device-local layout confirmed by the last closed window seeds its replacement.
     private WorkbenchPlacement? confirmedPlacement;
 #pragma warning disable VSTHRD003 // Joins only placement writes retained by this controller across its owned window closure.
     internal Task PlacementOperation => Task.WhenAll(retiredPlacementOperations, window?.PlacementOperation ?? Task.CompletedTask);
@@ -54,12 +54,12 @@ public sealed partial class ResponseWindowController : IDisposable, ICurrentResp
     internal void ShowHostedView(WorkbenchActivity activity, Avalonia.Controls.Control view) =>
         EnsureWindow().ShowHostedView(activity, view);
 
-    internal ResponseWindow PrepareSessions(SessionsViewModel model, SessionsPresentationOwner owner, Action management)
+    internal ResponseWindow PrepareSessions(SessionsViewModel model, SessionsPresentationOwner owner)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         var current = EnsureWindow();
         if (current.SessionView.DataContext is null)
-        { current.AttachSessions(model, owner, management); }
+        { current.AttachSessions(model, owner); }
         else if (!ReferenceEquals(current.SessionView.DataContext, model))
         { throw new InvalidOperationException("The response window belongs to another session presentation."); }
         model.BindAutomaticDetails(this);
@@ -70,6 +70,7 @@ public sealed partial class ResponseWindowController : IDisposable, ICurrentResp
     {
         if (window is not null) { return window; }
         var opened = new ResponseWindow(viewModel, details, null, null, placementPreferences, logger);
+        opened.ContinuePlacementWrites(retiredPlacementOperations);
         opened.PrepareDocumentHost = () => PrepareDetailsHost?.Invoke();
         opened.BindPermissionNavigation(OpenPermissionGrants);
         opened.BindEvidenceNavigation(OpenEvidence, OpenLogs);

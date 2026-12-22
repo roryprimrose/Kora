@@ -6,6 +6,7 @@ using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
 
@@ -18,6 +19,153 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class ButtonThemeTests
 {
+    private static readonly string[] ActivityRows = ["Active session", "Done session"];
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task ActivityInputsStyleTheRenderedFluentBordersAndKeepFocusValidationAndDisabledStates(bool dark) =>
+        HeadlessSession.RunAsync(() =>
+        {
+            var button = new Button { Content = "Outside input" };
+            var window = StyledWindow(button, dark);
+            window.Height = 330;
+            window.Styles.Add(new StyleInclude(new Uri("avares://Kora/"))
+            { Source = new Uri("avares://Kora/Controls/ActivityWorkspaceStyles.axaml") });
+            var text = new TextBox { Classes = { "activity-input" }, PlaceholderText = "Optional words", Width = 260 };
+            var choice = new ComboBox { Classes = { "activity-input" }, ItemsSource = ActivityRows, PlaceholderText = "Any session", Width = 260 };
+            var unstyled = new TextBox { Width = 260 };
+            var panel = (StackPanel)window.Content!;
+            panel.Spacing = 10;
+            panel.Children.Add(text);
+            panel.Children.Add(choice);
+            panel.Children.Add(unstyled);
+            try
+            {
+                window.Show();
+                window.MouseMove(new Point(1, 1));
+                button.Focus(NavigationMethod.Tab);
+                Render(window);
+                var textBorder = InputBorder(text, "PART_BorderElement");
+                var choiceBorder = InputBorder(choice, "Background");
+                foreach (var border in new[] { textBorder, choiceBorder })
+                {
+                    border.CornerRadius.Should().Be(new CornerRadius(7));
+                    border.BorderThickness.Should().Be(new Thickness(1));
+                    ColorOf(border.Background).Should().Be(ResourceColor(window, "KoraSurfaceBrush"));
+                    ColorOf(border.BorderBrush).Should().Be(ResourceColor(window, "KoraBorderBrush"));
+                }
+                text.Bounds.Height.Should().Be(32);
+                choice.Bounds.Height.Should().Be(32);
+                text.Padding.Should().Be(new Thickness(10, 4));
+                choice.Padding.Should().Be(new Thickness(10, 4));
+                unstyled.CornerRadius.Should().NotBe(new CornerRadius(7), "the input styling is opt-in, not a global change");
+                var watermarks = text.GetVisualDescendants().OfType<TextBlock>().Where(block =>
+                    string.Equals(block.Text, "Optional words", StringComparison.Ordinal) && block.IsEffectivelyVisible).ToArray();
+                watermarks.Should().NotBeEmpty();
+                foreach (var watermark in watermarks)
+                {
+                    ColorOf(watermark.Foreground).Should().Be(ResourceColor(window, "KoraMutedForegroundBrush"), watermark.Name);
+                    watermark.Opacity.Should().Be(1);
+                }
+                var placeholder = choice.GetVisualDescendants().OfType<TextBlock>().Single(block =>
+                    string.Equals(block.Text, "Any session", StringComparison.Ordinal));
+                ColorOf(placeholder.Foreground).Should().Be(ResourceColor(window, "KoraMutedForegroundBrush"));
+                var bounds = text.Bounds;
+                var point = text.TranslatePoint(new Point(bounds.Width / 2, bounds.Height / 2), window)!.Value;
+                window.MouseMove(point);
+                Render(window);
+                ColorOf(textBorder.Background).Should().Be(ResourceColor(window, "KoraSurfaceAltBrush"));
+                window.MouseMove(new Point(1, 1));
+                text.Focus(NavigationMethod.Tab).Should().BeTrue();
+                Render(window);
+                ColorOf(textBorder.BorderBrush).Should().Be(ResourceColor(window, "KoraAccentBrush"));
+                text.Classes.Add("invalid");
+                Render(window);
+                ColorOf(textBorder.BorderBrush).Should().Be(ResourceColor(window, "KoraErrorBrush"));
+                window.MouseMove(point);
+                Render(window);
+                ColorOf(textBorder.BorderBrush).Should().Be(ResourceColor(window, "KoraErrorBrush"));
+                text.Classes.Remove("invalid");
+                DataValidationErrors.SetErrors(text, [new InvalidOperationException("Invalid test input")]);
+                Render(window);
+                ColorOf(textBorder.BorderBrush).Should().Be(ResourceColor(window, "KoraErrorBrush"));
+                DataValidationErrors.SetErrors(text, null);
+                window.MouseMove(new Point(1, 1));
+                choice.Focus(NavigationMethod.Tab).Should().BeTrue();
+                Render(window);
+                ColorOf(choiceBorder.BorderBrush).Should().Be(ResourceColor(window, "KoraAccentBrush"));
+                choice.IsDropDownOpen = true;
+                Render(window);
+                ColorOf(choiceBorder.BorderBrush).Should().Be(ResourceColor(window, "KoraAccentBrush"));
+                choice.IsDropDownOpen = false;
+                text.IsEnabled = false;
+                choice.IsEnabled = false;
+                Render(window);
+                text.Opacity.Should().Be(0.55);
+                choice.Opacity.Should().Be(0.55);
+                ColorOf(textBorder.Background).Should().Be(ResourceColor(window, "KoraSurfaceAltBrush"));
+                ColorOf(choiceBorder.Background).Should().Be(ResourceColor(window, "KoraSurfaceAltBrush"));
+                text.Bounds.Should().Be(bounds);
+            }
+            finally { window.Close(); }
+        });
+
+    private static Border InputBorder(Control control, string name) =>
+        control.GetVisualDescendants().OfType<Border>().Single(border => string.Equals(border.Name, name, StringComparison.Ordinal));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task ActivityWorkspaceKeepsSecondaryActionsLightweightAndSelectionDistinctFromFocus(bool dark) =>
+        HeadlessSession.RunAsync(() =>
+        {
+            var clicks = 0;
+            var button = new Button { Content = "Refresh sessions" };
+            button.Click += (_, _) => clicks++;
+            var window = StyledWindow(button, dark);
+            window.Styles.Add(new StyleInclude(new Uri("avares://Kora/"))
+            { Source = new Uri("avares://Kora/Controls/ActivityWorkspaceStyles.axaml") });
+            var list = new ListBox { ItemsSource = ActivityRows, Height = 100 };
+            ((StackPanel)window.Content!).Children.Add(list);
+            window.Height = 260;
+            try
+            {
+                window.Show();
+                window.MouseMove(new Point(1, 1));
+                Render(window);
+                button.BorderThickness.Should().Be(default(Thickness));
+                ColorOf(Presenter(button).Background).Should().Be(Colors.Transparent);
+                button.Bounds.Height.Should().Be(28);
+                button.Bounds.Width.Should().BeLessThan(list.Bounds.Width, "secondary text actions are content-sized");
+                ColorOf(list.Background).Should().Be(Colors.Transparent);
+                list.BorderThickness.Should().Be(default(Thickness));
+                var row = (ListBoxItem)list.ContainerFromIndex(0)!;
+                row.Padding.Should().Be(new Thickness(8, 6));
+                row.Bounds.Height.Should().BeGreaterThanOrEqualTo(44);
+                list.SelectedIndex = 0;
+                Render(window);
+                ColorOf(row.BorderBrush).Should().Be(ResourceColor(window, "KoraAccentBrush"));
+                var presenter = row.GetVisualDescendants().OfType<ContentPresenter>()
+                    .Single(value => string.Equals(value.Name, "PART_ContentPresenter", StringComparison.Ordinal));
+                ColorOf(presenter.Background).Should().Be(ResourceColor(window, "KoraSurfaceAltBrush"));
+                var bounds = row.Bounds;
+                row.Focus(NavigationMethod.Tab).Should().BeTrue();
+                Render(window);
+                presenter.BorderThickness.Should().Be(new Thickness(1));
+                ColorOf(presenter.BorderBrush).Should().Be(ResourceColor(window, "KoraAccentBrush"));
+                row.Bounds.Should().Be(bounds);
+                button.Focus(NavigationMethod.Tab).Should().BeTrue();
+                Render(window);
+                ColorOf(row.BorderBrush).Should().Be(ResourceColor(window, "KoraAccentBrush"),
+                    "selection remains identifiable after keyboard focus moves away");
+                window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                clicks.Should().Be(1);
+            }
+            finally { window.Close(); }
+        });
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]

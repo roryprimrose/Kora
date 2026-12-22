@@ -41,8 +41,9 @@ public sealed class SessionsHistorySearchTests
             var model = new SessionsViewModel(service,
                 new(new WindowsSqliteEvidenceReader(sink), access, f.Time, NullLogger<DurableEvidenceQuery>.Instance),
                 access, NullLogger<SessionsViewModel>.Instance);
-            var window = new SessionsWindow(model);
-            window.Show();
+            var window = new ChatTestWindow(model);
+            window.ShowActivity(requests: false);
+            window.FindControl<Avalonia.Controls.Primitives.ToggleButton>("FindActivity")!.IsChecked = true;
             try
             {
                 await model.RefreshAsync();
@@ -119,8 +120,9 @@ public sealed class SessionsHistorySearchTests
                 { opened = content; return "Exact search receipt opened."; });
             await model.RefreshAsync();
             await model.SelectAsync(model.Sessions.Single());
-            var window = new SessionsWindow(model);
-            window.Show();
+            var window = new ChatTestWindow(model);
+            window.ShowActivity(requests: false);
+            window.FindControl<Avalonia.Controls.Primitives.ToggleButton>("FindActivity")!.IsChecked = true;
             try
             {
                 var field = window.FindControl<TextBox>("HistoryQuery")!;

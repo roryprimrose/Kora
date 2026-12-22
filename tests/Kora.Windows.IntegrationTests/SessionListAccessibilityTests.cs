@@ -37,7 +37,7 @@ public sealed class SessionListAccessibilityTests
             {
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
-                var row = view.FindControl<ListBox>("SessionList")!.GetVisualDescendants().OfType<ListBoxItem>().Single();
+                var row = view.SessionListFor(model.Sessions.Single()).GetVisualDescendants().OfType<ListBoxItem>().Single();
                 var visible = row.GetVisualDescendants().OfType<TextBlock>().Single(block => block.TextTrimming == Avalonia.Media.TextTrimming.CharacterEllipsis).Text;
                 // Kora names every session; the row shows and announces that name, not the record text.
                 visible.Should().Be("Test conversation");

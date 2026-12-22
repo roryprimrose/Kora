@@ -9,11 +9,14 @@ namespace Kora.Windows.Storage;
 
 public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
 {
-    private enum ReadPhase { Admission, Snapshot, Execute, Advance, Project }
+    private enum ReadPhase { Admission, Validation, ValidationAfterEarlierRetry, Snapshot, Execute, Advance, Project }
+    private enum IntegrityRetryState { NotEligible, Unused, ThisSegment, EarlierSegment }
+    internal enum Measurement { ScanStarted, MergeStarted, RelatedLookup }
 
     private readonly Func<Func<EvidenceSegmentReadSet, EvidenceReadBatch>, CancellationToken, EvidenceReadBatch> readSegments;
     private readonly TimeProvider queryClock;
     private readonly ILogger<WindowsSegmentedEvidenceReader> logger;
+    private readonly Action<Measurement>? measure;
 
     public WindowsSegmentedEvidenceReader(WindowsSegmentedEvidenceSink sink)
         : this(sink, NullLogger<WindowsSegmentedEvidenceReader>.Instance) { }
@@ -25,11 +28,13 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
 
     internal WindowsSegmentedEvidenceReader(
         Func<Func<EvidenceSegmentReadSet, EvidenceReadBatch>, CancellationToken, EvidenceReadBatch> readSegments,
-        TimeProvider? queryClock = null, ILogger<WindowsSegmentedEvidenceReader>? logger = null)
+        TimeProvider? queryClock = null, ILogger<WindowsSegmentedEvidenceReader>? logger = null,
+        Action<Measurement>? measure = null)
     {
         this.readSegments = readSegments;
         this.queryClock = queryClock ?? TimeProvider.System;
         this.logger = logger ?? NullLogger<WindowsSegmentedEvidenceReader>.Instance;
+        this.measure = measure;
     }
 
     public ValueTask<EvidenceReadBatch> ReadAsync(EvidenceQuery query, EvidenceReadCheckpoint? checkpoint,
@@ -43,12 +48,20 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
         return new(Task.Run(() =>
         {
             var phase = ReadPhase.Admission;
+            // An operation's supporting diagnostics include spans and links, not only Log rows.
+            var operationDiagnostics = query is { Source: EvidenceSource.All, SessionId: not null,
+                TraceId: not null, SpanId: not null, Record: null };
+            // One allowance shared by all segments, never a continuation or export comparison.
+            var retry = checkpoint is null && (query.Source == EvidenceSource.Log || operationDiagnostics)
+                ? new RestrictedSqliteDatabase.ReadIntegrityRetry() : null;
             try
             {
-                return readSegments(set => Read(set, query, checkpoint, request, now, ref phase, cancellationToken), cancellationToken);
+                return readSegments(set => Read(set, query, checkpoint, request, now, ref phase, retry,
+                    cancellationToken), cancellationToken);
             }
             catch (Exception exception) when (cancellationToken.IsCancellationRequested
-                && exception is SqliteException or InvalidDataException)
+                && exception is SqliteException or InvalidDataException or StorageLeaseTimeoutException
+                    or EvidenceValidationInterruptedException)
             {
                 throw new OperationCanceledException("The evidence read was cancelled during admission or query.",
                     exception, cancellationToken);
@@ -58,11 +71,28 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
                 ReadFailed(logger, phase, exception.SqliteErrorCode, exception.SqliteExtendedErrorCode);
                 throw;
             }
+            catch (EvidenceValidationInterruptedException)
+            {
+                ValidationInterrupted(logger, query.Source, retry switch
+                {
+                    null => IntegrityRetryState.NotEligible,
+                    { Used: false } => IntegrityRetryState.Unused,
+                    _ when phase == ReadPhase.ValidationAfterEarlierRetry => IntegrityRetryState.EarlierSegment,
+                    _ => IntegrityRetryState.ThisSegment,
+                });
+                throw;
+            }
+            finally
+            {
+                // Logging can enqueue evidence writes. Keep it outside the store gate and segment leases.
+                if (retry is { Used: true }) { ValidationRetried(logger); }
+            }
         }, cancellationToken));
     }
 
     private EvidenceReadBatch Read(EvidenceSegmentReadSet set, EvidenceQuery query,
-        EvidenceReadCheckpoint? checkpoint, HostRequest request, DateTimeOffset now, ref ReadPhase phase, CancellationToken token)
+        EvidenceReadCheckpoint? checkpoint, HostRequest request, DateTimeOffset now, ref ReadPhase phase,
+        RestrictedSqliteDatabase.ReadIntegrityRetry? retry, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         var prior = checkpoint?.Snapshot.Segmented;
@@ -95,7 +125,7 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
                 {
                     throw new InvalidDataException("The evidence segment offset or ceiling is invalid.");
                 }
-                readers.Add(new(view, ceiling, query, checkpoint?.After, request, ref phase, token));
+                readers.Add(new(view, ceiling, query, checkpoint?.After, request, ref phase, retry, token));
             }
             var snapshot = checkpoint?.Snapshot ?? new EvidenceSnapshot(0, 0, 0, 0,
                 Segmented: new(SegmentedEvidenceSnapshot.CurrentVersion, set.StoreIdentity, set.InventoryGeneration,
@@ -105,6 +135,7 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
                 ? Comparer<EvidencePosition>.Create((left, right) => EvidencePositionComparer.Instance.Compare(right, left))
                 : (IComparer<EvidencePosition>)EvidencePositionComparer.Instance;
             var queue = new PriorityQueue<SegmentReader, EvidencePosition>(comparer);
+            measure?.Invoke(Measurement.ScanStarted);
             // Validation of a later segment must not spend an earlier segment's scan budget.
             // Arm every connection before the first SELECT; never renew during the merge.
             foreach (var reader in readers)
@@ -118,6 +149,7 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
                 phase = ReadPhase.Advance;
                 if (reader.MoveNext(token)) { queue.Enqueue(reader, reader.Position!); }
             }
+            measure?.Invoke(Measurement.MergeStarted);
             var candidates = new List<EvidenceCandidate>();
             var scannedThrough = checkpoint?.After;
             var scanned = 0;
@@ -132,10 +164,10 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
                 }
                 scanned++;
                 phase = ReadPhase.Project;
-                var record = WindowsSqliteEvidenceReader.Project(reader.Connection, reader.Rows, position,
-                    query.SessionId, reader.Ceiling, now, Resolve, reader.View.AuditBase);
                 scannedThrough = position;
-                if (WindowsSqliteEvidenceReader.Matches(record, query))
+                var record = WindowsSqliteEvidenceReader.ProjectMatchingLevel(reader.Connection, reader.Rows, position,
+                    query, reader.Ceiling, now, Resolve, reader.View.AuditBase);
+                if (record is not null && WindowsSqliteEvidenceReader.Matches(record, query))
                 {
                     candidates.Add(new(position, record));
                     if (candidates.Count == query.Limit + 1)
@@ -155,7 +187,7 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
         }
     }
 
-    private static EvidenceSegment ResolveSegment(IReadOnlyList<SegmentReader> readers, string trace, string span,
+    private EvidenceSegment ResolveSegment(IReadOnlyList<SegmentReader> readers, string trace, string span,
         HostId<SessionIdentity>? session, bool applicationOnly, DateTimeOffset now, CancellationToken token)
     {
         EvidencePosition? first = null;
@@ -176,6 +208,7 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
             command.Parameters.AddWithValue("$ceiling", reader.Ceiling.Span);
             command.Parameters.AddWithValue("$session", session is { } identity ? identity.Value.ToString("D") : DBNull.Value);
             command.Parameters.AddWithValue("$application", applicationOnly ? 1 : 0);
+            measure?.Invoke(Measurement.RelatedLookup);
             using var rows = command.ExecuteReader();
             if (!rows.Read()) { continue; }
             var position = new EvidencePosition(rows.GetInt64(2), EvidenceSource.Span, rows.GetString(0), -1);
@@ -200,14 +233,22 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
         internal EvidencePosition? Position { get; private set; }
 
         internal SegmentReader(EvidenceSegmentReadView view, EvidenceSnapshot? ceiling, EvidenceQuery query,
-            EvidencePosition? after, HostRequest request, ref ReadPhase phase, CancellationToken token)
+            EvidencePosition? after, HostRequest request, ref ReadPhase phase,
+            RestrictedSqliteDatabase.ReadIntegrityRetry? retry, CancellationToken token)
         {
             phase = ReadPhase.Admission;
             View = view;
             lease = view.Sink.AcquireReadLease(token);
             try
             {
-                Connection = view.Sink.OpenReadOnly(token);
+                phase = retry is { Used: true } ? ReadPhase.ValidationAfterEarlierRetry : ReadPhase.Validation;
+                try { Connection = view.Sink.OpenReadOnly(initialAdmission: false, token, retry); }
+                catch (IOException exception) when (exception.InnerException is SqliteException sqlite
+                    && sqlite.SqliteErrorCode == SQLitePCL.raw.SQLITE_INTERRUPT)
+                {
+                    token.ThrowIfCancellationRequested();
+                    throw new EvidenceValidationInterruptedException(exception);
+                }
                 try
                 {
                     phase = ReadPhase.Snapshot;

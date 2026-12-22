@@ -18,6 +18,7 @@ using Kora.Application.Presentation;
 using Kora.Application.ViewModels;
 using Kora.Controls;
 using Kora.Core.Configuration;
+using Kora.Core.Diagnostics;
 using Kora.Core.Voice;
 
 using Microsoft.Extensions.Logging;
@@ -94,6 +95,13 @@ internal sealed class NativeUxFixtureWindow : Window, IDisposable
             session.Main.ShowDocumentation();
             return Task.CompletedTask;
         });
+        AddAction(content, "Open immutable start page for the guide lifetime trial", () =>
+        {
+            var owner = desktop.Windows.OfType<DocumentationWindow>().Single(window => window.IsVisible);
+            var controller = details ?? throw new InvalidOperationException("The detail controller is unavailable.");
+            status.Text = controller.OpenEmbeddedPage(session.Documents.GetStartPage(), owner);
+            return Task.CompletedTask;
+        });
         AddAction(content, "Appearance (scratch settings only)", () =>
         {
             session.Main.ShowSettings();
@@ -119,6 +127,18 @@ internal sealed class NativeUxFixtureWindow : Window, IDisposable
         if (session.ExactGrants)
         {
             AddAction(content, "Exact grants (scratch host-issued records only)", () =>
+            {
+                controllers.OfType<ExactGrantsWindowController>().Single().Open(
+                    session.ExactSession, name: NativeUxFixtureSession.ExactSessionName);
+                return Task.CompletedTask;
+            });
+            AddAction(content, "Lifecycle conversation exact grants (scratch host-issued records only)", () =>
+            {
+                controllers.OfType<ExactGrantsWindowController>().Single().Open(
+                    session.ExactLifecycleSession, name: NativeUxFixtureSession.ExactLifecycleSessionName);
+                return Task.CompletedTask;
+            });
+            AddAction(content, "Device-wide exact grants (scratch host-issued records only)", () =>
             {
                 controllers.OfType<ExactGrantsWindowController>().Single().Open();
                 return Task.CompletedTask;
@@ -147,7 +167,7 @@ internal sealed class NativeUxFixtureWindow : Window, IDisposable
         {
             AddAction(content, "Inspect synthetic list overflow state", async () =>
             {
-                var viewer = desktop.Windows.OfType<SessionsWindow>().SingleOrDefault()?.DataContext as SessionsViewModel;
+                var viewer = desktop.Windows.OfType<ResponseWindow>().SingleOrDefault()?.SessionView.DataContext as SessionsViewModel;
                 var snapshot = await session.Interactions.ReadQueueAsync(session.LifecycleTarget!.SessionId, session.Token);
                 status.Text = System.Text.Json.JsonSerializer.Serialize(new
                 {
@@ -242,21 +262,27 @@ internal sealed class NativeUxFixtureWindow : Window, IDisposable
             status.Text = $"Advanced exact synthetic question {changed.Key.QuestionId.Value:D} to revision {changed.Key.Revision.Value}. "
                 + "The original native window was not retargeted; old-revision review/save/submit must be refused.";
         });
+        Func<EvidenceWindow?, string>? inspectActivity = null;
         AddAction(content, "Prepare Activity history for synthetic linked records", async () =>
         {
+            inspectActivity = null;
             var links = await session.SeedExplicitLinksAsync();
             session.Main.CommandText = "prepare evidence trace " + links.Linked.TraceId;
             await session.Main.RunTypedCommand.ExecuteAsync();
-            if (desktop.Windows.OfType<EvidenceWindow>().SingleOrDefault()?.DataContext is not EvidenceViewModel viewer
-                || !viewer.CanQuery || viewer.HasPage || viewer.IsLinked || viewer.Source != Kora.Core.Diagnostics.EvidenceSource.All
-                || !string.Equals(viewer.TraceFilter, links.Linked.TraceId, StringComparison.Ordinal)
-                || viewer.SessionFilter.Length != 0)
-            { throw new InvalidOperationException("The exact synthetic trace wasn't prepared for a separate search."); }
+            var window = desktop.Windows.OfType<EvidenceWindow>().Single();
+            inspectActivity = PrepareActivityInspection(session, links, window);
+            window.Closed += (_, _) => inspectActivity = null;
             status.Text = $"Prepared linked trace {links.Linked.TraceId}, span {links.Linked.SpanId}; "
                 + $"retained target trace {links.Source.TraceId}, span {links.Source.SpanId}; "
                 + $"missing target trace {links.Missing.TraceId.ToHexString()}, span {links.Missing.SpanId.ToHexString()}; "
                 + $"linked session {links.LinkedRequest.SessionId.Value:D}; retained session {links.SourceRequest.SessionId.Value:D}. "
-                + "Choose Search to read the scratch records. Links confer no session, approval or execution authority.";
+                + "Choose Refresh to read the scratch records. Links confer no session, approval or execution authority.";
+        });
+        AddAction(content, "Inspect synthetic linked activity page", () =>
+        {
+            var inspect = inspectActivity ?? throw new InvalidOperationException("Prepare the synthetic linked trace first.");
+            status.Text = inspect(desktop.Windows.OfType<EvidenceWindow>().SingleOrDefault());
+            return Task.CompletedTask;
         });
         AddAction(content, "Close immutable detail and refuse deferred stale render", () =>
         {
@@ -297,6 +323,76 @@ internal sealed class NativeUxFixtureWindow : Window, IDisposable
                 + "All screenshots/automation must target this fixture PID, never the whole desktop.",
             TextWrapping = TextWrapping.Wrap,
         });
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions ActivityFormat = new()
+    {
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+    };
+
+    internal static Func<EvidenceWindow?, string> PrepareActivityInspection(NativeUxFixtureSession session,
+        NativeUxFixtureSession.ExplicitLinkFixture links, EvidenceWindow window)
+    {
+        if (window.DataContext is not EvidenceViewModel viewer || !window.View.IsBoundTo(viewer)
+            || !window.View.IsNativePresented || !viewer.CanQuery || viewer.HasPage || viewer.IsLinked
+            || viewer.Source != EvidenceSource.All || viewer.SessionFilter.Length != 0
+            || !string.Equals(viewer.TraceFilter, links.Linked.TraceId, StringComparison.Ordinal))
+        { throw new InvalidOperationException("The exact synthetic trace wasn't prepared for a separate search."); }
+
+        var presented = window.View.CapturePresentation();
+        var control = session.Access.ControlRevision;
+        var filters = viewer.FilterRevision;
+        return current =>
+        {
+            session.Token.ThrowIfCancellationRequested();
+            if (!ReferenceEquals(current, window) || !presented() || !window.View.IsBoundTo(viewer)
+                || !session.Access.CanInspect || !session.Access.CanControl || session.Access.ControlRevision != control
+                || !session.Main.CanRevealPrivatePresentation || !viewer.CanQuery || viewer.CanNext
+                || viewer.LoadedPageStatus != EvidencePageStatus.Available || viewer.ActivityStatus.Length != 0)
+            { throw new InvalidOperationException("The prepared activity page is not available for complete inspection."); }
+
+            var records = viewer.Records;
+            var span = records.SingleOrDefault(record => record.Reference.Source == EvidenceSource.Span);
+            if (records.Count != 3 || span is null || !viewer.IsCurrentRow(span, records, filters)
+                || viewer.IsLinked != viewer.IsStartingRecord(span) || viewer.IsLinked == viewer.OffersDiagnostics(span)
+                || records.Any(record => record.Host != links.LinkedRequest || record.Trace != links.Linked
+                    || record.Reference.Id != span.Reference.Id || record.ContentOmitted)
+                || span.RelatedSegments is not [var retained, var missing]
+                || !string.Equals(retained.TraceId, links.Source.TraceId, StringComparison.Ordinal)
+                || !string.Equals(retained.SpanId, links.Source.SpanId, StringComparison.Ordinal)
+                || !string.Equals(missing.TraceId, links.Missing.TraceId.ToHexString(), StringComparison.Ordinal)
+                || !string.Equals(missing.SpanId, links.Missing.SpanId.ToHexString(), StringComparison.Ordinal)
+                || missing is not { Status: EvidenceSegmentStatus.MissingOrRemoved, Record: null }
+                || (viewer.IsLinked
+                    ? retained is not { Status: EvidenceSegmentStatus.MissingOrRemoved, Record: null }
+                    : retained is not { Status: EvidenceSegmentStatus.Present, Record.Source: EvidenceSource.Span }))
+            { throw new InvalidOperationException("The loaded records do not match the prepared synthetic operation."); }
+            for (var index = 0; index < span.RelatedSegments.Count; index++)
+            {
+                var link = records.SingleOrDefault(record => record.Reference.Source == EvidenceSource.Link
+                    && record.Reference.LinkOrdinal == index);
+                if (link?.RelatedSegments is not [var target] || target != span.RelatedSegments[index])
+                { throw new InvalidOperationException("The loaded synthetic link does not match its operation."); }
+            }
+
+            // Only the loaded synthetic identities are observable. No second query or raw page export.
+            return System.Text.Json.JsonSerializer.Serialize(new
+            {
+                viewer.IsLinked,
+                Page = new
+                {
+                    Status = viewer.LoadedPageStatus,
+                    Cursor = (string?)null,
+                    Records = records.Select(record => new
+                    {
+                        record.Reference,
+                        Host = new { record.Host!.SessionId },
+                        Trace = new { record.Trace!.TraceId, record.Trace.SpanId },
+                        record.RelatedSegments,
+                    }),
+                },
+            }, ActivityFormat);
+        };
     }
 
     private async Task SetExactObservationAsync()
@@ -350,7 +446,7 @@ internal sealed class NativeUxFixtureWindow : Window, IDisposable
             controllers.Add(details);
             controllers.Add(new SettingsWindowController(session.Main, NullLogger<SettingsWindowController>.Instance));
             controllers.Add(new DocumentationWindowController(session.Documents, session.Main,
-                NullLogger<DocumentationWindowController>.Instance, details));
+                NullLogger<DocumentationWindowController>.Instance));
             questions = new NativeQuestionHost(session.Interactions, TimeProvider.System, NullLogger<NativeQuestionViewModel>.Instance);
             questions.BindWorkspace(session.Sessions);
             controllers.Add(new QuestionWindowController(session.Main, questions, session.VersionQuery,
@@ -402,7 +498,7 @@ internal sealed class NativeUxFixtureWindow : Window, IDisposable
     {
         var controller = new ResponseWindowController(main, NullLogger<ResponseWindowController>.Instance, details);
         sessions.CreateInteraction = (state, owner) =>
-            controller.PrepareSessions(state, owner, sessions.Open);
+            controller.PrepareSessions(state, owner);
         controller.PrepareDetailsHost = sessions.PrepareDetailsHost;
         return controller;
     }

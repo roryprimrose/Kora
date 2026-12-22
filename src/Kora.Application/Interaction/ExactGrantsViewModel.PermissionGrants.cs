@@ -1,7 +1,8 @@
 using System.Collections.Immutable;
-using System.Globalization;
 
 using Kora.Application.Infrastructure;
+using Kora.Core.Authorization;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 
 namespace Kora.Application.Interaction;
@@ -12,21 +13,18 @@ public sealed partial class ExactGrantsViewModel
     private readonly Func<bool> uriAdmission;
     private readonly bool managementView;
     private readonly HostId<SessionIdentity>? managementSession;
+    private readonly string managementSessionName;
     private bool showRetainedHistory;
     private ImmutableArray<PermissionGrantRecord> permissionRecords = [];
     private ImmutableArray<PermissionGrantRow> permissionRows = [];
     private PermissionGrantRow? selectedPermission;
     private int permissionSelectionCount;
-    private string grouping = "None";
     private string uriPatternInput = string.Empty;
+    private UriPermissionGrant? uriRemoval;
+    private long uriRemovalRevision;
+    private long uriRemovalSelection;
 
-    public static ImmutableArray<string> GroupingChoices { get; } = ["None", "Artefact type", "Artefact scope"];
-    public const string GroupingDisclosure = "Grouping affects only the loaded exact-grant page and the device URI rules shown here, "
-        + "not a global scan. Groups grant no selection or revocation authority. Missing target metadata is Unknown; "
-        + "artefact scope (Built-in/Kora/User) is not grant lifetime (Once/Session/Perpetual). "
-        + "Exact filters and Next apply only to exact grants; URI rules retain their separate matching and enforcement policy.";
     public ImmutableArray<PermissionGrantRow> PermissionRows => permissionRows;
-    public bool CanGroup => !disposed && !Busy;
     public bool ShowRetainedHistory
     {
         get => showRetainedHistory;
@@ -41,38 +39,51 @@ public sealed partial class ExactGrantsViewModel
         }
     }
     public bool CanFilterStoredStatus => !managementView || ShowRetainedHistory;
+    private const string DeviceScope = "Across conversations on this device";
+    private string ConversationScope => "Only in " + managementSessionName;
     public string PermissionContext => !managementView ? "Retained grant inventory"
-        : managementSession is { } session
-            ? "Always grants and grants for this exact session: " + session.Value.ToString("D")
-            : "Always grants and device-wide URI rules. Open from a session to include that session's grants.";
+        : managementSession is not null ? ConversationScope : DeviceScope;
+    public bool HasInspection => inspectedHistoryTarget is not null;
+    public bool HasExactSelection => Selected is not null && permissionSelectionCount == 1;
+    public bool HasExactBatchSelection => !batchSelection.IsEmpty && batchSelection.All(item => item.Grant.Status == OperationGrantStatus.Active);
+    public bool HasFileAccessRemovalSelection => !fileAccessSelection.IsEmpty && fileAccess is not null;
+    public bool CanManageWebsiteRules => permissions.CanManageUriRules;
+    public bool HasBatchInspection => batchPreview is not null;
+    public bool HasActiveInspection => preview?.Grant.Status == OperationGrantStatus.Active;
+    public bool ShowTechnicalDetailsByDefault => !managementView;
+    public string InspectionOverview => inspectedHistoryTarget is { } exact
+        ? DescribeExact(exact) + (HasActiveInspection
+            ? Environment.NewLine + (exact.Grant.Scope == OperationGrantScope.Never
+                ? "Removing this choice ends the saved refusal. It doesn't give the script permission or change running work."
+                : "Removing this permission prevents its future use. It doesn't stop or undo running work.")
+            : string.Empty)
+        : string.Empty;
+    public string BatchOverview => batchPreview is { } reviewedBatch
+        ? string.Join(Environment.NewLine, reviewedBatch.Records.Select(DescribeExact))
+            + Environment.NewLine + "Remove all listed permissions together, or change none. Running work isn't stopped or undone."
+        : string.Empty;
+    public bool HasFileAccessSelection => SelectedFileAccessRule is not null;
+    public bool HasUriRemoval => uriRemoval is not null;
+    public bool CanConfirmUriRemoval => access.CanInspect && uriRemoval is not null
+        && access.ControlRevision == uriRemovalRevision && selectionVersion == uriRemovalSelection
+        && ReferenceEquals(uriRemoval, RemovableUriRule);
+    public string UriRemovalReview => uriRemoval is { } rule
+        ? $"Remove the website rule for {rule.Pattern}?{Environment.NewLine}{DeviceScope}."
+            + " Kora will stop using this rule for future address matches. Page permissions and running work are unchanged."
+        : string.Empty;
     public AsyncCommand AddUriRuleCommand { get; }
     public AsyncCommand RemoveUriRuleCommand { get; }
     public AsyncCommand ClearUriRulesCommand { get; }
+    public AsyncCommand CancelRemovalCommand { get; }
     public bool CanChangeUriRules => !disposed && !Busy && permissions.CanManageUriRules
         && access.CanControl && nativeAdmission() && uriAdmission();
-    public bool CanRemoveUriRule => CanChangeUriRules && permissionSelectionCount == 1
-        && SelectedPermission?.Grant is UriPermissionGrant;
+    public bool CanRemoveUriRule => RemovableUriRule is not null;
+    private UriPermissionGrant? RemovableUriRule => CanChangeUriRules && permissionSelectionCount == 1
+        ? SelectedPermission?.Grant as UriPermissionGrant : null;
     public string UriPatternInput
     {
         get => uriPatternInput;
         set { ObjectDisposedException.ThrowIf(disposed, this); SetProperty(ref uriPatternInput, value); NotifyPermissionCommands(); }
-    }
-    public string Grouping
-    {
-        get => grouping;
-        set
-        {
-            ObjectDisposedException.ThrowIf(disposed, this);
-            if (!GroupingChoices.Contains(value, StringComparer.Ordinal))
-            { throw new ArgumentException("Select a known permission grouping.", nameof(value)); }
-            if (string.Equals(grouping, value, StringComparison.Ordinal)) { return; }
-            if (!CanGroup) { throw new InvalidOperationException("Wait for the current permission operation before regrouping."); }
-            grouping = value;
-            RetirePermissionSelection();
-            RebuildPermissionRows();
-            OnPropertyChanged(nameof(Grouping));
-            Message = "Grouping changed for this loaded inventory only. Prior selection and confirmations retired; no read or permission change performed.";
-        }
     }
     public PermissionGrantRow? SelectedPermission
     {
@@ -86,18 +97,11 @@ public sealed partial class ExactGrantsViewModel
             Selected = (value?.Grant as ExactOperationPermissionGrant)?.Inspection;
             SetBatchSelection([]);
             SetFileAccessSelection(value is null ? [] : [value]);
-            OnPropertyChanged(nameof(UriInspection));
             OnPropertyChanged(nameof(FileAccessInspection));
+            OnPropertyChanged(nameof(HasFileAccessSelection));
             NotifyPermissionCommands();
         }
     }
-    public string UriInspection => SelectedPermission?.Grant is UriPermissionGrant uri
-        ? "URI pattern: " + uri.Pattern + Environment.NewLine
-            + "Device-local address preapproval, not an exact operation grant. Its existing consumer-specific checks still apply; "
-            + "this rule does not enable web access, approve redirects, bypass mandatory consent or authorize unrelated tools. "
-            + "Artefact scope is Unknown because an external address has no Built-in/Kora/User artefact ownership. "
-            + "Remove affects subsequent matches; it does not stop or roll back running work."
-        : "Select a URI rule to inspect its exact canonical pattern. URI rules cannot join exact-grant revocation batches.";
 
     public void SetPermissionSelection(IEnumerable<PermissionGrantRow> selection)
     {
@@ -111,42 +115,129 @@ public sealed partial class ExactGrantsViewModel
         NotifyPermissionCommands();
     }
 
-    private void RetirePermissionSelection()
-    {
-        selectedPermission = null;
-        permissionSelectionCount = 0;
-        Selected = null;
-        SetBatchSelection([]);
-        SetFileAccessSelection([]);
-        OnPropertyChanged(nameof(SelectedPermission));
-        OnPropertyChanged(nameof(UriInspection));
-        OnPropertyChanged(nameof(FileAccessInspection));
-    }
-
     private void SetPermissionRecords(ImmutableArray<PermissionGrantRecord> values)
     {
         permissionRecords = values;
         selectedPermission = null;
         permissionSelectionCount = 0;
+        RetireUriRemoval();
         SetFileAccessSelection([]);
         RebuildPermissionRows();
         OnPropertyChanged(nameof(SelectedPermission));
-        OnPropertyChanged(nameof(UriInspection));
         OnPropertyChanged(nameof(FileAccessInspection));
+        OnPropertyChanged(nameof(HasFileAccessSelection));
         NotifyPermissionCommands();
     }
 
     private void RebuildPermissionRows()
     {
-        permissionRows = string.Equals(grouping, "None", StringComparison.Ordinal)
+        permissionRows = !managementView
             ? permissionRecords.Select(record => new PermissionGrantRow(record, string.Empty)).ToImmutableArray()
-            : permissionRecords.GroupBy(record => string.Equals(grouping, "Artefact type", StringComparison.Ordinal)
-                    ? record.ArtifactType : record.ArtifactScope, StringComparer.Ordinal)
-                .OrderBy(group => group.Key, StringComparer.Ordinal)
+            : permissionRecords.GroupBy(IsConversationPermission).OrderByDescending(group => group.Key)
                 .SelectMany(group => group.Select((record, index) => new PermissionGrantRow(record,
-                    index == 0 ? group.Key + " (" + group.Count().ToString(CultureInfo.InvariantCulture) + ")" : string.Empty)))
-                .ToImmutableArray();
+                    index != 0 ? string.Empty : group.Key ? ConversationScope : DeviceScope))).ToImmutableArray();
         OnPropertyChanged(nameof(PermissionRows));
+    }
+
+    private static bool IsConversationPermission(PermissionGrantRecord record) => record switch
+    {
+        ExactOperationPermissionGrant exact => exact.Inspection.Grant.Scope is OperationGrantScope.Session or OperationGrantScope.Once,
+        FileAccessPermissionGrant file => file.Rule.Lifetime == OperationGrantScope.Session,
+        _ => false,
+    };
+
+    private string DescribeExact(ExactGrantInspection exact)
+    {
+        var grant = new ExactOperationPermissionGrant(exact);
+        var scope = IsConversationPermission(grant)
+            ? managementSession is not null ? ConversationScope : "Original conversation"
+            : DeviceScope;
+        var row = new PermissionGrantRow(grant, string.Empty);
+        return $"{row.Name} — {row.Kind}. {row.Limits}. {scope}.";
+    }
+
+    public async Task ReviewRowRemovalAsync(PermissionGrantRow row, CancellationToken token = default)
+    {
+        if (!CanReviewRowRemoval(row))
+        { throw new InvalidOperationException("Select one current permission in the private view before reviewing removal."); }
+        CancelRemoval();
+        switch (row.Grant)
+        {
+            case ExactOperationPermissionGrant:
+                batchSelection = [];
+                await InspectAsync(true, token);
+                break;
+            case UriPermissionGrant uri:
+                ReviewUriRemoval(row, uri);
+                break;
+            case FileAccessPermissionGrant file:
+                using (var linked = Begin(token))
+                {
+                    var revision = access.ControlRevision;
+                    var version = selectionVersion;
+                    try
+                    {
+                        var current = await permissions.IsCurrentAsync(file.Rule, linked.Token);
+                        RequireCurrent(revision, version, true, linked.Token);
+                        if (!current)
+                        {
+                            Message = "This file-access rule changed or ended. Refresh before reviewing removal.";
+                            return;
+                        }
+                    }
+                    finally { EndOperation(); }
+                }
+                if (!CanReviewRowRemoval(row))
+                { throw new InvalidOperationException("The selected file-access rule changed before presentation."); }
+                PreviewFileAccessRemoval(false);
+                break;
+        }
+    }
+
+    // Rechecked after synchronous notifications so a changed selection or authority never retargets the review.
+    private bool CanReviewRowRemoval(PermissionGrantRow row) => !disposed && !Busy && !HostActivity.HasScope
+        && access.CanInspect && access.CanControl && nativeAdmission() && row.CanReviewRemoval
+        && ReferenceEquals(SelectedPermission, row) && permissionSelectionCount == 1;
+
+    private void CancelRemoval()
+    {
+        selectionVersion++;
+        preview = null;
+        Reviewed = false;
+        ClearHistory();
+        ClearBatch();
+        OnPropertyChanged(nameof(Inspection));
+        Message = "Removal review cancelled. No permissions changed.";
+        NotifyCommands();
+    }
+
+    private void ReviewUriRemoval(PermissionGrantRow row, UriPermissionGrant uri)
+    {
+        if (!CanReviewRowRemoval(row) || !CanRemoveUriRule)
+        { throw new InvalidOperationException("Select one current website rule before reviewing removal."); }
+        RetireUriRemoval();
+        if (!permissions.IsCurrent(uri))
+        {
+            Message = "This website rule changed or was removed. Refresh before reviewing removal.";
+            return;
+        }
+        uriRemoval = uri;
+        uriRemovalRevision = access.ControlRevision;
+        uriRemovalSelection = selectionVersion;
+        NotifyUriRemoval();
+    }
+
+    private void RetireUriRemoval()
+    {
+        uriRemoval = null;
+        NotifyUriRemoval();
+    }
+
+    private void NotifyUriRemoval()
+    {
+        OnPropertyChanged(nameof(HasUriRemoval));
+        OnPropertyChanged(nameof(UriRemovalReview));
+        RemoveUriRuleCommand.NotifyCanExecuteChanged();
     }
 
     public Task AddUriRuleAsync(CancellationToken token = default)
@@ -159,8 +250,9 @@ public sealed partial class ExactGrantsViewModel
 
     public Task RemoveUriRuleAsync(CancellationToken token = default)
     {
-        if (permissionSelectionCount != 1 || SelectedPermission?.Grant is not UriPermissionGrant uri)
-        { throw new InvalidOperationException("Select exactly one current URI rule for removal."); }
+        if (!CanConfirmUriRemoval || uriRemoval is not { } uri)
+        { throw new InvalidOperationException("Review one current website rule before confirming removal."); }
+        RetireUriRemoval();
         return ChangeUriRulesAsync(admitted => permissions.RemoveUriRule(uri, admitted), "uri-rule.remove", uri.Pattern, token);
     }
 
@@ -192,9 +284,12 @@ public sealed partial class ExactGrantsViewModel
 
     private void NotifyPermissionCommands()
     {
-        OnPropertyChanged(nameof(CanGroup));
         OnPropertyChanged(nameof(CanChangeUriRules));
         OnPropertyChanged(nameof(CanRemoveUriRule));
+        OnPropertyChanged(nameof(HasExactSelection));
+        OnPropertyChanged(nameof(HasExactBatchSelection));
+        OnPropertyChanged(nameof(HasFileAccessRemovalSelection));
+        RemoveUriRuleCommand.NotifyCanExecuteChanged();
         AddUriRuleCommand.NotifyCanExecuteChanged();
         RemoveUriRuleCommand.NotifyCanExecuteChanged();
         ClearUriRulesCommand.NotifyCanExecuteChanged();

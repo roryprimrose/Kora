@@ -11,7 +11,6 @@ public sealed class DocumentationWindowController : IDisposable
     private readonly IUserDocumentationProvider documentation;
     private readonly MainViewModel viewModel;
     private readonly ILogger<DocumentationWindowController> logger;
-    private readonly DetailWindowController? details;
     private readonly SettingsWindowController? settings;
     private DocumentationWindow? window;
     private bool disposed;
@@ -30,12 +29,11 @@ public sealed class DocumentationWindowController : IDisposable
         IUserDocumentationProvider documentation,
         MainViewModel viewModel,
         ILogger<DocumentationWindowController> logger,
-        DetailWindowController? details = null, SettingsWindowController? settings = null)
+        SettingsWindowController? settings = null)
     {
         this.documentation = documentation;
         this.viewModel = viewModel;
         this.logger = logger;
-        this.details = details;
         this.settings = settings;
         viewModel.DocumentationRequested += OnDocumentationRequested;
         viewModel.PrivacyClosureRequested += OnPrivacyClosureRequested;
@@ -73,7 +71,7 @@ public sealed class DocumentationWindowController : IDisposable
             if (view is null)
             {
                 viewOwner = getWorkbench();
-                view = new DocumentationView(documentation, viewModel, viewOwner, details, settings);
+                view = new DocumentationView(documentation, viewModel, viewOwner, settings);
                 viewOwner.Closed += OnHostedOwnerClosed;
             }
             presentWorkbench(view);
@@ -90,7 +88,7 @@ public sealed class DocumentationWindowController : IDisposable
 
     private DocumentationWindow CreateWindow()
     {
-        var documentationWindow = new DocumentationWindow(documentation, viewModel, details, settings);
+        var documentationWindow = new DocumentationWindow(documentation, viewModel, settings);
         documentationWindow.Closed += OnWindowClosed;
         return documentationWindow;
     }

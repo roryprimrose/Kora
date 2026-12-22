@@ -1,8 +1,11 @@
 using Kora.Application.Configuration;
 using Kora.Application.Presentation;
 using Kora.Core.Authorization.SessionPermission;
+using Kora.Core.Dependencies;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
+using RecoveryAction = Kora.Application.Presentation.ChatModelGroup.RecoveryAction;
 
 namespace Kora;
 
@@ -25,6 +28,7 @@ internal sealed partial class SessionsViewModel
     private PinnedModelService? pins;
     private readonly ModelPickerSections chatModelSections = new();
     private bool chatModelDraftRetired;
+    private (long Selection, ProviderService Service)? checkingHostedModels;
 
     public string ModelChipLabel => chatModelEpoch == selectionEpoch
         ? providerDraft is { } draft && providers?.CatalogueRefresh is not null && !string.Equals(chatModelLabel, "Loading models", StringComparison.Ordinal)
@@ -37,9 +41,36 @@ internal sealed partial class SessionsViewModel
 
     // A model-tool suggestion is inert; this only tells the user that a review is available.
     private bool SuggestionWaiting => !closed && providers is { } owner && selected is { } chat && owner.HasSuggestion(chat.Authority.SessionId);
-    public IReadOnlyList<ChatModelGroup> ChatModelGroups => !closed && access.CanInspect
-        && providerDraft is { } draft && providerEpoch == selectionEpoch
-        && draft.Saved.Session == selected?.Authority ? ChatModelPicker.Build(CachedChatDisplay(draft), chatModelSearch, pins?.Current, chatModelSections) : [];
+    public IReadOnlyList<ChatModelGroup> ChatModelGroups
+    {
+        get
+        {
+            if (closed || !access.CanInspect || providerDraft is not { } draft || providerEpoch != selectionEpoch
+                || draft.Saved.Session != selected?.Authority) { return []; }
+            var snapshot = providers?.CatalogueRefresh?.Get();
+            return ChatModelPicker.Build(CachedChatDisplay(draft, snapshot), chatModelSearch, pins?.Current,
+                chatModelSections, snapshot, PickerAccount);
+        }
+    }
+
+    internal void NotifyChatModelAccounts()
+    {
+        if (!closed && providerSurfaceOpen) { OnPropertyChanged(nameof(ChatModelGroups)); }
+    }
+
+    private HostedModelAccount PickerAccount(ProviderService service)
+    {
+        if (SettingsFeedbackModel is not { } host) { return HostedModelAccount.Unknown; }
+        if (!host.CanObserveChatModelExecution) { return HostedModelAccount.SettingsUnknown; }
+        if (!host.HostedModelsEnabled) { return HostedModelAccount.OnlineDisabled; }
+        if (!host.CanRevealPrivatePresentation || !host.CanChangeProviderProfile || !access.CanControl)
+        { return HostedModelAccount.Unavailable; }
+        if (service == ProviderService.Claude)
+        { return host.OpenClaudeSignIn is null ? HostedModelAccount.Unknown : host.ClaudePickerAccount; }
+        if (host.OpenCopilotSignInSettings is null || host.CopilotCliDependency is not { } cli) { return HostedModelAccount.Unknown; }
+        if (host.IsCopilotSignInActive) { return HostedModelAccount.SigningIn; }
+        return cli.Readiness == DependencyReadiness.Ready ? host.CopilotPickerAccount : HostedModelAccount.CliRequired;
+    }
     public string? ChatPinsStatus => pins is { Current: null } ? PinnedModelService.UnreadableText : null;
     public bool CanResetChatPins => pins is { Current: null };
 
@@ -124,7 +155,9 @@ internal sealed partial class SessionsViewModel
         set { chatModelSearch = value ?? string.Empty; OnPropertyChanged(); OnPropertyChanged(nameof(ChatModelGroups)); }
     }
     public string? ChatModelStatus => chatModelStatus
-        ?? (providerDraft is { } draft && ProviderProfileRules.ActiveServices.Contains(draft.EffectiveService)
+        ?? (providerSurfaceOpen && checkingHostedModels is { } check && check.Selection == selectionEpoch
+            ? "Checking " + SettingsText.Service(check.Service) + " models…" : null)
+        ?? (providerDraft is { EffectiveService: ProviderService.Local } draft
             ? providers?.CatalogueRefresh?.Get().For(draft.EffectiveService).Failure : null)
         ?? (SuggestionWaiting ? ModelSelectionText.SuggestionWaiting : null);
     public bool IsChatModelDetailOpen => chatDetailModel is not null;
@@ -234,6 +267,64 @@ internal sealed partial class SessionsViewModel
 
     public Task OpenChatModelsAsync() => OpenChatModelsAsync(ListReloadTrigger.Native);
 
+    internal async Task<bool> RecoverChatModelsAsync(ChatModelGroup group)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        if (checkingHostedModels is not null || !CanReviewProviders || !providerSurfaceOpen || IsChatModelDetailOpen
+            || group.Session is not { } session || session != selected?.Authority
+            || group.Service is not (ProviderService.Copilot or ProviderService.Claude) || group.Recovery == RecoveryAction.None
+            || providers?.CatalogueRefresh is not { IsPreparationAvailable: true } cache
+            || !ChatModelGroups.Any(current => current.Service == group.Service && current.Recovery == group.Recovery))
+        { NotifyChatModelAccounts(); return false; }
+
+        var epoch = selectionEpoch;
+        var control = access.ControlRevision;
+        bool Current() => !closed && providerSurfaceOpen && access.CanInspect && access.CanControl
+            && access.ControlRevision == control && selectionEpoch == epoch && selected?.Authority == session;
+        chatModelStatus = null;
+        if (group.Recovery is RecoveryAction.SignIn or RecoveryAction.SignInAgain)
+        {
+            var open = group.Service == ProviderService.Claude ? SettingsFeedbackModel?.OpenClaudeSignIn : SettingsFeedbackModel?.OpenCopilotSignInSettings;
+            if (Current() && open?.Invoke() == true) { return true; }
+            if (Current())
+            {
+                chatModelStatus = $"Sign-in didn't open. Check the current account in Settings > Models > {SettingsText.Service(group.Service)}.";
+                NotifyChatModelChoice();
+            }
+            return false;
+        }
+
+        // A failed account check must not clear the session selection or turn into a model pick.
+        using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), session.SessionId, viewer.TaskId,
+            RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Request);
+        checkingHostedModels = (epoch, group.Service);
+        try
+        {
+            OnPropertyChanged(nameof(ChatModelStatus));
+            await cache.RefreshAsync(group.Service, Current, lifetime.Token);
+            activity.Complete(HostOperationOutcome.Completed);
+        }
+        catch (OperationCanceledException)
+        {
+            activity.Complete(HostOperationOutcome.Cancelled);
+            if (Current()) { chatModelStatus = "The check stopped. Choose Check availability to check this service again."; }
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException
+            && (exception is InvalidOperationException || cache.Get().For(group.Service).Phase == ProviderCatalogueRefreshPhase.Failed))
+        {
+            Failure(logger, exception.GetType().Name);
+            activity.Complete(HostOperationOutcome.Failed);
+            if (Current() && cache.Get().For(group.Service).Failure is null)
+            { chatModelStatus = $"Kora couldn't check this service. Check Settings > Models > {SettingsText.Service(group.Service)}."; }
+        }
+        finally
+        {
+            checkingHostedModels = null;
+            if (!closed && selectionEpoch == epoch) { NotifyChatModelChoice(); }
+        }
+        return false;
+    }
+
     public async Task RefreshChatModelsAsync()
     {
         if (providers?.CatalogueRefresh is not { } cache) { await RefreshProviders(); return; }
@@ -294,10 +385,10 @@ internal sealed partial class SessionsViewModel
         CaptureChatModelLabel();
     }
 
-    private SessionProviderDraft CachedChatDisplay(SessionProviderDraft previous)
+    private SessionProviderDraft CachedChatDisplay(SessionProviderDraft previous, ProviderCatalogueRefreshState? snapshot = null)
     {
         if (providers?.CatalogueRefresh is not { } cache) { return previous; }
-        var current = cache.Get().Observation;
+        var current = (snapshot ?? cache.Get()).Observation;
         var app = previous.App;
         var now = providers.Time.GetUtcNow();
         var availability = previous.Saved.Desired.Explain(app, current, now);

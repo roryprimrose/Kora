@@ -159,10 +159,11 @@ public sealed partial class AdaptiveInteractionTests
             window.CanResize.Should().BeTrue();
             model.SelectedSessionRecord.Should().NotBeNull("the compact window opened the most recently active session");
             model.ConversationMessages.Should().BeEmpty();
-            model.SessionFilter.Should().Be(SessionListFilter.Active);
-            model.Sessions.Should().HaveCountGreaterThanOrEqualTo(3);
+            model.SessionFilter.Should().Be(SessionListFilter.All);
+            model.Sessions.Count(row => row.Authority.IsActive).Should().BeGreaterThanOrEqualTo(3);
             var first = model.Sessions[0];
             var last = model.Sessions[^1];
+            last.Authority.SessionId.Should().Be(f.Done!.Authority.SessionId);
             await f.Run("select the top session");
             model.SelectedSessionRecord.Should().Be(first);
             model.Status.Should().BeEmpty("selecting a session is routine");
@@ -171,9 +172,11 @@ public sealed partial class AdaptiveInteractionTests
             await f.Run("select the last session");
             model.SelectedSessionRecord.Should().Be(last);
             model.ComposerBody.Should().BeEmpty();
-            model.ComposerBody = "last conversation unsent";
+            model.CanCompose.Should().BeFalse("the last session is in Done");
             await f.Run("select the third session");
             model.SelectedSessionRecord.Should().Be(model.Sessions[2]);
+            model.CanCompose.Should().BeTrue();
+            model.ComposerBody = "third conversation unsent";
             await f.Run("select the first session");
             model.ComposerBody.Should().Be("first conversation unsent");
             var authority = model.SelectedSessionRecord!.Authority;
@@ -332,9 +335,10 @@ public sealed partial class AdaptiveInteractionTests
         internal SessionWorkspaceEntry? Done { get; private set; }
 
         internal async Task Initialize(Kora.Application.Diagnostics.DurableEvidenceQuery? evidence = null,
-            ISetupDependencyProbe? readinessProbe = null, Kora.Core.Communication.ICallStateService? callState = null)
+            ISetupDependencyProbe? readinessProbe = null, Kora.Core.Communication.ICallStateService? callState = null,
+            bool firstLaunch = false)
         {
-            await Native.InitializeAsync(null, callState: callState, modelProbe: readinessProbe);
+            await Native.InitializeAsync(null, callState: callState, modelProbe: readinessProbe, firstLaunch: firstLaunch);
             // Conversation cases use the synthetic admission owner below, not an installed model.
             Native.Main.HostedModelsEnabled = true;
             await Native.Main.PreferenceUpdate;
@@ -357,7 +361,7 @@ public sealed partial class AdaptiveInteractionTests
             {
                 presentedModels.Add(model);
                 Owner = owner;
-                return Window = responses.PrepareSessions(model, owner, Sessions.Open);
+                return Window = responses.PrepareSessions(model, owner);
             };
             Sessions.Bind();
             responses.PrepareDetailsHost = Sessions.PrepareDetailsHost;

@@ -176,7 +176,10 @@ public sealed partial class CustomizationDiscoveryWindowTests
                 var targets = window.Targets.ItemsSource!.Cast<object>().ToArray();
                 var targetNumber = Array.FindIndex(targets, item => item.ToString()!.EndsWith(". Fixture session 1", StringComparison.Ordinal)) + 1;
                 await Command("discovery target " + targetNumber);
+                await Command("discovery agent mode");
+                window.ProposeAgent.IsChecked.Should().BeTrue();
                 await Command("discovery skill mode");
+                window.ProposeAgent.IsChecked.Should().BeFalse();
             }
             else
             {
@@ -209,6 +212,8 @@ public sealed partial class CustomizationDiscoveryWindowTests
             host.IsQuiescent.Should().BeTrue();
             window.Result.Text.Should().Contain("No skill guidance was read, enabled or invoked", window.Status.Text);
             window.ReadSkill.IsEnabled.Should().BeTrue(window.Status.Text);
+            window.ReadSkill.IsVisible.Should().BeTrue();
+            window.InvokeSkill.IsVisible.Should().BeFalse();
             transport.Requests.Should().HaveCount(2);
             if (voiceRead)
             {
@@ -223,6 +228,7 @@ public sealed partial class CustomizationDiscoveryWindowTests
             if (voiceFlow) { await Command("discovery review invocation"); }
             else { await Click("Review frozen original task invocation"); }
             window.InvokeSkill.IsEnabled.Should().BeTrue(window.Status.Text);
+            window.InvokeSkill.IsVisible.Should().BeTrue();
             transport.Requests.Should().HaveCount(2);
             if (editTask)
             {

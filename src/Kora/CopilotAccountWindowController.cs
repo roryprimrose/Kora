@@ -44,6 +44,7 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
         this.main = main; this.accounts = accounts; this.admission = admission; this.logger = logger;
         this.runtime = runtime; this.browser = browser;
         main.CopilotAccountSetupRequested += OnRequested;
+        main.OpenCopilotSignInSettings = () => OpenSettings(signInOnly: true);
         main.CopilotSettingsActionRequested += OnSettingsAction;
         main.PrivacyClosureRequested += OnPrivacyClosed;
         main.BindCopilotSetupQuiescence(() => Volatile.Read(ref operations) == 0 && accounts.IsQuiescent);
@@ -59,6 +60,14 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
         var status = accounts.ReadStatus(out var grant);
         if (!ReferenceEquals(grant, presentedGrant) && grant?.RenewalRefused == true) { Close(); }
         presentedGrant = grant;
+        main.CopilotPickerAccount = status.State switch
+        {
+            ProviderSignInState.SignedOut => HostedModelAccount.SignedOut,
+            ProviderSignInState.SignInAgain => HostedModelAccount.SignInAgain,
+            ProviderSignInState.SignedIn when grant?.RenewalRefused == true => HostedModelAccount.SignInAgain,
+            ProviderSignInState.SignedIn => HostedModelAccount.SignedIn,
+            _ => HostedModelAccount.Unavailable,
+        };
         main.PublishCopilotAccount(status.State == ProviderSignInState.SignedIn, status.Message,
             status.State is ProviderSignInState.SignInAgain or ProviderSignInState.Unavailable, grant?.RenewalRefused == true);
         if (runtime is not null) { runtimeObservation = ObserveRuntimeInBackgroundAsync(++runtimeObservationSequence); }
@@ -90,17 +99,28 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
         return observed;
     }
 
-    private void OnRequested(object? sender, EventArgs args)
+    private void OnRequested(object? sender, EventArgs args) => OpenSettings(signInOnly: false);
+
+    private bool OpenSettings(bool signInOnly)
     {
         // Commands can navigate here, but only the original Settings click can act on the account.
-        if (disposed || !main.CanRevealPrivatePresentation || Interlocked.CompareExchange(ref operations, 1, 0) != 0) { return; }
+        if (disposed || !main.CanRevealPrivatePresentation || Interlocked.CompareExchange(ref operations, 1, 0) != 0) { return false; }
         try
         {
+            if (signInOnly)
+            {
+                var status = accounts.ReadStatus(out var grant);
+                if (!ReferenceEquals(grant, presentedGrant) || main.IsCopilotSignInActive
+                    || status.State is not (ProviderSignInState.SignedOut or ProviderSignInState.SignInAgain)
+                        && grant?.RenewalRefused != true)
+                { PublishStatus(); return false; }
+            }
             if (getSettings?.Invoke() is not { IsNativePresented: true }) { main.ShowSettings(); }
             var settings = getSettings?.Invoke();
             settings?.ShowCopilotAccount();
-            if (settings is not { IsNativePresented: true, CopilotSignInPanel.IsEffectivelyVisible: true })
-            { main.ReportHostInteractionFailure("GitHub Copilot couldn't open. Choose Models > GitHub Copilot in the unlocked Settings window."); }
+            if (settings is { IsNativePresented: true, CopilotSignInPanel.IsEffectivelyVisible: true }) { return true; }
+            main.ReportHostInteractionFailure("GitHub Copilot couldn't open. Choose Models > GitHub Copilot in the unlocked Settings window.");
+            return false;
         }
         finally { Interlocked.Decrement(ref operations); }
     }
@@ -349,6 +369,7 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
         if (disposed) { return; }
         disposed = true;
         main.CopilotAccountSetupRequested -= OnRequested;
+        main.OpenCopilotSignInSettings = null;
         main.CopilotSettingsActionRequested -= OnSettingsAction;
         main.PrivacyClosureRequested -= OnPrivacyClosed;
         accounts.StatusChanged -= OnStatusChanged;

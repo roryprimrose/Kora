@@ -1031,7 +1031,7 @@ ordinary local Submit normalizes to None and preserves tool-free streaming witho
 ([restriction owner](../src/Kora.Application/Configuration/McpCapabilityPreferences.cs)).
 The product owner explicitly retained the remaining-work, reviewed-instruction, retained-attachment and conversation-notice actions,
 direct MCP inspection, and the Submit disclosure's Queue/Stop-and-send choices
-([Sessions](../src/Kora/SessionsManagementView.axaml), [compact](../src/Kora/CompactSessionWindow.axaml),
+([current Chat surface](../src/Kora/SessionInteractionView.axaml), [compact](../src/Kora/CompactSessionWindow.axaml),
 [menu](../src/Kora/PromptSubmissionMenu.cs)).
 Implementation does not establish provider/runtime qualification.
 

@@ -119,15 +119,12 @@ Resolve the current question or approval first. Privacy, ownership, call activat
 
 - **open sessions**
 
-The configured-name prefix is supported. This expands the same primary
-[interaction window](sessions-window.md#expand-and-collapse-the-interaction-window) as the tray
-and compact response's **Ctrl+Shift+S**. It does not change a pending question
-or approval target, create a conversation, resume a session or call a model.
-Done/resume are explicit selected-ID native actions, not inferred from words
-in history or from selecting a row.
-The separate **Session management** workspace offers **Create session** and **Rename
-selected ID** with bounded durable names and optimistic revisions. These are
-also available through the bounded exact commands below, but not model tools. A name never selects authority,
+The configured-name prefix is supported. Like **Sessions** in the tray, this opens
+[Chat in the workbench](sessions-window.md#expand-and-collapse-the-interaction-window).
+Use **New session** to start a conversation, or right-click a row and choose **Rename**.
+Use `open all work` for the selected conversation's **Activity** requests.
+Opening a view doesn't answer a question, approve work or resume a Done session.
+The exact commands below are not model tools. A name never selects authority,
 and the selected window never redirects global commands. Creation grants no
 execution permission; rename/browse never resumes or changes approvals.
 Native Sessions additionally offers separate
@@ -142,9 +139,9 @@ history. No typed/voice `session delete` or model deletion tool is admitted.
 Alternatively, select one conversation in Sessions and say `Kora, review session disposition selected`, using your current assistant name. Kora reads the selected conversation's name before opening its exact preview. No selection, changed selection, closed window or replaced Sessions model refuses the route; names and the current question are never selectors.
 Use `confirm session disposition selected` separately for the same open review, with the current assistant name outside an automatic reply window. Both commands also accept original typed input. Changing the selection never substitutes a different target into the open confirmation.
 
-The complete native preview displays the exact ID, label, generation, metadata revision, inventory counts and the existing logical scope, retained tombstone/provenance and exclusions. Opening the preview speaks no private inventory and sends nothing to a model.
+The question names the session and warns what you'll lose. Expand **What will be deleted and kept** for the exact ID, label, generation, metadata revision, inventory counts, retained records and exclusions. Opening the preview speaks no private inventory and sends nothing to a model.
 
-Review removes nothing. Separately choose **Confirm removal**, or use `confirm session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` matching the already-open preview. Original typed input and current-name activated voice share the same single-use confirmation. Before a spoken confirmation commits, Kora reads the conversation name, every inventory count and the logical scope/exclusions through the speech/privacy policy. Forbidden or interrupted readback refuses the spoken route. Protected calls refuse command confirmation; changes to source, selection, preview, name, consent or private ownership prevent stale execution. Typed confirmation uses the already-displayed review without speech. Audit retains the actual input channel, never relabels voice as native UI, and contains no conversation content. `session delete` and model deletion tools remain unavailable.
+Review removes nothing. Choose **Cancel** to keep the conversation. To confirm, choose **Delete session**, or use `confirm session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` matching the already-open preview. Original typed input and current-name activated voice share the same single-use confirmation. Before a spoken confirmation commits, Kora reads the conversation name, every inventory count and the logical scope/exclusions through the speech/privacy policy. Forbidden or interrupted readback refuses the spoken route. Protected calls refuse command confirmation; changes to source, selection, preview, name, consent or private ownership prevent stale execution. Typed confirmation uses the already-displayed review without speech. Audit retains the actual input channel, never relabels voice as native UI, and contains no conversation content. `session delete` and model deletion tools remain unavailable.
 
 Stale generations/revisions, lost private/native ownership, busy or unbound presentation, cancellation and replaced previews require a fresh review. Review navigation preserves unsent input; the command never saves, submits or discards it.
 
@@ -369,6 +366,8 @@ continue to use the same host workspace service and guarded storage transaction.
 - **close Kora**
 - **exit the application**
 - **quit the application**
+
+If Kora can't confirm that earlier work has stopped safely, it stays open. Check the original conversation's **Activity > Check work**. A later exit review can clear the warning only after the work releases its resources and Kora verifies the saved result for that same request. It won't rerun the request or assume a missing result means success.
 
 ### Restart the Kora application
 - **restart Kora**

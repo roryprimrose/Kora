@@ -50,9 +50,7 @@ section only. `settings.readiness` opens Readiness. Old IDs no longer work;
 your saved preferences are unchanged. Use **Copy Setting ID** in a setting's
 cog menu to get its current ID.
 
-Click a section row to show only its settings and expand its subsections.
-Clicking the row again keeps it expanded. Use the arrow to collapse or expand
-the section without changing the selected settings.
+Choose a section to show its settings. While you search, you can move between matching sections without clearing your search. For example, enter `settings.providers` to browse matching provider settings. Clearing the search keeps the selected section. Use the arrow to collapse or expand a section without changing your selection.
 
 Only one Settings window opens at a time. Its title includes the running version.
 
@@ -235,6 +233,8 @@ In **Settings > Appearance > When Kora starts**, choose what Kora shows when it 
 
 The choice saves as soon as you pick it. **Reset setting** in the cog menu returns to the default.
 
+Kora opens the window without choosing a conversation or taking keyboard focus. To type, choose a session or **New session**. In the Chat window, use the arrow at the top. Setup and permission messages can still appear when you choose the tray icon only.
+
 In Debug builds, **Always show** under **Response visibility** also shows Chat
 when you start with the tray option. Choose **Hide when idle** to turn this off.
 
@@ -265,7 +265,7 @@ This feature does not enable ambient name listening, capture during speech playb
 In **Settings > Speech & audio > Input**, **Enter sends the message** is on by default.
 Press **Enter** to use the same **Send** action as the button. **Shift+Enter** adds a new line without sending.
 Turn the setting off to make plain **Enter** add a new line instead. The change applies immediately
-to the chat, Workbench, Sessions management and legacy compact conversation composers, and is saved for the next launch.
+to Chat in the workbench, the Chat window and the separate Compact conversation composer, and is saved for the next launch.
 The cog menu's **Reset** turns Enter-to-send back on without changing the Send or Voice queue choices.
 
 **Ctrl+Enter** still sends in either mode. Enter with Alt or Windows, or Ctrl+Enter with any extra
@@ -502,11 +502,10 @@ Saving applies to future runs only: new sessions use the policy, and existing de
 
 ### Exact existing session controls
 
-These are **Sessions** controls, not global preferences:
+For one chat, open **More session actions > How long to keep this conversation...**. Checking dates doesn't resume work, extend retention or delete anything.
 
-- Refresh retention / Read exact ID retention - Recorded activity/due/kept/purged/hold metadata only; never resumes, renews activity or cleans up
-- Keep this session / Use ordinary retention - Exact ID/generation/date review followed by native confirmation or policy-admitted spoken confirmation; ordinary retention retains original due dates
-- Preview confirmed policy for this conversation / Confirm apply-now and disclosed action - One ordinary idle conversation; old/new local-time deadlines and immediate action review, then separate native or policy-admitted spoken confirmation
+- Review the conversation and dates before choosing **Confirm change**. **Use normal retention** keeps the original due dates.
+- To use the current policy for an idle conversation, choose **Preview applying current settings**. Compare the dates and check for an immediate action before choosing **Apply now**. Close the review to leave the policy unchanged.
 - Attach / inspect / replace / remove retained attachment - One immutable UTF-8 text/Markdown file per session, 256 KiB including BOM, sixteen retained profile files, no eviction
 
 Keep stops automatic archive/delete only, not execution or egress checks.
@@ -648,7 +647,7 @@ Complete readback includes the exact external version/URL for Open, or the netwo
 
 ## Models
 
-Open [For new chats](setting:settings.providers.profile) under **Settings > Models** to choose a provider, then a model.
+Open [For new chats](setting:settings.providers.profile) under **Settings > Models** to [choose a model](#app-default-service-and-desired-profiles). Models are grouped by service. Kora saves the model and service together.
 Each provider remembers its own model and options. Existing chats keep their
 choices. In any chat, use the model picker to choose another available model
 from any enabled provider, whether pinned or not. The overview shows
@@ -674,7 +673,7 @@ The model-location controls set where Kora is allowed to use AI:
   model or service for you. No model has passed Kora's answer-quality checks,
   so every on-device answer is labelled
   "Answered by the on-device model; check important facts."
-- **Allow online models** under **For new chats** is off by default. This switch affects all chats. Sign in to Copilot or Claude under
+- [Allow online models](setting:settings.models.hosted-enabled) under **All chats** is off by default. This switch affects all chats. Sign in to Copilot or Claude under
   [Accounts](#accounts); Kora then sends their requests automatically and
   records each send. Enabling this permission neither signs in nor sends data,
   and there is no automatic cloud fallback.
@@ -735,9 +734,11 @@ Sign-in and sign-out require your clicks. The `sign in settings.providers.defaul
 
 **Settings > Models > For new chats** starts with **On-device (Ollama)** if Kora detects a supported installation, otherwise **Not selected**. Detecting Ollama does not mean a model is ready or give Kora permission to use it.
 
-1. Under **For new chats**, choose a **Provider**. Kora saves that choice and shows the model, thinking level and conversation size you last saved for that provider. If there is no saved model, Kora won't pick one for you.
-2. Expand your current model or **Choose a model**. Search this provider's models and pin any you want to find quickly in chats. Pinning, searching, opening a provider's setup page and refreshing never select a provider or model. If pins can't be read, use **Reset pinned models** in the chat picker.
-3. Pick a model. Kora keeps your saved thinking level and conversation size when offered, otherwise uses the only option or the provider's marked default, such as **Provider default (Medium)**. If there are several options without a default, choose one below. Kora saves the model once the choice is complete and marks it **For new chats**. When a conversation size publishes its limit, the page shows its maximum input size.
+1. Under **For new chats**, open the model list. It shows the last available results grouped by provider. You can also choose a model on a provider's page.
+2. Select a model. If Kora needs a thinking level or conversation size, choose the missing options. Only a complete selection saves the provider and model together. Existing chats keep their choices.
+3. To remove the default, open the **For new chats** cog menu and choose **Clear default model for new chats**. This keeps each provider's saved options.
+
+Browsing, pinning, refreshing or signing in doesn't change the default. If pins can't be read, use **Reset pinned models** in the chat picker.
 
 Kora checks model lists every 15 minutes while private access and model settings allow it. The overview and model picker use that list without starting another check.
 
@@ -765,7 +766,7 @@ it is still valid for the same account. Nothing is selected or sent by refresh.
 
 **On-device (Ollama)** offers the models installed in the running Ollama; choose one as the on-device default model or in a session's model picker. Copilot and Claude models appear after you sign in under [Accounts](#accounts); see the [complete Copilot guide](copilot-requests.md). Sign-in never reuses ambient machine credentials and does not qualify the runtime for production.
 
-Status separates saved choices from models that are ready to use. Unknown, expired, retired, cross-service, changed-account or changed-catalogue values do not select replacements. **Reset default service** re-observes Local-if-installed/otherwise-Unset and retains all service tuples. **Clear model settings for this service** removes only that tuple and leaves it unresolved.
+If a saved model is missing or unavailable after an account or model list change, Kora doesn't select a replacement. Check the provider's sign-in and refresh its list, then choose an available model.
 
 An unavailable saved default stays visible until you explicitly change it. Choosing an online default does not change **AI service mode for new sessions**, model access switches, or an existing chat's processing permissions. The mode dropdown loads its three choices automatically when Models is shown; it does not contact a provider or save anything.
 
@@ -777,11 +778,9 @@ Saving a Claude profile doesn't send anything. Settings-routed Claude answers ar
 
 ### Exact session provider overrides
 
-In **Sessions**, select a chat, expand **AI service for this session**, then **Refresh** to see its saved choices and availability.
+In **Sessions**, open the conversation and its [model picker](sessions-window.md#choose-this-sessions-model). **Use current new-chat settings** applies the current defaults to this chat once. Later changes in Settings don't affect this chat. Choosing a model in Chat doesn't change the default.
 
-Reset a single field to the chat's starting choice, or select **Apply current new-chat settings once** to replace the chat's starting choices and clear all four overrides. Review the changes, then choose **Confirm**. Cancel or close to keep the previous choices. Later changes in Settings don't affect this chat. Chat choices never change Settings.
-
-Choose one model, thinking level or conversation size at a time. The other two choices come from the chat's current model settings. If they aren't compatible, choose a complete model and options in the chat picker. Changing a picker invalidates confirmation.
+To use another conversation's model and options, choose **Copy from another chat...**. For a single request, choose [For this message only...](sessions-window.md#choose-a-model-for-one-unsent-message) instead.
 
 A provider can remain selected even when unavailable. Model changes require a current list, available for Copilot and Claude only after signing in under [Accounts](#accounts). Changing the provider alone uses that provider's starting choices for this chat. If the account, available models or chat changes during review, Kora refuses the change rather than choosing a replacement.
 
@@ -806,9 +805,9 @@ Exact operation grants and session permission levels remain separate and unchang
 
 ## Permission grants
 
-Open the **Permissions** view from the main window's side bar. It manages exact operation grants and device-local URI permission rules, distinct from legacy model-action preferences or Markdown named-action lists. Opening it does not import or promote those preferences.
+Open **Permissions** in the sidebar for saved permissions on this device. To include one conversation's permissions, choose **Permissions...** from its menu. In the single list, **Only in** followed by the conversation name comes before **Across conversations on this device**. Check the scope before removing anything.
 
-It shows active **Always** grants and device-wide URI rules. Choose **Permissions...** in a selected session to additionally see that exact session's active grants, never another session's grants. **Show history** explicitly includes revoked/consumed records; Once records are available only in the selected-session history view. Changing this option clears the old results and requires Refresh.
+Choose **Include used and removed permissions** to see past decisions. Choose **Refresh** after changing the filter. A used one-time permission appears only in its conversation's history. **Details** explains a permission; expand **Technical details** for identifiers. See [how to remove a permission](#exact-operation-grants).
 
 Exact page retrieval and HTTPS MCP reviews offer **Once**, **This session** and **Always**. A matching saved grant is reused without another approval question. Always is not tied to the original request or session; This session is. Changed destination, delegated account, schema, arguments or implementation needs matching authority again. Revocation, ownership/privacy, authentication, current source and dispatch checks still apply; a saved grant does not make an unavailable operation available.
 
@@ -828,17 +827,11 @@ again next time; revoking doesn't undo anything a script already did. In a
 session set to **Approve all**, scripts aren't asked about, but **Never** choices
 still refuse.
 
-**Group permissions by** offers **None** (default), **Artefact type**, or **Artefact scope**. Scope here means **Built-in**, **Kora**, or **User**, not an operation grant's Once/Session/Perpetual lifetime. Grouping rearranges only the loaded exact-grant page and the URI rules shown alongside it, without reading more pages, changing policy or selecting whole groups. Changing grouping clears prior selection, inspection, history and revocation confirmations.
-
-New host-issued records retain target metadata where known. Older or unclassifiable records appear under **Unknown**, without guessing from names or current files. URI patterns have type **URI pattern** and Unknown artefact scope: an external address has no local artefact ownership. Group labels/counts describe this displayed inventory, not global applicability or running work.
-
 ### URI permission rules
 
-The shared inventory replaces the separate Network address list. Existing saved patterns, typed/voice commands, validation, audit and matching behaviour are preserved; no saved rule is converted to an exact operation grant. The common management model delegates enforcement and persistence to each grant kind's existing policy.
+Open **Manage website rules**. A rule matches an address; it doesn't give Kora permission to read the page. Enter an HTTP or HTTPS pattern such as `https://*.example.com/*` and choose **Add website rule**. Use `*` for a whole part of the host name. Don't include credentials or fragments.
 
-Enter an absolute HTTP/HTTPS pattern and choose **Add URI rule**, for example `https://*.example.com/*`. Host wildcards must occupy a complete DNS label; credentials and fragments are forbidden. Select exactly one URI row to inspect its canonical pattern, then choose **Remove selected URI rule**. Removing a URI rule does not revoke exact operation grants, stop running work or roll back effects. URI rows cannot join exact-grant revocation batches; mixed selections enable neither batch revocation nor URI removal.
-
-**Clear all URI rules** preserves the former Network control: it clears only device-local address patterns, never exact operation grants or a selected group.
+To remove one rule, choose **Remove…** on its row, review the address and choose **Remove website rule** or **Cancel**. **Clear all website rules** affects only address patterns on this device. It doesn't remove other permissions, stop running work or undo past actions.
 
 URI rules remain device-local, bounded to 64 patterns / 16 KiB total pattern bytes. Adding/removing requires the same owning unlocked host and no pending question/approval as the former Network controls. URI matching does not enable web access or bypass mandatory consent: local page retrieval still requires its separate exact permission grant. Exact-grant filters and Next do not filter or paginate URI rules. Storage/policy failures remain explicit; missing exact inventory is not presented as a successful partial refresh.
 
@@ -873,9 +866,11 @@ The existing single-rule **Remove** and **Narrow** controls are unchanged.
 
 ## Exact operation grants
 
-Within **Permissions**, exact operation records retain their existing bounded inspection, history and explicit revocation controls.
+In **Permissions**, choose **Remove…** on the relevant row. Check the action, target and whether it applies to this conversation or across conversations. Tick the confirmation only after reviewing it, then choose **Remove this permission** or **Cancel**. Removing a permission doesn't undo past actions.
 
-Optional native **Stored scope** defaults to **Any** within the current Settings/session view. **Stored status** is fixed to Active until **Show history** is selected, then defaults to Any. Empty **Action ID** and **Session ID** mean any recorded value within that view. **Clear filters** explicitly restores these defaults; Refresh is still required. All specified predicates must match; they search successive bounded storage pages, not merely the displayed page, and cannot widen the session boundary.
+For several permissions, select the rows and choose **Review selected permissions…**. Review every item and its scope before ticking the confirmation and choosing **Remove listed permissions**. Kora removes all the reviewed permissions together or none. If anything changed, refresh and review the current list.
+
+Expand **Troubleshooting filters** to narrow the list by scope, status or exact identifiers. **Clear filters** restores the defaults. Choose **Refresh** to read the updated list. Filters never give access to another conversation.
 
 ActionId is exact ordinal/case-sensitive lowercase ASCII (letters/digits/dots/hyphens, 1–128 characters). Origin is an exact nonempty canonical lowercase D GUID. Do not add spaces, uppercase, shortened GUIDs or names: invalid values are explicitly refused, not normalized or replaced with an unfiltered read. Source and skill labels are not authority or inferred ActionIds.
 
@@ -885,11 +880,7 @@ Next is signed for the exact filter digest, current private store lifetime, orig
 
 Changing any filter retires current results/selection/history and single/batch previews/confirmations immediately, cancelling and suppressing late old queries. Fresh inspection and separate explicit confirmation remain mandatory. Original-session filtering is correlation only; independent Perpetual records remain searchable after origin removal. Stored Active does not mean allowed or executed.
 
-1. **Refresh** reads a bounded page (at most **50 records / 64 KiB**) from the current private store. **Next page** continues only that unchanged store snapshot; if it changes, refresh instead.
-2. Select the exact approval ID and choose **View selected permission**. Review the current ID/revision, capability/source/skill, scope/original session/generation, creator/time/status, use count/last use/reason and SHA-256 binding identities. No raw parameters, scripts, credentials or provider bodies are shown.
-3. For an Active record only, tick **I reviewed the exact displayed ID and revision** and press **Confirm: revoke this exact inspected ID/revision**. Only that unchanged exact record is revoked, audited and read back. Selection/close/privacy/ownership/control changes retire the confirmation; stale or already terminal records require fresh inspection.
-
-For an explicit batch, select exact IDs from the current page with Ctrl/Shift, then choose **Review selected permissions**. Review EVERY enumerated ID/revision/scope/action/status and its safe binding/provenance. The complete serialized preview, including its identity, must fit **50 records / 64 KiB**; excess is refused, not truncated.
+**Refresh** reads at most **50 records / 64 KiB**. **Next page** continues the same list. If it changed, refresh instead. Open **Details > Permission history** to inspect past use. **Troubleshooting filters and record IDs** narrows that history, not the list of saved permissions.
 
 After inspecting one actual retained record, **Show history for this permission** opens a separate read-only list. **Next history page** scans the same finite committed snapshot, including zero-match pages. Limits are **50 envelopes / 64 KiB complete output**, **4096 scanned prefix rows / 5 seconds per request**, and **15 minutes** for the signed exact-ID/viewer/store continuation. Source, record, cursor or predecessor failures are explicit; refresh and inspect, never assume empty success.
 
@@ -924,9 +915,7 @@ Typing, **Clear history filters** or **Escape** retires rows/detail/selection/Ne
 Complete envelope/audit-prefix/provenance/count validation runs before exclusion, including beyond a full result budget within the same bounded prefix. Deferred matching rows are not skipped by continuation.
 Existing cancellation/privacy/owner/control/source/stale fences remain; no persisted setting, new schema/source reads/logging or audit mutation is added.
 
-Reading/selecting history does not execute, replay, export, copy, speak, approve or cancel anything, or renew session activity. It clears single/batch revocation review; **View selected permission** again before a new explicit confirmation. Closing/privacy/ownership/control/selection changes clear held rows and suppress late output.
-
-Tick the separate **I reviewed EVERY displayed exact batch ID** confirmation and press **Confirm: revoke entire reviewed exact batch**. All unchanged Active targets and requested/terminal audit commit atomically, or NONE are revoked by the batch. A stale, missing, foreign, terminal or changed target requires fresh inventory/review. Reordering selection, changing pages or current control, privacy/ownership loss and closing the window invalidate the batch and late output.
+Reading history doesn't repeat the action, approve a request or extend retention. It closes any pending removal review. Choose **Remove…** again and check the current details before confirming.
 
 Stored Active is **not** proof that an operation is currently allowed. Current applicability and already-running work are **unknown** in this window. Revocation denies subsequent exact-grant consumes; it does **not** stop or roll back an already-running effect. Missing/inapplicable data is not guessed. Failure or lost receipt certainty requires closing/reopening and fresh current inspection before any retry; no rollback is promised.
 

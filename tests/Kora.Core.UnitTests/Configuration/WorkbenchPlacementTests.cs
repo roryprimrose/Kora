@@ -21,18 +21,35 @@ public sealed class WorkbenchPlacementTests
     [InlineData("1\n-\n-\nNormal")]
     [InlineData("1\n0|0|480|360|1\n-\nNormal")]
     [InlineData("1\n-\n0|0|1280|820|1\nMaximized")]
-    public void Legacy_placement_keeps_geometry_and_defaults_to_compact(string text)
+    public void Partial_legacy_placement_keeps_unobserved_modes_absent_and_defaults_groups_open(string text)
     {
-        var placement = WorkbenchPlacement.Parse(text);
-        placement.IsExpanded.Should().BeFalse();
-        placement.Serialize().Should().Be("2" + text[1..] + "\nCompact");
+        var saved = WorkbenchPlacement.Parse(text);
+        saved.IsExpanded.Should().BeFalse();
+        saved.Serialize().Should().Be("3" + text[1..] + "\nCompact\nExpanded\nExpanded");
+        saved.ActiveSessionsExpanded.Should().BeTrue();
+        saved.DoneSessionsExpanded.Should().BeTrue();
+        WorkbenchPlacement.Parse(saved.Serialize()).Should().Be(saved);
     }
 
-    [Fact]
-    public void Unobserved_mode_bounds_remain_absent()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Independent_group_choices_round_trip(bool active, bool done)
     {
-        const string text = "2\n-\n-\nNormal\nExpanded";
-        WorkbenchPlacement.Parse(text).Serialize().Should().Be(text);
+        var saved = new WorkbenchPlacement(null, null, false, IsExpanded: true, active, done);
+        WorkbenchPlacement.Parse(saved.Serialize()).Should().Be(saved);
+    }
+
+    [Theory]
+    [InlineData("Compact", false, true, true)]
+    [InlineData("Expanded", true, true, true)]
+    [InlineData("Expanded\nCollapsed", false, true, false)]
+    [InlineData("Collapsed\nExpanded", false, false, true)]
+    public void Version_two_preserves_saved_choices_and_absent_bounds(string choices, bool expanded, bool active, bool done)
+    {
+        WorkbenchPlacement.Parse("2\n-\n-\nNormal\n" + choices).Should().Be(new WorkbenchPlacement(null, null, false, expanded, active, done));
     }
 
     [Theory]
@@ -45,6 +62,13 @@ public sealed class WorkbenchPlacementTests
     [InlineData("1\n-\n-\nMinimized")]
     [InlineData("1\n-\n-\nNormal\nextra")]
     [InlineData("1\nbad\n-\nNormal")]
+    [InlineData("2\n-\n-\nNormal\ntrue\nExpanded")]
+    [InlineData("2\n-\n-\nNormal\nExpanded\nfalse")]
+    [InlineData("2\n-\n-\nNormal\nExpanded\nCollapsed\nextra")]
+    [InlineData("3\n-\n-\nNormal\nExpanded\nCollapsed")]
+    [InlineData("3\n-\n-\nNormal\nCollapsed\nExpanded\nCollapsed")]
+    [InlineData("3\n-\n-\nNormal\nCompact\nUnknown\nExpanded")]
+    [InlineData("3\n-\n-\nNormal\nExpanded\nCollapsed\nUnknown")]
     [InlineData("1\nx|0|480|360|1\n-\nNormal")]
     [InlineData("1\n0|y|480|360|1\n-\nNormal")]
     [InlineData("1\n0|0|wide|360|1\n-\nNormal")]

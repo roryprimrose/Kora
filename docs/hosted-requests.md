@@ -65,11 +65,10 @@ selecting Copilot. Do not put credentials in request text.
 
 ## Choose a profile for this request only
 
-In **Sessions > Selected-session provider overrides > This request only**, refresh
-providers, choose **Copilot** or **Claude**, then explicitly select the advertised
-model, reasoning and context values. Review the exact conversation, unchanged
-input, complete account-bound profile, original channel and expiry before
-confirming once. Changing the service clears its choices and review.
+In Chat, enter your message. Open the model picker and choose **For this message only...**.
+Choose Copilot or Claude, the model, effort and context size. Choose **Review message**.
+Check the conversation, unchanged message, account, original channel and expiry before
+choosing **Send this request**. Changing the service clears its choices and review.
 
 The equivalent exact typed/current-name activated command is:
 

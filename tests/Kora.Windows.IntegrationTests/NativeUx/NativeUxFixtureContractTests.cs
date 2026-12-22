@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 
 using Avalonia.Controls;
 using Avalonia.Automation.Peers;
@@ -15,8 +16,11 @@ using Kora.Core.Hosting;
 using Kora.Core.Interaction;
 using Kora.Core.Platform;
 using Kora.Core.Voice;
+using Kora.Application.Diagnostics;
 using Kora.Application.Presentation;
 using Kora.NativeUxFixture;
+
+using Microsoft.Extensions.Logging.Abstractions;
 
 using static Kora.NativeUxFixture.FixtureBoundaries;
 
@@ -136,15 +140,15 @@ public sealed partial class NativeUxFixtureContractTests
                 Microsoft.Extensions.Logging.Abstractions.NullLogger<SessionsViewModel>.Instance, fixture.OverflowEvents);
             await viewer.RefreshAsync();
             await viewer.SelectAsync(viewer.Sessions.Single(entry => entry.Authority.SessionId == target.SessionId));
-            var sessionWindow = new SessionsWindow(viewer);
-            sessionWindow.Show();
+            var sessionWindow = new ChatTestWindow(viewer);
+            sessionWindow.ShowActivity();
             try
             {
                 var events = viewer.LocalEvents.ToArray();
                 events.Should().HaveCount(8);
                 var selected = viewer.SelectedLocalEvent;
                 var status = viewer.LocalEventStatus;
-                ScrollToEnd(sessionWindow.FindControl<ListBox>("EventRecords")!);
+                ScrollToEnd(sessionWindow.FindControl<ListBox>("ActivityNotices")!);
                 viewer.LocalEvents.Should().Equal(events);
                 viewer.SelectedLocalEvent.Should().BeSameAs(selected);
                 viewer.LocalEventStatus.Should().Be(status).And.Contain("Notices not shown: 2");
@@ -161,7 +165,7 @@ public sealed partial class NativeUxFixtureContractTests
             try
             {
                 var segments = evidence.Segments;
-                var result = evidence.ResultText;
+                var result = (evidence.LoadedPageStatus, evidence.CanNext, System.Text.Json.JsonSerializer.Serialize(evidence.Records));
                 segments.Should().HaveCount(12).And.OnlyContain(segment => segment.Record == null);
                 var records = evidence.Records;
                 var list = evidenceWindow.FindControl<ListBox>("Records")!;
@@ -177,7 +181,7 @@ public sealed partial class NativeUxFixtureContractTests
                 ScrollToEnd(list);
                 evidence.Segments.Should().BeSameAs(segments);
                 evidence.Records.Should().BeSameAs(records);
-                evidence.ResultText.Should().Be(result);
+                (evidence.LoadedPageStatus, evidence.CanNext, System.Text.Json.JsonSerializer.Serialize(evidence.Records)).Should().Be(result);
                 list.SelectedItem.Should().BeSameAs(selected);
             }
             finally { evidenceWindow.Close(); }
@@ -472,10 +476,14 @@ public sealed partial class NativeUxFixtureContractTests
             await FixtureQueueCommand(fixture, viewer, SessionCommandOperation.QueueEnqueue);
             viewer.SelectWorkRecord(viewer.WorkRecords.Single(record => record.Queue?.Entry.State == SessionQueueState.Pending));
             await viewer.RemoveQueueEntryAsync();
-            await FixtureQueueCommand(fixture, viewer, SessionCommandOperation.QueueEnqueue);
-            await FixtureQueueCommand(fixture, viewer, SessionCommandOperation.QueueDispatch);
-            var window = new SessionsWindow(viewer);
-            window.Show();
+            // Chat's compact rows need more retained requests to overflow at both tested window sizes.
+            for (var index = 0; index < 6; index++)
+            {
+                await FixtureQueueCommand(fixture, viewer, SessionCommandOperation.QueueEnqueue);
+                await FixtureQueueCommand(fixture, viewer, SessionCommandOperation.QueueDispatch);
+            }
+            var window = new ChatTestWindow(viewer);
+            window.ShowActivity();
             try
             {
                 var records = window.FindControl<ListBox>("WorkRecords")!;
@@ -493,12 +501,10 @@ public sealed partial class NativeUxFixtureContractTests
                     Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                     window.UpdateLayout();
                     records.Bounds.Height.Should().BeGreaterThan(0).And.BeLessThan(window.ClientSize.Height);
-                    var pane = window.FindControl<ScrollViewer>("SelectedSessionWorkPane")!;
-                    pane.Viewport.Height.Should().BeGreaterThan(0);
-                    pane.Extent.Height.Should().Be(960, "the inner star grid must have a finite measurement");
-                    var visibleHeight = Math.Min(records.Bounds.Height, pane.Viewport.Height);
-                    records.BringIntoView(new Avalonia.Rect(0, records.Bounds.Height - visibleHeight,
-                        records.Bounds.Width, visibleHeight));
+                    var pane = window.FindControl<Grid>("WorkResults")!;
+                    pane.Bounds.Height.Should().BeGreaterThan(0).And.BeLessThan(window.ClientSize.Height);
+                    records.Bounds.Height.Should().BeLessThanOrEqualTo(pane.Bounds.Height);
+                    records.BringIntoView();
                     records.UpdateLayout();
                     provider.VerticallyScrollable.Should().BeTrue();
                     foreach (var percent in new double[] { 0, 25, 50, 75, 100 })
@@ -508,7 +514,8 @@ public sealed partial class NativeUxFixtureContractTests
                         if (records.ContainerFromItem(pending) is not null) { break; }
                     }
                     records.ContainerFromItem(pending).Should().NotBeNull($"the work viewport must remain usable (bounds {records.Bounds}, scroll {provider.VerticalScrollPercent}, view {provider.VerticalViewSize}; ancestors {string.Join(';', records.GetVisualAncestors().OfType<Control>().Select(control => control.GetType().Name + ':' + control.Bounds))})");
-                    Descendants(peer).Should().Contain(child => child.GetName().Contains(pending.TaskId.ToString("D"), StringComparison.Ordinal));
+                    Descendants(peer).Select(child => (child.GetAutomationId(), child.GetName())).Should()
+                        .Contain(("Request-" + pending.TaskId.ToString("D"), pending.Summary));
                 }
             }
 
@@ -533,13 +540,13 @@ public sealed partial class NativeUxFixtureContractTests
             await viewer.RemoveQueueEntryAsync();
             await FixtureQueueCommand(fixture, viewer, SessionCommandOperation.QueueEnqueue);
             await FixtureQueueCommand(fixture, viewer, SessionCommandOperation.QueueDispatch);
-            var window = new SessionsWindow(viewer);
+            var window = new ChatTestWindow(viewer);
             var records = window.FindControl<ListBox>("WorkRecords")!;
             records.Height = 110;
             var peer = ControlAutomationPeer.CreatePeerForElement(records)!;
             var discovered = await Task.Run(() => peer.GetProvider<Avalonia.Automation.Provider.IScrollProvider>());
             discovered.Should().NotBeNull("native provider discovery occurs off-thread and must not read the template");
-            window.Show();
+            window.ShowActivity();
             try
             {
                 records.UpdateLayout();
@@ -606,11 +613,11 @@ public sealed partial class NativeUxFixtureContractTests
                 await viewer.CreateAsync();
             }
             await viewer.RefreshAsync();
-            var sessionWindow = new SessionsWindow(viewer);
+            var sessionWindow = new ChatTestWindow(viewer);
             sessionWindow.Show();
             try
             {
-                var records = sessionWindow.FindControl<ListBox>("Records")!;
+                var records = sessionWindow.FindControl<ScrollViewer>("SessionGroupViewport")!;
                 records.Height = 90;
                 records.UpdateLayout();
                 var peer = ControlAutomationPeer.CreatePeerForElement(records)!;
@@ -640,12 +647,12 @@ public sealed partial class NativeUxFixtureContractTests
                     .GetProvider<Avalonia.Automation.Provider.IScrollProvider>()!;
                 provider.VerticallyScrollable.Should().BeTrue();
                 var page = evidence.Records;
-                var details = evidence.ResultText;
+                var details = (evidence.LoadedPageStatus, evidence.CanNext, System.Text.Json.JsonSerializer.Serialize(page));
                 provider.SetScrollPercent(-1, 100);
                 records.UpdateLayout();
                 provider.VerticalScrollPercent.Should().BeApproximately(100, 0.01);
                 evidence.Records.Should().BeSameAs(page);
-                evidence.ResultText.Should().Be(details);
+                (evidence.LoadedPageStatus, evidence.CanNext, System.Text.Json.JsonSerializer.Serialize(evidence.Records)).Should().Be(details);
                 evidence.Segments.Should().BeEmpty("scrolling cannot select or navigate a trace segment");
             }
             finally { evidenceWindow.Close(); }
@@ -717,6 +724,135 @@ public sealed partial class NativeUxFixtureContractTests
                 .RelatedSegments.Single(segment => string.Equals(segment.TraceId, links.Source.TraceId, StringComparison.Ordinal)).Record.Should().BeNull();
             (await fixture.Interactions.ReadSessionsAsync(null, 25, CancellationToken.None)).Records.Should().HaveCount(3);
         });
+    }
+
+    [Fact]
+    public async Task Linked_activity_inspection_tracks_the_visible_operation_without_disclosing_record_content()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new NativeUxFixtureSession(Path.GetTempPath());
+            await fixture.InitializeAsync();
+            var links = await fixture.SeedExplicitLinksAsync();
+            var viewer = new EvidenceViewModel(fixture.Evidence, () => fixture.Access.CanInspect,
+                NullLogger<EvidenceViewModel>.Instance) { TraceFilter = links.Linked.TraceId };
+            var window = new EvidenceWindow(viewer);
+            window.Show();
+            try
+            {
+                var inspect = NativeUxFixtureWindow.PrepareActivityInspection(fixture, links, window);
+                Func<string> observe = () => inspect(window);
+                observe.Should().Throw<InvalidOperationException>().WithMessage("*not available*");
+                await viewer.SearchAsync();
+                var original = viewer.Records.Single(record => record.Reference.Source == EvidenceSource.Span);
+                AssertObservation(false);
+                viewer.Select(original);
+                await viewer.ReadActivityAsync();
+                AssertObservation(true);
+                Func<string> absent = () => inspect(null);
+                absent.Should().Throw<InvalidOperationException>().WithMessage("*not available*");
+                window.Hide();
+                observe.Should().Throw<InvalidOperationException>().WithMessage("*not available*");
+
+                void AssertObservation(bool linked)
+                {
+                    using var document = JsonDocument.Parse(observe());
+                    document.RootElement.GetProperty("IsLinked").GetBoolean().Should().Be(linked);
+                    var page = document.RootElement.GetProperty("Page");
+                    page.GetProperty("Status").GetString().Should().Be("Available");
+                    page.GetProperty("Cursor").ValueKind.Should().Be(JsonValueKind.Null);
+                    var records = page.GetProperty("Records").EnumerateArray().ToArray();
+                    records.Should().HaveCount(3);
+                    foreach (var record in records)
+                    {
+                        record.EnumerateObject().Select(item => item.Name).Should().BeEquivalentTo("Reference", "Host", "Trace", "RelatedSegments");
+                        var host = record.GetProperty("Host");
+                        host.EnumerateObject().Should().ContainSingle();
+                        host.GetProperty("SessionId").GetProperty("Value").GetGuid().Should().Be(links.LinkedRequest.SessionId.Value);
+                        var trace = record.GetProperty("Trace");
+                        trace.EnumerateObject().Should().HaveCount(2);
+                        trace.GetProperty("TraceId").GetString().Should().Be(links.Linked.TraceId);
+                        trace.GetProperty("SpanId").GetString().Should().Be(links.Linked.SpanId);
+                    }
+                    var span = records.Single(record => string.Equals(record.GetProperty("Reference").GetProperty("Source").GetString(),
+                        "Span", StringComparison.Ordinal));
+                    span.GetProperty("Reference").GetProperty("Citation").GetString().Should().Be(original.Reference.Citation);
+                    var segments = span.GetProperty("RelatedSegments");
+                    segments[0].GetProperty("TraceId").GetString().Should().Be(links.Source.TraceId);
+                    segments[0].GetProperty("Status").GetString().Should().Be(linked ? "MissingOrRemoved" : "Present");
+                    if (linked) { segments[0].GetProperty("Record").ValueKind.Should().Be(JsonValueKind.Null); }
+                    else { segments[0].GetProperty("Record").GetProperty("Citation").GetString().Should().Be(original.RelatedSegments[0].Record!.Citation); }
+                    segments[1].GetProperty("SpanId").GetString().Should().Be(links.Missing.SpanId.ToHexString());
+                    segments[1].GetProperty("Record").ValueKind.Should().Be(JsonValueKind.Null);
+                }
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task Linked_activity_inspection_refuses_incomplete_foreign_and_retired_pages_without_reading_again()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new NativeUxFixtureSession(Path.GetTempPath());
+            await fixture.InitializeAsync();
+            var links = await fixture.SeedExplicitLinksAsync();
+            EvidencePage seed;
+            using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Evidence))
+            {
+                seed = await fixture.Evidence.QueryAsync(new() { TraceId = links.Linked.TraceId }, null, fixture.Token);
+            }
+            var reader = new ActivityPageReader(seed.Records);
+            var viewer = new EvidenceViewModel(new DurableEvidenceQuery(reader, fixture.Access, fixture.Time,
+                NullLogger<DurableEvidenceQuery>.Instance), () => fixture.Access.CanInspect, NullLogger<EvidenceViewModel>.Instance)
+            { TraceFilter = links.Linked.TraceId };
+            var window = new EvidenceWindow(viewer);
+            window.Show();
+            try
+            {
+                var inspect = NativeUxFixtureWindow.PrepareActivityInspection(fixture, links, window);
+                Func<string> observe = () => inspect(window);
+                reader.Batch = reader.Batch with { Status = EvidencePageStatus.Partial };
+                await viewer.SearchAsync();
+                observe.Should().Throw<InvalidOperationException>().WithMessage("*not available*");
+                reader.Batch = reader.Batch with { Status = EvidencePageStatus.Available, HasMore = true };
+                await viewer.SearchAsync();
+                viewer.CanNext.Should().BeTrue();
+                observe.Should().Throw<InvalidOperationException>().WithMessage("*not available*");
+                reader.Batch = reader.Batch with { HasMore = false };
+                var complete = reader.Batch;
+                reader.Batch = complete with { Candidates = complete.Candidates.Select(item =>
+                    item with { Record = item.Record with { Host = links.SourceRequest } }).ToArray() };
+                await viewer.SearchAsync();
+                observe.Should().Throw<InvalidOperationException>().WithMessage("*do not match*");
+                reader.Batch = complete;
+                await viewer.SearchAsync();
+                observe().Should().NotContain("synthetic-private-content");
+                fixture.Access.SetOpen(false);
+                observe.Should().Throw<InvalidOperationException>().WithMessage("*not available*");
+                fixture.Access.SetOpen(true);
+                observe.Should().Throw<InvalidOperationException>().WithMessage("*not available*");
+                reader.Reads.Should().Be(4);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    private sealed class ActivityPageReader(IReadOnlyList<EvidenceRecord> records) : IEvidenceReader
+    {
+        internal EvidenceReadBatch Batch { get; set; } = new(new(0, 0, 1, 2),
+            records.Select(record => new EvidenceCandidate(new(1, record.Reference.Source,
+                record.Reference.Id.Value.ToString("D"), record.Reference.LinkOrdinal ?? -1),
+                record with { Text = "synthetic-private-content" })).ToArray(), null, false, false);
+        internal int Reads { get; private set; }
+
+        public ValueTask<EvidenceReadBatch> ReadAsync(EvidenceQuery query, EvidenceReadCheckpoint? checkpoint,
+            HostRequest request, DateTimeOffset now, CancellationToken cancellationToken)
+        {
+            Reads++;
+            return ValueTask.FromResult(Batch);
+        }
     }
 
     [Fact]

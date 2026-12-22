@@ -21,6 +21,76 @@ namespace Kora.Windows.IntegrationTests.Storage;
 public sealed class WindowsSqliteDiagnosticRetentionTests
 {
     private static readonly string[] AuthorityPartitions = ["HostStorageV1", "InteractionStorageV1"];
+
+    [WindowsFact]
+    public void Maintenance_reuses_only_checked_database_bytes_and_refreshes_trust_after_commit()
+    {
+        using var paths = new OwnedStorageFixture();
+        var seed = WindowsSqliteEvidenceSinkTests.Bootstrap();
+        new WindowsSqliteEvidenceSink(paths).WriteDiagnostic(seed);
+        WindowsSqliteEvidenceSinkTests.SeedDiagnosticHistory(paths, seed, 512);
+        var clock = new MaintenanceClock();
+        var sink = new WindowsSqliteEvidenceSink(paths, timeProvider: clock);
+        sink.Initialize();
+        var reads = clock.TimestampReads;
+        clock.Step = TimeSpan.FromSeconds(6);
+        var cutoff = DateTimeOffset.UtcNow.AddDays(30);
+
+        sink.PruneOrdinaryDiagnostics(cutoff, Token).Should().Be(new DiagnosticRetentionBatch(128, 0, 0, true));
+        sink.PruneOrdinaryDiagnostics(cutoff, Token).Should().Be(new DiagnosticRetentionBatch(128, 0, 0, true));
+
+        clock.TimestampReads.Should().Be(reads, "unchanged previously validated history needs no repeated envelope scan");
+        Count(paths, "application_log_events").Should().Be(256);
+        sink.PersistedEnvelopeDecodeCount.Should().Be(512);
+    }
+
+    private sealed class MaintenanceClock : TimeProvider
+    {
+        private long ticks;
+        public TimeSpan Step { get; set; }
+        public int TimestampReads { get; private set; }
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp()
+        {
+            TimestampReads++;
+            ticks += Step.Ticks;
+            return ticks;
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Changed_history_is_revalidated_and_interruption_is_not_reclassified_as_corruption(bool interrupt)
+    {
+        using var paths = new OwnedStorageFixture();
+        var seed = WindowsSqliteEvidenceSinkTests.Bootstrap();
+        new WindowsSqliteEvidenceSink(paths).WriteDiagnostic(seed);
+        WindowsSqliteEvidenceSinkTests.SeedDiagnosticHistory(paths, seed, 512);
+        var clock = new MaintenanceClock();
+        var sink = new WindowsSqliteEvidenceSink(paths, timeProvider: clock);
+        sink.Initialize();
+        Mutate(paths, """
+            UPDATE application_log_events SET event_name='Changed'
+            WHERE rowid=(SELECT max(rowid) FROM application_log_events);
+            """);
+        var before = EvidenceHash(paths);
+        clock.Step = interrupt ? TimeSpan.FromSeconds(6) : TimeSpan.Zero;
+
+        var prune = () => sink.PruneOrdinaryDiagnostics(DateTimeOffset.UtcNow.AddDays(30), Token);
+        if (interrupt)
+        {
+            prune.Should().Throw<IOException>().Which.Should().NotBeOfType<InvalidDataException>();
+            clock.Step = TimeSpan.Zero;
+        }
+        prune.Should().Throw<InvalidDataException>();
+
+        EvidenceHash(paths).Should().Equal(before);
+        Count(paths, "application_log_events").Should().Be(512);
+        using var lease = sink.AcquireReadLease(Token);
+        using var writer = new FileStream(DatabasePath(paths), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+    }
+
     [WindowsFact]
     public async Task Exact_due_boundary_uses_committed_policy_not_observation_or_reads_and_preserves_all_authority()
     {

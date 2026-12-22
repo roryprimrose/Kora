@@ -11,6 +11,7 @@ public sealed partial class ExactGrantsView : UserControl, IDisposable
     private readonly NativeViewLifetime lifetime;
     private bool disposed;
     internal bool IsNativePresented => lifetime.IsPresented;
+    internal void RefreshPresentation() => lifetime.Refresh();
 
     public ExactGrantsView() => throw new InvalidOperationException("Permission grants require an explicit host-owned view.");
 
@@ -19,7 +20,6 @@ public sealed partial class ExactGrantsView : UserControl, IDisposable
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(admitted);
         InitializeComponent();
-        SizeChanged += (_, _) => PermissionLayoutRoot.Height = Math.Max(PermissionLayoutRoot.MinHeight, Bounds.Height - 40);
         if (state is not null) { DataContext = state; }
         lifetime = new(this, owner, admitted);
         lifetime.PresentationChanged += OnPresentationChanged;
@@ -43,7 +43,12 @@ public sealed partial class ExactGrantsView : UserControl, IDisposable
     private void OnPresentationChanged(object? sender, EventArgs args)
     {
         if (!disposed && !lifetime.IsPresented && DataContext is ExactGrantsViewModel state)
-        { state.RetirePresentation(); }
+        {
+            InventoryTroubleshooting.IsExpanded = HistoryTroubleshooting.IsExpanded = PermissionHistory.IsExpanded = false;
+            WebsiteRules.IsExpanded = false;
+            SingleTechnicalDetails.IsExpanded = BatchTechnicalDetails.IsExpanded = state.ShowTechnicalDetailsByDefault;
+            state.RetirePresentation();
+        }
     }
 
     public void Dispose()
@@ -66,6 +71,30 @@ public sealed partial class ExactGrantsView : UserControl, IDisposable
         if ((control && args.Key is Key.C or Key.X or Key.V or Key.Insert)
             || (shift && args.Key is Key.Insert or Key.Delete) || args.Key == Key.Apps || (shift && args.Key == Key.F10))
         { args.Handled = true; }
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
+        Justification = "Native Click event; failures are reported through the owning view model.")]
+    private async void OnReviewRowRemoval(object? sender, RoutedEventArgs args)
+    {
+        if (disposed || !lifetime.IsPresented || DataContext is not ExactGrantsViewModel state
+            || sender is not Button { DataContext: PermissionGrantRow row } || state.Busy)
+        { return; }
+        try
+        {
+            PermissionInventory.SelectedItems?.Clear();
+            PermissionInventory.SelectedItem = row;
+            await state.ReviewRowRemovalAsync(row);
+            if (!disposed && lifetime.IsPresented)
+            {
+                if (state.HasInspection) { SingleReview.BringIntoView(); CancelExactRemoval.Focus(); }
+                else if (state.HasUriRemoval) { WebsiteReview.BringIntoView(); }
+                else if (state.HasFileAccessRemoval) { FileReview.BringIntoView(); }
+            }
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or IOException
+            or InvalidDataException or UnauthorizedAccessException or OperationCanceledException)
+        { if (!disposed && lifetime.IsPresented) { state.ReportFailure(exception); } }
     }
 
     private void OnSelectionChanged(object? sender, SelectionChangedEventArgs args)

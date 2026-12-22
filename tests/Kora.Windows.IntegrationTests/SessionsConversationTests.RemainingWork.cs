@@ -60,8 +60,8 @@ public sealed partial class SessionsConversationTests
                 TestContext.Current.TestOutputHelper!.WriteLine("Pending question created.");
                 var model = composed.Model;
                 var owner = new SessionsPresentationOwner(model);
-                Window window = compact ? new CompactSessionWindow(model, owner) : new SessionsWindow(model, owner);
-                window.Show();
+                Window window = compact ? new CompactSessionWindow(model, owner) : new ChatTestWindow(model, owner);
+                if (window is ChatTestWindow chat) { chat.ShowActivity(); } else { window.Show(); }
                 try
                 {
                     await model.RefreshAsync();
@@ -74,7 +74,7 @@ public sealed partial class SessionsConversationTests
                     var messages = f.Count("conversation_messages");
                     var originalPending = await composed.Conversation.ReadPendingConversationAsync(target, () => true, f.Token);
                     window.FindControl<Button>("AnswerRemainingWork")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    await (compact ? ((CompactSessionWindow)window).ConversationOperation : ((SessionsWindow)window).ConversationOperation);
+                    await (compact ? ((CompactSessionWindow)window).ConversationOperation : ((ChatTestWindow)window).Chat.Operation);
                     TestContext.Current.TestOutputHelper!.WriteLine("Native remaining-work query completed.");
                     model.RemainingWorkStatus.Should().Contain("Current ordinary work: running")
                         .And.Contain("Actual host step: generating an answer")
@@ -135,8 +135,8 @@ public sealed partial class SessionsConversationTests
             await using var composed = new Composition(f, adapter: adapter, conversationReader: reader);
             var model = composed.Model;
             var owner = new SessionsPresentationOwner(model);
-            Window window = compact ? new CompactSessionWindow(model, owner) : new SessionsWindow(model, owner);
-            window.Show();
+            Window window = compact ? new CompactSessionWindow(model, owner) : new ChatTestWindow(model, owner);
+            if (window is ChatTestWindow chat) { chat.ShowActivity(); } else { window.Show(); }
             try
             {
                 await model.RefreshAsync();
@@ -149,7 +149,7 @@ public sealed partial class SessionsConversationTests
                 var tasks = f.Count("host_task_events");
                 var messages = f.Count("conversation_messages");
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await (compact ? ((CompactSessionWindow)window).ConversationOperation : ((SessionsWindow)window).ConversationOperation);
+                await (compact ? ((CompactSessionWindow)window).ConversationOperation : ((ChatTestWindow)window).Chat.Operation);
                 model.RemainingWorkStatus.Should().BeEmpty();
                 workReads.Should().Be(0);
                 adapter.Calls.Should().Be(0);

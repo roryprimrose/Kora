@@ -22,6 +22,11 @@ namespace Kora.Windows.IntegrationTests;
 /// </summary>
 public sealed class HeadlessTestApp : Avalonia.Application
 {
+    internal static AvaloniaHeadlessPlatformOptions Options { get; } = new()
+    {
+        UseHeadlessDrawing = false,
+    };
+
     public override void Initialize()
     {
         Styles.Add(new FluentTheme());
@@ -37,9 +42,6 @@ public sealed class HeadlessTestApp : Avalonia.Application
     {
         return AppBuilder.Configure<HeadlessTestApp>()
             .UseSkia()
-            .UseHeadless(new AvaloniaHeadlessPlatformOptions
-            {
-                UseHeadlessDrawing = false,
-            });
+            .UseHeadless(Options);
     }
 }

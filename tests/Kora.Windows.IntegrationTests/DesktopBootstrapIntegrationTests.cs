@@ -166,6 +166,44 @@ public sealed class DesktopBootstrapIntegrationTests
             fixture.PowerShell.ForbiddenCalls.Should().Be(0);
         });
 
+    [Theory]
+    [InlineData(StartupPresentation.Compact)]
+    [InlineData(StartupPresentation.Workspace)]
+    [InlineData(StartupPresentation.Tray)]
+    public Task Normal_startup_shows_presence_and_first_launch_consent_without_opening_a_chat(StartupPresentation choice) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var listener = Listen();
+            await using var fixture = new BootstrapFixture();
+            fixture.Calls.Publish(CallState.Clear);
+            fixture.BuildProvider();
+            fixture.Provider.GetRequiredService<IStartupPresentationPreferences>().Save(choice);
+            fixture.Provider.GetRequiredService<Application.Configuration.SessionRetentionConfigurationService>().Observe();
+            var windows = new List<ResponseWindow>();
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<ResponseWindow>((window, _) => windows.Add(window));
+            fixture.StartDesktop(ManualStartupPresentationController.AppliesToLaunch([]));
+
+            await fixture.RunWindowStartupAsync();
+
+            fixture.Main.IsListening.Should().BeFalse();
+            fixture.Main.IsPresenceDisplayEnabled.Should().BeTrue();
+            fixture.Lifetime.MainWindow!.IsVisible.Should().BeTrue();
+            fixture.Main.State.Should().NotBe(Core.AssistantState.Failure, fixture.Main.ResponseBody);
+            var workspace = windows.Should().ContainSingle().Which;
+            workspace.IsVisible.Should().BeTrue();
+            workspace.ShowActivated.Should().BeFalse();
+            workspace.IsExpanded.Should().Be(choice == StartupPresentation.Workspace);
+            workspace.SessionView.FindControl<TextBox>("SessionComposer")!.IsFocused.Should().BeFalse();
+            await workspace.SessionView.AutomaticSelection;
+            var model = workspace.SessionView.DataContext.Should().BeOfType<SessionsViewModel>().Which;
+            model.HasSessionListPage.Should().BeFalse();
+            model.SelectedSessionRecord.Should().BeNull();
+            model.CanCompose.Should().BeFalse();
+            fixture.Main.HasResponseActions.Should().BeTrue("the first launch listening permission offer remains available");
+            fixture.Voice.StartCalls.Should().Be(0);
+            fixture.ForbiddenNetworkCalls.Should().Be(0);
+        });
+
     [Fact]
     public Task Window_startup_finishes_before_a_slow_dependency_check_and_applies_it_afterwards() =>
         HeadlessSession.RunAsync(async () =>
@@ -199,7 +237,7 @@ public sealed class DesktopBootstrapIntegrationTests
             await using var fixture = new BootstrapFixture();
             fixture.BuildProvider(services => services.RemoveAll<IUserDocumentationProvider>());
 
-            var start = fixture.StartDesktop;
+            Action start = fixture.StartDesktop;
             start.Should().Throw<InvalidOperationException>()
                 .WithMessage("*IUserDocumentationProvider*");
             fixture.Ownership.IsReady.Should().BeFalse();
@@ -366,10 +404,12 @@ public sealed class DesktopBootstrapIntegrationTests
             });
         }
 
-        internal void StartDesktop()
+        internal void StartDesktop() => StartDesktop(false);
+
+        internal void StartDesktop(bool applyStartupPresentation)
         {
             Kora.App.Services = provider ?? throw new InvalidOperationException("Bootstrap provider is not built.");
-            Kora.App.AppliesStartupPresentation = false;
+            Kora.App.AppliesStartupPresentation = applyStartupPresentation;
             App.ApplicationLifetime = Lifetime;
             desktopAttempted = true;
             App.Initialize();

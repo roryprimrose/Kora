@@ -11,11 +11,12 @@ public sealed class ConversationNoticesGuideTests
     {
         var guide = new EmbeddedUserDocumentationProvider().GetPages()
             .Single(page => string.Equals(page.Id, "conversation-notices", StringComparison.Ordinal)).Markdown;
-        guide.Should().Contain("already-open").And.Contain("**Review**").And.Contain("**Dismiss**").And.Contain("**Defer**")
+        guide.Should().Contain("**More session actions > Activity**").And.Contain("**Open question**")
+            .And.Contain("**Dismiss notice**").And.Contain("**Remind me in 15 minutes**")
             .And.Contain("cannot answer, approve, retry, dispatch, speak, open a window or take focus")
             .And.Contain("thirty minutes after the original submission").And.Contain("Unknown is never inferred success")
             .And.Contain("Refresh never renews activity or authority").And.Contain("general reminder scheduler");
-        guide.Should().Contain("**Read result**").And.Contain("**Back to notice**")
+        guide.Should().Contain("**Read answer**").And.Contain("**Back to notice**")
             .And.Contain("**Historical**").And.Contain("explicit **Unavailable**")
             .And.Contain("reading history does not Resume").And.Contain("freshly resolved");
         guide.Should().Contain("confirm notice choice").And.Contain("cancel notice choice")

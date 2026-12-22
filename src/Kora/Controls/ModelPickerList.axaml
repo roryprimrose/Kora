@@ -88,6 +88,9 @@
             <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="10,2" />
             <TextBlock Text="{Binding Status}" Classes="muted" FontSize="11" TextWrapping="Wrap" Margin="10,0,10,2"
                 IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <Button Classes="link" Margin="4,0" HorizontalAlignment="Left" Content="{Binding RecoveryLabel}"
+                IsVisible="{Binding RecoveryLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                AutomationProperties.Name="{Binding RecoveryName}" Click="OnRecovery" />
             <ItemsControl ItemsSource="{Binding Defaults}" ItemTemplate="{StaticResource ModelPickerRowTemplate}" />
             <TextBlock Text="Pinned" Classes="muted" FontSize="11" Margin="10,4,10,0" IsVisible="{Binding HasPinned}" />
             <ItemsControl ItemsSource="{Binding Pinned}" ItemTemplate="{StaticResource ModelPickerRowTemplate}"

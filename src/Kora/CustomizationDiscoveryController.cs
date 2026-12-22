@@ -155,8 +155,8 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
             }
             else
             {
-                opened.ProposeSkill.IsChecked = command.Action is "SkillMode";
-                opened.ProposeAgent.IsChecked = command.Action is "AgentMode";
+                var choice = command.Action is "SkillMode" ? opened.ProposeSkill : opened.ProposeAgent;
+                choice.IsChecked = true;
             }
             if (origin == RequestOrigin.ActivatedVoice)
             {
@@ -221,8 +221,6 @@ internal sealed partial class CustomizationDiscoveryController(MainViewModel mai
                 var selected = opened.Sources.SelectedItems!.Cast<SourceChoice>().Select(choice => choice.Source).ToArray();
                 var target = (opened.Targets.SelectedItem as TargetChoice)?.Entry
                     ?? throw new InvalidOperationException("Select one exact Active conversation.");
-                if (opened.ProposeSkill.IsChecked == true && opened.ProposeAgent.IsChecked == true)
-                { throw new InvalidOperationException("Choose skill selection or agent recommendation, not both."); }
                 var readOrigin = stepOrigin ?? RequestOrigin.LocalUi;
                 if (action is "ReviewByVoice" || voice && opened.ProposeSkill.IsChecked == true)
                 {

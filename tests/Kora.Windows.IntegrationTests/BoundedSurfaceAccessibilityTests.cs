@@ -284,17 +284,22 @@ public sealed class BoundedSurfaceAccessibilityTests
                     views.Add(view);
                     return view;
                 }, NullLogger<DetailWindowController>.Instance);
-            var guide = new DocumentationWindow(fixture.Documents, fixture.Main, details);
+            var guide = new DocumentationWindow(fixture.Documents, fixture.Main);
             var settings = new SettingsWindow(fixture.Main);
             var packages = new CustomizationWindow(_ => { }, fixture.Main);
             try
             {
                 guide.Show();
+                guide.UpdateLayout();
+                using var frame = guide.CaptureRenderedFrame();
+                frame.Should().NotBeNull();
+                guide.View.GuideHeader.GetVisualDescendants().OfType<Button>().Should().BeEmpty();
+                guide.FindControl<ScrollViewer>("DocumentScrollViewer")!.Bounds.Top.Should().Be(0);
                 for (var index = 0; index < 3; index++)
                 {
                     guide.Activate();
-                    guide.FindControl<Button>("OpenDetails")!.Focus().Should().BeTrue();
-                    guide.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+                    guide.FindControl<TextBox>("DocumentationFilter")!.Focus().Should().BeTrue();
+                    details.OpenEmbeddedPage(fixture.Documents.GetStartPage(), guide);
                     var detail = views[index];
                     detail.IsVisible.Should().BeTrue();
                     detail.Owner.Should().BeSameAs(guide);

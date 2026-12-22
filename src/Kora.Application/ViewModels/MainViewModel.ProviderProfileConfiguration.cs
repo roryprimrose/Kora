@@ -205,7 +205,9 @@ public sealed partial class MainViewModel
         && ProviderServiceChoices.Any(choice => ReferenceEquals(choice, SelectedProviderServiceChoice));
     public bool CanSaveProviderProfile => CanChangeProviderProfile && SelectedProviderProfileModel is not null
         && SelectedProviderReasoning is not null && SelectedProviderContext is not null
-        && (providerModelDraftSnapshot is not null || ProviderProfileModels.Any(model => ReferenceEquals(model, SelectedProviderProfileModel)));
+        && (providerModelDraftSnapshot is not null
+            ? SelectedProviderServiceChoice is { } service && CanPickProvider(service.Service)
+            : ProviderProfileModels.Any(model => ReferenceEquals(model, SelectedProviderProfileModel)));
     /// <summary>
     /// Which option the chosen model still needs, or empty when there is nothing to choose. Choosing a model fills in
     /// the service's defaults and saves straight away, so this applies only when a service offers several options and
@@ -224,7 +226,10 @@ public sealed partial class MainViewModel
                 (_, null) => "a conversation size",
                 _ => null,
             };
-            return missing is null ? string.Empty : $"Choose {missing} to use {model.Label} for new chats.";
+            if (missing is null) { return string.Empty; }
+            var label = providerModelDraftSnapshot is not null && SelectedProviderServiceChoice is { } service
+                ? $"{SettingsText.Service(service.Service)} · {model.Label}" : model.Label;
+            return $"Choose {missing} to use {label} for new chats.";
         }
     }
 
@@ -281,7 +286,7 @@ public sealed partial class MainViewModel
                     + SettingsText.RefreshFromActionsMenu + ". Loading won't change your saved choices.";
             }
             if (SelectedProviderServiceChoice is not { } choice || choice.Service == ProviderService.Unset)
-            { return "Choose a provider and model for new chats, or choose a model in each chat. Built-in commands still work without a model."; }
+            { return "Choose a model for new chats or choose one in each chat. Built-in commands still work without a model."; }
             var current = providerProfileConfiguration?.CatalogueFor(choice);
             var name = SettingsText.Service(choice.Service);
             if (providerProfileConfiguration?.CatalogueRefresh?.Get().For(choice.Service).Failure is { } refreshFailure)
@@ -493,7 +498,9 @@ public sealed partial class MainViewModel
         var origin = OriginalOrigin(initiator);
         if (initiator == SecurityAuditInitiator.VoiceCommand && HostActivity.Current is null) { origin = RequestOrigin.ActivatedVoice; }
         var remainsEligible = CaptureAudioControlEligibility(origin);
-        bool Eligible() => !disposed && remainsEligible() && presentationCurrent?.Invoke() != false;
+        var picked = providerModelDraftSnapshot is not null ? nativeChoice?.Tuple : null;
+        bool Eligible() => !disposed && remainsEligible() && presentationCurrent?.Invoke() != false
+            && (picked is null || CanPickProvider(picked.Service));
         var callRevision = CallPolicyRevision;
         providerProfileControlActive = true;
         var previousSelection = preserveSelection ? SelectedProviderServiceChoice?.Service : null;

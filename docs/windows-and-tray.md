@@ -15,7 +15,7 @@ To keep the Chat window visible while idle, set [Response visibility](setting:se
 
 ### Review an unsent message before sending
 
-In Session management or the Chat window, choose **Review unsent message once**.
+In Chat, open **More session actions** and choose **Review unsent message once...**.
 Inspect the complete unchanged message, conversation, local-only scope, original channel and expiry, then choose **Confirm and submit reviewed message once** or **Cancel review; keep unsent message**.
 Review and cancellation do not save or submit the input; ordinary direct Send remains available.
 
@@ -75,29 +75,24 @@ priority over finished-reply notices. Switching preserves each conversation's
 unsent text and does not answer or approve anything. See
 [Sessions needing an answer](waiting-questions.md).
 
-There is no separate Work and attention panel or window. **Sessions** retains
-task inspection and **Stop all work**. Search conversation content using
+There is no separate Work and attention panel or window. **Sessions** opens Chat.
+Choose **More session actions > Activity** or type `open all work` to see requests.
+**Stop all work...** requires a separate review across conversations. Search conversation content using
 **Search and filter sessions** in expanded Sessions. The old All work metadata voice
 commands are not content-search commands; without their original admitted
 target they give guidance rather than running a different search or a model.
 
 Reading work does not select a conversation or allow work to run. If Kora can't
-read work, it says so rather than showing an empty list. Choose **Refresh** in
-the selected session to read its work again. Existing readers keep their
+read work, it says so rather than showing an empty list. Choose **Refresh requests** in
+Activity to read that conversation's requests again. Existing readers keep their
 complete-record limits, omitted results and page continuation; removing the
 panel does not remove these safeguards.
 
-## Search session metadata in Session management
+## Find a session by name or ID
 
-Choose **Browse**, **NameSubstring**, **ExactName** or **ExactId**, then explicitly Search.
-Names remain labels, never action authority.
-Name availability and stored lifecycle remain useful filters; generation, name-revision and Unicode-name-length bounds are no longer browsing controls.
+In **Sessions**, open **Search and filter sessions** and select **Search by name or ID**. Choose **Name contains**, **Exact name** or **Session ID** and enter the name or complete ID. Names are case-sensitive. For **Browse all**, leave the search box empty. Choose **Search**.
 
-Browse requires empty query text. Name queries reuse authoritative name validation; substring/whole-name matching is literal ordinal and case-sensitive. ExactId requires the complete canonical nonempty session GUID. Duplicate names remain independent sessions, while invalid or missing exact sources never fall back to an inventory.
-
-Search and Next retain bounded scanning and complete output, including empty nonmatching pages with continuation.
-**Source**, **NameAscending** and **NameDescending** order only a loaded search page, with unnamed rows last for name ordering.
-Query/source/private changes retire stale results; all internal ID, generation, name and metadata-revision validation remains.
+Conversations can have identical names. Check the conversation before acting. Use **Next page** when available, even if the current page is empty. **Original order**, **This page: A to Z** and **This page: Z to A** order only a loaded search page. To [search messages instead](sessions-window.md#find-content-across-conversations), clear **Search by name or ID**.
 
 ## Native local file inspection
 
@@ -184,7 +179,7 @@ Retained Find validates the exact private historical Session/storage source afte
 
 ### Activated voice for focused Literal Find
 
-Focus one visible, current Find surface: clipboard preview, displayed file/folder file, Details, a complete Evidence page, the New request draft, an owned instruction buffer or one comparison pane. Say **Kora, find text exact literal**, **Kora, find next match**, **Kora, find previous match** or **Kora, clear find**, using your configured assistant name.
+Focus one visible, current Find surface: clipboard preview, displayed file/folder file, Details, the New request draft, an owned instruction buffer or one comparison pane. Audit and Logs are not Find targets. Say **Kora, find text exact literal**, **Kora, find next match**, **Kora, find previous match** or **Kora, clear find**, using your configured assistant name.
 
 The literal keeps its exact case, spaces and punctuation and must fit the same native query limits. File Find uses its current **Match case** choice; other surfaces keep their native matching rules. Each command uses only that surface's existing Find/reveal route; it does not open another surface, combine panes, edit, save, submit, copy or invoke a model.
 
@@ -301,7 +296,7 @@ Read a catalogue page and select a row. Use **Private one-line Find** in its det
 
 Status gives UTF-16 start/end-exclusive coordinates and a focusable inert exact match span. At a boundary the span hides; reverse using the last cursor without wrapping. **Clear Find**, or Escape here, clears query/match/status without closing or reading.
 
-The same four spoken Find commands described under **All work** also work here. Exactly one visible, current metadata pane must have focus; focus elsewhere, a retired selection or a closed pane is refused.
+The [spoken Find commands](#activated-voice-for-focused-literal-find) also work here. Exactly one visible, current metadata pane must have focus; focus elsewhere, a retired selection or a closed pane is refused.
 They also work in the shared-skill inspector's focused identity Find pane, excluding skill bodies and uninspected files.
 
 Voice uses the existing speech/privacy, microphone-consent, ownership and protected-call checks. Its readback never speaks the literal or matches, and the typed voice audit contains no query/source content. Queries remain only in the current private Find state, not session history.
@@ -310,7 +305,7 @@ Find cannot change filters/selection, open/resume a session, read files/bodies/p
 
 ### Catalogue reading and filters
 
-Open **Retained session attachments**, then explicitly **Search**.
+In Chat, choose **Attachments > Find attachments across sessions...**, then **Search**. Expand **More filters and sorting** to see the active filters. Hiding them doesn't turn them off. A prepared exact session ID opens these controls automatically.
 Browse or prepare one canonical exact session ID; opening and typing perform no read.
 The catalogue opens within the Workbench. Its list and details stack when narrow; leaving, hiding or minimizing clears loaded metadata and Find without reading on return.
 Stored lifecycle, inclusion of removed slots, copy status, retained media type and inclusive stored-byte bounds remain available.
@@ -328,7 +323,7 @@ Browsing does not resume a Done session or add model context/consent.
 
 ## Tray icon
 
-The **Permissions** view in the main window opens the shared inventory for active Always grants and device-local URI permission rules. **Permissions...** in a selected session additionally includes only that session's grants. **Show history** explicitly includes terminal records and selected-session Once records. Optional grouping is None, Artefact type or Artefact scope (Built-in/Kora/User; missing metadata is Unknown). Grouping affects only the displayed inventory, clears confirmations and never selects a whole group. Exact-ID inspection, history, one-ID revocation and reviewed bounded batch revocation retain their existing authority checks. URI rules use their existing matching/audit policy and cannot join exact batches. This is not the legacy Approvals list and creates no execution authority. [Instructions and limits](settings.md#permission-grants) cover each grant kind.
+Open **Permissions** to [review saved permissions](settings.md#permission-grants) on this device. To include permissions for a specific conversation, open **Permissions...** from that session's menu.
 
 **Help > Diagnostics** opens **Audit**, initially reading the last 24 hours of committed interaction audits.
 The separate **Logs** workbench destination initially reads the last hour at Information or above.
@@ -336,25 +331,7 @@ Choose **Refresh** to read a fresh bounded page; passive restoration never reads
 [Privacy, limits and source distinctions](privacy-safety-and-logs.md#committed-authority-audit-inspection)
 describe its snapshot and recovery behavior.
 
-When results are available, expand **View raw data** to see this page only.
-On a complete page, use **Find first**, **Find next**, **Find previous**, or **Clear Find**.
-This native Find scans only the current serialized page in memory, not retained
-sources or bodies. Ctrl+F opens the raw page and focuses Find; Enter finds first; F3/Shift+F3 moves
-next/previous. One inert exact literal is focused with its UTF-16 location;
-case and spaces are exact, matches do not overlap or wrap, and page-local
-no-match is not an all-clear. The full page and selected citation stay unchanged.
-The volatile query has no copy/paste, export, speech, model or persistence route.
-All reads, filter/source edits, replacement, failures/cancellation and private
-closure clear it. Failed/unavailable/incomplete pages cannot enable Find.
-See [query bounds and retirement](privacy-safety-and-logs.md#logs); installed
-accessibility and general Ask Evidence/export remain unqualified/unavailable.
-
-Use **When**, **Result** or **Minimum level**, and optional words to narrow the search.
-Logs include the selected level and higher levels.
-Follow a link on the event itself without entering IDs.
-**Back to results** returns to the original page. The **X** in the search box removes
-the search limits, including a [prepared trace](commands.md#prepare-an-exact-evidence-trace-filter),
-without reading records.
+See [Inspect activity records](evidence-answers.md) to search by conversation, follow a record to its application logs or review a copy of one record. You can't export the page or ask AI about it here.
 
 Kora keeps a notification-area icon while running.
 Windows may initially place it under **Show hidden icons**. You can drag or pin
@@ -371,7 +348,7 @@ The right-click menu contains:
 - Read-only generic **input status** (no endpoint ID/name or transcript in the tooltip)
 - **Show Kora**
 - **Work in progress**
-- **New request** (a separate fresh-session composer)
+- **New session** (starts one fresh conversation in Chat)
 - **Sessions**
 - **Kora Customizations** (skills, instructions, agents, MCP servers and prompts)
 - **Disable listening** (close input for this run, not Stop speaking)
@@ -386,7 +363,7 @@ Kora Customizations sits immediately below Sessions and opens the existing share
 Show Kora is bold as the default action for both single- and double-click. Settings opens only through its explicit menu entry or existing commands.
 There is no Stop speaking entry. Use the existing [speech controls or exact command](commands-tasks.md#stop-speech-playback) instead.
 
-Specialist links live in their owning screens: **Customizations** opens the instruction/prompt editor, skill-package inspection and knowledge sources; the **Permissions** view opens the distinct exact-grant inventory; **Sessions > Retained attachments...** opens the cross-session metadata catalogue.
+**Customizations** opens the instruction/prompt editor, skill-package inspection and knowledge sources. In Chat, choose **Attachments > Find attachments across sessions...** and then **Search** to [find a saved attachment](#retained-session-attachments-metadata-only). The search shows file information, not file contents.
 Compact conversation remains inside Sessions. Update review remains in **Settings > Maintenance**. Clipboard/file/folder previews retain their [explicit commands](commands-records-and-devices.md#explicit-local-clipboard-preview), not tray shortcuts.
 
 For manual call protection use **Settings > Calls** from the tray. The
@@ -471,44 +448,23 @@ A new deliberate **Push to talk** can capture one command after confirmed releas
 
 ### Minimal durable Sessions
 
-Choose **Sessions**, use exact **open sessions**, or press **Ctrl+Shift+S**
-in the compact response. **Refresh** lists existing Active/Done durable IDs
-and generations with bounded user names and metadata revisions, 25 per page
-(50 maximum at the store). Host control sessions carry a fixed name such as
-**Session routing** or **Maintenance**; only preserved legacy sessions are
-explicitly unnamed.
-Selection reads actual typed question history and current task records, never
-a fabricated conversation or progress.
-Next session/question/task/evidence controls are independently bounded.
-Select an exact task from the current page and choose **Inspect exact selected
-task** for its current durable source/state/question and conflict tokens.
-Selection alone does nothing. **Cancel inspected pre-dispatch wait** is a
-separate deliberate action available only for an admitted current-run
-local-version question still waiting before dispatch. It shares the exact
-typed/activated-voice task workflow and commits task/question/audit atomically.
-Stale, expired, foreign, prior-run, answered, dispatched and Unknown work
-refuses; no worker termination or replay is claimed. The native question's
-Cancel button uses that same host workflow, and committed exact-text
-cancellation closes its outstanding native wait without a late answer.
-**Read selected evidence** uses the separate diagnostic/audit projection;
-missing conversation/session sources remain unavailable.
+Choose **Sessions** or type `open sessions` to open Chat. In the selected conversation, choose **More session actions > Activity** and **Refresh requests**. Select a request and choose **Check selected request**. Selecting it alone doesn't cancel it.
+
+If **Cancel selected request** is available, check the request before cancelling. A cancellation request doesn't prove the work stopped. Use **Check work** to see the current outcome. **Session logs** and **Session audit** are separate reads.
 
 Selection and browsing do not redirect questions, approvals, voice input or
 the session message box, and never resume. **Mark Done** and
-**Resume session** are explicit actions on the displayed ID
-and expected generation. Live/Unknown work and unresolved questions block
+**Restore session** take effect in one click on the exact session shown.
+Check any unsent message first. Live/Unknown work and unresolved questions block
 them; Kora does not cancel or abandon work to make them eligible. Ownership,
 privacy, call policy/revision, committed control intent and atomic authoritative
 audit are checked by the writer, not inferred from the display. A conflict or
 failure reports refusal/recovery; refresh before retrying.
 
-Enter a name and choose **Create session** to deliberately create
-a new immutable session ID, Active generation 1 and metadata revision 1.
+Choose **New session** for an empty Active conversation with its own ID and metadata revision.
 This creates no execution task, executor, model context, question, approval or
 permission; Kora retains an administrative control intent/receipt for audit.
-**Rename selected session** applies only to the displayed exact ID and its observed
-generation/metadata revision. Duplicate names are permitted, never ambiguous
-authority. A stale edit is refused: refresh and select the exact ID again.
+Right-click the session and choose **Rename**. Duplicate names are permitted. If the session changed, select the correct one and check its current name before editing.
 Rename is allowed on Done or unresolved-work sessions without resuming,
 abandoning or resolving work, changing grants or extending meaningful activity.
 
@@ -517,28 +473,18 @@ Names must be nonblank NFC Unicode with no surrounding whitespace, at most
 or line/paragraph separators. Invalid names are refused, never silently
 normalized/truncated. Names are intentional private content, stored only in
 the existing private interaction partition, not raw audit/log/activity content.
-The validated transactional v1-to-v2 metadata upgrade and v3 task consolidation preserve existing
-authority/history and does not invent names. Missing/corrupt/unsupported data
-is unavailable, never replaced with empty authority. Create/Rename require
-the same fresh original-user ownership/privacy/call admission and required
-atomic audit as lifecycle controls; protected/unknown call state denies them.
+If Kora can't verify the session, it doesn't invent a name or treat it as a new conversation. Creation and renaming aren't available during protected calls.
 
 Done/resume each advance generation and invalidate old scoped authority.
 Perpetual records remain independent. Resume does not rerun tasks, revive
 approvals or restore/transmit old context. Privacy closure clears this window.
-Full conversations, general effect work queues, name-based voice targeting, automatic archive,
-full recoverable-copy deletion/retention, export and scheduling are not delivered. No live visual,
-screen-reader or OS-session acceptance is claimed by fixture tests.
 
 ### Bounded passive interaction history
 
-Select a session or enter its canonical exact ID, then explicitly **Load history**.
-Next continues the bounded original snapshot; later appends require a fresh read.
-Select a receipt and **Open record details** to freshly resolve its exact retained provenance into the passive native viewer.
+In **Activity**, choose **Read activity**. **More activity** continues the same snapshot; read again to see newer records. Select an entry and choose **Selected activity details** to inspect it without repeating the action.
 
-**Search history** accepts lexical words and optional receipt kind, task state, decision, question status and answer-channel choices, each with explicit **Any**.
-Predicates AND-compose; editing retires results without reading. Enter searches, Next continues, Cancel suppresses pending results, and Clear/Escape clears query, predicates and results.
-Engineering receipt/task/request/source-ID predicates and revision/generation/sequence ranges remain retired. Ordinary receipt states are passive search choices, not current task, answer or approval authority.
+Choose **Find in activity**. Enter whole words and optionally filter by **Activity**, **Request state**, **Decision**, **Question state** and **Answer channel**. Leave a filter on **Any** to include all its values. A result must match all the filters.
+Choose **Find**, then **More matches** if available. **Stop search** stops a search in progress and **Clear** removes the query, filters and results. Finding a recorded decision doesn't approve a new action.
 
 History remains passive: no question answer, approval, replay, task execution, activity renewal or implicit source repair. Unavailable/redacted citations remain explicit; privacy/source/lifetime changes fence late content. Internal exact receipt identity and snapshot validation remains authoritative.
 
@@ -547,7 +493,7 @@ There is no normal enqueue, dispatch, reorder or expired replacement route; reta
 
 ### Logical session disposition
 
-For a conversation with running work, **Review stop and delete** offers **Stop this conversation's running work, then delete this conversation** as one separately confirmed operation. Review itself stops nothing and preserves input.
+For a conversation with running work, choose **Activity > Stop work and delete this conversation...**. Review itself stops nothing and preserves input. Only **Confirm stop and delete** authorizes the operation for that conversation.
 Read the conversation name, exact unsent/pending input and retained-data disclosure, then explicitly choose **Confirm stop and delete** or **Cancel deletion**.
 The review is scrollable and keyboard-focusable; neither opening it nor pressing a navigation control confirms deletion.
 
@@ -555,11 +501,11 @@ After confirmation, Kora waits for the exact owned provider/tool resources, not 
 Cancel deletion while joining prevents delayed deletion but does not abandon an accepted stop's resource ownership. **Work stopped; not deleted** is a partial outcome, not rollback: obtain fresh review before deletion.
 Unconfirmed deletion receipts require inspection, not automatic retry. Only confirmed deletion discards the reviewed conversation's input; other memory buffers, independent audit/diagnostics, Perpetual grants and external copies keep their existing rules.
 
-For explicit removal from the live workspace, select the exact existing ID and
-choose **Preview removal**. Review the displayed ID, name (only a
-label), generation, metadata revision, row counts and retained-data warning.
-Nothing changes during preview. **Confirm removal** is a separate
-deliberate action using that single-use host-held preview. There is no
+To delete a session, select it and choose **Delete session...**. Check the
+conversation and the warning. Expand **What will be deleted and kept** for
+the exact ID, name, generation, metadata revision, counts and exclusions.
+Nothing is deleted until you choose **Delete session** in the question.
+Choose **Cancel** or press **Escape** to keep it. There is no
 typed `session delete`, model, name-based or automatic deletion route.
 
 Original typed/current-name activated voice may open this **same preview** with `review session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>`. Separately, `confirm session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` confirms only the matching open preview.
@@ -701,13 +647,18 @@ content, selects a session or resurrects a closed/historical question.
 Navigation status is separate; answer or cancel only through the existing
 explicit controls.
 
-Choose **Documentation**, select a guide page, then **Open details** to read
-that exact page in a separate native window. Its host-owned title, provenance,
-revision, digest and sensitivity stay outside the document. Opening the same
-page again activates its existing viewer; it does not regenerate the page or
-silently replace an older revision.
+### Find a Help page
 
-Use the native Rendered/Source and search controls to inspect the complete
+In the workbench, choose **Help** to open **Documentation**. Type in **Search help pages**.
+The list shows pages with all your search words in the title or text. Typing doesn't move the page you're reading.
+
+Choose a result, even the current page, to jump to the best matching section. A title-only match opens at the top. **Clear documentation search** shows all pages and puts the cursor back in the search box without moving your place in the guide.
+
+Follow a topic link to read another page or section in Help. A setting link opens Settings filtered to that setting. It doesn't change the setting.
+
+### Read a document in Details
+
+In a Details reader, use the Rendered/Source and search controls to inspect the complete
 admitted item. Native headings and code are styled; emphasis is plain text,
 and tables, images, HTML and diagrams use labelled exact-source fallback.
 Use **Plain text** for cross-block selection/search. **Ctrl+F** finds,
@@ -747,7 +698,7 @@ Search accepts at most **256 characters**. Closing/hiding details is
 presentation only; it does not stop work, finish a session or delete source.
 Privacy closure clears and closes details rather than restoring them on unlock.
 
-This is an embedded-document reader, not durable conversation history or
+This is a document reader, not durable conversation history or
 general response routing. Full conversation/history, verbal detail offers, rich HTML,
 diagrams, export and full script/diff review remain planned. Native visual and
 assistive-technology trials remain pending.

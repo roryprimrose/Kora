@@ -222,8 +222,6 @@ public sealed class PermissionGrantsWindowTests
     [InlineData(true, "selection")]
     [InlineData(false, "filter")]
     [InlineData(true, "filter")]
-    [InlineData(false, "group")]
-    [InlineData(true, "group")]
     [InlineData(false, "authority")]
     [InlineData(true, "authority")]
     [InlineData(false, "privacy")]
@@ -234,6 +232,8 @@ public sealed class PermissionGrantsWindowTests
     [InlineData(true, "dispose")]
     [InlineData(false, "close")]
     [InlineData(true, "close")]
+    [InlineData(false, "refresh")]
+    [InlineData(true, "refresh")]
     public async Task RetiringReviewRemovesNativeTextSelectionAndAccessibleValueWithoutRevocation(bool batch, string retirement)
     {
         await HeadlessSession.RunAsync(async () =>
@@ -269,12 +269,12 @@ public sealed class PermissionGrantsWindowTests
                 {
                     case "selection": list.SelectedItem = null; break;
                     case "filter": model.ActionIdFilter = "other.action"; break;
-                    case "group": model.Grouping = "Artefact type"; break;
                     case "authority": access.ControlRevision++; model.SynchronizeAuthority(); break;
                     case "privacy": access.CanInspect = false; model.SynchronizeAuthority(); break;
                     case "hide": window.Hide(); model.SynchronizeAuthority(); break;
                     case "dispose": model.Dispose(); break;
                     case "close": window.Close(); break;
+                    case "refresh": await model.RefreshAsync(f.Token); break;
                     default: throw new InvalidOperationException("Unknown test retirement.");
                 }
                 window.UpdateLayout();
@@ -325,7 +325,7 @@ public sealed class PermissionGrantsWindowTests
     }
 
     [WindowsFact]
-    public async Task NativeSharedInventoryGroupsPassivelyAndRoutesUriEditsWithoutExactGrantAuthority()
+    public async Task NativeWebsiteRuleReviewDoesNotChangeExactAuthority()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -351,20 +351,19 @@ public sealed class PermissionGrantsWindowTests
                 model.CanRemoveUriRule.Should().BeTrue();
                 model.PreviewBatchCommand.CanExecute(null).Should().BeFalse();
                 var events = f.Count("security_audit_events");
-                var grouping = window.FindControl<ComboBox>("PermissionGrouping")!;
-                ControlAutomationPeer.CreatePeerForElement(grouping)!.GetName().Should().Contain("no read or group selection");
-                grouping.SelectedItem = "Artefact type";
-                model.PermissionRows.Select(row => row.GroupHeading).Should().Equal("URI pattern (1)", "Unknown (1)");
-                list.SelectedItem.Should().BeNull();
-                model.CanRemoveUriRule.Should().BeFalse();
+                window.UpdateLayout();
+                var review = window.GetVisualDescendants().OfType<Button>().Single(button =>
+                    ReferenceEquals(button.DataContext, uriRow) && Equals(button.Content, "Remove…"));
+                review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                model.UriRemovalReview.Should().Contain("https://example.com/*");
                 f.Count("security_audit_events").Should().Be(events);
                 preferences.Saves.Should().Be(0);
-                list.SelectedItem = model.PermissionRows.Single(row => row.Grant is UriPermissionGrant);
                 var remove = window.FindControl<Button>("RemoveUriPermission")!;
                 remove.IsEnabled.Should().BeTrue();
                 await ((AsyncCommand)remove.Command!).ExecuteAsync();
                 policy.IsPreapproved(new("https://example.com/page")).Should().BeFalse();
                 list.ItemCount.Should().Be(1);
+                window.FindControl<Expander>("WebsiteRules")!.IsExpanded = true;
                 var input = window.FindControl<TextBox>("UriPermissionPattern")!;
                 input.Text = "https://new.example/*";
                 var add = window.FindControl<Button>("AddUriPermission")!;

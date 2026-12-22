@@ -194,6 +194,34 @@ public sealed class ModelPickerListTests
     }
 
     [Fact]
+    public async Task AccountLinkNamesTheServiceAndDoesNotInvokeAModelOrARetiredGroup()
+    {
+        await HeadlessSession.RunAsync(() =>
+        {
+            var group = new ChatModelGroup(ProviderService.Claude, "Claude · Online", "Kora can't use the saved sign-in.",
+                [], [], [], false, new()) { Recovery = ChatModelGroup.RecoveryAction.SignInAgain };
+            var picker = new ModelPickerList { Groups = new[] { group } };
+            var requests = new List<ChatModelGroup>();
+            picker.RecoveryRequested += (_, target) => requests.Add(target);
+            picker.RowInvoked += (_, _) => throw new InvalidOperationException("Recovery cannot select a model.");
+            var window = new Window { Content = picker, Width = 400, Height = 300 };
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                var link = picker.GetVisualDescendants().OfType<Button>()
+                    .Single(button => button.IsEffectivelyVisible && button.Content is "Sign in again");
+                AutomationProperties.GetName(link).Should().Be("Sign in again · Claude");
+                link.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                picker.Groups = Array.Empty<ChatModelGroup>();
+                link.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                requests.Should().ContainSingle().Which.Should().BeSameAs(group);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
     public async Task DisabledOnlineRowsNameTheirReasonAndOfferNoDetails()
     {
         await HeadlessSession.RunAsync(() =>

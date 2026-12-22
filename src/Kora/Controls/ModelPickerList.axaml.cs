@@ -78,6 +78,16 @@ public sealed partial class ModelPickerList : UserControl
         remove => RemoveHandler(PinToggledEvent, value);
     }
 
+    public event EventHandler<ChatModelGroup>? RecoveryRequested;
+
+    private void OnRecovery(object? sender, RoutedEventArgs args)
+    {
+        args.Handled = true;
+        if (!SettingsPresentation && sender is Button { DataContext: ChatModelGroup { RecoveryLabel: not null } group }
+            && Groups?.Cast<ChatModelGroup>().Contains(group) == true)
+        { RecoveryRequested?.Invoke(this, group); }
+    }
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);

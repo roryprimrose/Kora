@@ -65,7 +65,7 @@ public sealed partial class SessionsConversationTests
             var view = surface is "primary" ? new SessionInteractionView { DataContext = model } : null;
             Window window = surface switch
             {
-                "sessions" => new SessionsWindow(model, owner),
+                "sessions" => new ChatTestWindow(model, owner),
                 "compact" => new CompactSessionWindow(model, owner),
                 _ => new Window { Content = view },
             };
@@ -78,13 +78,14 @@ public sealed partial class SessionsConversationTests
                 await model.SelectAsync(model.Sessions.Single());
                 await model.ReadConversationAsync();
                 model.ComposerBody = "original local no-tools question";
-                var controls = (Control?)view ?? window;
+                var chat = view ?? (window as ChatTestWindow)?.Chat;
+                var controls = (Control?)chat ?? window;
                 controls.FindControl<Button>("SubmitLocalAnswer").Should().BeNull();
-                controls.FindControl<Button>(surface is "primary" ? "SubmitMessage" : "SubmitConversation")!
+                controls.FindControl<Button>(chat is null ? "SubmitConversation" : "SubmitMessage")!
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 operation = window switch
                 {
-                    SessionsWindow sessions => sessions.ConversationOperation,
+                    ChatTestWindow sessions => sessions.Chat.Operation,
                     CompactSessionWindow compact => compact.ConversationOperation,
                     _ => view!.Operation,
                 };
@@ -104,11 +105,11 @@ public sealed partial class SessionsConversationTests
                 var originalRetained = stored;
                 if (terminal is "cancel")
                 {
-                    if (view is not null)
+                    if (chat is not null)
                     {
-                        view.FindControl<Button>("StopLocalAnswer")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                        await view.CancellationOperation;
-                        view.Operation.Should().BeSameAs(operation, "Stop must not replace the owned answer join");
+                        chat.FindControl<Button>("StopLocalAnswer")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        await chat.CancellationOperation;
+                        chat.Operation.Should().BeSameAs(operation, "Stop must not replace the owned answer join");
                     }
                     else { await model.CancelRunningConversationAsync(); }
                     model.ProvisionalAnswer.Should().BeEmpty();
@@ -283,7 +284,7 @@ public sealed partial class SessionsConversationTests
             var view = surface is "primary" ? new SessionInteractionView { DataContext = model } : null;
             Window window = surface switch
             {
-                "sessions" => new SessionsWindow(model, owner),
+                "sessions" => new ChatTestWindow(model, owner),
                 "compact" => new CompactSessionWindow(model, owner),
                 _ => new Window { Content = view, Width = 1200, Height = 1000 },
             };
@@ -299,13 +300,13 @@ public sealed partial class SessionsConversationTests
                 var source = model.ConversationMessages.Single();
                 const string followup = "  expand this exact answer\r\n e\u0301  ";
                 model.ComposerBody = followup;
-                if (view is null) { window.FindControl<ListBox>("AnswerSourceRecords")!.ScrollIntoView(source); }
+                if (window is CompactSessionWindow) { window.FindControl<ListBox>("AnswerSourceRecords")!.ScrollIntoView(source); }
                 window.UpdateLayout();
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                 window.GetVisualDescendants().OfType<Button>().Single(button =>
                     string.Equals(button.Name, "ReplyToAssistantAnswer", StringComparison.Ordinal)
                     && ReferenceEquals(button.DataContext, source)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await (view?.Operation ?? owner.ReplyOperation);
+                await (view?.Operation ?? (window as ChatTestWindow)?.Chat.Operation ?? owner.ReplyOperation);
                 model.HasAssistantReply.Should().BeTrue(model.ConversationStatus);
                 await model.SubmitLocalAnswerAsync();
                 model.ConversationStatus.Should().Contain("Reply mode requires");

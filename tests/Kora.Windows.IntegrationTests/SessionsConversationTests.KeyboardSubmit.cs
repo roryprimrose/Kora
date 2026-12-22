@@ -32,7 +32,7 @@ public sealed partial class SessionsConversationTests
             await using var composition = new Composition(f, adapter: adapter);
             var model = composition.Model;
             var owner = new SessionsPresentationOwner(model);
-            Window window = compact ? new CompactSessionWindow(model, owner) : new SessionsWindow(model, owner);
+            Window window = compact ? new CompactSessionWindow(model, owner) : new ChatTestWindow(model, owner);
             window.Show();
             try
             {
@@ -41,10 +41,10 @@ public sealed partial class SessionsConversationTests
                 model.ComposerBody = "other topic remains unsent";
                 await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId != original));
                 const string body = "  exact keyboard message e\u0301\U0001f642\r\nend  ";
-                var editor = window.FindControl<TextBox>("ConversationComposer")!;
+                var editor = HostedSearchFixture.Composer(window);
                 editor.Text = body;
                 var clicks = 0;
-                window.FindControl<Button>("SubmitConversation")!.Click += (_, _) => clicks++;
+                HostedSearchFixture.Submit(window).Click += (_, _) => clicks++;
                 editor.Focus().Should().BeTrue();
                 window.KeyPress(Key.Enter, RawInputModifiers.Control, PhysicalKey.Enter, "\r");
                 window.KeyRelease(Key.Enter, RawInputModifiers.Control, PhysicalKey.Enter, "\r");
@@ -85,15 +85,15 @@ public sealed partial class SessionsConversationTests
             var model = composition.Model;
             model.BindPromptSubmissionDefaults(() => PromptSubmissionDefaults.Default with { EnterSubmits = false });
             var owner = new SessionsPresentationOwner(model);
-            Window window = compact ? new CompactSessionWindow(model, owner) : new SessionsWindow(model, owner);
+            Window window = compact ? new CompactSessionWindow(model, owner) : new ChatTestWindow(model, owner);
             window.Show();
             try
             {
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
-                var editor = window.FindControl<TextBox>("ConversationComposer")!;
+                var editor = HostedSearchFixture.Composer(window);
                 var clicks = 0;
-                window.FindControl<Button>("SubmitConversation")!.Click += (_, _) => clicks++;
+                HostedSearchFixture.Submit(window).Click += (_, _) => clicks++;
                 foreach (var modifiers in new[] { RawInputModifiers.None, RawInputModifiers.Shift,
                     RawInputModifiers.Alt, RawInputModifiers.Meta, RawInputModifiers.Control | RawInputModifiers.Shift,
                     RawInputModifiers.Control | RawInputModifiers.Alt, RawInputModifiers.Control | RawInputModifiers.Meta })
@@ -108,7 +108,9 @@ public sealed partial class SessionsConversationTests
                     clicks.Should().Be(0);
                 }
                 editor.Text = "still unsent";
-                window.FindControl<TextBox>("ConversationQuery")!.Focus().Should().BeTrue();
+                var search = window is ChatTestWindow chat ? HostedSearchFixture.OpenContentQuery(chat)
+                    : window.FindControl<TextBox>("ConversationQuery")!;
+                search.Focus().Should().BeTrue();
                 window.KeyPress(Key.Enter, RawInputModifiers.Control, PhysicalKey.Enter, "\r");
                 window.KeyRelease(Key.Enter, RawInputModifiers.Control, PhysicalKey.Enter, "\r");
                 await KeyboardSubmitOperation(window);
@@ -137,15 +139,15 @@ public sealed partial class SessionsConversationTests
             var defaults = PromptSubmissionDefaults.Default;
             model.BindPromptSubmissionDefaults(() => defaults);
             var owner = new SessionsPresentationOwner(model);
-            Window window = compact ? new CompactSessionWindow(model, owner) : new SessionsWindow(model, owner);
+            Window window = compact ? new CompactSessionWindow(model, owner) : new ChatTestWindow(model, owner);
             window.Show();
             try
             {
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
-                var editor = window.FindControl<TextBox>("ConversationComposer")!;
+                var editor = HostedSearchFixture.Composer(window);
                 var clicks = 0;
-                window.FindControl<Button>("SubmitConversation")!.Click += (_, _) => clicks++;
+                HostedSearchFixture.Submit(window).Click += (_, _) => clicks++;
                 editor.Text = "first line";
                 editor.CaretIndex = editor.Text.Length;
                 editor.Focus().Should().BeTrue();
@@ -247,17 +249,17 @@ public sealed partial class SessionsConversationTests
             await using var composition = new Composition(f, adapter: adapter);
             var model = composition.Model;
             var owner = new SessionsPresentationOwner(model);
-            Window window = compact ? new CompactSessionWindow(model, owner) : new SessionsWindow(model, owner);
+            Window window = compact ? new CompactSessionWindow(model, owner) : new ChatTestWindow(model, owner);
             window.Show();
             try
             {
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
                 const string body = "unsent through refused admission";
-                var editor = window.FindControl<TextBox>("ConversationComposer")!;
+                var editor = HostedSearchFixture.Composer(window);
                 editor.Text = body;
                 var clicks = 0;
-                window.FindControl<Button>("SubmitConversation")!.Click += (_, _) => clicks++;
+                HostedSearchFixture.Submit(window).Click += (_, _) => clicks++;
                 checkpoint.Commit = () => Dispatcher.UIThread.Invoke(() =>
                 {
                     model.CanSubmitConversation.Should().BeFalse();
@@ -309,14 +311,14 @@ public sealed partial class SessionsConversationTests
             await using var composition = new Composition(f, adapter: adapter);
             var model = composition.Model;
             var owner = new SessionsPresentationOwner(model);
-            Window window = compact ? new CompactSessionWindow(model, owner) : new SessionsWindow(model, owner);
+            Window window = compact ? new CompactSessionWindow(model, owner) : new ChatTestWindow(model, owner);
             window.Show();
             try
             {
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
                 var target = model.SelectedSessionRecord!;
-                var editor = window.FindControl<TextBox>("ConversationComposer")!;
+                var editor = HostedSearchFixture.Composer(window);
                 editor.Text = "preserved stale-target input";
                 var retired = await composition.Workspace.ChangeLifecycleAsync(target.Authority.SessionId,
                     target.Authority.Generation, false, Kora.Core.Hosting.RequestOrigin.LocalUi, f.Token);
@@ -351,18 +353,18 @@ public sealed partial class SessionsConversationTests
             await using var composition = new Composition(f, adapter: adapter);
             var model = composition.Model;
             var owner = new SessionsPresentationOwner(model);
-            Window window = compact ? new CompactSessionWindow(model, owner) : new SessionsWindow(model, owner);
+            Window window = compact ? new CompactSessionWindow(model, owner) : new ChatTestWindow(model, owner);
             window.Show();
             try
             {
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
                 model.ComposerBody = "first question";
-                window.FindControl<Button>("SubmitConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                HostedSearchFixture.Submit(window).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await KeyboardSubmitOperation(window);
                 await model.ReadConversationAsync();
                 await model.ReplyToAnswerAsync(model.ConversationMessages.Single());
-                var editor = window.FindControl<TextBox>("ConversationComposer")!;
+                var editor = HostedSearchFixture.Composer(window);
                 editor.Text = "follow-up remains unsent";
                 editor.Focus().Should().BeTrue();
                 window.KeyPress(Key.Enter, RawInputModifiers.Control, PhysicalKey.Enter, "\r");
@@ -381,7 +383,7 @@ public sealed partial class SessionsConversationTests
 
     private static Task KeyboardSubmitOperation(Window window) => window switch
     {
-        SessionsWindow sessions => sessions.ConversationOperation,
+        ChatTestWindow chat => chat.Chat.Operation,
         CompactSessionWindow compact => compact.ConversationOperation,
         _ => throw new ArgumentException("Expected a session composer window.", nameof(window)),
     };

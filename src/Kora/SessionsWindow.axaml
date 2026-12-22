@@ -1,8 +1,0 @@
-<Window x:Class="Kora.SessionsWindow"
-    xmlns="https://github.com/avaloniaui"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Sessions - authoritative work and durable history" Icon="/Assets/Kora.ico"
-    Width="1180" Height="900" MinWidth="900" MinHeight="700"
-    Background="{DynamicResource KoraWindowBackgroundBrush}"
-    Foreground="{DynamicResource KoraForegroundBrush}" WindowStartupLocation="CenterScreen">
-</Window>

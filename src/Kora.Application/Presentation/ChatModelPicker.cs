@@ -2,6 +2,7 @@ using System.Globalization;
 using Kora.Application.Configuration;
 using Kora.Core.Configuration;
 using Kora.Core.Providers;
+using RecoveryAction = Kora.Application.Presentation.ChatModelGroup.RecoveryAction;
 
 namespace Kora.Application.Presentation;
 
@@ -41,7 +42,8 @@ internal static class ChatModelPicker
     /// Composer groups for one inspected chat draft. Pins are null when the saved list is unreadable.
     /// A seeded on-device default permits explicit processing review; independent restrictions disable online rows.
     /// </summary>
-    public static IReadOnlyList<ChatModelGroup> Build(SessionProviderDraft draft, string? search, PinnedModels? pins, ModelPickerSections sections)
+    public static IReadOnlyList<ChatModelGroup> Build(SessionProviderDraft draft, string? search, PinnedModels? pins, ModelPickerSections sections,
+        ProviderCatalogueRefreshState? refresh = null, Func<ProviderService, HostedModelAccount>? account = null)
     {
         var query = search?.Trim() ?? string.Empty;
         var groups = new List<ChatModelGroup>();
@@ -55,18 +57,79 @@ internal static class ChatModelPicker
             var appTuple = draft.App.For(service);
             var appState = ProviderProfileRules.Explain(service, appTuple, draft.Observation, draft.ObservedAt);
             var appModel = appState == ProviderSelectionAvailability.Available ? appTuple!.Model : null;
-            IReadOnlyList<ChatModelRow> defaults = query.Length == 0 ? [AppDefaultRow(draft, service, appTuple, appState, blocked)] : [];
+            var hosted = service is ProviderService.Copilot or ProviderService.Claude;
+            var hasModels = listable && draft.Observation.For(service).Models.Count != 0;
+            // Without a live catalogue the absence of a saved starting choice is still known independently.
+            var showDefault = !hosted || hasModels || refresh is null && appTuple is null;
+            IReadOnlyList<ChatModelRow> defaults = query.Length == 0 && showDefault
+                ? [AppDefaultRow(draft, service, appTuple, appState, blocked)] : [];
             var (pinned, other) = Sections(service, listable ? draft.Observation.For(service).Models : [], listable, pins, query, model =>
             {
                 var current = draft.Effective is { } effective && effective.Service == service && effective.Model == model.Id;
                 return (Marks(("Starting model", model.Id == appModel), ("Current", current)), current);
             }, blocked);
             if (query.Length != 0 && pinned.Count == 0 && other.Count == 0) { continue; }
-            var status = blocked is not null ? ModelSelectionText.OnlineServiceInOnDeviceChat(service, state)
-                : listable ? null : ModelSelectionText.Unavailable(SettingsText.Service(service), service, state);
-            groups.Add(new(service, title, status, defaults, pinned, other, query.Length != 0, sections));
+            var recovery = RecoveryAction.None;
+            string? status;
+            if (hosted && !hasModels)
+            {
+                (status, recovery) = HostedStatus(service, state, refresh?.For(service), account?.Invoke(service) ?? HostedModelAccount.Unknown);
+            }
+            else if (!listable) { status = ModelSelectionText.Unavailable(SettingsText.Service(service), service, state); }
+            else if (hosted && refresh?.For(service).Failure is not null)
+            {
+                status = "Kora couldn't refresh the model list. You can still use the last checked list while it's valid.";
+                recovery = RecoveryAction.CheckAvailability;
+            }
+            else { status = null; }
+            if (blocked is not null)
+            {
+                status = ModelSelectionText.OnlineServiceInOnDeviceChat(service, state, status);
+                recovery = RecoveryAction.None;
+            }
+            groups.Add(new(service, title, status, defaults, pinned, other, query.Length != 0, sections)
+            { Recovery = recovery, Session = draft.Saved.Session });
         }
         return groups;
+    }
+
+    private static (string Status, RecoveryAction Recovery) HostedStatus(ProviderService service,
+        ProviderSelectionAvailability state, ProviderCatalogueServiceState? refresh, HostedModelAccount account)
+    {
+        var settings = "Settings > Models > " + SettingsText.Service(service);
+        if (account == HostedModelAccount.SettingsUnknown)
+        { return ("Kora couldn't confirm whether online models are allowed. Check Settings > Models.", RecoveryAction.None); }
+        if (account == HostedModelAccount.OnlineDisabled)
+        { return ("Online models are off. Turn on Allow online models in Settings > Models > All chats.", RecoveryAction.None); }
+        if (refresh?.Phase == ProviderCatalogueRefreshPhase.WaitingForAdmission)
+        { return ("Kora needs private access to check models. Unlock the window that owns this session.", RecoveryAction.None); }
+        if (account == HostedModelAccount.Unavailable)
+        { return ($"Kora can't access this account. Check {settings}.", RecoveryAction.None); }
+        if (account == HostedModelAccount.CliRequired)
+        { return ($"Kora needs a verified GitHub Copilot CLI. Check its setup in {settings}.", RecoveryAction.None); }
+        if (account == HostedModelAccount.SigningIn)
+        { return ($"GitHub sign-in is in progress. Follow the instructions in {settings}.", RecoveryAction.None); }
+        if (account == HostedModelAccount.SignInAgain)
+        { return ("Kora can't use the saved sign-in.", RecoveryAction.SignInAgain); }
+        if (account == HostedModelAccount.SignedOut)
+        { return ("You're not signed in.", RecoveryAction.SignIn); }
+        if (refresh?.Phase == ProviderCatalogueRefreshPhase.Refreshing)
+        { return ("Kora is checking the model list. Models will appear here when the check finishes.", RecoveryAction.None); }
+        if (refresh is null)
+        {
+            return (state == ProviderSelectionAvailability.SignInRequired
+                ? $"Sign in under {settings} to see models."
+                : $"Kora couldn't load the model list. Check {settings}.", RecoveryAction.None);
+        }
+        var message = refresh.Phase switch
+        {
+            ProviderCatalogueRefreshPhase.NotLoaded => "Kora hasn't checked the model list yet.",
+            ProviderCatalogueRefreshPhase.Failed => "Kora couldn't refresh the model list.",
+            _ when state == ProviderSelectionAvailability.NoSavedChoice => "This service offered no models at the last check.",
+            _ when account == HostedModelAccount.SignedIn => "You're signed in, but Kora couldn't load the model list.",
+            _ => "Kora couldn't confirm which models are available.",
+        };
+        return (message, RecoveryAction.CheckAvailability);
     }
 
     /// <summary>
@@ -129,7 +192,7 @@ internal static class ChatModelPicker
         if (service == ProviderService.Local ? !execution.LocalModelsEnabled : !execution.HostedModelsEnabled)
         { return (service == ProviderService.Local ? "On-device models are turned off." : "Online models are turned off.")
             + (service == ProviderService.Local ? " Turn on Allow on-device models under Models > Ollama."
-                : " Turn on Allow online models under Models > For new chats."); }
+                : " Turn on Allow online models under Models > All chats."); }
         var current = snapshot.Observation.For(service);
         var phase = refresh?.For(service).Phase;
         if (phase is ProviderCatalogueRefreshPhase.NotLoaded or ProviderCatalogueRefreshPhase.Refreshing)
@@ -198,6 +261,7 @@ internal static class ChatModelPicker
         var label = available
             ? "Starting model · " + draft.Observation.For(service).Models.Single(model => model.Id == appTuple!.Model).Label
             : "Starting model · unavailable: " + (appState == ProviderSelectionAvailability.NoSavedChoice
+                || appTuple is null && service is ProviderService.Claude or ProviderService.Copilot
                 ? "no model was saved for this provider" : ModelSelectionText.Reason(service, appState));
         var current = draft.Availability == ProviderSelectionAvailability.Available && draft.Saved.Desired.Binding is null
             && draft.EffectiveService == service;

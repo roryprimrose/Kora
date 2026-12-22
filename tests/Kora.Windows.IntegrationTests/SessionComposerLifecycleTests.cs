@@ -47,7 +47,15 @@ public sealed class SessionComposerLifecycleTests
             var decisions = 0;
             model.DecideComposerDraft = () => { decisions++; return Task.FromResult(ComposerDraftDecision.Cancel); };
 
-            if (route is "native") { await f.ChangeNativeLifecycleAsync(resume); }
+            if (route is "native")
+            {
+                await f.ChangeNativeLifecycleAsync(resume);
+                model.ComposerBody.Should().Be(TargetBody, "native lifecycle changes cannot discard an unsent message");
+                model.SelectedSessionRecord.Should().Be(f.Target);
+                model.DecideComposerDraft = () => { decisions++; return Task.FromResult(ComposerDraftDecision.Discard); };
+                await model.DiscardComposerBufferAsync();
+                await f.ChangeNativeLifecycleAsync(resume);
+            }
             else
             {
                 var command = new SessionCommand(resume ? SessionCommandOperation.Resume : SessionCommandOperation.Done,
@@ -72,7 +80,7 @@ public sealed class SessionComposerLifecycleTests
             changed.Authority.IsActive.Should().Be(resume);
             changed.Authority.Generation.Value.Should().Be(f.Target.Authority.Generation.Value + 1);
             stale().Should().BeFalse();
-            decisions.Should().Be(0, "target lifecycle retirement remains intentional, not a new Discard policy");
+            decisions.Should().Be(route is "native" ? 1 : 0, "only the explicit discard asks for a decision");
             model.ComposerBody.Should().BeEmpty();
             var originalModel = model;
             f.Controller.Open();
@@ -80,18 +88,16 @@ public sealed class SessionComposerLifecycleTests
             // Compacting with the retired chat deselected opens the most recent Active chat; join that first.
             await f.Controller.InteractionOperation;
             await f.Interaction.SessionView.Operation;
-            // Opening management refreshes the shared list, after which the chat reopens its most recent chat.
             await f.WhenSettledAsync();
             model = f.Model;
             await model.RefreshAsync();
             await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == otherAuthority.SessionId));
             model.ComposerBody.Should().Be(OtherBody);
             model.Should().BeSameAs(originalModel, "exact-session retirement must not dispose the shared buffer owner");
-            f.Workspace.IsVisible.Should().BeTrue();
+            f.Interaction.IsSessionWorkspacePresented.Should().BeTrue();
             f.Compact.IsVisible.Should().BeTrue();
             model.CanRead.Should().BeTrue();
             model.CanSubmitConversation.Should().BeTrue();
-            f.Workspace.FindControl<TextBox>("ConversationComposer")!.Text.Should().Be(OtherBody);
             f.Compact.FindControl<TextBox>("ConversationComposer")!.Text.Should().Be(OtherBody);
             f.Interaction.SessionView.FindControl<TextBox>("SessionComposer")!.Text.Should().Be(OtherBody);
             f.Interaction.SessionView.DataContext.Should().BeSameAs(model);
@@ -131,10 +137,9 @@ public sealed class SessionComposerLifecycleTests
                 model.SelectedSessionRecord.Should().BeNull();
                 model.CanSubmitConversation.Should().BeFalse();
                 model.ConversationMessages.Should().BeEmpty();
-                f.Workspace.FindControl<Button>("Done")!.IsEnabled.Should().BeFalse();
-                f.Workspace.FindControl<Button>("Resume")!.IsEnabled.Should().BeFalse();
-                f.Workspace.FindControl<Button>("SubmitConversation")!.IsEnabled.Should().BeFalse();
-                f.Workspace.FindControl<TextBox>("ConversationComposer")!.Text.Should().BeNullOrEmpty();
+                f.Interaction.SessionView.FindControl<Button>("ChatMarkSessionDone")!.IsEnabled.Should().BeFalse();
+                f.Interaction.SessionView.FindControl<Button>("ChatResumeSession")!.IsEnabled.Should().BeFalse();
+                f.Interaction.SessionView.FindControl<Button>("SubmitMessage")!.IsEnabled.Should().BeFalse();
                 f.Compact.FindControl<TextBox>("ConversationComposer")!.Text.Should().BeNullOrEmpty();
                 f.Interaction.SessionView.FindControl<TextBox>("SessionComposer")!.Text.Should().BeNullOrEmpty();
                 await model.ListReloadOperation.WaitAsync(TimeSpan.FromSeconds(10), f.Native.Token);
@@ -269,13 +274,11 @@ public sealed class SessionComposerLifecycleTests
         internal NoAdmission Admission { get; } = new();
         internal SourceRetirementCheckpoint Checkpoint { get; } = new();
         internal SessionsWindowController Controller { get; private set; } = null!;
-        internal SessionsWindow Workspace { get; private set; } = null!;
         internal CompactSessionWindow Compact { get; private set; } = null!;
         internal ResponseWindow Interaction { get; private set; } = null!;
         internal SessionsViewModel Model { get; private set; } = null!;
         internal SessionWorkspaceEntry Target { get; private set; } = null!;
         internal SessionWorkspaceEntry Other { get; private set; } = null!;
-        private readonly IDisposable workspaceOpened;
         private readonly IDisposable compactOpened;
         private ResponseWindowController? responses;
 
@@ -284,8 +287,6 @@ public sealed class SessionComposerLifecycleTests
             var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
             Directory.CreateDirectory(parent);
             Native = new(parent, syntheticVoice: true, interactionCheckpoint: Checkpoint);
-            workspaceOpened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((window, _) =>
-            { Workspace = window; Model = (SessionsViewModel)window.DataContext!; });
             compactOpened = Window.WindowOpenedEvent.AddClassHandler<CompactSessionWindow>((window, _) => Compact = window);
         }
 
@@ -306,12 +307,12 @@ public sealed class SessionComposerLifecycleTests
                 NullLogger<SessionsViewModel>.Instance, conversation: conversation);
             Native.Main.BindSessionCommands(Native.Sessions);
             Controller.Bind();
-            Controller.Open();
             Controller.OpenCompact();
             responses = new(Native.Main, NullLogger<ResponseWindowController>.Instance);
             Controller.CreateInteraction = (model, owner) =>
-                Interaction = responses.PrepareSessions(model, owner, Controller.Open);
+                Interaction = responses.PrepareSessions(model, owner);
             await Controller.ShowInteractionAsync(true, static () => true);
+            Model = (SessionsViewModel)Interaction.SessionView.DataContext!;
             Model.SessionFilter = SessionListFilter.All;
             await Model.RefreshAsync();
             await Model.SelectAsync(Model.Sessions.Single(row => row.Authority.SessionId == Other.Authority.SessionId));
@@ -341,28 +342,16 @@ public sealed class SessionComposerLifecycleTests
 
         internal async Task ChangeNativeLifecycleAsync(bool resume)
         {
-            var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
-            {
-                if (string.Equals(args.PropertyName, nameof(SessionsViewModel.CanRead), StringComparison.Ordinal) && Model.CanRead)
-                { completed.TrySetResult(); }
-            }
-            Model.PropertyChanged += Changed;
-            try
-            {
-                var button = Workspace.FindControl<Button>(resume ? "Resume" : "Done")!;
-                button.IsEnabled.Should().BeTrue();
-                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await completed.Task.WaitAsync(Native.Token);
-            }
-            finally { Model.PropertyChanged -= Changed; }
+            var button = Interaction.SessionView.FindControl<Button>(resume ? "ChatResumeSession" : "ChatMarkSessionDone")!;
+            button.IsEnabled.Should().BeTrue();
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Interaction.SessionView.Operation.WaitAsync(Native.Token);
         }
 
         public void Dispose()
         {
             Controller?.Dispose();
             responses?.Dispose();
-            workspaceOpened.Dispose();
             compactOpened.Dispose();
             Native.Dispose();
         }

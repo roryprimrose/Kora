@@ -79,16 +79,73 @@ public sealed partial class SessionsProviderProfileTests
         finally { viewer.Close(); }
     }
 
-    private sealed class CachedPickerSource(IProviderCapabilityCatalogue catalogue) : IProviderCapabilityRefresh
+    internal sealed class CachedPickerSource(IProviderCapabilityCatalogue catalogue) : IProviderCapabilityRefresh
     {
         internal Func<Task>? Before { get; set; }
         internal int Calls { get; private set; }
+        internal ProviderService LastService { get; private set; }
         public async Task<ProviderCatalogueObservation> RefreshAsync(ProviderService service, Func<bool> admitted, CancellationToken token)
         {
             Calls++;
+            LastService = service;
             if (Before is { } before) { await before(); }
             return await catalogue.ObserveAsync(token);
         }
+    }
+
+    [Fact]
+    public async Task CheckingAnotherServiceIsExplicitAndDoesNotSelectItOrChangeTheComposer()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        var access = new WindowsSqliteSessionWorkspaceTests.Access();
+        var workspace = WindowsSqliteSessionWorkspaceTests.Service(f, access);
+        await using var admission = new AudioControlAdmission(f.Store, f.Store, new(f.Tasks));
+        var prefs = new LocalProviderProfilePreferences(f.Paths);
+        prefs.Save(new(ProviderService.Local,
+            [new(ProviderService.Local, new("account"), new(1), new("model"), new("effort"), new("window"))]));
+        var appBytes = prefs.Load()!.Serialize();
+        var source = new CachedPickerSource(new Catalogue(f.Time));
+        await using var cache = new ProviderCatalogueRefreshService(source, f.Time, NullLogger<ProviderCatalogueRefreshService>.Instance);
+        cache.BindAdmission(static () => new(true, new(true, true)), static _ => true);
+        await cache.StartAsync(f.Token);
+        (await cache.WaitForMetadataAsync(f.Token)).Should().BeTrue();
+        var initial = source.Calls;
+        var app = new ProviderProfileConfigurationService(prefs, cache, admission, new Audit(), f.Time);
+        var profiles = new SessionProviderProfileConfigurationService(workspace, f.Store, prefs, cache, f.Time,
+            NullLogger<SessionProviderProfileConfigurationService>.Instance, app);
+        var sink = new WindowsSqliteEvidenceSink(f.Paths);
+        sink.Initialize();
+        var viewer = new SessionsViewModel(workspace,
+            new DurableEvidenceQuery(new WindowsSqliteEvidenceReader(sink), access, f.Time, NullLogger<DurableEvidenceQuery>.Instance),
+            access, NullLogger<SessionsViewModel>.Instance, providers: profiles);
+        try
+        {
+            await viewer.RefreshAsync();
+            await viewer.SelectAsync(viewer.Sessions.Single(entry => entry.Authority.SessionId == f.Request.SessionId));
+            var before = await f.Store.ReadProviderProfile(f.Request.SessionId, f.Token);
+            viewer.ComposerBody = "Keep this unsent message";
+            await viewer.OpenChatModelsAsync();
+            viewer.ChatModelSearch = "model";
+            viewer.ChatModelSearch = "";
+            var group = viewer.ChatModelGroups.Single(item => item.Service == ProviderService.Claude);
+            group.RecoveryLabel.Should().Be("Check availability");
+            group.Defaults.Should().BeEmpty();
+            source.Calls.Should().Be(initial);
+            await viewer.RecoverChatModelsAsync(group);
+            (source.Calls, source.LastService).Should().Be((initial + 1, ProviderService.Claude));
+            source.Before = () => Task.FromException(new IOException("Synthetic outage"));
+            await viewer.RecoverChatModelsAsync(group);
+            viewer.ChatModelGroups.Single(item => item.Service == ProviderService.Claude).Status.Should().Contain("couldn't refresh");
+            viewer.CloseChatModels();
+            await viewer.RecoverChatModelsAsync(group);
+            source.Calls.Should().Be(initial + 2);
+            viewer.ModelChipLabel.Should().StartWith("On-device");
+            viewer.ComposerBody.Should().Be("Keep this unsent message");
+            (await f.Store.ReadProviderProfile(f.Request.SessionId, f.Token)).Revision.Should().Be(before.Revision);
+            prefs.Load()!.Serialize().Should().Be(appBytes);
+        }
+        finally { viewer.Close(); }
     }
 
     [Theory]

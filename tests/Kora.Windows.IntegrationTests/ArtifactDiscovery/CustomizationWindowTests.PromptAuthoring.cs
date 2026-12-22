@@ -69,13 +69,11 @@ public sealed partial class CustomizationWindowTests
                 cancel.IsVisible.Should().BeFalse();
                 window.Editor.IsVisible.Should().BeFalse();
                 window.McpUrl.Text = "https://private.invalid/mcp";
-                window.McpHttpType.IsChecked = true;
                 window.ClearPrivateText();
                 window.Editor.Text.Should().BeEmpty();
                 window.Request.Text.Should().BeEmpty();
                 window.RequiredPromptInputs.Text.Should().BeEmpty();
                 window.McpUrl.Text.Should().BeEmpty();
-                window.McpHttpType.IsChecked.Should().BeFalse();
             }
             finally { window.Close(); }
         });

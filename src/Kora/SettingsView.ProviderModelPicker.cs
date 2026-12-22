@@ -23,6 +23,20 @@ public sealed partial class SettingsView
 
     private void InitializeModelPages()
     {
+        this.FindControl<MenuItem>("ClearDefaultModel")!.Command = new AsyncCommand(() =>
+        {
+            if (!nativePresented || !settingsTabs.IsSettingVisible(ProviderProfileCommand.ProfileOption)
+                || !model.CanChangeProviderProfile || model.ProviderDisplay?.App.Service is null or ProviderService.Unset)
+            { throw new InvalidOperationException("Clearing the default requires the current visible model setting."); }
+            var current = CapturePresentation();
+            var revision = Interlocked.Read(ref providerChoicesRevision);
+            var unset = model.ProviderServiceChoices.Single(choice => choice.Service == ProviderService.Unset);
+            return ProviderModelOperation = HostRequestRunner.RunAsync(RequestOrigin.LocalUi,
+                () => model.ExecuteProviderProfileCommandAsync(new(AppearanceCommandOperation.Set, ProviderService.Unset),
+                    SecurityAuditInitiator.LocalUser, unset, settingsPage: true, presentationCurrent: () => current()
+                        && providerChoicesVisible && revision == Interlocked.Read(ref providerChoicesRevision)));
+        }, exception => model.ReportHostInteractionFailure(exception, "The default model couldn't be cleared.",
+            "Check the model shown under Models > For new chats before making another change."));
         AddService(ProviderService.Copilot, "Copilot");
         AddService(ProviderService.Claude, "Claude");
         AddService(ProviderService.Local, "Ollama");
@@ -116,21 +130,21 @@ public sealed partial class SettingsView
         var groups = model.GetProviderModelGroups(snapshot, string.Empty);
         var service = snapshot?.App.Service ?? model.SavedModelService;
         var rows = groups.SelectMany(group => group.Other).ToArray();
-        var selectedRows = rows.Where(row => row.Service == service).ToArray();
         var refused = service == ProviderService.Copilot && model.HasCopilotAccessIssue;
-        var canChoose = !refused && selectedRows.Any(row => row.Enabled);
-        var current = canChoose ? selectedRows.FirstOrDefault(row => row.IsCurrent && row.Enabled) : null;
+        var current = rows.FirstOrDefault(row => row.IsCurrent && row.Enabled);
         var chooser = this.FindControl<Expander>("DefaultModelChooser")!;
-        chooser.IsVisible = selectedRows.Length > 0 && !refused;
-        chooser.Header = current?.Label ?? (canChoose ? "Choose a model" : "Pinned models");
+        chooser.IsVisible = rows.Length > 0;
+        chooser.Header = current is not null ? $"{SettingsText.Service(current.Service)} · {current.Label}"
+            : rows.Any(row => row.Enabled) ? "Choose a model" : "Pinned models";
+        this.FindControl<MenuItem>("ClearDefaultModel")!.IsVisible = snapshot is not null && service != ProviderService.Unset;
         this.FindControl<TextBlock>("ModelRecovery")!.IsVisible = snapshot is null || service == ProviderService.Codex;
         var setup = this.FindControl<TextBlock>("ModelSetup")!;
         setup.IsVisible = snapshot is not null && service != ProviderService.Codex && current is null;
-        setup.Text = service == ProviderService.Unset
-            ? "Choose a provider here, or choose a model in each chat."
-            : "Choose a model for this provider. You can choose a different model in any chat.";
-        var showOptions = canChoose && model.SelectedProviderServiceChoice?.Service == service
-            && model.SelectedProviderProfileModel is { } editing && selectedRows.Any(row => row.Model?.Binding == editing.Binding);
+        setup.Text = rows.Any(row => row.Enabled)
+            ? "No default model is selected. Choose one here or in each chat."
+            : "No models are available. Check Ollama or sign in to an online service under Models. Built-in commands still work.";
+        var showOptions = model.SelectedProviderServiceChoice is { } selected && model.SelectedProviderProfileModel is { } editing
+            && rows.Any(row => row.Enabled && row.Service == selected.Service && row.Model?.Binding == editing.Binding);
         this.FindControl<Grid>("ModelThinking")!.IsVisible = showOptions && model.ProviderReasoningChoices.Count > 1;
         this.FindControl<Grid>("ModelSize")!.IsVisible = showOptions && model.ProviderContextChoices.Count > 1;
 
@@ -155,12 +169,11 @@ public sealed partial class SettingsView
             var checking = page.RefreshPending || check?.Phase == ProviderCatalogueRefreshPhase.Refreshing;
             page.Status.Text = ServiceStatus(page.Service, check, status, count, enabled, connected, checking);
             if (page.Service == ProviderService.Copilot) { UpdateCopilotStatusVisibility(page); }
-            var chosenProvider = page.Service == service;
-            if (chosenProvider && current is null)
+            if (page.Service == service && current is null)
             {
                 var saved = snapshot?.App.For(service);
                 var reason = refused ? "Sign in under Models > GitHub Copilot to see its models."
-                    : !canChoose ? page.Status.Text : saved is null
+                    : count == 0 ? page.Status.Text : saved is null
                     ? "Choose a model for this provider."
                     : ModelSelectionText.Unavailable("Your saved model", service, snapshot!.Explain(service));
                 setup.Text = reason + (saved is null ? string.Empty : " Your saved choice is unchanged.")
@@ -168,13 +181,10 @@ public sealed partial class SettingsView
             }
             page.Refresh.IsEnabled = enabled && (local || active) && !checking;
             page.Picker.IsVisible = available.Length != 0 && !(page.Service == ProviderService.Copilot && model.HasCopilotAccessIssue);
-            var guidance = chosenProvider ? "Choose a model for new chats or pin it for quick access."
-                : "Pin models here, or choose this provider under For new chats to set its model.";
             page.Picker.Groups = new ChatModelGroup[]
             {
-                new(ProviderService.Unset, "Models", guidance, [], [],
-                    chosenProvider ? available : [.. available.Select(row => row.Enabled
-                        ? row with { Enabled = false, Unavailable = guidance } : row)], false, page.Sections, settings: true),
+                new(ProviderService.Unset, "Models", "Choose a model for new chats or pin it for quick access.",
+                    [], [], available, false, page.Sections, settings: true),
             };
             if (local)
             {
@@ -194,7 +204,7 @@ public sealed partial class SettingsView
         if (!enabled)
         {
             return status ?? (local ? "To check Ollama, turn on Allow on-device models."
-                : "To check online services, turn on Allow online models under Models > For new chats.");
+                : "To check online services, turn on Allow online models under Models > All chats.");
         }
         if (service == ProviderService.Copilot && model.HasCopilotAccessIssue)
         { return model.CopilotAccountStatus; }

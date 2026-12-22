@@ -35,17 +35,19 @@ public sealed class SessionQueueCancellationPreparationControllerTests
             }
             var original = await f.Interactions.ReadQueueAsync(session.SessionId, f.Token);
             var tasks = await f.Interactions.ReadTaskPageAsync(session.SessionId, null, 50, f.Token);
-            SessionsWindow? window = null;
+            ChatTestWindow.Bind(controller, f.Main);
+            ResponseWindow? window = null;
             var opens = 0;
-            using var opened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((view, _) => { window = view; opens++; });
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<ResponseWindow>((view, _) => { window = view; opens++; });
             f.Main.CommandText = "session queue cancellation review " + session.SessionId.Value.ToString("D") + " "
                 + string.Join(',', original.Entries.Reverse().Select(entry => entry.Request.TaskId.Value.ToString("D")));
             await f.Main.RunTypedCommand.ExecuteAsync();
             opens.Should().Be(1);
             window!.IsVisible.Should().BeTrue();
-            var model = (SessionsViewModel)window.DataContext!;
+            var model = (SessionsViewModel)window.SessionView.DataContext!;
             model.SelectedSessionRecord!.Authority.SessionId.Should().Be(session.SessionId);
             model.CanConfirmPendingCancellation.Should().BeTrue(model.Status);
+            window.SessionView.FindControl<Button>("ConfirmPendingCancellation")!.IsEffectivelyVisible.Should().BeTrue();
             var voice = controller.CaptureQueueCancellationDecision(RequestOrigin.ActivatedVoice);
             var native = controller.CaptureQueueCancellationDecision(RequestOrigin.LocalUi)!;
             voice.Should().NotBeNull();
@@ -61,7 +63,8 @@ public sealed class SessionQueueCancellationPreparationControllerTests
             (await f.Interactions.ReadTaskPageAsync(session.SessionId, null, 50, f.Token)).Should().BeEquivalentTo(tasks);
             (await f.Interactions.ReadQueueAsync(session.SessionId, f.Token)).Should().BeEquivalentTo(original);
             controller.OpenCompact();
-            window.Close();
+            await controller.InteractionOperation;
+            window.IsExpanded.Should().BeFalse();
             model.CanConfirmPendingCancellation.Should().BeFalse("the original native review owner closed even if Compact survives");
             voice.IsCurrent().Should().BeFalse();
             controller.Dispose();
@@ -92,9 +95,10 @@ public sealed class SessionQueueCancellationPreparationControllerTests
             await f.Queue.ExecuteCommandAsync(new(SessionCommandOperation.QueueEnqueue, session.SessionId.Value, session.Generation.Value)
                 { WorkRequestId = Guid.NewGuid(), TaskId = task }, RequestOrigin.LocalUi, () => true, f.Token);
             SessionsViewModel? model = null;
-            using var opened = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((view, _) =>
+            ChatTestWindow.Bind(controller, f.Main);
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<ResponseWindow>((view, _) =>
             {
-                model = (SessionsViewModel)view.DataContext!;
+                model = (SessionsViewModel)view.SessionView.DataContext!;
                 if (change is "closed") { view.Close(); }
                 else if (change is "control") { f.Access.SetOpen(false); }
                 else if (change is "buffer") { model.ComposerBody = "new original input"; }

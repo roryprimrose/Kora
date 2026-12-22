@@ -38,7 +38,7 @@ public sealed partial class SessionsConversationTests
             try
             {
                 await RunContentSearch(composed.Model, clock, "needle");
-                interaction.FindControl<ListBox>("SessionList")!.SelectedItem = composed.Model.Sessions.Single();
+                interaction.SessionListFor(composed.Model.Sessions.Single()).SelectedItem = composed.Model.Sessions.Single();
                 await interaction.Operation;
                 ReadingLayout(window);
                 var scroll = interaction.FindControl<ScrollViewer>("ConversationScroll")!;
@@ -477,7 +477,7 @@ public sealed partial class SessionsConversationTests
             var interaction = new SessionInteractionView { DataContext = model };
             Window window = surface switch
             {
-                "sessions" => new SessionsWindow(model, owner),
+                "sessions" => new ChatTestWindow(model, owner),
                 "compact" => new CompactSessionWindow(model, owner),
                 _ => ReadingWindow(interaction),
             };
@@ -516,12 +516,15 @@ public sealed partial class SessionsConversationTests
                 model.CurrentClarificationExchange.Should().NotBeNull(model.ConversationStatus);
                 model.CurrentClarificationExchange!.Message.Should().BeSameAs(completion);
                 model.CurrentClarificationExchange.Page.Should().NotBeNull(model.ConversationStatus);
+                await WhenModelAsync(model, () => model.CanOpenConversationDetails);
                 var context = window.GetVisualDescendants().OfType<Button>().Single(button =>
                     string.Equals(button.Name, "OpenSubmittedAnswerContext", StringComparison.Ordinal)
                     && ReferenceEquals(button.DataContext, completion));
+                context.IsEffectivelyEnabled.Should().BeTrue(model.ConversationStatus);
                 context.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await (surface is "primary" ? interaction.Operation : owner.DetailOperation);
-                opened.Should().ContainSingle().Which.Origin.Should().Be(DetailContentOrigin.RetainedAnswerContext);
+                var chat = surface is "primary" ? interaction : (window as ChatTestWindow)?.Chat;
+                await (chat?.Operation ?? owner.DetailOperation);
+                opened.Should().ContainSingle(model.ConversationStatus).Which.Origin.Should().Be(DetailContentOrigin.RetainedAnswerContext);
                 opened[0].ConversationMessage.Should().Be(completion);
                 opened[0].Source.Should().Contain("Unknown / not recorded").And.NotContain(completion.AssistantResponse!.Body);
                 model.LastDetailMessage.Should().BeSameAs(completion);
@@ -548,7 +551,7 @@ public sealed partial class SessionsConversationTests
                 model.CurrentClarificationExchange.Should().BeNull();
                 model.LastDetailMessage.Should().BeNull();
             }
-            finally { model.PropertyChanged -= Published; model.Close(); window.Close(); }
+            finally { model.PropertyChanged -= Published; owner.Revoke(); window.Close(); }
         });
     }
 

@@ -130,14 +130,14 @@ public sealed partial class SessionsConversationTests
             var audit = WindowsSqliteConversationTests.AuditText(f);
             var tasks = await f.Store.ReadTaskPageAsync(f.Request.SessionId, null, 25, f.Token);
             var owner = new SessionsPresentationOwner(model);
-            var sessions = new SessionsWindow(model, owner);
+            var sessions = new ChatTestWindow(model, owner);
             sessions.Show();
             try
             {
                 sessions.GetVisualDescendants().OfType<Button>().Single(button =>
                     string.Equals(button.Name, "OpenObservedResult", StringComparison.Ordinal))
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await owner.DetailOperation;
+                await sessions.Chat.Operation;
                 var detail = openedDetails.Should().ContainSingle().Subject;
                 detail.Source.Should().Be(retained.Observations!.Items[0].ResultJson);
                 detail.Origin.Should().Be(DetailContentOrigin.RetainedLocalObservation);

@@ -36,7 +36,9 @@ If Kora reports a missing or damaged database, an incomplete upgrade or a proble
 
 Record the message and the step that was interrupted. Use [diagnostic logs](#find-diagnostic-logs) if available. A failed check may require help recovering the original files. Kora won't silently rebuild missing records, change private permissions or repeat work. Don't run maintenance commands as a substitute for recovery.
 
-**Task cancellation unavailable:** use **Inspect exact selected task** or `task inspect <session-id> <task-id>` to check its latest status. Use the current details shown for that task. A task that has already started, finished or expired may no longer support cancellation. A failed cancellation doesn't mean it stopped.
+If **Logs** can't check saved activity, that doesn't mean there are no records. Kora can repeat an interrupted check once. If another operation is using the records, wait for it to finish, then choose **Refresh**. For a related search, choose **Back to results** to return to the previous page.
+
+**Task cancellation unavailable:** open **Activity**, select the request and choose **Check selected request**, or type `task inspect <session-id> <task-id>`. A request that has already started, finished or expired may no longer support cancellation. A failed cancellation doesn't mean it stopped.
 
 **Logical disposition denied:** refresh **Sessions** and check the exact conversation for running work, unknown outcomes or unanswered questions. Even an expired question can block removal. Resolve those issues before making a fresh review. Don't reuse an old confirmation. A removed conversation can't be resumed. See [what removal leaves behind](windows-and-tray.md#logical-session-disposition).
 

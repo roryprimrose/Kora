@@ -352,17 +352,25 @@ Work/All Work are bounded independent observations, not global completeness or p
 
 ## Passive Committed Authority Audit Inspection
 
-Native Evidence literal Find consumes only the already-admitted immutable
-serialized page in memory, never a new source read or authority decision.
-Its bounded query and exact inert match are volatile: no query content enters
-logs, typed audit, persistence, clipboard/export, speech, model context,
-activity identity/tags or baggage. Filter/source/page/read changes, failures,
-incomplete results, cancellation, private ownership/privacy revocation and
-close retire the query and match; revision/admission checks refuse late
-publication/focus. Matching a diagnostic `SecurityAudit` property or audit
-text confers no authority. The existing trusted typed commit/correlation
-distinction is unchanged. See the
-[bounded Find contract](Information_Display.md#delivered-bounded-native-evidence-inspection).
+Native Audit/Logs whole-page raw, dedicated Find and AI question/answer routes
+are retired. Normal admitted searches, formatted selected-record details and
+exact references remain. Single-record **Copy details...** is a separately
+admitted native disclosure, not permission for raw/page copy or file export.
+The exact invoked row opens a native confirmation explaining clipboard
+replacement and other-app/history/sync exposure. Only its admitted statement,
+category, result, local time, source and allowlisted typed technical identifiers
+enter a labelled plain-text transfer through the protected atomic clipboard
+writer. Arbitrary properties/scopes, raw message templates and private payloads
+are excluded. Record/page/filter, access revision and native presentation are
+revalidated at final confirmation and immediately before the write; retirement
+clears the review. No automatic retries or clipboard clearing/restoration occur.
+Generic clipboard routes stay blocked. No model, conversation, file-export or transmission route
+is added. Former answer voice phrases remain reserved refusals, not Chat input.
+Filter/source/page/read changes, failures, cancellation, private revocation
+and closure retire private presentation; late reads cannot restore it.
+Diagnostic `SecurityAudit` properties and displayed audit text confer no
+authority. The trusted typed commit/correlation distinction is unchanged.
+See the [inspection contract](Information_Display.md#delivered-bounded-native-evidence-inspection).
 
 The native inspector's separate **AuthorityAudit** source reads real typed
 schema-v3 interaction-store commits through the initialized store's shared

@@ -80,6 +80,7 @@ public sealed partial class AttachmentCatalogueWindowTests
                 model.MetadataFindStatus.Should().Be(first);
                 await ClipboardLiteralFindWindowTests.SendFindVoice(native, "clear find");
                 query.Text.Should().BeEmpty();
+                ShowFilters(view);
                 view.FindControl<TextBox>("AttachmentMinimumBytes")!.Focus().Should().BeTrue();
                 await ExternalBrowserTests.SendBrowserVoice(native, native.Main.AssistantName + ", find text private-not-a-query");
                 native.Main.Transcript.Should().StartWith("Literal Find refused");

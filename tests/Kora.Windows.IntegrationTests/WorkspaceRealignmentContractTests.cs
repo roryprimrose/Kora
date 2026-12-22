@@ -7,14 +7,23 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class WorkspaceRealignmentContractTests
 {
     [Theory]
-    [InlineData("SessionsManagementView.axaml")]
+    [InlineData("SessionInteractionView.axaml")]
     [InlineData("CompactSessionWindow.axaml")]
     public void NormalConversationRetainsContentSearchWithoutEngineeringQueries(string file)
     {
         var controls = Names(file);
-        controls.Should().Contain(["ConversationQuery", "ConversationRole", "SearchConversation",
-            "ReadConversation", "ConversationSearchResults", "SubmitConversation",
-            "ConversationSubmittedFrom", "ConversationSubmittedThrough", "ConversationTaskState"]);
+        if (file is "SessionInteractionView.axaml")
+        {
+            controls.Should().Contain(["ContentQuery", "PreviousContentMatch", "NextContentMatch", "SubmitMessage",
+                "HistoryQuery", "SearchHistory", "ListQuery"]);
+            controls.Should().NotContain("ManageSessions");
+        }
+        else
+        {
+            controls.Should().Contain(["ConversationQuery", "ConversationRole", "SearchConversation",
+                "ReadConversation", "ConversationSearchResults", "SubmitConversation",
+                "ConversationSubmittedFrom", "ConversationSubmittedThrough", "ConversationTaskState"]);
+        }
         controls.Where(name => name.StartsWith("ConversationMinimum", StringComparison.Ordinal)
             || name.StartsWith("ConversationMaximum", StringComparison.Ordinal)
             || name is "ConversationRequestId" or "ConversationTaskId" or "ConversationOutcome" or "ConversationReason").Should().BeEmpty();
@@ -23,18 +32,18 @@ public sealed class WorkspaceRealignmentContractTests
     [Fact]
     public void SessionsRetainsExistingWorkInspectionAndCancellationWithoutDiagnosticAdmission()
     {
-        var controls = Names("SessionsManagementView.axaml");
+        var controls = Names("SessionInteractionView.axaml");
         controls.Should().Contain(["HistoryKind", "HistoryTaskState", "HistoryDecision",
             "HistoryQuestionStatus", "HistoryAnswerChannel"]);
         controls.Should().Contain(["ReadQueue", "InspectWork", "CancelQueueEntry", "RemoveQueueEntry",
-            "ClearQueue", "ReviewPendingCancellation", "ConfirmPendingCancellation", "DiscardPendingCancellation"]);
+            "ReviewPendingCancellation", "ConfirmPendingCancellation", "DiscardPendingCancellation"]);
         controls.Where(name => name.StartsWith("Enqueue", StringComparison.Ordinal)
             || name.Contains("DiagnosticsPlan", StringComparison.Ordinal)
             || name.Contains("QueueMove", StringComparison.Ordinal)
             || name.Contains("ExpiredRequeue", StringComparison.Ordinal)
             || name.StartsWith("ListMinimum", StringComparison.Ordinal)
             || name.StartsWith("ListMaximum", StringComparison.Ordinal)
-            || name is "DispatchQueue" or "PauseQueue" or "ResumeQueue" or "QueuePrerequisites" or "QueueCapabilities"
+            || name is "ClearQueue" or "DispatchQueue" or "PauseQueue" or "ResumeQueue" or "QueuePrerequisites" or "QueueCapabilities"
                 or "NoQueuePrerequisite" or "MoveQueueUp" or "MoveQueueDown" or "HistoryRequestId" or "HistoryTaskId"
                 or "LocalEventTaskIdFilter" or "LocalEventQueueProfileFilter").Should().BeEmpty();
         var settings = XDocument.Load(Source("SettingsView.axaml"));
@@ -73,12 +82,25 @@ public sealed class WorkspaceRealignmentContractTests
     [Fact]
     public void ActivityHistoryOffersScopedSearchAndPageDetailsInsteadOfEngineeringQueryFields()
     {
-        var controls = Names("EvidenceView.axaml");
+        var view = XDocument.Load(Source("EvidenceView.axaml"));
+        var controls = Names(view);
         controls.Should().Contain(["ScopeChoice", "ScopeSearch", "TimePeriod", "Level", "AuditResult",
-            "SearchText", "ResetFilters", "Records", "Next", "RawData", "LiteralQuery", "EvidenceBody"]);
+            "SearchText", "ResetFilters", "Search", "SearchStatus", "VisibleRecords", "Records", "Next",
+            "RecordCopyReview", "RecordCopyStatement", "ConfirmRecordCopy", "CancelRecordCopy"]);
+        Control("SearchText").Attribute("Text")?.Value.Should().Be("{Binding SafeText}");
+        Control("Records").Attribute("ItemsSource")?.Value.Should().Be("{Binding Records}");
+        Control("Records").Attribute("SelectedItem")?.Value.Should().Be("{Binding SelectedRecord, Mode=OneWay}");
+        Control("Next").Attribute("IsEnabled")?.Value.Should().Be("{Binding CanNext}");
+        Control("RecordCopyReview").Attribute("IsVisible")?.Value.Should().Be("False");
+        controls.Should().NotIntersectWith(["RawData", "EvidenceBody", "LiteralQuery", "FindFirst", "FindNext",
+            "FindPrevious", "ClearLiteral", "FindOutcome", "LiteralMatch", "AskEvidence", "EvidenceAnswerPanel"]);
         controls.Should().NotIntersectWith(["SpanId", "TraceSource", "TraceSourceVersion",
             "ActivityName", "ActivityKind", "TraceFlags", "ParentSpanId", "OperationOutcome",
             "FromAuditSequence", "UntilAuditSequence", "FromDueUtc", "UntilDueUtc"]);
+
+        XElement Control(string name) => view.Descendants().Single(element =>
+            element.Attributes().Any(attribute => string.Equals(attribute.Name.LocalName, "Name", StringComparison.Ordinal)
+                && string.Equals(attribute.Value, name, StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -98,7 +120,9 @@ public sealed class WorkspaceRealignmentContractTests
             .Select(window => window.File).Should().BeEmpty();
     }
 
-    private static string[] Names(string file) => XDocument.Load(Source(file)).Descendants()
+    private static string[] Names(string file) => Names(XDocument.Load(Source(file)));
+
+    private static string[] Names(XDocument view) => view.Descendants()
         .Attributes().Where(attribute => string.Equals(attribute.Name.LocalName, "Name", StringComparison.Ordinal))
         .Select(attribute => attribute.Value).ToArray();
 

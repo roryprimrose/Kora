@@ -1,10 +1,9 @@
-using System.Globalization;
-
 using Kora.Application.Hosting;
 using Kora.Application.Presentation;
 using Kora.Core.Commands;
 using Kora.Core.Conversation;
 using Kora.Core.Hosting;
+using Kora.Core.Providers;
 
 namespace Kora;
 
@@ -18,27 +17,31 @@ internal sealed partial class SessionsViewModel
     public string FailedRetryReviewText => !closed && access.CanInspect && failedRetryReview is { FailedSource: { } source } review
         ? "A new attempt, not replay. The original failure and unsent input stay unchanged.\n"
             + "Conversation: " + (review.Target.Metadata?.Name.Value ?? SessionName.Default)
-            + "\nOriginal channel: " + review.Origin + " | provider: " + source.Provider.Provider
-            + " | model revision: " + source.Provider.Revision.Value.ToString(CultureInfo.InvariantCulture)
-            + "\nOriginal message sequence: " + source.Message.Sequence.ToString(CultureInfo.InvariantCulture)
-            + " | message revision: " + source.Message.Revision.ToString(CultureInfo.InvariantCulture)
-            + " | terminal task revision: " + source.Task.Revision.Value.ToString(CultureInfo.InvariantCulture)
-            + "\nCurrent account/profile: " + (review.RetryProviderProfile?.ToString() ?? "Local host policy; no hosted disclosure")
+            + "\nOriginal message: " + LocalTimeDisplay.Format(source.Message.SubmittedAt)
+            + (review.Origin == RequestOrigin.ActivatedVoice ? " (spoken)" : " (typed)")
+            + $"\nOriginal provider: {source.Provider.Provider}, model revision {source.Provider.Revision.Value}."
+            + $"\nMessage {source.Message.Sequence}, revision {source.Message.Revision}; task revision {source.Task.Revision.Value}."
+            + DescribeRequestProfile(review.RetryProviderProfile)
             + "\nReview expires: " + LocalTimeDisplay.Format(review.ExpiresAt)
-            + "\n" + review.Body
-            + "\nConfirm separately once. Online sends still require fresh native review of the final bytes. A held queue still requires its own explicit Resume; this review gives no new permission to resume it."
+            + "\nOnline sends are checked automatically. If sending is paused, trying again won't resume it."
+            + "\n\nOriginal message:\n" + review.Body
         : string.Empty;
 
-    public Task ReviewFailedRetryAsync() => RunConversationAsync(async (target, live) =>
+    private static string DescribeRequestProfile(ProviderProfileTuple? profile) => profile is null
+        ? "\nThis request stays on this device. No account or model profile is configured."
+        : $"\nCurrent service: {profile.Service}. Account: {profile.Account.Value}. Model: {profile.Model.Value}."
+            + $" Thinking level: {profile.Reasoning.Value}. Context size: {profile.Context.Value}.";
+
+    public Task ReviewFailedRetryAsync(Func<bool>? presented = null) => RunConversationAsync(async (target, live) =>
     {
         ClearFailedRetry();
         var source = selectedAnswerRecord
             ?? throw new InvalidOperationException("Select one exact failed USER request from the observed conversation.");
-        if (!ConversationMessages.Any(item => ReferenceEquals(item, source)))
+        if (!ObservedConversationMessages.Any(item => ReferenceEquals(item, source)))
         { throw new InvalidOperationException("The selected failed message is no longer observed. Refresh explicitly."); }
         var selection = Interlocked.Read(ref answerSelectionRevision);
         bool SourceLive() => live() && access.CanControl && selection == Interlocked.Read(ref answerSelectionRevision)
-            && ReferenceEquals(selectedAnswerRecord, source);
+            && ReferenceEquals(selectedAnswerRecord, source) && presented?.Invoke() != false;
         failedRetryCommands ??= conversation!.CreateRequestCommands();
         var result = await failedRetryCommands.ExecuteAsync(new(SessionCommandOperation.RequestReview,
             target.Authority.SessionId.Value, target.Authority.Generation.Value, target.Metadata?.Revision.Value ?? 0)
@@ -47,6 +50,13 @@ internal sealed partial class SessionsViewModel
         failedRetryReview = result.RequestReview;
         conversationStatus = "Check the message that failed, then confirm to try it again. Nothing has been sent.";
     });
+
+    internal Func<Task> CaptureFailedRetryDecision()
+    {
+        var expected = failedRetryReview;
+        return () => ReferenceEquals(expected, failedRetryReview) && CanConfirmFailedRetry
+            ? ConfirmFailedRetryAsync() : Task.CompletedTask;
+    }
 
     public Task ConfirmFailedRetryAsync() => RunConversationAsync(async (_, _) =>
     {
@@ -76,6 +86,15 @@ internal sealed partial class SessionsViewModel
     {
         failedRetryCommands?.Retire();
         failedRetryReview = null;
+    }
+
+    internal void RetireChatMessageReview()
+    {
+        ClearFailedRetry();
+        ClearExpiredOrdinary();
+        ClearAnswerRead();
+        if (CanCancelRegisteredSettingSuggestion) { CancelRegisteredSettingSuggestion(reportCancellation: false); }
+        NotifyExpiredOrdinary();
     }
 
     private void NotifyFailedRetry()

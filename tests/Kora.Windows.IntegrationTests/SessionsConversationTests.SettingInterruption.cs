@@ -83,8 +83,8 @@ public sealed partial class SessionsConversationTests
             var answer = model.ConversationMessages.Single();
             model.ComposerBody = "Keep this unsent message.";
             var owner = new SessionsPresentationOwner(model);
-            Window window = compact ? new CompactSessionWindow(model, owner) : new SessionsWindow(model, owner);
-            window.Show();
+            await using var chat = new SettingReviewChatHost(f.Paths.LocalRoot);
+            var window = await chat.OpenAsync(model, owner, compact);
             try
             {
                 var operation = model.ReviewRegisteredSettingSuggestionAsync(answer);
@@ -95,7 +95,8 @@ public sealed partial class SessionsConversationTests
                 }
                 await entered.Task;
                 Dispatcher.UIThread.RunJobs();
-                var cancel = window.FindControl<Button>("CancelRegisteredSettingSuggestion")!;
+                var cancel = window.SessionView.FindControl<Button>("CancelRegisteredSettingSuggestion")!;
+                cancel.IsEffectivelyVisible.Should().BeTrue();
                 cancel.IsEffectivelyEnabled.Should().BeTrue("native cancellation must remain available while the setting operation is pending");
                 switch (interruption)
                 {
@@ -135,7 +136,7 @@ public sealed partial class SessionsConversationTests
                     .Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
                 model.CanConfirmRegisteredSettingSuggestion.Should().BeFalse();
                 model.RegisteredSettingSuggestionDescription.Should().BeEmpty();
-                window.FindControl<Button>("CancelRegisteredSettingSuggestion")!.IsEnabled.Should().BeFalse();
+                window.SessionView.FindControl<Button>("CancelRegisteredSettingSuggestion")!.IsEffectivelyVisible.Should().BeFalse();
                 adapter.Calls.Should().Be(1, "recovery rereads the retained answer rather than regenerating it");
                 f.Count("scoped_grants").Should().Be(0);
                 f.Count("host_questions").Should().Be(0);
@@ -207,8 +208,8 @@ public sealed partial class SessionsConversationTests
             var answer = model.ConversationMessages.Single();
             model.ComposerBody = "Keep this unsent message.";
             var owner = new SessionsPresentationOwner(model);
-            Window window = compact ? new CompactSessionWindow(model, owner) : new SessionsWindow(model, owner);
-            window.Show();
+            await using var chat = new SettingReviewChatHost(f.Paths.LocalRoot);
+            var window = await chat.OpenAsync(model, owner, compact);
             try
             {
                 var operation = model.ReviewRegisteredSettingSuggestionAsync(answer);
@@ -219,7 +220,8 @@ public sealed partial class SessionsConversationTests
                 }
                 await entered.Task;
                 Dispatcher.UIThread.RunJobs();
-                var cancel = window.FindControl<Button>("CancelRegisteredSettingSuggestion")!;
+                var cancel = window.SessionView.FindControl<Button>("CancelRegisteredSettingSuggestion")!;
+                cancel.IsEffectivelyVisible.Should().BeTrue();
                 cancel.IsEffectivelyEnabled.Should().BeTrue();
                 cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 model.CanCancelRegisteredSettingSuggestion.Should().BeFalse();

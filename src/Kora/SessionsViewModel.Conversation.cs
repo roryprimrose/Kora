@@ -262,16 +262,16 @@ internal sealed partial class SessionsViewModel
             message.Request.RequestId.Value, observationId);
     }, sourceRead: true, origin: origin, searchDetailEpoch:
         ConversationSearchMessages.Any(record => ReferenceEquals(record, message)) ? conversationSearchEpoch : null);
-    public bool CanCompose => CanReadConversation && access.CanControl && selected?.Authority.IsActive == true
+    public bool CanCompose => CanReadConversation && !HasCurrentDisposition && access.CanControl && selected?.Authority.IsActive == true
         && !conversationHeld && !conversationSourceHeld;
     public bool CanSubmitConversation => CanCompose && !string.IsNullOrWhiteSpace(composerBody)
         && (!assistantReply || ReplySourceCurrent);
-    public async Task DiscardComposerBufferAsync()
+    public async Task DiscardComposerBufferAsync(Func<bool>? presented = null)
     {
         if (!CanReadConversation) { return; }
         try
         {
-            if (!await ConfirmUnsentDiscardAsync(all: false)) { return; }
+            if (!await ConfirmUnsentDiscardAsync(all: false, presented)) { return; }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -285,7 +285,7 @@ internal sealed partial class SessionsViewModel
     }
 
     public async Task ReadConversationAsync(bool next = false, RequestOrigin origin = RequestOrigin.LocalUi,
-        Func<bool>? admitted = null)
+        Func<bool>? admitted = null, bool repairTitle = true)
     {
         await RunConversationAsync(async (target, live) =>
     {
@@ -319,7 +319,7 @@ internal sealed partial class SessionsViewModel
         else if (conversationHeld) { conversationStatus = readStatus; }
         else { SetRoutineConversationStatus(readStatus); }
         }, sourceRead: true, origin: origin);
-        if (!next && !conversationSourceHeld) { await RepairObservedTitleAsync(origin, admitted); }
+        if (repairTitle && !next && !conversationSourceHeld) { await RepairObservedTitleAsync(origin, admitted); }
     }
 
     public Task SubmitConversationAsync() => SubmitConversationAsync(null);
@@ -535,6 +535,11 @@ internal sealed partial class SessionsViewModel
                 {
                     SetConversationSettingsFeedback(feedback.Message, feedback.Path, feedback.Label, feedback.SourceCurrent);
                 }
+                else if (exception is McpOptionsException options)
+                {
+                    if (stagedMcpAccounts) { mcpOptionsIssue = options.Message; }
+                    else { SetConversationFailure(options.Message); }
+                }
                 else if (exception is ConversationRecoveryException recovery)
                 {
                     conversationStatus = recovery.Message;
@@ -650,5 +655,6 @@ internal sealed partial class SessionsViewModel
             nameof(ComposerDraftSizeFeedback), nameof(CanSubmitConversationWithClarification),
             nameof(McpServers), nameof(McpAccounts), nameof(SelectedMcpServer), nameof(SelectedMcpAccount), nameof(IsMcpActive), nameof(McpResultText), nameof(McpContentText) })
         { OnPropertyChanged(name); }
+        NotifyMcpChoices();
     }
 }

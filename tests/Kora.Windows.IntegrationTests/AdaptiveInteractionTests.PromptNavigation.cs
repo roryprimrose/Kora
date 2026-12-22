@@ -136,7 +136,7 @@ public sealed partial class AdaptiveInteractionTests
             window.PresentedHostedView.FindControl<TabControl>("HistoryTabs").Should().BeNull();
             result.Records.Should().NotBeEmpty().And.OnlyContain(record => record.Audit!.Outcome == SecurityAuditOutcome.Denied);
             result.Select(result.Records[0]);
-            ActivityDisplay.Summary(result.Records[0]).Should().Contain("Denied").And.Contain("Committed interaction audit")
+            ActivityDisplay.Summary(result.Records[0]).Should().Contain("Message outcome was not allowed.").And.Contain("Committed interaction audit")
                 .And.NotContain("test request with unavailable provider").And.NotContain("kora-evidence:");
             result.SelectionDetails.Should().NotContain("test request with unavailable provider").And.NotContain("kora-evidence:");
             f.Admission.Calls.Should().Be(1);
@@ -298,7 +298,7 @@ public sealed partial class AdaptiveInteractionTests
             model.SessionFilter.Should().BeEmpty();
             model.Status.Should().Contain("Showing the application's committed authority audit, one native page at a time.");
             model.Records.Should().NotBeEmpty().And.OnlyContain(record => record.Reference.Source == EvidenceSource.AuthorityAudit);
-            model.ResultText.Should().NotBeEmpty();
+            model.LoadedPageStatus.Should().NotBeNull();
             f.Model.ComposerBody.Should().Be("independent audit inspection input");
             f.Model.SelectedSessionRecord!.Authority.Should().Be(f.Conversation.Authority);
             f.Admission.Calls.Should().Be(0);
@@ -375,7 +375,7 @@ public sealed partial class AdaptiveInteractionTests
                 if (boundary is "input" or "hide-return" or "minimize")
                 { reader.HeldCancellation.IsCancellationRequested.Should().BeTrue("known input or native withdrawal cancels the read but still joins it"); }
                 model.Records.Should().BeEmpty();
-                model.ResultText.Should().BeEmpty();
+                model.LoadedPageStatus.Should().BeNull();
                 reader.Requests.Should().ContainSingle().Which.Origin.Should().Be(
                     voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
                 reader.Queries.Should().ContainSingle().Which.Source.Should().Be(EvidenceSource.AuthorityAudit);
@@ -383,7 +383,7 @@ public sealed partial class AdaptiveInteractionTests
             finally { reader.Release.TrySetResult(); }
             await command;
             model.Records.Should().BeEmpty();
-            model.ResultText.Should().BeEmpty();
+            model.LoadedPageStatus.Should().BeNull();
             model.Status.Should().NotContain("Application-wide committed authority audit");
             f.Admission.Calls.Should().Be(0);
         });

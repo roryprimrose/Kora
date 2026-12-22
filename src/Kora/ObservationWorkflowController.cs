@@ -175,10 +175,12 @@ internal sealed partial class ObservationWorkflowController(
             if (!Eligible() || !authority.IsCurrent()) { throw new InvalidOperationException("Original private workflow authority expired. Close/discard before starting a fresh operation."); }
             opened.Activate();
             var token = lifetime!.Token;
+            if (command.Operation is "create" or "name" or "description" or "definition" or "validate" or "save" or "reopen")
+            { opened.Authoring.IsExpanded = true; }
             switch (command.Operation)
             {
                 case "editor":
-                    opened.Status.Text = "Temporary draft only. Create, declare exact ordered observations, Validate and Save disabled.";
+                    opened.Status.Text = "Choose List to find a saved workflow, or expand Create or edit a workflow to write one.";
                     break;
                 case "create":
                     if (dirty) { throw new InvalidOperationException("Save or explicitly Close/discard this draft before creating another."); }
@@ -190,7 +192,7 @@ internal sealed partial class ObservationWorkflowController(
                     opened.Definition.Text = "";
                     uncertain = false;
                     dirty = false;
-                    opened.Status.Text = "New workflow draft. Supply metadata and complete explicit JSON steps; no action is inferred from prose.";
+                    opened.Status.Text = "Enter the workflow details and steps in JSON, then choose Validate and Save. Saving doesn't enable or run it.";
                     break;
                 case "name": opened.NameInput.Text = command.Literal; break;
                 case "description": opened.DescriptionInput.Text = command.Literal; break;
@@ -210,14 +212,16 @@ internal sealed partial class ObservationWorkflowController(
                     {
                         dirty = false;
                         validated = null;
-                        opened.Status.Text = "Exact immutable two-file revision durably read back, disabled. List, choose the saved revision and Active target, supply the original request, then Review.";
+                        opened.Status.Text = "Saved this version and left it turned off. Choose List, select the saved version and an open conversation, enter the request, then choose Review.";
                     }
                     break;
                 case "list":
                     var records = await save.List(original!, token);
                     if (!Eligible()) { throw new InvalidOperationException("List authority expired."); }
                     opened.Saved.ItemsSource = records.Where(row => row.Document.ObservationWorkflow is not null).ToArray();
-                    opened.Status.Text = "Saved observation workflows, disabled. Selecting never enables or invokes.";
+                    opened.Status.Text = opened.Saved.ItemCount == 0
+                        ? "No workflows are saved. Expand Create or edit a workflow to write one."
+                        : "Select a workflow. Choose Targets to list open conversations or Reopen to see the saved steps. Selecting a workflow doesn't run it.";
                     break;
                 case "reopen":
                     if (dirty) { throw new InvalidOperationException("Save or explicitly Close/discard the current draft first."); }
@@ -235,7 +239,7 @@ internal sealed partial class ObservationWorkflowController(
                     dirty = false;
                     uncertain = false;
                     validated = null;
-                    opened.Status.Text = "Reopened exact saved source, still disabled. Existing versions cannot be overwritten.";
+                    opened.Status.Text = "Opened the saved steps. Save changes as a new version. The original stays unchanged.";
                     break;
                 case "targets":
                 case "next-targets":

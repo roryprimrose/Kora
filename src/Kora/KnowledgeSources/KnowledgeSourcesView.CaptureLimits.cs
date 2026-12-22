@@ -13,46 +13,59 @@ internal sealed partial class KnowledgeSourcesView
 {
     private readonly KnowledgeSourceCaptureLimitsConfigurationService? captureLimits;
     private KnowledgeSourceCaptureLimitsReview? captureLimitsReview;
-    private readonly TextBox limitFiles = new() { Text = "32" };
-    private readonly TextBox limitPerFile = new() { Text = "262144" };
-    private readonly TextBox limitCombined = new() { Text = "1048576" };
+    private readonly StackPanel limitEditor = new() { Spacing = 6, IsVisible = false };
+    private readonly TextBox limitFiles = new();
+    private readonly TextBox limitPerFile = new();
+    private readonly TextBox limitCombined = new();
 
-    private void BindCaptureLimits()
+    private void BindCaptureLimits(WrapPanel actions)
     {
-        body.Children.Add(new TextBlock { Text = "Limits for the selected source's next refresh: number of files, bytes per file and total bytes." });
-        AutomationProperties.SetName(limitFiles, "Maximum number of files");
-        AutomationProperties.SetName(limitPerFile, "Maximum bytes per file");
-        AutomationProperties.SetName(limitCombined, "Maximum total bytes");
-        body.Children.Add(limitFiles);
-        body.Children.Add(limitPerFile);
-        body.Children.Add(limitCombined);
-        body.Children.Add(Button("Show limits", () =>
+        var show = Button("Show limits", () =>
         {
             var selected = Selected();
             return GetCaptureLimitsAsync(selected.Name, Eligible, selected);
-        }));
-        body.Children.Add(Button("Lower limits", () =>
+        });
+        show.IsVisible = false;
+        sources.SelectionChanged += (_, _) => show.IsVisible = sources.SelectedItems?.Count == 1;
+        actions.Children.Add(show);
+        body.Children.Add(limitEditor);
+        var maximum = KnowledgeSourceCaptureLimits.HardMaximum;
+        AddField(limitFiles, "Maximum number of files", maximum.MaximumFiles);
+        AddField(limitPerFile, "Maximum bytes per file", maximum.MaximumFileBytes);
+        AddField(limitCombined, "Maximum total bytes", maximum.MaximumCombinedBytes);
+        var changes = new WrapPanel();
+        limitEditor.Children.Add(changes);
+        changes.Children.Add(Button("Lower limits", () =>
         {
             if (!int.TryParse(limitFiles.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var count)
                 || !long.TryParse(limitPerFile.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var perFile)
-                || !long.TryParse(limitCombined.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var combined))
-            { throw new InvalidDataException("Enter three positive integer limits."); }
+                || !long.TryParse(limitCombined.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var combined)
+                || count < 1 || count > maximum.MaximumFiles || perFile < 1 || perFile > maximum.MaximumFileBytes
+                || combined < 1 || combined > maximum.MaximumCombinedBytes)
+            {
+                status.Text = "Enter a whole number in the range shown for each limit, then choose Lower limits.";
+                return Task.CompletedTask;
+            }
             var selected = Selected();
             return ReviewCaptureLimitsAsync(selected.Name, new(count, perFile, combined), Eligible, selected);
         }));
-        body.Children.Add(Button("Reset limits", () =>
+        changes.Children.Add(Button("Reset limits", () =>
         {
             var selected = Selected();
             return ReviewCaptureLimitsAsync(selected.Name, null, Eligible, selected);
         }));
-        limitFiles.PropertyChanged += OnCaptureLimitFieldChanged;
-        limitPerFile.PropertyChanged += OnCaptureLimitFieldChanged;
-        limitCombined.PropertyChanged += OnCaptureLimitFieldChanged;
+        void AddField(TextBox field, string name, long upper)
+        {
+            limitEditor.Children.Add(new TextBlock { Text = $"{name} (1 to {upper})" });
+            AutomationProperties.SetName(field, name);
+            limitEditor.Children.Add(field);
+            field.PropertyChanged += OnCaptureLimitFieldChanged;
+        }
     }
 
     private void OnCaptureLimitFieldChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
     {
-        if (args.Property == TextBox.TextProperty && captureLimitsReview is not null) { RetirePresentation(); }
+        if (args.Property == TextBox.TextProperty && captureLimitsReview is not null) { CancelCaptureLimits(); }
     }
 
     internal Task OpenCaptureLimitsAsync(KnowledgeSourceCaptureLimitsCommand command, Func<bool> eligible)
@@ -86,6 +99,7 @@ internal sealed partial class KnowledgeSourcesView
         limitFiles.Text = desired.MaximumFiles.ToString(CultureInfo.InvariantCulture);
         limitPerFile.Text = desired.MaximumFileBytes.ToString(CultureInfo.InvariantCulture);
         limitCombined.Text = desired.MaximumCombinedBytes.ToString(CultureInfo.InvariantCulture);
+        limitEditor.IsVisible = expected is not null;
         status.Text = $"'{state.Source.Name}' will use these limits at its next refresh: {Describe(desired)}"
             + $"{(state.Saved is null ? " (the defaults)" : string.Empty)}. "
             + $"Its current copy was made with: {Describe(state.Source.Folder.CaptureLimits)}.";
@@ -94,7 +108,7 @@ internal sealed partial class KnowledgeSourcesView
     private async Task ReviewCaptureLimitsAsync(string name, KnowledgeSourceCaptureLimits? proposed, Func<bool> eligible,
         KnowledgeSource? expected = null)
     {
-        RetirePresentation();
+        RetirePresentation(keepLimitEditor: expected is not null);
         var generation = epoch;
         var admission = host.CaptureKnowledgeSourceAnswerEligibility(HostActivity.RequireCurrent().Request.Origin);
         var exact = await LimitsService().ReviewAsync(name, proposed,
@@ -124,7 +138,7 @@ internal sealed partial class KnowledgeSourcesView
     private void CancelCaptureLimits()
     {
         LimitsService().Cancel();
-        RetirePresentation();
+        RetirePresentation(keepLimitEditor: true);
         status.Text = "Limit change cancelled. Nothing was changed.";
     }
 

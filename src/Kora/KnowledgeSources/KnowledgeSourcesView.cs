@@ -113,7 +113,7 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         actions.Children.Add(Button("Remove selected source", ReviewRemovalAsync));
         actions.Children.Add(Button("Open selected source", InspectAsync));
         body.Children.Add(actions);
-        BindCaptureLimits();
+        BindCaptureLimits(actions);
         body.Children.Add(status);
         body.Children.Add(review);
         body.Children.Add(preview);
@@ -407,10 +407,11 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         _ => "Search isn't available right now.",
     };
 
-    private void RetirePresentation()
+    private void RetirePresentation(bool keepLimitEditor = false)
     {
         manageReview = null;
         captureLimitsReview = null;
+        if (!keepLimitEditor) { limitEditor.IsVisible = false; }
         RetireAnswer();
         epoch++;
         opened = null;

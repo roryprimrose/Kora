@@ -39,7 +39,7 @@ public sealed partial class SessionsConversationTests
             await using var composed = new Composition(f, adapter: local, copilot: hosted, localFirst: true,
                 localFirstCatalogue: catalogue, localRequestCatalogue: catalogue);
             var model = composed.Model;
-            var window = new SessionsWindow(model);
+            var window = new ChatTestWindow(model);
             window.Show();
             try
             {
@@ -57,9 +57,9 @@ public sealed partial class SessionsConversationTests
                     await release.Task.WaitAsync(token);
                 };
                 const string body = "First local-first message\nKeep the exact second line.";
-                var editor = window.FindControl<TextBox>("ConversationComposer")!;
+                var editor = window.Chat.FindControl<TextBox>("SessionComposer")!;
                 editor.Text = body;
-                var submit = window.FindControl<Button>("SubmitConversation")!;
+                var submit = window.Chat.FindControl<Button>("SubmitMessage")!;
                 submit.IsEffectivelyEnabled.Should().BeTrue();
                 submit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 try
@@ -70,7 +70,7 @@ public sealed partial class SessionsConversationTests
                     if (change is "control") { composed.Access.ControlRevision++; }
                 }
                 finally { release.TrySetResult(); }
-                await window.ConversationOperation;
+                await window.Chat.Operation;
 
                 var messages = (await f.Store.ReadConversationPageAsync(target.Authority.SessionId, null, 25, f.Token)).Messages;
                 var current = await f.Store.ReadMetadataAsync(target.Authority.SessionId, f.Token);
@@ -125,16 +125,16 @@ public sealed partial class SessionsConversationTests
             composed.LocalHandoff!.ReviewRequested += () => presented.TrySetResult();
 
             var model = composed.Model;
-            var window = new SessionsWindow(model);
+            var window = new ChatTestWindow(model);
             window.Show();
             try
             {
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
                 await model.ReadConversationAsync();
-                window.FindControl<TextBox>("ConversationComposer")!.Text = "private original local-first input";
+                window.Chat.FindControl<TextBox>("SessionComposer")!.Text = "private original local-first input";
                 window.FindControl<Button>("SubmitLocalFirst").Should().BeNull("Local first is selected in Settings, not by a separate button");
-                window.FindControl<Button>("SubmitConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                window.Chat.FindControl<Button>("SubmitMessage")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await presented.Task.WaitAsync(f.Token);
                 var offers = await composed.HandoffPresentation!.ReadPending(RequestOrigin.LocalUi, static () => true, f.Token);
                 var offer = offers.Should().ContainSingle().Subject;
@@ -148,7 +148,7 @@ public sealed partial class SessionsConversationTests
                 await review.Refresh(f.Token);
                 review.Preview.Should().Contain("private original local-first input");
                 await review.Decide(offer, ModelHandoffDecision.Approve, RequestOrigin.LocalUi, f.Token);
-                await window.ConversationOperation;
+                await window.Chat.Operation;
                 review.Completion.Should().NotBeNull();
                 var messages = (await f.Store.ReadConversationPageAsync(f.Request.SessionId, null, 25, f.Token)).Messages;
                 messages.Should().HaveCount(2);

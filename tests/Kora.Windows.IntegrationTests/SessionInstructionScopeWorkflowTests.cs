@@ -131,7 +131,7 @@ public sealed class SessionInstructionScopeWorkflowTests
             var controller = new SessionInstructionScopeController(static () => static () => true, static () => true,
                 failures.Add, f.Commands, f.Scopes, () => f.Model, static () => null);
             f.Model.OpenSessionInstructionScopes = controller.Open;
-            var sessions = new SessionsWindow(f.Model);
+            var sessions = new ChatTestWindow(f.Model);
             sessions.Show();
             try
             {
@@ -154,8 +154,8 @@ public sealed class SessionInstructionScopeWorkflowTests
                 {
                     f.Model.ComposerBody = "Ordinary request " + index;
                     f.Model.CanSubmitConversation.Should().BeTrue(f.Model.ConversationStatus);
-                    sessions.FindControl<Button>("SubmitConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    await sessions.ConversationOperation;
+                    sessions.FindControl<Button>("SubmitMessage")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await sessions.Chat.Operation;
                     f.Model.ConversationStatus.Should().Be("Kora answered your message.");
                     f.Model.ConversationMessages.Should().HaveCount(index + 1, "every turn completed in this chat stays visible");
                     f.Model.ConversationMessages[^1].AssistantResponse!.Body.Should().Be("Genuine guided local answer");

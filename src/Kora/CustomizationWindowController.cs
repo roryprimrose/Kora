@@ -833,7 +833,7 @@ internal sealed partial class CustomizationWindowController(
         if (source is null || source.IsReadOnly || baseline?.RecoveryDetails is not null)
         { throw new InvalidOperationException("Open an editable draft without pending recovery. Built-ins require a Kora copy."); }
         if (source.Kind == CustomizationKind.McpServer)
-        { throw new InvalidOperationException("MCP endpoints are native-only. Edit the exact URL/type fields and use the separate native reviews; no model disclosure is available."); }
+        { throw new InvalidOperationException("Kora can't share an MCP server address with AI. Edit the HTTPS address yourself, then review and confirm the change."); }
         FlushBuffer();
         var revision = draftRevision;
         var request = window!.Request.Text ?? string.Empty;

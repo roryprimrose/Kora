@@ -368,11 +368,11 @@ public sealed partial class ResponseWindow : Window
         }
     }
 
-    internal void ShowResponse(bool restoreMinimized = false)
+    internal void ShowResponse(bool restoreMinimized = false, bool openChat = true)
     {
         if (sessionWindowClosed || !viewModel.CanRevealPrivatePresentation) { return; }
         if (!presentationModeSelected && savedExpanded)
-        { SetExpanded(true, preservePresentation: true, restorePlacement: true); }
+        { SetExpanded(true, preservePresentation: true, openChat: openChat, restorePlacement: true); }
         if (!IsVisible)
         {
             Show();
@@ -382,7 +382,7 @@ public sealed partial class ResponseWindow : Window
         {
             SessionWorkspace.SetCompactPresentation(true);
             SessionWorkspace.IsVisible = true;
-            _ = SessionWorkspace.OpenMostRecentChat();
+            if (openChat) { _ = SessionWorkspace.OpenMostRecentChat(); }
         }
 
         RestartResponseTimeout();

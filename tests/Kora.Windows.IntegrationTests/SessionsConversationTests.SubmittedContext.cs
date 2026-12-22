@@ -118,7 +118,7 @@ public sealed partial class SessionsConversationTests
             await state.SelectAsync(state.Sessions.Single());
             await state.ReadConversationAsync();
             var owner = new SessionsPresentationOwner(state);
-            var window = new SessionsWindow(state, owner);
+            var window = new ChatTestWindow(state, owner);
             detailOwner = window;
             window.Show();
             try
@@ -128,13 +128,12 @@ public sealed partial class SessionsConversationTests
                 var tasks = f.Count("host_tasks");
                 state.ComposerBody = "independent unsent marker";
                 var selected = state.ConversationMessages.Single(item => item.Request == retained.Request);
-                window.FindControl<ListBox>("AnswerSourceRecords")!.ScrollIntoView(selected);
                 window.UpdateLayout();
                 var button = window.GetVisualDescendants().OfType<Button>().Single(control =>
                     string.Equals(control.Name, "OpenSubmittedAnswerContext", StringComparison.Ordinal)
-                    && control.DataContext is ConversationMessage message && message.Request == retained.Request);
+                    && ReferenceEquals(control.DataContext, selected));
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await owner.DetailOperation;
+                await window.Chat.Operation;
                 var detail = opened.Should().ContainSingle().Subject;
                 detail.Origin.Should().Be(DetailContentOrigin.RetainedAnswerContext);
                 detail.ConversationMessage.Should().Be(retained);
@@ -244,7 +243,7 @@ public sealed partial class SessionsConversationTests
                 composed.Access, NullLogger<SessionsViewModel>.Instance, details: details, conversation: composed.Conversation);
             ResponseWindow? window = null;
             sessions.CreateInteraction = (model, owner) =>
-                window = responses.PrepareSessions(model, owner, sessions.Open);
+                window = responses.PrepareSessions(model, owner);
             sessions.Bind();
             await sessions.ShowInteractionAsync(true, static () => true);
             var state = (SessionsViewModel)window!.SessionView.DataContext!;
@@ -349,18 +348,17 @@ public sealed partial class SessionsConversationTests
             var clock = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
             var audit = WindowsSqliteConversationTests.AuditText(f);
             var owner = new SessionsPresentationOwner(state);
-            var parent = new SessionsWindow(state, owner);
+            var parent = new ChatTestWindow(state, owner);
             parent.Show();
             try
             {
                 var displayed = state.ConversationMessages.Single(message => message.Request == retained.Request);
-                parent.FindControl<ListBox>("AnswerSourceRecords")!.ScrollIntoView(displayed);
                 parent.UpdateLayout();
                 var button = parent.GetVisualDescendants().OfType<Button>().Single(control =>
                     string.Equals(control.Name, "OpenSubmittedAnswerContext", StringComparison.Ordinal)
                     && control.DataContext is ConversationMessage message && message.Request == retained.Request);
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await owner.DetailOperation;
+                await parent.Chat.Operation;
                 var context = opened.Should().ContainSingle().Subject;
                 context.Origin.Should().Be(DetailContentOrigin.RetainedAnswerContext);
                 context.ConversationMessage.Should().Be(retained);

@@ -18,6 +18,37 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class AdaptiveInteractionTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Startup_leaves_existing_chats_unread_until_navigation_and_cannot_replace_a_manual_selection(bool expanded)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            f.Sessions.ShowStartupWorkspace(expanded, static () => true);
+            var window = f.Window!;
+            await window.SessionView.AutomaticSelection;
+            f.Model.HasSessionListPage.Should().BeFalse();
+            f.Model.SelectedSessionRecord.Should().BeNull();
+            f.Model.CanCompose.Should().BeFalse();
+
+            await f.Run("show sessions");
+            f.Window.Should().BeSameAs(window);
+            var selected = f.Model.SelectedSessionRecord;
+            selected.Should().NotBeNull();
+            f.Model.CanCompose.Should().BeTrue();
+            f.Model.ComposerBody = "keep this message";
+            Action replace = () => f.Sessions.ShowStartupWorkspace(false, static () => true);
+            replace.Should().Throw<InvalidOperationException>();
+            window.IsExpanded.Should().BeTrue();
+            f.Model.SelectedSessionRecord.Should().BeSameAs(selected);
+            f.Model.ComposerBody.Should().Be("keep this message");
+            f.Admission.Calls.Should().Be(0);
+        });
+    }
+
     [Fact]
     public async Task AutomaticChatSelectionJoinsTheOpeningChatInsteadOfReenteringAfterItsListLoads()
     {

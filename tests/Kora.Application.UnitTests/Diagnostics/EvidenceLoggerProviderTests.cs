@@ -17,6 +17,40 @@ namespace Kora.Application.UnitTests.Diagnostics;
 public sealed class EvidenceLoggerProviderTests
 {
     [Fact]
+    public async Task Failed_activity_delivery_does_not_replace_the_operation_exception_and_remains_observable()
+    {
+        var original = new IOException("private sink failure");
+        var healthy = new RecordingSink();
+        var provider = new EvidenceLoggerProvider([new RecordingSink { ActivityFailure = original }, healthy], healthy);
+        var operationError = new InvalidOperationException("original operation failure");
+        var operation = () =>
+        {
+            using var activity = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+                HostActivityLayer.Desktop, HostOperation.Presentation);
+            activity.Complete(HostOperationOutcome.Failed);
+            throw operationError;
+        };
+        try
+        {
+            operation.Should().Throw<InvalidOperationException>().Which.Should().BeSameAs(operationError);
+            HostActivity.Current.Should().BeNull();
+            healthy.Activities.Should().ContainSingle().Which.Outcome.Should().Be(HostOperationOutcome.Failed);
+            healthy.Gaps.Should().Contain(gap => gap.Reason == EvidenceGapReason.SinkFailure);
+            JsonSerializer.Serialize(healthy.Gaps).Should().NotContain("private");
+            await FluentActions.Awaiting(() => provider.FlushAsync()).Should().ThrowAsync<IOException>();
+            var state = new TrustedAuditState(CreateAudit());
+            var audit = () => provider.CreateLogger("fixture").Log(LogLevel.Information, new EventId(1),
+                state, null, static (_, _) => "unused");
+            audit.Should().Throw<IOException>();
+            healthy.Audits.Should().BeEmpty();
+        }
+        finally
+        {
+            await FluentActions.Awaiting(() => provider.DisposeAsync().AsTask()).Should().ThrowAsync<IOException>();
+        }
+    }
+
+    [Fact]
     public void Thrown_exception_captures_safe_signature_without_rendering_private_content()
     {
         var sink = new RecordingSink();
@@ -306,7 +340,7 @@ public sealed class EvidenceLoggerProviderTests
     public void Storage_gate_is_visible_and_does_not_write_plaintext_replacement()
     {
         var file = new RecordingSink();
-        using var provider = new EvidenceLoggerProvider([file, new UnavailableEvidenceSink()], file);
+        var provider = new EvidenceLoggerProvider([file, new UnavailableEvidenceSink()], file);
         var activity = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem),
             HostActivityLayer.Application, HostOperation.Request);
         var log = () => Log(provider.CreateLogger("fixture"), State());
@@ -314,8 +348,10 @@ public sealed class EvidenceLoggerProviderTests
         file.Diagnostics.Should().ContainSingle();
         file.Gaps.Should().ContainSingle().Which.Reason.Should().Be(EvidenceGapReason.StorageNotAdmitted);
         var finish = () => activity.Dispose();
-        finish.Should().Throw<IOException>();
+        finish.Should().NotThrow();
         HostActivity.Current.Should().BeNull();
+        var dispose = () => provider.Dispose();
+        dispose.Should().Throw<IOException>();
     }
 
     [Fact]
@@ -556,12 +592,15 @@ public sealed class EvidenceLoggerProviderTests
     public void Both_unavailable_audit_and_span_projections_report_gaps_independently()
     {
         var file = new RecordingSink();
-        using var provider = new EvidenceLoggerProvider([file, new UnavailableEvidenceSink()], file);
+        var provider = new EvidenceLoggerProvider([file, new UnavailableEvidenceSink()], file);
         using var factory = LoggerFactory.Create(builder => builder.AddProvider(provider));
         var write = () => new LoggerSecurityAuditLog(factory.CreateLogger<LoggerSecurityAuditLog>()).Write(CreateAudit());
         write.Should().Throw<IOException>();
         file.Audits.Should().ContainSingle();
         file.Gaps.Should().Contain(gap => gap.Reason == EvidenceGapReason.StorageNotAdmitted);
+        file.Gaps.Should().Contain(gap => gap.Sink == "activity.capture");
+        var dispose = () => provider.Dispose();
+        dispose.Should().Throw<IOException>();
     }
 
     [Fact]
@@ -700,16 +739,21 @@ public sealed class EvidenceLoggerProviderTests
         var original = new IOException("Synthetic activity sink failure.");
         var reporting = new InvalidDataException("Synthetic activity reporting failure.");
         var healthy = new RecordingSink { ReportFailure = reporting };
-        using var provider = new EvidenceLoggerProvider([new RecordingSink { ActivityFailure = original }, healthy], healthy);
+        var provider = new EvidenceLoggerProvider([new RecordingSink { ActivityFailure = original }, healthy], healthy);
         using var activity = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
             HostActivityLayer.Application, HostOperation.Request);
         activity.Complete(HostOperationOutcome.Completed);
         var finish = () => activity.Dispose();
-        var error = finish.Should().Throw<IOException>().Which;
-        error.InnerException.Should().BeOfType<AggregateException>().Which.InnerExceptions.Should().Equal(original, reporting);
+        finish.Should().NotThrow();
         healthy.Activities.Should().ContainSingle().Which.Host.Should().BeSameAs(activity.Request);
-        healthy.Gaps.Should().ContainSingle();
+        healthy.Gaps.Should().HaveCount(2);
         HostActivity.Current.Should().BeNull();
+        var dispose = () => provider.Dispose();
+        var error = dispose.Should().Throw<IOException>().Which;
+        var captureError = error.InnerException.Should().BeOfType<AggregateException>().Which.InnerExceptions.Single();
+        var captureCauses = captureError.InnerException.Should().BeOfType<AggregateException>().Which.InnerExceptions;
+        captureCauses[0].InnerException.Should().BeOfType<AggregateException>().Which.InnerExceptions.Should().Equal(original, reporting);
+        captureCauses[1].Should().BeSameAs(reporting);
     }
 
     [Fact]

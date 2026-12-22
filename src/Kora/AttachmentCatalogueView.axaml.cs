@@ -163,6 +163,7 @@ internal sealed partial class AttachmentCatalogueView : UserControl, IDisposable
         if (!IsNativePresented || !admitted() || DataContext is not AttachmentCatalogueViewModel model)
         { throw new InvalidOperationException("The original native catalogue is unavailable."); }
         model.PrepareExactSession(sessionId);
+        ShowAttachmentFilters.IsChecked = true;
         UpdateLayout();
         AttachmentQueryText.BringIntoView();
         if (!IsNativePresented || !admitted() || !AttachmentQueryText.Focus() || !AttachmentQueryText.IsFocused

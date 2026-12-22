@@ -80,7 +80,7 @@ public sealed class WindowsScriptHostTests : IDisposable
     {
         // This proves actual CLM cmdlet plumbing, not OS containment. The handler has no real file grants.
         using var activity = Activity();
-        var executable = await new WindowsPowerShellSetupService().FindReadyExecutableAsync(TestContext.Current.CancellationToken)
+        var executable = await Setup().FindReadyExecutableAsync(TestContext.Current.CancellationToken)
             ?? throw new InvalidOperationException("The maintained interpreter fixture requires PowerShell.");
         var process = new InterpreterAtFakeContainmentSeam(executable, folder);
         ContainedScriptHostProfile? profile = null;
@@ -289,10 +289,12 @@ public sealed class WindowsScriptHostTests : IDisposable
     public async Task The_review_lists_the_programs_and_websites_it_found_and_ignores_file_paths()
     {
         File.WriteAllText(Path.Combine(folder, "built.txt"), "built-content");
+        using var unreachable = ReserveRefusingLoopbackPort(out var port);
+        var website = $"https://127.0.0.1:{port}";
         var handler = new Handler(_ => ScriptAccessDecision.Denied);
         var result = await RunAsync($$"""
             Get-Content '{{folder}}\listed.txt'
-            Invoke-WebRequest -Uri 'https://example.com/some/page?token=abc'
+            Invoke-WebRequest -Uri '{{website}}/some/page?token=abc'
             Start-KoraProgram -FilePath 'C:\Windows\System32\cmd.exe' -ArgumentList '/c', 'exit'
             $name = 'bu' + 'ilt.txt'
             Get-Content (Join-Path '{{folder}}' $name)
@@ -300,12 +302,12 @@ public sealed class WindowsScriptHostTests : IDisposable
 
         var review = handler.Reviews.Should().ContainSingle().Subject;
         review.Resources.Select(item => (item.Resource.Kind, item.Resource.Target, item.Operation)).Should().Equal(
-            (ScriptResourceKind.WebAddress, "https://example.com", ScriptOperation.Contact),
+            (ScriptResourceKind.WebAddress, website, ScriptOperation.Contact),
             (ScriptResourceKind.Program, @"C:\Windows\System32\cmd.exe", ScriptOperation.Run));
         review.Problems.Should().BeEmpty();
-        handler.Requests.Select(item => item.Resource.Target).Should().Equal("https://example.com", @"C:\Windows\System32\cmd.exe");
+        handler.Requests.Select(item => item.Resource.Target).Should().Equal(website, @"C:\Windows\System32\cmd.exe");
         result.Output.Should().NotContain("built-content");
-        result.Output.Should().Contain("Kora didn't allow this script to contact https://example.com.");
+        result.Output.Should().Contain($"Kora didn't allow this script to contact {website}.");
         result.Output.Should().Contain(@"Kora didn't allow this script to run C:\Windows\System32\cmd.exe.");
         result.Output.Should().Contain("Scripts can't use files or folders yet.");
     }
@@ -333,13 +335,32 @@ public sealed class WindowsScriptHostTests : IDisposable
         using var server = new TcpListener(IPAddress.Loopback, 0);
         server.Start();
         var port = ((IPEndPoint)server.LocalEndpoint).Port;
-        var served = ServeOnceAsync(server, "{\"greeting\":\"hello from the test server\"}");
+        using var serving = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        serving.CancelAfter(TimeSpan.FromMinutes(2));
+        var served = ServeOnceAsync(server, "{\"greeting\":\"hello from the test server\"}", serving.Token);
         var handler = new Handler();
-        var result = await RunAsync($$"""
-            (Start-KoraProgram -FilePath 'C:\Windows\System32\cmd.exe' -ArgumentList '/c', 'echo program-ran').Output.Trim()
-            (Invoke-RestMethod -Uri 'http://127.0.0.1:{{port}}/data').greeting
-            """, handler);
-        await served;
+        ScriptRunResult result;
+        try
+        {
+            result = await RunAsync($$"""
+                (Start-KoraProgram -FilePath 'C:\Windows\System32\cmd.exe' -ArgumentList '/c', 'echo program-ran').Output.Trim()
+                (Invoke-RestMethod -Uri 'http://127.0.0.1:{{port}}/data').greeting
+                """, handler);
+        }
+        catch (Exception original)
+        {
+            var fault = await StopServingAsync(served, serving);
+            if (fault is not null) { throw new AggregateException(original, fault); }
+            throw;
+        }
+
+        if (result.Outcome != ScriptRunOutcome.Completed)
+        {
+            // A run that never reached the server must not leave it waiting for a client.
+            var fault = await StopServingAsync(served, serving);
+            result.Outcome.Should().Be(ScriptRunOutcome.Completed, $"{result.Output} (server: {fault?.Message ?? "stopped"})");
+        }
+        await JoinServingAsync(served);
 
         result.Outcome.Should().Be(ScriptRunOutcome.Completed, result.Output);
         result.Output.Split('\n').Should().Contain(["program-ran", "hello from the test server"]);
@@ -384,10 +405,14 @@ public sealed class WindowsScriptHostTests : IDisposable
         host.IsQuiescent.Should().BeTrue();
         Process.GetProcessesByName("PING").Where(process => StartedAfter(process, started)).Should().BeEmpty();
 
+        using var unreachable = ReserveRefusingLoopbackPort(out var port);
+        var website = $"https://127.0.0.1:{port}";
         var cancelRun = new Handler(_ => ScriptAccessDecision.CancelRun);
-        var stopped = await RunAsync("'before'; Invoke-WebRequest -Uri 'https://example.com'; 'after'", cancelRun);
+        var stopped = await RunAsync($"'before'; Invoke-WebRequest -Uri '{website}/page?token=abc'; 'after'", cancelRun);
         stopped.Outcome.Should().Be(ScriptRunOutcome.Cancelled);
         stopped.Output.Should().Be("before");
+        cancelRun.Requests.Select(item => (item.Resource.Kind, item.Resource.Target)).Should().Equal(
+            (ScriptResourceKind.WebAddress, website));
     }
 
     [Fact]
@@ -403,20 +428,55 @@ public sealed class WindowsScriptHostTests : IDisposable
         host.ImplementationDigest.Should().HaveLength(64);
     }
 
+#if DEBUG
+    // Debug builds verify PowerShell only under host recovery tracking, as the desktop owner provides.
+    // The marker sits beside the test folder because tests assert that folder's exact contents.
+    private readonly Kora.Windows.Coordination.DebugOwnerRecovery recovery;
+
+    public WindowsScriptHostTests()
+    {
+        ActivitySource.AddActivityListener(listener);
+        using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+        recovery = new(RecoveryMarker, identity.User!.Value, Kora.Windows.Coordination.DebugOwnerRecovery.CurrentOwner());
+        recovery.Begin();
+    }
+
+    private string RecoveryMarker => folder + ".recovery";
+
+    private WindowsPowerShellSetupService Setup() => new(recovery);
+
+    // Fails when PowerShell verification work was not joined, as the owner's clean release would.
+    private void EndRecovery()
+    {
+        try { recovery.End(safelyDisposed: true); }
+        finally { File.Delete(RecoveryMarker + ".debug-recovery"); }
+    }
+#else
     public WindowsScriptHostTests() => ActivitySource.AddActivityListener(listener);
+
+    private static WindowsPowerShellSetupService Setup() => new();
+
+    private static void EndRecovery()
+    {
+    }
+#endif
 
     public void Dispose()
     {
         listener.Dispose();
-        try { Directory.Delete(folder, recursive: true); }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        try { EndRecovery(); }
+        finally
+        {
+            try { Directory.Delete(folder, recursive: true); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
     }
 
     private static HostActivity Activity() =>
         HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Tool);
 
     private WindowsScriptHost Host() =>
-        new(new WindowsPowerShellSetupService(), TimeProvider.System, NullLogger<WindowsScriptHost>.Instance, folder);
+        new(Setup(), TimeProvider.System, NullLogger<WindowsScriptHost>.Instance, folder);
 
     private async Task<ScriptRunResult> RunAsync(string script, Handler handler, TimeSpan? limit = null)
     {
@@ -435,23 +495,69 @@ public sealed class WindowsScriptHostTests : IDisposable
         finally { process.Dispose(); }
     }
 
-    private static async Task ServeOnceAsync(TcpListener listener, string json)
+    private static async Task ServeOnceAsync(TcpListener listener, string json, CancellationToken cancellationToken)
     {
-        using var client = await listener.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
+        using var client = await listener.AcceptTcpClientAsync(cancellationToken);
         var stream = client.GetStream();
         var buffer = new byte[4096];
         var request = new StringBuilder();
         while (!request.ToString().Contains("\r\n\r\n", StringComparison.Ordinal))
         {
-            var read = await stream.ReadAsync(buffer, TestContext.Current.CancellationToken);
+            var read = await stream.ReadAsync(buffer, cancellationToken);
             if (read == 0) { break; }
             request.Append(Encoding.ASCII.GetString(buffer, 0, read));
         }
         var body = Encoding.UTF8.GetBytes(json);
         var head = Encoding.ASCII.GetBytes(
             $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n");
-        await stream.WriteAsync(head, TestContext.Current.CancellationToken);
-        await stream.WriteAsync(body, TestContext.Current.CancellationToken);
+        await stream.WriteAsync(head, cancellationToken);
+        await stream.WriteAsync(body, cancellationToken);
+    }
+
+    // Cancels and joins the server; returns any fault other than the requested cancellation.
+    private static async Task<Exception?> StopServingAsync(Task served, CancellationTokenSource serving)
+    {
+        await serving.CancelAsync();
+        try
+        {
+            await served;
+            return null;
+        }
+        catch (OperationCanceledException) when (serving.IsCancellationRequested)
+        {
+            return null;
+        }
+        catch (Exception exception)
+        {
+            return exception;
+        }
+    }
+
+    private static async Task JoinServingAsync(Task served)
+    {
+        try { await served; }
+        catch (OperationCanceledException exception) when (!TestContext.Current.CancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException("The loopback test server didn't finish serving within its time limit.", exception);
+        }
+    }
+
+    // A bound but non-listening loopback socket owns a port that refuses connections, so a policy
+    // regression can't reach any other party or service.
+    private static Socket ReserveRefusingLoopbackPort(out int port)
+    {
+        var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        try
+        {
+            socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+            port = ((IPEndPoint)socket.LocalEndPoint!).Port;
+            return socket;
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
     }
 
     private sealed class Handler(Func<ScriptAccessRequest, ScriptAccessDecision>? decide = null) : IScriptRunHandler

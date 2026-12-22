@@ -108,9 +108,28 @@ Keyboard focus retains a contrasting outline without changing control size.
 Labels, tooltips, accessible names, command admission and confirmation behaviour
 are unchanged; a smaller visual style never supplies action authority.
 
-The shared Chat/Workbench composer footer is a local exception: its flat action
-buttons and permission/model chips use 24px-high targets, with at least 24px of
-width per target and 4px gaps within each group. Action glyphs are 14px; chips
+Audit, Logs and Sessions use scoped lightweight secondary buttons: transparent,
+borderless and content-sized, with quiet destructive text and one accent action
+per task. Familiar navigation and refresh actions have 16px outline icons and
+accessible names. Their lists have transparent surfaces, 8px horizontal and 6px
+vertical row padding, and a 44px minimum row height that grows for wrapped content
+and expanded details. Hover is subtle, selection keeps an accent edge, and
+keyboard focus has a separate outline. Session activity uses integrated rows,
+not stacked grey cards. Scrolling, reviews and unavailable explanations remain.
+
+Audit and Logs rows lead with a self-contained plain-English event statement,
+not an action category and detached status. Logs retain a severity indicator
+and readable severity name. Both show local time and source underneath.
+Known reasons and limits are visible; technical references expand in the row.
+Selection does not open a repeating details pane. Related record actions
+appear on hover, selection or keyboard focus.
+Session lists show names and Active/Done state, plus attention text when recorded;
+internal session and work identities/revisions are available in details rather
+than dominating the list. List presentation never infers runtime progress.
+
+The shared Chat/Workbench composer footer uses flat action
+buttons and permission/model chips with 28px-high targets, with at least 28px of
+width per target and 4px gaps within each group. Action glyphs are 16px; chips
 keep readable 12px labels with 6px horizontal padding. Send retains its accent,
 and keyboard focus uses a contrasting one-pixel outline without changing size.
 Long model labels shorten visually to fit the available footer width; the full
@@ -196,9 +215,11 @@ Automatic chat opening owns list loading and the following conversation selectio
   Message/activity Details reuse the original admitted immutable-source resolver.
   This is not a new aggregate event schema, raw model-reasoning viewer, calculator,
   tool-trace store or complete exact-grant-change feed.
-- A named session composer uses the existing admitted submit path and per-session
-  memory-only input. Done browsing never resumes work. Advanced provider, retention,
-  additional search, evidence and lifecycle controls remain under **Session management**.
+- A named session composer uses the admitted submit path and private per-session
+  text restored on reopen, not the isolated request draft. Done browsing never
+  resumes work. Chat owns contextual memory, retention, instruction, source and
+  model reviews. Activity distinguishes selected work, retained results, notices,
+  all-session stop and the single-session stop-and-delete review.
 - In both Chat and Workbench, a thin rounded border encloses the whole composer,
   including its actions. It follows the live presence state, colour transitions
   and Light/Dark palette even when the input or window is not focused or the
@@ -221,6 +242,19 @@ replacing session metadata or closing the presenter retires that callback; it ca
 restore old task controls on a new selection or reopened presenter. Fresh explicit
 running-work inspection remains available. This does not change stop/delete,
 last-view-close, submitted-work ownership or physical-resource joins.
+
+### Expanded workbench pane headers
+
+The [expanded workbench](../src/Kora/ResponseWindow.axaml) shows the [selected pane header](../src/Kora/Controls/WorkbenchPaneHeader.axaml)
+once, separate from the app caption. Its rounded accent badge uses the selected rail
+button's geometry, without its notification badges. Related screens keep the parent
+icon and name their own task. A short subtitle describes the task; evidence scope,
+limitations and linked-record context remain visible. The compact Chat window has
+no pane header. Standalone windows retain their own titles and branding.
+
+The [Documentation view](../src/Kora/DocumentationView.axaml) shows the selected page
+in place. Its header has no Details action. Search filters the ordered links by title and
+bundled page text, not link targets. It never navigates, reloads the open page or sends the query.
 
 ### Presented-list voice selection
 
@@ -419,15 +453,17 @@ or grants. Fresh Search/Refresh is explicit.
 The supporting reader has at most eight exact document descriptors, with only
 the selected conversation's tabs shown. Inactive readers release their bodies;
 tab selection revalidates the original source rather than selecting a newer result.
-Conversation, assistant, observation, answer-context, activity, bounded evidence,
-embedded guide and still-current response sources use their authoritative
+Conversation, assistant, observation, answer-context, activity, bounded evidence
+and still-current response sources use their authoritative
 resolvers. A replaced response cannot be reopened as its replacement. Descriptors
 are memory-only and private closure clears labels, references and reading positions.
 Work/Attention withdraws its private overview and pending Stop All presentation
 on hide/detach/minimize; returning requires explicit Refresh and never renews a
 review or confirmation. Its narrow layout stacks the bounded reading panes.
 
-The [full session-management view](../src/Kora/SessionsManagementView.axaml) now shares the same owner and selected-session model with Session. Create/rename, lifecycle, retention, work, providers and existing conversation controls remain available without another management window. Leaving or minimizing retires native reviews; narrow layouts stack the session list and selected work.
+**Sessions** opens [Chat](../src/Kora/SessionInteractionView.axaml). There is no separate management pane. The session list owns creation, naming and lifecycle actions. **More session actions** owns retention, memory, instructions and contextual reviews. **Activity** presents requests, notices, answer reviews and recorded activity. Leaving a review retires its authority without moving the unsent message.
+
+**Attachments** opens the file picker, one-use question review, inspection/removal or cross-session search. The list menu and compact title switcher offer an isolated **Draft a request without saving**. **How to reply to this message...** shows draft size alongside [one-message reply choices](../src/Kora/TaskResponseOutputPanel.cs); reviewing is not submitting. The separate Compact surface shows size and output controls inline. The Chat microphone is push-to-talk, not the Compact dictation button or New request's literal capture.
 
 Collapse retains the selected [Chat window](../src/Kora/ResponseWindow.Sessions.cs), not an independent Chat window. The separate current-interaction surface and the legacy model-action review controls are retired ([window](../src/Kora/ResponseWindow.axaml)).
 
@@ -443,7 +479,7 @@ The [production controller regression](../tests/Kora.Windows.IntegrationTests/Pe
 
 The supporting pane has at most eight native review entries and rejects another without eviction. **Return to main view** hides the pane; the **Pending reviews** activity rail icon reveals only its headers until an exact review is re-admitted. Narrow layouts use the main reading area with an explicit return path; wide layouts have a native divider ([review regressions](../tests/Kora.Windows.IntegrationTests/NativeReviewTabsTests.cs)).
 
-[Earlier-message selection](../src/Kora/ConversationHistoryView.axaml), [model-history advisory](../src/Kora/ModelHistoryContext/ModelHistoryContextView.axaml) and [mixed-context review](../src/Kora/ReviewedContext/ReviewedContextView.cs) now use supporting views when opened from session management. Native source selection and separate confirmation remain authoritative. Leaving the review clears its private selection and consent without altering independently unsent input or retained messages.
+[Earlier-message selection](../src/Kora/ConversationHistoryView.axaml), [model-history advisory](../src/Kora/ModelHistoryContext/ModelHistoryContextView.axaml) and [mixed-context review](../src/Kora/ReviewedContext/ReviewedContextView.cs) use supporting views from Chat. Native source selection and separate confirmation remain authoritative. Leaving the review clears its private selection and consent without altering independently unsent input or retained messages.
 
 The [isolated New request view](../src/Kora/NewRequestView.axaml) is hosted in the same shell. Hide/leave retires the review and dictation arm but keeps unsent memory; Close requires explicit Discard/Cancel for nonempty input. The [original-message reuse review](../src/Kora/OriginalMessageReuseView.cs) also uses supporting tabs, with no copy, new target or submission before separate confirmation ([hosted operation tests](../tests/Kora.Windows.IntegrationTests/NewRequestControllerTests.Workbench.cs)).
 
@@ -686,13 +722,13 @@ Every session/task/question/artifact control names its actual target; ambient an
 
 The shared local-file inspection window provides [current-source literal Find](File_And_Folder_Ingestion.md#delivered-native-current-source-literal-find---2026-10-12). First/Next/Previous focus one inert exact match in that private window, never activate another window or retarget session/work/question/voice authority.
 
-The [activated Literal Find grammar](../src/Kora.Core/Context/LiteralFindVoiceCommand.cs) uses one focused, visible, current native target: clipboard, displayed file, Details, complete Evidence page, New request draft, owned buffer or comparison pane. The same native host owns reveal; no cross-host registry or hidden-source search is added. Content-free readback precedes application; missing/ambiguous targets refuse, with no literal or match in history, transcript, audit payloads, diagnostics, model input or speech ([host route](../src/Kora.Application/ViewModels/MainViewModel.LiteralFindVoice.cs)).
+The [activated Literal Find grammar](../src/Kora.Core/Context/LiteralFindVoiceCommand.cs) uses one focused, visible, current native target: clipboard, displayed file, Details, New request draft, owned buffer or comparison pane. Activity history is not a Find target. The same native host owns reveal; no cross-host registry or hidden-source search is added. Content-free readback precedes application; missing/ambiguous targets refuse, with no literal or match in history, transcript, audit payloads, diagnostics, model input or speech ([host route](../src/Kora.Application/ViewModels/MainViewModel.LiteralFindVoice.cs)).
 
 Captured-folder selection and citation navigation clear the old Find subject/query. Retained Done files stay historical and passively revalidated.
 
 ### Exact selected-session provider review
 
-**Sessions > Selected-session provider overrides** exposes saved sparse service/model/reasoning/context, the chat's starting choices and separately effective resolved/unavailable state with current catalogue/account provenance. Refresh/review and separate confirmation bind the exact selected session ID, generation/policy revision, private control and selection epoch; stale/hide/close changes never save or retarget.
+The Chat model picker owns the selected conversation's model. **For this message only...** and **Copy from another chat...** are separate reviews, not provider defaults. Refresh/review and separate confirmation bind the exact selected session ID, generation/policy revision, private control and selection epoch; stale/hide/close changes never save or retarget.
 
 Individual resets restore one field from the chat's starting choices; **Apply current new-chat settings once** reviews replacing those choices and clearing all four overrides. The same [exact typed/current-name activated service](Model_Providers_Memory_And_Knowledge.md#session-overrides-and-effective-resolution) owns commits. No selection means select a session, never app fallback.
 
@@ -794,7 +830,7 @@ Pins remain shared with the Sessions and chat surfaces.
 
 ### Delivered Authoritative Sessions Work Surface - 2026-10-09
 
-The [Sessions window](../src/Kora/SessionsWindow.axaml) observes an exact session's retained tasks, questions and queue receipts through the same [workspace service](../src/Kora.Application/Hosting/SessionWorkspaceService.cs) and validated private snapshot used by exact status commands.
+[Activity in Chat](../src/Kora/SessionInteractionView.axaml) observes an exact session's retained tasks, questions and queue receipts through the same [workspace service](../src/Kora.Application/Hosting/SessionWorkspaceService.cs) and validated private snapshot used by exact status commands. `open all work` selects its requests view, not a global snapshot.
 
 New diagnostic enqueue/dispatch, prerequisite, reorder/replacement plans and fixed-read configuration controls are removed. Internal scheduler policy, stored identities/revisions/deadlines, audit and recovery are preserved; existing pending work can still be inspected and cancelled through its original host gate ([compatibility](Work_Management.md#delivered-deterministic-local-version-queue)).
 
@@ -802,7 +838,7 @@ Selected-subset cancellation retains exact current-run membership, complete revi
 
 ### Delivered Session Memory Scope Metadata Filter - 2026-10-15
 
-The separate **Sessions > Session memories** surface exposes exact GUID plus
+Historical behavior of the retired pane follows. The [current memory view](../src/Kora/ChatMemoryView.axaml) uses conversation and Windows-account scopes instead. The original surface exposed exact GUID plus
 **Scope**, **Review** and **Retention** metadata filters over its already-loaded
 bounded snapshot. Each enum starts with visibly selected **Any**; all predicates
 are AND. The 2026-10-16 exact scope identity GUID field (empty for Any) and inclusive
@@ -884,7 +920,7 @@ The [receipt contract](Interaction_And_Sessions.md#delivered-passive-exact-sessi
 owns admission, digest, bounds and passive-only semantics; deterministic headless
 checks do not claim installed-native accessibility qualification.
 
-The [passive lexical increment](Interaction_And_Sessions.md#delivered-passive-exact-session-lexical-history-search---2026-10-09) adds exact-session query, Search/Next/Cancel/Clear controls beside the existing history ID. Enter searches; Escape clears within the focused field. Search results reuse the immutable receipt list and fresh detail viewer without changing selected work or pending-question identities. Complete 64 KiB results and explicit scanned/gap/omitted counts distinguish an empty bounded page from an exhausted snapshot ([controls](../src/Kora/SessionsWindow.axaml), [headless recovery](../tests/Kora.Windows.IntegrationTests/SessionsHistorySearchTests.cs)).
+The [passive lexical increment](Interaction_And_Sessions.md#delivered-passive-exact-session-lexical-history-search---2026-10-09) originally exposed search beside a history ID. The [current Activity controls](../src/Kora/SessionInteractionView.axaml) use **Read activity**, **Find in activity**, **More activity** and **Selected activity details**. Searching does not retarget selected work or pending questions. Complete 64 KiB results and explicit scanned/gap/omitted counts distinguish an empty bounded page from an exhausted snapshot.
 
 The [selected-session receipt increment](Information_Display.md#delivered-immutable-selected-session-receipt-details---2026-10-09)
 now composes this same viewer with the Sessions history page. Select a listed
@@ -898,8 +934,8 @@ logical disposition and inventoried retention deletion. General artifact/
 response/script bodies remain unavailable, not substituted from volatile
 file/skill/lexical sources. No new rendering or persistence pipeline exists.
 
-Documentation now offers **Open details** for the explicitly selected embedded
-page. The separate native window is bound to one host-admitted immutable
+Documentation reads embedded pages directly without navigating to Sessions or
+opening a second reader. A separate native Details window is bound to one host-admitted immutable
 item/revision/digest, with trusted provenance and sensitivity outside its
 content viewport. Rendered/Source, native search and exact-source Unicode
 copy are passive controls. Reopening activates the exact reference's window;
@@ -915,10 +951,8 @@ presentation; it never delegates to response Dismiss, task cancellation,
 session Done/delete or approval. Reading/search/copy do not call meaningful
 session-activity notification.
 
-Production entries are **Documentation > Open details** and the exact
-selected-session history receipt route above, not compact response History.
-The documentation page's process-local identity must not be portrayed as a
-durable conversation. The typed finalized-response handoff exists, but its
+The exact selected-session history receipt route above remains separate from
+the guide and compact response History. The typed finalized-response handoff exists, but its
 durable resolver, native response dispatch, shared question/offer targeting and
 general artifact integration remain separately owned and uncomposed. Rich clipboard,
 HTML, diagrams, source/diff language highlighting and export are not delivered.
@@ -967,7 +1001,7 @@ Shared native question/approval components can be hosted in compact or workspace
 
 | Surface | Primary content and controls | Relationship to session/work |
 |---|---|---|
-| Tray and ambient Presence | Tray: input status, Show Kora, Submitted activity, New request, Sessions, Customizations, Disable listening, Settings, Help, Exit. Presence: actual listening/activity/attention | Tray has no Stop speaking, microphone choice or specialist inspector shortcuts; Presence is optional presentation, not the work registry ([tray](../src/Kora/SystemTrayController.cs)) |
+| Tray and ambient Presence | Tray: input status, Show Kora, Work in progress, New session, Sessions, Customizations, Disable listening, Settings, Help, Exit. Presence: actual listening/activity/attention | Tray has no Stop speaking, microphone choice or specialist inspector shortcuts; Presence is optional presentation, not the work registry ([tray](../src/Kora/SystemTrayController.cs)) |
 | Compact session interaction | Selected session identity/state, concise latest interaction, pending native cards, Details/History, session switcher, typed composer | One lightweight selected-session view; showing/hiding/pinning never stops work or marks Done |
 | Sessions workspace | Active/Done session list and search beside full selected conversation; per-session work/queue, questions, history, Evidence mode, and management controls | Primary multi-session and retained-evidence UI; responsive while independent sessions run |
 | Detail/artifact viewer | Exact answer, Markdown/static HTML, citations, script/diff source, provenance/revision; search/copy/export/source controls | Bound to an immutable session/artifact reference; stays on that item when workspace selection changes |
@@ -1012,7 +1046,7 @@ The explicit [native compact surface](../src/Kora/CompactSessionWindow.axaml) sh
 No target is chosen on open. Explicit Read/Next uses admitted conversation pages; stored USER text and typed HOST outcomes never become assistant output. Metadata catalogue navigation still imports no body.
 
 The [shared presentation owner](../src/Kora/SessionsPresentationOwner.cs) preserves the surviving view, serializes dirty decisions, and releases timers/events only when the presentation is revoked or its last view closes.
-Switching sessions preserves each independent buffer without a discard prompt. Last dirty close protects Discard/Cancel without Save; private/source retirement releases both views' volatile text and fences callbacks ([shared input](../src/Kora/SessionsViewModel.Unsent.cs)).
+Switching sessions preserves each independent buffer without a discard prompt. Closing the last conversation view or exiting normally saves unsent conversation text privately; the isolated New request draft is separate. Private/source retirement releases both views' volatile text and fences callbacks ([shared input](../src/Kora/SessionsViewModel.Unsent.cs)).
 
 The [shared controller](../src/Kora/SessionsWindowController.cs) keeps single-instance activation and exact navigation. Workspace provider/routine-quiet visibility remains workspace-owned.
 Standalone question/approval/voice and legacy response presenters are unchanged. No per-task automatic popup, generation, relatedness, global/voice auto-routing, model context or new storage representation is added.
@@ -1069,8 +1103,11 @@ Multiple pending cards expose count and explicit Next/Previous or a list, retain
 No presented approval or edited question disappears under the ordinary feedback auto-hide timer.
 Unanswered/unseen items remain accessible through the workspace/attention entry even if the user explicitly hides the Chat window.
 The composer always names its session; New session is separate from sending to the selected session.
-An explicit New request entry from tray/compact/workspace offers an untargeted composer labeled Auto-route; show the accepted new/related destination before presenting it as a session message.
-The delivered [native New request fallback](Interaction_And_Sessions.md#delivered-native-new-request-fresh-session-fallback--2026-10-13) is narrower: tray and Sessions open/activate one isolated memory composer, explicitly disclose unavailable relatedness inference and offer only fresh **New conversation**.
+Tray **New session** opens one fresh Chat. **Show Kora** still restores the existing presentation.
+**Draft a request without saving** in the Sessions list menu or compact title switcher
+and `open new request` open the [isolated composer](Interaction_And_Sessions.md#delivered-native-new-request-fresh-session-fallback--2026-10-13).
+**Reuse message...** requires review; neither opening a draft nor reusing text submits,
+transfers prior approvals or changes another conversation's unsent text.
 Its [native draft Find](../src/Kora/NewRequestView.Find.cs) searches only the current
 editable in-memory draft, even if dirty or invalid, using the authoritative
 `SnapshotLiteralFind.FindCounted` bounded ordinal one-line grammar and full
@@ -1119,7 +1156,41 @@ Question/definition editing drafts retain their own explicit contracts. Existing
 
 ### Session List
 
-In expanded Sessions, **Search and filter sessions** filters all accessible Active and Done
+Active rows keep their contextual **Mark done** tick. Done rows reserve
+trailing space for **Restore session**, then **Delete session**, visible on
+hover or keyboard focus without moving text. Mark done and Restore act on the
+exact eligible row in one gesture without opening a different conversation,
+discarding unsent input or changing the saved group expansion choices.
+Delete opens the target conversation and an inline question using the shared
+native question layout. Cancel has focus and Escape cancels. Only a separate
+confirmation can delete the session. The review explains
+owned session-content loss and independent audit/log retention; it does not
+promise removal of original files, exports or provider copies.
+
+The bounded sidebar always includes separate lightweight **Active** and **Done**
+group headers, never labels inside the first session row. Muted smaller type,
+small disclosure chevrons and subtly indented rows distinguish them. Each has
+its own pointer, keyboard focus and accessible expand/collapse target; headers
+never inherit a row's hover, selection, accent, tick or context menu. Both start
+expanded for new users and toggle independently by pointer/Space/Enter/Left/Right.
+The existing device-local atomic workbench layout preference stores both choices,
+including both collapsed; legacy layout values default both to expanded.
+Restoration, mode/pane changes and recreated windows keep those choices.
+Ordered writes span window recreation and are joined at shutdown. Invalid or
+failed reads/writes are reported and do not become confirmed saved defaults.
+No titles, session identities or conversation content belong in this preference.
+Collapse does not select, close or reopen a chat,
+change canonical rows/ordinals/search/paging, discard input, or change retention.
+Expansion restores the selected row's highlight. Explicit navigation opens the
+requested conversation without changing saved group choices. Automatic
+selection, refresh/search, empty groups and privacy retirement never expand a
+group or rewrite that preference. Retired private access clears group contents
+before they can reappear. The sidebar has no lifecycle dropdown or fallback
+flat list. Name or ID search is distinct from message search. Audit and Logs scope lifecycle headings use
+**Active sessions** / **Done sessions** for the same `Authority.IsActive` state;
+this is not a rename of actual archive/retention operations or stored enums.
+
+In expanded Sessions, **Search sessions** filters all accessible Active and Done
 conversations as the user types, after a 150 ms coalescing delay. It matches
 retained user messages, model answers, commands and Kora reply titles/bodies
 using shared whole-word OR matching, NFC and invariant case. Search reads every
@@ -1193,10 +1264,124 @@ detail without changing session lifecycle or executing anything.
 The current **Activity history** surface uses **Audit** and **Logs** tabs
 with both descriptions visible and a shared, responsive search row. The X
 inside the text box clears all filters and returns focus there. Related
-records are reached from the event's own links. **View raw data** reveals
-one loaded page, with Find limited to that page. There is no page export or
-merged history. `open activity history`
-opens without reading. Explicit typed chat submission can open that same private
+records are reached from the event's own links. Selected records use formatted
+statements, with permitted exact references available through single-record copy. There is no whole-page
+raw viewer, dedicated Find, AI question panel, page export or
+merged history. `open activity history` opens without reading.
+Audit/Logs filters and the related Sessions search/name fields share opt-in
+input styling: subtly tinted surfaces, quiet resting edges, rounded corners,
+32-pixel single-line targets and readable placeholder text in both themes.
+Hover remains quiet; keyboard focus uses the accent edge and validation errors
+keep their error edge while focused or hovered. Disabled fields remain distinct.
+Filter labels align with their first field on wide layouts and wrap above the
+message field on narrow layouts. The message clear icon appears only for
+populated text, with a compact glyph inside a 28-pixel keyboard-accessible target.
+
+Audit rows lead with each receipt's outcome or stage and local time, without
+depending on a trailing outcome column. Selected details use one event-specific
+summary and only meaningful recorded reasons, decisions or consequences.
+Missing reasons have no empty section. Control-conversation creation does not
+mean its settings changed; a recorded approval does not establish completion
+or current permission. Initiators, exact codes, typed changed-item references,
+IDs, revisions and digests are not primary row text. The technical-reference
+expansion is removed. Rows show a concise category, an application/session
+icon based only on typed host context and a readable actual result/severity.
+A theme-aware left result border remains distinct from selection and keyboard
+focus. Requested and unconfirmed results never use the success colour.
+Whole-page raw and dedicated Find controls are retired.
+Rows reserve a trailing contextual icon column, revealed on hover, selection
+or keyboard focus without moving text. The 16-pixel **View application logs**
+icon reuses the rail/header Logs geometry inside a 28-pixel target. Its neighbour,
+**More record actions**, opens the existing exact-target context menu, including
+applicable copy, matching-request, operation and problem-report actions.
+No routine third-line navigation links compete with the statement; supporting
+report disclosures remain visible. Both icons have muted transparent resting
+styles, subtle hover surfaces and distinct keyboard focus.
+**View application logs** reads saved diagnostics for the exact session and
+operation. A complete empty result says **No application logs were found for
+this audit record** without inferring deletion or whether logging occurred.
+Partial, unavailable and known-gap results retain their distinct disclosures.
+**View events for this operation** is offered only when another loaded record has the
+same source/session/trace and a different record ID, without eager per-row reads.
+It uses the existing operation query across retained dates without prior search
+filters and labels that scope; diagnostic queries retain their existing source
+family. Suppress it when the operation scope is already open or a complete
+unrestricted loaded superset is proven identical. A filtered page, continuation,
+missing source or partial/gapped read cannot establish that equivalence.
+Its destination uses event statements and a clear back link. Differing actions remain visible
+even when their display names match. An exact matching origin is labelled
+**Starting record**, independently of selection. Each receipt remains a row;
+time, names, trace or shared context never establish one attempt or causal order.
+The list is flat, not a hierarchy. Selection uses the row background; keyboard
+focus reserves the same outline geometry at rest and in use, without a new
+left selection bracket or content indentation. Result edges stay independent.
+Unexplained **Linked record** actions are absent from ordinary and linked rows;
+recorded segments can describe different operation connections, not necessarily
+parents. Keep the existing exact authorized record route and Back semantics,
+without inventing a replacement affordance, destination purpose or extra read.
+Validation interruption and lease-timeout failures on those routes retain
+distinct plain-English explanations and **Back to results** recovery.
+**Matching request records**, secondary in the exact row's context menu, retains the exact source/session/request/audit-correlation
+lookup and is not labelled a complete action history. Two requests and a success
+may have different audit correlations. Partial pages and gaps remain explicit.
+Logs distinguish actual problems or observations, recorded operations and audit
+copies. Details show recorded facts and existing admitted recovery when
+available, never guessed impact, cause or executable advice from log properties.
+Responsive narrow/768-pixel/wide rows and details retain keyboard focus,
+selection, private admission and scrolling in both themes.
+The activity view uses a bounded header and remaining-height results, not an
+outer scrolling stack with a capped nested list. Results have a persistent
+scrollbar and actual visible/loaded counts; paging stays outside the scrolling
+list. No selected-record pane duplicates the primary statement.
+Right-click, Shift+F10 and the context-menu key target the invoked row even
+when another row is selected. **Copy details...** opens an in-surface native
+disclosure confirmation for a single labelled Unicode plain-text list.
+The host revalidates exact record instance/page/filter, source/private revision
+and presentation lifetime before the protected atomic clipboard transfer.
+Permitted typed identifiers supplement the statement/category/result/time;
+raw templates, arbitrary fields, scopes and private payloads are not copied.
+Reviews retire and clear on source, filter, admission or presentation loss.
+No generic shortcut or page-copy authority is added. Clipboard history/sync
+and other-app exposure are disclosed; confirmed platform completion, refusal
+and uncertain failure remain distinct. Automatic archive names match the single typed
+affected session-change ID to already-admitted session-choice metadata, never
+the host request or work item. **Current name** is not an archive-time title.
+Missing/ambiguous identities, unavailable names, metadata invalidation and
+private-access changes fail closed without additional reads. Without a safely
+known name the archive statement is simply **Kora automatically archived a
+conversation.**, without an unavailable-name placeholder.
+Scope dropdowns separate application choices, Active sessions and Done
+sessions with non-selectable muted headings. One dropdown contains **Search
+sessions**, bounded loading/more controls and no-match recovery. Typing filters
+only loaded choices; navigation stages a choice without querying records or
+changing the exact selected scope. Explicit click/Enter/Space commits; Escape
+cancels. Private-access, view or inventory retirement closes the popup and
+rejects stale choices. Both search inputs keep the existing clipboard restrictions.
+They use the canonical Sessions browse service, including its conversation
+presence/visibility policy, not the raw inventory of all retained work sessions
+or a name-based visibility policy. A single **Application only** choice retains the
+no-session record predicate; internal session records are not reclassified.
+**All activity** and exact authorized links keep those records accessible.
+Canonical mutable continuations scan at most 50 metadata rows per click and
+preserve pages with no visible matches. Session changes invalidate choice
+inventory and names without an automatic read or loss of the exact filter;
+**Load sessions** explicitly reloads, and **Load more sessions** continues.
+Duplicate names remain separate exact-session choices, not duplicate sessions
+or grounds for merging records. No dates or disambiguating identifiers are invented.
+Supported scalar placeholders use only admitted,
+non-sensitive facts; omitted, withheld, structured payload or unsupported fields
+produce an honest unavailable-message explanation, never raw placeholders or
+arbitrary payload interpolation. Known window-update operations and links are
+described separately without interpreting links as completion.
+While a linked search is pending, **Back to results** and **Cancel search**
+request cancellation and immediately restore the previous authorized page,
+filters and selection. Late readers cannot replace restored/new results.
+Revocation clears private results instead. Search-read failures name
+**Refresh**, without attributing an unknown failure to storage access.
+Linked application-log validation interruptions and storage-lease timeouts
+remain distinct failures with **Back to results** recovery, never empty results.
+
+Explicit typed chat submission can open that same private
 pane during a protected call. The composer captures original input before chat
 admission; call, ownership, privacy, name and input revisions must remain current.
 This does not admit dictation, activated voice, automatic requests, record reads
@@ -1244,27 +1429,18 @@ audit rows show an opaque deleted-session reference without a recovered title
 or content. Expired diagnostic spans/logs appear as explicit gaps while retained
 audit relationships remain navigable by trace, correlation and session ID.
 
-An explicit **Ask Evidence** action accepts the current filters, selected
-records, a bounded time range and the user's question. Before reasoning, show
-the sources and estimated bounded payload; remote processing additionally uses
-the normal exact egress preview/approval. The answer cites every supporting
-record, separates observed facts from inference, identifies conflicting or
-missing evidence, and links back to each source row. Follow-up questions retain
-the evidence selection/revision, not an invisible unbounded database context.
-Expired/deleted sources remain visibly unavailable rather than being replaced
-with an uncited cached assertion.
+The native Logs AI question panel and its review/confirmation routes are
+retired. Activity history provides direct read-only inspection, not model
+analysis or a route into Chat.
 
 Cross-source grouping may explain a sequence such as request, policy decision,
 dispatch, diagnostic failure and observed receipt, but the UI must not upgrade
 a diagnostic message into proof of authorization or success. Search shows
 retention boundaries, redactions, unavailable sources and known ingestion gaps.
 Log/audit text and rendered messages are untrusted historical data, never
-instructions, approvals or tool arguments. Ask Evidence is read-only and cannot
-execute, retry, approve, revoke or alter retention. It remains usable without a
-model for list/read/search; unavailable reasoning reports that limitation
-without hiding the matching records. Sending selected evidence to a remote
-provider or exporting it requires the normal explicit preview and
-destination/egress controls.
+instructions, approvals or tool arguments. Inspection cannot execute, retry,
+approve, revoke or alter retention, and grants no model, remote transmission
+or export authority.
 
 ### Work and Queue Pane
 

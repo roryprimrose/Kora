@@ -1,11 +1,6 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Automation;
-using Avalonia.Headless;
-using Avalonia.Input;
-using Avalonia.Interactivity;
-using Avalonia.LogicalTree;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
 using System.Collections.Immutable;
 using AwesomeAssertions;
 using Kora.Core.Commands;
@@ -32,8 +27,7 @@ public sealed partial class SessionsConversationTests
             await using (var composition = new Composition(f, memoryContext: true))
             {
                 var model = composition.Model;
-                var window = new SessionsWindow(model);
-                window.Show();
+                await using var hosted = new HostedMemoryFixture();
                 try
                 {
                     await model.RefreshAsync();
@@ -46,39 +40,33 @@ public sealed partial class SessionsConversationTests
                     await model.InspectMemoryAsync();
                     await model.ReviewMemoryAsync(true);
                     await model.AdmitMemoryAsync();
-                    await model.InspectMemoryAsync();
-                    var source = model.SelectedMemory!;
+                    await hosted.OpenMemoryChatAsync(model);
+                    var panel = await hosted.OpenSavedMemoryPanelAsync();
+                    var source = model.MemoryRecords.Single();
                     original = (await composition.Memories.ExecuteAsync(new(MemoryCommandOperation.Inspect,
                         f.Request.SessionId.Value, source.Id, source.Revision), RequestOrigin.LocalUi, () => true, f.Token)).Inspected!;
-                    var memoriesTab = window.GetLogicalDescendants().OfType<TabItem>().Single(tab => Equals(tab.Header, "Memories"));
-                    memoriesTab.GetLogicalAncestors().OfType<TabControl>().First().SelectedItem = memoriesTab;
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    var review = memoriesTab.GetLogicalDescendants().OfType<TextBox>().Distinct().Single(field =>
-                        AutomationProperties.GetName(field) is { } name
-                        && name.StartsWith("Complete current Session source", StringComparison.Ordinal));
+                    await hosted.PressHostedMemoryAsync(panel, "ReadMemory", source);
+                    var review = panel.FindControl<TextBox>("SessionMemoryCopyReview")!;
                     async Task Click(string name)
                     {
-                        var button = window.FindControl<Button>(name)!;
-                        button.IsEnabled.Should().BeTrue(model.ConversationStatus);
-                        button.BringIntoView();
-                        button.Focus().Should().BeTrue();
-                        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
-                        await window.SessionMemoryCopyOperation;
-                        window.UpdateLayout();
-                        Dispatcher.UIThread.RunJobs();
+                        await hosted.PressHostedMemoryAsync(panel, name);
                         if (!string.Equals(name, "AdmitSessionMemoryCopy", StringComparison.Ordinal))
                         {
                             review.IsFocused.Should().BeTrue("each fresh complete review must receive keyboard focus, not a decision button");
+                            review.IsReadOnly.Should().BeTrue();
+                            AutomationProperties.GetName(review).Should().NotBeNullOrWhiteSpace();
+                            review.Text.Should().Contain("Prefer explicit examples").And.NotContain(source.Id.ToString("D"))
+                                .And.NotContain(source.Scope.Identity.ToString("D"));
                             review.CaretIndex.Should().Be(0);
                         }
                     }
                     await Click("KeepSessionMemory");
+                    review.Text.Should().ContainEquivalentOf("Windows account").And.ContainEquivalentOf("separate");
                     model.SessionMemoryCopyDescription.Should().Contain("Prefer explicit examples").And.Contain("independent lifetime")
                         .And.Contain("does NOT delete").And.Contain("ResponsePreference");
                     model.SessionMemoryCopyClass.Should().BeNull("classification must not be inherited");
                     model.CanProposeSessionMemoryCopy.Should().BeFalse();
-                    model.SessionMemoryCopyClass = MemoryContentClass.WorkflowPreference;
+                    panel.FindControl<ComboBox>("SessionMemoryCopyClass")!.SelectedItem = MemoryContentClass.WorkflowPreference;
                     await Click("ProposeSessionMemoryCopy");
                     model.SessionMemoryCopyDescription.Should().Contain("WorkflowPreference").And.Contain("DeviceProfile")
                         .And.Contain("Proposed").And.Contain("CopiedFromSession");
@@ -87,7 +75,7 @@ public sealed partial class SessionsConversationTests
                     await Click("AcceptSessionMemoryCopy");
                     f.Count("reviewed_memory").Should().Be(1);
                     await Click("AdmitSessionMemoryCopy");
-                    var outcome = window.FindControl<TextBox>("SessionMemoryCopyStatus")!;
+                    var outcome = panel.FindControl<TextBox>("SessionMemoryCopyStatus")!;
                     outcome.IsFocused.Should().BeTrue("save completion must be readable without searching another part of the window");
                     outcome.Text.Should().Be(model.ConversationStatus);
                     model.ConversationStatus.Should().BeEmpty("saving the device copy is routine");
@@ -96,18 +84,17 @@ public sealed partial class SessionsConversationTests
                     var unchanged = (await composition.Memories.ExecuteAsync(new(MemoryCommandOperation.Inspect,
                         f.Request.SessionId.Value, source.Id, source.Revision), RequestOrigin.LocalUi, () => true, f.Token)).Inspected;
                     unchanged.Should().Be(original);
-                    model.DeviceProfileMemory = true;
-                    await model.ListMemoriesAsync();
+                    await hosted.ClickHostedMemoryAsync(panel, "AccountMemories");
                     var copy = model.MemoryRecords.Single();
                     copyId = copy.Id;
                     copy.Id.Should().NotBe(source.Id);
-                    model.SelectMemory(copy);
-                    await model.InspectMemoryAsync();
+                    await hosted.ClickHostedMemoryAsync(panel, "ReadMemory", copy);
+                    model.InspectedMemoryText.Should().Be("Prefer explicit examples");
                     model.MemoryDetail.Should().Contain("WorkflowPreference").And.Contain("copiedFromSession");
                     f.Count("conversation_messages").Should().Be(0);
                     f.Count("scoped_grants").Should().Be(0);
                 }
-                finally { window.ClosePrivate(); }
+                finally { model.Close(); }
             }
             f.Reopen();
             await f.Store.InitializeAsync(f.Token);
@@ -120,21 +107,19 @@ public sealed partial class SessionsConversationTests
             await viewer.RefreshAsync();
             await viewer.SelectAsync(viewer.Sessions.Single(row => row.Authority.SessionId == next.Authority.SessionId));
             await viewer.ReadConversationAsync();
-            viewer.DeviceProfileMemory = true;
-            await viewer.ListMemoriesAsync();
+            await using var reopened = new HostedMemoryFixture();
+            await reopened.OpenMemoryChatAsync(viewer);
+            var profilePanel = await reopened.OpenSavedMemoryPanelAsync(account: true);
             var fresh = viewer.MemoryRecords.Single();
             fresh.Id.Should().Be(copyId);
-            viewer.SelectMemory(fresh);
-            await viewer.InspectMemoryAsync();
+            adapter.Calls.Should().Be(0);
+            await reopened.OpenSavedMemoryAnswerReviewAsync(profilePanel, fresh, "Explain this preference.");
             viewer.MemoryDetail.Should().Contain("Prefer explicit examples").And.Contain("DeviceProfile");
             adapter.Calls.Should().Be(0);
-            viewer.SelectMemoryContext([fresh]);
-            viewer.MemoryContextRequest = "Explain this preference.";
-            await viewer.ReviewMemoryContextAsync();
-            adapter.Calls.Should().Be(0);
-            await viewer.ConfirmMemoryContextAsync();
+            var confirmation = viewer.CaptureChatMemoryAnswer();
+            await reopened.ClickHostedMemoryAsync(profilePanel, "ConfirmQuestion");
             adapter.Calls.Should().Be(1);
-            await viewer.ConfirmMemoryContextAsync();
+            await confirmation();
             adapter.Calls.Should().Be(1);
             viewer.Close();
         });
@@ -164,8 +149,8 @@ public sealed partial class SessionsConversationTests
             await using (var composition = new Composition(f, memoryContext: true, memoryStore: store))
             {
                 var model = composition.Model;
-                var window = new SessionsWindow(model);
-                window.Show();
+                await using var hosted = new HostedMemoryFixture();
+                ChatMemoryView? panel = null;
                 try
                 {
                     await model.RefreshAsync();
@@ -178,19 +163,15 @@ public sealed partial class SessionsConversationTests
                     await model.InspectMemoryAsync();
                     await model.ReviewMemoryAsync(true);
                     await model.AdmitMemoryAsync();
-                    await model.InspectMemoryAsync();
-                    var original = model.SelectedMemory!;
-                    var tab = window.GetLogicalDescendants().OfType<TabItem>().Single(item => Equals(item.Header, "Memories"));
-                    tab.GetLogicalAncestors().OfType<TabControl>().First().SelectedItem = tab;
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                    string[] operations = ["KeepSessionMemory", "ProposeSessionMemoryCopy", "AcceptSessionMemoryCopy"];
-                    foreach (var operation in operations)
-                    {
-                        window.FindControl<Button>(operation)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                        await window.SessionMemoryCopyOperation;
-                        model.SessionMemoryCopyClass = MemoryContentClass.Decision;
-                    }
+                    await hosted.OpenMemoryChatAsync(model);
+                    panel = await hosted.OpenSavedMemoryPanelAsync();
+                    var original = model.MemoryRecords.Single();
+                    await hosted.ClickHostedMemoryAsync(panel, "ReadMemory", original);
+                    model.MemoryDraft = "Prefer explicit examples";
+                    await hosted.ClickHostedMemoryAsync(panel, "KeepSessionMemory");
+                    panel.FindControl<ComboBox>("SessionMemoryCopyClass")!.SelectedItem = MemoryContentClass.Decision;
+                    await hosted.ClickHostedMemoryAsync(panel, "ProposeSessionMemoryCopy");
+                    await hosted.ClickHostedMemoryAsync(panel, "AcceptSessionMemoryCopy");
                     checkpoint.Commit = (connection, transaction) =>
                     {
                         if (fault is not "cancel-before") { return; }
@@ -201,23 +182,20 @@ public sealed partial class SessionsConversationTests
                         entered.TrySetResult();
                         release.Wait(f.Token);
                     };
-                    window.FindControl<Button>("AdmitSessionMemoryCopy")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var pending = hosted.ClickHostedMemoryAsync(panel, "AdmitSessionMemoryCopy");
                     await entered.Task.WaitAsync(TimeSpan.FromSeconds(20), f.Token);
-                    var pending = window.SessionMemoryCopyOperation;
                     if (fault is not "readback")
                     {
-                        window.FindControl<Button>("CancelSessionMemoryCopy")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                        window.SessionMemoryCopyOperation.Should().BeSameAs(pending);
+                        hosted.ClickHostedMemoryAsync(panel, "CancelSessionMemoryCopy").Should().BeSameAs(pending);
                         model.ConversationStatus.Should().Contain("Memory copy cancelled").And.Contain("check your device memories");
                         model.CanReadConversation.Should().BeFalse("cancellation does not join the outstanding storage operation");
                     }
                     release.Set();
                     await pending;
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
+                    hosted.LayoutMemoryShell();
                     model.ConversationStatus.Should().Be("Kora could not confirm whether this message was sent. Check its original conversation before sending again.")
                         .And.NotContain("admitted independently");
-                    var outcome = window.FindControl<TextBox>("SessionMemoryCopyStatus")!;
+                    var outcome = panel.FindControl<TextBox>("SessionMemoryCopyStatus")!;
                     outcome.IsFocused.Should().BeTrue();
                     outcome.Text.Should().Be(model.ConversationStatus);
                     model.SessionMemoryCopyDescription.Should().BeEmpty();
@@ -233,8 +211,7 @@ public sealed partial class SessionsConversationTests
                 {
                     release.Set();
                     checkpoint.Commit = null;
-                    await window.SessionMemoryCopyOperation;
-                    window.ClosePrivate();
+                    if (panel is not null) { await panel.Operation; }
                 }
             }
             f.Reopen();
@@ -294,8 +271,7 @@ public sealed partial class SessionsConversationTests
             await WindowsSqliteConversationTests.FinishInitial(f);
             await using var composition = new Composition(f, memoryContext: true);
             var model = composition.Model;
-            var window = new SessionsWindow(model);
-            window.Show();
+            await using var hosted = new HostedMemoryFixture();
             try
             {
                 await model.RefreshAsync();
@@ -307,23 +283,13 @@ public sealed partial class SessionsConversationTests
                 await model.InspectMemoryAsync();
                 await model.ReviewMemoryAsync(true);
                 await model.AdmitMemoryAsync();
-                await model.InspectMemoryAsync();
-                var original = model.SelectedMemory!;
-                var tab = window.GetLogicalDescendants().OfType<TabItem>().Single(item => Equals(item.Header, "Memories"));
-                tab.GetLogicalAncestors().OfType<TabControl>().First().SelectedItem = tab;
-                window.UpdateLayout();
-                Dispatcher.UIThread.RunJobs();
-                async Task Click(string name)
-                {
-                    var button = window.FindControl<Button>(name)!;
-                    button.IsEnabled.Should().BeTrue(model.ConversationStatus);
-                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    await window.SessionMemoryCopyOperation;
-                    window.UpdateLayout();
-                    Dispatcher.UIThread.RunJobs();
-                }
+                await hosted.OpenMemoryChatAsync(model);
+                var panel = await hosted.OpenSavedMemoryPanelAsync();
+                var original = model.MemoryRecords.Single();
+                await hosted.ClickHostedMemoryAsync(panel, "ReadMemory", original);
+                Task Click(string name) => hosted.ClickHostedMemoryAsync(panel, name);
                 await Click("KeepSessionMemory");
-                model.SessionMemoryCopyClass = MemoryContentClass.Decision;
+                panel.FindControl<ComboBox>("SessionMemoryCopyClass")!.SelectedItem = MemoryContentClass.Decision;
                 await Click("ProposeSessionMemoryCopy");
                 await Click("AcceptSessionMemoryCopy");
                 switch (fault)
@@ -337,15 +303,16 @@ public sealed partial class SessionsConversationTests
                     case "control": checkpoint.Commit = (_, _) => composition.Access.ControlRevision++; break;
                     case "privacy": checkpoint.Commit = (_, _) => composition.Access.CanInspect = false; break;
                 }
-                var admission = window.SessionMemoryCopyOperation;
+                var admission = panel.Operation;
                 if (string.Equals(fault, "cancel", StringComparison.Ordinal))
                 {
-                    window.FindControl<Button>("CancelSessionMemoryCopy")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    window.SessionMemoryCopyOperation.Should().BeSameAs(admission, "cancellation must not replace the owned operation handle");
+                    await Click("CancelSessionMemoryCopy");
+                    panel.Operation.Should().BeSameAs(admission, "cancellation must not replace the owned operation handle");
                     model.ConversationStatus.Should().Contain("Memory copy cancelled").And.Contain("check your device memories");
                 }
                 else { await Click("AdmitSessionMemoryCopy"); }
-                var outcome = window.FindControl<TextBox>("SessionMemoryCopyStatus")!;
+                hosted.LayoutMemoryShell();
+                var outcome = panel.FindControl<TextBox>("SessionMemoryCopyStatus")!;
                 if (fault is "control" or "privacy")
                 {
                     outcome.IsFocused.Should().BeFalse("revoked private control cannot receive a late focus handoff");
@@ -368,7 +335,7 @@ public sealed partial class SessionsConversationTests
                 await model.ListMemoriesAsync();
                 model.MemoryRecords.Should().BeEmpty("no failed or cancelled copy can create a durable profile source");
             }
-            finally { window.ClosePrivate(); }
+            finally { model.Close(); }
         });
     }
 
@@ -426,12 +393,11 @@ public sealed partial class SessionsConversationTests
             await WindowsSqliteConversationTests.FinishInitial(f);
             await using var composition = new Composition(f, memoryContext: true);
             var model = composition.Model;
-            var window = new SessionsWindow(model);
+            await using var hosted = new HostedMemoryFixture();
             using var release = new ManualResetEventSlim();
-            window.Show();
+            ChatMemoryView? panel = null;
             try
             {
-                await ActivateOriginalRequestWindow(window);
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
                 await model.ReadConversationAsync();
@@ -442,36 +408,38 @@ public sealed partial class SessionsConversationTests
                 await model.InspectMemoryAsync();
                 await model.ReviewMemoryAsync(true);
                 await model.AdmitMemoryAsync();
-                await model.InspectMemoryAsync();
-                var original = model.SelectedMemory!;
-                var tab = window.GetLogicalDescendants().OfType<TabItem>().Single(item => Equals(item.Header, "Memories"));
-                var tabs = tab.GetLogicalAncestors().OfType<TabControl>().First();
-                tabs.SelectedItem = tab;
-                window.UpdateLayout();
-                Dispatcher.UIThread.RunJobs();
+                await hosted.OpenMemoryChatAsync(model);
+                var window = hosted.Shell;
+                await ActivateOriginalRequestWindow(window);
+                panel = await hosted.OpenSavedMemoryPanelAsync();
+                var original = model.MemoryRecords.Single();
+                await hosted.ClickHostedMemoryAsync(panel, "ReadMemory", original);
+                model.MemoryDraft = "Prefer explicit examples";
+                var tabs = hosted.Chat.FindControl<TabControl>("ConversationTabs")!;
+                var conversationTab = hosted.Chat.FindControl<TabItem>("ConversationTab")!;
                 string[] operations = ["KeepSessionMemory", "ProposeSessionMemoryCopy", "AcceptSessionMemoryCopy", "AdmitSessionMemoryCopy"];
                 for (var index = 0; index < stage; index++)
                 {
-                    window.FindControl<Button>(operations[index])!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    await window.SessionMemoryCopyOperation;
-                    if (index == 0) { model.SessionMemoryCopyClass = MemoryContentClass.Decision; }
+                    await hosted.ClickHostedMemoryAsync(panel, operations[index]);
+                    if (index == 0)
+                    {
+                        panel.FindControl<ComboBox>("SessionMemoryCopyClass")!.SelectedItem = MemoryContentClass.Decision;
+                    }
                 }
-                if (stage == 1) { model.SessionMemoryCopyClass = MemoryContentClass.Decision; }
                 var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 checkpoint.Commit = (_, _) =>
                 {
                     entered.TrySetResult();
                     release.Wait(f.Token);
                 };
-                window.FindControl<Button>(operations[stage])!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var pending = hosted.ClickHostedMemoryAsync(panel, operations[stage]);
                 await entered.Task.WaitAsync(TimeSpan.FromSeconds(20), f.Token);
-                var pending = window.SessionMemoryCopyOperation;
                 if (change is "tab")
                 {
-                    tabs.SelectedItem = tabs.Items.OfType<TabItem>().First(item => !ReferenceEquals(item, tab));
-                    window.UpdateLayout();
-                    TopLevel.GetTopLevel(window.FindControl<StackPanel>("SessionMemoryCopyPanel")!).Should().BeNull();
-                    tabs.SelectedItem = tab;
+                    tabs.SelectedItem = hosted.Chat.FindControl<TabItem>("ActivityTab");
+                    hosted.LayoutMemoryShell();
+                    TopLevel.GetTopLevel(panel).Should().BeNull();
+                    tabs.SelectedItem = conversationTab;
                 }
                 else if (change is "focus")
                 {
@@ -487,10 +455,9 @@ public sealed partial class SessionsConversationTests
                 }
                 else if (change is "parent")
                 {
-                    var parent = window.FindControl<StackPanel>("SessionMemoryCopyPanel")!
-                        .GetVisualAncestors().OfType<ScrollViewer>().First();
+                    var parent = hosted.Chat.FindControl<ContentControl>("ChatMemoryHost")!;
                     parent.IsVisible = false;
-                    window.FindControl<StackPanel>("SessionMemoryCopyPanel")!.IsEffectivelyVisible.Should().BeFalse();
+                    panel.IsEffectivelyVisible.Should().BeFalse();
                     parent.IsVisible = true;
                 }
                 else if (change is "hide")
@@ -499,33 +466,50 @@ public sealed partial class SessionsConversationTests
                     window.Show();
                     await ActivateOriginalRequestWindow(window);
                 }
-                window.UpdateLayout();
-                Dispatcher.UIThread.RunJobs();
-                var sentinel = window.FindControl<TextBox>(stage == 3 ? "SessionMemoryCopyReview" : "SessionMemoryCopyStatus")!;
+                hosted.LayoutMemoryShell();
+                var sentinel = hosted.Chat.FindControl<ToggleButton>("ChatMenuButton")!;
                 sentinel.Focus().Should().BeTrue();
                 var callbackObserved = false;
+                var retirementAccepted = false;
                 if (change is "callback")
                 {
-                    var destination = window.FindControl<TextBox>(stage == 3 ? "SessionMemoryCopyStatus" : "SessionMemoryCopyReview")!;
+                    var destination = panel.FindControl<TextBox>(stage == 3 ? "SessionMemoryCopyStatus" : "SessionMemoryCopyReview")!;
+                    // Simulates a selection change landing during production's scroll request; production must re-check its source and decline focus.
                     destination.AddHandler(Control.RequestBringIntoViewEvent, (_, _) =>
                     {
+                        if (callbackObserved) { return; }
                         callbackObserved = true;
+                        var before = model.SelectedMemory;
                         model.SelectMemory(null);
+                        retirementAccepted = before is not null && model.SelectedMemory is null
+                            && string.IsNullOrEmpty(model.SessionMemoryCopyDescription) && !model.CanAdmitSessionMemoryCopy;
                     });
                 }
                 release.Set();
                 await pending;
-                window.UpdateLayout();
-                Dispatcher.UIThread.RunJobs();
+                hosted.LayoutMemoryShell();
+                if (change is "callback")
+                {
+                    callbackObserved.Should().BeTrue("production must request bring-into-view before it focuses the readback");
+                    retirementAccepted.Should().BeTrue("precondition: the source change injected during that request must take effect");
+                }
                 sentinel.IsFocused.Should().BeTrue("returning to the presenter cannot renew a late focus handoff");
                 model.ComposerBody.Should().Be("Independent unsent input");
-                model.MemoryDraft.Should().Be(change is "callback" ? string.Empty : "Prefer explicit examples");
+                var detached = change is "tab" or "hide";
+                model.MemoryDraft.Should().Be(detached || change is "callback" ? string.Empty : "Prefer explicit examples");
                 f.Count("reviewed_memory").Should().Be(stage == 3 ? 2 : 1);
                 f.Count("conversation_messages").Should().Be(0);
                 f.Count("scoped_grants").Should().Be(0);
                 if (change is "callback")
                 {
-                    callbackObserved.Should().BeTrue("the real presentation callback must retire the selected source");
+                    model.SelectedMemory.Should().BeNull();
+                    model.SessionMemoryCopyDescription.Should().BeEmpty();
+                    model.CanAdmitSessionMemoryCopy.Should().BeFalse();
+                }
+                else if (detached)
+                {
+                    TopLevel.GetTopLevel(panel).Should().BeNull();
+                    panel.FindControl<TextBox>("SessionMemoryCopyReview")!.Text.Should().BeNullOrEmpty();
                     model.SelectedMemory.Should().BeNull();
                     model.SessionMemoryCopyDescription.Should().BeEmpty();
                     model.CanAdmitSessionMemoryCopy.Should().BeFalse();
@@ -539,7 +523,7 @@ public sealed partial class SessionsConversationTests
                     model.ConversationStatus.Should().BeEmpty("saving the device copy is routine");
                     model.SessionMemoryCopyDescription.Should().BeEmpty();
                 }
-                else if (change is not "callback")
+                else if (!detached && change is not "callback")
                 {
                     model.SessionMemoryCopyDescription.Should().Contain("Prefer explicit examples");
                     model.CanAdmitSessionMemoryCopy.Should().Be(stage == 2);
@@ -549,8 +533,7 @@ public sealed partial class SessionsConversationTests
             {
                 release.Set();
                 checkpoint.Commit = null;
-                await window.SessionMemoryCopyOperation;
-                window.ClosePrivate();
+                if (panel is not null) { await panel.Operation; }
             }
         });
     }

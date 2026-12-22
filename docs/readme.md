@@ -4,6 +4,8 @@ Type `help` in a conversation and choose **Send**. You don't need a microphone o
 
 ## Start here
 
+Right-click the tray icon and choose **New session** to start a fresh Chat. To return to your current conversation, choose **Show Kora** instead. You can [use Kora without voice](getting-started.md#first-launch).
+
 - [Set up Kora](getting-started.md) or [find a command](commands.md).
 - [Start a conversation](sessions-window.md#expand-and-collapse-the-interaction-window) or [find an earlier message](sessions-window.md#find-content-across-conversations).
 - [Use push-to-talk](getting-started.md#enable-listening) or [start a command by saying "Kora"](voice-and-audio.md#wake-word).
@@ -26,7 +28,7 @@ A **session** is a conversation and its work. Kora keeps unsent text separate fo
 - [Read and send messages](sessions-window.md), [choose where a request goes](session-routing.md) or [check dictation availability](session-dictation.md#availability).
 - [Find a question waiting for you](waiting-questions.md), [understand a notice](conversation-notices.md) or [choose which actions need approval](session-permission-levels.md).
 - [Choose what to include in an answer](reviewed-context.md), [save a preference for later conversations](profile-memory.md) or [review a suggested memory](model-memory-proposals.md).
-- [Save and search a copy of a folder](knowledge-sources.md), [ask about a folder](folder-answers.md) or [check when Kora can use a diagnostic page](evidence-answers.md).
+- [Save and search a copy of a folder](knowledge-sources.md), [ask about a folder](folder-answers.md) or [inspect activity records](evidence-answers.md).
 - Check [where your data is saved](data-storage.md), [what Kora records](privacy-safety-and-logs.md) or [what a model can learn about session names](model-session-discovery.md).
 - Before allowing a screenshot, [check what the model can see and what Kora saves](screen-capture.md#what-is-sent-and-kept).
 
@@ -54,6 +56,8 @@ Open [Details](responses-and-calls.md#brief-answers-and-full-details) to read a 
 - **Unavailable** means something can't run now. **Unknown** or **Unconfirmed** means Kora couldn't verify the result. Check the original conversation before repeating an action.
 
 ## Open this guide
+
+Use [Search help pages](windows-and-tray.md#find-a-help-page) to find a task. Choose a result to jump to the matching section. Links to settings open Settings with the right filter; they don't change your preferences.
 
 Choose **Help > Documentation** from the tray, type `open documentation`, or say **"Kora, open documentation"** with push-to-talk. If you renamed Kora, use your [Assistant name](setting:settings.speech-audio.input.name).
 

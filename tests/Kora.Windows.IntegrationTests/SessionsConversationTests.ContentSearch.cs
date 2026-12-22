@@ -61,7 +61,7 @@ public sealed partial class SessionsConversationTests
             {
                 await RunContentSearch(model, clock, "needle");
                 model.Sessions.Should().ContainSingle().Which.Authority.Should().Be(target.Authority);
-                view.FindControl<ListBox>("SessionList")!.SelectedItem = model.Sessions.Single();
+                view.SessionListFor(model.Sessions.Single()).SelectedItem = model.Sessions.Single();
                 await view.Operation;
                 for (var ordinal = 0; ordinal < 5; ordinal++)
                 {
@@ -201,8 +201,8 @@ public sealed partial class SessionsConversationTests
                 await RunContentSearch(model, clock, "needle");
                 model.SelectedSessionRecord!.Authority.SessionId.Should().Be(second.Authority.SessionId);
                 model.ComposerBody.Should().Be("second unsent");
-                view.FindControl<ListBox>("SessionList")!.SelectedItem =
-                    model.Sessions.Single(row => row.Authority.SessionId == first.Authority.SessionId);
+                var firstRow = model.Sessions.Single(row => row.Authority.SessionId == first.Authority.SessionId);
+                view.SessionListFor(firstRow).SelectedItem = firstRow;
                 await view.Operation;
                 model.SelectedContentOccurrence!.Message.Should().Be(user);
                 model.ContentMatchPosition.Should().Be("Match 1 of 8");
@@ -223,12 +223,11 @@ public sealed partial class SessionsConversationTests
                 model.ContentMatchPosition.Should().Be("Match 8 of 8");
                 await ClickContent(view, "PreviousContentMatch");
                 model.ContentMatchPosition.Should().Be("Match 7 of 8");
-                view.FindControl<ListBox>("SessionList")!.SelectedItem =
-                    model.Sessions.Single(row => row.Authority.SessionId == second.Authority.SessionId);
+                var secondRow = model.Sessions.Single(row => row.Authority.SessionId == second.Authority.SessionId);
+                view.SessionListFor(secondRow).SelectedItem = secondRow;
                 await view.Operation;
                 model.ComposerBody.Should().Be("second unsent");
-                view.FindControl<ListBox>("SessionList")!.SelectedItem =
-                    model.Sessions.Single(row => row.Authority.SessionId == first.Authority.SessionId);
+                view.SessionListFor(firstRow).SelectedItem = firstRow;
                 await view.Operation;
                 model.ComposerBody.Should().Be("first unsent");
                 playback.Calls.Should().Be(0);

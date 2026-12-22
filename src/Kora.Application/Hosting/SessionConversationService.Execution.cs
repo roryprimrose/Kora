@@ -145,7 +145,8 @@ public sealed partial class SessionConversationService
                 result = new(ModelTurnOutcome.Cancelled, ModelTurnReason.CallerCancelled, turn.Provenance);
             }
             // Logical timeout/cancellation is not physical completion. Caller shutdown retains its existing Unknown/recovery path.
-            if (!token.IsCancellationRequested || joinCancelledResources)
+            var joinResources = !token.IsCancellationRequested || joinCancelledResources;
+            if (joinResources)
             {
                 if (runtime is not null) { await runtime.JoinConversationResourcesAsync(turn, CancellationToken.None).ConfigureAwait(false); }
                 else { await executor.WaitForQuiescenceAsync(CancellationToken.None).ConfigureAwait(false); }
@@ -157,6 +158,7 @@ public sealed partial class SessionConversationService
             }
             await running.JoinCancellationAsync().ConfigureAwait(false);
             if (attemptResources is not null) { await attemptResources.JoinAsync().ConfigureAwait(false); }
+            if (joinResources) { running.MarkResourcesJoined(); }
             if (resolveResponse is not null && result.Outcome == ModelTurnOutcome.Succeeded)
             {
                 result = resolveResponse(result);

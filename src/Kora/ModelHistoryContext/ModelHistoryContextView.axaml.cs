@@ -4,6 +4,7 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia;
 using Avalonia.Controls.Templates;
+using Avalonia.VisualTree;
 using System.ComponentModel;
 
 namespace Kora;
@@ -56,13 +57,23 @@ internal sealed partial class ModelHistoryContextView : UserControl, IDisposable
         CompleteReview.CuttingToClipboard += BlockReviewTransfer;
         CompleteReview.PastingFromClipboard += BlockReviewTransfer;
         CompleteReview.AddHandler(ContextRequestedEvent, (_, args) => args.Handled = true, RoutingStrategies.Tunnel);
+        var keyboardClick = false;
+        Review.AddHandler(KeyDownEvent, (_, args) => keyboardClick = args.Key == Key.Enter, RoutingStrategies.Tunnel);
+        Review.AddHandler(KeyUpEvent, (_, args) => keyboardClick = args.Key == Key.Space, RoutingStrategies.Tunnel);
+        Review.AddHandler(KeyDownEvent, (_, _) => keyboardClick = false, RoutingStrategies.Bubble, handledEventsToo: true);
+        Review.AddHandler(KeyUpEvent, (_, _) => keyboardClick = false, RoutingStrategies.Bubble, handledEventsToo: true);
         Review.Click += ReviewClicked;
         Confirm.Click += ConfirmClicked;
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
             Justification = "Native Click boundary awaits the tracked operation and reports failures through the view model.")]
         async void ReviewClicked(object? sender, RoutedEventArgs args)
         {
-            try { await (Operation = model.ReviewHistoryContextAsync()); }
+            try
+            {
+                var follow = keyboardClick && Review.IsFocused && owner.IsActive && model.CanReviewHistoryContext;
+                keyboardClick = false;
+                await (Operation = follow ? ReviewAndFocusAsync(owner) : model.ReviewHistoryContextAsync());
+            }
             catch (Exception exception) when (exception is not OutOfMemoryException) { model.ReportModelHistoryContextFailure(exception); }
         }
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
@@ -85,6 +96,51 @@ internal sealed partial class ModelHistoryContextView : UserControl, IDisposable
             DataContext = null;
             Sources.ItemsSource = null;
         };
+    }
+
+    private async Task ReviewAndFocusAsync(Window owner)
+    {
+        using var fence = new ReplyPresentationFence(CompleteReview);
+        var presented = fence.Capture();
+        var source = model.CaptureDraftPresentationEligibility();
+        var candidates = model.HistoryContextCandidates;
+        var selected = candidates.Where(model.IsModelHistoryContextSelected).ToArray();
+        var lostWhileBusy = false;
+        void Lost(object? sender, FocusChangedEventArgs args) => lostWhileBusy = !model.CanRead;
+        void Moved(object? sender, FocusChangedEventArgs args) => fence.Retire();
+        void Retired(object? sender, EventArgs args) => fence.Retire();
+
+        // Disabling Review during the read clears keyboard focus. A later focus choice always wins.
+        Review.LostFocus += Lost;
+        owner.AddHandler(GotFocusEvent, Moved, RoutingStrategies.Bubble, handledEventsToo: true);
+        owner.Deactivated += Retired;
+        presentation.Retired += Retired;
+        try
+        {
+            await model.ReviewHistoryContextAsync();
+            var readback = model.HistoryContextReviewText;
+            bool Current() => lostWhileBusy && presented() && source() && owner.IsActive && owner.IsVisible
+                && owner.WindowState != WindowState.Minimized && owner.FocusManager?.GetFocusedElement() is null
+                && ReferenceEquals(TopLevel.GetTopLevel(CompleteReview), owner) && ReferenceEquals(DataContext, model)
+                && CompleteReview.IsEffectivelyVisible && CompleteReview.IsReadOnly
+                && model.HasModelHistoryContext && model.CanConfirmHistoryContext
+                && ReferenceEquals(candidates, model.HistoryContextCandidates)
+                && candidates.Where(model.IsModelHistoryContextSelected).SequenceEqual(selected)
+                && readback.Length != 0 && ReferenceEquals(readback, model.HistoryContextReviewText)
+                && string.Equals(CompleteReview.Text, readback, StringComparison.Ordinal);
+            if (!Current()) { return; }
+            CompleteReview.UpdateLayout();
+            if (!Current() || !CompleteReview.IsArrangeValid) { return; }
+            CompleteReview.BringIntoView();
+            if (Current()) { CompleteReview.Focus(NavigationMethod.Tab); }
+        }
+        finally
+        {
+            presentation.Retired -= Retired;
+            owner.Deactivated -= Retired;
+            owner.RemoveHandler(GotFocusEvent, Moved);
+            Review.LostFocus -= Lost;
+        }
     }
 
     public void Dispose()

@@ -1,5 +1,4 @@
 ﻿using Avalonia.Controls;
-using Avalonia.Interactivity;
 
 using AwesomeAssertions;
 using Kora.Application.Configuration;
@@ -35,28 +34,25 @@ public sealed partial class SessionsConversationTests
             await WindowsSqliteConversationTests.FinishInitial(f);
             await using var composed = new Composition(f);
             var model = composed.Model;
-            var window = new SessionsWindow(model);
-            window.Show();
-            try
-            {
-                await model.RefreshAsync();
-                await model.SelectAsync(model.Sessions.Single());
-                await model.ReadConversationAsync();
-                const string body = "  exact native user message e\u0301🙂\r\n ending  ";
-                window.FindControl<TextBox>("ConversationComposer")!.Text = body;
-                model.ComposerBody.Should().Be(body);
-                model.CanSubmitConversation.Should().BeTrue();
-                window.FindControl<Button>("SubmitConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await window.ConversationOperation;
-                model.ConversationStatus.Should().Contain("Unavailable").And.Contain("UnregisteredModel");
-                model.ComposerBody.Should().BeEmpty();
-                (await f.Store.ReadConversationPageAsync(f.Request.SessionId, null, 25, f.Token)).Messages.Single().Body.Should().Be(body);
-                composed.Audit.Events.Should().NotBeEmpty();
-                f.Count("host_questions").Should().Be(0);
-                f.Count("scoped_grants").Should().Be(0);
-                model.ConversationStatus.Should().NotContain("answer:").And.NotContain("Succeeded");
-            }
-            finally { window.ClosePrivate(); }
+            await using var hosted = await OpenHostedActionAsync(model);
+            model.SelectedSessionRecord!.Authority.SessionId.Should().Be(f.Request.SessionId);
+            const string body = "  exact native user message e\u0301🙂\r\n ending  ";
+            var composer = hosted.Chat.FindControl<TextBox>("SessionComposer")!;
+            composer.IsEffectivelyEnabled.Should().BeTrue();
+            composer.Text = body;
+            model.ComposerBody.Should().Be(body);
+            model.CanSubmitConversation.Should().BeTrue();
+            ClickHostedAction(hosted.Chat, "SubmitMessage");
+            await hosted.Chat.Operation;
+            model.ConversationStatus.Should().Contain("Unavailable").And.Contain("UnregisteredModel");
+            hosted.Chat.FindControl<TextBlock>("ConversationStatusMessage")!.Text.Should().Be(model.ConversationStatus);
+            model.ComposerBody.Should().BeEmpty();
+            composer.Text.Should().BeNullOrEmpty();
+            (await f.Store.ReadConversationPageAsync(f.Request.SessionId, null, 25, f.Token)).Messages.Single().Body.Should().Be(body);
+            composed.Audit.Events.Should().NotBeEmpty();
+            f.Count("host_questions").Should().Be(0);
+            f.Count("scoped_grants").Should().Be(0);
+            model.ConversationStatus.Should().NotContain("answer:").And.NotContain("Succeeded");
         });
     }
 
@@ -101,12 +97,16 @@ public sealed partial class SessionsConversationTests
             await WindowsSqliteConversationTests.FinishInitial(f);
             await using var composed = new Composition(f);
             var model = composed.Model;
-            var window = new SessionsWindow(model);
-            window.Show();
-            await model.RefreshAsync();
-            await model.SelectAsync(model.Sessions.Single());
-            model.ComposerBody = "private unsaved buffer";
-            window.ClosePrivate();
+            await using var hosted = await OpenHostedActionAsync(model);
+            model.SelectedSessionRecord!.Authority.SessionId.Should().Be(f.Request.SessionId);
+            var composer = hosted.Chat.FindControl<TextBox>("SessionComposer")!;
+            composer.IsEffectivelyEnabled.Should().BeTrue();
+            composer.Text = "private unsaved buffer";
+            model.ComposerBody.Should().Be("private unsaved buffer");
+            hosted.Revoke();
+            await hosted.CloseOperation;
+            composer.Text.Should().BeNullOrEmpty();
+            composer.IsEnabled.Should().BeFalse();
             model.ComposerBody.Should().BeEmpty();
             model.ConversationMessages.Should().BeEmpty();
             model.CanSubmitConversation.Should().BeFalse();

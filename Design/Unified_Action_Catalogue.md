@@ -228,7 +228,7 @@ Exact phrases can remain aliases over the shared descriptor.
 | Attachment remove [#1198](https://github.com/roryprimrose/Kora/pull/1198) | `attachments.review_remove`, `attachments.confirm_remove` | [AttachmentRemovalVoiceCommand.cs][attachment-remove-parser], [MainViewModel.AttachmentRemovalVoice.cs][attachment-remove-vm] |
 | Selected attachments/questions [#1238](https://github.com/roryprimrose/Kora/pull/1238) | `attachments.inspect`, `questions.get_pending` | Selected-form branches in [attachment parser][attachment-parser] / [PendingQuestionCommand.cs][pending-question-parser] |
 | File answer [#1196](https://github.com/roryprimrose/Kora/pull/1196), folder excerpts [#1201](https://github.com/roryprimrose/Kora/pull/1201) | `files.review_question`, `folders.review_excerpts`, `answers.confirm_local` | [MainViewModel.FileAnswerVoice.cs][file-answer], [MainViewModel.FolderAnswerVoice.cs][folder-answer] |
-| Selected-session evidence search/answer [#1203](https://github.com/roryprimrose/Kora/pull/1203) | `evidence.search_session`, `evidence.next_page`, `evidence.review_question` | [EvidenceVoiceCommand.cs][evidence-parser], [MainViewModel.EvidenceAnswerVoice.cs][evidence-vm]; no global voice widening |
+| Selected-session evidence search [#1203](https://github.com/roryprimrose/Kora/pull/1203) | `evidence.search_session`, `evidence.next_page`; the native question/answer route is retired | [EvidenceVoiceCommand.cs][evidence-parser], [MainViewModel.EvidenceVoice.cs][evidence-vm]; no global voice widening |
 | Named conversation choice [#1209](https://github.com/roryprimrose/Kora/pull/1209) | `sessions.choose_named` with numbered current candidates | Choice branches in [WorkspaceSurfaceCommand.cs][workspace-parser], [SessionsWindowController.NamedConversation.cs][named-conversation] |
 | Reviewed Reply [#1220](https://github.com/roryprimrose/Kora/pull/1220) | `context.review_reply`, `context.confirm_reply` | [AssistantReplyVoiceCommand.cs][reply-parser], [MainViewModel.AssistantReplyVoice.cs][reply-vm], [SessionsWindowController.AssistantReplyVoice.cs][reply-controller] |
 | MCP include/exclude/confirm [#1225](https://github.com/roryprimrose/Kora/pull/1225) | `mcp_capabilities.propose_set`, `mcp_capabilities.confirm_set` | [MainViewModel.McpCapabilityVoice.cs][mcp-capability-vm], voice branches in [McpCommand.cs][mcp-parser] |
@@ -256,7 +256,7 @@ Exact phrases can remain aliases over the shared descriptor.
 - Decisions/guides [#990](https://github.com/roryprimrose/Kora/pull/990), [#1079](https://github.com/roryprimrose/Kora/pull/1079), [#1082](https://github.com/roryprimrose/Kora/pull/1082), [#1132](https://github.com/roryprimrose/Kora/pull/1132) and [#1228](https://github.com/roryprimrose/Kora/pull/1228) are evidence, not executable routes.
 - [Development Preview removal #1127](https://github.com/roryprimrose/Kora/pull/1127) is not reversed. [Expired-request exception #1207](https://github.com/roryprimrose/Kora/pull/1207), [end-to-end tests #1006](https://github.com/roryprimrose/Kora/pull/1006) and [test alignment #1133](https://github.com/roryprimrose/Kora/pull/1133) remain distinct from catalogue implementation.
 
-Request-audit voice work is outside this completed baseline and this proposal's implementation scope. Its future mapping would be `evidence.show_request_audit` through the same selected-session resolver, replacing only voice glue in [EvidenceVoiceCommand.cs][evidence-parser] and [MainViewModel.EvidenceAnswerVoice.cs][evidence-vm]; it must not widen global evidence access.
+Request-audit voice work is outside this completed baseline and this proposal's implementation scope. Its future mapping would be `evidence.show_request_audit` through the same selected-session resolver, replacing only voice glue in [EvidenceVoiceCommand.cs][evidence-parser] and [MainViewModel.EvidenceVoice.cs][evidence-vm]; it must not widen global evidence access.
 
 ## Proposed placement of parked and D32 work
 
@@ -418,7 +418,7 @@ Links below identify existing files; line 1 is the file entry point, while the p
 [file-answer]: ../src/Kora.Application/ViewModels/MainViewModel.FileAnswerVoice.cs#L1
 [folder-answer]: ../src/Kora.Application/Hosting/FolderAnswers/MainViewModel.FolderAnswerVoice.cs#L1
 [evidence-parser]: ../src/Kora.Core/Commands/EvidenceVoiceCommand.cs#L1
-[evidence-vm]: ../src/Kora.Application/ViewModels/MainViewModel.EvidenceAnswerVoice.cs#L1
+[evidence-vm]: ../src/Kora.Application/ViewModels/MainViewModel.EvidenceVoice.cs#L1
 [workspace-parser]: ../src/Kora.Core/Commands/WorkspaceSurfaceCommand.cs#L1
 [named-conversation]: ../src/Kora/SessionsWindowController.NamedConversation.cs#L1
 [reply-parser]: ../src/Kora.Core/Commands/AssistantReplyVoiceCommand.cs#L1

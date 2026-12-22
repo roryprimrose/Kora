@@ -5,48 +5,77 @@ namespace Kora;
 internal sealed partial class EvidenceViewModel
 {
     internal enum LinkedView { Request, Diagnostics, Trace, Segment }
-    private sealed record Results(EvidenceQuery Query, EvidencePage Page, EvidenceRecord Selection, string Status, string Text);
+    private sealed record Results(EvidenceQuery Query, EvidencePage Page, EvidenceRecord? Selection, string Status, bool FirstPage);
 
     // Keep one bounded page, never a stack of earlier pages or any review/approval state.
     private Results? results;
+    private Results? pendingResults;
+    private bool firstPage;
+    private LinkedView? linkedView;
     private string relationship = string.Empty;
     private long? pageAccessRevision;
     private Func<bool>? sessionCurrent;
-    private bool rawDataOpen;
 
     public bool IsLinked => results is not null;
+    public bool CanBackToResults => !closed && IsLinked;
+    public bool CanCancelSearch => !closed && busy;
     public string Relationship => relationship;
     public bool ShowSearch => !IsLinked;
-    public bool HasRawData => CanQuery && Records.Count > 0;
-    public bool RawDataOpen
-    {
-        get => rawDataOpen;
-        set
-        {
-            if (rawDataOpen == value) { return; }
-            if (value && (!HasRawData || !ScopeCurrent()))
-            {
-                RetirePresentation();
-                return;
-            }
-            rawDataOpen = value;
-            if (!value) { ClearFind(); }
-            OnPropertyChanged(nameof(RawDataOpen));
-            OnPropertyChanged(nameof(RawPageText));
-        }
-    }
-    public string RawPageText => RawDataOpen && HasRawData ? ResultText : string.Empty;
 
     internal bool OffersRequest(EvidenceRecord record) => inspectedRequest is null && IsTypedRequest(record);
     internal bool OffersDiagnostics(EvidenceRecord record) => currentQuery?.SpanId is null
         && record.Host is not null && HasTrace(record);
-    internal bool OffersTrace(EvidenceRecord record) => HasTrace(record)
-        && (currentQuery?.TraceId is null || currentQuery.SpanId is not null || currentQuery.Record is not null);
+    internal bool OffersTrace(EvidenceRecord record) => record.Host is { } host && TraceId(record) is { } trace
+        && Records.Any(other => other.Reference.Source == record.Reference.Source
+            && other.Reference.Id != record.Reference.Id && other.Host?.SessionId == host.SessionId
+            && string.Equals(TraceId(other), trace, StringComparison.Ordinal))
+        && !RepeatsOperationScope(record);
+
+    private EvidenceQuery OperationQuery(EvidenceRecord record) => new()
+    {
+        Order = EvidenceOrder.NewestFirst,
+        Source = currentQuery?.Source == EvidenceSource.CombinedLog ? EvidenceSource.CombinedLog
+            : record.Reference.Source == EvidenceSource.AuthorityAudit ? EvidenceSource.AuthorityAudit
+            : record.Reference.Source == EvidenceSource.DailyLog ? EvidenceSource.DailyLog : EvidenceSource.All,
+        TraceId = TraceId(record) ?? throw new InvalidOperationException("Select a record with operation correlation."),
+        SessionId = currentQuery?.SessionId ?? record.Host?.SessionId,
+    };
+
+    private bool RepeatsOperationScope(EvidenceRecord record)
+    {
+        if (currentQuery is null) { return false; }
+        var target = OperationQuery(record);
+        var current = currentQuery with { Limit = target.Limit, Order = target.Order };
+        if (current == target) { return true; }
+        return firstPage && page is { Status: EvidencePageStatus.Available, Cursor: null }
+            && !HasUnavailableSource(page, currentQuery.Source) && page.DailyReport is not { IngestionGaps: > 0 }
+            && current == target with { TraceId = current.TraceId, SessionId = current.SessionId }
+            && Records.All(other => other.Host?.SessionId == target.SessionId
+                && string.Equals(TraceId(other), target.TraceId, StringComparison.Ordinal));
+    }
+    private static string? TraceId(EvidenceRecord record) => record.AuthorityProvenance?.TraceId ?? record.Trace?.TraceId;
     private static bool HasTrace(EvidenceRecord record) => record.Trace is not null || record.AuthorityProvenance is not null;
 
     internal bool IsCurrentRow(EvidenceRecord record, IReadOnlyList<EvidenceRecord> original, int revision) =>
         CanQuery && ScopeCurrent() && revision == filterRevision && ReferenceEquals(original, Records)
         && Records.Any(item => ReferenceEquals(item, record));
+
+    internal Func<bool> CaptureRowAdmission(EvidenceRecord record)
+    {
+        var original = Records;
+        var revision = filterRevision;
+        var access = accessRevision?.Invoke();
+        long names;
+        lock (scopeNameGate) { names = scopeNameRevision; }
+        return () =>
+        {
+            lock (scopeNameGate)
+            {
+                return names == scopeNameRevision && access == accessRevision?.Invoke()
+                    && IsCurrentRow(record, original, revision);
+            }
+        };
+    }
     public string SearchScope
     {
         get
@@ -69,15 +98,37 @@ internal sealed partial class EvidenceViewModel
     private bool ScopeCurrent() => (pageAccessRevision is null || accessRevision?.Invoke() == pageAccessRevision)
         && sessionCurrent?.Invoke() != false;
 
+    internal bool IsStartingRecord(EvidenceRecord record) => results?.Selection?.Reference == record.Reference;
+
+    internal bool ShowRowSource(EvidenceRecord record) => record.Reference.Source is not (EvidenceSource.AuthorityAudit or EvidenceSource.Log)
+        || Records.Any(item => item.Reference.Source != record.Reference.Source);
+
     internal EvidenceRecord? BackToResults()
     {
-        if (busy || closed || results is not { } original) { return null; }
+        if (closed || results is not { } original) { return null; }
+        return RestoreResults(original);
+    }
+
+    internal EvidenceRecord? CancelSearch()
+    {
+        if (closed || !busy) { return null; }
+        var original = results ?? pendingResults;
+        if (original is not null) { return RestoreResults(original); }
+        InterruptRead();
+        Clear("Search cancelled. Choose Refresh to search again.");
+        Notify();
+        return null;
+    }
+
+    private EvidenceRecord? RestoreResults(Results original)
+    {
+        InterruptRead();
         if (!canInspect() || !ScopeCurrent())
         {
             RetirePresentation();
             return null;
         }
-        var revision = ++filterRevision;
+        var revision = filterRevision;
         Clear(original.Status);
         if (closed || filterRevision != revision || !canInspect() || !ScopeCurrent())
         {
@@ -86,26 +137,54 @@ internal sealed partial class EvidenceViewModel
         }
         currentQuery = original.Query;
         page = original.Page;
-        resultText = original.Text;
+        firstPage = original.FirstPage;
         selected = original.Selection;
         Notify();
         return selected;
     }
 
+    private void InterruptRead()
+    {
+        filterRevision++;
+        var cancellation = readCancellation;
+        readCancellation = null;
+        pendingResults = null;
+        busy = false;
+        IsSearching = false;
+        cancellation?.Cancel();
+    }
+
+    private string? LinkedDiagnosticsStatus()
+    {
+        if (linkedView != LinkedView.Diagnostics || page is null || currentQuery is null) { return null; }
+        if (page.DailyReport is { IngestionGaps: > 0 })
+        { return "Application log coverage is incomplete. Saved activity has recorded gaps. Choose Back to results."; }
+        if (page.Records.Count != 0 || page.Cursor is not null || currentQuery.Record is not null
+            || page.Status is not (EvidencePageStatus.Available or EvidencePageStatus.MissingOrRemoved)
+            || HasUnavailableSource(page, currentQuery.Source))
+        { return null; }
+        return results?.Selection?.Audit is not null
+            ? "No application logs were found for this audit record."
+            : "No application logs were found for this record.";
+    }
+
     private void ForgetResults()
     {
         results = null;
+        pendingResults = null;
+        linkedView = null;
         relationship = string.Empty;
     }
 
     private void NotifyNavigation()
     {
         OnPropertyChanged(nameof(IsLinked));
+        OnPropertyChanged(nameof(DestinationTitle));
+        OnPropertyChanged(nameof(DestinationDescription));
+        OnPropertyChanged(nameof(CanBackToResults));
+        OnPropertyChanged(nameof(CanCancelSearch));
         OnPropertyChanged(nameof(Relationship));
         OnPropertyChanged(nameof(ShowSearch));
-        OnPropertyChanged(nameof(HasRawData));
-        OnPropertyChanged(nameof(RawDataOpen));
-        OnPropertyChanged(nameof(RawPageText));
         OnPropertyChanged(nameof(SearchScope));
         OnPropertyChanged(nameof(HasSearchScope));
     }

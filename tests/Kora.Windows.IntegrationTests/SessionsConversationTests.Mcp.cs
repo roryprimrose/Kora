@@ -23,6 +23,100 @@ public sealed partial class SessionsConversationTests
 {
     private const string NativeMcpSchema = """{"type":"object","additionalProperties":false,"properties":{"query":{"type":"string","maxLength":32}},"required":["query"]}""";
 
+    private static void PressToolButton(SessionInteractionView chat, string name)
+    {
+        chat.UpdateLayout();
+        var button = chat.FindControl<Button>(name)!;
+        button.IsEffectivelyVisible.Should().BeTrue(name);
+        button.IsEffectivelyEnabled.Should().BeTrue(name);
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
+
+    private static async Task ChooseOnlineToolAsync(SessionInteractionView chat, McpTransportFixture broker)
+    {
+        chat.FindControl<StackPanel>("McpPanel")!.IsVisible.Should().BeFalse();
+        PressToolButton(chat, "ToolsButton");
+        await chat.Operation;
+        var servers = chat.FindControl<ComboBox>("McpServer")!;
+        servers.SelectedIndex.Should().Be(-1);
+        servers.SelectedIndex = 0;
+        broker.AccountReads.Should().Be(0);
+        PressToolButton(chat, "LoadMcpAccounts");
+        await chat.Operation;
+        broker.AccountReads.Should().Be(1);
+        var accounts = chat.FindControl<ComboBox>("McpAccount")!;
+        accounts.SelectedIndex.Should().Be(-1);
+        accounts.SelectedIndex = 0;
+        var actions = chat.FindControl<ComboBox>("McpAction")!;
+        actions.IsEffectivelyVisible.Should().BeTrue();
+        actions.SelectedIndex.Should().Be(-1);
+        actions.SelectedItem = chat.FindControl<ComboBoxItem>("InvokeMcp")!;
+        broker.Methods.Should().BeEmpty();
+        broker.Acquisitions.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task ChatToolsKeepLocalChoicesAndDraftWhenOnlineAccountsAreUnavailable()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var file = Path.Combine(f.Paths.RoamingRoot, "Mcp", "mcp.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, """{"servers":{"remote":{"url":"https://example.com/mcp"},"local":{"command":"synthetic.exe"}}}""");
+            var preferences = new NativeMcpPreferences();
+            using var configuration = new McpServerConfigurationService(f.Paths, preferences, Path.Combine(f.Paths.RoamingRoot, "test-profile"));
+            var servers = configuration.Load();
+            preferences.Value = new([], [], [], [], [], [.. servers.Select(server => server.Id)]);
+            using var broker = new McpTransportFixture { Qualified = false };
+            await using var composed = new Composition(f, mcpConfiguration: configuration, mcpBroker: broker.Broker);
+            var model = composed.Model;
+            var chat = new SessionInteractionView { DataContext = model };
+            var owner = new Window { Content = chat, Width = 1050, Height = 780 };
+            owner.Show();
+            try
+            {
+                await model.RefreshAsync();
+                await model.SelectAsync(model.Sessions.Single());
+                await model.ReadConversationAsync();
+                model.ComposerBody = "unsent";
+                model.McpServers.Should().BeEmpty();
+                PressToolButton(chat, "ToolsButton");
+                await chat.Operation;
+                model.McpServers.Should().HaveCount(2);
+                var picker = chat.FindControl<ComboBox>("McpServer")!;
+                picker.SelectedItem = model.McpServers.Single(server => server.Transport is "http");
+                broker.AccountReads.Should().Be(0);
+                chat.FindControl<ComboBox>("McpAction")!.IsEffectivelyVisible.Should().BeFalse();
+                PressToolButton(chat, "LoadMcpAccounts");
+                await chat.Operation;
+                broker.AccountReads.Should().Be(1);
+                model.McpOptionsHint.Should().Contain("Couldn't load accounts");
+                model.ConversationStatus.Should().NotContain("Couldn't load accounts");
+                model.CanSubmitConversation.Should().BeTrue();
+                picker.SelectedItem = model.McpServers.Single(server => server.Transport is "stdio");
+                chat.FindControl<Button>("LoadMcpAccounts")!.IsEffectivelyVisible.Should().BeFalse();
+                chat.FindControl<ComboBox>("McpAction")!.IsEffectivelyVisible.Should().BeTrue();
+                model.McpOptionsHint.Should().Contain("without a sandbox");
+                var source = model.CaptureConversationMcpSource(f.Request.SessionId);
+                source.Should().NotBeNull();
+                source!.IsCurrent().Should().BeTrue();
+                PressToolButton(chat, "CloseMcp");
+                source.IsCurrent().Should().BeFalse();
+                model.CaptureConversationMcpSource(f.Request.SessionId).Should().BeNull();
+                model.McpServers.Should().BeEmpty();
+                model.ComposerBody.Should().Be("unsent");
+                broker.AccountReads.Should().Be(1);
+                broker.Acquisitions.Should().Be(0);
+                broker.Methods.Should().BeEmpty();
+                f.Count("conversation_messages").Should().Be(0);
+            }
+            finally { owner.Close(); model.Close(); }
+        });
+    }
+
     [Fact]
     public void Native_mcp_model_wire_exposes_only_the_exact_tool_schema_and_rejects_other_names()
     {
@@ -115,8 +209,8 @@ public sealed partial class SessionsConversationTests
             native.BindPrivateRevision(static () => 1);
             native.BindCallObservation(static () => new(1, CallState.Clear, false, CallAwareSettings.Default));
             var model = composed.Model;
-            var presentation = new SessionsPresentationOwner(model);
-            var owner = new SessionsWindow(model, presentation);
+            var chat = new SessionInteractionView { DataContext = model };
+            var owner = new Window { Content = chat, Width = 1050, Height = 780 };
             owner.Show();
             var stages = new List<McpReviewStage>();
             var selectorFault = string.Empty;
@@ -312,30 +406,28 @@ public sealed partial class SessionsConversationTests
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
                 await model.ReadConversationAsync();
-                await model.ReadMcpOptionsAsync();
-                model.SelectedMcpServer = model.McpServers.Single();
-                model.SelectedMcpAccount = model.McpAccounts.Single();
+                await ChooseOnlineToolAsync(chat, broker);
                 model.ComposerBody = "Find the reviewed reference.";
                 Task operation;
                 if (explicitUser)
                 {
-                    owner.FindControl<Button>("InvokeMcp")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    operation = owner.ConversationOperation;
+                    PressToolButton(chat, "ContinueMcp");
+                    operation = chat.Operation;
                 }
                 else { operation = model.SubmitMcpConversationAsync(); }
                 if (cancelIgnored)
                 {
                     await Task.WhenAny(entered.Task, operation).WaitAsync(f.Token);
-                    if (owner.ConversationOperation.IsCompleted) { await owner.ConversationOperation; }
+                    if (chat.Operation.IsCompleted) { await chat.Operation; }
                     entered.Task.IsCompleted.Should().BeTrue(model.ConversationStatus);
-                    owner.FindControl<Button>("CancelMcp")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    owner.ConversationCancellationOperation.IsCompleted.Should().BeFalse();
-                    owner.ConversationOperation.IsCompleted.Should().BeFalse();
+                    PressToolButton(chat, "CancelMcp");
+                    chat.CancellationOperation.IsCompleted.Should().BeFalse();
+                    chat.Operation.IsCompleted.Should().BeFalse();
                     model.IsMcpActive.Should().BeTrue();
                     model.McpResultText.Should().BeEmpty();
                     broker.Disposed.Should().BeFalse();
                     pending.SetResult(McpTransportFixture.Json(McpTransportFixture.Result));
-                    await owner.ConversationCancellationOperation;
+                    await chat.CancellationOperation;
                 }
                 await operation;
                 var presentationDetail = model.ConversationStatus + " | reviews " + string.Join(", ", stages)
@@ -400,7 +492,7 @@ public sealed partial class SessionsConversationTests
                 }
                 model.IsMcpActive.Should().BeFalse();
             }
-            finally { presentation.Revoke(); }
+            finally { owner.Close(); model.Close(); }
         });
     }
 

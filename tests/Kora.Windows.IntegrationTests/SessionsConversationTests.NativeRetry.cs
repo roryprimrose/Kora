@@ -367,12 +367,11 @@ public sealed partial class SessionsConversationTests
             await model.SubmitConversationAsync();
             adapter.Calls.Should().Be(1, model.ConversationStatus);
             adapter.Inputs.Single().Should().Contain("first context").And.Contain("timeout before restart");
-            model.ReviewSessionLifecycle(false, static () => true);
-            await model.ConfirmSessionLifecycleAsync(static () => true);
+            await model.ChangeNativeLifecycleAsync(model.SelectedSessionRecord!, false, static () => true);
             model.IsDoneConversation.Should().BeTrue(model.Status);
-            await model.ReviewSidebarDeleteAsync(static () => true);
+            await model.ReviewNativeDeleteAsync(static () => true);
             model.HasSessionDeleteReview.Should().BeTrue(model.Status);
-            await model.ConfirmSidebarDeleteAsync(static () => true);
+            await model.ConfirmDispositionAsync();
             f.Count("conversation_messages").Should().Be(0);
             f.Count("conversation_retry_links").Should().Be(0);
             f.Count("conversation_attempt_settlements").Should().Be(0);
@@ -546,8 +545,7 @@ public sealed partial class SessionsConversationTests
                 (await f.Store.ReadTaskAsync(original.Request.SessionId, original.Request.TaskId, f.Token))!
                     .Task.State.Should().Be(HostTaskState.Unknown);
                 model.ComposerBody = string.Empty;
-                model.ReviewSessionLifecycle(false, static () => true);
-                await model.ConfirmSessionLifecycleAsync(static () => true);
+                await model.ChangeNativeLifecycleAsync(model.SelectedSessionRecord!, false, static () => true);
                 model.SelectedSessionRecord!.Authority.IsActive.Should().BeFalse(model.Status);
                 composed.Turns.IsQuiescent.Should().BeTrue();
                 WindowsSqliteConversationTests.AuditText(f).Should().NotContain(original.Body).And.NotContain("prefix original");

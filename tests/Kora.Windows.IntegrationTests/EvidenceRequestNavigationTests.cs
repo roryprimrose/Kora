@@ -50,10 +50,14 @@ public sealed class EvidenceRequestNavigationTests
         viewer.CanReadRequest.Should().BeTrue();
         await viewer.ReadRequestAsync();
         viewer.Records.Should().HaveCount(2).And.OnlyContain(record => record.Host == request);
-        viewer.RequestSummary.Should().Contain("Evidence of the request is saved.").And.Contain("Saved final outcomes: Failed.")
-            .And.NotContain("Succeeded");
+        viewer.RequestSummary.Should().Be("Select a record to inspect what it requested, allowed or completed.");
+        viewer.Records.Select(record => record.Audit!.Outcome).Should()
+            .BeEquivalentTo([SecurityAuditOutcome.Requested, SecurityAuditOutcome.Failed]);
         viewer.Select(viewer.Records.Single(record => record.Audit!.Outcome == SecurityAuditOutcome.Failed));
-        viewer.RequestSummary.Should().Contain("provider.unavailable").And.Contain("not an atomic interaction receipt");
+        viewer.RequestSummary.Should().Contain("failed").And.NotContain("provider.unavailable");
+        viewer.SelectedAudit!.References.Should().Contain("provider.unavailable");
+        viewer.SelectedAudit.Sections.Single(section => string.Equals(section.Heading, "Source", StringComparison.Ordinal))
+            .Text.Should().Contain("not a committed interaction receipt");
         await viewer.ReadActivityAsync();
         viewer.Records.Should().OnlyContain(record => record.Host == request);
         viewer.Select(viewer.Records.Single(record => record.Reference.Source == EvidenceSource.Span));
@@ -66,7 +70,16 @@ public sealed class EvidenceRequestNavigationTests
         viewer.Select(viewer.Records.Single());
         await viewer.NavigateAsync(viewer.Segments.Single());
         viewer.Records.Should().ContainSingle().Which.Trace.Should().Be(terminal);
-        viewer.ResultText.Length.Should().BeLessThan(EvidencePage.MaximumBytes);
+        using (var inspection = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Evidence))
+        {
+            var service = new DurableEvidenceQuery(new WindowsSqliteEvidenceReader(sink), new Access(), clock, NullLogger<DurableEvidenceQuery>.Instance);
+            var page = await service.QueryAsync(new()
+            {
+                Record = viewer.Records.Single().Reference, SessionId = request.SessionId,
+            }, null, TestContext.Current.CancellationToken);
+            page.Records.Should().BeEquivalentTo(viewer.Records);
+            DurableEvidenceQuery.Serialize(page).Length.Should().BeLessThan(EvidencePage.MaximumBytes);
+        }
         viewer.Select(viewer.Records.Single());
         var stale = viewer.Segments.Single(segment => segment.Record is not null);
         viewer.Source = EvidenceSource.Log;
@@ -94,12 +107,14 @@ public sealed class EvidenceRequestNavigationTests
         var original = viewer.Records.First(record => record.ApprovalId is not null);
         var before = SHA256.HashData(File.ReadAllBytes(fixture.DatabasePath));
         viewer.Select(original);
-        viewer.RequestSummary.Should().Contain("Canonical committed interaction audit");
+        viewer.RequestSummary.Should().Contain("allowed").And.Contain("approval, not completion");
+        viewer.SelectedAudit!.References.Should().Contain("Committed interaction audit");
         await viewer.ReadRequestAsync();
         viewer.Records.Should().ContainSingle().Which.Reference.Should().Be(original.Reference);
         viewer.Records[0].AuthorityProvenance.Should().BeEquivalentTo(original.AuthorityProvenance);
-        viewer.RequestSummary.Should().Contain(original.Audit!.Outcome.ToString());
+        viewer.RequestSummary.Should().Be("Select a record to inspect what it requested, allowed or completed.");
         viewer.Select(viewer.Records.Single());
+        viewer.SelectedAudit!.Result.Should().Be(original.Audit!.Outcome.ToString());
         await viewer.ReadActivityAsync();
         viewer.Records.Should().BeEmpty();
         viewer.Status.Should().StartWith("MissingOrRemoved");
@@ -139,12 +154,14 @@ public sealed class EvidenceRequestNavigationTests
         await viewer.SearchAsync();
         viewer.Select(viewer.Records.Single());
         await viewer.ReadRequestAsync();
-        viewer.RequestSummary.Should().Contain("No final outcome is saved on this page. It may be pending or missing; this does not prove the work is running.").And.NotContain("Succeeded");
+        viewer.RequestSummary.Should().Be("Select a record to inspect what it requested, allowed or completed.");
         viewer.Select(viewer.Records.Single());
+        viewer.RequestSummary.Should().Contain("requested").And.NotContain("successful").And.NotContain("running");
+        viewer.SelectedAudit!.Result.Should().Be("Requested");
         Mutate(fixture, "DELETE FROM security_audit_events;");
         await viewer.ReadRequestAsync();
         viewer.Records.Should().BeEmpty();
-        viewer.Status.Should().Contain("The Evidence search failed.").And.NotContain("InvalidDataException");
+        viewer.Status.Should().Contain("Activity search failed.").And.NotContain("InvalidDataException");
         viewer.RequestSummary.Should().NotContain("Evidence of the request is saved.").And.NotContain("Succeeded");
         viewer.Close();
     }
@@ -162,11 +179,12 @@ public sealed class EvidenceRequestNavigationTests
         viewer.Source = EvidenceSource.Audit;
         await viewer.SearchAsync();
         viewer.Select(viewer.Records.Single());
-        viewer.RequestSummary.Should().Contain("Succeeded");
+        viewer.RequestSummary.Should().Contain("recorded as successful");
         Mutate(fixture, "UPDATE security_audit_events SET envelope='{}';");
         await viewer.ReadRequestAsync();
-        viewer.ResultText.Should().BeEmpty();
-        viewer.RequestSummary.Should().NotContain("Succeeded");
+        viewer.LoadedPageStatus.Should().BeNull();
+        viewer.RequestSummary.Should().NotContain("recorded as successful");
+        viewer.SelectedAudit.Should().BeNull();
         viewer.Status.Should().Contain("failed");
         viewer.Close();
     }
@@ -190,7 +208,7 @@ public sealed class EvidenceRequestNavigationTests
         viewer.CanReadActivity.Should().BeFalse();
         await viewer.ReadRequestAsync();
         reader.Calls.Should().Be(1);
-        viewer.ResultText.Should().BeEmpty();
+        viewer.LoadedPageStatus.Should().BeNull();
         viewer.Status.Should().Contain("failed");
         viewer.Close();
     }
@@ -209,23 +227,29 @@ public sealed class EvidenceRequestNavigationTests
         await viewer.SearchAsync();
         viewer.Select(viewer.Records.Single());
         await viewer.ReadRequestAsync();
-        var pageBytes = System.Text.Encoding.UTF8.GetByteCount(viewer.ResultText);
-        pageBytes.Should().BeLessThanOrEqualTo(EvidencePage.MaximumBytes);
         viewer.Records.Should().NotBeEmpty().And.HaveCountLessThanOrEqualTo(EvidencePage.MaximumRecords);
-        using (var page = System.Text.Json.JsonDocument.Parse(viewer.ResultText))
+        using (var inspection = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Evidence))
         {
-            // Candidates share one serialized shape, so a short page must be exactly the byte-bounded maximum.
-            var recordBytes = System.Text.Encoding.UTF8.GetByteCount(page.RootElement.GetProperty("Records")[0].GetRawText());
-            if (viewer.Records.Count < EvidencePage.MaximumRecords)
+            var service = new DurableEvidenceQuery(new PagedReader(record), new Access(), new Clock(), NullLogger<DurableEvidenceQuery>.Instance);
+            var page = await service.QueryAsync(reader.Queries[1], null, TestContext.Current.CancellationToken);
+            page.Records.Should().HaveCount(viewer.Records.Count);
+            page.Cursor.Should().NotBeNull();
+            DurableEvidenceQuery.Serialize(page).Length.Should().BeLessThanOrEqualTo(EvidencePage.MaximumBytes);
+            if (page.Records.Count < EvidencePage.MaximumRecords)
             {
-                (pageBytes + 1 + recordBytes).Should().BeGreaterThan(EvidencePage.MaximumBytes);
+                DurableEvidenceQuery.Serialize(page with { Records = [.. page.Records, record] })
+                    .Length.Should().BeGreaterThan(EvidencePage.MaximumBytes);
             }
         }
-        viewer.RequestSummary.Should().Contain("The snapshot is incomplete; choose Next page.").And.Contain("pending or missing");
+        viewer.RequestSummary.Should().Contain("More records match this request and audit reference")
+            .And.Contain("not the full history").And.NotContain("pending");
         viewer.CanNext.Should().BeTrue();
         await viewer.NextAsync();
         viewer.Records.Should().ContainSingle().Which.Audit!.Outcome.Should().Be(SecurityAuditOutcome.Unknown);
-        viewer.RequestSummary.Should().Contain("Saved final outcomes: Unknown.").And.NotContain("The snapshot is incomplete");
+        viewer.RequestSummary.Should().Be("Select a record to inspect what it requested, allowed or completed.");
+        viewer.Select(viewer.Records.Single());
+        viewer.RequestSummary.Should().Contain("not confirmed").And.NotContain("successful");
+        viewer.SelectedAudit!.Result.Should().Be("Unknown");
         reader.Queries[2].Should().Be(reader.Queries[1]);
         reader.Checkpoints[2].Should().NotBeNull();
         viewer.CanNext.Should().BeFalse();
@@ -364,7 +388,7 @@ public sealed class EvidenceRequestNavigationTests
         {
             Queries.Add(query);
             Checkpoints.Add(checkpoint);
-            var count = Queries.Count == 2 ? EvidencePage.MaximumRecords + 1 : 1;
+            var count = query.CorrelationId is not null && checkpoint is null ? EvidencePage.MaximumRecords + 1 : 1;
             var candidates = Enumerable.Range(0, count).Select(index =>
             {
                 var item = checkpoint is null ? record

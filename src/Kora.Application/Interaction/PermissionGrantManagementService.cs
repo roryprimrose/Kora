@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using Kora.Application.Hosting;
 using Kora.Core.Auditing;
 using Kora.Core.Authorization;
+using Kora.Core.Authorization.FileAccess;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Network;
@@ -25,9 +26,17 @@ public sealed class PermissionGrantManagementService(IExactGrantStore exact, IPr
         token.ThrowIfCancellationRequested();
         var records = page.Records.Select(item => (PermissionGrantRecord)new ExactOperationPermissionGrant(item))
             .Concat(rules.Select(pattern => new UriPermissionGrant(pattern)))
-            .Concat(files?.Rules.Select(rule => new FileAccessPermissionGrant(rule)) ?? []).ToImmutableArray();
+            .Concat(files?.Rules.Where(rule => !query.ManagementView || rule.Lifetime == OperationGrantScope.Perpetual
+                || rule.Lifetime == OperationGrantScope.Session && rule.SessionId == query.ManagementSession)
+                .Select(rule => new FileAccessPermissionGrant(rule)) ?? []).ToImmutableArray();
         return new(page, records, files?.Next is not null);
     }
+
+    internal bool IsCurrent(UriPermissionGrant grant) => uris?.GetSettings().Patterns
+        .Contains(grant.Pattern, StringComparer.Ordinal) == true;
+
+    internal async Task<bool> IsCurrentAsync(FileAccessRule rule, CancellationToken token) =>
+        fileAccess is not null && (await fileAccess.ReadActivePageAsync(null, token).ConfigureAwait(false)).Rules.Contains(rule);
 
     public void AddUriRule(string pattern, Func<bool> admitted) =>
         ChangeUriRules(source => source.Add(pattern, SecurityAuditInitiator.LocalUser), admitted);

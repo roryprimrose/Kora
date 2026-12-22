@@ -91,7 +91,7 @@ selection and do not match similarly named IDs or mentions in other descriptions
 Capture timings, summary limits and caption options have separate rows.
 Routing times and archive/deletion limits each share one row and one row ID.
 Old UI IDs no longer navigate; exact input commands keep their own identifiers.
-The **For new chats** and session mode cogs offer refresh and Copy Setting ID, not Reset.
+To remove the choice for future chats without deleting provider profiles, use **Clear default model for new chats** in the **For new chats** cog menu.
 
 In a session's message box, start with your assistant name, for example `Kora, show setting settings.speech-audio.output.windows-rate`:
 
@@ -302,10 +302,9 @@ The trace ID stays out of the search box. The selected source and other filters
 still apply. If Activity history wasn't open, this searches saved diagnostics
 and audit copies, not committed audit decisions. The **X** in the search box removes the
 trace and returns that combined database search to **Logs**.
-Old rows, Details/selection, Find, actions and next-page cursors retire,
-including a pending page; preparation does not search, scan, read or count.
-Click **Search** separately to query the existing bounded retained
-reader. **Next page** remains a separate action over that exact snapshot.
+Preparing the trace clears the old results without reading new records.
+Choose **Refresh** to search, then **More records** if available. There is no
+separate trace ID field. See [Inspect activity records](evidence-answers.md).
 
 `evidence trace help` returns constant syntax/disclosure only; it reads no
 current trace, source, metadata or evidence. Malformed reserved commands do not
@@ -387,10 +386,10 @@ their input authority to this command. A missing match never creates New or
 opens the foreground conversation as a fallback. Further metadata-search pages
 remain available in Sessions when the bounded lookup has more results.
 
-- `open all work` - Compatibility route to Sessions management; the separate overview has been removed
+- `open all work` - Open the requests in **Activity** for the selected conversation. Choose **Refresh requests** to read them.
 - `open next request` - Open the exact current question or permission request in another conversation; never answer or approve it
 - `open compact conversation`, `collapse conversation` - Original compact interaction in the primary response window; shared session selection/input remain intact
-- `open sessions`, `show sessions`, `show me the current sessions`, `expand conversation` - Expand that same window into a bounded session list and selected conversation/activity
+- `open sessions`, `show sessions`, `show me the current sessions`, `expand conversation` - Open Chat and the session list in the workbench
 - `select the top session`, `select the first session`, `select the third session`, `select the last session` - Select one exact row from the displayed session page; first through twenty-fifth supported
 - `show me the detailed results`, `show detailed results`, `show details` - Accept the exact current-response details offer, or open the selected session's eligible last detail / native chooser
 - `hide details` - Hide Details without closing the conversation or discarding input
@@ -406,11 +405,7 @@ manually, independently of the offer preference.
 Activated voice requires the current available assistant name, for example `Kora, open next request`. Renaming replaces that prefix in the recognition grammar.
 These phrases accept no extra words, body queries or trailing punctuation; malformed reserved navigation input is refused, not sent to a model.
 
-Opening activates the same controller/window as tray and UI. The explicit next-request command selects its original session; other opening commands do not implicitly choose one. None creates/resumes a session, discards unsent text, submits work, answers a question or confirms an approval.
-No selection means no conversation target, not a new conversation. Expanded Sessions
-loads a bounded metadata page when none is present, initially filtered to Active.
-It never loads conversation bodies automatically. All work opening still reads
-nothing and remains a bounded observer, not an atomic global snapshot or all-clear.
+The next-request command selects the original conversation. Opening Sessions can show the most recent Active conversation or start an empty one when none is available. Opening a view never resumes a Done conversation, discards unsent text, submits work, answers a question or approves an action. Activity isn't a complete snapshot of all work.
 
 Ordinal selection requires the session list to remain presented. Top/first is
 position one; Last is the last item on the loaded page, not in the whole catalogue
@@ -489,7 +484,7 @@ Sessions are ongoing topic conversations with Active/Done lifecycle. Unsent inpu
 
 Closing the last conversation window or exiting Kora saves each conversation's unsent text in that session's private storage, without asking. Opening the conversation later puts the text back into its empty message box; it never sends it or replaces text you're writing.
 
-Kora asks before closing only when it couldn't save some text, for example text that looks like a password or key, which is never saved. **Discard this unsent message...** still asks first. Privacy/ownership/session retirement clears affected text without saving.
+Kora asks before closing only when it couldn't save some text, for example text that looks like a password or key, which is never saved. **Discard unsent message...** still asks first. Privacy/ownership/session retirement clears affected text without saving.
 
 Voice and typed input use the same exact built-in phrases, which always take
 precedence. Voice input may use the configured assistant name as a prefix.
@@ -543,10 +538,9 @@ Uncomposed native hosts report unavailable; this does not qualify a model route.
 
 ## Exact current-sentence captions and dismissal delay
 
-Type `show the current sentence`, or say `Kora, show the current sentence`
-using your current assistant name. This saves **CurrentSentence** through the
-same native speech-text setting; actual sentence captions remain unavailable
-without qualified playback alignment. It never estimates progress or replays text.
+`show the current sentence` is unavailable and doesn't change your settings.
+Choose **Show spoken words** in [Speech captions](setting:settings.responses.presentation.speech-text)
+to see the complete spoken text. Kora never estimates progress or replays text.
 
 `keep speech text visible for ten seconds` saves the exact **10-second**
 post-completion dismissal delay. Use canonical numerals 0-30 or English number
@@ -742,7 +736,7 @@ Protected/Unknown voice writes, stale previews, ownership/privacy/session change
 
 ## Inspect or change an exact session provider profile
 
-Use **Sessions > Selected-session provider overrides** or exact typed/current-name activated syntax. Session scope is explicit/default for these new mutations, never the app. `<session-id>` and confirmation IDs are canonical lowercase immutable GUIDs, not names or model-supplied destinations.
+Use the [model picker in Chat](sessions-window.md#choose-this-sessions-model) or the exact commands below. They change the conversation, not the app default. `<session-id>` and confirmation IDs are canonical lowercase immutable GUIDs, not names or model-supplied destinations.
 
 - `get providers.session.profile for <session-id>` / `status providers.session.profile for <session-id>` - Saved overrides, the chat's starting choices, current availability and model list details
 - `set providers.session.service for <session-id> to Unset|Local|Copilot|Claude` - Review desired service override; no authentication or execution

@@ -40,7 +40,6 @@ public sealed class WindowsCommittedAuthorityAuditTests
         viewer.ActionIdFilter = selected.Audit!.ActionId;
         viewer.AuditOutcome = selected.Audit.Outcome;
         viewer.TraceFilter = selected.AuthorityProvenance!.TraceId!;
-        viewer.SpanFilter = selected.AuthorityProvenance.SpanId!;
         await viewer.SearchAsync();
         viewer.Records.Should().ContainSingle().Which.Should().BeEquivalentTo(selected);
         viewer.FromDueFilter = selected.DueUtc.Value.AddTicks(1).ToString("O", System.Globalization.CultureInfo.InvariantCulture);
@@ -100,17 +99,21 @@ public sealed class WindowsCommittedAuthorityAuditTests
         viewer.UntilFilter = viewer.FromFilter;
         viewer.CategoryFilter = selected.Audit.Category.ToString();
         viewer.ActionIdFilter = selected.Audit.ActionId;
-        viewer.SpanFilter = selected.AuthorityProvenance!.SpanId!;
-        viewer.TraceFilter = selected.AuthorityProvenance.TraceId!;
+        viewer.TraceFilter = selected.AuthorityProvenance!.TraceId!;
         await viewer.SearchAsync();
         viewer.Records.Should().ContainSingle().Which.Reference.Should().Be(selected.Reference);
         viewer.Status.Should().Contain(EvidencePage.AuthorityDisclosure);
-        viewer.ResultText.Should().Contain("AuthorityProvenance");
-        viewer.SpanFilter = "0123456789abcdef";
-        await viewer.SearchAsync();
-        viewer.Records.Should().BeEmpty();
-        viewer.Status.Should().StartWith("MissingOrRemoved");
-        viewer.SpanFilter = selected.AuthorityProvenance.SpanId!;
+        viewer.Records.Single().AuthorityProvenance.Should().BeEquivalentTo(selected.AuthorityProvenance);
+        using (var host = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Evidence))
+        {
+            var mismatched = await Service(fixture).QueryAsync(new()
+            {
+                Source = EvidenceSource.AuthorityAudit, TraceId = selected.AuthorityProvenance.TraceId,
+                SpanId = "0123456789abcdef", RequestId = original.RequestId,
+            }, null, fixture.Token);
+            mismatched.Records.Should().BeEmpty();
+            mismatched.Status.Should().Be(EvidencePageStatus.MissingOrRemoved);
+        }
         viewer.CategoryFilter = selected.Audit.Category.ToString().ToLowerInvariant();
         await viewer.SearchAsync();
         viewer.Records.Should().BeEmpty();
@@ -121,7 +124,7 @@ public sealed class WindowsCommittedAuthorityAuditTests
         viewer.EventIdFilter = "0";
         await viewer.SearchAsync();
         viewer.Status.Should().StartWith("Unsupported filter");
-        viewer.ResultText.Should().BeEmpty();
+        viewer.LoadedPageStatus.Should().BeNull();
         viewer.ClearAdvancedFilters();
         viewer.FromFilter = selected.CommittedUtc.Value.AddTicks(1).ToString("O", System.Globalization.CultureInfo.InvariantCulture);
         await viewer.SearchAsync();
@@ -239,7 +242,7 @@ public sealed class WindowsCommittedAuthorityAuditTests
         cancelled.AuthorityProvenance!.QuestionId.Should().Be(question.Key.QuestionId);
         cancelled.AuthorityProvenance.Changes.Should().Contain(c => c.Kind == "task" && c.Revision == 2)
             .And.Contain(c => c.Kind == "question" && c.Revision == 2);
-        viewer.ResultText.Should().Contain(cancelled.Reference.Citation).And.Contain("AuthorityProvenance");
+        System.Text.Json.JsonSerializer.Serialize(viewer.Records).Should().Contain(cancelled.Reference.Citation).And.Contain("AuthorityProvenance");
         viewer.Select(cancelled);
         await viewer.ReadTraceAsync();
         viewer.Records.Should().ContainSingle();

@@ -26,7 +26,6 @@ internal sealed class CustomizationWindow : Window
     internal TextBlock VoiceContext => View.VoiceContext;
     internal Button PushToTalkButton => View.PushToTalkButton;
     internal TextBox McpUrl => View.McpUrl;
-    internal CheckBox McpHttpType => View.McpHttpType;
     internal ComboBox CapabilityCategory => View.CapabilityCategory;
     internal TextBlock CapabilityCount => View.CapabilityCount;
     internal CustomizationSource? SelectedSource => View.SelectedSource;

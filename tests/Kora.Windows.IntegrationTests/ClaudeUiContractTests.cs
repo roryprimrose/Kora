@@ -71,7 +71,7 @@ public sealed partial class ClaudeUiContractTests
                     NullLogger<DurableEvidenceQuery>.Instance), composition.Access, NullLogger<SessionsViewModel>.Instance,
                 conversation: composition.Conversation);
             var owner = new SessionsPresentationOwner(model);
-            var workspace = compact ? null : new SessionsWindow(model, owner);
+            var workspace = compact ? null : new ChatTestWindow(model, owner);
             var small = compact ? new CompactSessionWindow(model, owner) : null;
             Window window = workspace ?? (Window)small!;
             window.Show();
@@ -83,11 +83,12 @@ public sealed partial class ClaudeUiContractTests
                 await model.SelectAsync(model.Sessions.Single());
                 await model.ReadConversationAsync();
                 const string original = "  native settings-routed Claude body  ";
-                window.FindControl<TextBox>("ConversationComposer")!.Text = original;
-                var submit = window.FindControl<Button>("SubmitConversation")!;
-                submit.Content.Should().Be("_Submit");
+                HostedSearchFixture.Composer(window).Text = original;
+                var submit = HostedSearchFixture.Submit(window);
+                if (compact) { submit.Content.Should().Be("_Submit"); }
+                else { Avalonia.Automation.AutomationProperties.GetName(submit).Should().Contain("Settings default"); }
                 submit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await (workspace?.ConversationOperation ?? small!.ConversationOperation);
+                await (workspace?.Chat.Operation ?? small!.ConversationOperation);
                 model.ConversationStatus.Should().NotContain("didn't", "a successful answer shows no failure");
                 var stored = (await f.Store.ReadConversationPageAsync(f.Request.SessionId, null, 25, f.Token)).Messages.Single();
                 stored.Body.Should().Be(original);

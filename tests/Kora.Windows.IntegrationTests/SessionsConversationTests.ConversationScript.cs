@@ -295,14 +295,49 @@ public sealed partial class SessionsConversationTests
         internal string Path { get; } = Directory.CreateDirectory(System.IO.Path.Combine(AppContext.BaseDirectory,
             "model-script-" + Guid.NewGuid().ToString("N"))).FullName;
 
+#if DEBUG
+        // Debug builds verify PowerShell only under host recovery tracking, as the desktop owner provides.
+        private readonly Kora.Windows.Coordination.DebugOwnerRecovery recovery;
+
+        internal ScriptFolder()
+        {
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            recovery = new(RecoveryMarker, identity.User!.Value, Kora.Windows.Coordination.DebugOwnerRecovery.CurrentOwner());
+            recovery.Begin();
+        }
+
+        private string RecoveryMarker => Path + ".recovery";
+#endif
+
         internal WindowsScriptHost Host() =>
-            new(new WindowsPowerShellSetupService(), TimeProvider.System, NullLogger<WindowsScriptHost>.Instance, Path);
+            new(Setup(), TimeProvider.System, NullLogger<WindowsScriptHost>.Instance, Path);
 
         public void Dispose()
         {
-            try { Directory.Delete(Path, recursive: true); }
-            catch (IOException) { }
+            try { EndRecovery(); }
+            finally
+            {
+                try { Directory.Delete(Path, recursive: true); }
+                catch (IOException) { }
+            }
         }
+
+#if DEBUG
+        private WindowsPowerShellSetupService Setup() => new(recovery);
+
+        // Fails when PowerShell verification work was not joined, as the owner's clean release would.
+        private void EndRecovery()
+        {
+            try { recovery.End(safelyDisposed: true); }
+            finally { File.Delete(RecoveryMarker + ".debug-recovery"); }
+        }
+#else
+        private static WindowsPowerShellSetupService Setup() => new();
+
+        private static void EndRecovery()
+        {
+        }
+#endif
     }
 
     private sealed class ScriptModelTransport(params (string Script, string Purpose)[] scripts) : IModelToolTransport

@@ -423,8 +423,16 @@ public sealed partial class ModelTurnHostTests
                 terminal.Task.IsCompleted.Should().BeFalse();
                 review.Results.Should().ContainSingle().Which.Should().Be(
                     new AllWorkStopResult.Original(submission.Receipt.Message.Request, true, false, null));
-                await service.Invoking(value => value.ReviewApplicationLifecycleAsync(ApplicationLifecycleOperation.Exit,
-                    RequestOrigin.LocalUi, () => true, Token)).Should().ThrowAsync<InvalidOperationException>();
+                // The joined original's exact terminal is durable although its returned receipt was wrong: a fresh review reconciles it without retry.
+                var durable = f.PendingRecords[submission.Receipt.Message.Request.RequestId];
+                durable.Task.IsTerminal.Should().BeTrue();
+                using var fresh = await service.ReviewApplicationLifecycleAsync(ApplicationLifecycleOperation.Exit,
+                    RequestOrigin.LocalUi, () => true, Token);
+                fresh.Work.Should().BeEmpty();
+                await service.ConfirmApplicationLifecycleAsync(fresh, Token);
+                fresh.Joined.Should().BeTrue();
+                f.PendingRecords[submission.Receipt.Message.Request.RequestId].Should().Be(durable);
+                f.Adapter.Calls.Should().Be(1);
             }
             else
             {
@@ -462,6 +470,117 @@ public sealed partial class ModelTurnHostTests
             service.RunningConversationChanged -= Observe;
             f.OnAudit = null;
             review.Dispose();
+        }
+    }
+
+    [Theory]
+    [InlineData("durable-terminal", true)]
+    [InlineData("not-retained", false)]
+    [InlineData("session-changed", false)]
+    public async Task LaterLifecycleReviewReconcilesOnlyAJoinedOriginalWhoseExactTerminalIsDurable(string fault, bool reconciles)
+    {
+        using var f = new Fixture { TrackPendingRecords = true };
+        var host = ConfigureCancellation(f);
+        await using var service = f.ConversationService(host, execution: host);
+        var provider = new TaskCompletionSource<ModelProviderReply>(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.Adapter.Pending = provider.Task;
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        var submission = await service.SubmitQueuedAsync(target, "accepted original", () => true, Token);
+        if (fault is "not-retained") { f.BeforeExecutionComplete = () => throw new IOException("Synthetic terminal retention failure."); }
+        else { f.TerminalReceiptFault = "revision"; }
+        var session = f.Session;
+        try
+        {
+            provider.SetResult(LateAnswer());
+            var completed = await submission.Completion;
+            completed.Failure.Should().NotBeNull();
+            host.IsQuiescent.Should().BeTrue();
+            f.TerminalReceiptFault = null;
+            f.BeforeExecutionComplete = null;
+            if (fault is "session-changed") { f.Session = f.Session with { Generation = new(2) }; }
+            var request = submission.Receipt.Message.Request;
+            var durable = f.PendingRecords[request.RequestId];
+            durable.Task.IsTerminal.Should().Be(fault is not "not-retained");
+            if (reconciles)
+            {
+                using var fresh = await service.ReviewApplicationLifecycleAsync(ApplicationLifecycleOperation.Exit,
+                    RequestOrigin.LocalUi, () => true, Token);
+                fresh.Work.Should().BeEmpty();
+                await service.ConfirmApplicationLifecycleAsync(fresh, Token);
+                fresh.Joined.Should().BeTrue();
+            }
+            else
+            {
+                for (var attempt = 0; attempt < 2; attempt++)
+                {
+                    (await service.Invoking(value => value.ReviewApplicationLifecycleAsync(ApplicationLifecycleOperation.Exit,
+                        RequestOrigin.LocalUi, () => true, Token)).Should().ThrowAsync<ApplicationLifecycleRefusedException>())
+                        .Which.Reason.Should().Be(ApplicationLifecycleRefusal.UnconfirmedEarlierWork);
+                }
+            }
+            f.PendingRecords[request.RequestId].Should().Be(durable);
+            f.Adapter.Calls.Should().Be(1);
+            f.CancelAudit.Events.Should().BeEmpty();
+        }
+        finally
+        {
+            f.Session = session;
+            provider.TrySetResult(LateAnswer());
+        }
+    }
+
+    [Theory]
+    [InlineData("readback-fails", ApplicationLifecycleRefusal.UnconfirmedEarlierWork)]
+    [InlineData("revoked-during-readback", ApplicationLifecycleRefusal.SourceNotCurrent)]
+    [InlineData("private-during-readback", ApplicationLifecycleRefusal.UnconfirmedEarlierWork)]
+    public async Task UnconfirmedOriginalReconcilesOnlyFromACompleteReadbackUnderUnchangedAuthority(
+        string fault, ApplicationLifecycleRefusal refusal)
+    {
+        using var f = new Fixture { TrackPendingRecords = true };
+        var host = ConfigureCancellation(f);
+        await using var service = f.ConversationService(host, execution: host);
+        var provider = new TaskCompletionSource<ModelProviderReply>(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.Adapter.Pending = provider.Task;
+        var submission = await service.SubmitQueuedAsync(new(f.Session, null), "accepted original", () => true, Token);
+        f.TerminalReceiptFault = "revision";
+        var admitted = true;
+        try
+        {
+            provider.SetResult(LateAnswer());
+            (await submission.Completion).Failure.Should().NotBeNull();
+            f.TerminalReceiptFault = null;
+            var durable = f.PendingRecords[submission.Receipt.Message.Request.RequestId];
+            f.BeforeTaskRead = () =>
+            {
+                switch (fault)
+                {
+                    case "readback-fails": throw new IOException("Synthetic reconciliation readback failure.");
+                    case "revoked-during-readback": admitted = false; break;
+                    default:
+                        f.CanControl = false;
+                        f.CanReviewApplicationExit = true;
+                        break;
+                }
+                return Task.CompletedTask;
+            };
+            (await service.Invoking(value => value.ReviewApplicationLifecycleAsync(ApplicationLifecycleOperation.Exit,
+                RequestOrigin.LocalUi, () => admitted, Token)).Should().ThrowAsync<ApplicationLifecycleRefusedException>())
+                .Which.Reason.Should().Be(refusal);
+            f.BeforeTaskRead = null;
+            admitted = true;
+            f.CanControl = true;
+            using var fresh = await service.ReviewApplicationLifecycleAsync(ApplicationLifecycleOperation.Exit,
+                RequestOrigin.LocalUi, () => admitted, Token);
+            fresh.Work.Should().BeEmpty();
+            f.PendingRecords[submission.Receipt.Message.Request.RequestId].Should().Be(durable);
+            f.Adapter.Calls.Should().Be(1);
+            f.CancelAudit.Events.Should().BeEmpty();
+        }
+        finally
+        {
+            f.BeforeTaskRead = null;
+            f.CanControl = true;
+            provider.TrySetResult(LateAnswer());
         }
     }
 
@@ -534,6 +653,7 @@ public sealed partial class ModelTurnHostTests
     [InlineData("source")]
     [InlineData("private")]
     [InlineData("disposed")]
+    [InlineData("held")]
     public async Task LifecycleReviewCannotInventAdmissionOrCleanUpUnknownWork(string fault)
     {
         using var f = new Fixture();
@@ -541,10 +661,17 @@ public sealed partial class ModelTurnHostTests
         await using var service = f.ConversationService(host, execution: host);
         if (fault is "private") { f.CanControl = false; }
         if (fault is "disposed") { await service.DisposeAsync(); }
-        await service.Invoking(value => value.ReviewApplicationLifecycleAsync(
+        using var held = fault is "held" ? await service.ReviewApplicationLifecycleAsync(ApplicationLifecycleOperation.Exit,
+            RequestOrigin.LocalUi, () => true, Token) : null;
+        var refused = await service.Invoking(value => value.ReviewApplicationLifecycleAsync(
             fault is "operation" ? (ApplicationLifecycleOperation)99 : ApplicationLifecycleOperation.Exit,
             fault is "origin" ? RequestOrigin.HostSystem : RequestOrigin.LocalUi, () => fault is not "source", Token))
             .Should().ThrowAsync<Exception>();
+        if (fault is "disposed" or "held")
+        {
+            refused.Which.Should().BeOfType<ApplicationLifecycleRefusedException>().Which.Reason.Should().Be(
+                fault is "held" ? ApplicationLifecycleRefusal.ReviewActive : ApplicationLifecycleRefusal.ConversationsClosed);
+        }
         f.Adapter.Calls.Should().Be(0);
         f.CancelAudit.Events.Should().BeEmpty();
     }
@@ -642,9 +769,20 @@ public sealed partial class ModelTurnHostTests
                     .Should().Be(new AllWorkStopResult.Original(first.Receipt.Message.Request, true, false, null));
                 host.IsQuiescent.Should().BeTrue();
                 confirmed.Dispose();
-                await service.Invoking(value => value.ReviewApplicationLifecycleAsync(
-                    ApplicationLifecycleOperation.Restart, origin, () => true, Token))
-                    .Should().ThrowAsync<InvalidOperationException>();
+                var fresh = service.Invoking(value => value.ReviewApplicationLifecycleAsync(
+                    ApplicationLifecycleOperation.Restart, origin, () => true, Token));
+                if (overlappingCompletions)
+                {
+                    // Only the joined running original is unconfirmed and its exact terminal is durable, so it reconciles.
+                    using var reconciled = (await fresh.Should().NotThrowAsync()).Subject;
+                    reconciled.Work.Should().BeEmpty();
+                }
+                else
+                {
+                    (await fresh.Should().ThrowAsync<ApplicationLifecycleRefusedException>())
+                        .Which.Reason.Should().Be(ApplicationLifecycleRefusal.UnconfirmedEarlierWork);
+                }
+                f.Adapter.Calls.Should().Be(1);
                 f.PendingRecords.Values.Should().OnlyContain(value => value.Message.AssistantResponse == null);
                 return;
             }

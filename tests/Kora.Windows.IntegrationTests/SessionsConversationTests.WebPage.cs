@@ -132,11 +132,8 @@ public sealed partial class SessionsConversationTests
             native.BindCallObservation(static () => new(1, CallState.Clear, false, CallAwareSettings.Default));
             var model = composed.Model;
             var presentation = new SessionsPresentationOwner(model);
-            var workspace = compact ? null : new SessionsWindow(model, presentation);
-            var compactWindow = compact ? new CompactSessionWindow(model, presentation) : null;
-            Window owner = workspace ?? (Window)compactWindow!;
+            Window owner = compact ? new CompactSessionWindow(model, presentation) : new ChatTestWindow(model, presentation);
             owner.Show();
-            owner.FindControl<Button>("SubmitWebPage").Should().BeNull();
             var approvals = 0;
             model.WebPagePresenter = async (proposal, generation, address, admitted, token) =>
             {
@@ -186,14 +183,19 @@ public sealed partial class SessionsConversationTests
             };
             try
             {
+                owner.FindControl<Button>("SubmitWebPage").Should().BeNull();
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
                 await model.ReadConversationAsync();
+                var composer = owner.FindControl<TextBox>(compact ? "ConversationComposer" : "SessionComposer")!;
                 const string body = "get web page https://example.com/";
                 var uses = scope is "once" ? 1 : 2;
                 for (var index = 0; index < uses; index++)
                 {
-                    model.ComposerBody = body;
+                    composer.IsEffectivelyVisible.Should().BeTrue();
+                    composer.IsEffectivelyEnabled.Should().BeTrue();
+                    composer.Text = body;
+                    model.ComposerBody.Should().Be(body);
                     await model.SubmitWebPageAsync();
                 }
                 approvals.Should().Be(1, model.ConversationStatus);

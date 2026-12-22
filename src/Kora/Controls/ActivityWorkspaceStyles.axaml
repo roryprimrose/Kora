@@ -1,0 +1,120 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Style Selector="TextBox.activity-input, ComboBox.activity-input">
+    <Setter Property="MinHeight" Value="32" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Padding" Value="10,4" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="Background" Value="{DynamicResource KoraSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource KoraBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Foreground" Value="{DynamicResource KoraForegroundBrush}" />
+  </Style>
+  <Style Selector="TextBox.activity-input">
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBox.activity-input /template/ Border#PART_BorderElement, ComboBox.activity-input /template/ Border#Background">
+    <Setter Property="Background" Value="{DynamicResource KoraSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource KoraBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="7" />
+  </Style>
+  <Style Selector="TextBox.activity-input:pointerover /template/ Border#PART_BorderElement, ComboBox.activity-input:pointerover /template/ Border#Background">
+    <Setter Property="Background" Value="{DynamicResource KoraSurfaceAltBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource KoraHeaderBorderBrush}" />
+  </Style>
+  <Style Selector="TextBox.activity-input:focus /template/ Border#PART_BorderElement, ComboBox.activity-input:focus-visible /template/ Border#Background, ComboBox.activity-input:dropdownopen /template/ Border#Background">
+    <Setter Property="BorderBrush" Value="{DynamicResource KoraAccentBrush}" />
+    <Setter Property="Background" Value="{DynamicResource KoraSurfaceBrush}" />
+  </Style>
+  <Style Selector="TextBox.activity-input /template/ TextBlock#PART_Placeholder, ComboBox.activity-input /template/ TextBlock#PlaceholderTextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource KoraMutedForegroundBrush}" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="TextBox.activity-input:disabled, ComboBox.activity-input:disabled">
+    <Setter Property="Opacity" Value="0.55" />
+  </Style>
+  <Style Selector="TextBox.activity-input:disabled /template/ Border#PART_BorderElement, ComboBox.activity-input:disabled /template/ Border#Background">
+    <Setter Property="Background" Value="{DynamicResource KoraSurfaceAltBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource KoraBorderBrush}" />
+  </Style>
+  <Style Selector="TextBox.activity-input.invalid /template/ Border#PART_BorderElement, TextBox.activity-input.invalid:pointerover /template/ Border#PART_BorderElement, TextBox.activity-input.invalid:focus /template/ Border#PART_BorderElement, TextBox.activity-input:error /template/ Border#PART_BorderElement, ComboBox.activity-input:error /template/ Border#Background">
+    <Setter Property="BorderBrush" Value="{DynamicResource KoraErrorBrush}" />
+  </Style>
+  <Style Selector="Button.input-clear">
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource KoraMutedForegroundBrush}" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button:not(.primary):not(.pending):not(.settings-actions)">
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Button:not(.primary):not(.pending):not(.settings-actions):pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource KoraSurfaceAltBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Button:not(.primary):not(.pending):not(.settings-actions):disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Button:focus-visible /template/ ContentPresenter#PART_ContentPresenter, ToggleButton:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource KoraAccentBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Button.destructive">
+    <Setter Property="Foreground" Value="{DynamicResource KoraErrorBrush}" />
+  </Style>
+  <Style Selector="Button.destructive:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource KoraErrorBrush}" />
+  </Style>
+  <Style Selector="Button.action-icon Path">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Stretch" Value="Uniform" />
+    <Setter Property="Stroke" Value="{Binding $parent[Button].Foreground}" />
+    <Setter Property="StrokeThickness" Value="1.5" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+  </Style>
+  <Style Selector="Button.input-clear Path">
+    <Setter Property="Width" Value="12" />
+    <Setter Property="Height" Value="12" />
+  </Style>
+  <Style Selector=":is(ListBox)">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="ListBoxItem">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="8,6" />
+    <Setter Property="MinHeight" Value="44" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="2,0,0,0" />
+    <Setter Property="CornerRadius" Value="3" />
+  </Style>
+  <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource KoraSurfaceAltBrush}" />
+  </Style>
+  <Style Selector="ListBoxItem:selected">
+    <Setter Property="Background" Value="{DynamicResource KoraSurfaceAltBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource KoraForegroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource KoraAccentBrush}" />
+  </Style>
+  <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource KoraSurfaceAltBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource KoraForegroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource KoraAccentBrush}" />
+  </Style>
+  <Style Selector="ListBoxItem:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource KoraAccentBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+</Styles>

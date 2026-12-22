@@ -156,6 +156,7 @@ public sealed partial class WindowsSqliteExactGrantHistoryTests
                 state.Selected = state.Records[0];
                 await state.InspectAsync(f.Token);
                 await state.ReadHistoryAsync(f.Token);
+                ExpandHistory(window, state, troubleshooting: true);
                 var fields = window.GetVisualDescendants().OfType<TextBox>().Where(item =>
                     AutomationProperties.GetName(item)?.StartsWith("Exact grant history other ", StringComparison.Ordinal) == true).ToArray();
                 fields.Should().HaveCount(4);

@@ -88,7 +88,7 @@ public sealed class StartupPresentationTests
             sessions.CreateInteraction = (model, owner) =>
             {
                 state = model;
-                workspace = responses.PrepareSessions(model, owner, sessions.Open);
+                workspace = responses.PrepareSessions(model, owner);
                 return workspace;
             };
             var before = await next.Interactions.ReadMetadataPageAsync(null, 50, next.Token);

@@ -131,6 +131,125 @@ public sealed class SettingsBrowserTests
     }
 
     [Fact]
+    public async Task FilteredModelsAllowsClicksBetweenServicesAndBackToTheFilteredOverview()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new NativeUxFixtureSession(Environment.CurrentDirectory, silentCaption: true);
+            await f.InitializeAsync();
+            var window = new SettingsWindow(f.Main);
+            try
+            {
+                window.Show();
+                var browser = window.FindControl<SettingsBrowser>("SettingsTabs")!;
+                var all = browser.SectionTree.Items.Cast<TreeViewItem>().Single();
+                var models = all.Items.Cast<TreeViewItem>().Single(item => item.Header is "Models");
+                var copilot = models.Items.Cast<TreeViewItem>().Single(item => item.Header is "GitHub Copilot");
+                var claude = models.Items.Cast<TreeViewItem>().Single(item => item.Header is "Claude");
+                var details = window.FindControl<StackPanel>("CopilotDetails")!;
+                browser.ShowFilter("settings.providers");
+                Dispatcher.UIThread.RunJobs();
+                browser.SectionTree.SelectedItem.Should().BeSameAs(models);
+                var overviewCount = browser.MatchCount;
+                ClickSection(window, models, trailingRow: false);
+                ClickSection(window, copilot, trailingRow: false);
+                Dispatcher.UIThread.RunJobs();
+
+                browser.SectionTree.SelectedItem.Should().BeSameAs(copilot);
+                browser.Filter.Should().Be("settings.providers");
+                browser.MatchCount.Should().Be(1);
+                details.IsEffectivelyVisible.Should().BeTrue();
+                browser.IsSettingVisible("settings.providers.profile").Should().BeFalse();
+                claude.IsEffectivelyVisible.Should().BeTrue();
+
+                ClickSection(window, claude, trailingRow: true);
+                browser.SectionTree.SelectedItem.Should().BeSameAs(claude);
+                window.FindControl<StackPanel>("ClaudeDetails")!.IsEffectivelyVisible.Should().BeTrue();
+                browser.IsSettingVisible("settings.models.claude-reply-size").Should().BeFalse();
+                details.IsEffectivelyVisible.Should().BeFalse();
+
+                ClickSection(window, models, trailingRow: false);
+                browser.MatchCount.Should().Be(overviewCount);
+                browser.IsSettingVisible("settings.providers.profile").Should().BeTrue();
+                ClickSection(window, all, trailingRow: false);
+                browser.SectionTree.SelectedItem.Should().BeSameAs(all);
+                browser.Filter.Should().Be("settings.providers");
+                browser.MatchCount.Should().Be(overviewCount);
+                all.Items.Cast<TreeViewItem>().Where(item => item.IsVisible).Should().Equal(models);
+
+                browser.ShowFilter("settings.models.github-copilot");
+                browser.SectionTree.SelectedItem.Should().BeSameAs(copilot);
+                ClickSection(window, models, trailingRow: false);
+                browser.SectionTree.SelectedItem.Should().BeSameAs(models);
+                browser.MatchCount.Should().Be(1);
+                details.IsEffectivelyVisible.Should().BeTrue();
+                claude.IsVisible.Should().BeFalse();
+                browser.ShowFilter("settings.models.github-copilot");
+                browser.SectionTree.SelectedItem.Should().BeSameAs(copilot);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task KeyboardNavigationUnderExactSearchSurvivesValueUpdatesAndClearing()
+    {
+        await HeadlessSession.RunAsync(() =>
+        {
+            using var browser = PointerBrowser();
+            var window = new Window { Width = 1000, Height = 600, Content = browser };
+            try
+            {
+                browser.Initialize();
+                window.Show();
+                var all = browser.SectionTree.Items.Cast<TreeViewItem>().Single();
+                var speech = all.Items.Cast<TreeViewItem>().Single(item => item.Header is "Speech & audio");
+                speech.IsExpanded = true;
+                var input = speech.Items.Cast<TreeViewItem>().Single(item => item.Header is "Input");
+                var microphone = browser.GetVisualDescendants().OfType<Border>()
+                    .Single(control => SettingsSearch.GetId(control) is "settings.speech-audio.input.microphone");
+                browser.ShowFilter("settings.speech-audio.input.microphone");
+                Dispatcher.UIThread.RunJobs();
+                all.Focus().Should().BeTrue();
+                MoveDown();
+                browser.SectionTree.SelectedItem.Should().BeSameAs(speech);
+                browser.MatchCount.Should().Be(1);
+                MoveDown();
+                browser.SectionTree.SelectedItem.Should().BeSameAs(input);
+
+                SettingsSearch.SetValue(microphone, "Studio microphone");
+                browser.SectionTree.SelectedItem.Should().BeSameAs(input);
+                browser.Filter.Should().Be("settings.speech-audio.input.microphone");
+                browser.MatchCount.Should().Be(1);
+                ClickControl(window, browser.SearchField.InnerRightContent.Should().BeOfType<Button>().Which);
+                Dispatcher.UIThread.RunJobs();
+                browser.Filter.Should().BeEmpty();
+                browser.SectionTree.SelectedItem.Should().BeSameAs(input);
+                browser.MatchCount.Should().Be(1);
+
+                browser.ShowFilter("Studio");
+                ClickSection(window, input, trailingRow: false);
+                SettingsSearch.SetValue(microphone, "Desk microphone");
+                browser.MatchCount.Should().Be(0);
+                ClickSection(window, all, trailingRow: false);
+                browser.Filter.Should().Be("Studio");
+                browser.MatchCount.Should().Be(0);
+                SettingsSearch.SetValue(microphone, "Studio microphone");
+                browser.MatchCount.Should().Be(1);
+                speech.IsVisible.Should().BeTrue();
+
+                void MoveDown()
+                {
+                    window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+                    window.KeyRelease(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+                    Dispatcher.UIThread.RunJobs();
+                }
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
     public async Task ClickingAlreadySelectedCollapsedSectionExpandsAndDoubleClickNeverCollapses()
     {
         await HeadlessSession.RunAsync(() =>

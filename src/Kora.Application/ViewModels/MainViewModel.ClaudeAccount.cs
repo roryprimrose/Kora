@@ -1,3 +1,5 @@
+using Kora.Application.Presentation;
+
 namespace Kora.Application.ViewModels;
 
 public sealed partial class MainViewModel
@@ -6,6 +8,8 @@ public sealed partial class MainViewModel
     private string claudeAccountStatus = "Not signed in. Use the sign-in button below to connect this account.";
     private bool isClaudeSignedIn;
     public event EventHandler? ClaudeAccountSetupRequested;
+    internal HostedModelAccount ClaudePickerAccount { get; set; }
+    internal Func<bool>? OpenClaudeSignIn { get; set; }
     public void ConfigureClaudeAccount() => ClaudeAccountSetupRequested?.Invoke(this, EventArgs.Empty);
     public void BindClaudeShutdown(Func<Task<bool>> shutdown) => claudeShutdown = shutdown;
 

@@ -2,6 +2,7 @@ using System.Text.Json;
 
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using AwesomeAssertions;
@@ -11,6 +12,7 @@ using Kora.Application.Hosting.ReviewedContext;
 using Kora.Core.Artifacts;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
+using Kora.NativeUxFixture;
 using Kora.Windows.IntegrationTests.Storage;
 
 namespace Kora.Windows.IntegrationTests;
@@ -32,17 +34,17 @@ public sealed partial class SessionsConversationTests
             var source = new NativeInstructionSource();
             var snapshot = source.Snapshot!;
             var revisions = new InstructionRevisionCatalogue(f.Paths);
-            var catalogue = new ArtifactCatalogue(revisions.Reconcile(
+            using var catalogue = new ArtifactCatalogue(revisions.Reconcile(
                 [snapshot.Document.Definition with { OwnedInstructionRevision = snapshot.Revision }]));
             var adapter = new MemoryAnswerAdapter();
             await using var composition = new Composition(f, adapter: adapter, memoryContext: true,
                 instructionFactory: access => new(catalogue, revisions, source, f.Store, access, f.Time));
             var model = composition.Model;
-            var parent = new SessionsWindow(model);
-            parent.Show();
-            ReviewedContextWindow? window = null;
-            using var opened = Window.WindowOpenedEvent.AddClassHandler<Window>((candidate, _) =>
-            { if (candidate is ReviewedContextWindow mixed) { window = mixed; } });
+            using var desktop = new NativeUxFixtureSession(Path.GetFullPath("."), silentCaption: true);
+            await desktop.InitializeAsync();
+            var presentation = new SessionsPresentationOwner(model);
+            var parent = new ResponseWindow(desktop.Main);
+            parent.AttachSessions(model, presentation);
             try
             {
                 await PrepareMemoryContext(model);
@@ -56,8 +58,13 @@ public sealed partial class SessionsConversationTests
                 previous.Should().HaveCount(8);
                 const string question = "  Original \"question\" \u00e9\U0001f600\r\n  ";
                 model.ComposerBody = question;
-                parent.FindControl<Button>("OpenMixedContext")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                var native = window!;
+                parent.ShowSessions(expanded: true);
+                Dispatcher.UIThread.RunJobs();
+                await ChooseChatSource(parent.SessionView, "OpenMixedContext");
+                parent.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                var native = parent.FindControl<ContentControl>("NativeReviewContent")!
+                    .GetVisualDescendants().OfType<ReviewedContextView>().Single();
                 var history = native.FindControl<ListBox>("MixedHistory")!;
                 foreach (var row in model.MixedHistoryChoices.Where(row => row.Selection.Role == ConversationHistoryRole.User))
                 { history.SelectedItems!.Add(row); }
@@ -91,7 +98,7 @@ public sealed partial class SessionsConversationTests
                 f.Count("conversation_messages").Should().Be(8);
                 if (action is "cancel") { native.FindControl<Button>("CancelMixedContext")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
                 if (action is "input") { model.MixedBody += " edited"; }
-                if (action is "close") { native.Close(); }
+                if (action is "close") { parent.Hide(); }
                 native.FindControl<Button>("ConfirmMixedContext")!.Command!.Execute(null);
                 await native.Operation;
                 if (action is "confirm")
@@ -131,7 +138,7 @@ public sealed partial class SessionsConversationTests
                 f.Count("scoped_grants").Should().Be(0);
                 f.Count("host_questions").Should().Be(0);
             }
-            finally { window?.Close(); parent.ClosePrivate(); }
+            finally { parent.Close(); await presentation.CloseOperation; }
             model.MixedBody.Should().BeEmpty();
             model.MixedContributions.Should().BeEmpty();
         });

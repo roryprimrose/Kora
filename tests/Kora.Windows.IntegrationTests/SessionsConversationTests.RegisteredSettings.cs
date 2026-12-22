@@ -50,21 +50,14 @@ public sealed partial class SessionsConversationTests
             var running = deadline.Capture();
             var adapter = new DeadlineAnswerAdapter(reset ? "reset settings.sessions.execution.active-deadline-minutes" : "set settings.sessions.execution.active-deadline-minutes to 10");
             await using var composed = new Composition(f, adapter: adapter);
-            var parent = Path.Combine(OwnedStorageFixture.RepositoryRoot(), ".net-test-artifacts");
-            Directory.CreateDirectory(parent);
-            using var native = new NativeUxFixtureSession(parent);
+            using var native = new NativeUxFixtureSession(f.Paths.LocalRoot);
             await native.InitializeAsync(null, ordinaryDeadlineConfiguration: deadline);
             native.Main.HostedModelsEnabled = true;
             await native.Main.PreferenceUpdate;
             using var controller = new SessionsWindowController(native.Main, composed.Workspace, native.Evidence,
                 composed.Access, NullLogger<SessionsViewModel>.Instance, conversation: composed.Conversation);
-            Window? window = null;
-            using var expanded = Window.WindowOpenedEvent.AddClassHandler<SessionsWindow>((view, _) => window = view);
-            using var small = Window.WindowOpenedEvent.AddClassHandler<CompactSessionWindow>((view, _) => window = view);
-            if (compact) { controller.OpenCompact(); }
-            else { controller.Open(); }
-            var surface = window ?? throw new InvalidOperationException("The actual native deadline conversation did not open.");
-            var model = (SessionsViewModel)surface.DataContext!;
+            var surface = await OpenSettingReviewChatAsync(controller, native.Main, compact);
+            var model = (SessionsViewModel)surface.SessionView.DataContext!;
             await model.RefreshAsync();
             await model.SelectAsync(model.Sessions.Single(entry => entry.Authority.SessionId == f.Request.SessionId));
             await model.ReadConversationAsync();
@@ -76,8 +69,7 @@ public sealed partial class SessionsConversationTests
             model.ComposerBody = "Unsent text stays unchanged.";
             await ActivateOriginalRequestWindow(surface);
             surface.UpdateLayout();
-            var button = surface.GetVisualDescendants().OfType<Button>().Single(item =>
-                string.Equals(item.Name, "ReviewRegisteredSettingSuggestion", StringComparison.Ordinal));
+            var button = SettingReviewSource(surface, answer);
             button.DataContext.Should().BeSameAs(answer);
             button.Focus().Should().BeTrue();
             await model.ReviewRegisteredSettingSuggestionAsync(answer);
@@ -88,7 +80,7 @@ public sealed partial class SessionsConversationTests
             model.CanConfirmRegisteredSettingSuggestion.Should().BeTrue(model.ConversationStatus);
             preferences.Load().Should().Be(new OrdinaryTurnDeadline(7));
             audit.Events.Should().BeEmpty();
-            surface.FindControl<Button>("CancelRegisteredSettingSuggestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            surface.SessionView.FindControl<Button>("CancelRegisteredSettingSuggestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             model.CanConfirmRegisteredSettingSuggestion.Should().BeFalse();
             model.RegisteredSettingSuggestionDescription.Should().BeEmpty();
             audit.Events.Should().BeEmpty();
@@ -162,8 +154,8 @@ public sealed partial class SessionsConversationTests
             await model.SubmitConversationAsync();
             var answer = model.ConversationMessages.Single();
             var owner = new SessionsPresentationOwner(model);
-            var window = new SessionsWindow(model, owner);
-            window.Show();
+            await using var chat = new SettingReviewChatHost(f.Paths.LocalRoot);
+            var window = await chat.OpenAsync(model, owner, compact: false);
             await ActivateOriginalRequestWindow(window);
             try
             {
@@ -185,7 +177,7 @@ public sealed partial class SessionsConversationTests
                         await Task.WhenAny(entered.Task, work);
                         entered.Task.IsCompleted.Should().BeTrue(model.ConversationStatus);
                         model.CanCancelRegisteredSettingSuggestion.Should().BeTrue();
-                        window.FindControl<Button>("CancelRegisteredSettingSuggestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        window.SessionView.FindControl<Button>("CancelRegisteredSettingSuggestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                         release.TrySetResult();
                     }
                     await work;
@@ -277,22 +269,20 @@ public sealed partial class SessionsConversationTests
             var answer = model.ConversationMessages.Single();
             model.ComposerBody = "Unsent text must remain unchanged.";
             var owner = new SessionsPresentationOwner(model);
-            Window window = compact ? new CompactSessionWindow(model, owner) : new SessionsWindow(model, owner);
-            window.Show();
+            await using var chat = new SettingReviewChatHost(f.Paths.LocalRoot);
+            var window = await chat.OpenAsync(model, owner, compact);
             try
             {
                 await ActivateOriginalRequestWindow(window);
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
-                Button Source() => window.GetVisualDescendants().OfType<Button>().Single(button =>
-                    string.Equals(button.Name, "ReviewRegisteredSettingSuggestion", StringComparison.Ordinal)
-                    && ReferenceEquals(button.DataContext, answer));
+                Button Source() => SettingReviewSource(window, answer);
                 var source = Source();
                 source.Focus().Should().BeTrue();
                 source.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await owner.RegisteredSettingOperation;
                 Dispatcher.UIThread.RunJobs();
-                var readback = window.FindControl<TextBlock>("RegisteredSettingReviewReadback")!;
+                var readback = window.SessionView.FindControl<TextBlock>("RegisteredSettingReviewReadback")!;
                 readback.IsFocused.Should().BeTrue();
                 readback.Text.Should().Contain("current system (default); proposed dark mode").And.Contain("shared device-local");
                 readback.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
@@ -300,14 +290,14 @@ public sealed partial class SessionsConversationTests
                 preferences.LoadThemeMode().Should().BeNull();
                 audit.Events.Should().BeEmpty();
 
-                var composer = window.FindControl<TextBox>("ConversationComposer")!;
+                var composer = window.SessionView.FindControl<TextBox>("SessionComposer")!;
                 composer.Focus().Should().BeTrue();
                 var unrelatedKey = new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.F6 };
                 composer.RaiseEvent(unrelatedKey);
                 unrelatedKey.Handled.Should().BeFalse("settings review does not intercept unrelated composer keys");
                 model.CanConfirmRegisteredSettingSuggestion.Should().BeTrue();
                 model.ComposerBody.Should().Be("Unsent text must remain unchanged.");
-                var control = window.FindControl<Control>(escapeControl)!;
+                var control = window.SessionView.FindControl<Control>(escapeControl)!;
                 control.Focus().Should().BeTrue();
                 var escape = new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape };
                 control.RaiseEvent(escape);
@@ -324,7 +314,7 @@ public sealed partial class SessionsConversationTests
 
                 source.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await owner.RegisteredSettingOperation;
-                window.FindControl<Button>("ConfirmRegisteredSettingSuggestion")!
+                window.SessionView.FindControl<Button>("ConfirmRegisteredSettingSuggestion")!
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await owner.RegisteredSettingOperation;
                 preferences.LoadThemeMode().Should().Be(ApplicationThemeMode.Dark);
@@ -341,7 +331,7 @@ public sealed partial class SessionsConversationTests
                 source.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await owner.RegisteredSettingOperation;
                 composer.IsFocused.Should().BeTrue("a review opened without source focus must not steal composer focus");
-                window.FindControl<Button>("ConfirmRegisteredSettingSuggestion")!
+                window.SessionView.FindControl<Button>("ConfirmRegisteredSettingSuggestion")!
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await owner.RegisteredSettingOperation;
                 composer.IsFocused.Should().BeTrue("completion must not steal focus moved outside the review");
@@ -389,21 +379,18 @@ public sealed partial class SessionsConversationTests
             var memory = model.ConversationMessages.Single(item => string.Equals(item.AssistantResponse?.Body,
                 MemoryProposal, StringComparison.Ordinal));
             var owner = new SessionsPresentationOwner(model);
-            Window window = compact ? new CompactSessionWindow(model, owner) : new SessionsWindow(model, owner);
-            window.Show();
+            await using var chat = new SettingReviewChatHost(f.Paths.LocalRoot);
+            var window = await chat.OpenAsync(model, owner, compact);
             try
             {
                 async Task Click(string name, ConversationMessage? source = null)
                 {
-                    if (source is not null)
-                    {
-                        window.FindControl<ListBox>("AnswerSourceRecords")!.ScrollIntoView(source);
-                        window.UpdateLayout();
-                        Dispatcher.UIThread.RunJobs();
-                    }
-                    window.GetVisualDescendants().OfType<Button>()
+                    window.UpdateLayout();
+                    Dispatcher.UIThread.RunJobs();
+                    window.SessionView.GetVisualDescendants().OfType<Button>()
                         .Single(item => string.Equals(item.Name, name, StringComparison.Ordinal)
-                            && (source is null || ReferenceEquals(item.DataContext, source)))
+                            && (source is null || ReferenceEquals(item.DataContext, source))
+                            && item.IsEffectivelyVisible && item.IsEffectivelyEnabled)
                         .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     await Task.WhenAll(owner.RegisteredSettingOperation, owner.ModelMemoryOperation);
                 }

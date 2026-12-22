@@ -1,6 +1,5 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.VisualTree;
 
 using AwesomeAssertions;
 
@@ -52,13 +51,12 @@ public sealed partial class SessionsConversationTests
             await model.SubmitConversationAsync();
             var answer = model.ConversationMessages.Single();
             var owner = new SessionsPresentationOwner(model);
-            Window window = compact ? new CompactSessionWindow(model, owner) : new SessionsWindow(model, owner);
-            window.Show();
+            await using var chat = new SettingReviewChatHost(f.Paths.LocalRoot);
+            var window = await chat.OpenAsync(model, owner, compact);
             await ActivateOriginalRequestWindow(window);
             try
             {
-                var button = window.GetVisualDescendants().OfType<Button>()
-                    .Single(item => string.Equals(item.Name, "ReviewRegisteredSettingSuggestion", StringComparison.Ordinal));
+                var button = SettingReviewSource(window, answer);
                 button.DataContext.Should().BeSameAs(answer);
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await owner.RegisteredSettingOperation;
@@ -67,7 +65,7 @@ public sealed partial class SessionsConversationTests
                 model.CanConfirmRegisteredSettingSuggestion.Should().BeTrue(model.ConversationStatus);
                 preferences.Load().Should().Be(DetailPresentationMode.LinkOnly);
                 audit.Events.Should().BeEmpty();
-                window.FindControl<Button>("ConfirmRegisteredSettingSuggestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                window.SessionView.FindControl<Button>("ConfirmRegisteredSettingSuggestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await owner.RegisteredSettingOperation;
                 model.ConversationStatus.Should().BeEmpty("a confirmed setting change is routine");
                 new LocalDetailPresentationPreferences(f.Paths).Load().Should().Be(DetailPresentationPreference.Parse(value) ?? DetailPresentationMode.Offer);
@@ -148,8 +146,8 @@ public sealed partial class SessionsConversationTests
             await model.SubmitConversationAsync();
             var answer = model.ConversationMessages.Single();
             var owner = new SessionsPresentationOwner(model);
-            Window window = compact ? new CompactSessionWindow(model, owner) : new SessionsWindow(model, owner);
-            window.Show();
+            await using var chat = new SettingReviewChatHost(f.Paths.LocalRoot);
+            var window = await chat.OpenAsync(model, owner, compact);
             await ActivateOriginalRequestWindow(window);
             try
             {
@@ -171,7 +169,7 @@ public sealed partial class SessionsConversationTests
                         await Task.WhenAny(entered.Task, work);
                         entered.Task.IsCompleted.Should().BeTrue(model.ConversationStatus);
                         model.CanCancelRegisteredSettingSuggestion.Should().BeTrue();
-                        window.FindControl<Button>("CancelRegisteredSettingSuggestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        window.SessionView.FindControl<Button>("CancelRegisteredSettingSuggestion")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                         release.TrySetResult();
                     }
                     await work;

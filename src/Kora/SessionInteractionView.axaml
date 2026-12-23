@@ -357,7 +357,7 @@
       <StackPanel Classes="message" Spacing="6" Margin="0,0,0,14" Background="Transparent">
         <Border Classes="user-message" ToolTip.Tip="{Binding SubmittedAt, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat='You - {0}'}">
           <StackPanel>
-            <TextBlock Name="ContentUserText" Text="{Binding Body}" TextWrapping="Wrap" />
+            <local:ChatMarkdownBlock Name="ContentUserText" Markdown="{Binding Body}" AutomationProperties.Name="Your message" />
             <local:ContentSearchText Source="{Binding Body}" Field="User" OriginalName="ContentUserText"
                 Workspace="{Binding $parent[UserControl].DataContext}" />
           </StackPanel>
@@ -384,7 +384,7 @@
         </ItemsControl>
         <StackPanel IsVisible="{Binding HasAssistantResponse}" Spacing="4">
           <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}}" Classes="eyebrow" />
-          <local:ChatMarkdownBlock Name="ContentAssistantMarkdown" Markdown="{Binding AssistantResponse.Body}"
+          <local:ChatMarkdownBlock Name="ContentAssistantMarkdown" Kind="Answer" Markdown="{Binding AssistantResponse.Body}"
               AutomationProperties.Name="Assistant answer" />
           <local:ContentSearchText Source="{Binding AssistantResponse.Body}" Field="Assistant" OriginalName="ContentAssistantMarkdown"
               Workspace="{Binding $parent[UserControl].DataContext}" />
@@ -1165,10 +1165,20 @@
       <controls:PresenceBorder x:Name="SessionComposerBorder" Grid.Row="4" Classes="composer"
           State="{Binding $parent[Window].DataContext.PresenceState}">
         <Grid RowDefinitions="Auto,Auto" RowSpacing="4">
-          <TextBox x:Name="SessionComposer" Text="{Binding ComposerBody, Mode=TwoWay}"
-              AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="160"
-              IsEnabled="{Binding CanCompose}" PlaceholderText="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Message this session, or start with / for a {0} command'}"
-              AutomationProperties.Name="Unsent message for the selected conversation" />
+          <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
+            <TextBox x:Name="SessionComposer" Text="{Binding ComposerBody, Mode=TwoWay}"
+                AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="160"
+                IsEnabled="{Binding CanCompose}" PlaceholderText="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Message this session, or start with / for a {0} command'}"
+                AutomationProperties.Name="Unsent message for the selected conversation" />
+            <ToggleButton x:Name="PreviewMarkdown" Grid.Column="1" Classes="chip" VerticalAlignment="Top"
+                Content="Preview" IsEnabled="{Binding CanCompose}" ToolTip.Tip="Preview Markdown as you type"
+                AutomationProperties.Name="Preview Markdown as you type" />
+            <ScrollViewer Grid.Row="1" Grid.ColumnSpan="2" MaxHeight="120" HorizontalScrollBarVisibility="Disabled"
+                IsVisible="{Binding #PreviewMarkdown.IsChecked}">
+              <local:ChatMarkdownBlock x:Name="DraftPreview" Kind="Preview" IsVisible="{Binding #PreviewMarkdown.IsChecked}"
+                  Markdown="{Binding ComposerBody}" AutomationProperties.Name="Markdown preview" />
+            </ScrollViewer>
+          </Grid>
           <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="4">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4">
               <ToggleButton x:Name="PermissionChip" Classes="chip" Content="{Binding PermissionChipLabel}"

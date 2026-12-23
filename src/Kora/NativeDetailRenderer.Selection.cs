@@ -157,7 +157,13 @@ internal sealed partial class NativeDetailRenderer
                 ThematicBreakBlock => NativeClipboardTag.Rule,
                 _ => NativeClipboardTag.Paragraph,
             };
-            return new(position, part.Text.Length, blockTag, formatting);
+            var mappedBlock = new NativeClipboardNode(position, part.Text.Length, blockTag, formatting);
+            if (block is not CodeBlock && !formatting.IsEmpty)
+            {
+                // Chat and selection use the same validated semantic ranges, including list and quote prefixes.
+                sections[index - 1] = part with { FormattedBlock = mappedBlock };
+            }
+            return mappedBlock;
         }
         var root = Block(document) ?? throw new InvalidOperationException("Clipboard document mapping is empty.");
         if (index != sections.Count || offset != semantic.Length)

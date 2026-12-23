@@ -213,6 +213,15 @@ these commands. A missing or changed target is refused rather than replaced.
 Chat shows the selected conversation and its message box, permission level, model and **Send**.
 When the microphone button is available, hold it for **Push to talk**. This is a voice request, not [literal dictation](session-dictation.md). To check the reply mode and draft size for one message, open [How to reply to this message...](responses-and-calls.md#choose-output-for-one-new-task) from **More session actions**.
 
+Type Markdown in the message box. Choose **Preview** to see the formatting as
+you type, or choose it again to hide the preview. Use **Shift+Enter** for a new
+line. Previewing doesn't send or change your message.
+
+Chat formats your questions and the answers. Try `**bold**`, `*italic*`, a
+heading starting with `# `, a list starting with `- `, or a code block between
+lines of three backticks. Links don't open, and Chat doesn't load images.
+If Chat can't format a message, it shows the original text instead.
+
 To run a Kora command from the session, start the message with `/` or the assistant
 name, for example **Kora, what version are you running**. Kora runs the command
 and keeps your command and its reply in that session, in the order you sent it.
@@ -780,7 +789,7 @@ Select a matching conversation. Kora checks the original saved source, shows
 **Match 1 of N**, and highlights and focuses the first occurrence. Use
 **Next match** and **Previous match**, or F3 and Shift+F3, to move through every
 occurrence in that conversation. The first and last matches disable the
-corresponding direction. A located model answer shows its complete original
+corresponding direction. A matching question or answer shows its complete original
 text, rather than treating formatted Markdown positions as original offsets.
 Commands and replies can match even when the conversation has no messages.
 

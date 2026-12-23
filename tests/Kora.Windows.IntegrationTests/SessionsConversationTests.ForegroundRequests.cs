@@ -405,6 +405,7 @@ public sealed partial class SessionsConversationTests
 
     private sealed class OriginalRequestAdapter : IModelTurnAdapter
     {
+        internal string Answer { get; init; } = "Genuine local original-request answer";
         internal int Calls { get; private set; }
         internal string? Context { get; private set; }
         public Task<ModelProviderReply> RunAsync(ModelTurnProvenance provenance, ProviderProfileTuple? profile,
@@ -414,7 +415,7 @@ public sealed partial class SessionsConversationTests
             Calls++;
             Context = Encoding.UTF8.GetString(context.Span);
             return Task.FromResult(new ModelProviderReply(ModelTurnOutcome.Succeeded, provenance.Selection,
-                new("Genuine local original-request answer", null)));
+                new(Answer, null)));
         }
 
     }

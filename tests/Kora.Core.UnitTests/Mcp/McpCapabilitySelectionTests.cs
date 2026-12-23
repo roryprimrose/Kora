@@ -37,6 +37,37 @@ public sealed class McpCapabilitySelectionTests
     }
 
     [Fact]
+    public void ChangingNewItemDefaultKeepsKnownAndMissingChoicesButNotAnUnseenTool()
+    {
+        McpCapability[] inventory =
+        [
+            new(McpCapabilityKind.Tool, "search", "Search", "{}"),
+            new(McpCapabilityKind.Tool, "post", "Post", "{}"),
+            new(McpCapabilityKind.Prompt, "search", "Search", "{}"),
+        ];
+        var original = McpCapabilitySelection.Default
+            .SetItem(Server, McpCapabilityKind.Tool, "post", false)
+            .SetItem(Server, McpCapabilityKind.Tool, "missing", true);
+        var selected = original.SetNewItemDefault(Server, McpCapabilityCategory.Tools, false, inventory);
+        selected.IsEnabled(Server, McpCapabilityKind.Tool, "search").Should().BeTrue();
+        selected.IsEnabled(Server, McpCapabilityKind.Tool, "missing").Should().BeTrue();
+        selected.IsEnabled(Server, McpCapabilityKind.Tool, "post").Should().BeFalse();
+        selected.IsEnabled(Server, McpCapabilityKind.Tool, "new").Should().BeFalse();
+        selected.IsEnabled(Server, McpCapabilityKind.Prompt, "new").Should().BeTrue();
+        selected.IsEnabled(Other, McpCapabilityKind.Tool, "new").Should().BeTrue();
+        var restored = selected.SetNewItemDefault(Server, McpCapabilityCategory.Tools, true, inventory);
+        restored.IsEnabled(Server, McpCapabilityKind.Tool, "post").Should().BeFalse();
+        restored.IsEnabled(Server, McpCapabilityKind.Tool, "new").Should().BeTrue();
+        restored.Fingerprint(Server).Should().NotBe(original.Fingerprint(Server));
+        restored.SetNewItemDefault(Server, McpCapabilityCategory.Tools, true, inventory).Should().BeSameAs(restored);
+
+        var initial = McpCapabilitySelection.Default.SetNewItemDefault(Server, McpCapabilityCategory.Tools, false, []);
+        initial.MayConsider(Server, McpCapabilityCategory.Tools).Should().BeFalse();
+        FluentActions.Invoking(() => initial.SetNewItemDefault(Server, McpCapabilityCategory.Tools, true, null!))
+            .Should().Throw<ArgumentNullException>();
+    }
+
+    [Fact]
     public void ResourcesAndTemplatesShareDefaultsButNotIndividualIdentities()
     {
         var state = McpCapabilitySelection.Default.SetItem(Server, McpCapabilityKind.Resource, "data://item", false);

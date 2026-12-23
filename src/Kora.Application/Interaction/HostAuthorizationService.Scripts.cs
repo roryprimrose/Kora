@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 using Kora.Application.Scripts;
 using Kora.Core.Authorization;
 using Kora.Core.Authorization.SessionPermission;
@@ -9,6 +11,24 @@ namespace Kora.Application.Interaction;
 
 public sealed partial class HostAuthorizationService
 {
+    // Native and spoken answers return through separate calls. Keep content only while this presenter owns the review.
+    private readonly ConcurrentDictionary<HostOperationProposal, SavedScriptInspection> liveScripts = new();
+
+    internal async Task<ScriptPermissionPresentation> PresentScriptAsync(ScriptPermissionReview review,
+        ScriptPermissionPresenter present, Func<bool> admitted, CancellationToken token)
+    {
+        if (review.Inspection is not { } script) { return await present(review, admitted, token).ConfigureAwait(false); }
+        script.Validate(review.Proposal);
+        if (!liveScripts.TryAdd(review.Proposal, script))
+        { throw new InvalidOperationException("The script already has a live review."); }
+        try { return await present(review, admitted, token).ConfigureAwait(false); }
+        finally { liveScripts.TryRemove(review.Proposal, out _); }
+    }
+
+    private SavedScriptInspection? ApprovedScript(HostInteractionDecision decision) =>
+        decision is { Outcome: HostInteractionOutcome.Approved, Grant: { Scope: not OperationGrantScope.Once } grant }
+            && liveScripts.TryGetValue(grant.ApprovedProposal, out var script) ? script : null;
+
     internal async Task<ScriptAccessDecision?> TryUseFreshScriptCoverageAsync(ScriptPermissionReview approved,
         ScriptAccessRequest access, CancellationToken token)
     {

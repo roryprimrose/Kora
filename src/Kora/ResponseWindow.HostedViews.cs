@@ -118,7 +118,7 @@ public sealed partial class ResponseWindow
             WorkbenchActivity.Sessions => (SessionsActivity, SessionsIcon, "Sessions", "Start or continue a conversation."),
             WorkbenchActivity.NewRequest => (SessionsActivity, SessionsIcon, "New request", "Start a separate conversation."),
             WorkbenchActivity.Attachments => (SessionsActivity, SessionsIcon, "Attachments", "Find attachment details across sessions."),
-            WorkbenchActivity.Permissions => (PermissionsActivity, PermissionsIcon, "Permissions", "Review permissions for actions and web addresses."),
+            WorkbenchActivity.Permissions => (PermissionsActivity, PermissionsIcon, "Permissions", "Saved permissions apply across conversations on this device."),
             WorkbenchActivity.Audit => (AuditActivity, AuditIcon, "Audit", "Requests, decisions and recorded outcomes."),
             WorkbenchActivity.Logs => (LogsActivity, LogsIcon, "Logs", "App events, warnings and errors."),
             WorkbenchActivity.Customizations => (CustomizationsActivity, CustomizationsIcon, "Customizations", "Manage tools, skills, agents and instructions."),
@@ -139,6 +139,7 @@ public sealed partial class ResponseWindow
         SettingsActivity.Classes.Set(ActiveActivityClass, rail == SettingsActivity);
 
         // The guide owns its live assistant-name binding and standalone branding.
+        PaneHeader.Classes.Set("permissions", ActiveActivity == WorkbenchActivity.Permissions);
         PaneHeader.IsVisible = IsExpanded && PresentedHostedView is not DocumentationView;
         if (PresentedHostedView is DocumentationView guide)
         {

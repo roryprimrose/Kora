@@ -1,9 +1,13 @@
 using System.Collections.Immutable;
 
 using Kora.Core.Authorization;
+using Kora.Core.Hosting;
 
 namespace Kora.Application.Interaction;
 
-/// <summary>One inventory read. <paramref name="MoreFileAccessRules"/> discloses that only the first bounded page of file-access rules is shown.</summary>
+/// <summary>One bounded read. Exact grants and file rules advance independently.</summary>
 public sealed record PermissionGrantInventory(ExactGrantPage ExactPage, ImmutableArray<PermissionGrantRecord> Grants,
-    bool MoreFileAccessRules = false);
+    HostId<ApprovalIdentity>? NextFileRule = null)
+{
+    public bool MoreFileAccessRules => NextFileRule is not null;
+}

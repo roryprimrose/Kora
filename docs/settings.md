@@ -805,9 +805,21 @@ Exact operation grants and session permission levels remain separate and unchang
 
 ## Permission grants
 
-Open **Permissions** in the sidebar for saved permissions on this device. To include one conversation's permissions, choose **Permissions...** from its menu. In the single list, **Only in** followed by the conversation name comes before **Across conversations on this device**. Check the scope before removing anything.
+Open **Permissions** in the sidebar for decisions that apply across conversations on this device: **Always**, **Never**, persistent file access and website rules. The number beside each type counts matching entries on the current page. Expand a type to see its entries.
 
-Choose **Include used and removed permissions** to see past decisions. Choose **Refresh** after changing the filter. A used one-time permission appears only in its conversation's history. **Details** explains a permission; expand **Technical details** for identifiers. See [how to remove a permission](#exact-operation-grants).
+For one active conversation, choose the **Conversation permissions** shield in Chat or **Permissions...** from its menu. Chat expands to show a **Permissions** tab in Details. It shows only that conversation's current permissions and updates as they change. **View script** opens another tab. Closing a tab doesn't remove a permission. Choose **Manage saved permissions** to switch to device-wide decisions.
+
+Permissions shows current saved decisions, including refusals. It doesn't list one-time, expired or removed permissions. **Always** and **Never** stay saved when you delete the conversation. [Remove the permission](#exact-operation-grants) to end that choice. Conversation-only permissions end with their conversation.
+
+In the sidebar's **Permissions** view, search by name or scope. Open **All types** to narrow this page. A dimmed type has no matches for the current search on this page. Clear the search or check **Next page** to find other matches. If the selected type no longer has matches, Kora returns to **All types**.
+
+Turning a component off doesn't remove saved permissions. From **Components**, **Saved permissions** opens the device-wide list. Kora marks matches it can verify. A server match doesn't mean all its tools have permission.
+
+**View script** opens the exact saved PowerShell text, model and purpose when available. Use **Find next**, **Wrap code** or **Select literal code** to read it locally. Turn wrapping off for line numbers. You can't copy a private script to the clipboard here. A script that wasn't saved can't be recovered from history.
+
+For new model-written scripts, **Allow in this session** keeps the script, model and purpose until the conversation ends or you remove the permission. **Always allow** and **Never** keep them even if you delete the conversation. Removing the permission deletes its saved copy. **Allow once** and **Cancel** don't save a copy in Permissions.
+
+Use **View skill** and **Files** to inspect the matching skill version. **View tool** describes the current built-in tool. **View MCP server configuration** shows only the matching configuration's source and connection type, not credentials. Viewing an item doesn't run it, connect to a server or grant permission. Close its tab or choose **Back to permissions** on a narrow screen.
 
 Exact page retrieval and HTTPS MCP reviews offer **Once**, **This session** and **Always**. A matching saved grant is reused without another approval question. Always is not tied to the original request or session; This session is. Changed destination, delegated account, schema, arguments or implementation needs matching authority again. Revocation, ownership/privacy, authentication, current source and dispatch checks still apply; a saved grant does not make an unavailable operation available.
 
@@ -817,8 +829,8 @@ When a script asks to use a program or website, or before a script runs, you
 choose **Never**, **Allow once**, **Allow in this session** or **Always allow**
 ([how scripts ask](tools-and-built-in-skills.md#scripts-and-their-permissions)).
 **Always allow** and **Never** choices are listed here, named by the program,
-website or script they cover, with type **Program**, **URI pattern** or
-**Tool** (a script). Scripts can't use files or folders yet, so they never ask about them;
+website or script they cover, under **Programs**, **Websites** or
+**Scripts**. Scripts can't use files or folders yet, so they never ask about them;
 file access rules are described under
 [Script file-access rules](#script-file-access-rules). A **Never** choice shows the stored
 scope **Never**. Choices for this session appear when you open
@@ -829,11 +841,11 @@ still refuse.
 
 ### URI permission rules
 
-Open **Manage website rules**. A rule matches an address; it doesn't give Kora permission to read the page. Enter an HTTP or HTTPS pattern such as `https://*.example.com/*` and choose **Add website rule**. Use `*` for a whole part of the host name. Don't include credentials or fragments.
+Choose **+** beside **Websites**, even if the section is collapsed. A rule matches an address; it doesn't give Kora permission to read the page. Enter an HTTP or HTTPS pattern such as `https://*.example.com/*` and choose **Add** or **Cancel**. Use `*` for a whole part of the host name. Don't include credentials or fragments. A dimmed **+** on another type means Kora needs a specific request before you can decide.
 
-To remove one rule, choose **Remove…** on its row, review the address and choose **Remove website rule** or **Cancel**. **Clear all website rules** affects only address patterns on this device. It doesn't remove other permissions, stop running work or undo past actions.
+To remove one rule, choose **Remove…** on its row, review the address and choose **Remove website rule** or **Cancel**. **Clear all website rules** in the editor affects only address patterns on this device. It doesn't remove other permissions, stop running work or undo past actions.
 
-URI rules remain device-local, bounded to 64 patterns / 16 KiB total pattern bytes. Adding/removing requires the same owning unlocked host and no pending question/approval as the former Network controls. URI matching does not enable web access or bypass mandatory consent: local page retrieval still requires its separate exact permission grant. Exact-grant filters and Next do not filter or paginate URI rules. Storage/policy failures remain explicit; missing exact inventory is not presented as a successful partial refresh.
+You can save up to 64 patterns (16 KiB in total) on this device. If Chat is asking whether to show Details, answer that question before editing website rules. Editing becomes available again automatically when Kora can verify access. After a privacy interruption, choose **Refresh permissions** to read the list again. Kora doesn't restore unfinished edits or repeat a change.
 
 ### Script file-access rules
 
@@ -866,62 +878,17 @@ The existing single-rule **Remove** and **Narrow** controls are unchanged.
 
 ## Exact operation grants
 
-In **Permissions**, choose **Remove…** on the relevant row. Check the action, target and whether it applies to this conversation or across conversations. Tick the confirmation only after reviewing it, then choose **Remove this permission** or **Cancel**. Removing a permission doesn't undo past actions.
+In **Permissions**, choose **Remove…** on the relevant row. Check the action, target and whether it applies to this conversation or across conversations. Choose **Remove permission** or **Cancel**. You can remove a permission even if its source is unavailable. Removing a **Never** choice ends the refusal without granting permission. Removing a permission doesn't undo past actions.
 
-For several permissions, select the rows and choose **Review selected permissions…**. Review every item and its scope before ticking the confirmation and choosing **Remove listed permissions**. Kora removes all the reviewed permissions together or none. If anything changed, refresh and review the current list.
+For several active permissions, use Ctrl to select individual rows across sections or Shift to select a range within a section. Choose **Review selected permissions…**. Collapsing a section or changing the filter clears the selection. Check every item and its scope before choosing **Remove listed permissions**. Kora removes all the reviewed permissions together or none. Review file-access rules separately. Remove website rules one at a time from the list. If Kora can't verify a change, choose **Refresh permissions** and check the list before making another change.
 
-Expand **Troubleshooting filters** to narrow the list by scope, status or exact identifiers. **Clear filters** restores the defaults. Choose **Refresh** to read the updated list. Filters never give access to another conversation.
+Kora checks up to 50 saved action records and 50 file-access rules at a time before filtering them. **Next page** appears only when more records are available to check, even if this page has no matches. It replaces the current page. The **Refresh permissions** arrow returns to the first page.
 
-ActionId is exact ordinal/case-sensitive lowercase ASCII (letters/digits/dots/hyphens, 1–128 characters). Origin is an exact nonempty canonical lowercase D GUID. Do not add spaces, uppercase, shortened GUIDs or names: invalid values are explicitly refused, not normalized or replaced with an unfiltered read. Source and skill labels are not authority or inferred ActionIds.
-
-The inventory summary shows matches, validated candidates, advanced predicate omissions, advanced-through ID and Next/end. Each request advances at most **50 stored rows**, validates at most **51 candidates including deferred lookahead**, and returns **50 matches / 64 KiB serialized record metadata** at most. Byte-deferred matches are not skipped; empty pages can have Next.
-
-Next is signed for the exact filter digest, current private store lifetime, original committed audit sequence/hash and predecessor. Any audit-head change or invalid/foreign cursor requires explicit Refresh, never a silent reset. Restart needs a fresh query. Malformed/oversized/duplicate rows and invalid provenance fail even when excluded by your filters.
-
-Changing any filter retires current results/selection/history and single/batch previews/confirmations immediately, cancelling and suppressing late old queries. Fresh inspection and separate explicit confirmation remain mandatory. Original-session filtering is correlation only; independent Perpetual records remain searchable after origin removal. Stored Active does not mean allowed or executed.
-
-**Refresh** reads at most **50 records / 64 KiB**. **Next page** continues the same list. If it changed, refresh instead. Open **Details > Permission history** to inspect past use. **Troubleshooting filters and record IDs** narrows that history, not the list of saved permissions.
-
-After inspecting one actual retained record, **Show history for this permission** opens a separate read-only list. **Next history page** scans the same finite committed snapshot, including zero-match pages. Limits are **50 envelopes / 64 KiB complete output**, **4096 scanned prefix rows / 5 seconds per request**, and **15 minutes** for the signed exact-ID/viewer/store continuation. Source, record, cursor or predecessor failures are explicit; refresh and inspect, never assume empty success.
-
-History has its own **Committed event outcome** filter: **Any**, Requested, Succeeded, Failed, Denied, Cancelled or Unknown. **Committed event initiator** offers **Any**, System, LocalUser, TypedCommand, VoiceCommand or ModelSuggestion. Empty **Exact ReasonCode** means any; otherwise it must be an exact case-sensitive canonical lowercase ASCII audit identifier (letters/digits/dots/hyphens, 1-128 characters). Unknown enums/labels, numeric enum input, whitespace/case repairs and overlong reasons are refused, never normalized or treated as Any. All three predicates are AND and match only the authoritative committed `SecurityAuditEvent`; they do not search formatted rows, request origin or separately retained Requested review details. A Requested review paired with a Denied terminal event matches Denied, not Requested. Every loaded entry and its provenance/prefix are validated before exclusion.
-
-Editing or clearing history filters performs no read. It immediately cancels old work and retires rows, Next, actionable inventory selection and single/batch review. Only the previously explicitly inspected inert exact target is retained; choose **Show history for this permission** again. **Clear history filters** restores Any/empty without reading. The summary distinguishes scanned prefix rows and nonmatching scanned rows; zero matches can still have Next. Continuation authenticates the outcome/reason/initiator digest, exact inspected grant digest/store identity, complete native viewer, read-admission identity/control revision, finite ceiling/digest and predecessor. Filter values stay volatile, never entering logs, preferences, database rows, activity tags, audit payloads, model/tool/speech context, clipboard or export. No review, approval or activity lifetime is renewed.
-
-Only authoritative retained audit entries with exact typed grant membership are listed, including each atomic batch member's requested and committed revision/digest references. Rows show safe IDs, source/schema/sequence, time/deadline, action/outcome, explicit committed event initiator and original provenance, not scripts, parameters or provider/user bodies. The committed initiator is separate from request origin; separately retained Requested-review initiators and reasons are not displayed. Unrelated batch references are omitted with counts. Original sessions are provenance, not your current read authority.
-
-**Retained envelope state** adds **Any**, **Present** or **ExpiredButPresent**; missing/unknown/unavailable segments are not complete committed envelopes. Optional **Committed from/until UTC** and **Due from/until UTC** bounds are inclusive and AND-composed with every other history predicate. Empty bounds mean Any. Nonempty bounds must be exactly `yyyy-MM-ddTHH:mm:ss.fffffff+00:00` (for example `2026-10-16T00:00:00.0000000+00:00`), with From <= Until independently for each range. `Z`, alternate offsets/precision, whitespace and repaired input are refused. Times come from the complete validated committed envelope, never Requested review or current grant creation time. Retention describes the retained deadline at the page's observation time, not deletion or current applicability. All five fields participate in the authenticated continuation query digest and the same passive edit/clear/cancellation/privacy rules above; they grant no grant, renewal, revocation, target, approval or execution authority.
-
-**Exact committed audit correlation ID** is optional; empty means Any. **Committed approval metadata** explicitly selects **Any**, **Present**, **Absent** or **Exact**. Exact requires **Exact committed approval ID**; that field must be empty for all other choices. Both IDs require a nonempty canonical lowercase hyphenated D GUID, for example `12345678-1234-1234-1234-123456789abc`. Zero GUIDs, alternate formats, uppercase, whitespace and repaired values are refused. These predicates AND-compose with outcome/reason/initiator/retention/time on complete validated committed envelopes, and every choice/ID binds the continuation digest. Exact approval matches only the committed event carrying that exact ID, not requested grant references or separately retained Requested review. Absent means a validated committed event with no approval ID, not unknown/unavailable metadata. The same passive edit/clear/retirement/cancellation/privacy rules apply. Audit correlation and approval IDs are committed correlation metadata only: they cannot identify authority by themselves, approve, grant, renew, revoke, retarget or authorize execution.
-
-Requested review is not a committed grant change, and committed use is not proof an action executed. Stored creation/last-use/count metadata does not create missing rows. Unlinked reviews/failed attempts, exhaustive history, current applicability and execution remain unavailable or unknown. Expired-but-present is a retained deadline, not physical removal; the observed snapshot is not forensic or tamperproof evidence.
-
-**Exact committed request session ID**, **Exact committed request ID** and **Exact committed request task ID** are optional independent history fields. Empty means Any.
-Each nonempty value must be a nonzero canonical lowercase D GUID (exactly 36 characters); uppercase, whitespace, alternate forms, malformed and overlong values are refused without repair.
-
-All three AND-compose with outcome/reason/initiator/retention/time/audit-correlation/approval filters and bind the complete continuation digest.
-They match only retained committed envelope `HostRequest` metadata, not your current viewer, the original grant proposal/origin, separately retained Requested review or other changes.
-Validation precedes exclusion; unavailable request metadata is not guessed.
-
-Typing or **Clear history filters** performs no read and immediately retires old rows/detail/Next and single/batch review.
-Clear restores all three to empty/Any; choose explicit **Show history for this permission** to validate and read again. Errors use the operation status, without echoing entered IDs.
-These are passive historical correlation, never session selection or approve/grant/revoke/renew/retarget/replay/execute authority.
-
-**Other committed changes Min/Max** and **Other requested grant references Min/Max** are independent inclusive count ranges. Empty means Any; all four bounds AND-compose with every existing history predicate and bind the versioned authenticated full-query digest.
-Enter ASCII nonnegative integers from 0 through 2147483647, with Min <= Max per range. Negative/sign/whitespace/decimal/separator/undefined/overflow input fails explicitly without repair; the Int32 entry domain, not a new arbitrary cap, owns the upper limit.
-These are counts of collateral change/review references on the complete validated committed envelope, not their identities/details/disclosure, execution, completeness, authority or grant/revoke/approve/replay permission.
-
-Typing, **Clear history filters** or **Escape** retires rows/detail/selection/Next and review readiness without reading. Clear/Escape restore empty/Any, retaining only the inert inspected target; explicit Read is required.
-Complete envelope/audit-prefix/provenance/count validation runs before exclusion, including beyond a full result budget within the same bounded prefix. Deferred matching rows are not skipped by continuation.
-Existing cancellation/privacy/owner/control/source/stale fences remain; no persisted setting, new schema/source reads/logging or audit mutation is added.
+Open **Details > Permission history** and choose **Show history for this permission**. Each entry shows the local time, outcome and who initiated it. Choose **Next history page** for more. This history may be incomplete. A recorded use doesn't prove that the action ran.
 
 Reading history doesn't repeat the action, approve a request or extend retention. It closes any pending removal review. Choose **Remove…** again and check the current details before confirming.
 
-Stored Active is **not** proof that an operation is currently allowed. Current applicability and already-running work are **unknown** in this window. Revocation denies subsequent exact-grant consumes; it does **not** stop or roll back an already-running effect. Missing/inapplicable data is not guessed. Failure or lost receipt certainty requires closing/reopening and fresh current inspection before any retry; no rollback is promised.
-
-Perpetual records have no expiry/retention/eviction and remain inspectable/revocable independently after origin-session retirement, using a fresh CURRENT native control session. Removed scoped records are unavailable. No global **revoke all** scan, creation/edit/broadening, revival, export, current allow-decision explanation, tool/model invocation or generic voice/typed management is available. Direct lock/power and named-action gates are unchanged.
-
-Filters are read-only native controls, not new tool execution descriptors or model/voice/typed commands. Resource/identity/destination/source/skill-name and current-applicability filters remain unavailable. Reads cannot mutate use counts or raw rows, change history membership, select/revive approvals, copy/export/speak/send content, renew session activity or trigger retention cleanup.
+A saved choice doesn't guarantee an action is allowed now. Removing a permission stops its future use, not work already running. Audit entries are kept separately and can't grant permission.
 
 ## Readiness and required tools
 

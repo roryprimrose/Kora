@@ -35,9 +35,12 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
     private long previewControlRevision;
     private ImmutableArray<ExactGrantInspection> records = [];
     private ExactGrantCursor? next;
+    private HostId<ApprovalIdentity>? currentFilePage;
+    private HostId<ApprovalIdentity>? nextFilePage;
     private ExactGrantInspection? selected;
     private ExactGrantInspection? preview;
-    private string message = "Refresh to read bounded retained metadata from the current private store.";
+    private string message = "Choose Refresh to read saved permissions from this device.";
+    private string? conversationReceipt;
     private ImmutableArray<ExactGrantInspection> batchSelection = [];
     private ExactGrantBatch? batchPreview;
     private bool batchReviewed;
@@ -45,6 +48,8 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
     private RequestOrigin batchReviewOrigin;
     private Func<bool>? batchVoiceReviewCurrent;
     private bool HasBatchReview => BatchReviewed || batchVoiceReviewCurrent?.Invoke() == true;
+    private bool HasNativeBatchReview => HasBatchInspection && access.CanInspect
+        && (batchReviewOrigin == RequestOrigin.LocalUi && ShowBatchAction || batchVoiceReviewCurrent?.Invoke() == true);
     private readonly SessionWorkspaceService? permissionWorkspace;
     private SessionPermissionPolicy? automaticPermission;
     private bool HasAutomaticPermission => automaticPermission is { } policy
@@ -55,7 +60,7 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
         PermissionGrantManagementService? permissions = null, Func<bool>? uriAdmission = null,
         bool managementView = false, HostId<SessionIdentity>? managementSession = null,
         SessionWorkspaceService? permissionWorkspace = null, FileAccessManagement? fileAccess = null,
-        string? managementSessionName = null)
+        string? managementSessionName = null, Func<string?>? uriBlocker = null)
     {
         this.fileAccess = fileAccess;
         this.store = store;
@@ -65,30 +70,39 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
         this.logger = logger;
         this.permissions = permissions ?? new(store);
         this.uriAdmission = uriAdmission ?? (() => false);
+        this.uriBlocker = uriBlocker;
         this.managementView = managementView;
+        permissionType = PermissionTypes[0];
+        Websites = PermissionTypes.Single(choice => choice.Label is "Websites");
+        var websiteIndex = PermissionTypes.IndexOf(Websites);
+        SectionsBeforeWebsites = PermissionTypes[1..websiteIndex];
+        SectionsAfterWebsites = PermissionTypes[(websiteIndex + 1)..];
         this.managementSession = managementSession;
         this.managementSessionName = managementSessionName ?? "Unnamed conversation";
         this.permissionWorkspace = permissionWorkspace;
         if (managementView) { statusFilter = "Active"; }
         AddUriRuleCommand = new(() => AddUriRuleAsync(), ReportFailure,
-            () => CanChangeUriRules && !string.IsNullOrWhiteSpace(UriPatternInput));
+            () => CanChangeUriRules && !HasWebsiteRuleError && !string.IsNullOrWhiteSpace(UriPatternInput));
         RemoveUriRuleCommand = new(() => RemoveUriRuleAsync(), ReportFailure,
             () => CanConfirmUriRemoval);
         CancelRemovalCommand = new(() => { CancelRemoval(); return Task.CompletedTask; }, ReportFailure, () => !Busy && !disposed);
         ClearUriRulesCommand = new(() => ClearUriRulesAsync(), ReportFailure,
             () => CanChangeUriRules && permissionRecords.Any(record => record is UriPermissionGrant));
-        RefreshCommand = new(() => RefreshAsync(), ReportFailure, () => !Busy && !disposed);
-        NextCommand = new(() => NextAsync(), ReportFailure, () => !Busy && next is not null && !disposed);
+        RefreshCommand = new(() => RefreshAsync(), ReportInventoryFailure, () => !Busy && !disposed);
+        NextCommand = new(() => NextAsync(), ReportInventoryFailure, () => !Busy && HasNextPage && !disposed);
         InspectCommand = new(() => InspectAsync(), ReportFailure, () => !Busy && Selected is not null && !disposed);
         RevokeCommand = new(() => RevokeAsync(), ReportFailure, () => CanRevoke);
         PreviewBatchCommand = new(() => PreviewBatchAsync(), ReportFailure,
             () => !Busy && !disposed && HasExactBatchSelection);
         RevokeBatchCommand = new(() => RevokeBatchAsync(), ReportFailure, () => CanRevokeBatch);
+        ConfirmBatchRemovalCommand = new(() => ConfirmBatchRemovalAsync(CancellationToken.None), ReportFailure,
+            () => !HostActivity.HasScope && HasNativeBatchReview && BatchIsCurrent);
         ReadHistoryCommand = new(() => ReadHistoryAsync(), ReportFailure, () => CanReadHistory);
         NextHistoryCommand = new(() => NextHistoryAsync(), ReportFailure,
             () => CanReadHistory && historyNext is not null);
         ClearFiltersCommand = new(() => { ClearFilters(); return Task.CompletedTask; }, ReportFailure, () => !disposed);
-        ClearHistoryFiltersCommand = new(() => { ClearHistoryFilters(); return Task.CompletedTask; }, ReportFailure, () => !disposed);
+        ClearHistoryFiltersCommand = new(() => { ClearHistoryFilters(); return Task.CompletedTask; }, ReportFailure,
+            () => !disposed && !managementView);
     }
 
     public AsyncCommand RefreshCommand { get; }
@@ -97,8 +111,10 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
     public AsyncCommand RevokeCommand { get; }
     public AsyncCommand PreviewBatchCommand { get; }
     public AsyncCommand RevokeBatchCommand { get; }
+    public AsyncCommand ConfirmBatchRemovalCommand { get; }
     public bool BatchReviewed { get => batchReviewed; set { SetProperty(ref batchReviewed, value); NotifyCommands(); } }
-    public bool CanRevokeBatch => !disposed && !Busy && (HasBatchReview || HasAutomaticPermission) && batchPreview is not null
+    public bool CanRevokeBatch => (HasBatchReview || HasAutomaticPermission) && BatchIsCurrent;
+    private bool BatchIsCurrent => !disposed && !Busy && batchPreview is not null
         && access.CanControl && nativeAdmission() && batchControlRevision == access.ControlRevision;
     public string BatchInspection => batchPreview is null ? "Select explicit exact IDs in this page (Ctrl/Shift), then preview the complete batch."
         : "Batch preview ID: " + batchPreview.PreviewId.ToString("D") + "; selected records: "
@@ -149,14 +165,16 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
             var current = await store.PreviewExactGrantBatchAsync(selection, linked.Token);
             RequireCurrent(revision, version, controlRequired: true, linked.Token);
             current.Validate();
-            if (!current.Records.SequenceEqual(selection.Records))
+            if (!current.Records.SequenceEqual(selection.Records)
+                || !current.Records.Select(item => item.Grant.ApprovedProposal.Binding.Target)
+                    .SequenceEqual(selection.Records.Select(item => item.Grant.ApprovedProposal.Binding.Target)))
             {
                 throw new InvalidDataException("The complete batch preview differs from the exact selected inventory.");
             }
             batchPreview = current;
             batchControlRevision = revision;
             batchReviewOrigin = HostActivity.Current?.Request.Origin ?? RequestOrigin.LocalUi;
-            Message = "Review EVERY selected exact ID/revision/scope/action/status, then separately confirm this complete batch. Denies future consumes; does not cancel or roll back running work.";
+            Message = "Check every permission and its scope before choosing Remove listed permissions.";
             OnPropertyChanged(nameof(BatchInspection));
         }
         catch (Exception exception) when (exception is not OutOfMemoryException && IsRetiredFilter(filters))
@@ -173,6 +191,16 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
             HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Application, HostOperation.Request) : null;
         var answer = DecisionAnswer.CaptureHost(batchPreview!.PreviewId, selectionVersion, batchReviewOrigin, true);
         await RevokeBatchAnsweredAsync(answer, static () => true, token);
+    }
+
+    private async Task ConfirmBatchRemovalAsync(CancellationToken token)
+    {
+        if (HostActivity.HasScope || !HasNativeBatchReview || !BatchIsCurrent)
+        { throw new InvalidOperationException("Review the current selection before removing permissions."); }
+        using var input = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+            HostActivityLayer.Application, HostOperation.Request);
+        var answer = DecisionAnswer.CaptureHost(batchPreview!.PreviewId, selectionVersion, batchReviewOrigin, true);
+        await RevokeBatchAnsweredAsync(answer, static () => true, token, nativeConfirmation: true);
     }
 
     public ExactGrantBatch? CaptureBatchVoicePreview() =>
@@ -222,9 +250,11 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
         return Task.CompletedTask;
     }
 
-    private async Task RevokeBatchAnsweredAsync(DecisionAnswer answer, Func<bool> eligible, CancellationToken token)
+    private async Task RevokeBatchAnsweredAsync(DecisionAnswer answer, Func<bool> eligible, CancellationToken token,
+        bool nativeConfirmation = false)
     {
-        if (!CanRevokeBatch || answer.DecisionId != batchPreview!.PreviewId || answer.DecisionRevision != selectionVersion)
+        bool ReviewedBatch() => nativeConfirmation ? HasNativeBatchReview : HasBatchReview || HasAutomaticPermission;
+        if (!BatchIsCurrent || !ReviewedBatch() || answer.DecisionId != batchPreview!.PreviewId || answer.DecisionRevision != selectionVersion)
         { throw new InvalidOperationException("A current reviewed complete batch and exact answer are required."); }
         using var linked = Begin(token);
         var exact = batchPreview!;
@@ -233,7 +263,7 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
         var filters = filterVersion;
         bool Admitted() => !disposed && nativeAdmission() && access.CanControl && access.ControlRevision == revision
             && selectionVersion == version && ReferenceEquals(batchPreview, exact) && eligible()
-            && (HasBatchReview || HasAutomaticPermission);
+            && ReviewedBatch();
         try
         {
             var result = await control.RevokeBatchAnswerAsync(exact, answer, Admitted, linked.Token,
@@ -241,9 +271,19 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
             RequireCurrent(revision, version, controlRequired: true, linked.Token);
             ClearBatch();
             batchSelection = [];
-            Message = result.Outcome == HostInteractionOutcome.Revoked
-                ? "Entire exact reviewed batch committed and read back. Future consumes denied for ALL selected IDs. Running effects: unknown; not cancelled or rolled back. Refresh current authority."
-                : "Entire exact batch rejected: a selected record or preview changed. NONE revoked by this batch. Refresh and inspect a new complete selection.";
+            if (managementView)
+            {
+                RetireChangedPage();
+                Message = result.Outcome == HostInteractionOutcome.Revoked
+                    ? "Removed all listed permissions and verified the change. Running work isn't stopped or undone. Choose Refresh to reload the list."
+                    : "A selected permission changed. None were removed. Choose Refresh and review the selection again.";
+            }
+            else
+            {
+                Message = result.Outcome == HostInteractionOutcome.Revoked
+                    ? "Entire exact reviewed batch committed and read back. Future consumes denied for ALL selected IDs. Running effects: unknown; not cancelled or rolled back. Refresh current authority."
+                    : "Entire exact batch rejected: a selected record or preview changed. NONE revoked by this batch. Refresh and inspect a new complete selection.";
+            }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException && IsRetiredFilter(filters))
         {
@@ -251,19 +291,44 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
         }
         finally { EndOperation(); }
     }
-    public ImmutableArray<ExactGrantInspection> Records
+    public int InventoryPage
     {
-        get => records;
+        get;
         private set
         {
-            SetProperty(ref records, value);
-            SetPermissionRecords(value.Select(item => (PermissionGrantRecord)new ExactOperationPermissionGrant(item)).ToImmutableArray());
+            if (SetProperty(ref field, value))
+            {
+                OnPropertyChanged(nameof(HasPages));
+                OnPropertyChanged(nameof(HasNextPage));
+                OnPropertyChanged(nameof(ShowConversationRefresh));
+            }
         }
     }
+    public bool HasPages => InventoryPage > 1 || HasNextPage;
+    public bool HasNextPage => InventoryPage > 0 && (next is not null || nextFilePage is not null);
+    public bool ShowConversationRefresh => !Busy && InventoryPage != 1;
+    public ImmutableArray<ExactGrantInspection> Records => records;
+
+    private void ClearInventory()
+    {
+        currentFilePage = nextFilePage = null;
+        InventoryPage = 0;
+        SetProperty(ref records, [], nameof(Records));
+        SetPermissionRecords([]);
+    }
     public string Message { get => message; private set => SetProperty(ref message, value); }
-    public bool Busy { get => busy; private set { SetProperty(ref busy, value); NotifyCommands(); } }
+    public bool Busy
+    {
+        get => busy;
+        private set
+        {
+            SetProperty(ref busy, value);
+            OnPropertyChanged(nameof(ShowConversationRefresh));
+            NotifyCommands();
+        }
+    }
     public bool Reviewed { get => reviewed; set { SetProperty(ref reviewed, value); NotifyCommands(); } }
-    public bool CanRevoke => !disposed && !Busy && (Reviewed || HasAutomaticPermission) && preview?.Grant.Status == OperationGrantStatus.Active
+    public bool CanRevoke => !disposed && !Busy && (Reviewed || HasAutomaticPermission || HasRemovalReview) && HasActiveInspection
         && access.CanControl && nativeAdmission() && previewControlRevision == access.ControlRevision;
     public ExactGrantInspection? Selected
     {
@@ -284,16 +349,31 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
         : "Select one exact retained ID, then Inspect current record.";
 
     public Task RefreshAsync(CancellationToken token = default) => ReadPageAsync(null, token);
-    public Task NextAsync(CancellationToken token = default) =>
-        ReadPageAsync(next ?? throw new InvalidOperationException("No bounded continuation is available."), token);
 
-    private async Task ReadPageAsync(ExactGrantCursor? cursor, CancellationToken token)
+    public async Task RefreshConversationAsync(CancellationToken token)
+    {
+        if (!IsConversation) { throw new InvalidOperationException("Only an open conversation can receive permission changes."); }
+        var notice = HasRemovalReview || HasFileAccessRemoval
+            ? "Permissions changed. Review the permission again before removing it." : conversationReceipt;
+        await RefreshAsync(token);
+        if (notice is not null && !disposed && nativeAdmission() && access.CanInspect && InventoryPage > 0)
+        { Message = HasNextPage ? notice + " " + Message : notice; }
+    }
+    public Task NextAsync(CancellationToken token = default) => HasNextPage
+        ? ReadPageAsync(next, token, nextFilePage)
+        : throw new InvalidOperationException("No bounded continuation is available.");
+
+    private async Task ReadPageAsync(ExactGrantCursor? cursor, CancellationToken token, HostId<ApprovalIdentity>? afterFileRule = null)
     {
         var parsed = ExactGrantQuery.FromInput(ScopeFilter, StatusFilter, ActionIdFilter, OriginatingSessionFilter);
-        var query = new ExactGrantQuery(parsed.Scope, managementView && !ShowRetainedHistory
-            ? OperationGrantStatus.Active : parsed.Status, parsed.ActionId, parsed.OriginatingSession,
-            managementView, managementSession, includeOnceHistory: managementView && ShowRetainedHistory);
+        var query = new ExactGrantQuery(IsConversation && parsed.Scope is null ? OperationGrantScope.Session : parsed.Scope,
+            managementView ? OperationGrantStatus.Active : parsed.Status,
+            parsed.ActionId, parsed.OriginatingSession, managementView, managementSession);
         using var linked = Begin(token);
+        conversationReceipt = null;
+        var first = cursor is null && afterFileRule is null;
+        var requestedPage = first ? 1 : checked(InventoryPage + 1);
+        var preferred = permissionType;
         var revision = access.ControlRevision;
         batchSelection = [];
         ClearBatch();
@@ -303,11 +383,12 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
         preview = null;
         ClearHistory();
         Reviewed = false;
-        Records = [];
+        ClearInventory();
         next = null;
+        Message = "Reading saved permissions…";
         try
         {
-            var inventory = await permissions.ReadAsync(query, cursor, linked.Token);
+            var inventory = await permissions.ReadAsync(query, cursor, linked.Token, afterFileRule);
             RequireCurrent(revision, version, controlRequired: false, linked.Token);
             automaticPermission = null;
             var permissionSession = managementSession ?? permissionWorkspace?.PermissionControlTarget?.Authority.SessionId;
@@ -321,19 +402,22 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
                 if (policy.Level == SessionPermissionLevel.ApproveAll) { automaticPermission = policy; }
             }
             var page = inventory.ExactPage;
-            Records = page.Records;
-            SetPermissionRecords(inventory.Grants);
+            SetProperty(ref records, page.Records, nameof(Records));
+            SetPermissionRecords(inventory.Grants, preferred);
             next = page.Next;
+            currentFilePage = afterFileRule;
+            nextFilePage = inventory.NextFileRule;
+            InventoryPage = requestedPage;
             DescribeInventory(page);
-            Message = page.Next is not null
-                ? (PermissionRows.IsEmpty ? "No matches on this page. Choose Next page to check more saved records."
+            verifiedEmpty = managementView && inventory.Grants.IsEmpty && first && !HasNextPage
+                && parsed.Scope is null && query.ActionId is null && query.OriginatingSession is null;
+            pageStatus = HasNextPage
+                ? (inventory.Grants.IsEmpty ? "Choose Next page to check more saved records."
                     : "More saved records may match. Choose Next page to check.")
-                : inventory.MoreFileAccessRules ? "Only the first 50 file-access rules are shown."
-                : PermissionRows.IsEmpty ? (cursor is null ? "No saved permissions match this view."
+                : inventory.Grants.IsEmpty ? (first ? "No saved permissions match this view."
                     : "No matches on this last page. Choose Refresh to return to the first page.")
                 : "No more saved records in this view.";
-            if (page.Next is not null && inventory.MoreFileAccessRules)
-            { Message += " Only the first 50 file-access rules are shown."; }
+            ShowPageStatus();
         }
         catch (Exception exception) when (exception is not OutOfMemoryException && IsRetiredFilter(filters))
         {
@@ -342,12 +426,15 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
         finally { EndOperation(); }
     }
 
-    public Task InspectAsync(CancellationToken token = default) => InspectAsync(false, token);
+    public Task InspectAsync(CancellationToken token = default) => InspectAsync(null, token);
 
-    private async Task InspectAsync(bool forRemoval, CancellationToken token)
+    private async Task InspectAsync(PermissionGrantRow? removal, CancellationToken token)
     {
+        var forRemoval = removal is not null;
         ClearBatch();
         ClearHistory();
+        if (removal is not null && !CanReviewRowRemoval(removal))
+        { throw new InvalidOperationException("The selected permission changed before inspection."); }
         var target = Selected ?? throw new InvalidOperationException("Select one exact ID first.");
         using var linked = Begin(token);
         var revision = access.ControlRevision;
@@ -359,12 +446,20 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
         try
         {
             var current = await store.InspectExactGrantAsync(target.Grant.Id, linked.Token);
-            RequireCurrent(revision, version, controlRequired: false, linked.Token);
-            if (forRemoval && (current is null || current != target))
+            RequireCurrent(revision, version, controlRequired: forRemoval, linked.Token);
+            if (managementView && (current != target || current.Grant.ApprovedProposal.Binding.Target != target.Grant.ApprovedProposal.Binding.Target))
+            {
+                RetireChangedPage();
+                Message = "This permission changed or ended. Choose Refresh to check the current list.";
+                return;
+            }
+            if (forRemoval && (!ReferenceEquals(removal, SelectedPermission) || current is null || current != target
+                || current.Grant.ApprovedProposal.Binding.Target != target.Grant.ApprovedProposal.Binding.Target))
             {
                 Message = "This permission changed or is no longer available. Refresh before reviewing removal.";
                 return;
             }
+            removalRequested = forRemoval;
             preview = current;
             inspectedHistoryTarget = current;
             historyControlRevision = revision;
@@ -427,7 +522,7 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
         var filters = filterVersion;
         bool Admitted() => !disposed && nativeAdmission() && access.CanControl && access.ControlRevision == revision
             && selectionVersion == version && ReferenceEquals(preview, exact) && eligible()
-            && (voice || Reviewed || HasAutomaticPermission);
+            && (voice || Reviewed || HasAutomaticPermission || HasRemovalReview && access.CanInspect);
         try
         {
             var decision = voice ? await control.RevokeVoiceAsync(exact, Admitted, linked.Token)
@@ -437,9 +532,22 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
             preview = null;
             ClearHistory();
             Reviewed = false;
-            Message = decision.Outcome == HostInteractionOutcome.Revoked
-                ? "Exact revocation committed and read back. Subsequent consumes denied. Already-running work: unknown; not stopped or rolled back. Refresh to inspect retained state."
-                : "Exact preview is stale, missing or already terminal. No new revocation applied. Refresh and inspect current authority.";
+            if (managementView)
+            {
+                RetireChangedPage();
+                var result = decision.Outcome == HostInteractionOutcome.Revoked
+                    ? "Permission removed and verified. Running work isn't stopped or undone."
+                    : "This permission changed or ended. Nothing was removed.";
+                if (IsConversation) { conversationReceipt = result; }
+                Message = result + (decision.Outcome == HostInteractionOutcome.Revoked
+                    ? " Choose Refresh to reload the list." : " Choose Refresh to check the current list.");
+            }
+            else
+            {
+                Message = decision.Outcome == HostInteractionOutcome.Revoked
+                    ? "Exact revocation committed and read back. Subsequent consumes denied. Already-running work: unknown; not stopped or rolled back. Refresh to inspect retained state."
+                    : "Exact preview is stale, missing or already terminal. No new revocation applied. Refresh and inspect current authority.";
+            }
             OnPropertyChanged(nameof(Inspection));
         }
         catch (Exception exception) when (exception is not OutOfMemoryException && IsRetiredFilter(filters))
@@ -447,6 +555,14 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
             Failed(exception.GetType().Name);
         }
         finally { EndOperation(); }
+    }
+
+    private void RetireChangedPage()
+    {
+        next = null;
+        Selected = null;
+        ClearInventory();
+        InventorySummary = "Choose Refresh to read the current permissions.";
     }
 
     private async Task AuditAutomaticControlAsync<T>(string action, T exact, Func<bool> admitted, CancellationToken token)
@@ -484,7 +600,11 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
         }
     }
 
-    public void ReportFailure(Exception exception)
+    public void ReportInventoryFailure(Exception exception) => ReportFailure(exception, reading: true);
+
+    public void ReportFailure(Exception exception) => ReportFailure(exception, reading: false);
+
+    private void ReportFailure(Exception exception, bool reading)
     {
         using var activity = HostActivity.BeginOperation(HostActivityLayer.Application, HostOperation.Recovery, RequestOrigin.LocalUi);
         Failed(exception.GetType().Name);
@@ -496,17 +616,38 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
         preview = null;
         ClearHistory();
         Reviewed = false;
-        Records = [];
+        ClearInventory();
         next = null;
-        Message = "The permission-grant operation could not be confirmed. No success or rollback is claimed. Close and reopen the grant review, then refresh and inspect the current grant before making another change.";
+        if (!managementView)
+        {
+            Message = "The permission-grant operation could not be confirmed. No success or rollback is claimed. Close and reopen the grant review, then refresh and inspect the current grant before making another change.";
+        }
+        else if (reading)
+        {
+            Message = !access.CanInspect || !nativeAdmission()
+                ? "Permissions are private. Reopen Permissions when Kora can show private information."
+                : "Kora couldn't read the saved permissions. Choose Refresh to reload the list.";
+        }
+        else
+        {
+            Message = "Kora couldn't verify the saved permissions. A change may have been saved. Choose Refresh and check the list before making another change.";
+            if (IsConversation) { conversationReceipt = "A change may have been saved. Check the list before making another change."; }
+        }
         OnPropertyChanged(nameof(Inspection));
     }
 
+    public event EventHandler? PermissionAccessChanged;
+
     public void SynchronizeAuthority()
     {
+        if (disposed) { return; }
+        PermissionAccessChanged?.Invoke(this, EventArgs.Empty);
+        if (EditingWebsiteRule && !HasWebsiteAuthority)
+        { CancelWebsiteRule(); }
         if (fileAccessReview is { } fileReview && !IsFileAccessRemovalCurrent(fileReview))
         { RetireFileAccessRemovalReview(); }
-        if (uriRemoval is not null && !CanConfirmUriRemoval && !Busy) { RetireUriRemoval(); }
+        if (uriRemoval is not null && (!HasWebsiteAuthority || !Busy && !CanConfirmUriRemoval)) { RetireUriRemoval(); }
+        NotifyWebsiteCommands();
         if (inspectedHistoryTarget is not null && (!nativeAdmission() || !access.CanInspect
             || historyControlRevision != access.ControlRevision))
         {
@@ -528,9 +669,12 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
     public void RetirePresentation()
     {
         if (disposed) { return; }
+        conversationReceipt = null;
         FiltersChanged();
+        ClearPageSearch();
         UriPatternInput = string.Empty;
-        Message = "Permission presentation ended. Prior results, source bodies and confirmations retired. Refresh before a new inspection.";
+        Message = managementView ? "Kora hid the private list when you left Permissions. Choose Refresh to see it again."
+            : "Permission presentation ended. Prior results, source bodies and confirmations retired. Refresh before a new inspection.";
     }
 
     private void NotifyCommands()
@@ -542,6 +686,7 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
         RevokeCommand.NotifyCanExecuteChanged();
         PreviewBatchCommand.NotifyCanExecuteChanged();
         RevokeBatchCommand.NotifyCanExecuteChanged();
+        ConfirmBatchRemovalCommand.NotifyCanExecuteChanged();
         ReadHistoryCommand.NotifyCanExecuteChanged();
         NextHistoryCommand.NotifyCanExecuteChanged();
         ClearFiltersCommand.NotifyCanExecuteChanged();
@@ -552,7 +697,9 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CanRevokeBatch));
         OnPropertyChanged(nameof(HasInspection));
         OnPropertyChanged(nameof(HasActiveInspection));
+        OnPropertyChanged(nameof(HasRemovalReview));
         OnPropertyChanged(nameof(InspectionOverview));
+        OnPropertyChanged(nameof(InspectionLimits));
         OnPropertyChanged(nameof(HasBatchInspection));
         OnPropertyChanged(nameof(BatchOverview));
     }
@@ -587,6 +734,7 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(OriginatingSessionFilter));
         OnPropertyChanged(nameof(HistoryOutcomeFilter));
         OnPropertyChanged(nameof(HistoryInitiatorFilter));
+        OnPropertyChanged(nameof(SelectedHistoryInitiator));
         OnPropertyChanged(nameof(HistoryReasonCodeFilter));
         OnPropertyChanged(nameof(HistoryRetentionFilter));
         OnPropertyChanged(nameof(HistoryCommittedFromUtc));
@@ -599,8 +747,11 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HistorySessionId));
         OnPropertyChanged(nameof(HistoryRequestId));
         OnPropertyChanged(nameof(HistoryTaskId));
-        Records = [];
+        ClearInventory();
+        ClearPageSearch();
         uriPatternInput = string.Empty;
+        EditingWebsiteRule = false;
+        WebsiteRuleError = string.Empty;
         OnPropertyChanged(nameof(UriPatternInput));
         Reviewed = false;
         Message = "Closed. No late private output is admitted.";

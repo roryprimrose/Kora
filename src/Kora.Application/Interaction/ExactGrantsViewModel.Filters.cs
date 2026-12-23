@@ -49,8 +49,9 @@ public sealed partial class ExactGrantsViewModel
     public void ClearFilters()
     {
         ObjectDisposedException.ThrowIf(disposed, this);
+        ClearPageSearch();
         scopeFilter = "Any";
-        statusFilter = managementView && !ShowRetainedHistory ? "Active" : "Any";
+        statusFilter = managementView ? "Active" : "Any";
         actionIdFilter = originatingSessionFilter = string.Empty;
         OnPropertyChanged(nameof(ScopeFilter));
         OnPropertyChanged(nameof(StatusFilter));
@@ -71,9 +72,10 @@ public sealed partial class ExactGrantsViewModel
         ClearBatch();
         batchSelection = [];
         Reviewed = false;
-        Records = [];
+        ClearInventory();
         InventorySummary = FilterDisclosure;
-        Message = "Filters changed. Prior results, selection, history and single/batch confirmations retired. Refresh to validate and read a new exact query.";
+        Message = managementView ? "Filters changed. Choose Refresh to load the matching permissions."
+            : "Filters changed. Prior results, selection, history and single/batch confirmations retired. Refresh to validate and read a new exact query.";
         OnPropertyChanged(nameof(Selected));
         OnPropertyChanged(nameof(Inspection));
         NotifyCommands();

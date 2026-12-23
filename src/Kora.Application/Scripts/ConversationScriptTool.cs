@@ -65,7 +65,7 @@ public sealed class ConversationScriptTool(ScriptRunWorkflow workflow, TimeProvi
             var request = new HostRequest(original.RequestId, original.SessionId, original.TaskId, original.Origin, invocation);
             var script = parsed.Script!;
             var identity = ScriptIdentity.ForModelText(turn.Provenance.Selection.Provider == ModelProviderIdentity.Claude
-                ? "Claude" : "the on-device model", script.Script, script.Purpose);
+                ? "Claude" : "the on-device model", script.Script, script.Purpose, turn.Profile?.Model.Value);
             // The host's own Readiness check decides whether PowerShell 7 can run; an unready run never reaches review.
             var run = new ScriptRunRequest(request, identity, new(identity.Name, script.Script, TimeLimit),
                 (review, admitted, cancellation) => bound.Present(review, turn.SessionGeneration,

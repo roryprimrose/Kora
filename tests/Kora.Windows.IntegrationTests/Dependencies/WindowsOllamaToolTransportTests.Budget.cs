@@ -110,9 +110,12 @@ public sealed partial class WindowsOllamaToolTransportTests
     {
         await using var fixture = new Fixture();
         using var root = fixture.Root();
-        var evidence = new ModelContextEvidence(new(Guid.NewGuid()), fixture.RequestIdentity, new(1),
-            "Recorded read-only observation.", ModelEvidenceDisclosure.LocalOnly);
-        var request = fixture.Request(evidence: [evidence]);
+        // A full set carries host-only provenance for each observation, while native messages include only its content.
+        var evidence = Enumerable.Range(1, ModelContextEnvelope.MaximumEvidenceItems)
+            .Select(index => new ModelContextEvidence(new(Guid.NewGuid()), fixture.RequestIdentity, new(index),
+                FormattableString.Invariant($"Recorded read-only observation {index}."), ModelEvidenceDisclosure.LocalOnly))
+            .ToArray();
+        var request = fixture.Request(evidence: evidence);
         var reply = await fixture.Transport.CompleteAsync(request, Token);
         reply.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
         reply.Provenance.Should().BeSameAs(request.Provenance);
@@ -123,8 +126,13 @@ public sealed partial class WindowsOllamaToolTransportTests
         usage.InputUtf8Bytes.Should().Be(canonicalBytes);
         usage.OutputUtf8Bytes.Should().Be(Math.Max(Encoding.UTF8.GetByteCount(Final),
             ModelToolProtocol.SerializeMessage(reply.Message!).Length));
+        using var body = JsonDocument.Parse(fixture.Bodies.Single());
+        AssertSystemInstruction(body.RootElement, request.Context.SystemPolicy);
         var sent = Encoding.UTF8.GetString(fixture.Bodies.Single());
-        sent.Should().NotContain(evidence.Id.Value.ToString("D"));
+        foreach (var item in evidence)
+        {
+            sent.Should().Contain(item.Content).And.NotContain(item.Id.Value.ToString("D"));
+        }
         sent.Should().NotContain(fixture.RequestIdentity.SessionId.Value.ToString("D"));
     }
 

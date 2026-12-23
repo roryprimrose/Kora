@@ -31,6 +31,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests
         reply.Should().Be(new CopilotTurnReply(ModelTurnOutcome.Succeeded, "genuine answer"));
         answers.Should().Equal("genuine", "genuine answer");
         fixture.Client.Configuration!.Events.Streaming.Should().BeTrue();
+        AssertSystemInstruction(fixture.Client.Configuration);
         fixture.Client.Configuration.Tools.Definitions.Should().BeEmpty();
         fixture.Runtime.IsQuiescent.Should().BeTrue();
     }

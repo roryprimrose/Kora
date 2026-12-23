@@ -42,8 +42,28 @@
       </ControlTemplate>
     </Setter>
   </Style>
-  <Style Selector="ToggleButton.content-group-header:pointerover">
+  <Style Selector="Expander.content-group:not(.workbench-section) /template/ ToggleButton#ExpanderHeader:pointerover">
     <Setter Property="Background" Value="{DynamicResource KoraHeaderBorderBrush}" />
+  </Style>
+  <Style Selector="Expander.workbench-section /template/ ToggleButton#ExpanderHeader">
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Padding" Value="4,3" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Foreground" Value="{DynamicResource KoraMutedForegroundBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" Padding="{TemplateBinding Padding}">
+          <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Expander.workbench-section /template/ ToggleButton#ExpanderHeader:focus-visible">
+    <Setter Property="BorderBrush" Value="{DynamicResource KoraAccentBrush}" />
   </Style>
   <Style Selector="Button.content-item">
     <Setter Property="Background" Value="Transparent" />

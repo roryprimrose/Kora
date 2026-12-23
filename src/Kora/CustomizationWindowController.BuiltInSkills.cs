@@ -40,6 +40,15 @@ internal sealed partial class CustomizationWindowController
         && window?.IsNativePresented == true
         && string.Equals(selected.DeclaredResourceDigest, package.DeclaredResourceDigest, StringComparison.Ordinal);
 
+    internal Func<bool> CaptureBuiltInUse(SkillPackageSnapshot package)
+    {
+        var revision = catalogue.UseControlRevision;
+        if (source is not { Scope: CustomizationScope.BuiltIn, Kind: CustomizationKind.Skill } item
+            || !IsReviewing(package) || management.IsDisabled(item)) { return static () => false; }
+        return () => ReferenceEquals(Volatile.Read(ref source), item) && IsReviewing(package)
+            && !management.IsDisabled(item) && catalogue.UseControlRevision == revision;
+    }
+
     /// <summary>Opens Customizations on Skills with the built-in skill selected, asking first about unsaved changes.</summary>
     internal async Task<bool> OpenBuiltInSkillAsync(string id, Func<bool> eligible)
     {
@@ -88,7 +97,7 @@ internal sealed partial class CustomizationWindowController
         Volatile.Write(ref reviewedPackage, package);
         if (window is not { } opened) { return; }
         var needsPowerShell = package?.Manifest.Runtime.StartsWith("powershell", StringComparison.OrdinalIgnoreCase) == true;
-        opened.SetBuiltInSkillRun(package is not null && executeBundled is not null,
+        opened.SetBuiltInSkillRun(package is not null && executeBundled is not null && !management.IsDisabled(source!),
             controlSessionAvailable && executeBoundBundled is not null,
             needsPowerShell && main.PowerShellDependency?.Readiness != DependencyReadiness.Ready);
     }
@@ -97,6 +106,8 @@ internal sealed partial class CustomizationWindowController
     {
         if (busy || window is not { IsNativePresented: true } opened || SelectedPackage() is not { } package)
         { window?.Status.Text = "Select a built-in skill to run."; return; }
+        if (!Eligible() || management.IsDisabled(source!))
+        { opened.Status.Text = "Check that this skill is switched on in Skills before running it."; return; }
         var run = lastSession ? executeBoundBundled : executeBundled;
         if (run is null) { opened.Status.Text = "Built-in skill execution is not available in this window because its run service is missing. No safe run is available here."; return; }
         run(package);

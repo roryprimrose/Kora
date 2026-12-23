@@ -1,5 +1,7 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using AwesomeAssertions;
 using Kora.Application.Configuration;
@@ -8,6 +10,7 @@ using Kora.Application.Hosting;
 using Kora.Core.Artifacts;
 using Kora.Core.Customizations;
 using Kora.Definitions.Artifacts;
+using Kora.Definitions.Instructions;
 using Kora.Definitions.Prompts;
 using Kora.NativeUxFixture;
 using Kora.Windows.Artifacts;
@@ -17,6 +20,34 @@ namespace Kora.Windows.IntegrationTests.ArtifactDiscovery;
 
 public sealed partial class CustomizationWindowTests
 {
+    [Fact]
+    public Task BuiltInInstructionsShowsTheRequiredRuleWithoutUseOrEditControls() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = OwnedSession();
+            await f.InitializeAsync();
+            await using var host = OwnedHost.Create(f);
+            await host.Run("show instructions");
+            var window = host.Window!;
+            var group = window.GetLogicalDescendants().OfType<Expander>()
+                .Single(item => string.Equals(AutomationProperties.GetName(item), "Built-in (1)", StringComparison.Ordinal));
+            var row = ((StackPanel)group.Content!).Children.OfType<Grid>().Single();
+            row.Children.OfType<ToggleSwitch>().Should().BeEmpty();
+            var button = row.Children.OfType<Button>().Single();
+            ((StackPanel)button.Content!).Children.OfType<TextBlock>().Select(label => label.Text)
+                .Should().Equal("Keep secrets out of scripts and definitions", "Always on");
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await host.Controller.WaitForOperation();
+            window.Editor.IsReadOnly.Should().BeTrue();
+            window.Editor.Text.Should().Be(EmbeddedInstructionCatalogue.Load().Single().Files.Single().Text);
+            window.Details.Text.Should().Contain("Built-in (read-only) | Always on");
+            window.View.ItemAction("Delete").IsEnabled.Should().BeFalse();
+            window.View.ItemAction("Save as copy").IsEnabled.Should().BeFalse();
+            window.GetVisualDescendants().OfType<Button>().Single(item => Equals(item.Content, "Save"))
+                .IsEnabled.Should().BeFalse();
+            (await host.Store.List(f.Token)).Should().BeEmpty();
+        });
+
     [Fact]
     public Task BundledPromptInspectionShowsExactReadOnlyResourceWithoutOwnedFileOrAuthoring() =>
         HeadlessSession.RunAsync(async () =>

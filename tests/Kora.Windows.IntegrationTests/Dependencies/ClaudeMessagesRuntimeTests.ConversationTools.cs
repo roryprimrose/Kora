@@ -12,6 +12,14 @@ namespace Kora.Windows.IntegrationTests.Dependencies;
 
 public sealed partial class ClaudeMessagesRuntimeTests
 {
+    private static void AssertSystemInstruction(JsonElement body, string policy)
+    {
+        var system = body.GetProperty("system");
+        var text = system.ValueKind == JsonValueKind.String ? system.GetString()
+            : system.EnumerateArray().Single().GetProperty("text").GetString();
+        text.Should().Be(policy + "\n\n" + SensitiveDataInstruction.File.Text);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -70,9 +78,7 @@ public sealed partial class ClaudeMessagesRuntimeTests
         // History and the original request share the versioned native frame of the ordinary Claude conversation.
         blocks.Should().Equal(HostedConversationHistoryContext.NativeInput(context));
         blocks[0].Should().Contain("earlier retained assistant").And.Contain("what is on my screen");
-        var system = wire.RootElement.GetProperty("system");
-        (system.ValueKind == JsonValueKind.String ? system.GetString() : system[0].GetProperty("text").GetString())
-            .Should().Be(HostedConversationHistoryContext.ToolPolicy);
+        AssertSystemInstruction(wire.RootElement, HostedConversationHistoryContext.ToolPolicy);
         wire.RootElement.GetProperty("tools").EnumerateArray().Select(tool => tool.GetProperty("name").GetString())
             .Should().Contain([ClaudeToolMessages.Name(ScreenTools.Capture), ClaudeToolMessages.Name(SettingsNavigationTool.Id)]);
     }

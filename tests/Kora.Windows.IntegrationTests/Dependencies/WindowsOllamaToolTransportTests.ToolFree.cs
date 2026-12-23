@@ -31,6 +31,7 @@ public sealed partial class WindowsOllamaToolTransportTests
         proposal.Document.Body.Should().Be(body);
         proposal.Profile.Tools.Should().BeEmpty();
         using var sent = JsonDocument.Parse(f.Bodies.Should().ContainSingle().Subject);
+        AssertSystemInstruction(sent.RootElement, request.Context.SystemPolicy);
         var format = sent.RootElement.GetProperty("format");
         JsonElement.DeepEquals(format, OwnedAgentProfileDocument.ProposalSchema).Should().BeTrue();
         format.GetProperty("required").EnumerateArray().Select(item => item.GetString()).Should().Equal("description", "body");

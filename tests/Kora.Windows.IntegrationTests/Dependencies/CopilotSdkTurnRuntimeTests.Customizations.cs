@@ -25,6 +25,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests
         fixture.Client.BeforeSend = async token =>
         {
             var configuration = fixture.Client.Configuration!;
+            AssertSystemInstruction(configuration);
             configuration.Agents.Selected.Should().Be(skill ? "kora-reviewed-skill" : selection.Name);
             var agent = configuration.Agents.Definitions!.Should().ContainSingle().Subject;
             agent.Name.Should().Be(configuration.Agents.Selected);

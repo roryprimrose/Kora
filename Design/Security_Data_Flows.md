@@ -1340,6 +1340,16 @@ lineage are durably committed and shown; Windows session, provider session,
 process lifetime, or selected-window identity cannot substitute.
 Current bootstrap Session preferences are process-local; mapping them to durable work-session identity remains implementation work, not a change to the three chosen scopes.
 Perpetual records retain minimal scope/provenance separately from session history and audit events. Storage pressure must report failure/options, never evict them.
+For [model-written scripts](Internal_Model_Tools.md#reviewed-model-written-scripts---2026-12-05),
+the review explains that saving a choice also saves the exact reviewed script, model and stated purpose.
+The [private store](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.SavedScripts.cs)
+commits this separately encrypted snapshot with the new permission, not in audit, diagnostics or the grant list.
+Only an explicit local Permissions read of the unchanged active choice may reveal it.
+It is untrusted display content, never a source of approval, execution, speech, export or model context.
+Removing or revoking a choice removes its snapshot in the same transaction.
+This conversation requires the same active session and generation and ends with that session.
+Always and Never keep their snapshots across restart and deletion of the originating conversation.
+Allow once and cancellation save no snapshot. Earlier decisions remain unchanged; missing scripts are not reconstructed.
 Scope/applicability is distinct from stored record lifetime: operation/account/content constraints still gate every dispatch.
 An observed change to an approved skill/script-set hash or skill definition
 digest permanently revokes the affected grant's authorization in every scope.
@@ -2265,7 +2275,7 @@ independent diagnostics, user exports and provider copies are disclosed as retai
 General managed artifact/backup removal and forensic erasure remain unavailable.
 Do not describe shared-key deletion as per-session cryptographic erasure or content authentication as detection of whole-record removal/valid-backup rollback.
 Source revocation may remove restricted content before normal session expiry. Mark omissions/redactions explicitly.
-Independent content-minimising security/diagnostic events retain their disclosed lifetimes and do not reconstruct deleted chats; perpetual grant records are excluded from retention/eviction, and local deletion cannot erase user exports or provider copies.
+Independent content-minimising security/diagnostic events retain their disclosed lifetimes and do not reconstruct deleted chats; active perpetual grants are excluded from retention/eviction, and local deletion cannot erase user exports or provider copies.
 Approval/audit records are writable only through the host security service, denied to models/skills/tools/workers, and use append-only sequencing or equivalent tamper evidence so deletion/rewrite is detectable within the supported non-administrator threat model.
 Audit retention is independent of diagnostic, daily-file and session retention.
 Retain every required audit record throughout its captured retention window,
@@ -2305,6 +2315,10 @@ The approved conservative implementation increment prunes only a contiguous
 verified expired prefix of the authoritative interaction audit, in a bounded
 owning-host startup transaction. State-referenced audit proofs, retained audit
 dependencies and unresolved work hold the boundary; expired backlog may remain.
+An explicitly removed Always or Never exact grant can leave storage only with its complete eligible audit prefix,
+after verified purge of every linked session, including the user-control session and other sessions that used or were denied by the grant.
+The [bounded cleanup](Architecture.md#bounded-authoritative-audit-prefix-retention) does not apply to active choices,
+automatic content-change revocations, file-access rules or incomplete provenance. Session deletion alone never removes a perpetual grant.
 Removal and a versioned payload-free sequence/hash/cutoff anchor commit together.
 Readers verify the retained suffix from that anchor, never reconstruct expired
 payloads or reinterpret the independent diagnostic/file copies as authority.

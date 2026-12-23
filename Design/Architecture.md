@@ -1049,11 +1049,18 @@ The [host interaction store](../src/Kora.Windows/Storage/WindowsSqliteHostIntera
 The [schema 14-to-15 migration](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.AuditRetention.cs) validates existing authority and adds one versioned payload-free `authority_retention_anchor`, initially sequence zero and the original empty hash.
 Each batch fully validates current authority, then selects only a contiguous prefix whose original `DueAt <= cutoff`. The first unexpired or held row stops selection; nonmonotone deadlines can leave later expired records present.
 
-The [reference scan](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.AuditRetention.cs) holds all schema foreign-key audit references, retained queue-receipt dependencies, Requested/Unknown audit outcomes and audited nonterminal/Unknown tasks.
-Existing grant/session/state proofs remain original envelopes; no replacement authority or grant deletion is introduced. Unknown managed artifacts/copies refuse maintenance.
+The [reference scan](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.AuditRetention.cs) holds retained state foreign keys, history audit links (including redacted history), queue-receipt dependencies, Requested/Unknown audit outcomes and audited nonterminal/Unknown tasks.
+Unknown managed artifacts/copies refuse maintenance.
+
+The [perpetual-grant check](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.GrantRetention.cs) examines at most 128 candidates in proof order and stops at the first protected row or overflow, including peers sharing that sequence.
+Only a verified original-user exact removal, single or whole batch, can retire its own foreign key in the same transaction as its complete due audit prefix.
+The scan requires issuance through the current revoked revision and the exact removal receipt. It follows typed grant changes, requested grants, decisions and admissions across the retained chain, including later conflicts. A generic approval ID alone can identify a question.
+Every linked session must have both a removal tombstone and completed purge. Remaining admissions or saved scripts, missing evidence, partial batches and references beyond the window hold the row.
+Overlapping eligible proofs stay together across different deadlines. An earlier protected tombstone or already-pruned issuance can prevent reclamation indefinitely. No maintenance step removes sessions, advances a deadline or substitutes a proof to unblock a grant.
 
 The [removal transaction](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.AuditRetention.cs) commits the latest sequence/hash/cutoff anchor with removal. The original authority head, retained envelopes, sequence numbers and deadlines do not change.
-Exact anchor readback and full retained-authority verification precede success; cancellation after COMMIT cannot claim rollback. An uncertain commit or verification fails startup and requires storage inspection, never automatic replay. Retention is logical pruning, not forensic disposal of journals or other copies.
+Exact anchor readback, absence of reclaimed grant IDs and full retained-authority verification precede success; cancellation after COMMIT cannot claim rollback. An uncertain commit or verification fails startup and requires storage inspection, never automatic replay. Retention is logical pruning, not forensic disposal of journals or other copies.
+See the [synthetic grant-retention tests](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteGrantRetentionTests.cs).
 
 Writer, [committed inspector](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.Inspection.cs), exact-grant history, audit-impact and attachment readers start at the validated anchor. A changed anchor retires prior authority snapshots; fresh evidence pages disclose partial history.
 Missing/inconsistent anchors or gaps in the retained suffix fail closed. Independent evidence-segment audit projections and daily JSON remain unchanged and may retain expired copies under their separate policies.

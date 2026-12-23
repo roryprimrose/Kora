@@ -172,7 +172,11 @@ public sealed class SpokenApprovalReadbackTests
         {
             readback.Text.Should().Be("I found no program or website requests in this script."
                 + " Scripts cannot use files or folders directly. I cannot tell everything this script will do from these checks."
-                + " Anything it works out while running is checked when used. The full script is on screen in Review details.");
+                + " Anything it works out while running is checked when used. The full script is on screen in Review details."
+                + " Kora saves the script, model and purpose with your choice. "
+                + "Allow in this session keeps them until the conversation ends or you remove the permission. "
+                + "Always allow and Never keep them even after you delete the conversation, until the permission is removed. "
+                + "Allow once and Cancel don't save a copy in Permissions.");
         }
         var speech = SpokenApprovalReadback.ReplyWindowText(question, readback);
         speech.Should().NotContain(source).And.NotContain(@"C:\Private").And.NotContain("Untrusted model purpose")

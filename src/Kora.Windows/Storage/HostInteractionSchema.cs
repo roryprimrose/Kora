@@ -5,8 +5,7 @@ internal static class HostInteractionSchema
     internal const string Partition = "InteractionStorageV1";
     internal const string FileName = "interaction.db";
     internal const int ApplicationId = 1263489587;
-    // Version 22 admits schema-2 session provider policy (per-model bindings); no table changes.
-    internal const int Version = 26;
+    internal const int Version = 27;
     internal const string LegacyObservationTable = """
         CREATE TABLE host_observations(
             request_id TEXT PRIMARY KEY NOT NULL,
@@ -356,7 +355,18 @@ internal static class HostInteractionSchema
             payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB)) BETWEEN 1 AND 8192),
             audit_sequence INTEGER REFERENCES security_audit_events(sequence)) STRICT
         """;
-    internal static readonly string[] CurrentTables = [.. ConversationRetryTables.Select(table =>
+    internal static readonly string[] ProviderBaselineTables = [.. ConversationRetryTables.Select(table =>
         string.Equals(table, SessionProviderProcessingTable, StringComparison.Ordinal) ? ProviderBaselineProfileTable : table),
         SessionProviderBaselineTable];
+
+    internal const string SavedScriptTable = """
+        CREATE TABLE saved_scripts(
+            approval_id TEXT PRIMARY KEY NOT NULL,
+            scoped_id TEXT REFERENCES scoped_grants(approval_id) ON DELETE CASCADE CHECK(scoped_id IS NULL OR scoped_id=approval_id),
+            wrapped_key BLOB NOT NULL CHECK(length(wrapped_key) BETWEEN 1 AND 4096),
+            nonce BLOB NOT NULL CHECK(length(nonce)=12),
+            tag BLOB NOT NULL CHECK(length(tag)=16),
+            ciphertext BLOB NOT NULL CHECK(length(ciphertext) BETWEEN 1 AND 262144)) STRICT
+        """;
+    internal static readonly string[] CurrentTables = [.. ProviderBaselineTables, SavedScriptTable];
 }

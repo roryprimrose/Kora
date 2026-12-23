@@ -357,6 +357,7 @@ internal sealed partial class SessionInteractionView : UserControl
         if (RetentionPanel.IsVisible && (current != selectedSession || observedModel is not { CanPresentDetails: true, HasRetentionTarget: true }))
         { CloseRetentionPanel(); }
         if (current != selectedSession || observedModel?.CanPresentDetails == false || evidenceAdmission?.Invoke() == false
+            || permissions?.Admitted() == false
             || screenshotAdmission?.Invoke() == false
             || observedModel?.IsNoticeResult(activeDetails?.Content) == true
                 && !observedModel.CanReturnToNoticeResult(activeDetails?.Content))
@@ -383,6 +384,8 @@ internal sealed partial class SessionInteractionView : UserControl
 
     private void RefreshReturnNavigation()
     {
+        DetailsHeading.IsVisible = BackToConversation.IsVisible = DetailNavigationStatus.IsVisible = permissions is null;
+        if (permissions is not null) { return; }
         var notice = observedModel?.IsNoticeResult(activeDetails?.Content) == true;
         BackToConversation.Content = notice ? "Back to notice" : "Back to conversation";
         BackToConversation.IsEnabled = DetailsVisible && (notice
@@ -468,6 +471,7 @@ internal sealed partial class SessionInteractionView : UserControl
         if (!DetailsVisible) { return; }
         RestoreDetailsSplit();
         ExpandSessionDetails.IsEnabled = false;
+        if (IsNarrow) { return; }
         conversationWidth = ReadingPanes.ColumnDefinitions[0].Width;
         detailWidth = ReadingPanes.ColumnDefinitions[2].Width;
     }
@@ -496,6 +500,7 @@ internal sealed partial class SessionInteractionView : UserControl
         }
         if (!publishingAutomaticDetails) { automaticReaderEpoch++; }
         RememberSplit();
+        RetireConversationPermissions();
         evidenceValidation.Stop();
         var retired = evidenceLifetime;
         evidenceLifetime = null;
@@ -520,7 +525,9 @@ internal sealed partial class SessionInteractionView : UserControl
     internal void HideDetailsAndRestoreFocus()
     {
         var origin = activeDetails?.Content;
+        var returnToPermissions = HasConversationPermissions;
         HideDetails();
+        if (returnToPermissions && ConversationPermissions.IsEffectivelyVisible && ConversationPermissions.Focus()) { return; }
         if (!FocusConversationOrigin(origin) && IsVisible && observedModel?.CanPresentDetails == true)
         { SessionComposer.Focus(); }
     }

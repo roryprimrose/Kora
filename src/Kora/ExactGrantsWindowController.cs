@@ -3,16 +3,18 @@ using System.ComponentModel;
 using Avalonia.Threading;
 using Avalonia.Controls;
 
+using Kora.Application.Configuration;
 using Kora.Application.Interaction;
 using Kora.Application.ViewModels;
 using Kora.Core.Storage;
 using Kora.Core.Hosting;
+using Kora.Windows.Storage;
 
 using Microsoft.Extensions.Logging;
 
 namespace Kora;
 
-internal sealed class ExactGrantsWindowController : IDisposable
+internal sealed partial class ExactGrantsWindowController : IDisposable
 {
     private readonly MainViewModel main;
     private readonly IExactGrantStore store;
@@ -22,6 +24,7 @@ internal sealed class ExactGrantsWindowController : IDisposable
     private readonly ILogger<ExactGrantsViewModel> logger;
     private readonly PermissionGrantManagementService permissions;
     private readonly FileAccessManagement? fileAccess;
+    private readonly McpServerConfigurationService? configuration;
     private ExactGrantsWindow? window;
     private ExactGrantsView? view;
     private Window? viewOwner;
@@ -32,6 +35,8 @@ internal sealed class ExactGrantsWindowController : IDisposable
     private HostId<SessionIdentity>? session;
     private string? sessionName;
     private Func<bool> sessionAdmission = () => true;
+    private CancellationTokenSource? observation;
+    internal Task ObservationOperation { get; private set; } = Task.CompletedTask;
     internal Task InventoryOperation { get; private set; } = Task.CompletedTask;
 
     internal void BindWorkbench(Func<Window> owner, Action<ExactGrantsView> present)
@@ -47,8 +52,13 @@ internal sealed class ExactGrantsWindowController : IDisposable
 
     internal ExactGrantsWindowController(MainViewModel main, IExactGrantStore store, ExactGrantControlAdmission control,
         ISessionWorkspaceAccess access, Func<bool> ownsDesktop, ILogger<ExactGrantsViewModel> logger,
-        PermissionGrantManagementService permissions, FileAccessManagement? fileAccess = null)
+        PermissionGrantManagementService permissions, FileAccessManagement? fileAccess = null,
+        McpServerConfigurationService? configuration = null, ArtifactUsePreferences? use = null,
+        McpCapabilityPreferences? capabilities = null)
     {
+        this.use = use;
+        this.capabilities = capabilities;
+        this.configuration = configuration;
         this.fileAccess = fileAccess;
         this.main = main;
         this.store = store;
@@ -75,7 +85,8 @@ internal sealed class ExactGrantsWindowController : IDisposable
             && Admitted();
     }
 
-    internal void Open(HostId<SessionIdentity>? target = null, Func<bool>? admitted = null, string? name = null)
+    internal void Open(HostId<SessionIdentity>? target = null, Func<bool>? admitted = null, string? name = null,
+        PermissionComponent.Link? link = null)
     {
         var eligible = admitted ?? (() => true);
         if (!eligible())
@@ -85,7 +96,8 @@ internal sealed class ExactGrantsWindowController : IDisposable
             return;
         }
         if ((window is not null || view is not null)
-            && (session != target || !string.Equals(sessionName, name, StringComparison.Ordinal))) { Close(); }
+            && (session != target || !string.Equals(sessionName, name, StringComparison.Ordinal)
+                || link is not null || view?.ComponentLink is not null)) { Close(); }
         session = target;
         sessionName = name;
         sessionAdmission = eligible;
@@ -98,18 +110,26 @@ internal sealed class ExactGrantsWindowController : IDisposable
         {
             var created = new ExactGrantsViewModel(store, control, access, WindowAdmitted, logger, permissions, () => main.CanChangePreapprovedUris,
                 managementView: true, managementSession: target, permissionWorkspace: main.SessionControlWorkspace,
-                fileAccess: fileAccess, managementSessionName: name);
+                fileAccess: fileAccess, managementSessionName: name, uriBlocker: () => main.PreapprovedUriBlocker);
             state = created;
             if (getWorkbench is not null && presentWorkbench is not null)
             {
                 viewOwner = getWorkbench();
-                view = new ExactGrantsView(viewOwner, Admitted, created);
+                view = new ExactGrantsView(viewOwner, Admitted, created)
+                {
+                    Configuration = configuration,
+                    ManageSaved = () => Open(),
+                    UsePreferences = use,
+                    Capabilities = capabilities,
+                    ComponentLink = link,
+                };
                 viewOwner.Closed += OnClosed;
-                presentWorkbench(view);
+                Present(view);
             }
             else
             {
                 window = new(created);
+                window.View.Configuration = configuration;
                 window.Closed += OnClosed;
                 window.Show();
             }
@@ -119,18 +139,117 @@ internal sealed class ExactGrantsWindowController : IDisposable
                 main.ReportPrivateWindowUnavailable("Permissions", ownsDesktop());
                 return;
             }
+            if (view is not null && target is not null)
+            {
+                view.PresentationChanged += OnConversationPresentationChanged;
+                StartObservation(created);
+            }
             InventoryOperation = ReadInventoryAsync(created);
         }
-        else if (view is not null && presentWorkbench is not null) { presentWorkbench(view); }
+        else if (view is not null && presentWorkbench is not null)
+        {
+            var current = state;
+            var returning = target is null && !view.IsNativePresented;
+            Present(view);
+            if (returning && ReferenceEquals(current, state) && WindowAdmitted() && access.CanInspect)
+            { InventoryOperation = ReadInventoryAsync(current); }
+        }
         window?.Activate();
     }
 
-    private static async Task ReadInventoryAsync(ExactGrantsViewModel created)
+    private void Present(ExactGrantsView target)
     {
-        try { await created.RefreshCommand.ExecuteAsync(); }
+        if (session is not { } conversation)
+        {
+            presentWorkbench!(target);
+            return;
+        }
+        if (viewOwner is not ResponseWindow response ||
+            !response.ShowConversationPermissions(conversation, target, sessionAdmission, () =>
+            {
+                if (ReferenceEquals(view, target)) { Close(); }
+            }))
+        {
+            if (ReferenceEquals(view, target)) { Close(); }
+            return;
+        }
+        target.RefreshPresentation();
+    }
+
+    private void OnConversationPresentationChanged(object? sender, EventArgs args)
+    {
+        if (!ReferenceEquals(view, sender) || state is not { } current) { return; }
+        StopObservation();
+        if (!WindowAdmitted()) { return; }
+        StartObservation(current);
+        InventoryOperation = ReadInventoryAsync(current);
+    }
+
+    private void StartObservation(ExactGrantsViewModel current)
+    {
+        if (store is not WindowsSqliteHostInteractionStore source || session is not { } subject) { return; }
+        observation = new();
+        using (ExecutionContext.SuppressFlow())
+        {
+            ObservationOperation = ObserveChangesAsync(source, subject, current, observation.Token);
+        }
+    }
+
+    private void StopObservation()
+    {
+        observation?.Cancel();
+        observation?.Dispose();
+        observation = null;
+    }
+
+    private async Task ObserveChangesAsync(WindowsSqliteHostInteractionStore source, HostId<SessionIdentity> subject,
+        ExactGrantsViewModel current, CancellationToken token)
+    {
+        bool Active() => !token.IsCancellationRequested && ReferenceEquals(state, current) && WindowAdmitted();
+        try
+        {
+            var change = source.WaitForPermissionChangeAsync(subject, token);
+            while (Active())
+            {
+                await change;
+                if (!Active()) { return; }
+                // Arm first: changes during the read cause a fresh pass, not a lost notification.
+                change = source.WaitForPermissionChangeAsync(subject, token);
+                view!.CloseDocuments();
+                if (current.Busy)
+                {
+                    var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    void Changed(object? sender, PropertyChangedEventArgs args)
+                    {
+                        if (args.PropertyName is nameof(ExactGrantsViewModel.Busy) && !current.Busy) { idle.TrySetResult(); }
+                    }
+                    current.PropertyChanged += Changed;
+                    try { await idle.Task.WaitAsync(token); }
+                    finally { current.PropertyChanged -= Changed; }
+                }
+                if (!Active()) { return; }
+                InventoryOperation = ReadInventoryAsync(current, token);
+                await InventoryOperation;
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or IOException or InvalidDataException)
+        {
+            if (Active()) { current.ReportInventoryFailure(exception); }
+        }
+    }
+
+    private static async Task ReadInventoryAsync(ExactGrantsViewModel created, CancellationToken change = default)
+    {
+        try
+        {
+            if (change.CanBeCanceled) { await created.RefreshConversationAsync(change); }
+            else { await created.RefreshCommand.ExecuteAsync(); }
+        }
+        catch (OperationCanceledException) when (change.IsCancellationRequested) { }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException
             or InvalidOperationException or ArgumentException or OperationCanceledException)
-        { created.ReportFailure(exception); }
+        { created.ReportInventoryFailure(exception); }
     }
 
     private void OnMainChanged(object? sender, PropertyChangedEventArgs args)
@@ -151,14 +270,24 @@ internal sealed class ExactGrantsWindowController : IDisposable
         var oldWindow = window;
         var oldView = view;
         var oldOwner = viewOwner;
+        var wasConversation = session is not null;
+        StopObservation();
+        session = null;
+        sessionName = null;
+        sessionAdmission = static () => true;
         state = null;
         window = null;
         view = null;
         viewOwner = null;
         if (oldWindow is not null) { oldWindow.Closed -= OnClosed; }
         if (oldOwner is not null) { oldOwner.Closed -= OnClosed; }
+        if (oldView is not null) { oldView.PresentationChanged -= OnConversationPresentationChanged; }
+        if (oldOwner is ResponseWindow workbench && oldView is not null)
+        {
+            if (wasConversation) { workbench.RemoveConversationPermissions(oldView); }
+            else { workbench.RemoveHostedView(oldView); }
+        }
         oldView?.Dispose();
-        if (oldOwner is ResponseWindow workbench && oldView is not null) { workbench.RemoveHostedView(oldView); }
         oldState?.Dispose();
         if (oldWindow is { IsVisible: true }) { oldWindow.Close(); }
     }
@@ -169,6 +298,7 @@ internal sealed class ExactGrantsWindowController : IDisposable
         main.PrivacyClosureRequested -= OnPrivacyClosure;
         main.PropertyChanged -= OnMainChanged;
         main.BindGrantVoiceTarget(null);
+        UnbindComponents();
         Close();
     }
 }

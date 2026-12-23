@@ -59,6 +59,7 @@ public sealed partial class ClaudeMessagesRuntimeTests
             using var count = JsonDocument.Parse(posts[0].Body);
             using var message = JsonDocument.Parse(posts[1].Body);
             message.RootElement.GetProperty("stream").GetBoolean().Should().BeTrue();
+            AssertSystemInstruction(message.RootElement, f.Context.SystemPolicy);
             foreach (var field in new[] { "model", "system", "messages", "thinking" })
             { message.RootElement.GetProperty(field).GetRawText().Should().Be(count.RootElement.GetProperty(field).GetRawText()); }
             message.RootElement.TryGetProperty("tools", out _).Should().BeFalse();

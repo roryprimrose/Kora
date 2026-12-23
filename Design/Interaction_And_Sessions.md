@@ -1218,8 +1218,12 @@ Snapshots from a previous adapter lifetime are not eligible until freshly
 host-resolved and re-admitted. Active session generation survives restart;
 Done/resume each advance it and never revive old scoped authority. Authority
 removal advances generation and leaves a non-reusable session tombstone.
-Perpetual records have no session foreign key, expiry or retention/eviction;
+Active perpetual records have no session foreign key, expiry or retention/eviction;
 their approved-proposal deadline is provenance, not a grant lifetime.
+Removing an exact permission revokes it immediately. Its revoked record can remain after conversation deletion.
+Only [bounded audit maintenance](Architecture.md#bounded-authoritative-audit-prefix-retention) may remove that record
+after all related sessions are fully purged and the complete linked audit evidence can expire together.
+The order of deletion and revocation never bypasses a surviving session, redacted history link or audit hold.
 
 Native observations are independently keyed by original request and exact invocation; the root question has no invocation.
 Each key retains its own optimistic revision, complete host identity and live-policy baseline. A later effect cannot replace root-question authority or another invocation's admission

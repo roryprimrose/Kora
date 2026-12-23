@@ -188,7 +188,7 @@ internal sealed partial class SessionsViewModel
         && providerProposal is null && !IsChatModelDetailOpen;
     public long ProviderCatalogueGeneration => providers?.CatalogueRefresh?.Get().Generation ?? 0;
 
-    public Task PrepareChatModelAsync(Func<bool> presentationCurrent)
+    internal Task PrepareChatModelAsync(Func<bool> presentationCurrent, Func<bool> presentationReflowed)
     {
         ArgumentNullException.ThrowIfNull(presentationCurrent);
         if (preparingChatModel || !CanPrepareChatModel || !presentationCurrent()) { return chatModelPreparation; }
@@ -197,11 +197,19 @@ internal sealed partial class SessionsViewModel
         var control = access.ControlRevision;
         var reviewRevision = providerReviewRevision;
         var execution = SettingsFeedbackModel!.ObserveChatModelExecution();
-        bool Current() => !closed && presentationCurrent() && access.CanInspect && access.CanControl
+        bool SourceCurrent() => !closed && access.CanInspect && access.CanControl
             && control == access.ControlRevision && selected?.Authority == target && selectionEpoch == epoch
             && providerReviewRevision == reviewRevision
             && providers?.CatalogueRefresh?.IsPreparationAvailable != false
             && SettingsFeedbackModel.ObserveChatModelExecution() == execution;
+        var presentationRetired = false;
+        bool Current()
+        {
+            if (presentationCurrent()) { return SourceCurrent(); }
+            Volatile.Write(ref presentationRetired, true);
+            return false;
+        }
+        bool Reflowed() => !lifetime.IsCancellationRequested && presentationReflowed() && SourceCurrent();
         preparingChatModel = true;
         chatModelPreparation = PrepareAsync();
         return chatModelPreparation;
@@ -219,9 +227,11 @@ internal sealed partial class SessionsViewModel
                     SessionProviderDraft? draft = null;
                     try
                     {
+                        if (Reflowed()) { return; }
                         if (execution.LocalModelsEnabled)
                         {
                             await SettingsFeedbackModel!.UpgradeLegacyChatThinkingAsync(Current, lifetime.Token);
+                            if (Reflowed()) { return; }
                             if (closed || !presentationCurrent() || !access.CanInspect || !access.CanControl
                                 || selected?.Authority != target || selectionEpoch != epoch || providerReviewRevision != reviewRevision
                                 || SettingsFeedbackModel.ObserveChatModelExecution() != execution)
@@ -242,6 +252,12 @@ internal sealed partial class SessionsViewModel
                         providerEpoch = epoch;
                         PublishProviderDraft(draft);
                         draft = null;
+                    }
+                    catch (Exception exception) when (exception is InvalidOperationException or OperationCanceledException
+                        && Volatile.Read(ref presentationRetired) && Reflowed())
+                    {
+                        // The provider rejected the old layout. Discard its draft, not the still-current conversation.
+                        Failure(logger, exception.GetType().Name);
                     }
                     finally
                     {

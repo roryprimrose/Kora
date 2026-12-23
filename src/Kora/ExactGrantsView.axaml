@@ -4,105 +4,253 @@
         xmlns:auth="using:Kora.Core.Authorization"
         xmlns:controls="using:Kora.Controls"
         x:Class="Kora.ExactGrantsView" x:DataType="vm:ExactGrantsViewModel">
+  <UserControl.Styles>
+    <StyleInclude Source="/Controls/ContentGroupStyles.axaml" />
+    <Style Selector="Expander.workbench-section">
+      <Setter Property="MinHeight" Value="32" />
+    </Style>
+    <Style Selector="Expander.workbench-section /template/ ToggleButton#ExpanderHeader">
+      <Setter Property="Height" Value="32" />
+      <Setter Property="AutomationProperties.Name" Value="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}" />
+    </Style>
+    <Style Selector="TextBox#PermissionSearch:not(:disabled) /template/ TextBlock#PART_Placeholder">
+      <Setter Property="Opacity" Value="0.82" />
+    </Style>
+    <Style Selector="Expander.permission-section /template/ ToggleButton#ExpanderHeader">
+      <Setter Property="Margin" Value="0,0,36,0" />
+      <Setter Property="AutomationProperties.Name" Value="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}" />
+    </Style>
+    <Style Selector="Expander.permission-section.empty:not(.editing):not(.blocked) /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Margin" Value="0" />
+    </Style>
+    <Style Selector="Expander#WebsiteRules.saved-rules /template/ ToggleButton#ExpanderHeader">
+      <Setter Property="ToolTip.Tip" Value="{x:Static vm:ExactGrantsViewModel.WebsiteRuleHelp}" />
+      <Setter Property="ToolTip.Placement" Value="Bottom" />
+      <Setter Property="AutomationProperties.HelpText" Value="{x:Static vm:ExactGrantsViewModel.WebsiteRuleHelp}" />
+    </Style>
+    <Style Selector="Expander#WebsiteRules.saved-rules /template/ ToggleButton#ExpanderHeader:focus-visible">
+      <Setter Property="ToolTip.IsOpen" Value="True" />
+    </Style>
+    <Style Selector="ListBox.permission-rows ListBoxItem">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Grid.conversation Expander.permission-section /template/ ToggleButton#ExpanderHeader">
+      <Setter Property="Margin" Value="0" />
+    </Style>
+    <Style Selector="Grid.conversation :is(Control).saved-only">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Grid.conversation Button#RefreshInventory">
+      <Setter Property="IsVisible" Value="{Binding ShowConversationRefresh}" />
+    </Style>
+    <Style Selector="Button#ManageSavedPermissions, TextBlock#ConversationExpiry">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Grid.conversation Button#ManageSavedPermissions, Grid.conversation TextBlock#ConversationExpiry">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="TextBox#UriPermissionPattern.invalid /template/ Border#PART_BorderElement">
+      <Setter Property="BorderBrush" Value="{DynamicResource KoraErrorBrush}" />
+    </Style>
+    <Style Selector="Button.section-add">
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="Margin" Value="0,2" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.section-add Path">
+      <Setter Property="Data" Value="M 8,2 L 8,14 M 2,8 L 14,8" />
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="Stretch" Value="None" />
+      <Setter Property="Stroke" Value="{Binding $parent[Button].Foreground}" />
+      <Setter Property="StrokeThickness" Value="1.5" />
+      <Setter Property="StrokeLineCap" Value="Round" />
+    </Style>
+  </UserControl.Styles>
+  <UserControl.Resources>
+    <DataTemplate x:Key="PermissionSectionHeader" x:DataType="vm:PermissionTypeChoice">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+        <Border Classes="count-badge" IsVisible="{Binding HasCount}" VerticalAlignment="Center">
+          <TextBlock Text="{Binding Rows.Length}" />
+        </Border>
+      </StackPanel>
+    </DataTemplate>
+    <DataTemplate x:Key="PermissionRowTemplate" x:DataType="vm:PermissionGrantRow">
+      <StackPanel Margin="4" Spacing="5">
+        <TextBlock Text="{Binding ScopeHeading}" IsVisible="{Binding HasScopeHeading}" FontWeight="SemiBold" Margin="0,8,0,4" TextWrapping="Wrap" />
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <StackPanel Spacing="3">
+            <TextBlock Text="{Binding Kind}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Effect}" TextWrapping="Wrap" />
+            <TextBlock Classes="permission-route" IsVisible="False" TextWrapping="Wrap"
+                       DataContextChanged="OnRouteChanged" FontWeight="SemiBold" />
+            <Button DataContextChanged="OnComponentChanged" Click="OnViewComponent" IsVisible="False" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+            <Button Content="Details" Click="OnRowDetails" IsVisible="{Binding HasDetails}"
+                    AutomationProperties.Name="{Binding Name, StringFormat='Details for {0}'}" />
+            <Button Content="Remove…" Click="OnReviewRowRemoval" IsVisible="{Binding CanReviewRemoval}"
+                    AutomationProperties.Name="{Binding Name, StringFormat='Review removal of {0}'}" />
+          </StackPanel>
+        </Grid>
+      </StackPanel>
+    </DataTemplate>
+  </UserControl.Resources>
   <UserControl.KeyBindings>
     <KeyBinding Gesture="Escape" Command="{Binding ClearHistoryFiltersCommand}" />
   </UserControl.KeyBindings>
+  <Grid x:Name="Workbench" ColumnDefinitions="*,0">
   <ScrollViewer x:Name="PermissionViewport" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
   <!-- Fit the viewport so filters and status text wrap; MinWidth wins below it, keeping horizontal scrolling. -->
-  <Border Padding="20" MinWidth="650" MaxWidth="{Binding #PermissionViewport.Viewport.Width}">
-  <Grid x:Name="PermissionLayoutRoot" MinWidth="610" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="12">
+  <Border x:Name="InventoryBorder" Padding="20" MinWidth="650" MaxWidth="{Binding #PermissionViewport.Viewport.Width}">
+  <Grid x:Name="PermissionLayoutRoot" MinWidth="610" RowDefinitions="Auto,Auto,Auto,Auto">
     <StackPanel Spacing="8">
-      <TextBlock Classes="standalone-heading" Text="Saved permissions"
+      <TextBlock Classes="standalone-heading saved-only" Text="Saved permissions"
                  AutomationProperties.Name="Permissions" FontSize="18" TextWrapping="Wrap" />
-      <TextBlock Text="Active means the permission is still saved, not that it applies right now. Revoking a permission stops it from being used again, but doesn't stop or undo anything already running."
-                 AutomationProperties.Name="Exact grant scope and evidence limitations" TextWrapping="Wrap" />
-      <TextBlock Text="{Binding PermissionContext}" TextWrapping="Wrap" AutomationProperties.Name="Permission inventory session boundary" />
-      <CheckBox Content="Include used and removed permissions" IsChecked="{Binding ShowRetainedHistory}"
-                AutomationProperties.Name="Explicit retained grant history mode; does not include unrelated sessions" />
+      <TextBlock x:Name="InventoryScope" Classes.standalone-heading="{Binding !IsConversation}" Text="{Binding InventoryContext}" FontSize="16" FontWeight="SemiBold"
+                 TextWrapping="Wrap" AutomationProperties.Name="Permission inventory session boundary" />
+      <TextBlock x:Name="ConversationExpiry" Text="These permissions expire when this conversation ends." TextWrapping="Wrap" />
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8" IsEnabled="{Binding !Busy}">
+        <TextBox x:Name="PermissionSearch" Classes="saved-only" Text="{Binding PermissionSearch}" PlaceholderText="Search this page by name or scope"
+                 PlaceholderForeground="{DynamicResource KoraForegroundBrush}"
+                 IsUndoEnabled="False" AutomationProperties.Name="Search this page of saved permissions" />
+        <ComboBox x:Name="PermissionTypePicker" Classes="saved-only" Grid.Column="1" ItemsSource="{Binding PermissionTypes}"
+                  SelectedItem="{Binding PermissionType}" MinWidth="140" MaxDropDownHeight="460"
+                  AutomationProperties.Name="Permission type on this page"
+                  AutomationProperties.HelpText="Dimmed types have no matches on this page. Change the search or check another page.">
+          <ComboBox.Styles>
+            <Style Selector="ComboBoxItem" x:DataType="vm:PermissionTypeChoice">
+              <Setter Property="IsEnabled" Value="{Binding IsSelectable}" />
+              <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
+            </Style>
+          </ComboBox.Styles>
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:PermissionTypeChoice">
+              <TextBlock Text="{Binding Label}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <Button x:Name="RefreshInventory" Grid.Column="2" Classes="compact-action" Width="32" Height="32"
+                ToolTip.Tip="Refresh permissions" Command="{Binding RefreshCommand}" AutomationProperties.Name="Refresh permissions">
+          <Path Data="M 13,6 A 5,5 0 1 0 13,11 M 13,2 L 13,6 L 9,6" Width="16" Height="16" Stretch="Uniform"
+                Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round" />
+        </Button>
+        <controls:NamedTextBlock Grid.Column="3" Text="{Binding InventoryPage, StringFormat='Page {0}'}"
+                                 IsVisible="{Binding HasPages}" VerticalAlignment="Center" AutomationProperties.Name="Permissions page" />
+        <Button x:Name="NextInventoryPage" Grid.Column="4" Content="Next page" MinHeight="32" IsVisible="{Binding HasNextPage}" Command="{Binding NextCommand}"
+                AutomationProperties.Name="Read next bounded exact grant page" />
+      </Grid>
     </StackPanel>
-    <StackPanel Grid.Row="1" Spacing="8">
-      <Expander x:Name="InventoryTroubleshooting" Header="Troubleshooting filters">
-      <StackPanel Spacing="8">
+    <StackPanel Grid.Row="1" Classes="saved-only" Spacing="8">
       <WrapPanel>
-        <StackPanel Margin="0,0,12,0">
-          <TextBlock Text="How long it lasts" />
-          <ComboBox ItemsSource="{Binding ScopeFilters}" SelectedItem="{Binding ScopeFilter}"
-                    AutomationProperties.Name="Exact stored grant scope filter, Any by default" MinWidth="120" />
-        </StackPanel>
-        <StackPanel Margin="0,0,12,0">
-          <TextBlock Text="Saved status" />
-          <ComboBox ItemsSource="{Binding StatusFilters}" SelectedItem="{Binding StatusFilter}"
-                    IsEnabled="{Binding CanFilterStoredStatus}"
-                    AutomationProperties.Name="Exact stored grant status filter, Any by default" MinWidth="180" />
-        </StackPanel>
-        <StackPanel Margin="0,0,12,0">
-          <TextBlock Text="Action ID (optional)" />
-          <TextBox Text="{Binding ActionIdFilter}" PlaceholderText="bounded.read"
-                   AutomationProperties.Name="Exact canonical lowercase ActionId filter" MinWidth="200" />
-        </StackPanel>
-        <StackPanel Margin="0,0,12,0">
-          <TextBlock Text="Session ID (optional)" />
-          <TextBox Text="{Binding OriginatingSessionFilter}" PlaceholderText="Session ID, or leave empty"
-                   AutomationProperties.Name="Exact original session GUID filter, not current session authority" MinWidth="300" />
-        </StackPanel>
-        <Button Content="Clear filters" Command="{Binding ClearFiltersCommand}"
-                AutomationProperties.Name="Clear exact inventory filters and retire prior results and confirmations" />
-      </WrapPanel>
-      <controls:NamedTextBlock Text="{Binding InventorySummary}" TextWrapping="Wrap"
-                              AutomationProperties.Name="Exact inventory query scan bounds, omitted rows and continuation" />
-      </StackPanel>
-      </Expander>
-      <WrapPanel>
-      <Button Content="Refresh" Command="{Binding RefreshCommand}" AutomationProperties.Name="Refresh permission inventory: exact page and device URI rules" />
-      <Button Content="Next page" Command="{Binding NextCommand}" AutomationProperties.Name="Read next bounded exact grant page" />
       <Button Content="Details" Command="{Binding InspectCommand}" IsVisible="{Binding HasExactSelection}"
               AutomationProperties.Name="Inspect current selected exact grant ID" />
-      <Button Content="Review selected permissions…" Command="{Binding PreviewBatchCommand}" IsVisible="{Binding HasExactBatchSelection}"
+      <Button Content="Review selected permissions…" Command="{Binding PreviewBatchCommand}" IsVisible="{Binding ShowBatchAction}"
               AutomationProperties.Name="Preview every explicitly selected exact grant" />
-      <Button Content="Review selected file-access rules" Command="{Binding PreviewFileAccessRemovalCommand}" IsVisible="{Binding HasFileAccessRemovalSelection}"
+      <Button Content="Review selected file-access rules" Command="{Binding PreviewFileAccessRemovalCommand}" IsVisible="{Binding ShowFileBatchAction}"
               AutomationProperties.Name="Review every selected file-access rule without paths or script names" />
       </WrapPanel>
+      <TextBlock IsVisible="{Binding HasMixedSelection}" TextWrapping="Wrap"
+                 Text="Select only active action permissions or only file-access rules. Remove website rules one at a time." />
     </StackPanel>
-    <Grid Grid.Row="2" RowDefinitions="*,Auto" RowSpacing="12">
-      <controls:ScrollableListBox x:Name="PermissionInventory" ItemsSource="{Binding PermissionRows}" SelectedItem="{Binding SelectedPermission}"
-                                 SelectionMode="Multiple" SelectionChanged="OnSelectionChanged" MaxHeight="360"
-                                 AutomationProperties.Name="Permissions: action permissions and web address rules">
-        <ListBox.ItemTemplate>
-          <DataTemplate x:DataType="vm:PermissionGrantRow">
-            <StackPanel Margin="4" Spacing="5">
-              <TextBlock Text="{Binding ScopeHeading}" IsVisible="{Binding HasScopeHeading}" FontWeight="SemiBold" Margin="0,8,0,4" TextWrapping="Wrap" />
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                <StackPanel>
-                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding Kind}" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding Limits}" TextWrapping="Wrap" />
-                </StackPanel>
-                <Button Grid.Column="1" Content="Remove…" Click="OnReviewRowRemoval"
-                        IsVisible="{Binding CanReviewRemoval}" VerticalAlignment="Center"
-                        AutomationProperties.Name="{Binding Name, StringFormat='Review removal of {0}'}" />
+    <Grid Grid.Row="2" RowDefinitions="Auto,Auto,Auto" Margin="0,8,0,0">
+      <StackPanel x:Name="PermissionResults">
+        <controls:NamedTextBlock x:Name="PermissionFeedback" Text="{Binding Message}" AutomationProperties.Name="Exact grant operation status"
+                                 IsVisible="{Binding !!Message.Length}" Margin="0,0,0,8"
+                                 AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" />
+        <TextBlock Text="Counts on this page" IsVisible="{Binding HasPages}" Classes="muted" Margin="0,0,0,4" />
+      </StackPanel>
+      <StackPanel x:Name="PermissionSections" Grid.Row="1" Spacing="2">
+        <StackPanel.Resources>
+          <DataTemplate x:Key="ActionSectionTemplate" x:DataType="vm:PermissionTypeChoice">
+            <Grid IsVisible="{Binding ShowSection}">
+              <Expander Classes="content-group workbench-section permission-section" Header="{Binding}"
+                        Classes.empty="{Binding !IsSelectable}"
+                        HeaderTemplate="{StaticResource PermissionSectionHeader}" AutomationProperties.Name="{Binding SectionName}"
+                        IsExpanded="{Binding IsExpanded, Mode=TwoWay}"
+                        Collapsed="OnSectionCollapsed" HorizontalAlignment="Stretch">
+                <controls:ScrollableListBox Classes="permission-rows" ItemsSource="{Binding Rows}" IsVisible="{Binding IsSelectable}"
+                    ItemTemplate="{StaticResource PermissionRowTemplate}" SelectionMode="Multiple"
+                    AttachedToVisualTree="OnSectionAttached" SelectionChanged="OnSelectionChanged" MaxHeight="420"
+                    ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{Binding Label, StringFormat='Saved permissions: {0}'}" />
+              </Expander>
+              <Grid Classes="saved-only">
+                <TextBlock Text="{Binding RequestHint}" IsVisible="{Binding HasRequestHint}" Classes="muted"
+                           HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,6,40,0" FontSize="12" IsHitTestVisible="False" />
+                <Button Classes="compact-action section-add" IsVisible="{Binding HasRequestHint}" IsEnabled="False"
+                        AutomationProperties.Name="{Binding Label, StringFormat='Add permission: {0}'}" AutomationProperties.HelpText="{Binding RequestHint}">
+                  <Path />
+                </Button>
               </Grid>
-            </StackPanel>
+            </Grid>
           </DataTemplate>
-        </ListBox.ItemTemplate>
-      </controls:ScrollableListBox>
-      <StackPanel Grid.Row="1" Spacing="8">
+        </StackPanel.Resources>
+        <ItemsControl ItemsSource="{Binding SectionsBeforeWebsites}" ItemTemplate="{StaticResource ActionSectionTemplate}" />
+        <Grid IsVisible="{Binding Websites.ShowSection}">
+          <Expander x:Name="WebsiteRules" Classes="content-group workbench-section permission-section" Header="{Binding Websites}"
+                    Classes.saved-rules="{Binding !IsConversation}" Classes.empty="{Binding !Websites.IsSelectable}"
+                    Classes.editing="{Binding EditingWebsiteRule}" Classes.blocked="{Binding WebsiteRuleUnavailable}"
+                    HeaderTemplate="{StaticResource PermissionSectionHeader}" AutomationProperties.Name="{Binding Websites.SectionName}"
+                    IsExpanded="{Binding Websites.IsExpanded, Mode=TwoWay}"
+                    Collapsed="OnSectionCollapsed" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="6">
+              <TextBlock x:Name="WebsiteRuleBlocker" IsVisible="{Binding WebsiteRuleUnavailable}" TextWrapping="Wrap"
+                         Text="{Binding WebsiteRuleBlocker}" AutomationProperties.LiveSetting="Polite" />
+              <StackPanel x:Name="WebsiteEditor" IsVisible="{Binding EditingWebsiteRule}" Spacing="4">
+                <TextBlock Text="Website address or pattern · across conversations on this device" TextWrapping="Wrap" />
+                <TextBlock Text="{x:Static vm:ExactGrantsViewModel.WebsiteRuleHelp}" TextWrapping="Wrap" />
+                <WrapPanel>
+                  <TextBox x:Name="UriPermissionPattern" Text="{Binding UriPatternInput}" PlaceholderText="https://*.example.com/*"
+                           IsUndoEnabled="False" Width="320" IsEnabled="{Binding !Busy}" Classes.invalid="{Binding HasWebsiteRuleError}"
+                           AutomationProperties.Name="Website address or pattern" />
+                  <Button x:Name="AddUriPermission" Content="Add" Command="{Binding AddUriRuleCommand}" Margin="8,0"
+                          AutomationProperties.Name="Add website rule" />
+                  <Button x:Name="CancelWebsiteRule" Content="Cancel" Click="OnCancelWebsiteRule" IsEnabled="{Binding !Busy}"
+                          AutomationProperties.Name="Cancel adding a website rule" />
+                </WrapPanel>
+                <TextBlock Text="{Binding WebsiteRuleError}" IsVisible="{Binding HasWebsiteRuleError}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource KoraErrorBrush}" AutomationProperties.LiveSetting="Polite" />
+                <Button Content="Clear all website rules" Command="{Binding ClearUriRulesCommand}" IsVisible="{Binding HasWebsiteRules}"
+                        AutomationProperties.Name="Clear only device-local URI permission rules, never exact operation grants or selected groups" />
+              </StackPanel>
+              <controls:ScrollableListBox x:Name="WebsiteInventory" Classes="permission-rows" ItemsSource="{Binding Websites.Rows}" IsVisible="{Binding Websites.IsSelectable}"
+                  ItemTemplate="{StaticResource PermissionRowTemplate}" SelectionMode="Multiple" AttachedToVisualTree="OnSectionAttached" SelectionChanged="OnSelectionChanged"
+                  MaxHeight="420" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Saved permissions: Websites" />
+            </StackPanel>
+          </Expander>
+          <Button x:Name="NewWebsiteRule" Classes="compact-action section-add" Click="OnBeginWebsiteRule"
+                  IsVisible="{Binding CanManageWebsiteRules}" IsEnabled="{Binding CanChangeUriRules}"
+                  ToolTip.Tip="Add website rule" AutomationProperties.Name="New website rule"
+                  AutomationProperties.HelpText="Add an address match, not permission to read a page.">
+            <Path />
+          </Button>
+        </Grid>
+        <ItemsControl ItemsSource="{Binding SectionsAfterWebsites}" ItemTemplate="{StaticResource ActionSectionTemplate}" />
+      </StackPanel>
+      <StackPanel Grid.Row="2" Spacing="8" Margin="0,8,0,0">
         <StackPanel x:Name="SingleReview" IsVisible="{Binding HasInspection}" Spacing="4">
         <TextBlock Text="{Binding InspectionOverview}" TextWrapping="Wrap" />
-        <Expander x:Name="SingleTechnicalDetails" Header="Technical details" IsExpanded="{Binding ShowTechnicalDetailsByDefault, Mode=OneWay}">
+        <TextBlock Text="Saved permissions don't guarantee an action is allowed now." TextWrapping="Wrap" />
+        <TextBlock Text="{Binding InspectionLimits}" TextWrapping="Wrap" />
+        <Expander x:Name="SingleTechnicalDetails" Classes="content-group workbench-section" Header="Technical details" IsExpanded="{Binding ShowTechnicalDetailsByDefault, Mode=OneWay}">
         <TextBox x:Name="ExactInspection" Text="{Binding Inspection, Mode=OneWay}" IsReadOnly="True"
                  AcceptsReturn="True" IsUndoEnabled="False" TextWrapping="Wrap" MaxHeight="132"
                  ScrollViewer.VerticalScrollBarVisibility="Auto"
                  AutomationProperties.Name="Current exact grant inspection" />
         </Expander>
-        <WrapPanel IsVisible="{Binding HasActiveInspection}">
-          <CheckBox Content="I've checked this permission and want to revoke only this one."
-                    IsChecked="{Binding Reviewed}" AutomationProperties.Name="Explicit confirmation of the displayed exact approval ID and revision" />
-          <Button Content="Remove this permission" Command="{Binding RevokeCommand}" AutomationProperties.Name="Confirm revocation of only this exact inspected ID and revision" />
+        <WrapPanel IsVisible="{Binding HasRemovalReview}">
           <Button x:Name="CancelExactRemoval" Content="Cancel" Command="{Binding CancelRemovalCommand}" />
+          <Button Content="Remove permission" Command="{Binding RevokeCommand}" AutomationProperties.Name="Confirm revocation of only this exact inspected ID and revision" />
         </WrapPanel>
-        <Expander x:Name="PermissionHistory" Header="Permission history">
+        <Expander x:Name="PermissionHistory" Classes="content-group workbench-section" Header="Permission history">
         <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
-          <Expander x:Name="HistoryTroubleshooting" Header="Troubleshooting filters and record IDs" IsExpanded="{Binding ShowHistoryDiagnostics}">
+          <Expander x:Name="HistoryTroubleshooting" Classes="content-group workbench-section" Header="Troubleshooting filters and record IDs"
+                    IsVisible="{Binding ShowTechnicalDetailsByDefault}" IsExpanded="{Binding ShowHistoryDiagnostics}">
           <ScrollViewer MaxHeight="180">
           <StackPanel Spacing="8">
           <WrapPanel>
@@ -113,8 +261,8 @@
             </StackPanel>
             <StackPanel Margin="0,0,12,0">
               <TextBlock Text="Started by" />
-              <ComboBox ItemsSource="{Binding HistoryInitiatorFilters}" SelectedValue="{Binding HistoryInitiatorFilter}"
-                        SelectedValueBinding="{Binding Label}" DisplayMemberBinding="{Binding Label}"
+              <ComboBox ItemsSource="{Binding HistoryInitiatorFilters}" SelectedItem="{Binding SelectedHistoryInitiator}"
+                        DisplayMemberBinding="{Binding Label}"
                         AutomationProperties.Name="Exact grant history committed event initiator filter, Any by default" MinWidth="160" />
             </StackPanel>
             <StackPanel Margin="0,0,12,0">
@@ -229,22 +377,20 @@
         </StackPanel>
         <StackPanel IsVisible="{Binding HasBatchInspection}" Spacing="4">
           <TextBlock Text="{Binding BatchOverview}" TextWrapping="Wrap" />
-          <Expander x:Name="BatchTechnicalDetails" Header="Technical details" IsExpanded="{Binding ShowTechnicalDetailsByDefault, Mode=OneWay}">
+          <Expander x:Name="BatchTechnicalDetails" Classes="content-group workbench-section" Header="Technical details" IsExpanded="{Binding ShowTechnicalDetailsByDefault, Mode=OneWay}">
           <TextBox x:Name="ExactBatchInspection" Text="{Binding BatchInspection, Mode=OneWay}" IsReadOnly="True"
                    AcceptsReturn="True" IsUndoEnabled="False" TextWrapping="Wrap" MaxHeight="132"
                    ScrollViewer.VerticalScrollBarVisibility="Auto"
                    AutomationProperties.Name="Complete exact selected batch preview" />
           </Expander>
           <WrapPanel>
-            <CheckBox Content="I've checked every permission listed and want to revoke all of them."
-                      IsChecked="{Binding BatchReviewed}" AutomationProperties.Name="Separate explicit confirmation of the complete exact selected batch" />
-            <Button Content="Remove listed permissions" Command="{Binding RevokeBatchCommand}" AutomationProperties.Name="Atomically revoke only the complete exact reviewed selected batch" />
             <Button Content="Cancel" Command="{Binding CancelRemovalCommand}" />
+            <Button Content="Remove listed permissions" Command="{Binding ConfirmBatchRemovalCommand}" AutomationProperties.Name="Atomically revoke only the complete exact reviewed selected batch" />
           </WrapPanel>
         </StackPanel>
       </StackPanel>
     </Grid>
-    <StackPanel Grid.Row="3" Spacing="8">
+    <StackPanel Grid.Row="3" Spacing="8" Margin="0,8,0,0">
       <StackPanel x:Name="WebsiteReview" IsVisible="{Binding HasUriRemoval}" Spacing="4">
         <TextBlock Text="{Binding UriRemovalReview}" TextWrapping="Wrap" AutomationProperties.Name="Website rule removal review" />
         <WrapPanel>
@@ -253,19 +399,6 @@
           <Button Content="Cancel" Command="{Binding CancelRemovalCommand}" />
         </WrapPanel>
       </StackPanel>
-      <Expander x:Name="WebsiteRules" Header="Manage website rules" IsVisible="{Binding CanManageWebsiteRules}">
-      <StackPanel Spacing="4">
-      <TextBlock Text="Website rules match addresses. They don't grant permission to read pages." TextWrapping="Wrap" />
-      <WrapPanel>
-        <TextBox x:Name="UriPermissionPattern" Text="{Binding UriPatternInput}" PlaceholderText="https://*.example.com/*" MinWidth="300"
-                 AutomationProperties.Name="New device-local URI permission pattern; typing grants nothing" />
-        <Button x:Name="AddUriPermission" Content="Add website rule" Command="{Binding AddUriRuleCommand}"
-                AutomationProperties.Name="Add this URI permission rule using existing address preapproval policy" />
-        <Button Content="Clear all website rules" Command="{Binding ClearUriRulesCommand}"
-                AutomationProperties.Name="Clear only device-local URI permission rules, never exact operation grants or selected groups" />
-      </WrapPanel>
-      </StackPanel>
-      </Expander>
       <StackPanel IsVisible="{Binding HasFileAccessSelection}" Spacing="4">
       <TextBlock Text="{Binding FileAccessInspection}" TextWrapping="Wrap"
                  AutomationProperties.Name="Selected script file-access rule, its scope and handle limitations" />
@@ -285,9 +418,22 @@
                 AutomationProperties.Name="Cancel the current file-access removal review without changing rules" />
       </WrapPanel>
       </StackPanel>
+      <Button x:Name="ManageSavedPermissions" Content="Manage saved permissions" Click="OnManageSavedPermissions" />
     </StackPanel>
-    <controls:NamedTextBlock Grid.Row="4" Text="{Binding Message}" AutomationProperties.Name="Exact grant operation status" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" />
   </Grid>
   </Border>
   </ScrollViewer>
+  <Grid x:Name="DocumentPane" Grid.Column="1" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="8" Margin="12"
+        IsVisible="False">
+    <Button x:Name="BackToPermissions" Content="Back to permissions" Click="OnBackToPermissions" />
+    <WrapPanel x:Name="SourceTabs" Grid.Row="1" AutomationProperties.Name="Open permission documents" />
+    <TextBlock x:Name="DocumentHeading" Grid.Row="2" FontWeight="SemiBold" TextWrapping="Wrap" />
+    <Grid Grid.Row="3" ColumnDefinitions="*,Auto">
+      <ContentControl x:Name="DocumentBody" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+      <Expander x:Name="SourceFiles" Grid.Column="1" Classes="content-group workbench-section" Header="Files" IsVisible="False" MaxWidth="220">
+        <TreeView x:Name="SourceTree" AutomationProperties.Name="Files in this skill" />
+      </Expander>
+    </Grid>
+  </Grid>
+  </Grid>
 </UserControl>

@@ -626,7 +626,9 @@ internal sealed partial class SessionsWindowController(
             if (disposed || !main.CanRevealPrivatePresentation || OpenPermissionGrants is null || !admitted())
             { throw new InvalidOperationException("The selected session permission surface is unavailable."); }
             var source = model;
-            OpenPermissionGrants(target, name, () => !disposed && ReferenceEquals(model, source) && admitted());
+            var lifetime = interaction?.SessionView.CapturePermissionLifetime();
+            OpenPermissionGrants(target, name, () => !disposed && ReferenceEquals(model, source)
+                && lifetime?.Invoke() != false && admitted());
         };
         model.PresentEvidenceDetails = (page, admitted, validate) =>
         {
@@ -835,6 +837,7 @@ internal sealed partial class SessionsWindowController(
 
         if (disposed) { return; }
         details?.RevokeSession(session);
+        interaction?.SessionView.RevokeConversationPermissions(session);
         if (model is { } state)
         {
             state.RevokeSessionPresentation(session);

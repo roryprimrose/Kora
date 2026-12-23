@@ -386,6 +386,7 @@ public sealed partial class WindowsOllamaToolTransportTests
         sent.RootElement.EnumerateObject().Select(field => field.Name).Should()
             .BeEquivalentTo("model", "messages", "stream", "think", "truncate", "shift");
         sent.RootElement.GetProperty("messages").EnumerateArray().Select(message => message.GetProperty("content").GetString())
-            .Should().Equal("Tools are host-mediated observations.", "Return the actual application version.");
+            .Should().Equal("Tools are host-mediated observations.\n\n" + SensitiveDataInstruction.File.Text,
+                "Return the actual application version.");
     }
 }

@@ -5,6 +5,7 @@ using Kora.Application.Definitions;
 using Kora.Application.UnitTests.Configuration;
 using Kora.Core.Auditing;
 using Kora.Core.Customizations;
+using Kora.Core.Dependencies;
 using Kora.Core.Artifacts;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -283,6 +284,35 @@ public sealed partial class InstructionEditorTests
         files.Writes.Should().Be(failure is "after-write" ? 1 : 0);
         if (failure is "storage" or "after-write")
         { use.IsDisabled(files.Source.Id).Should().BeTrue(); f.Audit.Events.Last().Outcome.Should().Be(SecurityAuditOutcome.Unknown); }
+    }
+
+    [Fact]
+    public async Task RequiredInstructionIgnoresSavedOffStateAndRefusesUseChangesOrWrites()
+    {
+        await using var f = new Fixture();
+        var files = new CustomizationFiles();
+        var use = new ArtifactUsePreferences(new LocalSharedSkillPreferencesTests.Store());
+        var service = new CustomizationManagementService(files, f.Admission, use, f.Catalogue, f.Audit);
+        var source = files.Source with
+        {
+            Id = SensitiveDataInstruction.Id, Scope = CustomizationScope.BuiltIn, IsReadOnly = true,
+        };
+        use.SetDisabled(source.Id, true);
+        var revision = use.Revision;
+        service.IsDisabled(source).Should().BeFalse();
+        foreach (var disabled in new[] { true, false })
+        {
+            var change = () => service.SetDisabled(source, disabled, (_, _) => Task.FromResult(true), f.Eligible,
+                TestContext.Current.CancellationToken);
+            await change.Should().ThrowAsync<InvalidOperationException>().WithMessage("*always on*");
+        }
+        var save = () => service.Save(source, null, files.Current.Files, _ => Task.FromResult(true), f.Eligible,
+            TestContext.Current.CancellationToken);
+        await save.Should().ThrowAsync<InvalidOperationException>().WithMessage("*read-only*");
+        use.Revision.Should().Be(revision);
+        files.Reads.Should().Be(0);
+        files.Writes.Should().Be(0);
+        f.Audit.Events.Should().BeEmpty();
     }
 
     [Fact]

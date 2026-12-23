@@ -122,6 +122,11 @@ public sealed partial class ClaudeMessagesRuntimeTests
         second.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
         second.Message.Should().BeOfType<ModelFinalResponse>().Which.Answer.Should().Be("genuine exact answer");
         admitted.Should().HaveCount(4, "each round's Count Tokens and Messages POSTs are admitted separately");
+        foreach (var post in admitted)
+        {
+            using var wire = JsonDocument.Parse(post.Body.ToArray());
+            AssertSystemInstruction(wire.RootElement, context.SystemPolicy);
+        }
         System.Text.Encoding.UTF8.GetString(fixture.Requests.Last(item => item.Method is "POST").Body)
             .Should().Contain("notes.txt").And.Contain("The script ran.");
     }

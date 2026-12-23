@@ -7,6 +7,8 @@ namespace Kora;
 internal sealed record McpDisplayedServer(McpCapabilityManagerView View, string SourceLabel,
     string ScopeLabel, bool IsEffective, string? UnavailableReason = null)
 {
+    internal long SourceRevision { get; init; }
+
     internal IEnumerable<McpCapabilityRow> Rows => View.Items.Select(capability =>
     {
         var selected = View.Selection.IsEnabled(View.ServerId, capability.Kind, capability.Id);

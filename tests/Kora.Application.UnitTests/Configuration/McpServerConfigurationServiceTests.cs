@@ -1,7 +1,11 @@
 using AwesomeAssertions;
 
 using Kora.Application.Configuration;
+using Kora.Application.Mcp;
+using Kora.Core.Artifacts;
+using Kora.Core.Authorization;
 using Kora.Core.Configuration;
+using Kora.Core.Customizations;
 using Kora.Core.Dependencies;
 using Kora.Core.Mcp;
 
@@ -9,6 +13,50 @@ namespace Kora.Application.UnitTests.Configuration;
 
 public sealed class McpServerConfigurationServiceTests : IDisposable
 {
+    [Theory]
+    [InlineData("local", true)]
+    [InlineData("web", false)]
+    public async Task PermissionSummaryRequiresOneMatchingFileAndServerWithoutDisclosingValues(string transport, bool local)
+    {
+        Directory.CreateDirectory(root);
+        var path = Path.Combine(root, "server.json");
+        var second = Path.Combine(root, "other.json");
+        var text = transport is "local" ? """{"servers":{"secret":{"command":"secret.exe"}}}"""
+            : """{"servers":{"secret":{"url":"https://example.test/private","headers":{"Token":"secret"}}}}""";
+        File.WriteAllText(path, text);
+        var preferences = new Preferences(new([], [], [], [], [path], []));
+        using var service = new McpServerConfigurationService(new Paths(Path.Combine(root, "kora")),
+            preferences, Path.Combine(root, "empty-profile"));
+        var token = TestContext.Current.CancellationToken;
+        ExactOperationBinding Binding(CustomizationScope scope, string? sourcePath = null)
+        {
+            var digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
+            var declared = sourcePath is null ? digest : Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+                System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new McpReviewSource("secret", sourcePath, digest))));
+            return new("mcp.read-only", "mcp", "test", digest, declared, digest, digest, digest, digest,
+                digest, digest, digest, new(1), new(PermissionGrantArtifactKind.McpServer, scope));
+        }
+        var exact = Binding(CustomizationScope.User);
+        var summary = await service.InspectMatchingConfigurationAsync(exact, () => true, token);
+        summary.Should().Be(new McpServerConfigurationService.MatchingConfiguration(CustomizationScope.User, local));
+        summary!.ToString().Should().NotContain("secret").And.NotContain("example.test");
+        var qualified = Binding(CustomizationScope.User, path);
+        (await service.InspectMatchingConfigurationAsync(qualified, () => true, token))!.VerifiedServerId
+            .Should().Be(ArtifactUseIdentity.McpServerId(path, "secret"));
+        (await service.InspectMatchingConfigurationAsync(Binding(CustomizationScope.User, second), () => true, token))!
+            .VerifiedServerId.Should().BeNull();
+        (await service.InspectMatchingConfigurationAsync(exact, () => false, token)).Should().BeNull();
+        (await service.InspectMatchingConfigurationAsync(Binding(CustomizationScope.Kora), () => true, token)).Should().BeNull();
+        File.WriteAllText(second, text);
+        preferences.Settings = new([], [], [], [], [path, second], []);
+        (await service.InspectMatchingConfigurationAsync(qualified, () => true, token)).Should().BeNull();
+        (await service.InspectMatchingConfigurationAsync(exact, () => true, token)).Should().BeNull();
+        preferences.Settings = new([], [], [], [], [path], []);
+        File.WriteAllText(path, """{"servers":{"a":{"command":"a"},"b":{"command":"b"}}}""");
+        (await service.InspectMatchingConfigurationAsync(exact, () => true, token)).Should().BeNull();
+        (await service.InspectMatchingConfigurationAsync(Binding(CustomizationScope.User), () => true, token)).Should().BeNull();
+    }
+
     private readonly string root = Path.Combine(
         Directory.GetCurrentDirectory(),
         "artifacts",

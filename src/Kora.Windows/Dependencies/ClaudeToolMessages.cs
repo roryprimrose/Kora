@@ -16,7 +16,7 @@ internal static class ClaudeToolMessages
     internal static List<ChatMessage> CreateMessages(ModelToolRequest request)
     {
         ModelToolChatMessages.Validate(request.Context, request.Messages, request.ChatMessages);
-        List<ChatMessage> messages = [new(ChatRole.System, request.Context.SystemPolicy)];
+        List<ChatMessage> messages = [new(ChatRole.System, SensitiveDataInstruction.ApplyTo(request.Context.SystemPolicy))];
         foreach (var message in request.ChatMessages)
         {
             foreach (var content in message.Contents)

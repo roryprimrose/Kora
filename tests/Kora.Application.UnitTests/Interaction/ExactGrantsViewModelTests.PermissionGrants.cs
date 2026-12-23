@@ -16,18 +16,331 @@ namespace Kora.Application.UnitTests.Interaction;
 public sealed partial class ExactGrantsViewModelTests
 {
     [Fact]
-    public async Task LegacyInventoryConstructionHasNoImplicitUriManagementAndKeepsExplicitHistoryMode()
+    public async Task TypeChoicesFollowPageAndSearchBeforeTypeFilteringAndNeverStrandASelection()
+    {
+        await using var f = new Fixture(managementView: true);
+        var state = f.State;
+        var choices = state.PermissionTypes;
+        choices.Select(item => item.Label).Should().Equal("All types", "File access", "Websites", "Skills", "Scripts",
+            "Programs", "Tools", "MCP servers", "Agents", "Instructions", "Prompts", "Other actions");
+        choices.Where(item => item.IsSelectable).Should().ContainSingle().Which.Should().BeSameAs(state.PermissionType);
+        var script = ExactCopy(f.Preview, "script.run", OperationGrantScope.Never, new(PermissionGrantArtifactKind.Tool, label: "Image cleanup"));
+        f.Store.Additional = [script, ExactCopy(f.Preview, "script.web", OperationGrantScope.Perpetual,
+            new(PermissionGrantArtifactKind.Uri, label: "example.org"))];
+        f.Store.Next = new("store", 1, new string('a', 64), Guid.NewGuid());
+        await state.RefreshAsync(f.Token);
+        state.InventoryPage.Should().Be(1);
+        state.HasPages.Should().BeTrue();
+        state.HasNextPage.Should().BeTrue();
+        var scripts = choices.Single(item => item.Label is "Scripts");
+        scripts.SectionName.Should().Be("Scripts (1)");
+        state.PermissionType = scripts;
+        state.PermissionRows.Should().ContainSingle().Which.Name.Should().Be("Image cleanup");
+        choices.Where(item => item.IsSelectable).Select(item => item.Label).Should().Equal("All types", "Websites", "Scripts", "Other actions");
+        await state.RefreshAsync(f.Token);
+        state.PermissionType.Should().BeSameAs(scripts);
+        state.PermissionSearch = "example";
+        scripts.SectionName.Should().Be("Scripts (0)");
+        state.Websites.SectionName.Should().Be("Websites (1)");
+        state.PermissionType.Should().BeSameAs(choices[0]);
+        state.PermissionRows.Should().ContainSingle().Which.Name.Should().Be("example.org");
+        scripts.IsSelectable.Should().BeFalse();
+        state.PermissionType = scripts;
+        state.PermissionType.Should().BeSameAs(choices[0]);
+        state.PermissionSearch = string.Empty;
+        state.PermissionType = scripts;
+        f.Store.Current = null;
+        f.Store.Additional = [];
+        f.Store.Next = null;
+        await state.NextAsync(f.Token);
+        state.InventoryPage.Should().Be(2);
+        state.HasPages.Should().BeTrue();
+        state.HasNextPage.Should().BeFalse();
+        state.PermissionRows.Should().BeEmpty();
+        state.PermissionType.Should().BeSameAs(choices[0]);
+        choices.Where(item => item.IsSelectable).Should().ContainSingle().Which.Should().BeSameAs(choices[0]);
+        state.IsVerifiedEmpty.Should().BeFalse();
+        state.Message.Should().BeEmpty();
+        state.HasPages.Should().BeTrue();
+        state.RefreshCommand.CanExecute(null).Should().BeTrue();
+        f.Store.Current = script;
+        await state.RefreshAsync(f.Token);
+        state.HasPages.Should().BeFalse();
+        state.PermissionType = scripts;
+        var row = state.PermissionRows.Single();
+        state.SelectedPermission = row;
+        await state.ReviewRowRemovalAsync(row, f.Token);
+        await state.RevokeCommand.ExecuteAsync();
+        scripts.HasCount.Should().BeFalse("a retired page cannot report a verified count");
+        state.PermissionType.Should().BeSameAs(choices[0]);
+        state.HasInspection.Should().BeFalse();
+        state.SelectedPermission.Should().BeNull();
+        scripts.IsSelectable.Should().BeFalse();
+        await state.RefreshAsync(f.Token);
+        state.PermissionRows.Should().BeEmpty();
+        state.IsVerifiedEmpty.Should().BeTrue();
+        scripts.SectionName.Should().Be("Scripts (0)");
+        f.Store.Revokes.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARemovedPermissionCannotBeReopenedFromStaleDetailsOrHistory(bool history)
+    {
+        await using var f = new Fixture(managementView: true);
+        await f.State.RefreshAsync(f.Token);
+        var row = f.State.PermissionRows.Single();
+        f.State.SelectedPermission = row;
+        await f.State.InspectAsync(f.Token);
+        f.Store.Current = f.Preview with { Grant = f.Preview.Grant.Revoke("removed") };
+        if (history) { await f.State.ReadHistoryAsync(f.Token); }
+        else { await f.State.InspectAsync(f.Token); }
+        f.State.PermissionRows.Should().BeEmpty();
+        f.State.SelectedPermission.Should().BeNull();
+        f.State.CaptureVoiceHistoryTarget().Should().BeNull();
+        f.State.HasInspection.Should().BeFalse();
+        f.State.Message.Should().Contain("Refresh");
+        f.Store.Revokes.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task ConversationInventoryOmitsEndedOrSupersededSessionGenerationsAndAllDeviceChoices()
+    {
+        await using var f = new Fixture();
+        var session = f.Preview.Grant.ApprovedProposal.Request.SessionId;
+        using var state = new ExactGrantsViewModel(f.Store, f.Control, f.Access, () => true,
+            NullLogger<ExactGrantsViewModel>.Instance, managementView: true, managementSession: session);
+        var original = ExactCopy(f.Preview, "script.run", OperationGrantScope.Session);
+        var refusal = ExactCopy(f.Preview, "script.web", OperationGrantScope.Never) with { OriginSessionRemoved = true, OriginSession = null };
+        f.Store.Additional =
+        [
+            original with { OriginSession = new(session, new(2), true) },
+            ExactCopy(f.Preview, "script.program", OperationGrantScope.Session) with { OriginSession = new(session, new(1), false) },
+            refusal,
+        ];
+        await state.RefreshAsync(f.Token);
+        state.Records.Should().BeEmpty();
+        state.PermissionRows.Should().BeEmpty();
+        state.PermissionTypes.Skip(1).Should().OnlyContain(item => !item.ShowSection);
+        state.PermissionTypes.Single(item => item.Label is "Scripts").IsSelectable.Should().BeFalse();
+        using var device = new ExactGrantsViewModel(f.Store, f.Control, f.Access, () => true,
+            NullLogger<ExactGrantsViewModel>.Instance, managementView: true);
+        await device.RefreshAsync(f.Token);
+        device.Records.Should().Equal(f.Preview, refusal);
+        device.PermissionRows.Select(item => item.Effect).Should().Equal("Allow · Always", "Never allow");
+    }
+
+    [Fact]
+    public async Task IndependentRetainedInventoryStillInspectsInactiveRowsWithoutOfferingRemoval()
+    {
+        await using var f = new Fixture();
+        var revoked = ExactCopy(f.Preview, "script.run", OperationGrantScope.Perpetual);
+        f.Store.Additional = [revoked with { Grant = revoked.Grant.Revoke("removed") },
+            ExactCopy(f.Preview, WebPageAccessBinding.ActionId, OperationGrantScope.Once)];
+        await f.State.RefreshAsync(f.Token);
+        var inactive = f.State.PermissionRows.Single(row => !row.CanReviewRemoval);
+        f.State.SelectedPermission = inactive;
+        await f.State.InspectAsync(f.Token);
+        f.State.InspectionOverview.Should().Contain("Always · Revoked");
+        f.State.HasActiveInspection.Should().BeFalse();
+        f.State.SetPermissionSelection([inactive, f.State.PermissionRows[0]]);
+        f.State.HasExactBatchSelection.Should().BeFalse();
+        f.State.SelectedPermission = f.State.PermissionRows.Single(row => row.Kind is "Read a web page");
+        await f.State.InspectAsync(f.Token);
+        f.State.InspectionOverview.Should().Contain("One use. Only the originally approved address.");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OnlyACompleteUnfilteredActiveInventoryCanShowTheEmptyScope(bool named)
+    {
+        await using var f = new Fixture(managementView: true, managementSession: named ? new(Guid.NewGuid()) : null);
+        f.Store.Current = null;
+        f.State.IsVerifiedEmpty.Should().BeFalse();
+        f.Store.BeforePage = () =>
+        {
+            f.State.Message.Should().StartWith("Reading saved permissions");
+            f.State.IsVerifiedEmpty.Should().BeFalse();
+            f.State.PermissionTypes.Should().OnlyContain(type => !type.HasCount);
+        };
+        await f.State.RefreshAsync(f.Token);
+        var empty = named ? "No permissions for this conversation" : string.Empty;
+        f.State.Message.Should().Be(empty);
+        f.State.IsVerifiedEmpty.Should().BeTrue();
+        f.State.PermissionSearch = "folder";
+        f.State.Message.Should().Be(named ? "No saved permissions match this view." : string.Empty);
+        f.State.IsVerifiedEmpty.Should().BeFalse();
+        f.State.PermissionSearch = string.Empty;
+        f.State.Message.Should().Be(empty);
+        f.State.IsVerifiedEmpty.Should().BeTrue();
+        f.State.ScopeFilter = "Never";
+        await f.State.RefreshAsync(f.Token);
+        f.State.IsVerifiedEmpty.Should().BeFalse();
+        f.State.Message.Should().Be(named ? "No saved permissions match this view." : string.Empty);
+        f.State.ClearFilters();
+        f.Store.Next = new("store", 1, new string('a', 64), Guid.NewGuid());
+        await f.State.RefreshAsync(f.Token);
+        f.State.IsVerifiedEmpty.Should().BeFalse();
+        f.State.PermissionSearch = "script";
+        f.State.NextCommand.CanExecute(null).Should().BeTrue();
+        f.State.Message.Should().Be(named ? "Choose Next page to check more saved records." : string.Empty);
+        f.State.ClearFilters();
+        f.Store.Next = null;
+        f.State.ActionIdFilter = "script.run";
+        await f.State.RefreshAsync(f.Token);
+        f.State.IsVerifiedEmpty.Should().BeFalse();
+        f.State.Message.Should().Be(named ? "No saved permissions match this view." : string.Empty);
+    }
+
+    [Fact]
+    public async Task FailedOrPrivateInventoryRetiresThePreviousVerifiedEmptyResult()
+    {
+        await using var f = new Fixture(managementView: true);
+        f.Store.Current = null;
+        await f.State.RefreshAsync(f.Token);
+        f.State.IsVerifiedEmpty.Should().BeTrue();
+        f.Store.BeforePage = () => throw new IOException("private detail");
+        f.State.RefreshCommand.Execute(null);
+        f.State.IsVerifiedEmpty.Should().BeFalse();
+        f.State.Message.Should().Contain("couldn't read").And.Contain("Refresh").And.NotContain("private detail");
+        f.State.PermissionTypes.Should().OnlyContain(type => !type.HasCount);
+        f.Access.CanInspect = false;
+        f.State.RefreshCommand.Execute(null);
+        f.State.Message.Should().StartWith("Permissions are private.");
+        f.State.PermissionTypes.Should().OnlyContain(type => !type.HasCount);
+        f.State.IsVerifiedEmpty.Should().BeFalse();
+        f.State.RetirePresentation();
+        f.State.Message.Should().Contain("hid the private list");
+        f.State.IsVerifiedEmpty.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task PageSearchReheadsMatchesAndRetiresHiddenReviewsWithoutReadingOrChangingGrants()
+    {
+        await using var f = new Fixture(managementView: true);
+        f.Store.Additional = [ExactCopy(f.Preview, "script.run", OperationGrantScope.Never,
+            new(PermissionGrantArtifactKind.Tool, label: "Tidy photos"))];
+        await f.State.RefreshAsync(f.Token);
+        var first = f.State.PermissionRows[0];
+        f.State.SelectedPermission = first;
+        await f.State.ReviewRowRemovalAsync(first, f.Token);
+        f.State.HasRemovalReview.Should().BeTrue();
+        f.State.PermissionSearch = "PHOTO never device";
+        f.State.PermissionRows.Should().ContainSingle().Which.ScopeHeading.Should().Be("Across conversations on this device");
+        f.State.HasRemovalReview.Should().BeFalse();
+        f.State.SelectedPermission.Should().BeNull();
+        f.State.PermissionType = f.State.PermissionTypes.Single(type => type.Label is "Websites");
+        f.State.PermissionType.Label.Should().Be("All types");
+        f.State.PermissionSearch = "not present";
+        f.State.PermissionRows.Should().BeEmpty();
+        f.State.Message.Should().BeEmpty();
+        f.State.PermissionTypes.Skip(1).Should().OnlyContain(type => type.ShowSection && type.HasCount && type.Rows.IsEmpty);
+        f.State.PermissionSearch = "photo";
+        f.State.PermissionType = f.State.PermissionTypes.Single(type => type.Label is "Scripts");
+        var row = f.State.PermissionRows.Single();
+        row.Name.Should().Be("Tidy photos");
+        row.Effect.Should().Be("Never allow");
+        f.State.SelectedPermission = row;
+        await f.State.InspectAsync(f.Token);
+        f.State.HasRemovalReview.Should().BeFalse();
+        f.State.InspectionLimits.Should().Contain("Only this exact script");
+        f.State.CanRevoke.Should().BeFalse();
+        (await f.State.IsCurrentComponentAsync(first, f.Token)).Should().BeFalse();
+        (await f.State.IsCurrentComponentAsync(row, f.Token)).Should().BeTrue();
+        f.Store.BeforeRead = () => f.Access.ControlRevision++;
+        (await f.State.IsCurrentComponentAsync(row, f.Token)).Should().BeFalse();
+        f.State.RetirePresentation();
+        f.State.PermissionSearch.Should().BeEmpty();
+        f.State.PermissionType.Label.Should().Be("All types");
+        f.Store.Pages.Should().Be(1);
+        f.Store.Revokes.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NativeRemovalIsAnIndependentDecisionOnTheDisplayedSelection(bool batch)
+    {
+        await using var f = new Fixture(managementView: true);
+        f.Store.Additional = [ExactCopy(f.Preview, "script.program", OperationGrantScope.Never)];
+        await f.State.RefreshAsync(f.Token);
+        var row = f.State.PermissionRows[0];
+        f.State.SelectedPermission = row;
+        var confirm = batch ? f.State.ConfirmBatchRemovalCommand : f.State.RevokeCommand;
+        if (batch)
+        {
+            f.State.SetPermissionSelection(f.State.PermissionRows);
+            await f.State.PreviewBatchAsync(f.Token);
+        }
+        else { await f.State.ReviewRowRemovalAsync(row, f.Token); }
+        f.Store.Revokes.Should().Be(0);
+        f.State.Reviewed.Should().BeFalse();
+        f.State.BatchReviewed.Should().BeFalse();
+        confirm.CanExecute(null).Should().BeTrue();
+        await confirm.ExecuteAsync();
+        f.Store.Revokes.Should().Be(1);
+        f.State.Message.Should().Contain("verified");
+        f.State.PermissionRows.Should().BeEmpty();
+        confirm.CanExecute(null).Should().BeFalse();
+        f.Store.Additional[0].Grant.Status.Should().Be(batch ? OperationGrantStatus.Revoked : OperationGrantStatus.Active);
+    }
+
+    [Fact]
+    public async Task NativeBatchMustNotFollowAFilteredSelectionOrTurnALostReadbackIntoSuccess()
+    {
+        await using var f = new Fixture(managementView: true);
+        f.Store.Additional = [ExactCopy(f.Preview, "script.web", OperationGrantScope.Perpetual,
+            new(PermissionGrantArtifactKind.Uri, label: "example.net"))];
+        await f.State.RefreshAsync(f.Token);
+        f.State.SetPermissionSelection(f.State.PermissionRows);
+        await f.State.PreviewBatchCommand.ExecuteAsync();
+        var confirm = f.State.ConfirmBatchRemovalCommand;
+        confirm.CanExecute(null).Should().BeTrue();
+        f.State.PermissionSearch = "example";
+        await confirm.ExecuteAsync();
+        f.Store.Revokes.Should().Be(0);
+        f.State.PermissionSearch = "";
+        f.State.SetPermissionSelection(f.State.PermissionRows);
+        await f.State.PreviewBatchCommand.ExecuteAsync();
+        f.Store.AfterRevoke = () => f.Store.ReadFailure = new IOException("private body");
+        var remove = () => confirm.ExecuteAsync();
+        var exception = (await remove.Should().ThrowAsync<IOException>()).Which;
+        f.State.ReportFailure(exception);
+        f.State.Message.Should().Contain("may have been saved").And.NotContain("private body");
+        f.Store.Revokes.Should().Be(1);
+        confirm.CanExecute(null).Should().BeFalse();
+        f.State.PermissionRows.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ReviewAndComponentAccessRejectTargetSubstitutionEvenWhenExecutionBindingIsEqual()
+    {
+        await using var f = new Fixture(managementView: true);
+        await f.State.RefreshAsync(f.Token);
+        var row = f.State.PermissionRows.Single();
+        f.State.SelectedPermission = row;
+        var changed = Target(f.Preview, PermissionGrantArtifactKind.Tool, CustomizationScope.User, "Different tool");
+        f.Store.Current = changed with { Grant = changed.Grant with { Id = f.Preview.Grant.Id } };
+        (await f.State.IsCurrentComponentAsync(row, f.Token)).Should().BeFalse();
+        await f.State.ReviewRowRemovalAsync(row, f.Token);
+        f.State.HasRemovalReview.Should().BeFalse();
+        f.State.CanRevoke.Should().BeFalse();
+        f.Store.Revokes.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task LegacyInventoryConstructionHasNoImplicitUriManagementAndUsesTheUnfilteredQuery()
     {
         await using var f = new Fixture();
         using var model = new ExactGrantsViewModel(f.Store, f.Control, f.Access, () => true,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<ExactGrantsViewModel>.Instance);
         model.PermissionContext.Should().Be("Retained grant inventory");
-        model.CanFilterStoredStatus.Should().BeTrue();
-        model.ShowRetainedHistory = true;
-        model.ShowRetainedHistory = false;
         model.StatusFilter.Should().Be("Any");
         model.CanChangeUriRules.Should().BeFalse();
         await model.RefreshAsync(f.Token);
+        f.Store.LastQuery.Should().Be(ExactGrantQuery.Unfiltered);
         model.Records.Should().ContainSingle();
     }
 
@@ -49,28 +362,27 @@ public sealed partial class ExactGrantsViewModelTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ManagementViewsDefaultToActiveAndRequireExplicitScopedHistory(bool sessionView)
+    public async Task ManagementViewsCannotOptBackIntoRemovedOrSpentDecisions(bool sessionView)
     {
         HostId<SessionIdentity>? session = sessionView ? new(Guid.NewGuid()) : null;
         await using var f = new Fixture(managementView: true, managementSession: session);
         f.State.PermissionContext.Should().Be(sessionView ? "Only in Unnamed conversation" : "Across conversations on this device");
-        f.State.CanFilterStoredStatus.Should().BeFalse();
+        var once = ExactCopy(f.Preview, "script.run", OperationGrantScope.Once);
+        var removed = ExactCopy(f.Preview, "script.web", OperationGrantScope.Perpetual);
+        f.Store.Additional = [once, once with { Grant = once.Grant with { Id = new(Guid.NewGuid()), Status = OperationGrantStatus.Consumed } },
+            removed with { Grant = removed.Grant.Revoke("removed") }];
         await f.State.RefreshAsync(f.Token);
-        f.Store.LastQuery.Should().Be(new ExactGrantQuery(status: OperationGrantStatus.Active,
+        f.Store.LastQuery.Should().Be(new ExactGrantQuery(sessionView ? OperationGrantScope.Session : null, status: OperationGrantStatus.Active,
             managementView: true, managementSession: session));
         f.State.SelectedPermission = f.State.PermissionRows[0];
-        f.State.ShowRetainedHistory = true;
-        f.State.ShowRetainedHistory = true;
+        f.State.StatusFilter = "Revoked";
         f.State.PermissionRows.Should().BeEmpty();
         f.State.SelectedPermission.Should().BeNull();
-        f.State.CanFilterStoredStatus.Should().BeTrue();
         await f.State.RefreshAsync(f.Token);
-        f.Store.LastQuery.Should().Be(new ExactGrantQuery(managementView: true, managementSession: session,
-            includeOnceHistory: true));
-        f.State.StatusFilter = "Revoked";
-        f.State.ClearFilters();
-        f.State.StatusFilter.Should().Be("Any");
-        f.State.ShowRetainedHistory = false;
+        f.Store.LastQuery.Should().Be(new ExactGrantQuery(sessionView ? OperationGrantScope.Session : null, status: OperationGrantStatus.Active,
+            managementView: true, managementSession: session));
+        f.State.Records.Should().Equal(f.Preview);
+        f.State.PermissionRows.Should().ContainSingle();
         f.State.ClearFilters();
         f.State.StatusFilter.Should().Be("Active");
         await f.State.RefreshAsync(f.Token);
@@ -133,6 +445,92 @@ public sealed partial class ExactGrantsViewModelTests
         f.State.Invoking(state => state.SetPermissionSelection([current, current])).Should().Throw<InvalidOperationException>();
         f.State.ReportFailure(new IOException("private"));
         f.State.PermissionRows.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task WebsiteEditorChecksTheAddressBeforeAllowingAnExplicitAddAndRetiresPrivateInput()
+    {
+        var preferences = new UriPreferences { Settings = PreapprovedUriSettings.Create(["https://example.com/*"]) };
+        var audit = new UriAudit();
+        await using var f = new Fixture(uris: new PreapprovedUriConfigurationService(preferences, audit), managementView: true);
+        await f.State.RefreshAsync(f.Token);
+        var model = f.State;
+        model.EditingWebsiteRule.Should().BeFalse();
+        model.Websites.IsExpanded.Should().BeTrue();
+        model.BeginWebsiteRule();
+        model.EditingWebsiteRule.Should().BeTrue();
+        model.AddUriRuleCommand.CanExecute(null).Should().BeFalse();
+        model.UriPatternInput = "https://name@example.org/path";
+        model.HasWebsiteRuleError.Should().BeTrue();
+        model.WebsiteRuleError.Should().NotContain("name@example.org");
+        await model.AddUriRuleCommand.ExecuteAsync();
+        model.UriPatternInput = "HTTPS://EXAMPLE.COM:443/*";
+        model.WebsiteRuleError.Should().Contain("already saved");
+        await model.AddUriRuleCommand.ExecuteAsync();
+        model.UriPatternInput = "https://valid.example.org/";
+        model.AddUriRuleCommand.CanExecute(null).Should().BeTrue();
+        model.CancelWebsiteRule();
+        model.UriPatternInput.Should().BeEmpty();
+        model.EditingWebsiteRule.Should().BeFalse();
+        model.BeginWebsiteRule();
+        model.UriPatternInput = "https://valid.example.org/";
+        f.Access.CanInspect = false;
+        model.SynchronizeAuthority();
+        model.EditingWebsiteRule.Should().BeFalse();
+        model.WebsiteRuleUnavailable.Should().BeTrue();
+        model.UriPatternInput.Should().BeEmpty();
+        model.Invoking(state => state.BeginWebsiteRule()).Should().Throw<InvalidOperationException>();
+        preferences.Saves.Should().Be(0);
+        audit.Events.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task WebsiteAdmissionRecoveryDoesNotRestoreAnEditorOrReviveAConfirmation()
+    {
+        await using var f = new Fixture();
+        var preferences = new UriPreferences { Settings = PreapprovedUriSettings.Create(["https://example.com/*"]) };
+        var audit = new UriAudit();
+        var pending = false;
+        using var model = new ExactGrantsViewModel(f.Store, f.Control, f.Access, () => f.Eligible,
+            NullLogger<ExactGrantsViewModel>.Instance, new(f.Store, new PreapprovedUriConfigurationService(preferences, audit)),
+            () => !pending, managementView: true, uriBlocker: () => pending ? "Answer the Details question in Chat." : null);
+        await model.RefreshAsync(f.Token);
+        var row = model.PermissionRows.Single(item => item.Grant is UriPermissionGrant);
+        model.SelectedPermission = row;
+        await model.ReviewRowRemovalAsync(row, f.Token);
+        model.CanConfirmUriRemoval.Should().BeTrue();
+        var states = new List<bool>();
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is nameof(model.CanChangeUriRules)) { states.Add(model.CanChangeUriRules); }
+        };
+        pending = true;
+        model.SynchronizeAuthority();
+        model.WebsiteRuleBlocker.Should().Contain("Details question");
+        model.HasUriRemoval.Should().BeFalse();
+        pending = false;
+        model.SynchronizeAuthority();
+        states.Should().Equal(false, true);
+        model.WebsiteRuleBlocker.Should().BeNull();
+        model.RemoveUriRuleCommand.CanExecute(null).Should().BeFalse();
+        model.BeginWebsiteRule();
+        model.UriPatternInput = "https://unused.example/*";
+        f.Access.CanControl = false;
+        model.SynchronizeAuthority();
+        f.Access.CanControl = true;
+        model.SynchronizeAuthority();
+        model.CanChangeUriRules.Should().BeTrue();
+        model.EditingWebsiteRule.Should().BeFalse();
+        model.UriPatternInput.Should().BeEmpty();
+        model.AddUriRuleCommand.CanExecute(null).Should().BeFalse();
+        model.ReportInventoryFailure(new IOException("private"));
+        model.SynchronizeAuthority();
+        model.CanChangeUriRules.Should().BeFalse();
+        model.WebsiteRuleBlocker.Should().BeNull();
+        model.Message.Should().Contain("couldn't read").And.NotContain("private");
+        f.Store.Pages.Should().Be(1);
+        preferences.Saves.Should().Be(0);
+        audit.Events.Should().BeEmpty();
     }
 
     [Fact]
@@ -330,12 +728,14 @@ public sealed partial class ExactGrantsViewModelTests
     }
 
     [Fact]
-    public async Task SessionInventoryShowsItsSavedPermissionsBeforeDevicePermissionsWithoutReorderingStorePage()
+    public async Task SessionInventoryExcludesDevicePermissionsAndOnlyShowsPopulatedSections()
     {
         await using var f = new Fixture();
         var target = f.Preview.Grant.ApprovedProposal.Request.SessionId;
+        var preferences = new UriPreferences { Settings = PreapprovedUriSettings.Create(["https://example.com/*"]) };
         using var state = new ExactGrantsViewModel(f.Store, f.Control, f.Access, () => true,
-            NullLogger<ExactGrantsViewModel>.Instance, managementView: true, managementSession: target,
+            NullLogger<ExactGrantsViewModel>.Instance, new(f.Store, new PreapprovedUriConfigurationService(preferences, new UriAudit())),
+            () => true, managementView: true, managementSession: target,
             managementSessionName: "Project notes");
         var session = f.Preview with
         {
@@ -343,10 +743,13 @@ public sealed partial class ExactGrantsViewModelTests
         };
         f.Store.Additional = [session];
         await state.RefreshAsync(f.Token);
-        state.Records.Should().Equal(f.Preview, session);
-        state.PermissionRows.Select(row => row.ScopeHeading)
-            .Should().Equal("Only in Project notes", "Across conversations on this device");
-        state.PermissionRows.Select(row => row.Limits).Should().Equal("This conversation", "Always");
+        state.Records.Should().Equal(session);
+        state.PermissionRows.Should().ContainSingle().Which.Limits.Should().Be("This conversation");
+        state.PermissionTypes.Skip(1).Where(type => type.ShowSection).Should().ContainSingle().Which.Label.Should().Be("Other actions");
+        state.CanManageWebsiteRules.Should().BeFalse();
+        state.CanChangeUriRules.Should().BeFalse();
+        state.AddUriRuleCommand.CanExecute(null).Should().BeFalse();
+        state.PermissionContext.Should().Be("Only in Project notes");
         state.PermissionRows.Should().OnlyContain(row => string.Equals(row.Name, "Recorded target unavailable", StringComparison.Ordinal));
         f.Store.Pages.Should().Be(1);
         f.Store.Revokes.Should().Be(0);
@@ -445,12 +848,12 @@ public sealed partial class ExactGrantsViewModelTests
     }
 
     [Fact]
-    public async Task ManagementRowsNameEachPermissionInPlainLanguageAndListConversationChoicesFirst()
+    public async Task ManagementRowsNameEachPersistentPermissionInPlainLanguage()
     {
         var preferences = new UriPreferences { Settings = PreapprovedUriSettings.Create(["https://example.com/*"]) };
         var audit = new UriAudit();
         await using var f = new Fixture(uris: new PreapprovedUriConfigurationService(preferences, audit),
-            managementView: true, managementSession: new(Guid.NewGuid()));
+            managementView: true);
         var revoked = ExactCopy(f.Preview, "script.web", OperationGrantScope.Perpetual);
         f.Store.Additional =
         [
@@ -461,17 +864,15 @@ public sealed partial class ExactGrantsViewModelTests
             revoked with { Grant = revoked.Grant.Revoke("changed") },
             ExactCopy(f.Preview, "skill.notes", OperationGrantScope.Perpetual, new(PermissionGrantArtifactKind.Skill)),
         ];
-        f.State.ShowRetainedHistory = true;
         await f.State.RefreshAsync(f.Token);
         f.State.PermissionRows.Select(row => (row.ScopeHeading, row.Name, row.Kind, row.Limits, row.CanReviewRemoval)).Should().Equal(
-            ("Only in Unnamed conversation", "Recorded target unavailable", "Read a web page",
-                "One use. Only the originally approved address.", true),
             ("Across conversations on this device", "Recorded target unavailable", "Action permission", "Always", true),
-            ("", "Tidy photos", "Run a script", "Always", true),
-            ("", "Recorded target unavailable", "Let a script use a program", "Never", true),
-            ("", "Recorded target unavailable", "Let a script use a website", "Always · Revoked", false),
-            ("", "Recorded target unavailable", "Skill permission", "Always", true),
-            ("", "https://example.com/*", "Website rule", "Address match only. Reading a page needs separate permission.", true));
+            ("Across conversations on this device", "Tidy photos", "Run a script", "Always", true),
+            ("Across conversations on this device", "Recorded target unavailable", "Let a script use a program", "Never", true),
+            ("Across conversations on this device", "Recorded target unavailable", "Skill permission", "Always", true),
+            ("Across conversations on this device", "https://example.com/*", "Website rule", "Address match only. Reading a page needs separate permission.", true));
+        f.State.PermissionTypes.Single(type => type.Label is "Programs").Rows.Should().ContainSingle().Which.Effect.Should().Be("Never allow");
+        f.State.Websites.Rows.Should().ContainSingle().Which.Grant.Should().BeOfType<UriPermissionGrant>();
         f.State.ShowTechnicalDetailsByDefault.Should().BeFalse();
         f.State.CanManageWebsiteRules.Should().BeTrue();
         f.Store.Revokes.Should().Be(0);
@@ -482,7 +883,7 @@ public sealed partial class ExactGrantsViewModelTests
     [Fact]
     public async Task InspectionAndBatchOverviewsStateScopeAndWhatRemovalLeavesUnchanged()
     {
-        await using var f = new Fixture(managementView: true, managementSession: new(Guid.NewGuid()));
+        await using var f = new Fixture(managementView: true);
         var revoked = ExactCopy(f.Preview, "script.run", OperationGrantScope.Perpetual);
         f.Store.Additional =
         [
@@ -491,7 +892,6 @@ public sealed partial class ExactGrantsViewModelTests
             revoked with { Grant = revoked.Grant.Revoke("changed") },
             ExactCopy(f.Preview, WebPageAccessBinding.ActionId, OperationGrantScope.Once),
         ];
-        f.State.ShowRetainedHistory = true;
         await f.State.RefreshAsync(f.Token);
         f.State.ShowTechnicalDetailsByDefault.Should().BeFalse();
         f.State.CanManageWebsiteRules.Should().BeFalse();
@@ -514,17 +914,8 @@ public sealed partial class ExactGrantsViewModelTests
         await f.State.InspectAsync(f.Token);
         f.State.InspectionOverview.Should().Be(currentText + Environment.NewLine
             + "Removing this permission prevents its future use. It doesn't stop or undo running work.");
-        f.State.SelectedPermission = rows.Single(row => string.Equals(row.Kind, "Run a script", StringComparison.Ordinal));
-        await f.State.InspectAsync(f.Token);
-        f.State.HasActiveInspection.Should().BeFalse();
-        f.State.InspectionOverview.Should().Be("Recorded target unavailable — Run a script. Always · Revoked. " + device);
-        f.State.SelectedPermission = rows.Single(row => string.Equals(row.Kind, "Read a web page", StringComparison.Ordinal));
-        await f.State.InspectAsync(f.Token);
-        f.State.InspectionOverview.Should().StartWith("Recorded target unavailable — Read a web page. One use. Only the originally approved address.")
-            .And.Contain("Only in Unnamed conversation.");
+        rows.Should().HaveCount(2).And.OnlyContain(row => row.CanReviewRemoval);
         f.State.SelectedPermission = null;
-        f.State.SetPermissionSelection([rows.Single(row => string.Equals(row.Kind, "Run a script", StringComparison.Ordinal)), current]);
-        f.State.HasExactBatchSelection.Should().BeFalse();
         f.State.SetPermissionSelection([refusal, current]);
         f.State.HasExactSelection.Should().BeFalse();
         f.State.HasExactBatchSelection.Should().BeTrue();
@@ -559,10 +950,9 @@ public sealed partial class ExactGrantsViewModelTests
     [InlineData("multiple")]
     public async Task RowRemovalReviewRequiresOneSelectedCurrentPermissionAndPrivateControl(string boundary)
     {
-        await using var f = new Fixture(managementView: true);
+        await using var f = new Fixture();
         var revoked = ExactCopy(f.Preview, "script.run", OperationGrantScope.Perpetual);
         f.Store.Additional = [revoked with { Grant = revoked.Grant.Revoke("changed") }];
-        f.State.ShowRetainedHistory = true;
         await f.State.RefreshAsync(f.Token);
         var current = f.State.PermissionRows.Single(row => row.CanReviewRemoval);
         var row = boundary is "revoked" ? f.State.PermissionRows.Single(item => !item.CanReviewRemoval) : current;
@@ -683,7 +1073,7 @@ public sealed partial class ExactGrantsViewModelTests
         {
             f.Store.Current = null;
             await f.State.RefreshAsync(f.Token);
-            f.State.Message.Should().Be("No matches on this page. Choose Next page to check more saved records.");
+            f.State.Message.Should().Be("Choose Next page to check more saved records.");
             return;
         }
         await f.State.RefreshAsync(f.Token);

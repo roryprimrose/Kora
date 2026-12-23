@@ -56,6 +56,31 @@ public sealed class McpCapabilitySelection
     }
 
     public McpCapabilitySelection SetCategory(string serverId, McpCapabilityCategory category, bool enabled)
+        => ReplaceCategory(serverId, category, enabled, []);
+
+    public McpCapabilitySelection SetNewItemDefault(string serverId, McpCapabilityCategory category, bool enabled,
+        IEnumerable<McpCapability> inventory)
+    {
+        ArgumentNullException.ThrowIfNull(inventory);
+        ValidateServer(serverId);
+        ValidateCategory(category);
+        var saved = Categories.SingleOrDefault(item => string.Equals(item.ServerId, serverId, StringComparison.Ordinal)
+            && item.Category == category);
+        var previous = saved?.Enabled ?? true;
+        if (previous == enabled) { return this; }
+
+        // Keep undiscovered overrides and pin current items that used to inherit the old default.
+        var items = (saved?.Items ?? []).ToDictionary(item => item.Key, StringComparer.Ordinal);
+        foreach (var capability in inventory.Where(item => item.Category == category))
+        {
+            var key = ItemKey(capability.Kind, capability.Id);
+            items.TryAdd(key, new(key, previous));
+        }
+        return ReplaceCategory(serverId, category, enabled, items.Values);
+    }
+
+    private McpCapabilitySelection ReplaceCategory(string serverId, McpCapabilityCategory category, bool enabled,
+        IEnumerable<McpItemSelection> items)
     {
         ValidateServer(serverId);
         ValidateCategory(category);
@@ -63,7 +88,7 @@ public sealed class McpCapabilitySelection
             && item.Category == category)?.Revision ?? 0;
         if (revision == long.MaxValue) { throw new InvalidOperationException("The MCP category revision is exhausted."); }
         return new(Categories.Where(item => !string.Equals(item.ServerId, serverId, StringComparison.Ordinal) || item.Category != category)
-            .Append(new(serverId, category, enabled, [], revision + 1)));
+            .Append(new(serverId, category, enabled, items, revision + 1)));
     }
 
     public McpCapabilitySelection SetItem(string serverId, McpCapabilityKind kind, string identity, bool enabled)
@@ -74,9 +99,7 @@ public sealed class McpCapabilitySelection
         var saved = Categories.SingleOrDefault(item => string.Equals(item.ServerId, serverId, StringComparison.Ordinal) && item.Category == category)
             ?? new McpCategorySelection(serverId, category, true, []);
         var items = saved.Items.Where(item => !string.Equals(item.Key, key, StringComparison.Ordinal)).Append(new McpItemSelection(key, enabled));
-        if (saved.Revision == long.MaxValue) { throw new InvalidOperationException("The MCP category revision is exhausted."); }
-        return new(Categories.Where(item => !string.Equals(item.ServerId, serverId, StringComparison.Ordinal) || item.Category != category)
-            .Append(new(serverId, category, saved.Enabled, items, saved.Revision + 1)));
+        return ReplaceCategory(serverId, category, saved.Enabled, items);
     }
 
     public string Fingerprint(string serverId)

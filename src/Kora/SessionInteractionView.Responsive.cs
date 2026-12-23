@@ -52,6 +52,7 @@ internal sealed partial class SessionInteractionView
         ConversationPane.IsVisible = !narrow || !DetailsVisible;
         DetailsDivider.IsVisible = DetailsVisible && !narrow;
         ShowChatPane.IsVisible = DetailsVisible && narrow;
+        ExpandSessionDetails.IsVisible = !narrow || !HasConversationPermissions;
         DetailsPane.MinWidth = narrow ? 0 : 400;
         if (narrow || previouslyNarrow)
         {

@@ -10,6 +10,23 @@ namespace Kora.Core.UnitTests.Dependencies;
 public sealed class ModelContextEnvelopeTests
 {
     [Theory]
+    [InlineData("missing")]
+    [InlineData("empty")]
+    [InlineData("oversized")]
+    [InlineData("changed")]
+    public void RequiredInstructionCannotBeOmittedOrSubstituted(string fault)
+    {
+        var load = () => SensitiveDataInstruction.Load(_ => fault switch
+        {
+            "missing" => null,
+            "empty" => new MemoryStream(),
+            "oversized" => new MemoryStream(new byte[ModelContextEnvelope.MaximumInputUtf8Bytes + 1]),
+            _ => new MemoryStream("Changed rule"u8.ToArray()),
+        });
+        load.Should().Throw<InvalidDataException>();
+    }
+
+    [Theory]
     [InlineData(ModelOutputFormat.OwnedAgentProposal)]
     [InlineData(ModelOutputFormat.DefinitionBodyProposal)]
     [InlineData(ModelOutputFormat.PromptTemplateProposal)]

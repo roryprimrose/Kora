@@ -18,6 +18,7 @@ using AwesomeAssertions;
 
 using Kora.Application.Dependencies;
 using Kora.Application.Hosting;
+using Kora.Application.Interaction;
 using Kora.Core.Dependencies;
 using Kora.Core.Configuration;
 using Kora.Core.Diagnostics;
@@ -35,6 +36,163 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed partial class SessionLifecycleSidebarTests
 {
+    [Fact]
+    public Task Conversation_permissions_expand_compact_Chat_once_and_close_without_revocation() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new Fixture(exactGrants: true);
+            await f.Initialize();
+            using var grants = f.BindPermissions();
+            var session = f.Model.Sessions.Single(row => row.Authority.SessionId == f.Native.ExactLifecycleSession);
+            await f.Select(session);
+            f.Model.ComposerBody = "Unsent in this conversation";
+            await f.Collapse();
+            var shield = f.View.FindControl<Button>("ConversationPermissions")!;
+            shield.IsEffectivelyVisible.Should().BeTrue();
+            AutomationProperties.GetName(shield).Should().Be("Conversation permissions");
+            await f.Click("ConversationPermissions");
+            await grants.InventoryOperation;
+            f.Window.IsExpanded.Should().BeTrue(f.Model.Status);
+            f.Window.ActiveActivity.Should().Be(WorkbenchActivity.Sessions);
+            f.Window.PresentedHostedView.Should().BeNull();
+            f.View.DetailsVisible.Should().BeTrue();
+            var content = f.View.FindControl<ContentControl>("DetailsContent")!;
+            var view = content.Content.Should().BeOfType<ExactGrantsView>().Which;
+            var state = view.DataContext.Should().BeOfType<ExactGrantsViewModel>().Which;
+            if (state.Records.IsEmpty && state.HasNextPage) { await state.NextAsync(f.Native.Token); }
+            state.Records.Should().ContainSingle().Which.Grant.Should().Be(f.Native.ExactLifecycleTarget);
+            await f.Click("ConversationPermissions");
+            await grants.InventoryOperation;
+            content.Content.Should().BeSameAs(view);
+            var tabs = f.View.FindControl<TabControl>("DocumentTabs")!;
+            var item = tabs.Items.OfType<TabItem>().Should().ContainSingle().Which;
+            tabs.SelectedItem.Should().BeSameAs(item);
+            var buttons = ((StackPanel)item.Header!).Children.OfType<Button>().ToArray();
+            buttons.Single(button => button.Name is "OpenDocumentTab").IsFocused.Should().BeTrue();
+            buttons.Single(button => button.Name is "CloseDocumentTab").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            tabs.ItemCount.Should().Be(0);
+            f.View.DetailsVisible.Should().BeFalse();
+            f.Window.IsExpanded.Should().BeTrue();
+            shield.IsFocused.Should().BeTrue();
+            f.Model.SelectedSessionRecord.Should().Be(session);
+            f.Model.ComposerBody.Should().Be("Unsent in this conversation");
+            view.DataContext.Should().BeNull();
+            (await f.Native.Interactions.InspectExactGrantAsync(f.Native.ExactLifecycleTarget.Id, f.Native.Token))!
+                .Grant.Should().Be(f.Native.ExactLifecycleTarget);
+        });
+
+    [Fact]
+    public Task Conversation_permission_tabs_recheck_the_original_session_and_retire_when_done() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new Fixture(exactGrants: true);
+            await f.Initialize();
+            using var grants = f.BindPermissions();
+            var session = f.Model.Sessions.Single(row => row.Authority.SessionId == f.Native.ExactLifecycleSession);
+            await f.Select(f.Other);
+            await f.Choose(f.RightClick(session), "Permissions...");
+            await grants.InventoryOperation;
+            f.Model.SelectedSessionRecord.Should().Be(session);
+            var tabs = f.View.FindControl<TabControl>("DocumentTabs")!;
+            var content = f.View.FindControl<ContentControl>("DetailsContent")!;
+            var original = content.Content.Should().BeOfType<ExactGrantsView>().Which;
+            var stale = ((StackPanel)((TabItem)tabs.Items[0]!).Header!).Children.OfType<Button>()
+                .Single(button => button.Name is "CloseDocumentTab");
+            await f.Select(f.Other);
+            original.DataContext.Should().BeNull();
+            content.Content.Should().BeNull();
+            tabs.ItemCount.Should().Be(0);
+            await f.Select(session);
+            f.View.DetailsVisible.Should().BeFalse();
+            tabs.ItemCount.Should().Be(1);
+            await f.View.ShowAvailableDetailsAsync(f.Model, choose: true);
+            f.Window.UpdateLayout();
+            ((StackPanel)((TabItem)tabs.Items[0]!).Header!).Children.OfType<Button>()
+                .Single(button => button.Name is "OpenDocumentTab").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await f.View.Operation;
+            await grants.InventoryOperation;
+            stale.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var reopened = content.Content.Should().BeOfType<ExactGrantsView>().Which;
+            reopened.Should().NotBeSameAs(original);
+            await f.Native.AdvanceExactLifecycleAsync();
+            await f.Settle();
+            reopened.DataContext.Should().BeNull();
+            tabs.ItemCount.Should().Be(0);
+            f.View.DetailsVisible.Should().BeFalse();
+            await f.Model.SelectExactAsync(session.Authority.SessionId, static () => true, f.Native.Token);
+            await f.Settle();
+            var done = await f.Native.Interactions.ReadMetadataAsync(session.Authority.SessionId, f.Native.Token);
+            done.Authority.SessionId.Should().Be(session.Authority.SessionId);
+            done.Authority.IsActive.Should().BeFalse();
+            done.Authority.Generation.Value.Should().Be(session.Authority.Generation.Value + 1);
+            f.Model.SelectedSessionRecord.Should().Be(done, f.Model.Status);
+            f.View.FindControl<Button>("ConversationPermissions")!.IsEnabled.Should().BeFalse();
+            tabs.ItemCount.Should().Be(0);
+            await f.Click("ResumeDoneConversation");
+            await f.Settle();
+            var restored = await f.Native.Interactions.ReadMetadataAsync(session.Authority.SessionId, f.Native.Token);
+            restored.Authority.IsActive.Should().BeTrue(f.Model.Status);
+            restored.Authority.Generation.Value.Should().Be(done.Authority.Generation.Value + 1);
+            f.Model.SelectedSessionRecord.Should().Be(restored);
+            f.View.FindControl<Button>("ConversationPermissions")!.IsEnabled.Should().BeTrue();
+            tabs.ItemCount.Should().Be(0);
+            content.Content.Should().BeNull();
+        });
+
+    [Fact]
+    public Task Conversation_reader_tabs_share_the_inventory_lifetime_and_ignore_late_publication() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new Fixture(exactGrants: true);
+            await f.Initialize();
+            using var grants = f.BindPermissions();
+            await f.Select(f.Model.Sessions.Single(row => row.Authority.SessionId == f.Native.ExactLifecycleSession));
+            await f.Click("ConversationPermissions");
+            await grants.InventoryOperation;
+            var content = f.View.FindControl<ContentControl>("DetailsContent")!;
+            var view = content.Content.Should().BeOfType<ExactGrantsView>().Which;
+            var model = view.DataContext.Should().BeOfType<ExactGrantsViewModel>().Which;
+            if (model.Records.IsEmpty && model.HasNextPage) { await model.NextAsync(f.Native.Token); }
+            var row = model.PermissionRows.Single();
+            var publish = view.PresentConversationDocument!;
+            publish(row, null, "Component").Should().BeTrue();
+            publish(row, null, "Component").Should().BeTrue();
+            var tabs = f.View.FindControl<TabControl>("DocumentTabs")!;
+            tabs.ItemCount.Should().Be(2);
+            tabs.SelectedIndex.Should().Be(1);
+            tabs.SelectedItem = tabs.Items[0];
+            await f.View.Operation;
+            tabs.SelectedIndex.Should().Be(0);
+            content.Content.Should().BeSameAs(view);
+            f.Native.Main.CloseForObservedPrivacyEvent("Synthetic permission retirement", hidePresentation: true);
+            await f.Native.Main.PrivacyClosureTask;
+            publish(row, null, "Component").Should().BeFalse();
+            content.Content.Should().BeNull();
+            tabs.ItemCount.Should().Be(0);
+        });
+
+    [Fact]
+    public Task Manage_saved_permissions_leaves_Chat_for_the_persistent_inventory() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new Fixture(exactGrants: true);
+            await f.Initialize();
+            using var grants = f.BindPermissions();
+            await f.Select(f.Target);
+            await f.Click("ConversationPermissions");
+            await grants.InventoryOperation;
+            var scoped = (ExactGrantsView)f.View.FindControl<ContentControl>("DetailsContent")!.Content!;
+            scoped.FindControl<Button>("ManageSavedPermissions")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await grants.InventoryOperation;
+            f.Window.ActiveActivity.Should().Be(WorkbenchActivity.Permissions);
+            scoped.DataContext.Should().BeNull();
+            f.View.DetailsVisible.Should().BeFalse();
+            var saved = f.Window.PresentedHostedView.Should().BeOfType<ExactGrantsView>().Which;
+            var model = saved.DataContext.Should().BeOfType<ExactGrantsViewModel>().Which;
+            if (model.Records.IsEmpty && model.HasNextPage) { await model.NextAsync(f.Native.Token); }
+            model.Records.Should().ContainSingle().Which.Grant.Should().Be(f.Native.ExactPerpetual);
+        });
+
     [Fact]
     public async Task Row_menu_opens_without_selecting_and_renames_only_the_invoked_session()
     {
@@ -541,6 +699,8 @@ public sealed partial class SessionLifecycleSidebarTests
                 var point = header.TranslatePoint(new Point(15, 12), f.Window)!.Value;
                 f.Window.MouseMove(point);
                 Dispatcher.UIThread.RunJobs();
+                header.IsPointerOver.Should().BeTrue();
+                ((ISolidColorBrush)header.Background!).Color.A.Should().Be(0);
                 target.IsPointerOver.Should().BeFalse("the group header has its own pointer area");
                 var hit = (Visual)f.Window.InputHitTest(point)!;
                 hit.GetSelfAndVisualAncestors().Should().Contain(header).And.NotContain(target);
@@ -557,6 +717,8 @@ public sealed partial class SessionLifecycleSidebarTests
             f.Window.MouseUp(activePoint, MouseButton.Left);
             Dispatcher.UIThread.RunJobs();
             active.IsExpanded.Should().BeFalse();
+            activeHeader.IsPointerOver.Should().BeTrue();
+            ((ISolidColorBrush)activeHeader.Background!).Color.A.Should().Be(0);
             done.IsExpanded.Should().BeTrue();
             target.IsEffectivelyVisible.Should().BeFalse();
             doneList.IsEffectivelyVisible.Should().BeTrue();
@@ -830,11 +992,11 @@ public sealed partial class SessionLifecycleSidebarTests
     {
         private readonly bool isolated;
         private readonly IWorkbenchPlacementPreferences? placementPreferences;
-        internal Fixture(bool isolated = false, IWorkbenchPlacementPreferences? placementPreferences = null)
+        internal Fixture(bool isolated = false, IWorkbenchPlacementPreferences? placementPreferences = null, bool exactGrants = false)
         {
             this.isolated = isolated;
             this.placementPreferences = placementPreferences;
-            Native = new(Path.GetFullPath("."), silentCaption: true, interactionCheckpoint: Gate);
+            Native = new(Path.GetFullPath("."), silentCaption: !exactGrants, exactGrants: exactGrants, interactionCheckpoint: Gate);
         }
 
         internal CommitGate Gate { get; } = new();
@@ -852,6 +1014,18 @@ public sealed partial class SessionLifecycleSidebarTests
         internal SessionWorkspaceEntry Target { get; private set; } = null!;
         internal SessionWorkspaceEntry Other { get; private set; } = null!;
         internal SessionWorkspaceEntry Done { get; private set; } = null!;
+
+        internal ExactGrantsWindowController BindPermissions()
+        {
+            var grants = new ExactGrantsWindowController(Native.Main, Native.Interactions, Native.ExactGrantControl!,
+                Native.Access, () => Native.Access.Open, NullLogger<ExactGrantsViewModel>.Instance,
+                new PermissionGrantManagementService(Native.Interactions));
+            grants.BindWorkbench(() => Window, view => Window.ShowHostedView(WorkbenchActivity.Permissions, view));
+            Controller.OpenPermissionGrants = (target, name, admitted) => grants.Open(target, admitted, name);
+            Controller.SynchronizePermissionGrants = grants.SynchronizeSessionAdmission;
+            responses!.OpenPermissionGrants = () => grants.Open();
+            return grants;
+        }
 
         internal async Task Initialize()
         {

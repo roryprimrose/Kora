@@ -217,6 +217,8 @@ internal sealed partial class CustomizationWindowController(
 
     internal Action? OpenKnowledgeSources { get; set; }
     internal Action? OpenSharedSkillSources { get; set; }
+    internal Action<CustomizationSource>? OpenSavedPermissions { get; set; }
+    internal Action<string, Kora.Core.Mcp.McpCapability>? OpenCapabilityPermissions { get; set; }
 
     // Knowledge sources is a Customizations type: its manager is shown in this page, not a separate review.
     internal bool ShowKnowledgeSources(Control view)
@@ -304,6 +306,19 @@ internal sealed partial class CustomizationWindowController(
                 case "Run selected with Copilot": await RunSelectedCopilot(Current, token); break;
                 case "Run selected with Claude": await RunSelectedClaude(Current, token); break;
                 case "Mcp capabilities": await ManageCapabilities(Current, token); break;
+                case "Saved permissions":
+                    if (OpenSavedPermissions is not { } open || source is null || !ReferenceEquals(source, opened.ShownSource)
+                        || !sources.Contains(source))
+                    { opened.Status.Text = "Select a saved item to see its permissions."; break; }
+                    open(source);
+                    break;
+                case "Capability permissions":
+                    if (OpenCapabilityPermissions is not { } show || opened.SelectedCapability is not { } row
+                        || !displayedServers.TryGetValue(row.ServerId, out var server)
+                        || !server.View.Items.Contains(row.Capability))
+                    { opened.Status.Text = "Select a current capability to see its permissions."; break; }
+                    show(row.ServerId, row.Capability);
+                    break;
                 case "Select":
                     if (opened.SelectedSource is { } selected && await LeaveDraft(Current, token)) { await Inspect(selected, false, Current, token); }
                     break;
@@ -410,6 +425,7 @@ internal sealed partial class CustomizationWindowController(
         var request = voiceRequest!;
         bool Exact() => current() && (request.IsCurrent || request.IsAuthoringDecisionCurrent);
         RequireCurrent(Exact, token);
+        RequireOptionalItem();
         if (source is null || source.IsReadOnly || baseline?.RecoveryDetails is not null)
         { throw new InvalidOperationException("Voice authoring needs an editable artifact without pending recovery. Built-ins require an explicitly chosen Kora copy."); }
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -476,12 +492,13 @@ internal sealed partial class CustomizationWindowController(
         sources = [.. bundled.Values.Select(snapshot => snapshot.Source), .. disk];
         RefreshCapabilityMetadata();
         RenderSources();
-        if (window is { } opened) { opened.Status.Text = "Select an item to see its content. Items that are switched on are used when you ask for them."; }
+        if (window is { } opened) { opened.Status.Text = string.Empty; }
     }
 
     private void RenderSources()
     {
-        window?.SetCapabilityMetadata(displayedServers.Values.ToArray(), () => Start("Mcp capabilities"));
+        window?.SetCapabilityMetadata(displayedServers.Values.ToArray(), () => Start("Mcp capabilities"),
+            OpenCapabilityPermissions is null ? null : () => Start("Capability permissions"), ReviewServer);
         window?.ShowSources(sources, management.IsDisabled, management.IsChangedOutside, _ => Start("Select"), RequestUse);
     }
 
@@ -627,7 +644,7 @@ internal sealed partial class CustomizationWindowController(
             ShowMcpFields();
             window.FileName.Text = selectedFile;
             window.SetSource(source, baseline?.RecoveryDetails is not null,
-                source is not null && management.IsInstructionRegistered(source), IsOwned(source));
+                source is not null && management.IsInstructionRegistered(source), IsOwned(source), source is not null && management.IsDisabled(source));
         }
         catch (InvalidDataException exception)
         {
@@ -652,17 +669,18 @@ internal sealed partial class CustomizationWindowController(
             opened.Editor.Text = retainedText
                 ?? draft.SingleOrDefault(file => string.Equals(file.Name, selectedFile, StringComparison.Ordinal))?.Text ?? string.Empty;
             ShowMcpFields();
+            var disabled = source is not null && management.IsDisabled(source);
             opened.SetSource(source, baseline?.RecoveryDetails is not null,
-                source is not null && management.IsInstructionRegistered(source), IsOwned(source));
+                source is not null && management.IsInstructionRegistered(source), IsOwned(source), disabled);
+            opened.SetSavedPermissionsVisible(OpenSavedPermissions is not null && source is { IsRequiredInstruction: false } && sources.Contains(source));
             ShowItemState(opened);
             opened.FileName.Text = selectedFile;
-            var artifact = source is null ? null : management.ObservedArtifact(source);
-            opened.Details.Text = source is null ? "Select an artifact."
+            opened.Details.Text = source is null ? string.Empty
+                : source.IsRequiredInstruction ? source.Name + " | Built-in (read-only) | " + source.Location
                 : source.Name + " | " + (source.Scope == CustomizationScope.BuiltIn ? "Built-in (read-only)" : source.Scope.ToString())
-                    + " | " + (management.IsDisabled(source) ? $"Disabled in {AssistantNameDisplay.Current.Name}" : "Not excluded")
-                    + "\n" + source.Location + "\n"
-                    + (artifact?.IsUseEnabled == true ? "Available through its existing runtime route after the required checks."
-                        : "Use may still need source registration, compatibility checks, authentication or the exact runtime's required checks.")
+                    + " | " + (source.Kind == CustomizationKind.McpServer ? "Source " : string.Empty)
+                    + (disabled ? "Off" : "On") + "\n" + source.Location
+                    + (disabled ? "\nSwitch this item on to use it. Saved permissions are unchanged." : string.Empty)
                     + (baseline?.RecoveryDetails is not null ? "\nChoose Review and save to resume only the exact saved recovery proposal." : string.Empty);
             if (IsInstructionOriginal(source))
             {
@@ -695,6 +713,7 @@ internal sealed partial class CustomizationWindowController(
 
     private async Task<bool> Save(Func<bool> current, CancellationToken token)
     {
+        RequireOptionalItem();
         if (source is null || source.IsReadOnly) { throw new InvalidOperationException("Select an editable artifact or create a Kora copy."); }
         if (skillAdaptation is not null) { return await SaveAdaptation(current, token); }
         FlushBuffer();
@@ -830,6 +849,7 @@ internal sealed partial class CustomizationWindowController(
     private async Task RefineCore(Func<bool> current, CustomizationAuthoringContext? context,
         bool revalidateSource, CancellationToken token)
     {
+        RequireOptionalItem();
         if (source is null || source.IsReadOnly || baseline?.RecoveryDetails is not null)
         { throw new InvalidOperationException("Open an editable draft without pending recovery. Built-ins require a Kora copy."); }
         if (source.Kind == CustomizationKind.McpServer)
@@ -911,8 +931,15 @@ internal sealed partial class CustomizationWindowController(
         promptAuthoringLifetime?.Cancel();
     }
 
+    private void RequireOptionalItem()
+    {
+        if (source is { IsRequiredInstruction: true })
+        { throw new InvalidOperationException("This built-in instruction is always on and read-only. Choose Add to create a separate instruction."); }
+    }
+
     private async Task Copy(Func<bool> current, CancellationToken token)
     {
+        RequireOptionalItem();
         if (source is null) { throw new InvalidOperationException("Inspect one exact source to copy."); }
         if (source.Kind == CustomizationKind.Skill) { await AdaptSkill(current, token); return; }
         if (source.Kind == CustomizationKind.McpServer)

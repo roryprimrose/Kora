@@ -417,10 +417,10 @@ clocks. Passive reads do not issue approval/control intent or renew clocks.
 Launcher observation sequence numbers are presentation-only completion markers,
 not authority revisions.
 The shared conversation has 50 Session grants; the lifecycle conversation
-has its own Session grant. Both views also include the same Perpetual grant.
+has its own Session grant. Neither conversation includes the Perpetual grant.
 The device-wide view includes only that Perpetual grant. Follow **Next page**
 while a continuation exists, even after an empty filtered page. Count distinct
-IDs across pages, not visible rows or the sum of overlapping views.
+IDs across pages, not visible rows. The three views are disjoint.
 The production exact inspection and outcome text use the existing
 `NamedTextBlock` peer so native automation exposes the displayed ID/revision
 and current outcome together with their labels; this adds no control authority.
@@ -437,11 +437,11 @@ after exact ownership revalidation; consequential actions are never retried.
 
 | Row | Machine assertion |
 | --- | --- |
-| G01 | Verify 52 stored seeds. The shared view returns 51 distinct IDs across bounded pages, including Perpetual but excluding the lifecycle seed. Device-wide returns Perpetual only. Return to the shared view; inspection changes no audit, grant or retention clock and implies no applicability. |
+| G01 | Verify 52 stored seeds. The shared view returns 50 distinct IDs across bounded pages, excluding Perpetual and the lifecycle seed. Device-wide returns Perpetual only. Return to the shared view; inspection changes no audit, grant or retention clock and implies no applicability. |
 | G02 | Genuine overflowing native ScrollPattern extent, viewport and endpoint readback; selection preserved; Blocked rather than simulated if unavailable |
 | G03 | Selection and refresh retire the displayed review |
 | G04 | One authority-only synthetic use advances revision/use count; stale displayed revoke conflicts without effect dispatch |
-| G05 | The lifecycle view returns only its own Session grant and Perpetual. Marking its origin Done invalidates stale inspection; the shared conversation remains Active. Return to the shared view. |
+| G05 | The lifecycle view returns only its own Session grant. Marking its origin Done invalidates stale inspection; the shared conversation remains Active. Return to the shared view. |
 | G06 | Synthetic privacy closes the old window; a fresh window has no replayed review |
 | G07 | Review and remove the target only. It disappears from the active list. Enable **Include used and removed permissions** and inspect revision 2, Revoked, use count 0. Subsequent consume returns Conflict without dispatching an effect. |
 | G08 | Reopen the shared view and include removed permissions to inspect the target. Verify all 49 unrelated grants, including Perpetual, remain byte-equivalent and the target and Perpetual retention clocks are unchanged. |

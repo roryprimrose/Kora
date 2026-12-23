@@ -199,8 +199,13 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.NotContain("**Evidence & diagnostics...**");
         var settings = pages.SettingsGuide();
         settings.Should().Contain("Open **Permissions** in the sidebar")
-            .And.Contain("**Include used and removed permissions**")
-            .And.Contain("**Manage website rules**")
+            .And.Contain("**Conversation permissions** shield").And.Contain("**Manage saved permissions**")
+            .And.Contain("Closing a tab doesn't remove a permission")
+            .And.NotContain("**Include used and removed permissions**")
+            .And.NotContain("**Troubleshooting filters**")
+            .And.Contain("**All types**").And.Contain("**Details > Permission history**")
+            .And.Contain("**Always** and **Never** stay saved")
+            .And.Contain("**+** beside **Websites**").And.Contain("**Refresh permissions**")
             .And.NotContain("**Group permissions by**")
             .And.NotContain("**Settings > Approvals")
             .And.NotContain("double-clicking the tray icon")

@@ -318,26 +318,9 @@
       <Border x:Name="WorkbenchActivities" Grid.RowSpan="4" IsVisible="False"
           Background="{DynamicResource KoraWindowBackgroundBrush}"
           BorderBrush="{DynamicResource KoraBorderBrush}" BorderThickness="0,0,1,0">
-      <DockPanel Width="48" Margin="0,4">
-        <Button x:Name="HelpActivity" Classes="activity" DockPanel.Dock="Bottom" Click="OnHelpActivity"
-            AutomationProperties.Name="Help workbench view" ToolTip.Tip="Help">
-          <Path x:Name="HelpIcon" Data="M 3,12 A 9,9 0 1 0 21,12 A 9,9 0 1 0 3,12 Z M 9.5,9.5 A 2.5,2.5 0 1 1 13.2,11.7 C 12.4,12.1 12,12.7 12,13.6 L 12,14 M 12,17 L 12,17.2" />
-        </Button>
-        <Button x:Name="SettingsActivity" Classes="activity" DockPanel.Dock="Bottom" Click="OnSettingsActivity"
-            Classes.warning="{Binding #SettingsWarningBadge.IsVisible}">
-          <Grid>
-            <Path x:Name="SettingsIcon" Data="{x:Static controls:WorkbenchIcons.Settings}" />
-            <Ellipse x:Name="SettingsWarningBadge" Classes="badge" Fill="{DynamicResource KoraErrorBrush}"
-                AutomationProperties.Name="Settings need attention">
-              <Ellipse.IsVisible>
-                <MultiBinding Converter="{x:Static BoolConverters.Or}">
-                  <Binding Path="IsMicrophoneUnavailable" />
-                  <Binding Path="HasCopilotAccessIssue" />
-                </MultiBinding>
-              </Ellipse.IsVisible>
-            </Ellipse>
-          </Grid>
-        </Button>
+      <ScrollViewer Width="48" Focusable="False" VerticalContentAlignment="Stretch"
+                    HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <Grid RowDefinitions="Auto,*,Auto" Margin="0,4">
         <StackPanel>
           <Button x:Name="SessionsActivity" Classes="activity" Click="OnSessionsActivity"
               AutomationProperties.Name="Sessions workbench view" ToolTip.Tip="Sessions">
@@ -346,6 +329,10 @@
               <Ellipse x:Name="SessionsAttentionBadge" Classes="badge" IsVisible="{Binding IsResponseInteractionPending}" />
             </Grid>
           </Button>
+          <Button x:Name="CustomizationsActivity" Classes="activity" Click="OnCustomizationsActivity"
+              AutomationProperties.Name="Customizations workbench view" ToolTip.Tip="Customizations">
+            <Path x:Name="CustomizationsIcon" Data="M 4,10 L 10,10 L 10,20 L 4,20 Z M 10,14 L 16,14 L 16,20 L 10,20 Z M 4,14 L 10,14 M 13.5,3.5 L 20.5,3.5 L 20.5,10.5 L 13.5,10.5 Z" />
+          </Button>
           <Button x:Name="PermissionsActivity" Classes="activity" Click="OnPermissionsActivity"
               AutomationProperties.Name="Permission grants workbench view" ToolTip.Tip="Permissions">
             <Path x:Name="PermissionsIcon" Data="M 12,3 L 19,6 L 19,11 C 19,15.5 16,19 12,21 C 8,19 5,15.5 5,11 L 5,6 Z M 9,12 L 11,14 L 15,10" />
@@ -353,14 +340,6 @@
           <Button x:Name="AuditActivity" Classes="activity" Click="OnAuditActivity"
              AutomationProperties.Name="Audit workbench view" ToolTip.Tip="Audit">
             <Path x:Name="AuditIcon" Data="M 3,12 L 7,12 L 9.5,6 L 14,18 L 16.5,12 L 21,12" />
-          </Button>
-          <Button x:Name="LogsActivity" Classes="activity" Click="OnLogsActivity"
-             AutomationProperties.Name="Logs workbench view" ToolTip.Tip="Logs">
-            <Path x:Name="LogsIcon" Data="{x:Static controls:WorkbenchIcons.Logs}" />
-          </Button>
-          <Button x:Name="CustomizationsActivity" Classes="activity" Click="OnCustomizationsActivity"
-              AutomationProperties.Name="Customizations workbench view" ToolTip.Tip="Customizations">
-            <Path x:Name="CustomizationsIcon" Data="M 4,10 L 10,10 L 10,20 L 4,20 Z M 10,14 L 16,14 L 16,20 L 10,20 Z M 4,14 L 10,14 M 13.5,3.5 L 20.5,3.5 L 20.5,10.5 L 13.5,10.5 Z" />
           </Button>
           <Button x:Name="ShowNativeReviews" Classes="activity" Click="OnShowNativeReviews" IsVisible="False"
               AutomationProperties.Name="Show original native review tab headers; a retired review still requires fresh source admission"
@@ -371,7 +350,33 @@
             </Grid>
           </Button>
         </StackPanel>
-      </DockPanel>
+        <StackPanel Grid.Row="2">
+          <Button x:Name="SettingsActivity" Classes="activity" Click="OnSettingsActivity"
+              Classes.warning="{Binding #SettingsWarningBadge.IsVisible}">
+            <Grid>
+              <Path x:Name="SettingsIcon" Data="{x:Static controls:WorkbenchIcons.Settings}" />
+              <Ellipse x:Name="SettingsWarningBadge" Classes="badge" Fill="{DynamicResource KoraErrorBrush}"
+                  AutomationProperties.Name="Settings need attention">
+                <Ellipse.IsVisible>
+                  <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                    <Binding Path="IsMicrophoneUnavailable" />
+                    <Binding Path="HasCopilotAccessIssue" />
+                  </MultiBinding>
+                </Ellipse.IsVisible>
+              </Ellipse>
+            </Grid>
+          </Button>
+          <Button x:Name="LogsActivity" Classes="activity" Click="OnLogsActivity"
+              AutomationProperties.Name="Logs workbench view" ToolTip.Tip="Logs">
+            <Path x:Name="LogsIcon" Data="{x:Static controls:WorkbenchIcons.Logs}" />
+          </Button>
+          <Button x:Name="HelpActivity" Classes="activity" Click="OnHelpActivity"
+              AutomationProperties.Name="Help workbench view" ToolTip.Tip="Help">
+            <Path x:Name="HelpIcon" Data="M 3,12 A 9,9 0 1 0 21,12 A 9,9 0 1 0 3,12 Z M 9.5,9.5 A 2.5,2.5 0 1 1 13.2,11.7 C 12.4,12.1 12,12.7 12,13.6 L 12,14 M 12,17 L 12,17.2" />
+          </Button>
+        </StackPanel>
+      </Grid>
+      </ScrollViewer>
       </Border>
     <controls:WorkbenchPaneHeader x:Name="PaneHeader" Grid.Column="1" IsVisible="False" />
     <local:SessionInteractionView x:Name="SessionWorkspace" Grid.Column="1" Grid.Row="2" IsVisible="False" DataContext="{x:Null}" />

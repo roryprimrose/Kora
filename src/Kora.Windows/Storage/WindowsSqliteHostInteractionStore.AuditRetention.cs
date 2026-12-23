@@ -70,14 +70,15 @@ public sealed partial class WindowsSqliteHostInteractionStore
     {
         using var lease = database.AcquireReadLease(token);
         using var connection = Open(created: false, token);
-        _ = RequireInspectionIdentity();
+        var identity = RequireInspectionIdentity();
         database.RequireEmptyArtifactInventory();
         using var transaction = connection.BeginTransaction();
         var anchor = ReadAuditAnchor(connection);
         var cutoff = time.GetUtcNow();
         if (cutoff.UtcTicks < anchor.Cutoff)
         { throw new InvalidOperationException("Clock rollback holds authoritative audit retention."); }
-        var references = AuditRetentionReferences(connection, cutoff, token);
+        var grants = new GrantRetention(connection, identity, anchor.Sequence, token);
+        var references = AuditRetentionReferences(connection, cutoff, grants, token);
         var heldAt = references.First;
         var last = anchor;
         var removed = 0;
@@ -98,6 +99,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
         }
         if (removed != 0)
         {
+            grants.RemoveThrough(transaction, last.Sequence, token);
             Execute(connection, transaction, """
                 DELETE FROM security_audit_events WHERE sequence<=$sequence;
                 UPDATE authority_retention_anchor SET sequence=$sequence,hash=$hash,cutoff_utc=$cutoff WHERE singleton=1;
@@ -110,13 +112,15 @@ public sealed partial class WindowsSqliteHostInteractionStore
         checkpoint?.AfterAuditRetentionCommit(connection);
         ValidateAuthority(connection);
         database.VerifyFiles();
+        grants.VerifyRemoval(last.Sequence);
         if (ReadAuditAnchor(connection) != last)
         { throw new IOException("Audit retention committed but its exact anchor readback is unconfirmed; inspect storage before retry."); }
         return new(removed, last.Sequence, last.Cutoff == 0 ? null : new DateTimeOffset(last.Cutoff, TimeSpan.Zero),
             backlog, backlog && heldAt <= last.Sequence + 1);
     }
 
-    private static (long First, long LastDue) AuditRetentionReferences(SqliteConnection connection, DateTimeOffset cutoff, CancellationToken token)
+    private static (long First, long LastDue) AuditRetentionReferences(SqliteConnection connection, DateTimeOffset cutoff,
+        GrantRetention grants, CancellationToken token)
     {
         using var command = connection.CreateCommand();
         command.CommandText = """
@@ -128,10 +132,14 @@ public sealed partial class WindowsSqliteHostInteractionStore
         {
             while (rows.Read()) { references.Add((rows.GetString(0), rows.GetString(1))); }
         }
-        var first = long.MaxValue;
+        // Even redacted history can still require its original audit sequence without a SQL foreign key.
+        command.CommandText = "SELECT MIN(json_extract(projection,'$.AuditSequence')) FROM session_history;";
+        var first = command.ExecuteScalar() is long history ? history : long.MaxValue;
         foreach (var reference in references)
         {
             token.ThrowIfCancellationRequested();
+            // Resolve these foreign keys together with their complete grant histories below.
+            if (reference is ("perpetual_grants", "audit_sequence")) { continue; }
             // Names come only from the already exact-validated host schema, never an input query.
             command.CommandText = $"SELECT MIN(\"{reference.Column}\") FROM \"{reference.Table}\";";
             if (command.ExecuteScalar() is long sequence) { first = Math.Min(first, sequence); }
@@ -147,13 +155,17 @@ public sealed partial class WindowsSqliteHostInteractionStore
         if (command.ExecuteScalar() is long live) { first = Math.Min(first, live); }
         command.CommandText = "SELECT sequence,correlation_id,previous_hash,hash,envelope FROM security_audit_events ORDER BY sequence;";
         long lastDue = 0;
+        var firstUnexpired = long.MaxValue;
         using var audits = command.ExecuteReader();
         while (audits.Read())
         {
             token.ThrowIfCancellationRequested();
-            var audit = DecodeAuthorityAudit(audits.GetInt64(0), audits.GetString(1), audits.GetString(2),
+            var sequence = audits.GetInt64(0);
+            var audit = DecodeAuthorityAudit(sequence, audits.GetString(1), audits.GetString(2),
                 audits.GetString(3), audits.GetString(4));
-            if (audit.DueAt <= cutoff) { lastDue = audits.GetInt64(0); }
+            grants.Observe(sequence, audit);
+            if (audit.DueAt <= cutoff) { lastDue = sequence; }
+            else { firstUnexpired = Math.Min(firstUnexpired, sequence); }
             if (audit.Audit.Outcome is SecurityAuditOutcome.Requested or SecurityAuditOutcome.Unknown)
             { first = Math.Min(first, audits.GetInt64(0)); }
             if (audit.QueueMoveReceipt is { } move)
@@ -163,6 +175,6 @@ public sealed partial class WindowsSqliteHostInteractionStore
             if (audit.QueueRequeueReceipt is { } requeue)
             { first = Math.Min(first, Math.Min(requeue.Original.Position, requeue.Fresh.Position)); }
         }
-        return (first, lastDue);
+        return (grants.FirstHeld(first, firstUnexpired), lastDue);
     }
 }

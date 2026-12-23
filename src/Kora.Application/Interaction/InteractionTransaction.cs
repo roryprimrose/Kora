@@ -2,6 +2,7 @@ using Kora.Core.Auditing;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
+using Kora.Core.Scripts;
 using Kora.Core.Storage;
 
 namespace Kora.Application.Interaction;
@@ -10,7 +11,8 @@ internal sealed class InteractionTransaction(IHostInteractionStore store)
 {
     public async ValueTask<HostInteractionDecision> RunAsync(HostRequest request, string action,
         Func<HostInteractionSnapshot, (HostInteractionSnapshot Snapshot, HostInteractionDecision Decision)> transition,
-        CancellationToken cancellationToken, RequestOrigin? answerChannel = null)
+        CancellationToken cancellationToken, RequestOrigin? answerChannel = null,
+        Func<HostInteractionDecision, SavedScriptInspection?>? savedScript = null)
     {
         if (HostActivity.RequireCurrent().Request != request)
         {
@@ -26,7 +28,7 @@ internal sealed class InteractionTransaction(IHostInteractionStore store)
         using var activity = HostActivity.BeginAudit(request, audit);
         try
         {
-            var result = await store.TransactAsync(request, snapshot => PrepareCommit(request, audit, snapshot, transition),
+            var result = await store.TransactAsync(request, snapshot => PrepareCommit(request, audit, snapshot, transition, savedScript),
                 cancellationToken).ConfigureAwait(false);
             activity.Complete(result.Outcome is HostInteractionOutcome.Denied or HostInteractionOutcome.Conflict or HostInteractionOutcome.Expired
                 ? HostOperationOutcome.Failed : HostOperationOutcome.Completed);
@@ -46,7 +48,8 @@ internal sealed class InteractionTransaction(IHostInteractionStore store)
 
     private static HostInteractionCommit PrepareCommit(HostRequest request, SecurityAuditEvent audit,
         HostInteractionSnapshot snapshot,
-        Func<HostInteractionSnapshot, (HostInteractionSnapshot Snapshot, HostInteractionDecision Decision)> transition)
+        Func<HostInteractionSnapshot, (HostInteractionSnapshot Snapshot, HostInteractionDecision Decision)> transition,
+        Func<HostInteractionDecision, SavedScriptInspection?>? savedScript)
     {
         if (!OwnsIntent(snapshot.Intent.Request, request) || snapshot.Intent.IsTerminal
             || snapshot.Session.SessionId != request.SessionId || snapshot.Session.Generation.Value <= 0)
@@ -73,7 +76,7 @@ internal sealed class InteractionTransaction(IHostInteractionStore store)
                 ? admission.AutomaticApproval ?? new AutomaticApprovalAudit(request, admission.Policy, admission.Proposal.Binding.ActionId,
                     admission.Proposal.Effect, admission.PromptCategory, admission.Proposal.Binding.TrackedContentDigest,
                     admission.Proposal.ProposalId, admission.Proposal.Revision, admission.Proposal.Binding)
-                : null));
+                : null)) { SavedScript = savedScript?.Invoke(decision) };
     }
 
     private static bool OwnsIntent(HostRequest intent, HostRequest request) =>

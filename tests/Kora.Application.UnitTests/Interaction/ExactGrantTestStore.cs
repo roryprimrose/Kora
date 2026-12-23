@@ -3,14 +3,22 @@ using Kora.Core.Auditing;
 using Kora.Core.Authorization;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
+using Kora.Core.Scripts;
 using Kora.Core.Storage;
 
 using System.Collections.Immutable;
 
 namespace Kora.Application.UnitTests.Interaction;
 
-internal sealed class ExactGrantTestStore(AudioControlTestStore intents, ExactGrantInspection initial) : IExactGrantStore, IHostInteractionStore
+internal sealed class ExactGrantTestStore(AudioControlTestStore intents, ExactGrantInspection initial) : IExactGrantStore, IHostInteractionStore, ISavedScriptStore
 {
+    internal Func<ExactGrantInspection, HostId<SessionIdentity>?, Func<bool>, CancellationToken,
+        ValueTask<SavedScriptInspection?>>? ReadScript { get; set; }
+
+    public ValueTask<SavedScriptInspection?> ReadSavedScriptAsync(ExactGrantInspection inspected,
+        HostId<SessionIdentity>? managementSession, Func<bool> admitted, CancellationToken cancellationToken) =>
+        ReadScript?.Invoke(inspected, managementSession, admitted, cancellationToken) ?? ValueTask.FromResult<SavedScriptInspection?>(null);
+
     internal ExactGrantInspection? Current { get; set; } = initial;
     internal ExactGrantCursor? Next { get; set; }
     internal Action? BeforePage { get; set; }

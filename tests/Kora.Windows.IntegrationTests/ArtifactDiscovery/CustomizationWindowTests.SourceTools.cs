@@ -239,6 +239,48 @@ public sealed partial class CustomizationWindowTests
         });
 
     [Fact]
+    public Task DisabledSkillStillLinksToItsSavedPermissionsWithoutStartingOrReplayingWork() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = OwnedSession();
+            await f.InitializeAsync();
+            await using var host = OwnedHost.Create(f);
+            var runs = 0;
+            var links = new List<CustomizationSource>();
+            host.Controller.BindBundledExecution(_ => runs++, _ => runs++);
+            host.Controller.OpenSavedPermissions = links.Add;
+            var package = Kora.Definitions.Skills.EmbeddedSkillCatalogue.Load().Packages.First();
+            (await host.Controller.OpenBuiltInSkillAsync(package.Manifest.Id, static () => true)).Should().BeTrue();
+            var window = host.Window!;
+            var original = window.View.ShownSource!;
+            var pending = host.Controller.CaptureBuiltInUse(package);
+            pending().Should().BeTrue();
+            await host.SetSwitch(original.Name, false);
+            pending().Should().BeFalse();
+            var disabled = host.Controller.CaptureBuiltInUse(package);
+            disabled().Should().BeFalse();
+            window.View.IsBuiltInSkillRunVisible.Should().BeFalse();
+            window.View.RunBuiltInSkill.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.View.RunBuiltInSkillAgain.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            ChooseItemAction(window, "Saved permissions");
+            await host.Controller.WaitForOperation();
+            links.Should().ContainSingle().Which.Should().BeSameAs(original);
+            host.Management.IsDisabled(original).Should().BeTrue();
+            await host.SetSwitch(original.Name, true);
+            window.View.IsBuiltInSkillRunVisible.Should().BeTrue();
+            pending().Should().BeFalse("a switch cycle retires an earlier review");
+            disabled().Should().BeFalse();
+            runs.Should().Be(0);
+            host.Controller.CaptureBuiltInUse(package)().Should().BeTrue();
+            window.View.RunBuiltInSkill.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            runs.Should().Be(1, "only an explicit fresh request can run");
+            host.OwnsHost = false;
+            ChooseItemAction(window, "Saved permissions");
+            await host.Controller.WaitForOperation();
+            links.Should().ContainSingle();
+        });
+
+    [Fact]
     public Task BuiltInSkillShowsRunAndRunAgainAndAWarningLinkWhenPowerShellIsNotReady() =>
         HeadlessSession.RunAsync(async () =>
         {

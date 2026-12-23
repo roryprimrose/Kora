@@ -70,9 +70,11 @@ internal sealed partial class SessionInteractionView
             var visibility = modelPreparationVisibility;
             var presentation = ConversationPresentationRevision;
             var current = modelPreparationLifetime.Capture();
-            ModelPreparationOperation = PreparePresentedChatModelAsync(model, () => current()
-                && visibility == modelPreparationVisibility && presentation == ConversationPresentationRevision
-                && ReferenceEquals(model, observedModel));
+            bool SameView() => current() && visibility == modelPreparationVisibility && ReferenceEquals(model, observedModel);
+            ModelPreparationOperation = PreparePresentedChatModelAsync(model,
+                () => SameView() && presentation == ConversationPresentationRevision,
+                () => SameView() && presentation != ConversationPresentationRevision
+                    && IsConversationPresented && HasConversationPermissions);
         }
         finally { startingModelPreparation = false; }
     }
@@ -101,9 +103,9 @@ internal sealed partial class SessionInteractionView
         { ScheduleChatModelPreparation(); }
     }
 
-    private static async Task PreparePresentedChatModelAsync(SessionsViewModel model, Func<bool> current)
+    private static async Task PreparePresentedChatModelAsync(SessionsViewModel model, Func<bool> current, Func<bool> reflowed)
     {
-        try { await model.PrepareChatModelAsync(current); }
+        try { await model.PrepareChatModelAsync(current, reflowed); }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             model.SettingsFeedbackModel?.ReportHostInteractionFailure(exception, "Models couldn't be checked.",

@@ -135,6 +135,7 @@ internal sealed class SessionInstructionScopeController(Func<Func<bool>> capture
         opened.Sources.ItemsSource = commands.Choices;
         opened.Confirm.IsEnabled = false;
         opened.Preview.Text = broker.Status(target);
+        opened.Stop.IsVisible = broker.Applies(target.Authority.SessionId);
     }
 
     private void RequireNativeView(SessionInstructionScopeView opened)
@@ -179,6 +180,7 @@ internal sealed class SessionInstructionScopeController(Func<Func<bool>> capture
             if (!live()) { commands.Retire(); throw new OperationCanceledException("Original scope presentation changed."); }
             opened.Preview.Text = text;
             opened.Confirm.IsEnabled = commands.Pending?.CanConfirm == true;
+            opened.Stop.IsVisible = broker.Applies(target.Authority.SessionId);
             return text;
         }
         finally { if (ReferenceEquals(cancellation, source)) { cancellation = null; } source.Dispose(); }

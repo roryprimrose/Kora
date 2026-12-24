@@ -56,14 +56,14 @@ public sealed partial class SessionWorkspaceService
             switch (command.Operation)
             {
                 case SessionCommandOperation.Help:
-                    result = new("observed", SessionCommand.Syntax + " " + SessionCommand.TaskSyntax + " " + SessionCommand.QueueSyntax);
+                    result = new("observed", command.HelpText);
                     break;
                 case SessionCommandOperation.TaskStatus:
                 case SessionCommandOperation.TaskInspect:
                     var observed = await store.ReadTaskAsync(subject, new(command.TaskId
                         ?? throw new InvalidOperationException("An exact task ID is required.")), token).ConfigureAwait(false);
-                    result = observed is null ? new("unknown", "No task with that exact ID belongs to the addressed existing session.")
-                        : new("observed", "Authoritative durable task state; no inferred progress, steps, effects or ETA.")
+                    result = observed is null ? new("unknown", $"Task not found in this conversation. Use session inspect {subject.Value:D} tasks to check the ID.")
+                        : new("observed", "This is the last recorded state, not a live progress report or proof of an external change.")
                         {
                             TaskDetails = [observed],
                         };
@@ -74,7 +74,7 @@ public sealed partial class SessionWorkspaceService
                         new(command.TaskRevision), new(command.Generation),
                         new(command.QuestionId ?? throw new InvalidOperationException("An exact question ID is required.")),
                         new(command.QuestionRevision)), eligible, token).ConfigureAwait(false);
-                    result = new("committed", "Exact pre-dispatch local-version work and question cancelled atomically. No effect was dispatched or termination claimed.")
+                    result = new("committed", "Cancelled the waiting local version check and its question before it started. No running work was stopped.")
                     { TaskDetails = [cancelled] };
                     NotifyCancellation(cancelled);
                     break;
@@ -106,13 +106,13 @@ public sealed partial class SessionWorkspaceService
                     break;
                 case SessionCommandOperation.Create:
                     var created = await store.CreateNamedSessionAsync(request, RequireName(command), eligible, token).ConfigureAwait(false);
-                    result = Changed(created, "Created empty Active session. No execution, context or permission created.");
+                    result = Changed(created, "Created an empty conversation. No work started or permissions changed.");
                     break;
                 case SessionCommandOperation.Rename:
                     SessionMetadataChanging?.Invoke(subject);
                     var renamed = await store.RenameSessionAsync(request, new(command.Generation), command.MetadataRevision,
                         RequireName(command), eligible, token).ConfigureAwait(false);
-                    result = Changed(renamed, "Renamed exact ID. Name is content only; generation and approvals unchanged.");
+                    result = Changed(renamed, "Renamed the conversation. Its generation and approvals haven't changed.");
                     break;
                 case SessionCommandOperation.Done:
                 case SessionCommandOperation.Resume:
@@ -120,7 +120,7 @@ public sealed partial class SessionWorkspaceService
                         command.Operation == SessionCommandOperation.Resume, eligible, token).ConfigureAwait(false);
                     InvalidateWorkOverview(subject);
                     SessionLifecycleChanged?.Invoke(subject);
-                    result = new("committed", "Lifecycle committed for exact ID. No tasks or approvals replayed; refresh metadata.")
+                    result = new("committed", "Updated the conversation. No tasks or approvals were repeated. Use session list for current names and revisions.")
                     {
                         Sessions = [new(lifecycle.SessionId.Value, lifecycle.IsActive, lifecycle.Generation.Value, null, null)],
                     };
@@ -139,8 +139,7 @@ public sealed partial class SessionWorkspaceService
     }
 
     private const string Observation =
-        "Bounded durable observation, not an atomic runtime ledger. Names are labels only. "
-        + "No conversation, queue, scheduler, approval targeting or model context. Refresh for concurrent changes.";
+        "These saved details can change. Use the ID, not the name, for commands that need an ID.";
 
     private async Task<SessionCommandResult> ExecuteHistoryCommandAsync(SessionCommand command, RequestOrigin origin,
         Func<bool> admission, CancellationToken token)
@@ -176,7 +175,7 @@ public sealed partial class SessionWorkspaceService
                 };
             if (command.Operation == SessionCommandOperation.HistoryGet && result.HistoryEvent is null)
             {
-                result = result with { Outcome = "unknown", Message = "No history event with that exact ID belongs to the addressed session." };
+                result = result with { Outcome = "unknown", Message = $"Event not found in this conversation. Use session history {session.Value:D} to check the ID." };
             }
             token.ThrowIfCancellationRequested();
             if (!admission() || !access.CanInspect || access.ControlRevision != revision)

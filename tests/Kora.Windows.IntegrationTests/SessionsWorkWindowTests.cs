@@ -23,7 +23,7 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class SessionsWorkWindowTests
 {
     private static readonly string[] FixedProfileButtons = ["EnqueueCapabilities", "EnqueueReadiness", "EnqueueRuntimes"];
-    private static readonly string[] RetiredSourceButtons = ["ChatMarkSessionDone", "ChatResumeSession", "SubmitMessage", "CancelQueueEntry"];
+    private static readonly string[] RetiredSourceButtons = ["ChatMarkSessionDone", "ResumeDoneConversation", "SubmitMessage", "CancelQueueEntry"];
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

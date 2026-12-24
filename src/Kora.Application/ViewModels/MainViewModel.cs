@@ -388,6 +388,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         }
         this.diagnosticRetentionConfiguration = diagnosticRetentionConfiguration;
         this.sessionRetentionConfiguration = sessionRetentionConfiguration;
+        SynchronizeSessionRetention();
         this.ordinaryDeadlineConfiguration = ordinaryDeadlineConfiguration;
         this.sessionRetentionPlanner = sessionRetentionPlanner;
         if (sessionRetentionPlanner is not null) { sessionRetentionPlanner.Changed += OnSessionRetentionPlannerChanged; }
@@ -1856,7 +1857,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             || Kora.Application.KnowledgeSources.KnowledgeSourceAnswerCommand.Parse(text, AssistantName) is not null
             || KnowledgeSourceCaptureLimitsCommand.Parse(text, AssistantName) is not null
             || Kora.Application.KnowledgeSources.KnowledgeSourceManageCommand.Parse(text, AssistantName) is not null
-            || NewRequestOpenCommand.Parse(text, AssistantName) is not null
+            || RetiredNewRequestCommand.Matches(text, AssistantName)
             || Kora.Core.Interaction.LocalEventCommand.Parse(text, AssistantName) is not null
             || NoticeVoiceCommand.Parse(text, AssistantName) is not null
             || ManualCallCommand.Parse(text, AssistantName) is not null);
@@ -3760,7 +3761,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 Interlocked.Read(ref workspaceSurfaceInputRevision) + 1);
             var reviewEligibility = CaptureSkillReviewEligibility(manualInput);
             var questionTarget = CapturePendingQuestion(eventArgs.Transcript, beforeRouting: true);
-            var newRequestEligibility = CaptureNewRequestOpeningEligibility(manualInput);
             var editorTarget = Volatile.Read(ref capturedCustomizationVoiceTarget);
             var foregroundTarget = Volatile.Read(ref foregroundConversationTarget);
             var speechInput = Volatile.Read(ref capturedSpeechInterruption);
@@ -3783,13 +3783,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 if (DetailCopyVoiceCommand.Parse(eventArgs.Transcript, AssistantName) is not null
                     || LiteralFindVoiceCommand.Parse(eventArgs.Transcript, AssistantName) is not null
                     || SessionMetadataSearchVoiceCommand.Parse(eventArgs.Transcript, AssistantName) is not null
+                    || IsRetiredNewRequestCommand(eventArgs.Transcript)
                     || PickerOpenerCommand.Parse(commandRouter.Match(eventArgs.Transcript, AssistantName).NormalizedTranscript) is not null)
                 {
                     return HandleRecognizedVoiceTranscriptCoreAsync(eventArgs, manualInput, responseReadInput, reviewEligibility,
-                        newRequestEligibility, currentResponseInput, questionTarget, editorTarget, foregroundTarget, speechInput, detailCopyInput);
+                        currentResponseInput, questionTarget, editorTarget, foregroundTarget, speechInput, detailCopyInput);
                 }
                 return HandleRecognizedVoiceTranscriptAsync(eventArgs, manualInput, responseReadInput, reviewEligibility,
-                    newRequestEligibility, currentResponseInput, questionTarget, editorTarget, foregroundTarget, speechInput);
+                    currentResponseInput, questionTarget, editorTarget, foregroundTarget, speechInput);
             });
             if (originalRequest is null && voiceRecognition is HandsFreeVoiceRecognitionService handsFree)
             {
@@ -3834,7 +3835,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
 
     private async Task HandleRecognizedVoiceTranscriptCoreAsync(
         VoiceTranscriptEventArgs eventArgs, ManualCallInput manualInput, ResponseReadInput responseReadInput,
-        Func<bool> reviewEligibility, Func<bool> newRequestEligibility, CurrentResponseInput currentResponseInput,
+        Func<bool> reviewEligibility, CurrentResponseInput currentResponseInput,
         PendingQuestionCapture questionTarget, Kora.Application.Definitions.CustomizationVoiceTarget? editorTarget,
         ForegroundConversationTarget? foregroundTarget, SpeechInterruptionInput? speechInput, DetailCopyVoiceInput? detailCopyInput = null)
     {
@@ -3863,6 +3864,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         }
         Interlocked.CompareExchange(ref pushToTalkCall, null, manualInput.PushToTalkCall);
         ApplicationLog.VoiceDispatchGate(logger, eventArgs.Generation, "Admitted");
+        if (IsRetiredNewRequestCommand(eventArgs.Transcript))
+        {
+            IsListening = voiceRecognition.IsListening;
+            ReportRetiredNewRequestCommand();
+            return;
+        }
         var interpretedReply = ArtifactCommandRouter.RemoveActivationPrefix(eventArgs.Transcript, AssistantName).Trim();
         if (!InterpretationReplies.Contains(interpretedReply, StringComparer.OrdinalIgnoreCase)) { interpretedRequest = null; }
         IsListening = voiceRecognition.IsListening;
@@ -3955,7 +3962,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             eventArgs.Transcript,
             eventArgs.Confidence,
             SecurityAuditInitiator.VoiceCommand,
-            manualInput, responseReadInput, reviewEligibility, newRequestEligibility, currentResponseInput, questionTarget, editorTarget,
+            manualInput, responseReadInput, reviewEligibility, currentResponseInput, questionTarget, editorTarget,
             foregroundTarget);
     }
 
@@ -3992,12 +3999,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         ManualCallInput? manualInput = null,
         ResponseReadInput? responseReadInput = null,
         Func<bool>? reviewEligibility = null,
-        Func<bool>? newRequestEligibility = null,
         CurrentResponseInput? currentResponseInput = null,
         PendingQuestionCapture? questionTarget = null,
         Kora.Application.Definitions.CustomizationVoiceTarget? editorTarget = null,
         ForegroundConversationTarget? foregroundTarget = null)
     {
+        if (IsRetiredNewRequestCommand(spokenText))
+        {
+            ReportRetiredNewRequestCommand();
+            return;
+        }
         if (await TryHandleInterpretationReplyAsync(spokenText, initiator)) { return; }
         if (DetailCopyVoiceCommand.Parse(spokenText, AssistantName) is { } detailCopy)
         {
@@ -4247,7 +4258,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         Interlocked.Increment(ref workspaceSurfaceInputRevision);
         Interlocked.Increment(ref evidenceTraceInputRevision);
         var sessionCommand = addressedWorkCommand;
-        var newRequestCommand = NewRequestOpenCommand.Parse(spokenText, AssistantName);
         var cataloguePreparation = manualInput?.CataloguePreparation
             ?? AttachmentCataloguePreparationCommand.Parse(spokenText, AssistantName);
         var evidenceTraceCommand = EvidenceTraceCommand.Parse(spokenText, AssistantName);
@@ -4374,11 +4384,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         if (!IsHostInputEligible)
         {
             ApplicationLog.Information(logger, "Rejected command input outside the active unlocked host");
-            return;
-        }
-        if (newRequestCommand is not null)
-        {
-            await ExecuteNewRequestOpenCommand(newRequestCommand, initiator, newRequestEligibility);
             return;
         }
         if (IsListeningStopCommand(spokenText))
@@ -5918,7 +5923,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             .Concat(WorkspaceSurfaceCommand.FixedPhrases)
             .Concat(EvidenceTraceCommand.DiscoveryPhrases)
             .Concat(["pending question help"])
-            .Concat(NewRequestOpenCommand.FixedPhrases)
             .Concat(MemoryCommand.DiscoveryPhrases)
             .Concat(AssistantNameCommand.DiscoveryPhrases)
             .Concat(InputDeviceCommand.FixedPhrases)

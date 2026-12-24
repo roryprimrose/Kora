@@ -89,7 +89,7 @@ public sealed partial class DetailWindowControllerTests
         var reads = 0;
         Task<AdmittedDetailContent> Resolve(CancellationToken token) { reads++; return Task.FromResult(content); }
         var status = await f.Controller.OpenConversationDetailAsync(content, null, () => true, Resolve, CancellationToken.None);
-        status.Should().Contain("plain text");
+        status.Should().BeEmpty();
         await f.Controller.OpenConversationDetailAsync(content, null, () => true, Resolve, CancellationToken.None);
         var view = f.Views.Single();
         var admittedReads = reads;
@@ -121,7 +121,8 @@ public sealed partial class DetailWindowControllerTests
             _ => Task.FromResult(overflow), CancellationToken.None))
             .Should().ThrowAsync<InvalidOperationException>().WithMessage("*close a viewer*");
         (await f.Controller.OpenConversationDetailAsync(content, null, () => true, Resolve, CancellationToken.None))
-            .Should().Contain("Activated");
+            .Should().BeEmpty();
+        view.Activations.Should().Be(3);
         f.Controller.RevokeConversationSession(content.ConversationMessage!.Request.SessionId);
         view.State.Content.Should().BeNull();
         view.State.SearchQuery.Should().BeEmpty();
@@ -133,6 +134,22 @@ public sealed partial class DetailWindowControllerTests
         f.Controller.Dispose();
         f.Views.Should().OnlyContain(other => other.Cleared);
         f.Views.Should().OnlyContain(other => other.State.MatchCount == null && other.State.MatchOrdinal == null);
+    }
+
+    [Fact]
+    public async Task ConversationDetailsDiscloseSourceFallbackOnOpenAndReactivation()
+    {
+        using var f = new Fixture(rendererAvailable: false);
+        var message = RecordedContextAnswer();
+        var content = new AdmittedDetailContent(new(new(message.Execution!.Turn.Value), message.Revision),
+            DetailContentKind.Markdown, DetailContentOrigin.RetainedAssistant, DetailSensitivity.DisclosureConfirmationRequired,
+            "Retained answer", "Private original answer", message.AssistantResponse!.Body, conversationMessage: message);
+        Task<string> OpenAsync() => f.Controller.OpenConversationDetailAsync(content, null, () => true,
+            _ => Task.FromResult(content), TestContext.Current.CancellationToken);
+        var disclosure = await OpenAsync();
+        disclosure.Should().Contain("Renderer unavailable");
+        (await OpenAsync()).Should().Be(disclosure);
+        f.Views.Single().State.ActiveText.Should().Be(content.Source);
     }
 
     [Theory]

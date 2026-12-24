@@ -432,7 +432,7 @@ public sealed partial class SessionLifecycleSidebarTests
                 await f.Native.Sessions.ChangeLifecycleAsync(entry.Authority.SessionId, entry.Authority.Generation,
                     false, RequestOrigin.LocalUi, f.Native.Token);
             }
-            await f.Settle();
+            await SettleList(f);
             using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Request))
             {
                 var first = await f.Native.Sessions.SearchListAsync(SessionListSearchKind.Browse, SessionListFilter.Active,
@@ -441,14 +441,20 @@ public sealed partial class SessionLifecycleSidebarTests
                 first.Next.Should().NotBeNull();
             }
             await f.Collapse();
-            var rows = f.Model.Sessions.ToArray();
-            var selected = f.Model.SelectedSessionRecord;
-            await f.OpenSwitcher();
-            f.Options().Should().ContainSingle().Which.Tag.Should().Be(ordered[^1]);
-            f.Model.Sessions.Should().Equal(rows);
-            f.Model.SelectedSessionRecord.Should().BeSameAs(selected);
-            f.Model.SessionFilter.Should().Be(SessionListFilter.Done);
-            f.Admission.Calls.Should().Be(0);
+            // A passive work refresh can replace the selected record independently of the switcher.
+            await f.Model.HoldPassiveObservationAsync();
+            try
+            {
+                var rows = f.Model.Sessions.ToArray();
+                var selected = f.Model.SelectedSessionRecord;
+                await f.OpenSwitcher();
+                f.Options().Should().ContainSingle().Which.Tag.Should().Be(ordered[^1]);
+                f.Model.Sessions.Should().Equal(rows);
+                f.Model.SelectedSessionRecord.Should().BeSameAs(selected);
+                f.Model.SessionFilter.Should().Be(SessionListFilter.Done);
+                f.Admission.Calls.Should().Be(0);
+            }
+            finally { f.Model.ReleasePassiveObservation(); }
         });
     }
 
@@ -819,7 +825,7 @@ public sealed partial class SessionLifecycleSidebarTests
     }
 
     [Fact]
-    public async Task Narrow_selected_delete_reveals_chat_before_question_and_enter_defaults_to_cancel()
+    public async Task Narrow_list_has_no_dead_end_paging_and_row_delete_reveals_chat_with_cancel_focused()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -830,10 +836,25 @@ public sealed partial class SessionLifecycleSidebarTests
             f.Window.UpdateLayout();
             await f.Click("ToggleSessionSidebar");
             f.View.IsConversationPresented.Should().BeFalse();
-            await f.Click("DeleteSession");
+            f.View.FindControl<ToggleButton>("SessionListMenuButton").Should().BeNull("the list has no actions menu");
+            f.Model.HasNextSessionsPage.Should().BeFalse();
+            f.View.FindControl<Button>("NextSessions")!.IsEffectivelyVisible.Should().BeFalse(
+                "Next page appears only when another page exists");
+            var chatActions = f.View.FindControl<ToggleButton>("ChatMenuButton")!;
+            AutomationProperties.GetName(chatActions).Should().Be("More session actions for this conversation");
+            chatActions.IsEffectivelyVisible.Should().BeFalse();
+
+            var row = f.Row(f.Done);
+            row.Focus(NavigationMethod.Tab).Should().BeTrue();
+            f.Window.KeyPress(Key.F10, RawInputModifiers.Shift, PhysicalKey.F10, null);
+            f.Window.KeyRelease(Key.F10, RawInputModifiers.Shift, PhysicalKey.F10, null);
+            Dispatcher.UIThread.RunJobs();
+            await f.Choose(row.ContextMenu!, "Delete session...");
             await f.Settle();
             f.View.IsConversationPresented.Should().BeTrue();
+            chatActions.IsEffectivelyVisible.Should().BeTrue();
             f.Model.SelectedSessionRecord.Should().Be(f.Done);
+            f.Model.HasSessionDeleteReview.Should().BeTrue();
             f.DeleteQuestion.FindControl<Button>("CancelSessionDelete")!.IsFocused.Should().BeTrue();
             f.Window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
             f.Window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
@@ -842,6 +863,208 @@ public sealed partial class SessionLifecycleSidebarTests
             (await f.Native.Interactions.ReadMetadataAsync(f.Done.Authority.SessionId, f.Native.Token)).Should().Be(f.Done);
             f.Admission.Calls.Should().Be(0);
         });
+    }
+
+    [Fact]
+    public async Task Narrow_list_offers_next_page_by_keyboard_only_while_another_page_exists()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new Fixture();
+            await f.Initialize();
+            for (var index = 0; index < 30; index++)
+            { await f.Native.Sessions.CreateAsync(new($"Paged conversation {index}"), RequestOrigin.LocalUi, f.Native.Token); }
+            await SettleList(f);
+            f.Window.Width = 490;
+            f.Window.UpdateLayout();
+            await f.Click("ToggleSessionSidebar");
+            await SettleList(f);
+            var firstStored = await ReadPage(null);
+            var open = f.Model.SelectedSessionRecord?.Authority.SessionId;
+            // The open conversation keeps its row even when its place is on a later page.
+            var keptOpen = open is { } id && firstStored.Records.All(row => row.Authority.SessionId != id) ? open : null;
+            Ids(f.Model.Sessions).Should().BeEquivalentTo(Ids(firstStored.Records).Concat(keptOpen is { } kept ? new[] { kept } : Array.Empty<HostId<SessionIdentity>>()),
+                "the list shows the current first page once creation reloads finish");
+            f.Model.HasNextSessionsPage.Should().BeTrue("the fixture has more sessions than one page holds");
+            var next = f.View.FindControl<Button>("NextSessions")!;
+            next.IsEffectivelyVisible.Should().BeTrue();
+            AutomationProperties.GetName(next).Should().Be("Next page of sessions");
+            var firstPage = f.Model.Sessions.ToArray();
+            var list = f.View.SessionListFor(firstPage[0]);
+            list.ContainerFromIndex(0)!.Focus(NavigationMethod.Tab).Should().BeTrue();
+            for (var press = 0; press < 12 && !next.IsFocused; press++) { Tab(f.Window); }
+            next.IsFocused.Should().BeTrue("Tab from the list reaches Next page in the narrow sidebar");
+
+            f.Window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+            f.Window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+            await f.Settle();
+            Ids(f.Model.Sessions).Should().BeEquivalentTo(Ids((await ReadPage(firstStored.Next)).Records),
+                "Next page reads the page that follows the first one");
+            Ids(f.Model.Sessions).Should().NotIntersectWith(Ids(firstPage).Where(row => !row.Equals(keptOpen)),
+                "Next page repeats no row from the first page except the open conversation kept there");
+            f.Model.HasNextSessionsPage.Should().BeFalse("the second page is the last one");
+            next.IsEffectivelyVisible.Should().BeFalse();
+            f.Window.FocusManager!.GetFocusedElement().Should().BeOfType<ListBoxItem>(
+                "keyboard focus moves to the new page instead of being lost with the hidden button");
+            f.Admission.Calls.Should().Be(0);
+
+            async Task<SessionPage<SessionWorkspaceEntry>> ReadPage(Guid? after)
+            {
+                using var read = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Request);
+                return await f.Native.Sessions.ReadListAsync(after, 25, f.Native.Token);
+            }
+
+            static IEnumerable<HostId<SessionIdentity>> Ids(IEnumerable<SessionWorkspaceEntry> rows) => rows.Select(row => row.Authority.SessionId).ToArray();
+        });
+    }
+
+    // Settle can return after its last RunJobs starts another posted list reload, so wait until no new reload starts.
+    private static async Task SettleList(Fixture f)
+    {
+        for (var pass = 0; pass < 16; pass++)
+        {
+            var reload = f.Model.ListReloadOperation;
+            await f.Settle();
+            if (ReferenceEquals(reload, f.Model.ListReloadOperation) && reload.IsCompleted) { return; }
+        }
+        f.Model.ListReloadOperation.IsCompleted.Should().BeTrue("session list reloads after creation must finish");
+    }
+
+    [Fact]
+    public async Task Pointer_opened_conversation_menu_cycles_focus_and_escape_returns_to_the_opener()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new Fixture();
+            await f.Initialize();
+            await f.Select(f.Target);
+            var permission = f.Model.CurrentSessionPermission;
+            var opener = f.View.FindControl<ToggleButton>("ChatMenuButton")!;
+            var menu = f.View.FindControl<Popup>("ChatMenu")!;
+            f.Window.UpdateLayout();
+            var point = opener.TranslatePoint(new Point(opener.Bounds.Width / 2, opener.Bounds.Height / 2), f.Window)!.Value;
+            f.Window.MouseMove(point);
+            f.Window.MouseDown(point, MouseButton.Left);
+            f.Window.MouseUp(point, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            menu.IsOpen.Should().BeTrue();
+            var first = f.View.FindControl<Button>("ChatMarkSessionDone")!;
+            first.IsFocused.Should().BeTrue();
+            Tab(f.Window);
+            f.View.FindControl<Button>("ChatDeleteSession")!.IsFocused.Should().BeTrue();
+            Tab(f.Window, RawInputModifiers.Shift);
+            first.IsFocused.Should().BeTrue();
+            Tab(f.Window, RawInputModifiers.Shift);
+            f.View.FindControl<Expander>("ChatRecordsGroup")!.IsKeyboardFocusWithin.Should().BeTrue();
+            Tab(f.Window);
+            first.IsFocused.Should().BeTrue();
+            menu.IsOpen.Should().BeTrue();
+
+            f.Window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            f.Window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            await f.Settle();
+            menu.IsOpen.Should().BeFalse();
+            opener.IsFocused.Should().BeTrue();
+            f.Model.CurrentSessionPermission.Should().Be(permission);
+            f.Admission.Calls.Should().Be(0);
+        });
+    }
+
+    [Fact]
+    public async Task Conversation_menu_skips_hidden_actions_and_leaves_focus_on_the_delete_review()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new Fixture();
+            await f.Initialize();
+            await f.Select(f.Done);
+            f.View.FindControl<ToggleButton>("ChatMenuButton")!.Focus(NavigationMethod.Tab).Should().BeTrue();
+            f.Window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            f.Window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            Dispatcher.UIThread.RunJobs();
+            f.View.FindControl<Button>("ChatDeleteSession")!.IsFocused.Should().BeTrue();
+            f.Window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+            f.Window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+            await f.Settle();
+            f.View.FindControl<Popup>("ChatMenu")!.IsOpen.Should().BeFalse();
+            f.Model.HasSessionDeleteReview.Should().BeTrue();
+            f.DeleteQuestion.FindControl<Button>("CancelSessionDelete")!.IsFocused.Should().BeTrue();
+            f.Admission.Calls.Should().Be(0);
+        });
+    }
+
+    [Fact]
+    public async Task Conversation_menu_groups_secondary_actions_and_keyboard_expands_a_group_to_invoke_its_action()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new Fixture();
+            await f.Initialize();
+            await f.Select(f.Done);
+            f.View.FindControl<Button>("ChatResumeSession").Should().BeNull("Restore is the button shown in the done conversation");
+            f.View.FindControl<Button>("ChatMarkSessionDone")!.IsVisible.Should().BeFalse();
+            f.View.FindControl<Button>("ResumeDoneConversation")!.IsEffectivelyVisible.Should().BeTrue();
+
+            await f.Select(f.Target);
+            var opener = f.View.FindControl<ToggleButton>("ChatMenuButton")!;
+            opener.Focus(NavigationMethod.Tab).Should().BeTrue();
+            f.Window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            f.Window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            var menu = f.View.FindControl<Popup>("ChatMenu")!;
+            menu.IsOpen.Should().BeTrue();
+            Dispatcher.UIThread.RunJobs();
+            var items = f.View.FindControl<StackPanel>("ChatMenuItems")!;
+            items.Children.Where(item => item.IsVisible && item is not Separator)
+                .Select(item => item switch { Button button => button.Content, Expander group => group.Header, _ => item.Name })
+                .Should().Equal("Mark session done", "Delete session...", "How long to keep this conversation...",
+                    "What Kora uses to answer", "Activity", "Logs and audit");
+            var logs = f.View.FindControl<Button>("ReadSessionLogs")!;
+            var logReads = 0;
+            logs.Click += (_, _) => logReads++;
+
+            var first = f.View.FindControl<Button>("ChatMarkSessionDone")!;
+            first.IsFocused.Should().BeTrue();
+            var records = f.View.FindControl<Expander>("ChatRecordsGroup")!;
+            ToggleButton? header = null;
+            for (var press = 0; press < 12 && header is null; press++)
+            {
+                Tab(f.Window);
+                header = f.Window.FocusManager!.GetFocusedElement() is ToggleButton { TemplatedParent: var parent } focused
+                    && ReferenceEquals(parent, records) ? focused : null;
+            }
+            header.Should().NotBeNull("Tab reaches the Logs and audit group");
+            AutomationProperties.GetName(header!).Should().Be("Logs and audit for this session");
+            records.IsExpanded.Should().BeFalse("secondary records start collapsed");
+            f.Window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            f.Window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            Dispatcher.UIThread.RunJobs();
+            records.IsExpanded.Should().BeTrue();
+            menu.IsOpen.Should().BeTrue("opening a group keeps the menu open");
+            Tab(f.Window);
+            logs.IsFocused.Should().BeTrue();
+            var audit = f.View.FindControl<Button>("ReadSessionAudit")!;
+            Tab(f.Window);
+            audit.IsFocused.Should().BeTrue();
+            Tab(f.Window);
+            first.IsFocused.Should().BeTrue();
+            Tab(f.Window, RawInputModifiers.Shift);
+            audit.IsFocused.Should().BeTrue();
+            Tab(f.Window, RawInputModifiers.Shift);
+            logs.IsFocused.Should().BeTrue();
+            f.Window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+            f.Window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+            await f.Settle();
+            logReads.Should().Be(1);
+            menu.IsOpen.Should().BeFalse("choosing an action closes the menu");
+            f.Admission.Calls.Should().Be(0);
+        });
+    }
+
+    private static void Tab(Window window, RawInputModifiers modifiers = RawInputModifiers.None)
+    {
+        window.KeyPress(Key.Tab, modifiers, PhysicalKey.Tab, null);
+        window.KeyRelease(Key.Tab, modifiers, PhysicalKey.Tab, null);
+        Dispatcher.UIThread.RunJobs();
     }
 
     [Fact]

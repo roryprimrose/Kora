@@ -2,7 +2,7 @@
 
 Use a [saved instruction](instruction-editor.md) to guide one answer on this PC. It doesn't grant access or permission. To keep using it in the same conversation, choose [session instructions](session-instructions.md) instead.
 
-In **Sessions**, select an Active conversation and write the original request. Expand **Use one enabled owned instruction for one local request**, refresh the available choices, select one, then choose **Review instruction and request**.
+In **Sessions**, select an Active conversation and write your message. In the Workbench, choose **More session actions > What Kora uses to answer > Use an instruction once...**. Select an instruction, then choose **Review instruction and message**. If none are available, choose **Cancel** to keep writing or check **Customizations** > **Instructions**.
 
 Review shows the complete pinned native source, original request and one-request scope; it does not submit or enable anything.
 

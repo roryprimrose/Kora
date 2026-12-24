@@ -562,7 +562,7 @@ internal sealed partial class SessionsViewModel
             foreach (var name in new[] { nameof(ContentQuery), nameof(ContentQueryInvalid), nameof(HasContentSearch),
                 nameof(CanEditContentQuery), nameof(CanFilterContentSessions), nameof(ContentSearchStatus), nameof(CanCancelContentSearch), nameof(Sessions),
                 nameof(SelectedContentOccurrence), nameof(SelectedListSession), nameof(ContentMatchPosition), nameof(CanPreviousContentMatch), nameof(CanNextContentMatch),
-                nameof(CanNext), nameof(DisplayedConversationMessages), nameof(HasDisplayedConversationContent), nameof(LeadingKoraEntries) })
+                nameof(HasNextSessionsPage), nameof(CanNext), nameof(DisplayedConversationMessages), nameof(HasDisplayedConversationContent), nameof(LeadingKoraEntries) })
             { OnPropertyChanged(name); }
         }
         finally { notifying = previous; }

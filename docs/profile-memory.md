@@ -1,6 +1,6 @@
 # Memories on this PC
 
-Choose **More session actions > Memories...** in Chat. **This conversation** keeps a memory with one conversation. **This Windows account** makes it available for later conversations on this PC, even if you delete the original conversation. It doesn't follow you to another PC.
+In Chat, choose **Open the workbench** if the window is compact. Choose **More session actions > What Kora uses to answer > Memories...**. **This conversation** keeps a memory with one conversation. **This Windows account** makes it available for later conversations on this PC, even if you delete the original conversation. It doesn't follow you to another PC.
 
 You can create, inspect, edit and forget memories without AI. Saving a memory doesn't automatically include it in an answer or enable a model. [Review what to include](reviewed-context.md) before sending a question.
 
@@ -21,7 +21,7 @@ choosing a permitted label is not proof that a value contains no secrets.
 
 ## Keep one reviewed Session memory for later sessions
 
-1. In the original Active conversation, open **Memories... > This conversation**. Open one saved memory that's turned on.
+1. In the original Active conversation, choose **More session actions > What Kora uses to answer > Memories... > This conversation**. Open one saved memory that's turned on.
 2. Choose **Copy to this Windows account...**. Check the original value and where it came from. Choose a category for the copy; Kora doesn't choose one for you.
 3. Choose **Propose copy**. Check the complete value, category and destination. Choose **Accept copy**, then **Save and turn on copy**, or choose **Cancel copy**. Accepting doesn't save anything.
 4. Open **This Windows account** and check the new memory. If the result is uncertain, check here before making another copy.
@@ -51,7 +51,7 @@ start a fresh list and inspection.
 
 ## Explicitly use in a later conversation
 
-1. In an Active chat, choose **More session actions > Memories... > This Windows account**.
+1. In an Active chat, choose **More session actions > What Kora uses to answer > Memories... > This Windows account**.
 2. Choose **Choose memories for a question...**. Only saved memories that are turned on appear. If this choice is missing, check that you have a saved, enabled account memory.
 3. Select **1 to 16** memories yourself. Nothing is preselected. Press Space to select or deselect a row. Enter your question in **Ask a question**, not the Chat message box.
 4. Choose **Review question and selection**. Check every complete value, category, account and the exact question. Review alone doesn't contact a model.

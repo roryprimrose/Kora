@@ -104,17 +104,6 @@ That route binds exact page permission and current-turn use to the selected
 admitted Ollama or Claude profile; it does not reuse this command's retained
 LocalOnly text or change its result lifetime.
 
-### Open the existing New request composer
-
-- Typed: **open new request**, optionally prefixed by the current assistant name.
-- Activated voice: **Kora, open new request**, replacing Kora with the configured name.
-
-This is navigation into the existing [singleton native composer](sessions-window.md#new-request-with-a-fresh-session), not a new conversation or submission. Reopening preserves its exact memory, reviews, held state and active operation; it never selects a target, transfers text, saves, submits, resumes work or renews session activity.
-
-Use the exact phrase without punctuation or trailing arguments. Malformed reserved input does not become a question answer or model request. A conflicting assistant name such as **New Request** requires explicit renaming.
-
-Resolve the current question or approval first. Privacy, ownership, call activation and original-input restrictions apply; stale queued opening is refused. Later Create/Submit require their own native gesture/review. Model-facing opening is unavailable: this event is not a registered model tool.
-
 ### Inspect existing minimal durable sessions
 
 - **open sessions**
@@ -163,7 +152,9 @@ The existing authoritative mutation and audit preserve `ActivatedVoice` for spok
 ### Bounded exact-ID session commands
 
 Typed input and **activated** voice share one grammar, with the configured
-assistant-name prefix supported. Use **session help** for the full syntax:
+assistant-name prefix supported. Use `session help`, `task help` or `queue help`
+for short examples. Results show the saved state, the IDs needed for follow-up
+commands and how to continue when another page is available. The full syntax is below:
 
 - `session list [after <exact-id>] [limit <1-50>]` - Active/Done IDs, names, authorization generations and metadata revisions
 - `session status <exact-id>` - Exact authority and optional durable name; not inferred runtime progress

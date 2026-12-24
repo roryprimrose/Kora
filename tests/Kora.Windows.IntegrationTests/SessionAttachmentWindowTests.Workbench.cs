@@ -42,7 +42,7 @@ public sealed partial class SessionAttachmentWindowTests
             using var responses = new ResponseWindowController(native.Main, NullLogger<ResponseWindowController>.Instance);
             controller.BindWorkbench(responses.PrepareWorkbenchOwner);
             var conversation = new SessionConversationService(storage.Store, storage.Store, sessions, access,
-                new NewRequestFindNoAdmission(), storage.Time, NullLogger<SessionConversationService>.Instance);
+                new UnavailableModelAdmission(), storage.Time, NullLogger<SessionConversationService>.Instance);
             using var workspace = new SessionsWindowController(native.Main, sessions, native.Evidence, access,
                 NullLogger<SessionsViewModel>.Instance, attachments: controller, conversation: conversation);
             workspace.CreateInteraction = (model, owner) => responses.PrepareSessions(model, owner);

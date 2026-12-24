@@ -211,7 +211,8 @@ public sealed class DiagnosticRetentionConfigurationService(
         {
             proposal = null;
             state = state with { Effective = null, Source = "unavailable", Revision = checked(state.Revision + 1),
-                Recovery = "SQLite diagnostic preference or admission/evidence is unconfirmed. Inspect saved state and explicitly refresh; no automatic retry. Audit and file policies are unchanged." };
+                Recovery = "Diagnostic storage is unconfirmed. The number shown may not be saved. Before making another change, "
+                    + Presentation.SettingsText.RefreshFromActionsMenu + ". Nothing is retried automatically. Security records and log files are unaffected." };
             policy.HoldUnavailable();
             Publish();
         }

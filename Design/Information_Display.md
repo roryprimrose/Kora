@@ -233,7 +233,7 @@ After an explicit conversation Read or Search, the [shared native row](../src/Ko
 
 The [canonical resolver](../src/Kora.Application/Hosting/SessionWorkspaceService.Conversation.cs) admits only the actual exact-session retained record: immutable request/task/sequence, record revision, original generation/time and byte-exact USER body. [RetainedConversation](../src/Kora.Core/Presentation/AdmittedDetailContent.cs) is a distinct typed origin, not `FinalizedResponse`, history receipts or model authority.
 
-The existing [viewer controller](../src/Kora/DetailWindowController.cs) renders inert plain text, with the separate typed HOST outcome/reason/task state in [native chrome](../src/Kora/DetailWindow.axaml.cs). The body SHA-256 and reference/revision stay immutable. Reopening deduplicates the same snapshot under native-text-v1's existing eight-viewer/source/search limits; conflicts never follow newer content.
+The existing [viewer controller](../src/Kora/DetailWindowController.cs) renders inert plain text. [Message Details](../src/Kora/DetailContentView.axaml.cs) shows the source caption and local submission time, then the exact message. A separate request status follows the body. The transcript and Details share [plain-language outcomes](../src/Kora.Application/Presentation/ConversationMessageStatus.cs): a timeout does not prove that work stopped, and checking work does not retry it. The original outcome, reason, task state, body SHA-256 and reference/revision remain unchanged. The reader keeps model labels, source fallback warnings and operation failures visible without routine renderer messages or unavailable copy controls. Reopening deduplicates the same snapshot under native-text-v1's existing eight-viewer/source/search limits; conflicts never follow newer content.
 
 Exact storage/session/source/private/control/owner checks run at resolution and final publication. Only explicitly opened records receive bounded passive source revalidation. Selection/source loss, session disposition/retention, privacy and disposal revoke content/search and fence delayed publication. Retained Done stays Done without Resume or meaningful activity renewal.
 
@@ -243,7 +243,7 @@ This route grants no clipboard/export authority: exact-source, selection and aut
 
 ### Native admitted-text literal Find
 
-The existing Detail window now exposes **Find first / Next / Previous / Cancel Find / Clear literal Find** over only its frozen in-memory displayed text. Exact source and continuous semantic text remain distinct projections; switching source resets navigation. Retained original USER is unchanged, with a separate explicit **Find separate typed HOST observation** target for the already displayed native observation, never a combined or generated body.
+In Details, type in **Find** (Ctrl+F) to reveal **Find first** and **Clear Find**. **Cancel Find** appears with a result count, and **Next** and **Previous** appear when a match can be navigated. Only frozen in-memory displayed text is searched. Exact source and continuous semantic text remain distinct projections; switching source resets navigation. **Find in request status** searches only the displayed status note, including its label, never the original message or hidden outcome codes.
 
 [Viewer state](../src/Kora.Application/Presentation/DetailViewerState.cs) uses the canonical [SnapshotLiteralFind.FindCounted](../src/Kora.Core/Context/SnapshotLiteralFind.cs) policy shared by clipboard/local-file Find: case-sensitive unchanged spaces, nonempty well-formed one-line query, at most 256 UTF-16 characters / 512 strict UTF-8 bytes, complete nonoverlapping count and **no wrap**. Previous follows the same forward nonoverlapping sequence, not an overlapping alternative. Invalid queries are rejected visibly, not normalized or shortened. One inert bounded span, end-exclusive UTF-16 location and selected ordinal (for example, **Match 2 of 5**) are exposed. Direction exhaustion hides the match but retains its cursor and ordinal for reverse navigation.
 
@@ -2099,8 +2099,11 @@ semantics; color alone never communicates a change.
 
 Tokenization runs off the UI thread where practical, is cancellable by render
 generation, and has byte, line, token, nesting, time, and memory bounds.
-Pathological or unsupported input falls back to selectable monospace plain
-text with the language/failure status visible. Do not run unbounded regular
+Markdown code blocks show the language on the **Plain code** toggle when
+highlighting is available. Plain, unsupported or over-budget blocks retain
+the exact monospace text without a renderer status or inactive toggle.
+Keep encoding warnings, highlighting failures and timeouts, source fallback
+or truncation notices and clipboard restrictions visible. Do not run unbounded regular
 expressions or create one native control per token for large files; virtualize
 lines and incrementally publish only generation-matching results. A
 highlighter exception cannot crash the viewer or discard the exact source.

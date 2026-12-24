@@ -540,7 +540,7 @@ another Active session or starting a conversation. Target admission belongs to
 the host because it crosses window, capture, privacy and session boundaries;
 definition content and models cannot assign that authority.
 The current target-choice surface offers refinement/discussion of the exact
-captured artifact or Cancel. Another artifact/session/New request requires
+captured artifact or Cancel. Another artifact or session requires
 cancellation and its explicit admitted route; there is no automatic transfer
 of the held utterance. **Answer by voice** opens one bounded local successor
 capture for this editor question only. General model-selected session
@@ -571,7 +571,7 @@ ambient wake enablement is required to reach the editor route.
 | Original input context | Admission and routing |
 |---|---|
 | Dedicated question reply, approval response or literal dictation capture | Its existing exact owner consumes the utterance exclusively. The editor cannot intercept it; text does not become a general command if that owner expires or rejects it. Existing cancellation and safety controls retain their own contracts. |
-| Explicit editor, session, New request or reserved local command, outside dedicated capture | Resolve the explicit target through its existing admitted route, before inferred foreground routing. Opening or naming another artifact retains source-qualified selection and dirty-draft decisions. A conflicting or mixed editor/session request requires clarification, not partial execution. |
+| Explicit editor, session or reserved local command, outside dedicated capture | Resolve the explicit target through its existing admitted route, before inferred foreground routing. Opening or naming another artifact retains source-qualified selection and dirty-draft decisions. A conflicting or mixed editor/session request requires clarification, not partial execution. |
 | Foreground editor snapshot and editing/discussion intent | A bounded local, tool-free interpretation proposes **edit this draft**, **discuss this draft**, or **clarify**. The host admits only the original editor snapshot, never a model-selected path or Active session. |
 | Ambiguous editor reference, several possible targets, or an inferred different destination while editor context is present | Hold the utterance privately and ask a target-choice question. Do not send it to a session or create one while waiting. |
 | No editor context, addressing or possible editor reference | Keep the ordinary admitted command/session route. An editor merely remaining open in the background does not change that route. |
@@ -595,7 +595,7 @@ failure never selects a hosted model.
 Clarification offers only actual eligible, source-qualified targets, with
 **Cancel**. The delivered choices are the captured artifact's refinement or
 discussion; separate explicit routes select another destination. A later
-cross-target chooser may include **New request** or sessions only when relevant.
+cross-target chooser may include sessions only when relevant.
 For example: **Did you mean this instruction, or a session request?** An admitted spoken answer belongs to this exact question and original
 utterance, not a fresh command. Choice expiry, cancellation or invalidation discards the pending
 handoff. Selecting a different destination is a new explicit routing decision,
@@ -671,7 +671,7 @@ checked handoff rather than invalidating themselves.
 
 After editor intent is selected, stale/rejected/unavailable/cancelled work is
 terminal for that utterance: it must never answer another pending question,
-append to another session, create a New request, execute a command or retry a
+append to another session, start a new conversation, execute a command or retry a
 different model. Late or duplicate recognition/model/choice callbacks cannot
 apply text or revive a retired target. Keep owned capture/inference resources
 until actual quiescence. Ordinary cancellation preserves independent native

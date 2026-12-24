@@ -2,6 +2,7 @@ using System.Text.Json;
 
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 
 using AwesomeAssertions;
 
@@ -506,6 +507,14 @@ public sealed partial class SessionsConversationTests
                 await model.ReadConversationAsync();
                 var original = model.ConversationMessages.Single(item => item.Outcome == ModelTurnOutcome.TimedOut);
                 original.ExpectedTaskState.Should().Be(HostTaskState.Unknown);
+                window.UpdateLayout();
+                var rows = view.FindControl<ItemsControl>("ConversationMessageItems")!.GetVisualDescendants().OfType<TextBlock>()
+                    .Where(block => block.IsEffectivelyVisible).ToArray();
+                rows.Where(block => block.Name is "MessageOutcome").Should().ContainSingle().Which.Text.Should()
+                    .Contain("timed out").And.Contain("Work may still be running").And.Contain("Check work before sending");
+                rows.Select(block => block.Text).Should().NotContain("DeadlineExceeded").And.NotContain("ProviderOutcome")
+                    .And.Contain(ConversationResponse.OnDeviceAnswerNotice);
+                original.Reason.Should().Be(ModelTurnReason.DeadlineExceeded);
                 (await f.Store.ReadAttemptSettlementAsync(original.Request.SessionId, original.Request.RequestId, f.Token))
                     .Should().NotBeNull();
                 model.ComposerBody = "independent unsent text";

@@ -32,7 +32,6 @@ internal sealed partial class SessionsViewModel(
     SessionConversationService? conversation = null,
     Func<AdmittedDetailContent, Func<bool>, Func<CancellationToken, Task<AdmittedDetailContent>>, CancellationToken, Task<string>>? openConversationDetail = null,
     Action<HostId<SessionIdentity>>? revokeConversationDetails = null,
-    Func<SessionWorkspaceEntry, Kora.Core.Conversation.ConversationMessage, Func<bool>, CancellationToken, Task<string>>? reviewOriginalMessageReuse = null,
     Func<Kora.Core.Conversation.ConversationMessage, Func<bool>, Func<CancellationToken, Task>, CancellationToken,
         Task<Kora.Application.Configuration.AppearanceSuggestionReview>>? reviewAppearanceSuggestion = null,
     Func<Kora.Application.Configuration.AppearanceSuggestionReview, CancellationToken,
@@ -399,6 +398,12 @@ internal sealed partial class SessionsViewModel(
         set { historySessionId = value; ClearHistorySearch(); ClearRetention(); history = null; selectedHistory = null; selectionEpoch++; OnPropertyChanged(); Notify(); }
     }
     public IReadOnlyList<SessionHistoryEvent> HistoryRecords => history?.Records ?? [];
+    public string ActivityPrompt => !CanHistory || historySearch is not null ? string.Empty : history switch
+    {
+        null => "Choose Read activity to see recorded work and decisions for this conversation.",
+        { Disposed: false, Records.Length: 0, Next: null } => "No activity to show on this page.",
+        _ => string.Empty,
+    };
     public SessionHistoryEvent? SelectedHistoryRecord => selectedHistory;
     public bool CanOpenHistoryDetail => CanRead && openHistoryDetail is not null && selectedHistory is not null
         && selectedHistory.SessionId == selected?.Authority.SessionId
@@ -471,7 +476,8 @@ internal sealed partial class SessionsViewModel(
         status = history.Disposed ? "This session was deleted, so its content isn't shown." : string.Empty;
     }, passive: true);
     public bool CanRead => !busy && !protectingComposer && !closed && access.CanInspect;
-    public bool CanNext => CanRead && !HasContentSearch && !listSearchMode && sessions?.Next is not null;
+    public bool HasNextSessionsPage => !HasContentSearch && !listSearchMode && sessions?.Next is not null;
+    public bool CanNext => CanRead && HasNextSessionsPage;
     public bool CanNextQuestions => CanRead && questions?.Next is not null;
     public bool CanNextTasks => CanRead && tasks?.Next is not null;
     public bool CanEvidence => CanRead && selected is not null;
@@ -1188,6 +1194,7 @@ internal sealed partial class SessionsViewModel(
             OnPropertyChanged(nameof(CanPreviewDisposition));
             OnPropertyChanged(nameof(CanConfirmDisposition));
             OnPropertyChanged(nameof(CanRead));
+            OnPropertyChanged(nameof(HasNextSessionsPage));
             OnPropertyChanged(nameof(CanNext));
             OnPropertyChanged(nameof(CanNextQuestions));
             OnPropertyChanged(nameof(CanNextTasks));
@@ -1222,6 +1229,7 @@ internal sealed partial class SessionsViewModel(
             OnPropertyChanged(nameof(CanAttachFile));
             OnPropertyChanged(nameof(CanInspectAttachment));
             NotifyHistorySearch();
+            OnPropertyChanged(nameof(ActivityPrompt));
         }
         finally { notifying = previous; }
     }

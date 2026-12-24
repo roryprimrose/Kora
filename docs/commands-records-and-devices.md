@@ -110,7 +110,7 @@ This inspection doesn't add the file to [Knowledge sources](knowledge-sources.md
 
 ## Create and manage reviewed session memories
 
-To propose a memory for one Active conversation, use the commands below. You don't need an existing memory ID. In Chat, choose **More session actions > Memories...** to inspect saved memories. [Adding a memory for this Windows account](profile-memory.md#create-review-and-admit) is a separate choice with a different lifetime.
+To propose a memory for one Active conversation, use the commands below. You don't need an existing memory ID. In the Workbench, choose **More session actions > What Kora uses to answer > Memories...** to inspect saved memories. [Adding a memory for this Windows account](profile-memory.md#create-review-and-admit) is a separate choice with a different lifetime.
 
 - `memory help` / `list memories` - Discover exact syntax; no inventory or body
 - `memory propose <session-id> <class> "<exact value>"` - Create only a volatile Proposed/Pending user candidate
@@ -203,13 +203,13 @@ The six direct read-only capability observations remain available; internal sche
 
 Existing records retain exact IDs, state, receipts and original deadlines. They are not dropped, replayed, automatically dispatched or reinterpreted as success. Shared actual task lifecycle/cancellation controls remain separate.
 
-- `queue help` - Current bounded inspection/cancellation syntax
+- `queue help` - Short examples for checking, cancelling or removing numbered requests in the selected conversation
 - `queue list <session-id>` - Passive bounded exact-session observation
 - `queue status <session-id> <task-id>` - Inspect an existing retained queue receipt; never rerun it
 - `queue pause-status <session-id>` - Inspect current pause/hold metadata; no change
 - `queue cancel` / `queue remove` - Operate only on an exact eligible pending record with displayed generation, queue and entry revisions
 
-Use `queue help` for the complete exact syntax and existing selected-subset review/confirm/discard operations. IDs and conflict tokens are still validated, not inferred from names or the selected window.
+To review several requests together, follow the steps below to confirm or discard the cancellation. For commands that take IDs and revisions, enter them exactly as shown. Kora doesn't infer them from names or the selected window.
 
 **Numbered pending-queue choices**
 

@@ -16,6 +16,20 @@ public sealed partial record SessionCommand(
     public const int DefaultPageSize = 25;
     public const int MaximumInputBytes = 1024;
     public const int MaximumResultBytes = 65536;
+    private const string TaskHelp = "Choose a conversation in Sessions and use session inspect selected. "
+        + "Then use a listed number, for example task status 1 or task inspect 1. "
+        + "Task cancel 1 needs separate confirmation and only applies to a waiting local version check.";
+    private const string QueueHelp = "Choose a conversation in Sessions and use queue list selected. "
+        + "Then use a listed number, for example queue status 1. "
+        + "Queue cancel 1 and queue remove 1 need separate confirmation and don't stop running work.";
+    private const string AttachmentHelp = "Choose a conversation in Sessions and use session attachment inspect selected "
+        + "to view the saved attachment privately. This doesn't open the original file.";
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string HelpText { get; private init; } =
+        "Use session list to find conversations and their IDs, or session create \"Travel plans\" to start one.\n"
+        + "Choose a conversation in Sessions, then use session status selected, session inspect selected or session history selected.\n"
+        + "For examples, use task help or queue help. For all commands, open Documentation and choose Commands.";
     public static IReadOnlyList<string> DiscoveryPhrases { get; } = ["session help", "session list", "session remaining", "show session metrics", "session attachment help", "session request help", "ask this conversation", "session retention help", "session queue cancellation help", "task help", "queue help"];
     public const string AttachmentSyntax =
         "session attachment inspect <session-id>|selected | session attachment help. "
@@ -105,7 +119,7 @@ public sealed partial record SessionCommand(
             || text.Equals("cancel queue choice", StringComparison.OrdinalIgnoreCase))
         {
             return Encoding.UTF8.GetByteCount(input) > MaximumInputBytes || input.Any(char.IsControl)
-                ? new(SessionCommandOperation.Invalid, Error: QueueSyntax)
+                ? new(SessionCommandOperation.Invalid, Error: QueueHelp)
                 : new(SessionCommandOperation.QueueCancel)
                 { QueueChoiceDecision = text.StartsWith("confirm", StringComparison.OrdinalIgnoreCase) };
         }
@@ -113,7 +127,7 @@ public sealed partial record SessionCommand(
             || text.Equals("cancel session lifecycle", StringComparison.OrdinalIgnoreCase))
         {
             return Encoding.UTF8.GetByteCount(input) > MaximumInputBytes || input.Any(char.IsControl)
-                ? new(SessionCommandOperation.Invalid, Error: Syntax)
+                ? new(SessionCommandOperation.Invalid, Error: "Use confirm session lifecycle or cancel session lifecycle on one line.")
                 : new(SessionCommandOperation.Status)
                 { LifecycleDecision = text.StartsWith("confirm", StringComparison.OrdinalIgnoreCase) };
         }
@@ -121,7 +135,7 @@ public sealed partial record SessionCommand(
             || text.Equals("cancel task cancel", StringComparison.OrdinalIgnoreCase))
         {
             return Encoding.UTF8.GetByteCount(input) > MaximumInputBytes || input.Any(char.IsControl)
-                ? new(SessionCommandOperation.Invalid, Error: TaskSyntax)
+                ? new(SessionCommandOperation.Invalid, Error: TaskHelp)
                 : new(SessionCommandOperation.TaskCancel)
                 { TaskCancellationDecision = text.StartsWith("confirm", StringComparison.OrdinalIgnoreCase) };
         }
@@ -138,18 +152,18 @@ public sealed partial record SessionCommand(
         {
             return null;
         }
-        SessionCommand Invalid(string reason) => new(SessionCommandOperation.Invalid, Error: reason + " " + Syntax);
+        static SessionCommand Invalid(string reason) => new(SessionCommandOperation.Invalid, Error: reason);
         if (Encoding.UTF8.GetByteCount(input) > MaximumInputBytes
             || input.Any(char.IsControl))
         {
-            return Invalid("Input exceeds 1024 UTF-8 bytes or contains control characters.");
+            return Invalid("Use one line without control characters and no more than 1,024 UTF-8 bytes.");
         }
         if (taskCommand)
         {
             var tokens = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (tokens.Length == 2 && tokens[1].Equals("help", StringComparison.OrdinalIgnoreCase))
             {
-                return new(SessionCommandOperation.Help);
+                return new(SessionCommandOperation.Help) { HelpText = TaskHelp };
             }
             if (tokens.Length == 3 && Revision(tokens[2], true, out var number)
                 && number <= DefaultPageSize && string.Equals(tokens[2], number.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal))
@@ -161,7 +175,7 @@ public sealed partial record SessionCommand(
                     "cancel" => SessionCommandOperation.TaskCancel,
                     _ => SessionCommandOperation.Invalid,
                 };
-                return numbered == SessionCommandOperation.Invalid ? Invalid(TaskSyntax)
+                return numbered == SessionCommandOperation.Invalid ? Invalid(TaskHelp)
                     : new(numbered) { TaskNumber = (int)number };
             }
             if (tokens.Length >= 4 && ExactId(tokens[2], out var session) && ExactId(tokens[3], out var task))
@@ -185,7 +199,7 @@ public sealed partial record SessionCommand(
                     };
                 }
             }
-            return Invalid(TaskSyntax);
+            return Invalid(TaskHelp);
         }
         var nextSelectedSearch = text.StartsWith("session search selected ", StringComparison.OrdinalIgnoreCase)
             && text.EndsWith("\" next", StringComparison.OrdinalIgnoreCase);
@@ -215,17 +229,24 @@ public sealed partial record SessionCommand(
                 }
                 else { name = new(value.ToString()); }
             }
-            catch (InvalidDataException exception) { return Invalid(exception.Message); }
-            catch (ArgumentException exception) { return Invalid(exception.Message); }
+            catch (InvalidDataException)
+            {
+                return Invalid("Use a nonempty quoted name on one line, without leading or trailing spaces, control or format characters. "
+                    + "Use NFC Unicode, up to 120 characters and 480 UTF-8 bytes.");
+            }
+            catch (ArgumentException)
+            {
+                return Invalid("Use a quoted search of 1-256 characters (up to 512 UTF-8 bytes) with 1-32 distinct words of up to 64 characters each.");
+            }
             text = text[..quote].TrimEnd();
         }
         var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (words.Length < 2) { return Invalid("Specify a session operation."); }
+        if (words.Length < 2) { return Invalid("Use session list to see conversations or session help for examples."); }
         var operation = words[1].ToLowerInvariant();
         if (operation is "attachment")
         {
             if (words.Length == 3 && words[2].Equals("help", StringComparison.OrdinalIgnoreCase) && name is null)
-            { return new(SessionCommandOperation.Help); }
+            { return new(SessionCommandOperation.Help) { HelpText = AttachmentHelp }; }
             if (words.Length == 4 && words[2].Equals("inspect", StringComparison.OrdinalIgnoreCase)
                 && words[3].Equals("selected", StringComparison.OrdinalIgnoreCase) && name is null)
             { return new(SessionCommandOperation.AttachmentInspect) { UseSelectedTarget = true }; }
@@ -233,7 +254,7 @@ public sealed partial record SessionCommand(
                 && name is null && ExactId(words[3], out var attachmentSession)
                 && string.Equals(words[3], attachmentSession.ToString("D"), StringComparison.Ordinal))
             { return new(SessionCommandOperation.AttachmentInspect, attachmentSession); }
-            return Invalid(AttachmentSyntax);
+            return Invalid(AttachmentHelp);
         }
         if (operation is "source")
         {
@@ -244,7 +265,7 @@ public sealed partial record SessionCommand(
                 && name is null && ExactId(words[3], out var sourceSession)
                 && string.Equals(words[3], sourceSession.ToString("D"), StringComparison.Ordinal))
             { return new(SessionCommandOperation.KnowledgeSourceOpen, sourceSession); }
-            return Invalid(KnowledgeSourceSyntax);
+            return Invalid("Choose an active conversation in Sessions and use session source open selected.");
         }
         if (operation is "search" && words.Length == 3
             && words[2].Equals("selected", StringComparison.OrdinalIgnoreCase) && query is not null)
@@ -286,7 +307,11 @@ public sealed partial record SessionCommand(
             return new(SessionCommandOperation.Inspect)
             { UseSelectedTarget = true, PageKind = words.Length == 4 ? words[3].ToLowerInvariant() : "tasks" };
         }
-        if (words.Length < 3 || !ExactId(words[2], out var id)) { return Invalid("An exact nonempty session ID is required."); }
+        if (operation is "create") { return Invalid("Put the name in quotes, for example session create \"Travel plans\"."); }
+        if (operation is not ("status" or "get" or "history" or "inspect" or "done" or "resume" or "rename"))
+        { return Invalid("That session command isn't supported. Use session help for examples."); }
+        if (words.Length < 3 || !ExactId(words[2], out var id))
+        { return Invalid("Copy the full session ID from session list, including the hyphens. A name won't work here."); }
         if (operation is "status" && words.Length == 3 && name is null) { return new(SessionCommandOperation.Status, id); }
         if (operation is "get" && words.Length == 4 && name is null && ExactId(words[3], out var eventId))
         {
@@ -334,15 +359,21 @@ public sealed partial record SessionCommand(
                 return new(SessionCommandOperation.Rename, id, generation, metadata, name);
             }
         }
-        return Invalid("Unsupported or malformed session operation.");
+        return Invalid(operation switch
+        {
+            "rename" => "Use session rename <session-id> <generation> <metadata-revision> \"New name\". Copy the numbers from session list.",
+            "done" or "resume" => $"Use session {operation} <session-id> <generation>. Copy both values from session list.",
+            "get" => "Use session get <session-id> <event-id>. Copy both IDs from session history.",
+            _ => "Use session status selected to check a conversation, or session help for more examples.",
+        });
 
-        SessionCommand Page(SessionCommand command, string[] tokens, int start)
+        static SessionCommand Page(SessionCommand command, string[] tokens, int start)
         {
             Guid? after = null;
             var limit = DefaultPageSize;
             if (tokens.Length > start && tokens[start].Equals("after", StringComparison.OrdinalIgnoreCase))
             {
-                if (tokens.Length <= start + 1 || !ExactId(tokens[start + 1], out var cursor)) { return Invalid("Invalid exact page cursor."); }
+                if (tokens.Length <= start + 1 || !ExactId(tokens[start + 1], out var cursor)) { return Invalid("After 'after', copy the full ID from the previous page."); }
                 after = cursor;
                 start += 2;
             }
@@ -353,7 +384,7 @@ public sealed partial record SessionCommand(
                 limit = (int)count;
                 start += 2;
             }
-            return tokens.Length == start ? command with { After = after, Limit = limit } : Invalid("Invalid page arguments.");
+            return tokens.Length == start ? command with { After = after, Limit = limit } : Invalid("Use the next-page command shown in the previous result. Put limit 10 at the end for a smaller page.");
         }
     }
 

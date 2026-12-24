@@ -29,6 +29,8 @@ public sealed partial class SessionsConversationTests
         chat.FindControl<ToggleButton>("ChatMenuButton")!.IsChecked = true;
         Dispatcher.UIThread.RunJobs();
         var button = chat.FindControl<Button>(name)!;
+        foreach (var group in button.GetLogicalAncestors().OfType<Expander>()) { group.IsExpanded = true; }
+        Dispatcher.UIThread.RunJobs();
         button.IsEffectivelyVisible.Should().BeTrue(name);
         button.IsEffectivelyEnabled.Should().BeTrue(name);
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

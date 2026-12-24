@@ -118,12 +118,11 @@ Existing voice dictation, history reads, Details and original-USER reuse remain 
 
 ## Select and inspect
 
-1. Select the exact **Active** session. Choose **Load conversation** and
-   explicitly **List** its admitted session memories first.
-2. Choose **Review history, instruction and session memory together**. The new
-   private window offers only the already observed whole USER/ASSISTANT messages,
-   observed session-memory metadata and available enabled owned instructions.
-   Empty lists require a fresh explicit source read and reopening the window.
+1. In the Workbench, open the **Active** conversation with the messages you want to use.
+2. Choose **More session actions > What Kora uses to answer > Combine messages, instructions and memories...**.
+   Kora lists the conversation's saved memories for this review. You can choose only
+   messages from the current page, memories from this conversation and your enabled
+   instructions. If a list is empty, check the source and reopen the review.
 3. Select whole earlier messages, exactly one enabled instruction and at least
    one admitted, enabled **SESSION** memory. Enter the complete new request.
    Its whitespace and text are preserved unchanged; unsent text stays in memory.

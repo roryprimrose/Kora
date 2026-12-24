@@ -2,6 +2,7 @@ using Avalonia.Threading;
 using System.Text;
 
 using Kora.Application.Hosting;
+using Kora.Application.Presentation;
 using Kora.Core.Conversation;
 using Kora.Core.Commands;
 using Kora.Core.Dependencies;
@@ -184,7 +185,7 @@ internal sealed partial class SessionsViewModel
 
     private static string TerminalConversationStatus(ConversationSubmissionReceipt receipt) =>
         receipt.Message.AssistantResponse is null
-            ? $"{AssistantNameDisplay.Current.Name} didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
+            ? ConversationMessageStatus.Describe(receipt.Message)
             : $"{AssistantNameDisplay.Current.Name} answered your message.";
 
     /// <summary>A turn that produced its answer is routine; one without an answer stays visible in the chat.</summary>

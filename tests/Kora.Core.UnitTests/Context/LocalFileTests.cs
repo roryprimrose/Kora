@@ -87,6 +87,13 @@ public sealed class LocalFileTests
         revision.AdmittedAt.Should().Be(DateTimeOffset.UnixEpoch);
     }
 
+    [Fact]
+    public void Only_one_leading_BOM_is_stripped_and_a_second_is_kept_as_text()
+    {
+        byte[] bytes = [0xef, 0xbb, 0xbf, .. Encoding.UTF8.GetBytes("\ufeff\u00e9")];
+        LocalFilePolicy.Decode(bytes).Should().Be("\ufeff\u00e9");
+    }
+
     [Theory]
     [InlineData(new byte[] { 0xc0, 0xaf })]
     [InlineData(new byte[] { 0xed, 0xa0, 0x80 })]

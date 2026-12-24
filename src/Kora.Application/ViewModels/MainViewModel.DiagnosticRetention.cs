@@ -22,7 +22,7 @@ public sealed partial class MainViewModel
     {
         diagnosticRetentionNativeLifetime = lifetime;
         Interlocked.Increment(ref diagnosticImpactControlRevision);
-        diagnosticImpactPreview?.Retire("Native Settings lifetime changed; preview retired.");
+        diagnosticImpactPreview?.Retire("Settings changed or closed. The previous preview was retired.");
         OnPropertyChanged(nameof(CanChangeDiagnosticRetentionNative));
         NotifyDiagnosticImpactPreview();
     }
@@ -133,7 +133,8 @@ public sealed partial class MainViewModel
         {
             diagnosticRetentionConfiguration!.HoldUnavailable();
             ApplicationLog.Error(logger, exception, "Configuring SQLite diagnostic retention");
-            PresentDiagnosticRetentionFailure("SQLite diagnostic retention not confirmed.", "The cause is unknown. No safe recovery is currently available from this message.");
+            PresentDiagnosticRetentionFailure("Diagnostic storage period not confirmed.",
+                "In Settings > Logging, choose Refresh from the Keep diagnostic records menu before making another change.");
         }
         finally
         {
@@ -189,7 +190,7 @@ public sealed partial class MainViewModel
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
             or InvalidOperationException or OperationCanceledException or TimeoutException or ArgumentOutOfRangeException)
         {
-            diagnosticImpactPreview.Retire(refused);
+            diagnosticImpactPreview.Retire(refused, reportWhenIdle: true);
             await CompleteAuditAsync(audit, SecurityAuditOutcome.Failed, "preview-unavailable");
             if (!disposed) { ReportTranscriptFeedback(refused,
                 actions: [new(ResponseActionKind.OpenSettings, "Open diagnostic record storage", "settings.logging.diagnostics.sqlite-diagnostic-retention-days")]); }

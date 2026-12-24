@@ -161,8 +161,8 @@ still retire it. Typed/LocalUi activation remains unchanged.
 Changing or hiding that review retires its consent/acknowledgment; returning cannot submit an old choice. Original typed/voice channel and unchanged input stay bound through separate acknowledgment and submission.
 
 Exact conversation composers and `session request review "<name>" -- <body>`
-keep their existing exact-session route. **Open new request** still opens the
-separate fresh-only composer. Built-in commands, foreground Customizations editor
+keep their existing exact-session route. To start a saved conversation directly,
+choose **New session**. Built-in commands, foreground Customizations editor
 intent, pending questions, approvals and explicitly armed dictation keep precedence.
 A denied or ambiguous editor route is never retried as a general request.
 

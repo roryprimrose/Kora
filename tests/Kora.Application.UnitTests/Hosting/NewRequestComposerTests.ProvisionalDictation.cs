@@ -11,7 +11,7 @@ public sealed partial class NewRequestComposerTests
 {
     private static ComposerDictationTarget SessionTarget(DictationFixture f)
     {
-        var original = f.Host.Composer.CaptureDictationTarget();
+        var original = f.Host.CaptureDictationTarget();
         return new(original.Source, original.Body, original.Request, original.IsCurrent, original.Insert,
             ComposerDictationDestination.SessionComposer);
     }
@@ -35,7 +35,7 @@ public sealed partial class NewRequestComposerTests
         f.Capture.Hypothesis("duplicate", 1000);
         f.Capture.Hypothesis("foreign", 1001, f.Capture.Generation + 1);
         f.Dispatcher.Posts.Should().BeEmpty();
-        f.Host.Composer.Body.Should().BeEmpty();
+        f.Host.Buffer.Body.Should().BeEmpty();
         f.Host.Creates.Should().Be(0);
         f.Host.ModelAdmissions.Should().Be(0);
         f.Host.Retentions.Should().Be(0);
@@ -50,7 +50,7 @@ public sealed partial class NewRequestComposerTests
         await f.Service.Quiescence;
         f.Dispatcher.Flush();
         f.Service.ProvisionalTextFor(target).Should().BeEmpty();
-        f.Host.Composer.Body.Should().Be("accepted final only");
+        f.Host.Buffer.Body.Should().Be("accepted final only");
         f.Capture.ReleasedObservations.Should().Be(1);
         f.Capture.IsCaptureQuiescent.Should().BeTrue();
         var replacement = SessionTarget(f);
@@ -87,7 +87,7 @@ public sealed partial class NewRequestComposerTests
         f.Capture.Transcript("valid final");
         await f.Service.EndAsync();
         await f.Service.Quiescence;
-        f.Host.Composer.Body.Should().Be("valid final");
+        f.Host.Buffer.Body.Should().Be("valid final");
         f.Messages.Should().BeEmpty();
     }
 
@@ -140,15 +140,16 @@ public sealed partial class NewRequestComposerTests
     {
         await using var f = new DictationFixture();
         f.Capture.SupportsProvisional = false;
-        var target = conversation ? SessionTarget(f) : f.Host.Composer.CaptureDictationTarget();
+        var target = conversation ? SessionTarget(f) : f.Host.CaptureDictationTarget(ComposerDictationDestination.OwnedInstructionBody);
         await f.Service.BeginAsync(target, () => f.Native, TestContext.Current.CancellationToken);
         f.Capture.Observations.Should().Be(conversation ? 1 : 0);
         if (conversation) { f.Service.Status.Should().Contain("Provisional feedback unavailable"); }
         f.Service.ProvisionalTextFor(target).Should().BeEmpty();
         f.Capture.Transcript("exact final");
         await f.Service.EndAsync();
+        if (!conversation) { f.Service.Replace(); }
         await f.Service.Quiescence;
-        f.Host.Composer.Body.Should().Be("exact final");
+        f.Host.Buffer.Body.Should().Be("exact final");
     }
 
     [Fact]
@@ -193,7 +194,7 @@ public sealed partial class NewRequestComposerTests
         f.Capture.Observer.Should().BeNull();
         f.Service.Retire("Explicit cleanup");
         await f.Service.Quiescence;
-        f.Host.Composer.Body.Should().BeEmpty();
+        f.Host.Buffer.Body.Should().BeEmpty();
     }
 
     [Fact]
@@ -203,7 +204,7 @@ public sealed partial class NewRequestComposerTests
         var capture = new DictationCapture();
         await using var service = new ComposerDictationService(capture, new DictationDispatcher(),
             () => new(new("mic", "Synthetic"), 1, 1, 1, 1, 1), NullLogger<ComposerDictationService>.Instance);
-        var original = host.Composer.CaptureDictationTarget();
+        var original = host.CaptureDictationTarget();
         var target = new ComposerDictationTarget(original.Source, original.Body, original.Request, original.IsCurrent,
             original.Insert, ComposerDictationDestination.SessionComposer);
         await service.BeginAsync(target, static () => true, TestContext.Current.CancellationToken);
@@ -212,7 +213,7 @@ public sealed partial class NewRequestComposerTests
         capture.Transcript("final-only provider");
         await service.EndAsync();
         await service.Quiescence;
-        host.Composer.Body.Should().Be("final-only provider");
+        host.Buffer.Body.Should().Be("final-only provider");
     }
 
     [Theory]

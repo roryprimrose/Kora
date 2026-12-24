@@ -54,7 +54,11 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
     internal readonly ContentLocationsView Locations = new() { Margin = new(0, 16, 0, 0) };
     internal readonly TextBox Search = new() { PlaceholderText = "Name, source or disabled state" };
     internal readonly Button ClearFilter = new() { Content = "Clear", IsEnabled = false };
-    internal readonly NamedTextBlock FilterSummary = new();
+    internal readonly NamedTextBlock FilterSummary = new()
+    {
+        Text = "The list hasn't loaded yet. Choose Refresh to check your customizations.",
+        TextWrapping = TextWrapping.Wrap,
+    };
     internal readonly ComboBox Destination = new() { ItemsSource = new[] { CustomizationScope.Kora, CustomizationScope.User }, SelectedIndex = 0, MinWidth = 100 };
     internal readonly TextBox NewName = new() { PlaceholderText = "new-artifact-id", MinWidth = 150 };
     internal readonly ListBox Files = new() { MinHeight = 64, MaxHeight = 160 };
@@ -82,7 +86,11 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
     internal readonly Button PushToTalkButton = new() { Content = "Hold to speak", Name = "EditorPushToTalkButton" };
     internal event Action? PresentationLost;
     private readonly PushToTalkButtonBinding pushToTalk;
+    private readonly StackPanel editorVoice = new() { Spacing = 8 };
     private readonly StackPanel catalogue = new() { Spacing = 8 };
+    private readonly WrapPanel sourceActions = new();
+    private readonly WrapPanel components = new();
+    private readonly WrapPanel authoring = new();
     private readonly Dictionary<string, Button> actions = new(StringComparer.Ordinal);
     private Window? review;
     private bool openingReview;
@@ -170,13 +178,14 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
 
         var header = new StackPanel { Spacing = 8 };
         header.Children.Add(Details);
-        header.Children.Add(VoiceContext);
-        header.Children.Add(PushToTalkButton);
+        // The gesture binding owns button visibility across focus and listening changes.
+        editorVoice.Children.Add(VoiceContext);
+        editorVoice.Children.Add(PushToTalkButton);
+        header.Children.Add(editorVoice);
         pushToTalk = new(owner, PushToTalkButton, main);
         pushToTalk.SetAvailable(false);
         AutomationProperties.SetName(PushToTalkButton, "Speak to the selected artifact; hold while speaking");
         ToolTip.SetTip(PushToTalkButton, "Hold to speak to this artifact. Release to review local interpretation; nothing is saved or enabled.");
-        var sourceActions = new WrapPanel();
         AddSaveButtons(sourceActions, run);
         foreach (var action in new[] { "Review original registration", "Withdraw original registration", "Compare external",
             "Reload", "Create Kora adaptation", "Review recovery",
@@ -186,7 +195,6 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
         header.Children.Add(sourceActions);
         AddItemPanels(header, run);
         header.Children.Add(CopilotTarget); header.Children.Add(Files); header.Children.Add(McpFields);
-        var components = new WrapPanel();
         components.Children.Add(FileName);
         foreach (var action in new[] { "Add file", "Rename file", "Remove file" }) { AddButton(components, action, action, run); }
         header.Children.Add(components);
@@ -199,7 +207,6 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
         bottom.Children.Add(SourceSizeStatus);
         bottom.Children.Add(RequiredPromptInputs);
         bottom.Children.Add(Request);
-        var authoring = new WrapPanel();
         AddButton(authoring, $"Ask {AssistantNameDisplay.Current.Name} (review local disclosure)", "Refine", run);
         AddButton(authoring, "Cancel prompt authoring", "Cancel prompt authoring", run);
         bottom.Children.Add(authoring); bottom.Children.Add(Status);
@@ -219,7 +226,8 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
         AutomationProperties.SetLabeledBy(Search, filterLabel);
         AutomationProperties.SetName(Search, "Filter artifacts by name, source or disabled state; no content reads");
         AutomationProperties.SetName(ClearFilter, "Clear artifact filter");
-        AutomationProperties.SetName(FilterSummary, "Matching artifact count");
+        AutomationProperties.SetName(FilterSummary, "Customization list");
+        AutomationProperties.SetLiveSetting(FilterSummary, AutomationLiveSetting.Polite);
         AutomationProperties.SetName(Files, "Selected artifact components");
         AutomationProperties.SetName(Editor, "Selected artifact source; untrusted definition content");
         AutomationProperties.SetName(Request, "Definition authoring request");
@@ -297,6 +305,7 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
         if (!ReferenceEquals(shownSource, source))
         {
             shownSource = source;
+            BodyDictation?.ClearStatus();
             RetireBufferFind(clearQuery: true);
             CancelGoToLine();
             HideRename();
@@ -309,7 +318,7 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
         actions["Review original registration"].IsEnabled = original;
         actions["Withdraw original registration"].IsEnabled = original && originalRegistered;
         actions["Compare external"].IsEnabled = original && originalRegistered;
-        var components = writable && source?.Kind == CustomizationKind.Skill && !recovery;
+        var canEditComponents = writable && source?.Kind == CustomizationKind.Skill && !recovery;
         Editor.IsReadOnly = !writable || recovery;
         actions["Save"].IsEnabled = writable;
         actions["Reload"].IsEnabled = writable;
@@ -318,8 +327,8 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
         actions["Create Kora adaptation"].IsEnabled = source?.Kind == CustomizationKind.Skill && !recovery;
         actions["Review recovery"].IsEnabled = writable && !mcp;
         SetItemMenu(source, recovery, owned);
-        actions["Add file"].IsEnabled = components;
-        actions["Rename file"].IsEnabled = components && !string.Equals(Files.SelectedItem as string, source?.PrimaryFile, StringComparison.Ordinal);
+        actions["Add file"].IsEnabled = canEditComponents;
+        actions["Rename file"].IsEnabled = canEditComponents && !string.Equals(Files.SelectedItem as string, source?.PrimaryFile, StringComparison.Ordinal);
         actions["Remove file"].IsEnabled = actions["Rename file"].IsEnabled;
         actions["Refine"].IsEnabled = writable && !recovery && !mcp;
         var prompt = source?.Kind == CustomizationKind.Prompt;
@@ -327,7 +336,7 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
         RequiredPromptInputs.IsEnabled = prompt && writable && !recovery && source?.Scope == CustomizationScope.Kora;
         actions["Cancel prompt authoring"].IsVisible = prompt;
         if (prompt && source?.Scope != CustomizationScope.Kora) { actions["Refine"].IsEnabled = false; }
-        FileName.IsEnabled = components;
+        FileName.IsEnabled = canEditComponents;
         var copilotSelection = source?.Kind is CustomizationKind.Skill or CustomizationKind.Agent;
         actions["Run selected with Copilot"].IsVisible = copilotSelection;
         actions["Stop selected Copilot request"].IsVisible = copilotSelection;
@@ -338,9 +347,12 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
         CopilotTarget.IsVisible = copilotSelection;
         CopilotTarget.IsEnabled = copilotSelection && !recovery;
         Request.IsEnabled = (writable || copilotSelection) && !recovery && !mcp;
-        Editor.IsVisible = !mcp;
-        SetSourceToolsVisible(!mcp);
-        Files.IsVisible = !mcp;
+        sourceActions.IsVisible = source is not null;
+        components.IsVisible = source is not null;
+        authoring.IsVisible = Request.IsVisible = source is not null;
+        Editor.IsVisible = Files.IsVisible = source is not null && !mcp;
+        SetSourceToolsVisible(Editor.IsVisible);
+        editorVoice.IsVisible = bodyDictationHost.IsVisible = Editor.IsVisible && !Editor.IsReadOnly;
         McpFields.IsVisible = mcp && writable;
         McpFields.IsEnabled = writable && !recovery;
     }
@@ -353,6 +365,13 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
         CustomizationKind.Prompt => ArtifactSourceKind.Prompt,
         _ => ArtifactSourceKind.McpServerConfiguration,
     };
+
+    internal void ShowSourceListMessage(string message)
+    {
+        if (capabilityPrivacyClosed) { return; }
+        catalogue.Children.Clear();
+        FilterSummary.Text = message;
+    }
 
     // Each row selects its item for the editor; its switch turns the item's use on or off. A row that can't be used
     // shows the reason instead of a switch, and a row whose content changed outside Kora says so.
@@ -374,6 +393,7 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
                 .Where(item => CustomizationMetadataMatch.Matches(filter, item.Source.Name + (item.Off ? " Disabled" : string.Empty),
                     item.Source.Location, scopeLabel)).ToArray();
             matchingCount += matches.Length;
+            if (matches.Length == 0) { continue; }
             var rows = new StackPanel { Spacing = 4 };
             foreach (var (source, off) in matches)
             {
@@ -422,7 +442,6 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
                 }
                 rows.Children.Add(row);
             }
-            if (matches.Length == 0) { rows.Children.Add(new TextBlock { Text = "No matching artifacts", Opacity = 0.6, Margin = new(8, 2) }); }
             var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             header.Children.Add(new TextBlock { Text = scopeLabel, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
             var count = new Border { Child = new TextBlock { Text = matches.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) } };
@@ -440,9 +459,22 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
             catalogue.Children.Add(group);
         }
         RenderCapabilityMetadata();
+        if (totalCount == 0)
+        {
+            FilterSummary.Text = "No artifacts in this category. Enter a new ID and choose Add, or choose Refresh to check again.";
+            return;
+        }
         FilterSummary.Text = matchingCount + " of " + totalCount + " artifacts";
         if (capabilitySnapshotActive && Kind == CustomizationKind.McpServer)
         { FilterSummary.Text += "; " + capabilityRows.CountText; }
+        if (matchingCount == 0)
+        {
+            catalogue.Children.Add(new TextBlock
+            {
+                Text = "No artifacts match this filter. Choose Clear to show all artifacts in this category.",
+                TextWrapping = TextWrapping.Wrap,
+            });
+        }
     }
 
     internal async Task<string> Review(string title, string text, CancellationToken token, params string[] choices)

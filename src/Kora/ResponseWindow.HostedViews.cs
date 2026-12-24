@@ -116,7 +116,6 @@ public sealed partial class ResponseWindow
         var (rail, icon, title, subtitle) = ActiveActivity switch
         {
             WorkbenchActivity.Sessions => (SessionsActivity, SessionsIcon, "Sessions", "Start or continue a conversation."),
-            WorkbenchActivity.NewRequest => (SessionsActivity, SessionsIcon, "New request", "Start a separate conversation."),
             WorkbenchActivity.Attachments => (SessionsActivity, SessionsIcon, "Attachments", "Find attachment details across sessions."),
             WorkbenchActivity.Permissions => (PermissionsActivity, PermissionsIcon, "Permissions", "Saved permissions apply across conversations on this device."),
             WorkbenchActivity.Audit => (AuditActivity, AuditIcon, "Audit", "Requests, decisions and recorded outcomes."),

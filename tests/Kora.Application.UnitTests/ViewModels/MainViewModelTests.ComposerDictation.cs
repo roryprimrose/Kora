@@ -37,7 +37,8 @@ public sealed partial class MainViewModelTests
             f.Probe.Status = new("local.inference", "Local", DependencyReadiness.Ready, "Ready");
         }
         await f.ViewModel.InitializeAsync();
-        using var composer = DictationComposer(f);
+        using var composer = new DictationTestBuffer();
+        var target = composer.Capture(ComposerDictationDestination.SessionComposer);
         await using var service = f.ViewModel.BindComposerDictation(NullLogger<ComposerDictationService>.Instance);
         if (hold is "stop-request") { SetField("listeningStopRequests", 1); }
         if (hold is "privacy") { PublishVoiceSession(f, WindowsSessionState.Locked); }
@@ -57,7 +58,7 @@ public sealed partial class MainViewModelTests
             await details.PresentAsync();
             f.ViewModel.HasDetailsQuestion.Should().BeTrue();
         }
-        await service.BeginAsync(composer, static () => true, TestContext.Current.CancellationToken);
+        await service.BeginAsync(target, static () => true, TestContext.Current.CancellationToken);
         service.IsActive.Should().BeFalse();
         f.Voice.StartCalls.Should().Be(0);
         composer.Body.Should().BeEmpty();
@@ -103,15 +104,6 @@ public sealed partial class MainViewModelTests
         f.ViewModel.Dispose();
     }
 
-    private static NewRequestComposer DictationComposer(Fixture fixture)
-    {
-        var store = new SessionCommandStore(fixture);
-        var workspace = new SessionWorkspaceService(store, new(fixture.HostStore), store, NullLogger<SessionWorkspaceService>.Instance);
-        var conversation = new SessionConversationService(store, store, workspace, store, new RequestAdmission(),
-            TimeProvider.System, NullLogger<SessionConversationService>.Instance);
-        return new(workspace, conversation, store, NullLogger<NewRequestComposer>.Instance);
-    }
-
     [Fact]
     public async Task DictationUsesExistingPttConsentWithoutRoutingEvenReservedStopOrChangingListening()
     {
@@ -122,12 +114,13 @@ public sealed partial class MainViewModelTests
         var editorCalls = 0;
         f.ViewModel.PublishCustomizationVoiceTarget(EditorVoiceTarget());
         f.ViewModel.BindCustomizationVoice(_ => { editorCalls++; return Task.CompletedTask; });
-        using var composer = DictationComposer(f);
+        using var composer = new DictationTestBuffer();
+        var target = composer.Capture(ComposerDictationDestination.SessionComposer);
         await using var service = f.ViewModel.BindComposerDictation(NullLogger<ComposerDictationService>.Instance);
         f.ViewModel.ComposerDictation.Should().BeSameAs(service);
         f.ViewModel.BindComposerDictation(NullLogger<ComposerDictationService>.Instance).Should().BeSameAs(service);
-        await service.BeginAsync(composer, static () => true, TestContext.Current.CancellationToken);
-        service.IsActiveFor(composer).Should().BeTrue();
+        await service.BeginAsync(target, static () => true, TestContext.Current.CancellationToken);
+        service.IsActiveFor(target).Should().BeTrue();
         f.Voice.StartCalls.Should().Be(1);
         f.Voice.StartedPhrases.Should().BeEmpty();
         await f.Voice.RaiseTranscriptAsync("Kora, stop listening", 1);
@@ -162,11 +155,9 @@ public sealed partial class MainViewModelTests
         f.ViewModel.BindVoiceOwnershipGate(static () => true);
         f.Voice.IsLiteralDictationAvailable = true;
         await f.ViewModel.InitializeAsync();
-        using var composer = DictationComposer(f);
+        using var composer = new DictationTestBuffer();
+        var target = composer.Capture(ComposerDictationDestination.SessionComposer);
         await using var service = f.ViewModel.BindComposerDictation(NullLogger<ComposerDictationService>.Instance);
-        var source = composer.CaptureDictationTarget();
-        var target = new ComposerDictationTarget(source.Source, source.Body, source.Request, source.IsCurrent,
-            source.Insert, ComposerDictationDestination.SessionComposer);
         await service.BeginAsync(target, static () => true, TestContext.Current.CancellationToken);
         var generation = f.Voice.Generation;
         service.IsActive.Should().BeTrue();
@@ -212,9 +203,10 @@ public sealed partial class MainViewModelTests
         var f = CreateVoicePrivacyFixture(consent: false);
         f.ViewModel.BindVoiceOwnershipGate(static () => true);
         await f.ViewModel.InitializeAsync();
-        using var composer = DictationComposer(f);
+        using var composer = new DictationTestBuffer();
+        var target = composer.Capture(ComposerDictationDestination.SessionComposer);
         await using var service = f.ViewModel.BindComposerDictation(NullLogger<ComposerDictationService>.Instance);
-        await service.BeginAsync(composer, static () => true, TestContext.Current.CancellationToken);
+        await service.BeginAsync(target, static () => true, TestContext.Current.CancellationToken);
         f.Voice.StartCalls.Should().Be(0);
         service.Status.Should().Contain("unavailable");
         f.VoiceConsent.Consent.Should().BeFalse();
@@ -229,12 +221,13 @@ public sealed partial class MainViewModelTests
         var f = await ReplyHostAsync();
         f.Voice.IsLiteralDictationAvailable = true;
         using var host = new InteractionFixture();
-        using var composer = DictationComposer(f);
+        using var composer = new DictationTestBuffer();
+        var target = composer.Capture(ComposerDictationDestination.SessionComposer);
         await using var replies = f.ViewModel.BindQuestionVoiceReplies(host.Questions, host.Time,
             NullLogger<Kora.Application.Interaction.HostQuestionVoiceReplyService>.Instance)!;
         await using var service = f.ViewModel.BindComposerDictation(NullLogger<ComposerDictationService>.Instance);
         ((Kora.Core.Voice.IActivatedVoiceRecognitionService)new QuestionReplyFixture.ReplyCapture()).IsLiteralDictationAvailable.Should().BeFalse();
-        await service.BeginAsync(composer, static () => true, TestContext.Current.CancellationToken);
+        await service.BeginAsync(target, static () => true, TestContext.Current.CancellationToken);
         service.IsActive.Should().BeTrue();
         // A fresh reply cannot take the capture owned by a distinct explicit native buffer.
         var question = await host.QuestionAsync();
@@ -242,7 +235,7 @@ public sealed partial class MainViewModelTests
         await service.Quiescence;
         await replies.OpenAsync(question, static () => true, _ => { }, false, TestContext.Current.CancellationToken);
         replies.IsActive.Should().BeTrue();
-        await service.BeginAsync(composer, static () => true, TestContext.Current.CancellationToken);
+        await service.BeginAsync(target, static () => true, TestContext.Current.CancellationToken);
         service.IsActive.Should().BeFalse();
         f.ViewModel.Dispose();
     }

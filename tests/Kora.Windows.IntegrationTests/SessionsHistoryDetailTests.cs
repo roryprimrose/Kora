@@ -43,6 +43,12 @@ public sealed class SessionsHistoryDetailTests
             {
                 var focus = window.FindControl<Button>("ReadActivity")!;
                 focus.Focus().Should().BeTrue();
+                var prompt = window.FindControl<TextBlock>("ActivityPrompt")!;
+                prompt.IsEffectivelyVisible.Should().BeTrue();
+                prompt.Text.Should().Contain("Read activity");
+                viewer.HistoryRecords.Should().BeEmpty();
+                window.FindControl<Button>("ActivityDetails")!.IsVisible.Should().BeFalse();
+                window.FindControl<Button>("NextActivity")!.IsVisible.Should().BeFalse();
                 var clock = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
                 var queue = await f.Store.ReadQueueAsync(f.Request.SessionId, f.Token);
                 var audits = f.Count("security_audit_events");
@@ -50,10 +56,12 @@ public sealed class SessionsHistoryDetailTests
                 var history = f.Count("session_history");
                 viewer.HistorySessionId = f.Request.SessionId.Value.ToString("D").ToUpperInvariant();
                 await viewer.ReadHistoryAsync();
+                prompt.IsVisible.Should().BeFalse();
                 viewer.CanOpenHistoryDetail.Should().BeFalse();
                 var receipt = viewer.HistoryRecords[0];
                 viewer.SelectHistoryRecord(receipt);
                 viewer.CanOpenHistoryDetail.Should().BeTrue();
+                window.FindControl<Button>("ActivityDetails")!.IsVisible.Should().BeTrue();
                 await viewer.OpenHistoryDetailAsync();
                 presented!.HistorySession.Should().Be(f.Request.SessionId);
                 presented.Reference.ItemId.Value.Should().Be(receipt.Id);

@@ -59,7 +59,7 @@ public sealed partial class MainViewModel
     private Func<bool> CaptureRemainingWorkEligibility(RequestOrigin origin, Func<bool> admitted)
     {
         var input = CaptureManualCallInput(origin, CallPolicyRevision);
-        var source = CaptureNewRequestOpeningEligibility(input);
+        var source = CaptureSessionNavigationEligibility(input);
         var binding = Interlocked.Read(ref remainingWorkBinding);
         var revision = Interlocked.Read(ref workspaceSurfaceInputRevision);
         var composer = Interlocked.Read(ref attachmentCatalogueComposerRevision);

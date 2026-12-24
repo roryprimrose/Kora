@@ -30,8 +30,11 @@
       <controls:NamedTextBlock Text="{Binding HistoryContextReviewText}" TextWrapping="Wrap"
           AutomationProperties.Name="Complete reviewed earlier evidence, host policy and new request; read before confirming" />
     </ScrollViewer>
-    <controls:NamedTextBlock Grid.Row="5" Text="{Binding ConversationStatus}" TextWrapping="Wrap"
-        AutomationProperties.Name="Exact history operation outcome or explicit failure" />
+    <StackPanel Grid.Row="5">
+      <TextBlock Text="{Binding HistoryContextGuidance}" IsVisible="{Binding CanConfirmHistoryContext}" TextWrapping="Wrap" />
+      <controls:NamedTextBlock Text="{Binding ConversationStatus}" IsVisible="{Binding ShowsConversationStatus}" TextWrapping="Wrap"
+          AutomationProperties.Name="Exact history operation outcome or explicit failure" />
+    </StackPanel>
     <WrapPanel Grid.Row="6">
       <Button x:Name="Confirm" Content="_Send follow-up (on this device, no tools)" IsEnabled="{Binding CanConfirmHistoryContext}" />
       <Button x:Name="CloseView" Content="_Cancel" />

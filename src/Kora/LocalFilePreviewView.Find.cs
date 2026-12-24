@@ -26,7 +26,6 @@ internal sealed partial class LocalFilePreviewView
         SetWrappingSource(file);
         ClearFind(clearQuery: true);
         findSource = file;
-        SetMeasurementSource(file);
     }
 
     private void ShowFind(DockPanel body, Func<bool> current,

@@ -7,6 +7,8 @@ using Avalonia.Styling;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 
+using Kora.Core.Presentation.CodeHighlighting;
+
 namespace Kora.CodeHighlighting;
 
 internal sealed class NativeCodeBlock : StackPanel
@@ -35,9 +37,20 @@ internal sealed class NativeCodeBlock : StackPanel
         this.numberedSource = numberedSource;
         reader.Text = source.Text;
         AutomationProperties.SetName(reader, numberedSource ? "Read-only source" : source.Text);
-        status = new TextBlock { Text = $"{source.Language}: plain source (highlighting pending)." };
-        plain = new CheckBox { Content = "Plain code", IsChecked = false };
-        AutomationProperties.SetName(plain, "Show code without syntax colors");
+        status = new TextBlock { IsVisible = false, TextWrapping = TextWrapping.Wrap };
+        var language = source.Language switch
+        {
+            CodeLanguage.CSharp => "C#",
+            CodeLanguage.Json or CodeLanguage.Yaml or CodeLanguage.Xml or CodeLanguage.Sql
+                or CodeLanguage.Html or CodeLanguage.Css or CodeLanguage.Ini => source.Language.ToString().ToUpperInvariant(),
+            _ => source.Language.ToString(),
+        };
+        plain = new CheckBox
+        {
+            Content = numberedSource ? "Plain code" : $"Plain code ({language})",
+            IsChecked = false, IsVisible = false,
+        };
+        AutomationProperties.SetName(plain, $"Show {language} code without syntax colors");
         Children.Add(status);
         Children.Add(plain);
         if (canRead is null) { Children.Add(reader); }
@@ -124,12 +137,12 @@ internal sealed class NativeCodeBlock : StackPanel
         };
         if (!highlightingAvailable)
         {
-            projection = new(source, CodeHighlightOutcome.ViewLimit, []);
-            Project();
+            Project(new(source, CodeHighlightOutcome.ViewLimit, []));
         }
     }
 
     internal TextBlock Reader => reader;
+    internal CodeHighlightOutcome? HighlightOutcome => projection?.Outcome;
     internal string Status => status.Text ?? string.Empty;
     internal CheckBox PlainToggle => plain;
     internal Task Pending { get; private set; } = Task.CompletedTask;
@@ -152,8 +165,7 @@ internal sealed class NativeCodeBlock : StackPanel
         if (admittedSource is null) { return; }
         var result = await session.RenderAsync(admittedSource);
         if (!attached || retired || result is null) { return; }
-        projection = result;
-        Project();
+        Project(result);
     }
 
     internal void Retire()
@@ -174,25 +186,48 @@ internal sealed class NativeCodeBlock : StackPanel
             AutomationProperties.SetName(selectionReader, string.Empty);
             select!.IsEnabled = wrap!.IsEnabled = false;
         }
-        status.Text = "Code view retired.";
+        plain.IsVisible = false;
+        ShowStatus("Code view retired.");
     }
 
     internal Task JoinAsync() => session.JoinAsync();
 
-    private void Project()
+    private void ShowStatus(string message)
+    {
+        status.Text = message;
+        status.IsVisible = true;
+    }
+
+    private void ShowHighlightControls(CodeHighlightOutcome outcome, CodeLanguage language)
+    {
+        plain.IsVisible = outcome == CodeHighlightOutcome.Highlighted;
+        if (outcome == CodeHighlightOutcome.InvalidUnicode)
+        {
+            ShowStatus("The code contains invalid text. Some characters may not display correctly. Check the original source.");
+        }
+        else if (numberedSource)
+        {
+            ShowStatus(outcome == CodeHighlightOutcome.Highlighted
+                ? $"{language} · Read-only"
+                : "Showing the complete plain text. Kora couldn't add syntax colours to this file.");
+        }
+        else if (outcome is CodeHighlightOutcome.Failed or CodeHighlightOutcome.Cancelled or CodeHighlightOutcome.TimeLimit)
+        {
+            ShowStatus("Kora couldn't add syntax colours. You can still read the complete code below.");
+        }
+    }
+
+    private void Project(CodeProjection? result = null)
     {
         if (!AdmitReading() || this.source is not { } source) { return; }
+        if (result is not null)
+        {
+            projection = result;
+            ShowHighlightControls(result.Outcome, source.Language);
+        }
         reader.Inlines?.Clear();
         reader.Text = source.Text;
-        if (projection is null) { return; }
-        status.Text = numberedSource
-            ? projection.Outcome == CodeHighlightOutcome.Highlighted
-                ? $"{source.Language} · Read-only"
-                : "Showing the complete plain text. Kora couldn't add syntax colours to this file."
-            : $"{source.Language}: {projection.Outcome}"
-                + (projection.Outcome == CodeHighlightOutcome.Highlighted && plain.IsChecked != true
-                    ? " (offline-code-v1)." : "; exact plain code.");
-        if (plain.IsChecked == true || projection.Outcome != CodeHighlightOutcome.Highlighted) { return; }
+        if (plain.IsChecked == true || projection?.Outcome != CodeHighlightOutcome.Highlighted) { return; }
         reader.Text = null;
         var position = 0;
         foreach (var token in projection.Tokens)
@@ -225,14 +260,14 @@ internal sealed class NativeCodeBlock : StackPanel
             || args.KeyModifiers.HasFlag(KeyModifiers.Shift) && args.Key is Key.Insert or Key.Delete)
         {
             args.Handled = true;
-            status.Text = "Code selection is local visual reading only; clipboard copy, cut and paste are unavailable.";
+            ShowStatus("Code selection is local visual reading only; clipboard copy, cut and paste are unavailable.");
         }
     }
 
     private void BlockClipboard(object? sender, RoutedEventArgs args)
     {
         args.Handled = true;
-        if (AdmitReading()) { status.Text = "Code selection is local visual reading only; clipboard copy, cut and paste are unavailable."; }
+        if (AdmitReading()) { ShowStatus("Code selection is local visual reading only; clipboard copy, cut and paste are unavailable."); }
     }
 
     private void BlockContext(object? sender, ContextRequestedEventArgs args)

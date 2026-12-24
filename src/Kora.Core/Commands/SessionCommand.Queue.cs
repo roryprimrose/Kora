@@ -43,12 +43,12 @@ public sealed partial record SessionCommand
 
     private static SessionCommand ParseQueue(string text, string input)
     {
-        static SessionCommand Invalid() => new(SessionCommandOperation.Invalid, Error: QueueSyntax);
+        static SessionCommand Invalid() => new(SessionCommandOperation.Invalid, Error: QueueHelp);
         if (Encoding.UTF8.GetByteCount(input) > MaximumInputBytes || input.Any(char.IsControl)) { return Invalid(); }
         var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (words.Length == 2 && words[1].Equals("help", StringComparison.OrdinalIgnoreCase))
         {
-            return new(SessionCommandOperation.Help);
+            return new(SessionCommandOperation.Help) { HelpText = QueueHelp };
         }
         if (words.Length == 3 && words[1].Equals("list", StringComparison.OrdinalIgnoreCase)
             && words[2].Equals("selected", StringComparison.OrdinalIgnoreCase))

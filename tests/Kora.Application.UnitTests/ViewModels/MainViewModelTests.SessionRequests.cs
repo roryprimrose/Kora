@@ -1,6 +1,4 @@
-﻿using System.Text.Json;
-
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
 
 using Kora.Application.Dependencies;
 using Kora.Application.Hosting;
@@ -185,8 +183,7 @@ public sealed partial class MainViewModelTests
         var reviewCommand = "session request review " + session + " 1 0 -- " + body;
         if (voice) { await fixture.RaiseActivatedTranscriptAsync("Kora, " + reviewCommand, 1); }
         else { await fixture.RunAsync(reviewCommand); }
-        using var review = JsonDocument.Parse(fixture.ViewModel.ResponseBody);
-        var id = review.RootElement.GetProperty("requestReview").GetProperty("id").GetString();
+        var id = DisplayedReviewId(fixture.ViewModel.ResponseBody, "request", session);
         var confirm = "session request confirm " + session + " " + id;
         if (voice) { await fixture.RaiseActivatedTranscriptAsync("Kora, " + confirm, 1); }
         else { await fixture.RunAsync(confirm); }
@@ -253,8 +250,7 @@ public sealed partial class MainViewModelTests
         var store = BindRequestCommands(fixture, new DefaultOnlyRequestAdmission());
         var session = store.Session.Authority.SessionId.Value.ToString("D");
         await fixture.RunAsync("session request review " + session + " 1 0 copilot -- original hosted request");
-        using var result = JsonDocument.Parse(fixture.ViewModel.ResponseBody);
-        var review = result.RootElement.GetProperty("requestReview").GetProperty("id").GetString();
+        var review = DisplayedReviewId(fixture.ViewModel.ResponseBody, "request", session);
         await fixture.RunAsync("session request confirm " + session + " " + review);
         store.RequestMessage!.Outcome.Should().Be(ModelTurnOutcome.Unavailable);
         store.RequestMessage.Reason.Should().Be(ModelTurnReason.GenerationNotEnabled);
@@ -271,16 +267,14 @@ public sealed partial class MainViewModelTests
     {
         var fixture = await Fixture.CreateInitializedAsync();
         var store = BindRequestCommands(fixture);
-        const string body = "  Original CaSe e\u0301🙂\r\n\tend  ";
+        const string body = "  Original CaSe e\u0301🙂\r\n\t{\"message\":\"user JSON\",\"tasks\":[]}  ";
         var command = "session request review " + store.Session.Authority.SessionId.Value.ToString("D") + " 1 0 -- " + body;
         if (voice) { await fixture.RaiseActivatedTranscriptAsync("Kora, " + command, 1); }
         else { await fixture.RunAsync(command); }
         fixture.ViewModel.ResponseTitle.Should().Be("Session command review.");
-        using var result = JsonDocument.Parse(fixture.ViewModel.ResponseBody);
-        var review = result.RootElement.GetProperty("requestReview");
-        review.GetProperty("body").GetString().Should().Be(body);
-        var confirm = "session request confirm " + store.Session.Authority.SessionId.Value.ToString("D")
-            + " " + review.GetProperty("id").GetString();
+        fixture.ViewModel.ResponseBody.Should().EndWith("Complete original message:\n" + body);
+        var session = store.Session.Authority.SessionId.Value.ToString("D");
+        var confirm = "session request confirm " + session + " " + DisplayedReviewId(fixture.ViewModel.ResponseBody, "request", session);
         // Native confirmation of voice review must still retain ActivatedVoice.
         if (voiceConfirmation) { await fixture.RaiseActivatedTranscriptAsync("Kora, " + confirm, 1); }
         else { await fixture.RunAsync(confirm); }
@@ -308,13 +302,10 @@ public sealed partial class MainViewModelTests
         var command = "session request review " + session + " 1 0 copilot -- " + body;
         if (voice) { await fixture.RaiseActivatedTranscriptAsync("Kora, " + command, 1); }
         else { await fixture.RunAsync(command); }
-        using var result = JsonDocument.Parse(fixture.ViewModel.ResponseBody);
-        var review = result.RootElement.GetProperty("requestReview");
-        review.GetProperty("provider").GetString().Should().Be("Copilot");
-        review.GetProperty("body").GetString().Should().Be(body);
+        fixture.ViewModel.ResponseBody.Should().Contain("Provider: Copilot").And.EndWith("Complete original message:\n" + body);
         store.RequestRetentions.Should().Be(0);
         admission.CopilotCalls.Should().Be(0);
-        var confirm = "session request confirm " + session + " " + review.GetProperty("id").GetString();
+        var confirm = "session request confirm " + session + " " + DisplayedReviewId(fixture.ViewModel.ResponseBody, "request", session);
         if (voiceConfirmation) { await fixture.RaiseActivatedTranscriptAsync("Kora, " + confirm, 1); }
         else { await fixture.RunAsync(confirm); }
         fixture.ViewModel.ResponseTitle.Should().Be("Session command retained.");
@@ -348,8 +339,7 @@ public sealed partial class MainViewModelTests
         var session = store.Session.Authority.SessionId.Value.ToString("D");
         await fixture.RaiseActivatedTranscriptAsync("Kora, session request review " + session
             + " 1 0 copilot -- original hosted request", 1);
-        using var result = JsonDocument.Parse(fixture.ViewModel.ResponseBody);
-        var review = result.RootElement.GetProperty("requestReview").GetProperty("id").GetString();
+        var review = DisplayedReviewId(fixture.ViewModel.ResponseBody, "request", session);
         if (change is "name")
         {
             fixture.ViewModel.AssistantNameInput = "Nova";
@@ -412,8 +402,7 @@ public sealed partial class MainViewModelTests
         var store = BindRequestCommands(fixture);
         var session = store.Session.Authority.SessionId.Value.ToString("D");
         await fixture.RunAsync("session request review " + session + " 1 0 -- original");
-        using var result = JsonDocument.Parse(fixture.ViewModel.ResponseBody);
-        var review = result.RootElement.GetProperty("requestReview").GetProperty("id").GetString();
+        var review = DisplayedReviewId(fixture.ViewModel.ResponseBody, "request", session);
         if (transition is "name")
         {
             fixture.ViewModel.AssistantNameInput = "Nova";

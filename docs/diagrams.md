@@ -1,72 +1,40 @@
 # Read diagrams
 
-Mermaid in an explicitly opened **Details** view remains exact, inert source.
-Opening Details, selecting a block or receiving a model answer does not start
-a diagram worker. For up to eight complete top-level `mermaid` fences, Details
-offers **Render selected Mermaid diagram** and **Cancel diagram** separately
-from conversation and approval controls.
+Kora can draw some Mermaid diagrams from text in a Markdown answer. It draws them on this PC without downloading anything or sending the diagram to a website.
 
-Choose **Render selected Mermaid diagram** to draw the supported local subset.
-Unsupported content shows labelled source fallback and keeps the complete
-original text visible. A document cannot install a renderer or weaken its
-limits.
+1. Open **Details** for the answer.
+2. Choose the diagram by number, then select **Render selected Mermaid diagram**. Opening the answer or selecting a diagram doesn't draw it.
+3. Compare the drawing with the original text below it. The layout may differ from other Mermaid viewers.
 
-## Bounded native profile
+To stop, choose **Cancel diagram**. Wait until the render button is available before drawing another diagram. Closing **Details** or losing access to the text also stops the drawing and clears the preview.
 
-The implemented local renderer supports only a small Mermaid subset, not the
-full Mermaid web engine. It does not download components, run JavaScript or
-send your diagram to an online service.
+## If you can't select a diagram
 
-The profile implements:
+Kora looks for complete Markdown code blocks labelled `mermaid`. Put the block outside lists and quotes, with no extra options after `mermaid`. Include a closing line of backticks. For example:
 
-- `flowchart TD`, `flowchart TB`, `flowchart LR` and equivalent `graph` headers;
-  identifiers, rectangular `A[Label]` nodes, `-->`, `---`, `-.->` edges, and
-  optional `|label|` edge text;
-- `sequenceDiagram`, `participant`/`actor` declarations with optional `as`
-  labels, and `A->>B: message` / `A-->>B: reply` messages;
-- `classDiagram`, `class Name` declarations, multiline class members in braces,
-  associations and labelled inheritance (`<|--` / `--|>`).
+````text
+```mermaid
+flowchart LR
+A[Start] --> B[Finish]
+```
+````
 
-Statements use separate lines or semicolons. Identifiers are ASCII letters or
-underscore followed by letters, digits or underscore, at most 64 characters.
-Labels/members are inert text; unsupported markup is refused, not evaluated or
-silently repaired. The source alternative always retains original Unicode,
-spaces, tabs and line endings.
+If the document contains more than eight such blocks, Kora doesn't offer any of them. Split the diagrams across shorter documents. The whole document must fit within 256 KiB of UTF-8 text.
 
-Other Mermaid shapes, nested blocks, chained edges, directives, comments,
-HTML/entity labels, click actions, document styles and resource/plugin
-references are unsupported. A rejected block has **no partial diagram**.
-Supported diagrams may be arranged differently from Mermaid's web renderer.
-They are illustrations, not interactive task controls.
+## If you see text instead of a drawing
 
-## Limits and cancellation
+Check the message above the text. Kora shows the original text instead of a partial diagram if it can't draw the whole block. Each diagram can contain up to 32 KiB of UTF-8 text, 500 nodes and 1,000 connections. If it takes more than two seconds to draw or the picture is too large, split it into smaller diagrams.
 
-The existing complete-document admission ceiling remains **256 KiB UTF-8**.
-Each selected diagram has inclusive limits of **32 KiB UTF-8, 500 nodes and
-1,000 edges**, and a **two-second** worker budget including parsing, layout,
-SVG generation and output validation. Output is separately capped at 1 MiB.
-Native/SVG coordinates are bounded to 131,072 units.
-Limit, syntax, cancellation and availability outcomes are labelled; nothing is
-truncated to manufacture success. More than eight blocks, incomplete fences,
-nested fences and fences carrying extra metadata are not offered.
+Kora supports these forms:
 
-Diagram text cannot run scripts, load another file, open links or fetch images.
-Unsupported markup is refused as a whole, not partly displayed as a successful
-diagram.
+- **Flowcharts:** `flowchart TD`, `flowchart TB`, `flowchart LR` or the same directions with `graph`. Use rectangles like `A[Label]`, connections like `-->`, `---` or `-.->`, and optional labels like `A -->|yes| B`.
+- **Sequences:** `sequenceDiagram`, `participant` or `actor` with optional `as` labels, and messages like `A->>B: message` or `A-->>B: reply`.
+- **Classes:** `classDiagram`, `class Name`, members on separate lines inside braces, associations and labelled inheritance (`<|--` or `--|>`).
 
-Cancel prevents a late diagram from appearing, but Kora still waits for the
-actual work to stop before allowing another render. Closing Details, losing
-source access or privacy closure cancels the work and clears its display.
+Put each statement on a new line or separate statements with semicolons. Start names with an English letter or underscore. Use only those characters and digits, up to 64 characters. Use plain text for labels and members.
 
-## Exact source and existing permissions
+Other shapes, nested blocks, chained connections, directives, comments, HTML, entities, click actions, custom styles and plugins aren't supported. A diagram can't run scripts, open links, read files or load images.
 
-The exact selected block is displayed with the diagram or labelled fallback;
-the complete admitted document stays available in the existing Details reader.
-**Original text**, literal **Find**, **Copy exact source** and selection copy
-continue to use that document and its existing disclosure gate. Diagram text
-does not become an alternate clipboard, export, search or authorization route.
-Retained conversation Details retain their existing copy prohibition.
+## Read the original text
 
-Rendering does not execute code, open a link, send content to a provider, load
-another file, change a setting, grant permission or affect conversation controls.
-Code highlighting and other Markdown extension profiles remain separate.
+Choose **Original text** (Ctrl+U) to see the complete document. Use **Find** (Ctrl+F) to search the text, not the picture. Where copying is allowed, **Copy original text** copies the whole source and **Copy selection** copies just the text you select. Other apps and clipboard history may have access to what you copy. Drawing a diagram doesn't enable copying from a saved conversation.

@@ -343,7 +343,6 @@ internal sealed partial class SessionsWindowController(
                 finally { activity.Complete(completed ? HostOperationOutcome.Completed : HostOperationOutcome.Failed); }
             }) : null;
     }
-    internal Action? OpenNewRequest { get; set; }
     internal Action<HostId<SessionIdentity>, string, Func<bool>>? OpenPermissionGrants { get; set; }
     internal Action? SynchronizePermissionGrants { get; set; }
     internal QuestionWindowController? ConversationQuestions { get; set; }
@@ -380,10 +379,6 @@ internal sealed partial class SessionsWindowController(
             && ReferenceEquals(compact, compactView)
             && ReferenceEquals(interaction, interactionView) && buffer();
     }
-    internal Func<SessionWorkspaceEntry, Kora.Core.Conversation.ConversationMessage, Avalonia.Controls.Window?,
-        Func<bool>, CancellationToken, Task<string>>? ReviewOriginalMessageReuse
-    { get; set; }
-
     internal void Bind()
     {
         main.BindEvidenceVoiceSelection(CaptureEvidenceConversation);
@@ -514,7 +509,6 @@ internal sealed partial class SessionsWindowController(
             source = model!.CaptureNavigationEligibility();
             var opened = new CompactSessionWindow(model!, presentation!);
             opened.SessionsRequested += (_, _) => Open();
-            opened.NewRequestRequested += (_, _) => OpenNewRequest?.Invoke();
             opened.PropertyChanged += (_, args) =>
             {
                 if (args.Property != Avalonia.Controls.Window.IsVisibleProperty || !ReferenceEquals(compact, opened)) { return; }
@@ -585,9 +579,6 @@ internal sealed partial class SessionsWindowController(
                 DetailOwner(), admitted, resolve, token)
                 ?? Task.FromResult($"{AssistantNameDisplay.Current.Name} can't show conversation details right now."),
             session => details?.RevokeConversationSession(session),
-            (source, original, admitted, token) => ReviewOriginalMessageReuse?.Invoke(source, original,
-                ReviewOwner ?? compact, admitted, token)
-                ?? Task.FromResult($"{AssistantNameDisplay.Current.Name} can't copy your message into a new request right now."),
             reviewAppearanceSuggestion: main.ReviewAppearanceSuggestionAsync,
             confirmAppearanceSuggestion: main.ConfirmAppearanceSuggestionAsync,
             instructionUse: instructionUse,
@@ -878,9 +869,7 @@ internal sealed partial class SessionsWindowController(
         main.BindSessionInstructionScopes(null, null);
         Volatile.Write(ref dispositionOwnerOpen, 0);
         Interlocked.Increment(ref dispositionOwnerEpoch);
-        OpenNewRequest = null;
         CreateInteraction = null;
-        ReviewOriginalMessageReuse = null;
         main.BindSessionDispositionReview(null);
         main.BindMcpCommands(null);
         main.BindNoticeVoiceCommands(null, TimeProvider.System);

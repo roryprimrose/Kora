@@ -19,7 +19,6 @@
       <TextBlock Text="Conversation" FontSize="20" FontWeight="SemiBold" />
       <WrapPanel>
         <Button x:Name="Sessions" Content="_Sessions" />
-        <Button x:Name="NewRequest" Content="_New request" />
       </WrapPanel>
       <controls:NamedTextBlock x:Name="ComposerTargetLabel" Text="{Binding ComposerTarget}" TextWrapping="Wrap"
           AutomationProperties.Name="Conversation name and exact session identity for this message" />

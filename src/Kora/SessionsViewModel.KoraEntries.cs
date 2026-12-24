@@ -110,6 +110,12 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
     private async Task SubmitChatCommandAsync(PromptSubmissionMode mode, bool dictated)
     {
         if (!CanSubmitConversation || runChatCommand is not { } run) { return; }
+        if (SettingsFeedbackModel?.IsRetiredNewRequestCommand(composerBody) == true)
+        {
+            conversationStatus = MainViewModel.RetiredNewRequestGuidance;
+            NotifyConversation();
+            return;
+        }
         var target = RequireSelected();
         var body = composerBody;
         var buffer = composerBufferRevision;

@@ -169,16 +169,18 @@ internal sealed partial class SessionsViewModel
     private static string DescribeRetention(SessionRetentionObservation observed)
     {
         var state = observed.State;
-        return "Checked: " + LocalTimeDisplay.Format(observed.ObservedAt)
+        var dates = "Checked: " + LocalTimeDisplay.Format(observed.ObservedAt)
             + "\nLast used: " + LocalTimeDisplay.Format(state.LastMeaningfulActivity)
             + "\nArchive after: " + LocalTimeDisplay.Format(state.ArchiveDue)
-            + "\nDelete after: " + LocalTimeDisplay.Format(state.DeleteDue)
-            + (state.DeleteDue <= observed.ObservedAt ? " (already due)"
-                : state.ArchiveDue <= observed.ObservedAt ? " (archive already due)" : "")
-            + "\nKept: " + state.Perpetual + " | purged: " + state.Purged + " | removed: " + observed.Removed
+            + (state.ArchiveDue <= observed.ObservedAt && state.DeleteDue > observed.ObservedAt ? " (archive already due)" : "")
+            + "\nDelete after: " + LocalTimeDisplay.Format(state.DeleteDue);
+        if (state.Purged) { return dates + "\nThis conversation and its saved content were deleted."; }
+        if (observed.Removed) { return dates + "\nThis conversation was removed, but deletion of its saved content is unconfirmed."; }
+        return dates + (state.DeleteDue <= observed.ObservedAt ? " (already due)" : "")
+            + (state.Perpetual ? "\nThis conversation won't be archived or deleted automatically." : "")
             + (observed.WorkHoldObserved
                 ? "\nKora won't archive or delete it while work is running or a question is waiting."
-                : "\nNo running work or waiting questions right now.");
+                : "");
     }
 
     private void ClearRetention()

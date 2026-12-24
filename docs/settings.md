@@ -445,10 +445,9 @@ Voice-consent persistence runs on a worker. Withdrawal invalidates capture and s
 
 ## Read-only audit shortening preview
 
-In **Settings > Logging**, explicitly select **Proposed security record storage
-days**, then **Preview affected security records**. The value
-must be 30–365 days and shorter than the current confirmed saved/default value.
-Selecting or previewing does not Save or change existing records.
+In **Settings > Logging**, enter a shorter period in **Keep security records**
+to preview the effect. Choose 30–365 days. Pressing Enter or leaving the field
+saves a valid change for new records. The preview doesn't change existing records.
 
 The result separately reports required-authority audit and diagnostic-audit
 projection status, newly-due count and affected committed/proposed-due UTC
@@ -459,7 +458,7 @@ zero; no truncated count is shown. No event content or identities are displayed.
 
 Edits, Refresh, saved preference/store changes, private/lock/owner/desktop/call
 changes, cancellation, failure and closing Settings retire the preview. It also
-expires after 30 seconds; explicitly Preview again. There is no automatic scan.
+expires after 30 seconds. Opening Settings alone doesn't start a preview.
 **Apply-now, audit deletion and pruning remain unavailable.** Existing future-only
 Save/Reset controls are separate and unchanged.
 
@@ -475,6 +474,11 @@ This does not change speech/listening/captions, call/privacy policy, approval au
 ## Per-session retention status and hold
 
 ### Read-only hypothetical policy preview
+
+**Settings > Sessions** identifies the current limits as defaults or saved
+on this device. If the limits aren't confirmed, don't rely on the numbers
+shown. Choose **Refresh** from the **Archive and delete inactive sessions**
+gear menu before editing.
 
 In **Settings > Sessions**, change the archive or deletion days. The sessions the new limits would affect are previewed under the fields, and the change is saved when you press Enter or leave the field. The proposal must have archive before deletion, within the existing 1-365 day policy bounds.
 
@@ -547,8 +551,8 @@ is delivered; [single-conversation apply-now](#exact-existing-session-controls) 
 
 ## SQLite diagnostic retention
 
-**Settings > Logging** provides **Refresh diagnostic settings** and **Save
-diagnostic storage limit**; the card's top-right cog offers **Reset diagnostic
+In **Settings > Logging**, the **Keep diagnostic records** gear menu offers
+**Refresh** and **Reset diagnostic
 storage to 30 days**. The single `settings.logging.diagnostics.sqlite-diagnostic-retention-days` option accepts
 an exact integer **1–365**, default/reset **30**. Discovery/status shows saved or
 default provenance, desired/effective days, fresh revisions and explicit recovery.
@@ -575,13 +579,13 @@ explicitly repair and refresh. No silent default or automatic marker clearing.
 Ordinary SQLite delivery reports an explicit gap while independent file and
 required audit paths remain separate.
 
-The separate **Preview a shorter diagnostic storage period** section lets you
-choose fewer days and select **Preview affected diagnostic records**. Choosing
-days alone does not scan or save. The preview separately counts diagnostic
+Enter fewer days in **Keep diagnostic records** to preview the effect. Pressing
+Enter or leaving the field saves a valid change for new records.
+The preview separately counts diagnostic
 records, activity records and activity connections that would become due at the
 preview time. Security records and sessions are excluded. Incomplete or
 unavailable checks show no count for that source; the preview expires after
-30 seconds and can be cancelled or cleared. It never saves settings or deletes
+30 seconds. The preview itself never saves settings or deletes
 records, and does not guarantee complete conversations or permanent removal
 from storage. Save and Reset still affect new records only.
 
@@ -593,8 +597,7 @@ explicit action.
 
 ## Future-only audit retention
 
-**Settings > Logging** also provides **Refresh security record settings** and
-**Save security record storage limit**; the card's top-right cog offers
+In **Settings > Logging**, the **Keep security records** gear menu offers **Refresh** and
 **Reset security record storage to 90 days**. `settings.logging.security-audit.audit-retention-days` admits
 canonical integers **30–365**, default/reset **90**; typed/current-name
 ACTIVATED get/status/set/reset use this same workflow. `list logging settings`
@@ -807,7 +810,7 @@ Exact operation grants and session permission levels remain separate and unchang
 
 Open **Permissions** in the sidebar for decisions that apply across conversations on this device: **Always**, **Never**, persistent file access and website rules. The number beside each type counts matching entries on the current page. Expand a type to see its entries.
 
-For one active conversation, choose the **Conversation permissions** shield in Chat or **Permissions...** from its menu. Chat expands to show a **Permissions** tab in Details. It shows only that conversation's current permissions and updates as they change. **View script** opens another tab. Closing a tab doesn't remove a permission. Choose **Manage saved permissions** to switch to device-wide decisions.
+For one active conversation, choose the **Conversation permissions** shield in Chat or right-click the conversation in the session list and choose **Permissions...**. Chat expands to show a **Permissions** tab in Details. It shows only that conversation's current permissions and updates as they change. **View script** opens another tab. Closing a tab doesn't remove a permission. Choose **Manage saved permissions** to switch to device-wide decisions.
 
 Permissions shows current saved decisions, including refusals. It doesn't list one-time, expired or removed permissions. **Always** and **Never** stay saved when you delete the conversation. [Remove the permission](#exact-operation-grants) to end that choice. Conversation-only permissions end with their conversation.
 
@@ -833,8 +836,8 @@ website or script they cover, under **Programs**, **Websites** or
 **Scripts**. Scripts can't use files or folders yet, so they never ask about them;
 file access rules are described under
 [Script file-access rules](#script-file-access-rules). A **Never** choice shows the stored
-scope **Never**. Choices for this session appear when you open
-**Permissions...** from that session. Revoke a record to have Kora ask
+scope **Never**. To see choices for the current session, select the
+**Conversation permissions** shield in Chat. Revoke a record to have Kora ask
 again next time; revoking doesn't undo anything a script already did. In a
 session set to **Approve all**, scripts aren't asked about, but **Never** choices
 still refuse.

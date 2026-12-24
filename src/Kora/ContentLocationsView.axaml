@@ -22,7 +22,7 @@
             <Border Classes="source-row">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                 <TextBlock Text="{Binding Path}" VerticalAlignment="Center"
-                    TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}" />
+                    TextWrapping="Wrap" ToolTip.Tip="{Binding Path}" />
                 <StackPanel Grid.Column="1" Classes="row-actions" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center"
                     IsEnabled="{Binding $parent[ItemsControl].DataContext.CanEditArtifactDirectories}">
                   <Button Classes="compact-action" Command="{Binding EditCommand}"

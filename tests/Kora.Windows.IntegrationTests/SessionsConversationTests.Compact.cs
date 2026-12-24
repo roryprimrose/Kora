@@ -132,7 +132,7 @@ public sealed partial class SessionsConversationTests
                 var surviving = workspaceFirst ? (Window)compact : workspace;
                 Click(surviving, workspaceFirst ? "SubmitConversation" : "SubmitMessage");
                 await (workspaceFirst ? compact.ConversationOperation : workspace.Chat.Operation);
-                model.ConversationStatus.Should().Contain("Kora didn't answer this message (Unavailable, UnregisteredModel)");
+                model.ConversationStatus.Should().Be(ModelUnavailableStatus);
                 model.ShowsConversationStatus.Should().BeTrue("a turn without an answer stays visible in the chat");
                 model.ComposerBody.Should().BeEmpty();
                 if (workspaceFirst)

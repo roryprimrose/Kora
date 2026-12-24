@@ -79,7 +79,7 @@ public sealed partial class SessionsConversationTests
                 ClickHostedAction(interaction, "SubmitMessage");
                 await interaction.Operation;
                 model.ComposerBody.Should().BeEmpty();
-                model.ConversationStatus.Should().Contain("Kora didn't answer this message (Unavailable, UnregisteredModel)");
+                model.ConversationStatus.Should().Be(ModelUnavailableStatus);
                 interaction.FindControl<TextBlock>("ConversationStatusMessage")!.Text.Should().Be(model.ConversationStatus);
                 (await f.Store.ReadConversationPageAsync(original, null, 25, f.Token)).Messages.Single().Body.Should().Be(body);
                 await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId != original));

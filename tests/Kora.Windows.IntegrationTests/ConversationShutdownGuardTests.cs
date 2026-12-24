@@ -1,6 +1,5 @@
 using Avalonia.Controls;
 using AwesomeAssertions;
-using Kora.Application;
 using Kora.Application.Hosting;
 using Kora.Application.ViewModels;
 using Kora.Core.Storage;
@@ -11,7 +10,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kora.Windows.IntegrationTests;
 
-public sealed partial class NewRequestControllerTests
+[Collection(nameof(HeadlessUiTestGroup))]
+public sealed class ConversationShutdownGuardTests
 {
     [Theory]
     [InlineData(false, false)]
@@ -25,15 +25,11 @@ public sealed partial class NewRequestControllerTests
             await f.InitializeAsync();
             var access = new ShutdownAccess(f.Access, f.Main);
             await using var conversation = new SessionConversationService(f.Interactions, f.Interactions, f.Sessions,
-                access, new NoAdmission(), TimeProvider.System, NullLogger<SessionConversationService>.Instance);
+                access, new UnavailableModelAdmission(), TimeProvider.System, NullLogger<SessionConversationService>.Instance);
             using var sessions = new SessionsWindowController(f.Main, f.Sessions, f.Evidence, access,
                 NullLogger<SessionsViewModel>.Instance, conversation: conversation);
-            using var requests = new NewRequestWindowController(f.Main, f.Sessions, access,
-                () => new(f.Sessions, conversation, access, NullLogger<NewRequestComposer>.Instance), sessions,
-                new AvaloniaUiDispatcher());
             sessions.Bind();
-            requests.Bind();
-            ConversationShutdownGuard.Bind(f.Main, requests, sessions);
+            ConversationShutdownGuard.Bind(f.Main, sessions);
             using var questions = new NativeQuestionHost(f.Interactions, TimeProvider.System, NullLogger<NativeQuestionViewModel>.Instance);
             using var lifecycle = new ApplicationLifecycleController(f.Main, conversation, f.Queue, questions, new(f.Tasks),
                 new(NullLogger<NativeDetailRenderer>.Instance),
@@ -77,32 +73,22 @@ public sealed partial class NewRequestControllerTests
         });
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task ProductionShutdownSavesEveryTopicWithoutAskingAndStillProtectsNewRequest(bool discardNewRequest)
+    [Fact]
+    public async Task ProductionShutdownSavesUnselectedConversationTextOnlyOnExitWithoutAsking()
     {
         await HeadlessSession.RunAsync(async () =>
         {
-            var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
-            Directory.CreateDirectory(parent);
-            using var f = new NativeUxFixtureSession(parent);
+            using var f = new NativeUxFixtureSession(Path.GetTempPath());
             await f.InitializeAsync();
             var access = new ShutdownAccess(f.Access, f.Main);
-            var conversation = new SessionConversationService(f.Interactions, f.Interactions, f.Sessions,
-                access, new NoAdmission(), TimeProvider.System, NullLogger<SessionConversationService>.Instance);
+            await using var conversation = new SessionConversationService(f.Interactions, f.Interactions, f.Sessions,
+                access, new UnavailableModelAdmission(), TimeProvider.System, NullLogger<SessionConversationService>.Instance);
             using var sessions = new SessionsWindowController(f.Main, f.Sessions, f.Evidence, access,
                 NullLogger<SessionsViewModel>.Instance, conversation: conversation);
-            using var requests = new NewRequestWindowController(f.Main, f.Sessions, access,
-                () => new(f.Sessions, conversation, access, NullLogger<NewRequestComposer>.Instance), sessions,
-                new AvaloniaUiDispatcher());
             sessions.Bind();
-            requests.Bind();
-            ConversationShutdownGuard.Bind(f.Main, requests, sessions);
+            ConversationShutdownGuard.Bind(f.Main, sessions);
             ResponseWindow? workspace = null;
-            NewRequestWindow? request = null;
             using var sessionOpened = Window.WindowOpenedEvent.AddClassHandler<ResponseWindow>((view, _) => workspace = view);
-            using var requestOpened = Window.WindowOpenedEvent.AddClassHandler<NewRequestWindow>((view, _) => request = view);
             sessions.Open();
             var state = (SessionsViewModel)workspace!.SessionView.DataContext!;
             await state.RefreshAsync();
@@ -112,27 +98,15 @@ public sealed partial class NewRequestControllerTests
             await state.SelectAsync(null);
             state.ComposerBody.Should().BeEmpty();
             state.HasUnsentMessages.Should().BeTrue();
-            requests.Open();
-            ((NewRequestViewModel)request!.DataContext!).Composer.Body = "new request input";
-            var requestDecisions = 0;
-            request.DecideDraft = () =>
-            {
-                requestDecisions++;
-                return Task.FromResult(discardNewRequest ? ComposerDraftDecision.Discard : ComposerDraftDecision.Cancel);
-            };
+            var beforeExit = await f.Interactions.ReadConversationDraftAsync(topic.Authority.SessionId, TestContext.Current.CancellationToken);
+            beforeExit.Draft.Body.Should().BeNull("editing and switching conversations do not save unsent text");
             state.DecideComposerDraft = () => throw new InvalidOperationException("Saved topic text needs no discard review.");
             var closed = false;
             f.Main.WindowActionRequested += (_, action) => closed |= action == WindowAction.Close;
             await f.Main.ExitAsync();
-            requestDecisions.Should().Be(1, "the New request composer has no session to save into");
-            closed.Should().Be(discardNewRequest);
-            var saved = await f.Interactions.ReadConversationDraftAsync(topic.Authority.SessionId, CancellationToken.None);
-            if (discardNewRequest) { saved.Draft.Body.Should().Be("topic input retained while unselected"); }
-            else
-            {
-                saved.Draft.Body.Should().BeNull("Kora stayed open, so nothing needed saving yet");
-                state.HasUnsentMessages.Should().BeTrue();
-            }
+            closed.Should().BeTrue();
+            var saved = await f.Interactions.ReadConversationDraftAsync(topic.Authority.SessionId, TestContext.Current.CancellationToken);
+            saved.Draft.Body.Should().Be("topic input retained while unselected");
             f.Main.BindConversationShutdown(null);
         });
     }

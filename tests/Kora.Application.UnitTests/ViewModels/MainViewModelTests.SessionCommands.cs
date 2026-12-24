@@ -17,6 +17,62 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    private static string DisplayedReviewId(string body, string family, string session)
+    {
+        var prefix = $"Confirm: session {family} confirm {session} ";
+        var id = body.Split('\n').First(line => line.StartsWith(prefix, StringComparison.Ordinal))[prefix.Length..];
+        Guid.TryParseExact(id, "D", out _).Should().BeTrue();
+        body.Should().Contain($"Discard: session {family} cancel {session} {id}").And.NotContain("\"outcome\":");
+        return id;
+    }
+
+    [Theory]
+    [InlineData("session help", "session inspect selected")]
+    [InlineData("task help", "task status 1")]
+    [InlineData("queue help", "queue status 1")]
+    [InlineData("session list limit 100", "1-50")]
+    [InlineData("task status 0", "session inspect selected")]
+    [InlineData("queue cancel missing", "queue list selected")]
+    [InlineData("session create MissingQuotes", "session create \"Travel plans\"")]
+    [InlineData("session request help", "session request review active")]
+    [InlineData("session retention help", "session retention status selected")]
+    [InlineData("session permission help", "session permission status selected")]
+    [InlineData("session attachment help", "session attachment inspect selected")]
+    [InlineData("session request review", "session request help")]
+    [InlineData("session pending", "session pending clear")]
+    [InlineData("session permission", "session permission status selected")]
+    [InlineData("session dispatch", "session dispatch pause selected")]
+    [InlineData("session retention", "session retention status selected")]
+    [InlineData("conversation search", "conversation search <session-id>")]
+    public async Task Chat_command_examples_stay_specific_to_the_operation(string command, string example)
+    {
+        var fixture = await Fixture.CreateInitializedAsync();
+        BindSessions(fixture);
+        var reply = await fixture.ViewModel.RunChatCommandAsync("Kora, " + command);
+        reply.Body.Should().Contain(example).And.NotContain(SessionCommand.Syntax).And.NotContain(SessionCommand.QueueSyntax)
+            .And.NotContain(SessionCommand.TaskSyntax).And.NotContain("\"outcome\":");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Exact_history_continuation_preserves_the_original_receipt_and_bound_cursor(bool search)
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        var store = BindSessions(f);
+        store.SeedHistory(2);
+        var id = store.Session.Authority.SessionId.Value;
+        var command = search ? $"session search {id:D} limit 1 \"private\"" : $"session history {id:D} limit 1";
+        await f.RunAsync(command);
+        f.ViewModel.ResponseBody.Should().Contain("private retained answer 1").And.NotContain("private retained answer 2");
+        var next = f.ViewModel.ResponseBody.Split('\n').Single(line => line.StartsWith("Next page: ", StringComparison.Ordinal));
+        await f.RunAsync(next["Next page: ".Length..].Replace("<same query>", "private", StringComparison.Ordinal));
+        f.ViewModel.ResponseBody.Should().Contain("private retained answer 2").And.NotContain("private retained answer 1")
+            .And.NotContain("Next page:").And.NotContain("\"historySearch\":");
+        f.ViewModel.RevokeSessionPresentation(store.Session.Authority.SessionId);
+        f.ViewModel.ResponseBody.Should().NotContain("private retained answer");
+    }
+
     [Fact]
     public async Task Retention_revokes_only_matching_session_presentations_and_never_unrelated_later_responses()
     {
@@ -65,7 +121,8 @@ public sealed partial class MainViewModelTests
         var fixture = await Fixture.CreateInitializedAsync();
         var store = BindSessions(fixture);
         await fixture.RunAsync("session create \"Label\"");
-        fixture.ViewModel.ResponseBody.Should().Contain("\"outcome\":\"committed\"").And.Contain("\"name\":\"Label\"");
+        fixture.ViewModel.ResponseTitle.Should().Be("Session command committed.");
+        fixture.ViewModel.ResponseBody.Should().Contain("Label - Active").And.Contain("metadata revision 1").And.NotContain("\"sessions\":");
         var id = store.Session.Authority.SessionId.Value.ToString("D");
         await fixture.RaiseActivatedTranscriptAsync("Kora, session status " + id, 1);
         fixture.ViewModel.ResponseBody.Should().Contain(id);
@@ -73,9 +130,9 @@ public sealed partial class MainViewModelTests
         await fixture.RaiseActivatedTranscriptAsync("Kora, session rename " + id + " 1 1 \"Voice label\"", 1);
         fixture.ViewModel.ResponseBody.Should().Contain("Voice label");
         await fixture.RaiseActivatedTranscriptAsync("Kora, session done " + id + " 1", 1);
-        fixture.ViewModel.ResponseBody.Should().Contain("\"active\":false");
+        fixture.ViewModel.ResponseBody.Should().Contain("Done | ID: " + id).And.Contain("generation 2");
         await fixture.RaiseActivatedTranscriptAsync("Kora, session resume " + id + " 2", 1);
-        fixture.ViewModel.ResponseBody.Should().Contain("\"active\":true");
+        fixture.ViewModel.ResponseBody.Should().Contain("Active | ID: " + id).And.Contain("generation 3");
         await fixture.RunAsync("session help");
         fixture.ViewModel.ResponseBody.Should().Contain("session inspect");
         fixture.HostStore.Records.Select(record => record.Request.RequestId).Distinct().Should().HaveCount(6);
@@ -126,7 +183,7 @@ public sealed partial class MainViewModelTests
         };
         await fixture.RunAsync("session list");
         fixture.ViewModel.ResponseTitle.Should().Be("Session command not confirmed.");
-        fixture.ViewModel.ResponseBody.Should().Contain("\"outcome\":\"not-confirmed\"").And.Contain("no rollback");
+        fixture.ViewModel.ResponseBody.Should().Contain("may already have been saved").And.Contain("no rollback").And.NotContain("\"outcome\":");
         fixture.HostStore.Records.Last().State.Should().Be(HostTaskState.Denied);
     }
 
@@ -186,7 +243,7 @@ public sealed partial class MainViewModelTests
         else { fixture.ViewModel.Dispose(); }
         await fixture.ViewModel.ExecuteSessionCommandAsync(new(SessionCommandOperation.TaskInspect, store.Session.Authority.SessionId.Value)
         { TaskId = Guid.NewGuid() }, Kora.Core.Auditing.SecurityAuditInitiator.TypedCommand);
-        fixture.ViewModel.ResponseBody.Should().NotContain("No task with that exact ID");
+        fixture.ViewModel.ResponseBody.Should().NotContain("Task not found");
 
         if (scenario is "disposed") { fixture.HostStore.Records.Should().BeEmpty(); }
     }
@@ -222,7 +279,8 @@ public sealed partial class MainViewModelTests
         }
         await Run("queue list selected", 1);
         model.ResponseTitle.Should().Be("Selected conversation queue.", model.ResponseBody);
-        model.ResponseBody.Should().Contain("1: " + queue.Entry.Request.TaskId.Value.ToString("D"));
+        model.ResponseBody.Should().Contain("1: " + queue.Entry.Request.TaskId.Value.ToString("D"))
+            .And.Contain("waiting deadline").And.NotContain("\"queue\":");
         await Run("queue status 1", 2);
         model.ResponseTitle.Should().Be("Selected conversation queue.", model.ResponseBody);
         await Run("queue " + operation + " 1", 3);
@@ -755,7 +813,8 @@ public sealed partial class MainViewModelTests
         }
         await Run("session inspect selected " + kind, 1);
         model.ResponseTitle.Should().Be("Selected conversation inspected.", model.ResponseBody);
-        model.ResponseBody.Should().Contain("Task 1. Local version check.");
+        model.ResponseBody.Should().Contain("Task 1. Local version check.").And.Contain(row.Task.Request.TaskId.Value.ToString("D"))
+            .And.NotContain("\"tasks\":");
         await Run("task status 1", 2);
         model.ResponseTitle.Should().Be("Session command observed.", model.ResponseBody);
         model.ResponseBody.Should().Contain(row.Task.Request.TaskId.Value.ToString("D"));
@@ -1050,7 +1109,7 @@ public sealed partial class MainViewModelTests
         }
         var command = search ? "session search selected \"private\"" : "session history selected";
         await Run(command, 1);
-        model.ResponseBody.Should().Contain("private retained answer").And.Contain("A next page is available.");
+        model.ResponseBody.Should().Contain("private retained answer").And.Contain("A next page is available.").And.NotContain("\"history\":");
         await Run("session get 1", 2);
         model.ResponseBody.Should().Contain("private retained answer 1");
         await Run(command + " next", 3);

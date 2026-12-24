@@ -42,6 +42,18 @@ public sealed partial class MainViewModel
     public void PublishLastSelectedConversationTarget(ForegroundConversationTarget? target) =>
         Interlocked.Exchange(ref lastSelectedConversationTarget, target)?.Retire();
 
+    private Func<bool> CaptureSessionNavigationEligibility(ManualCallInput input)
+    {
+        var owner = input.NavigationOwnerRevision;
+        var name = input.AssistantNameRevision;
+        var decisionFree = !IsResponseInteractionPending;
+        return () => decisionFree && input.Origin is RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice
+            && input.Eligible() && CallPolicyRevision == input.Revision
+            && auditImpactOwnerRevision() == owner && assistantNameConfiguration.Get().Revision == name
+            && !IsResponseInteractionPending
+            && (input.Origin != RequestOrigin.ActivatedVoice || CallObservation.AllowActivation);
+    }
+
     private async Task<bool> TryRouteSessionRequestAsync(string text, SecurityAuditInitiator initiator, ManualCallInput? original)
     {
         if (routeSessionRequest is not { } route) { return false; }
@@ -72,20 +84,20 @@ public sealed partial class MainViewModel
             return true;
         }
         var input = original ?? CaptureManualCallInput(origin, CallPolicyRevision);
-        var originalEligible = CaptureNewRequestOpeningEligibility(input);
+        var originalEligible = CaptureSessionNavigationEligibility(input);
         if (!originalEligible())
         {
             ShowInformation("Session routing stopped.", "The original input or host admission changed. Nothing was submitted.");
             return true;
         }
-        var openingEligible = CaptureNewRequestOpeningEligibility(input with { Eligible = input.RoutingStableEligible });
+        var openingEligible = CaptureSessionNavigationEligibility(input with { Eligible = input.RoutingStableEligible });
         bool stable() => openingEligible()
             && input.OwnershipBindingRevision == Interlocked.Read(ref settingsOwnershipBindingRevision)
             && input.RoutingVoiceOwnerRevision == Interlocked.Read(ref voiceOwnershipBindingRevision);
         var voiceRequest = new SessionRoutingVoiceRequest(body, HostActivity.RequireCurrent().Request,
             stable, voiceRecognition as Kora.Core.Voice.IQuestionVoiceRecognitionService,
             input.RoutingWakeContinuation?.Invoke(), routingCaptureRelease);
-        var eligible = CaptureNewRequestOpeningEligibility(input with { Eligible = () => voiceRequest.IsLive });
+        var eligible = CaptureSessionNavigationEligibility(input with { Eligible = () => voiceRequest.IsLive });
         var inputRevision = Interlocked.Read(ref workspaceSurfaceInputRevision);
         var composerRevision = Interlocked.Read(ref attachmentCatalogueComposerRevision);
         bool Live() => eligible() && (foreground is null || foreground.IsResourceCurrent)

@@ -797,7 +797,6 @@ internal static class Program
         services.AddSingleton<SessionRetentionApplyService>();
         services.AddSingleton<ConversationSearchCommandService>();
         services.AddSingleton<SessionRemainingWorkCommandService>();
-        services.AddTransient<NewRequestComposer>();
         services.AddSingleton<Kora.Application.Definitions.PromptConversationSubmission>();
         services.AddSingleton<ModelProviderHandoffWorkflow>();
         services.AddSingleton<VerifiedLocalHandoffOperation>();

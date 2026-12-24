@@ -288,32 +288,6 @@ public sealed partial class SessionsConversationTests
         });
     }
 
-    [Fact]
-    public async Task NewRequestUsesSameActualExecutionAndKeepsGenuineAnswerDistinctUntilPrivateClose()
-    {
-        using var f = new InteractionStorageFixture();
-        await f.InitializeAsync();
-        await WindowsSqliteConversationTests.FinishInitial(f);
-        var adapter = new AnswerAdapter();
-        await using var composed = new Composition(f, adapter: adapter);
-        using var composer = composed.NewComposer();
-        composer.Body = "New original request";
-        await composer.Create();
-        composer.Review();
-        await composer.Submit();
-        composer.AssistantResponse!.Body.Should().Be("Host version: 1.0.0");
-        composer.Body.Should().BeEmpty();
-        composer.Submission.Should().NotBeNull();
-        var retained = await f.Store.ReadConversationMessageAsync(composer.Target!.Authority.SessionId,
-            composer.Submission!.RequestId, f.Token);
-        retained.Body.Should().Be("New original request");
-        retained.AssistantResponse.Should().Be(composer.AssistantResponse);
-        adapter.Calls.Should().Be(1);
-        composer.Dispose();
-        composer.AssistantResponse.Should().BeNull();
-        composer.CanSubmit.Should().BeFalse();
-    }
-
     private sealed class AnswerAdapter : IModelTurnAdapter
     {
         internal int Calls { get; private set; }

@@ -43,7 +43,8 @@ public sealed partial record SessionCommand
         static SessionCommand Invalid() => new(SessionCommandOperation.Invalid, Error: RetentionSyntax);
         if (Encoding.UTF8.GetByteCount(input) > MaximumInputBytes || input.Any(char.IsControl)) { return Invalid(); }
         if (parts.Length == 3 && parts[2].Equals("help", StringComparison.OrdinalIgnoreCase))
-        { return new(SessionCommandOperation.Help); }
+        { return new(SessionCommandOperation.Help) { HelpText = "Choose a conversation in Sessions and use session retention status selected to check its dates. "
+            + "Use session retention review keep selected to review keeping it from automatic archiving and deletion." }; }
         if (parts.Length < 4) { return Invalid(); }
         if (parts[2].Equals("policy", StringComparison.OrdinalIgnoreCase))
         {

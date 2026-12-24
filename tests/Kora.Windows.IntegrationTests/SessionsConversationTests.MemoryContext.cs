@@ -259,8 +259,7 @@ public sealed partial class SessionsConversationTests
                 retained.Body.Should().Be("Explain the selected decision.");
                 retained.Outcome.Should().Be(qualified ? ModelTurnOutcome.Succeeded : ModelTurnOutcome.Unavailable);
                 (retained.AssistantResponse?.Body).Should().Be(qualified ? "Answer from reviewed session fact." : null);
-                model.MemoryContextOutcome.Should().Be(qualified ? "Kora\nAnswer from reviewed session fact."
-                    : "Kora didn't answer (" + retained.Outcome + ", " + retained.Reason + ").");
+                model.MemoryContextOutcome.Should().Be(qualified ? "Kora\nAnswer from reviewed session fact." : ModelUnavailableStatus);
                 model.MemoryContextDetail.Should().BeEmpty();
                 model.MemoryContextSelection.Should().BeEmpty();
                 f.Count("reviewed_memory").Should().Be(1);
@@ -412,7 +411,8 @@ public sealed partial class SessionsConversationTests
                 retained.Outcome.Should().Be(ModelTurnOutcome.Cancelled);
                 retained.Reason.Should().Be(ModelTurnReason.CallerCancelled);
                 retained.AssistantResponse.Should().BeNull();
-                model.MemoryContextOutcome.Should().Be("Kora didn't answer (Cancelled, CallerCancelled).").And.NotContain("late forbidden");
+                model.MemoryContextOutcome.Should().Contain("cancelled").And.Contain("Check work before sending")
+                    .And.NotContain("late forbidden");
                 (await f.Tasks.ReadIncompleteAsync(100, f.Token)).Should().BeEmpty();
             }
             finally

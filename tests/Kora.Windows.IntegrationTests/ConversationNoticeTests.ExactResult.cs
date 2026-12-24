@@ -8,6 +8,7 @@ using Kora.Application.Documentation;
 using Kora.Application.Configuration;
 using Kora.Application.Voice;
 using Kora.Application.Presentation;
+using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -178,8 +179,11 @@ public sealed partial class ConversationNoticeTests
                 var reader = primary.SessionView.GetVisualDescendants().OfType<DetailContentView>().Single();
                 reader.FindControl<CheckBox>("SourceToggle")!.IsChecked = true;
                 reader.FindControl<TextBox>("ContentReader")!.Text.Should().Be(answer);
-                reader.FindControl<TextBlock>("ProvenanceLabel")!.Text.Should().Contain("Historical");
-                reader.FindControl<TextBlock>("ReferenceLabel")!.Text.Should().Contain(exact.TaskId.Value.ToString("D"));
+                reader.FindControl<TextBlock>("DetailTitle")!.Text.Should().StartWith("Saved assistant answer");
+                reader.FindControl<TextBlock>("ProvenanceLabel")!.Text.Should().Be(ConversationResponse.OnDeviceAnswerNotice);
+                reader.GetVisualDescendants().OfType<TextBlock>().Where(block => block.IsEffectivelyVisible)
+                    .Should().NotContain(block => block.Text != null && block.Text.Contains(exact.TaskId.Value.ToString("D"), StringComparison.Ordinal));
+                reader.FindControl<Button>("CopySource")!.IsEffectivelyVisible.Should().BeFalse();
                 reader.FindControl<Button>("CopySource")!.IsEnabled.Should().BeFalse();
                 reader.FindControl<CheckBox>("DisclosureConfirmation")!.IsVisible.Should().BeFalse();
                 reader.FindControl<TextBox>("SearchInput")!.Text = "immutable ending";

@@ -6552,7 +6552,8 @@ public sealed partial class MainViewModelTests : IDisposable
             Kora.Core.Providers.IProviderCapabilityCatalogue? providerProfileCatalogue = null,
             Func<Kora.Core.Providers.ProviderProfileTuple, Kora.Core.Providers.ProviderCapabilityCatalogue,
                 Kora.Core.Providers.ProviderProfileTuple?>? legacyProviderUpgrade = null,
-            SpeechInputSelection? initialSpeechInput = null)
+            SpeechInputSelection? initialSpeechInput = null,
+            Action<SessionRetentionConfigurationService, FakeSessionRetentionPreferences>? prepareSessionRetention = null)
         {
             Catalog = new BuiltInCommandCatalog();
             CaptionPreferences.LoadFailure = captionReadFailure;
@@ -6627,6 +6628,7 @@ public sealed partial class MainViewModelTests : IDisposable
             DiagnosticConfiguration = enableDiagnosticRetention ? new(DiagnosticPreferences, DiagnosticPolicy, DiagnosticAdmission, Audit) : null;
             SessionRetentionConfiguration = enableSessionRetention
                 ? new(SessionRetentionPreferences, new(), DiagnosticAdmission, Audit) : null;
+            prepareSessionRetention?.Invoke(SessionRetentionConfiguration!, SessionRetentionPreferences);
             var auditStore = new Kora.Application.UnitTests.Configuration.AudioControlTestStore();
             AuditAdmission = new(auditStore, auditStore, new HostTaskCoordinator(auditStore));
             AuditPreferences.ReadFailure = auditRetentionReadFailure;

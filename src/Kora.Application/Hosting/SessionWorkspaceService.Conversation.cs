@@ -115,7 +115,7 @@ public sealed partial class SessionWorkspaceService
             DetailSensitivity.DisclosureConfirmationRequired,
             submittedContext ? "What Kora used for this answer"
                 : observation is not null ? "Observed " + observation.CapabilityId
-                : assistant ? "Retained complete ASSISTANT answer" : "Retained original USER message",
+                : assistant ? "Saved assistant answer" : "Your original message",
             observation is not null ? "Original local host observation at " + LocalTimeDisplay.Format(observation.ObservedAt)
                 + "; not current truth, execution, context, speech, export or clipboard authority."
                 : "Historical private immutable conversation source; not current execution, an approval or clipboard authority.",

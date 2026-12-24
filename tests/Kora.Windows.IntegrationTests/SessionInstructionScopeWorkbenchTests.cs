@@ -47,6 +47,7 @@ public sealed class SessionInstructionScopeWorkbenchTests
                 var target = f.Model.SelectedSessionRecord!;
                 controller.Open();
                 var view = controller.View!;
+                view.Stop.IsVisible.Should().BeFalse();
                 view.Sources.SelectedItem = f.Commands.Choices.Single();
                 f.Source.Reads.Should().Be(0);
                 view.Review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -63,6 +64,7 @@ public sealed class SessionInstructionScopeWorkbenchTests
                     view.Confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     await controller.Operation;
                     f.Scopes.Status(target).Should().StartWith("Applying example");
+                    view.Stop.IsVisible.Should().BeTrue();
                 }
                 var reads = f.Source.Reads;
                 if (action is "selection")
@@ -107,8 +109,10 @@ public sealed class SessionInstructionScopeWorkbenchTests
                     controller.Open();
                     controller.View.Should().NotBeSameAs(view);
                     controller.View!.IsNativePresented.Should().BeTrue();
+                    controller.View.Stop.IsVisible.Should().BeTrue();
                     controller.View.Stop.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     await controller.Operation;
+                    controller.View.Stop.IsVisible.Should().BeFalse();
                     failures.Should().BeEmpty(controller.View?.Preview.Text);
                     f.Scopes.Status(target).Should().StartWith("No session instruction applies.");
                     var bare = await f.Conversation.SubmitAsync(target, "After explicit Stop", static () => true, f.Storage.Token);

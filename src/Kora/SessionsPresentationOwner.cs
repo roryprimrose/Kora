@@ -103,7 +103,6 @@ internal sealed partial class SessionsPresentationOwner
         surface.Closing += Closing;
         surface.Closed += Closed;
         surface.AddHandler(Button.ClickEvent, conversationDetailClick);
-        surface.AddHandler(Button.ClickEvent, OnOriginalMessageReuse);
         surface.AddHandler(Button.ClickEvent, OnAppearanceSuggestion);
         surface.AddHandler(Button.ClickEvent, OnSpeechSummarySuggestion);
         surface.AddHandler(Button.ClickEvent, OnPlaybackVolumeSuggestion);
@@ -239,7 +238,6 @@ internal sealed partial class SessionsPresentationOwner
         surface.Closing -= Closing;
         surface.Closed -= Closed;
         surface.RemoveHandler(Button.ClickEvent, conversationDetailClick);
-        surface.RemoveHandler(Button.ClickEvent, OnOriginalMessageReuse);
         surface.RemoveHandler(Button.ClickEvent, OnAppearanceSuggestion);
         surface.RemoveHandler(Button.ClickEvent, OnSpeechSummarySuggestion);
         surface.RemoveHandler(Button.ClickEvent, OnPlaybackVolumeSuggestion);

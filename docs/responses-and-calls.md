@@ -309,12 +309,12 @@ nothing. When you later send an ordinary on-device message, Kora includes recent
 eligible USER and ASSISTANT messages from that conversation's active path, even
 if you have never used Retry. Earlier messages are included whole, within the
 input limit. If some context is left out, the completion notice says how much
-was too large or unavailable. Use **Review earlier messages for a follow-up**
+was too large or unavailable. Choose **Use earlier messages...**
 to choose earlier context explicitly. Online services retain their separate
 history eligibility and send-approval rules; local-only content is not made
 eligible for an online service by changing the model.
 
-In Sessions, explicitly read the selected conversation, then choose **Review earlier messages for a follow-up**. Select whole earlier USER and/or finalized ASSISTANT messages from that observed page, write the new request, and choose **Review follow-up**. Read the complete review before separately confirming one local-only tool-free follow-up.
+In the Workbench, open the conversation and choose **More session actions > What Kora uses to answer > Use earlier messages...**. Select whole earlier USER and/or finalized ASSISTANT messages from that observed page, write the new request, and choose **Review follow-up**. Read the complete review before separately confirming one local-only tool-free follow-up.
 
 By voice, say the configured activation name followed by `context follow-up open`.
 The numbered earlier-message selection opens without taking focus. Use
@@ -686,7 +686,7 @@ timing still require separately approved acceptance.
 
 ## Reviewed session memory conversation
 
-In Chat, choose **More session actions > Memories... > This conversation**. Open a saved memory that's turned on and enter a question. **Review question and selection** shows the complete value, category, scope and question; it doesn't authorize model use. For a question using 1 to 16 account memories, [choose them separately](profile-memory.md#explicitly-use-in-a-later-conversation).
+In the Workbench, choose **More session actions > What Kora uses to answer > Memories... > This conversation**. Open a saved memory that's turned on and enter a question. **Review question and selection** shows the complete value, category, scope and question; it doesn't authorize model use. For a question using 1 to 16 account memories, [choose them separately](profile-memory.md#explicitly-use-in-a-later-conversation).
 
 **Get answer on this device** separately authorizes one answer without tools using that exact reviewed request. The full serialized input must fit 32768 UTF-8 bytes; nothing is truncated. Reviews expire after two minutes.
 A genuine final answer is displayed as ASSISTANT and retained through the existing conversation path; unavailable or denied HOST status is not an answer. Unqualified providers remain unavailable.

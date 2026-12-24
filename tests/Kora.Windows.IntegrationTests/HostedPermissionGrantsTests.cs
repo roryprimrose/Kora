@@ -146,7 +146,7 @@ public sealed class HostedPermissionGrantsTests
             await fixture.InitializeAsync();
             using var response = new ResponseWindowController(fixture.Main, NullLogger<ResponseWindowController>.Instance);
             await using var conversation = new SessionConversationService(fixture.Interactions, fixture.Interactions,
-                fixture.Sessions, fixture.Access, new NewRequestFindNoAdmission(), TimeProvider.System,
+                fixture.Sessions, fixture.Access, new UnavailableModelAdmission(), TimeProvider.System,
                 NullLogger<SessionConversationService>.Instance);
             await using var sessions = new SessionsWindowController(fixture.Main, fixture.Sessions, fixture.Evidence,
                 fixture.Access, NullLogger<SessionsViewModel>.Instance, conversation: conversation);
@@ -211,7 +211,7 @@ public sealed class HostedPermissionGrantsTests
             await fixture.InitializeAsync();
             using var response = new ResponseWindowController(fixture.Main, NullLogger<ResponseWindowController>.Instance);
             await using var conversation = new SessionConversationService(fixture.Interactions, fixture.Interactions,
-                fixture.Sessions, fixture.Access, new NewRequestFindNoAdmission(), TimeProvider.System,
+                fixture.Sessions, fixture.Access, new UnavailableModelAdmission(), TimeProvider.System,
                 NullLogger<SessionConversationService>.Instance);
             await using var sessions = new SessionsWindowController(fixture.Main, fixture.Sessions, fixture.Evidence,
                 fixture.Access, NullLogger<SessionsViewModel>.Instance,

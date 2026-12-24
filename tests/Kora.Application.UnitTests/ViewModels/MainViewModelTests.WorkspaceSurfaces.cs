@@ -585,12 +585,12 @@ public sealed partial class MainViewModelTests
         f.ViewModel.BindVoiceOwnershipGate(static () => true);
         f.Voice.IsLiteralDictationAvailable = true;
         await f.ViewModel.InitializeAsync();
-        using var composer = DictationComposer(f);
+        using var composer = new DictationTestBuffer();
         await using var service = f.ViewModel.BindComposerDictation(
             Microsoft.Extensions.Logging.Abstractions.NullLogger<Kora.Application.Voice.ComposerDictationService>.Instance);
         var calls = 0;
         f.ViewModel.WorkspaceSurfaceRequested += _ => { calls++; return Task.CompletedTask; };
-        await service.BeginAsync(composer, static () => true, TestContext.Current.CancellationToken);
+        await service.BeginAsync(composer.Capture(), static () => true, TestContext.Current.CancellationToken);
         await f.Voice.RaiseTranscriptAsync("Kora, open conversation \"One\"", 1);
         await service.EndAsync();
         await service.Quiescence;

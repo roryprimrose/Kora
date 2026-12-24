@@ -148,7 +148,7 @@ public sealed class SessionComposerLifecycleTests
                 model.CanSubmitConversation.Should().BeFalse();
                 model.ConversationMessages.Should().BeEmpty();
                 f.Interaction.SessionView.FindControl<Button>("ChatMarkSessionDone")!.IsEnabled.Should().BeFalse();
-                f.Interaction.SessionView.FindControl<Button>("ChatResumeSession")!.IsEnabled.Should().BeFalse();
+                f.Interaction.SessionView.FindControl<Button>("ResumeDoneConversation")!.IsEnabled.Should().BeFalse();
                 f.Interaction.SessionView.FindControl<Button>("SubmitMessage")!.IsEnabled.Should().BeFalse();
                 f.Compact.FindControl<TextBox>("ConversationComposer")!.Text.Should().BeNullOrEmpty();
                 f.Interaction.SessionView.FindControl<TextBox>("SessionComposer")!.Text.Should().BeNullOrEmpty();
@@ -352,7 +352,7 @@ public sealed class SessionComposerLifecycleTests
 
         internal async Task ChangeNativeLifecycleAsync(bool resume)
         {
-            var button = Interaction.SessionView.FindControl<Button>(resume ? "ChatResumeSession" : "ChatMarkSessionDone")!;
+            var button = Interaction.SessionView.FindControl<Button>(resume ? "ResumeDoneConversation" : "ChatMarkSessionDone")!;
             button.IsEnabled.Should().BeTrue();
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Interaction.SessionView.Operation.WaitAsync(Native.Token);

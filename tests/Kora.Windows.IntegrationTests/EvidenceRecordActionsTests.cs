@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -105,6 +107,78 @@ public sealed class EvidenceRecordActionsTests
                 HeadlessTestApp.Options.OverlayPopups = overlayPopups;
                 window.Close();
             }
+        });
+
+    [Fact]
+    public Task AuditLogsKeyboardRouteIsTheRowMenuAndReadsTheInvokedRow() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var listener = WindowsDailyEvidenceReaderTests.Listen();
+            var trace = new TraceSnapshot(new string('a', 32), new string('b', 16), null,
+                ActivityTraceFlags.Recorded, "Kora.Application", "1", "session.request", ActivityKind.Internal);
+            var first = Record("Other event") with
+            {
+                Reference = new(EvidenceSource.AuthorityAudit, new(Guid.NewGuid())),
+                Audit = Audit(SecurityAuditOutcome.Succeeded),
+            };
+            var target = Record("Invoked event") with
+            {
+                Reference = new(EvidenceSource.AuthorityAudit, new(Guid.NewGuid())),
+                Audit = Audit(SecurityAuditOutcome.Succeeded),
+                Trace = trace,
+            };
+            var reader = new Reader([first, target]);
+            var model = new EvidenceViewModel(WindowsDailyEvidenceReaderTests.Service(reader), () => true,
+                NullLogger<EvidenceViewModel>.Instance, initialSource: EvidenceSource.AuthorityAudit);
+            var window = new EvidenceWindow(model) { Width = 390, Height = 520 };
+            window.Show();
+            try
+            {
+                await model.SearchAsync();
+                var list = window.FindControl<ListBox>("Records")!;
+                list.SelectedItem = first;
+                window.UpdateLayout();
+                var firstRow = list.ContainerFromItem(first)!;
+                firstRow.GetVisualDescendants().OfType<Button>().Should()
+                    .NotContain(button => string.Equals(button.Name, "RecordLogs", StringComparison.Ordinal));
+                Open(window, firstRow, "shift-f10");
+                firstRow.ContextMenu!.Items.OfType<MenuItem>().Select(item => item.Header).Should()
+                    .Contain("Copy details...").And.NotContain("View application logs");
+                firstRow.ContextMenu.Close();
+
+                var row = list.ContainerFromItem(target)!;
+                var logs = row.GetVisualDescendants().OfType<Button>().Single(button =>
+                    string.Equals(AutomationProperties.GetName(button), "View application logs", StringComparison.Ordinal));
+                row.Focus(NavigationMethod.Tab).Should().BeTrue();
+                window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                window.KeyRelease(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                logs.IsFocused.Should().BeFalse("Tab leaves the record list, so the icon is a pointer shortcut and the row menu is the keyboard route");
+
+                Open(window, row, "shift-f10");
+                var menu = row.ContextMenu!;
+                var items = menu.Items.OfType<MenuItem>().ToList();
+                items.Where(item => Equals(item.Header, "View application logs")).Should().ContainSingle();
+                var logsItem = items.Single(item => Equals(item.Header, "View application logs"));
+                reader.Calls.Should().Be(1, "opening the row menu does not read additional records");
+                list.SelectedItem.Should().BeSameAs(first, "opening the menu does not select the row");
+                for (var presses = 0; !logsItem.IsSelected && presses <= items.Count; presses++)
+                {
+                    window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+                    window.KeyRelease(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+                }
+                logsItem.IsSelected.Should().BeTrue("arrow keys move through the open row menu to the logs item");
+                menu.IsOpen.Should().BeTrue();
+                reader.Calls.Should().Be(1, "moving through the menu does not run any item");
+                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+                window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+                await window.View.RecordActionOperation;
+
+                reader.Calls.Should().Be(2);
+                reader.LastQuery.Should().BeEquivalentTo(new { Source = EvidenceSource.All, target.Host!.SessionId, trace.TraceId, trace.SpanId });
+                model.DestinationTitle.Should().Be("Application logs");
+                window.FindControl<Button>("Back")!.IsFocused.Should().BeTrue();
+            }
+            finally { window.Close(); }
         });
 
     [Theory]
@@ -481,10 +555,12 @@ public sealed class EvidenceRecordActionsTests
     private sealed class Reader(IReadOnlyList<EvidenceRecord> records) : IEvidenceReader
     {
         internal int Calls { get; private set; }
+        internal EvidenceQuery? LastQuery { get; private set; }
         public ValueTask<EvidenceReadBatch> ReadAsync(EvidenceQuery query, EvidenceReadCheckpoint? checkpoint,
             HostRequest request, DateTimeOffset now, CancellationToken cancellationToken)
         {
             Calls++;
+            LastQuery = query;
             var candidates = records.Select((record, index) => new EvidenceCandidate(
                 new(index + 1, record.Reference.Source, record.Reference.Id.Value.ToString("D"), -1), record)).ToArray();
             return ValueTask.FromResult(new EvidenceReadBatch(new(0, 0, 0, 0), candidates,

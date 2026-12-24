@@ -9,7 +9,7 @@ namespace Kora.Application.Voice;
 public sealed class ComposerDictationTarget(
     INotifyPropertyChanged source, string body, HostRequest request,
     Func<bool> isCurrent, Func<string, Func<bool>, bool> insert,
-    ComposerDictationDestination destination = ComposerDictationDestination.NewRequest,
+    ComposerDictationDestination destination,
     Action? submit = null)
 {
     internal ComposerDictationDestination Destination { get; } = destination;

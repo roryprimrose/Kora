@@ -3,6 +3,7 @@ using System.Globalization;
 using Avalonia.Data.Converters;
 
 using Kora.Application.Configuration.RegisteredSettings;
+using Kora.Application.Presentation;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
@@ -11,6 +12,9 @@ namespace Kora;
 
 internal sealed class ChatMessageActionConverter : IValueConverter
 {
+    public static IValueConverter Status { get; } = new FuncValueConverter<ConversationMessage, string>(
+        message => message is null ? string.Empty : ConversationMessageStatus.Describe(message));
+
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         value is ConversationMessage message && parameter switch
         {

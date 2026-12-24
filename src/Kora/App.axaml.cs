@@ -39,7 +39,6 @@ public sealed partial class App : Avalonia.Application
     private Kora.KnowledgeSources.KnowledgeSourcesController? knowledgeSources;
     private PromptParameterController? promptParameters;
     private SessionsWindowController? sessionsWindow;
-    private NewRequestWindowController? newRequestWindow;
     private WorkspaceSurfaceCommandController? workspaceSurfaceCommands;
     private ClipboardPreviewWindowController? clipboardWindow;
     private CopilotAccountWindowController? copilotAccountWindow;
@@ -364,30 +363,20 @@ public sealed partial class App : Avalonia.Application
             responseWindow.PrepareDetailsHost = sessionsWindow.PrepareDetailsHost;
             viewModel.BindSessionRetentionCommands(Services.GetRequiredService<SessionRetentionCommandService>(),
                 sessionsWindow.OpenRetentionReviewAsync);
-            newRequestWindow = new(viewModel, Services.GetRequiredService<SessionWorkspaceService>(),
-                Services.GetRequiredService<Kora.Core.Storage.ISessionWorkspaceAccess>(),
-                () => Services.GetRequiredService<NewRequestComposer>(), sessionsWindow,
-                Services.GetRequiredService<IUiDispatcher>());
-            newRequestWindow.BindDictation(Services.GetRequiredService<ILogger<Kora.Application.Voice.ComposerDictationService>>());
-            newRequestWindow.Bind();
-            newRequestWindow.BindWorkbench(responseWindow.PrepareWorkbenchOwner,
-                view => responseWindow.ShowHostedView(WorkbenchActivity.NewRequest, view));
             sessionsWindow.CreateInteraction = (state, owner) =>
             {
                 var primary = responseWindow.PrepareSessions(state, owner);
-                primary.SessionView.BindChatActions(newRequestWindow.Open, attachmentCatalogue.Open);
+                primary.SessionView.BindAttachmentCatalogue(attachmentCatalogue.Open);
                 conversationQuestionWorkbench = primary;
                 questionWindow.BindSessionWorkbench(primary);
                 return primary;
             };
             BindSessionRouting(viewModel);
-            ConversationShutdownGuard.Bind(viewModel, newRequestWindow, sessionsWindow, sessionRouting, evidenceWindow);
+            ConversationShutdownGuard.Bind(viewModel, sessionsWindow, sessionRouting, evidenceWindow);
             BindApplicationLifecycle(viewModel, nativeQuestions);
             sessionsWindow.ConversationQuestions = questionWindow;
-            sessionsWindow.OpenNewRequest = newRequestWindow.Open;
             sessionsWindow.OpenPermissionGrants = (target, name, admitted) => exactGrants?.Open(target, admitted, name);
             sessionsWindow.SynchronizePermissionGrants = () => exactGrants?.SynchronizeSessionAdmission();
-            sessionsWindow.ReviewOriginalMessageReuse = newRequestWindow.ReviewOriginalReuseAsync;
             workspaceSurfaceCommands = new(viewModel,
                 Services.GetRequiredService<Kora.Core.Storage.ISessionWorkspaceAccess>(),
                 sessionsWindow);
@@ -400,7 +389,6 @@ public sealed partial class App : Avalonia.Application
             var sessionRetention = Services.GetRequiredService<SessionRetentionService>();
             Services.GetRequiredService<SessionWorkspaceService>().BindRetention(sessionRetention);
             sessionRetention.Revoking += sessionsWindow.RevokeSession;
-            sessionRetention.Revoking += newRequestWindow.RevokeSession;
             sessionRetention.Revoking += session => Avalonia.Threading.Dispatcher.UIThread.Invoke(() => detailWindow.RevokeSession(session));
             sessionRetention.Revoking += viewModel.RevokeSessionPresentation;
             sessionRetention.Revoking += session => attachmentWindow?.RevokeSession(session);
@@ -655,8 +643,6 @@ public sealed partial class App : Avalonia.Application
         sessionRouting = null;
         sessionsWindow?.Dispose();
         sessionsWindow = null;
-        newRequestWindow?.Dispose();
-        newRequestWindow = null;
         attachmentCatalogue?.Dispose();
         attachmentCatalogue = null;
         attachmentWindow?.Dispose();

@@ -434,7 +434,7 @@ public sealed partial class MainViewModelTests
     }
 
     [Fact]
-    public async Task UntargetedOriginalRequestsUseRoutingButExactNewNameAndBuiltinsDoNot()
+    public async Task UntargetedOriginalRequestsUseRoutingButExactRetiredAndBuiltinCommandsDoNot()
     {
         var f = await Fixture.CreateInitializedAsync();
         var bodies = new List<string>();
@@ -451,7 +451,6 @@ public sealed partial class MainViewModelTests
         await f.RunAsync("session request review \"Alpha\" -- exact addressed body");
         await f.RunAsync("what version are you running");
         bodies.Should().ContainSingle();
-
     }
 
     [Fact]

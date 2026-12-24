@@ -267,7 +267,7 @@ with a generic reusable grant. Missing native binding is explicitly unavailable.
 ### Reviewed voluntary application Exit and Restart
 
 Deliberate native, typed and permitted activated-voice application Exit/Restart
-protect unsent topic/New request buffers and definition-editor changes independently
+protect unsent conversation buffers and definition-editor changes independently
 of already submitted work. Empty foreground input is not evidence that other
 conversations have finished.
 
@@ -430,7 +430,7 @@ native and durable metadata tests own this boundary.
 
 ## Bounded admitted local answer execution - 2026-10-20
 
-Explicit Sessions, shared compact, fresh New request and expanded-prompt
+Explicit Sessions, shared compact and expanded-prompt
 submissions now consume the same [conversation execution workflow](../src/Kora.Application/Hosting/SessionConversationService.Execution.cs).
 The original USER body/task/request is committed first. Exactly one configured
 `IModelTurnAdmission.AdmitAsync` may issue a turn. Only the same
@@ -528,7 +528,7 @@ no separate body cache/table/index or unowned copy is added. Existing dispositio
 retention, private/tombstone and journal/free-page cleanup remove the entire cell,
 including assistant output, while preserving independent audit/grants.
 
-Sessions/compact rows, immediate submit outcomes, New request and retained
+Sessions/compact rows, immediate submit outcomes and retained
 Details show complete inert **ASSISTANT** text separately from original
 **USER** and typed **HOST**. Details exact-source/digest and original-text
 reuse remain USER-only; assistant output acquires no clipboard, export,
@@ -1449,7 +1449,7 @@ The [application command workflow](../src/Kora.Application/Hosting/SessionReques
 
 A local confirmation of an ActivatedVoice review still submits ActivatedVoice; confirmation cannot cleanse origin or reopen stale admission. Call/privacy/voice recovery, name changes and host closure retire pending review authority through the [host entry points](../src/Kora.Application/ViewModels/MainViewModel.Sessions.cs). Invalid reserved commands are rejected before the question/model fallback; current questions and approvals remain separate decisions.
 
-Ordinary command confirmation and native Sessions/compact/New request Submit call [SessionConversationService.SubmitAsync](../src/Kora.Application/Hosting/SessionConversationService.cs), not parallel adapters. That Submit uses the Settings-selected provider and its bounded conversation context ([route](../src/Kora.Application/Hosting/SessionConversationService.SessionInstructions.cs)).
+Ordinary command confirmation and native Sessions/compact Submit call [SessionConversationService.SubmitAsync](../src/Kora.Application/Hosting/SessionConversationService.cs), not parallel adapters. That Submit uses the Settings-selected provider and its bounded conversation context ([route](../src/Kora.Application/Hosting/SessionConversationService.SessionInstructions.cs)).
 Explicit `copilot` confirmation uses the [reviewed Copilot entry](../src/Kora.Application/Hosting/SessionConversationService.CopilotRequests.cs) into that same private submission/execution core, preserving original channel and causal links. Neither a local failure nor body text can select hosted execution.
 
 The complete original-body envelope is bounded before retention. Copilot requires current exact session provider-profile/account authorization and the existing host admission. Each physical send is admitted automatically against that current authority and audited, without a byte-review window ([admission owner](../src/Kora.Application/Dependencies/HostedTransmissionReviewService.cs)). Missing, changed, expired or cancelled authorization cannot produce a send, invented answer, fallback or automatic retry. A genuine bounded answer is retained on the original USER request; denial/unavailability retains a truthful HOST/task outcome without an assistant answer. Exact running cancellation retains ownership through the existing resource join.
@@ -1630,7 +1630,7 @@ Automatic relatedness and model-visible list context
 remain proposed; deterministic show/select navigation does not imply their delivery.
 
 The delivered [compact selected-session projection](UI_Workspace_And_Windows.md#delivered-compact-selected-session-projection) shares one authoritative presentation selection and memory draft with the Sessions workspace.
-Explicit reading and canonical draft/submission actions remain separate from passive navigation, New request and standalone question/approval/voice authority.
+Explicit reading and canonical draft/submission actions remain separate from passive navigation and standalone question/approval/voice authority.
 
 1. **Compact session interaction:** evolve the response window into the latest interaction for the selected session, with its name, actual work state, concise answer/progress, structured question or approval, Details/History, and typed composer.
 2. **Sessions workspace:** reachable from tray, keyboard, compact UI, and verbal commands; Active/Done list and search beside the selected session's full conversation/history, pending cards, and work/queue. A bounded Evidence mode searches and correlates permitted session, diagnostic and audit records without making diagnostics part of the conversation. Shows unread/attention, meaningful activity/due dates, and actual work state, with rename/Done/resume/delete and All work/evidence views.
@@ -1843,76 +1843,11 @@ Disposition and retention remove the owning embedded payload; independent audit/
 
 ## New Requests and Routing
 
-### Delivered native New request fresh-session fallback — 2026-10-13
+### New conversation and the retired unsaved draft
 
-The original October entry points have changed. **Tray > New session** opens one fresh Chat; it does not open the draft editor. **Draft a request without saving** in the Sessions list menu or compact title switcher opens the isolated memory-only composer. **Create conversation** creates a fresh target; review and submission are separate. It never continues the selected, named, recent or Done session.
-The generic host label is not inferred from the candidate body, model or background content.
+**New session** opens one fresh chat; it does not open an unsaved draft, submit text or continue the selected, named, recent or Done session. Its composer uses the [same close, exit and restore behavior as existing conversations](#session-local-unsent-input-and-legacy-compatibility---2026-10-21).
 
-Typed **open new request**, optionally addressed to the current assistant name, and activated voice **Kora, open new request** (using the configured name) navigate to this singleton. The [parser](../src/Kora.Core/Commands/NewRequestOpenCommand.cs) accepts no body, target or trailing argument; malformed reserved input never becomes a model request or question answer.
-
-The [navigation admission](../src/Kora.Application/ViewModels/MainViewModel.NewRequest.cs) preserves pending questions/approvals and refuses opening until resolved. Input generation, privacy, ownership, name revision and call activation restrictions fence asynchronous dispatch. Conflicting names (such as **New Request**) require explicit renaming; ambiguous aliases are not dispatched.
-
-The [native controller](../src/Kora/NewRequestWindowController.cs) shares tray/workspace singleton activation and fences source/private/window closure and disposal before late opening or focus. Opening preserves unsent, reviewed, held and busy memory without reset, resume, target creation, persistence, activity renewal, queue, provider or approval effects.
-
-Create and Submit retain their own native gesture and admission; navigation conveys neither authority and adds no saved-draft operation ([controller regression tests](../tests/Kora.Windows.IntegrationTests/NewRequestControllerTests.Commands.cs)).
-
-The [portable tests](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.NewRequest.cs) cover bounded navigation only. Model-facing navigation is unavailable: the event is not a registered model capability; the six read-only tools and 25-action bootstrap are unchanged. Hardware/acoustic/provider/installed accessibility qualification is not claimed.
-
-**Create new empty target** owns one exact original native creation attempt and commits through the audited workspace creation seam. Acknowledge the actual ID/name/generation/metadata revision before separate **Review frozen body** and **Submit reviewed exact body**.
-Creation and body retention are separate authority operations, not atomic or rollback-capable; cancellation after creation leaves the disclosed empty session Active.
-
-Submission reuses `SessionConversationService`: reject-only credential screening before any body write, exact immutable USER text, retained original task/request and separate truthful HOST outcome through configured provider-neutral admission. Current production generation stays unavailable.
-No model answer, automatic routing, context assembly, adapter/bootstrap fallback, network/auth/setup or legacy typed/voice expansion is delivered.
-
-Edits, including same-byte reassignment, cancel and control/private/source changes retire submission review. The original attempt and epoch fence physical COMMIT. **Open this exact session** uses explicit navigation that preserves other topics' memory-only input, never transfers the New request body ([composer](../src/Kora.Application/Hosting/NewRequestComposer.cs)).
-
-The New request composer retains unsent text only in memory; nonempty input is dirty until explicit submission or discard. The native close/application-exit workflow offers Discard/Cancel, not Save-as-document. Topic navigation preserves other sessions' unsent buffers without a decision or persistence; it does not transfer this isolated New request body.
-
-Existing saved private text is available only through exact-session read-only compatibility recovery; no catalogue, new save, schema migration or purge is introduced ([composer](../src/Kora.Application/Hosting/NewRequestComposer.cs), [hosted close workflow](../src/Kora/NewRequestView.axaml.cs)). The shared shell hosts this isolated view; hidden presentation retires reviews and capture arms while retaining unsent input.
-
-Unknown creation, retention, terminal or receipt outcomes hold the exact attempt without a second target or submission retry. **Inspect exact attempt** reads its retained target/task under current private/retention authority, changes no meaningful activity and grants no submission authority. A changed observed target remains held. Known or possible partial success stays disclosed; no automatic Done/delete is claimed.
-
-Private SQLite and headless native tests are implementation evidence, not installed accessibility, hardware, provider/inference, profile-original, physical-storage or full R12/R14 qualification. Those gates and the storage/profile deferrals remain unchanged.
-
-### Explicit literal New request dictation
-
-The existing native New request memory buffer has an explicit hold gesture,
-not a command or navigation route. [ComposerDictationService](../src/Kora.Application/Voice/ComposerDictationService.cs)
-owns the cohesive volatile capture/review lifetime. View models expose state
-and delegate; the native owner supplies an exact, user-armed generation,
-observed through lifecycle events rather than focused-window inference.
-There is no latest-target fallback or shared global dictation destination.
-
-The smallest consumed I subset is the existing consented PTT admission,
-activated capture generation/acknowledgement/quiescence seam, private workspace
-control revision, and NewRequestComposer's revisioned memory publication.
-Input/call/recovery/topology/ownership epochs and exact native/buffer identity
-are checked before capture, acknowledgement, result acceptance, release,
-dispatch and publication. Edits, Cancel, native-arm withdrawal, target rename,
-privacy or source lifecycle revocation invalidate late work. Publication rolls
-back after synchronous binding revocation without overwriting newer edits.
-Close, Stop, cancellation and disposal retain and await native release receipts;
-an unconfirmed release remains a sticky unavailable state.
-
-One admitted utterance is literal private memory, never routed to commands,
-models, questions, approvals or tools. Even reserved stop/approval words remain
-inert; native Cancel and Disable listening still revoke capture. Before an
-empty-buffer insert, native release must be confirmed. Every nonempty buffer,
-not just one differing from its saved baseline, requires complete old/literal
-review and explicit Append/Replace/Cancel. Append concatenates exact bytes with
-no inferred separator. No Create, Save, Submit, attachment, activity renewal
-or execution is implicit; separate ordinary retention screening is unchanged.
-The existing New request window has one buffer; no expanded editor or
-navigation behavior is added by dictation.
-
-`IActivatedVoiceRecognitionService.IsLiteralDictationAvailable` defaults false.
-Production Windows capture retains this explicit unqualified state: installed
-recognizer presence does not enable literal dictation. The gesture cannot
-enable listening, grant consent, select devices or perform provider setup.
-Deterministic seam fakes qualify only their test instances and cover the full
-path without real hardware/provider/experiment execution. E/Q, installed,
-hardware, acoustic and provider evidence remains separate and unclaimed;
-portable Release checks and raw 100% line/branch coverage remain merge gates.
+The standalone unsaved request composer and the original-message shortcut that seeded it are retired. The old typed or activated-voice `open new request` input remains [reserved](../src/Kora.Core/Commands/RetiredNewRequestCommand.cs) for a local explanation only. It does not create a conversation, transfer or discard text, submit to a provider, answer a question or change a review. This removal introduces no data migration, purge or new save policy.
 
 ### Explicit literal existing-session dictation
 
@@ -1936,7 +1871,7 @@ uses the actual acknowledged capture generation and exact native target. The
 [Windows wrapper](../src/Kora.Windows/Audio/WindowsActivatedCapture.cs) observes
 `System.Speech` hypotheses without expanding microphone lifetime. The shared
 host forwards only activated observations; wake, command dispatch, approvals,
-question replies and New request dictation gain no provisional presentation
+question replies gain no provisional presentation
 ([feedback owner](../src/Kora.Application/Voice/ComposerDictationService.Provisional.cs)).
 
 Complete replace-only snapshots are bounded to 512 UTF-16 characters and
@@ -1965,22 +1900,6 @@ Submit. Deterministic tests cover that complete path through a retained real
 test-model answer, not a disconnected field preview; production literal/profile
 qualification remains unavailable and no hardware/acoustic trial is claimed
 ([native regression](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.ProvisionalDictation.cs)).
-
-### Explicit retained original USER text reuse — 2026-10-19
-
-An actual currently admitted immutable conversation row in Sessions or compact conversation offers **Review reuse of this original USER text in a New request**. This is content reuse, **never task replay/resumption** or promotion of HOST/model output. Reconstructed/value-equal rows, hidden/private/omitted/revoked records, question answers and generated content are not reuse sources.
-
-The [Application review](../src/Kora.Application/Hosting/OriginalMessageReuseReview.cs) resolves the complete original through `SessionWorkspaceService.ReadConversationDetailAsync`, including its exact retained record revision and source session/generation/lifecycle/metadata checks. Full `ConversationText` validation and reject-only credential screening apply; no trimming, normalization, truncation or save-anyway repair occurs. HOST outcome/reason remains separate historical status, not copied body content.
-
-The [private native review](../src/Kora/OriginalMessageReuseView.cs) shows the **entire exact original USER body**, original session/request/task IDs, sequence, record revision and submission time as historical data. It reuses the inert source/transfer-blocking comparison pane in the shared supporting area; no clipboard authority is added.
-
-It also shows the complete existing isolated New request memory buffer. A dirty buffer requires an explicit **Replace reviewed existing New request memory** choice; **Keep existing memory / cancel reuse** never overwrites it.
-
-Only separate confirmation opens/activates the existing single New request path and copies the exact text into **memory only**. An already created/held/busy/unavailable New request cannot receive reuse; close it through its ordinary decisions before explicitly starting another review. No session/target creation, persistence, Save, Submit, task enqueue, approval, activity heartbeat or provider operation occurs during review or copying. Fresh target creation and separately reviewed Submit retain ordinary screening and new host-owned identities; historical IDs confer no authority.
-
-The source is authoritatively reread after native opening/activation and immediately before seeding. Source/private/control/generation/lifecycle/selection/search edits, target buffer edits (including same-byte reassignment), cancellation, closing or reentrant opening retire the whole proposal; repeated confirmation and late callbacks cannot revive it. Native owner visibility is observed on the UI thread and published as a thread-safe one-way admission fence for storage continuations: hiding and showing the owner cannot revive a withdrawn proposal. Source revocation or cancellation-token cancellation during synchronous binding handoff cancels and erases the uncompleted seed, preserving newer independent user edits. After a completed explicit handoff the new memory is independent user-confirmed content, not a live source reference or replay grant.
-
-[Portable cases](../tests/Kora.Application.UnitTests/Hosting/NewRequestComposerTests.MessageReuse.cs) and [native/private-store cases](../tests/Kora.Windows.IntegrationTests/NewRequestControllerTests.MessageReuse.cs) cover the original-record reader, private admission, New request composer and inert-pane path. This adds no runtime/model/provider/egress/wake/profile-original writer authority or E/Q qualification.
 
 ### Proposed relatedness routing
 
@@ -2115,7 +2034,7 @@ owns the complete snapshot, disclosure, choice and draft-review interaction.
 
 Existing dedicated question/approval/dictation capture keeps exclusive input
 ownership and no command fallback. Outside such capture, explicit admitted
-editor/session/New request/local commands precede inferred foreground intent.
+editor/session/local commands precede inferred foreground intent.
 The host pins the candidate at activation, not final recognition or queued UI
 delivery. Routing inference sees only reviewed minimal metadata, not session
 transcripts or definition bodies; its typed proposal cannot confer authority.
@@ -2128,7 +2047,7 @@ answer an unrelated pending question or rerun the utterance through the global
 parser. A choice authorizes only routing through the selected destination's
 ordinary admission, preserving original voice origin and current eligibility.
 Delivered clarification selects refinement/discussion of the captured artifact
-or Cancel. Selecting another artifact/session/New request requires cancellation
+or Cancel. Selecting another artifact or session requires cancellation
 and its explicit existing route, not automatic held-utterance handoff or a
 model-selected session. General relatedness uses the separately reviewed operation above.
 Truly unrelated input without editor context/references retains ordinary

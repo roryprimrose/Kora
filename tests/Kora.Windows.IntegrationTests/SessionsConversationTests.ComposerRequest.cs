@@ -80,7 +80,7 @@ public sealed partial class SessionsConversationTests
                     else
                     {
                         message.AssistantResponse.Should().BeNull();
-                        model.ConversationStatus.Should().Contain("Unavailable").And.Contain("UnregisteredModel");
+                        model.ConversationStatus.Should().Be(ModelUnavailableStatus);
                     }
                     await model.CaptureComposerRequestDecision(true)();
                     f.Count("conversation_messages").Should().Be(1, "a consumed review cannot be replayed");

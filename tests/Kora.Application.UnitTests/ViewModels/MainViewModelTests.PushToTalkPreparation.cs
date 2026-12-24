@@ -52,7 +52,7 @@ public sealed partial class MainViewModelTests
     {
         var f = await ReplyHostAsync();
         f.Voice.IsLiteralDictationAvailable = true;
-        using var composer = DictationComposer(f);
+        using var composer = new DictationTestBuffer();
         await using var dictation = f.ViewModel.BindComposerDictation(NullLogger<ComposerDictationService>.Instance);
         await using var input = f.ViewModel.BindPromptInputVoice(NullLogger<PromptInputVoiceController>.Instance)!;
         var source = ArtifactFileDocument.Parse(ArtifactFileDocument.Encode(
@@ -64,7 +64,7 @@ public sealed partial class MainViewModelTests
         var applied = 0;
         if (composerCapture)
         {
-            await dictation.BeginAsync(composer, static () => true, TestContext.Current.CancellationToken);
+            await dictation.BeginAsync(composer.Capture(), static () => true, TestContext.Current.CancellationToken);
         }
         else
         {
@@ -134,9 +134,9 @@ public sealed partial class MainViewModelTests
     {
         var f = await ReplyHostAsync();
         f.Voice.IsLiteralDictationAvailable = true;
-        using var composer = DictationComposer(f);
+        using var composer = new DictationTestBuffer();
         await using var dictation = f.ViewModel.BindComposerDictation(NullLogger<ComposerDictationService>.Instance);
-        await dictation.BeginAsync(composer, static () => true, TestContext.Current.CancellationToken);
+        await dictation.BeginAsync(composer.Capture(), static () => true, TestContext.Current.CancellationToken);
         var retired = f.Voice.Generation;
         f.Voice.StopGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         dictation.Retire("Original dictate gesture cancelled.");

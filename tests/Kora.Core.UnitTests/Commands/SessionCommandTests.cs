@@ -165,7 +165,7 @@ public sealed class SessionCommandTests
     {
         var command = SessionCommand.Parse(input, "Kora")!;
         command.Operation.Should().Be(SessionCommandOperation.Invalid);
-        command.Error.Should().Contain(SessionCommand.Syntax);
+        command.Error.Should().NotBeNullOrWhiteSpace().And.NotContain(SessionCommand.Syntax);
     }
 
     [Fact]

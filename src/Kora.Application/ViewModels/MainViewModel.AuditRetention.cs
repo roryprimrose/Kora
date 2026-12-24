@@ -20,7 +20,7 @@ public sealed partial class MainViewModel
     public int? SavedAuditRetentionDays => auditRetentionConfiguration?.Get().Effective?.Days;
     public void BindAuditRetentionNativeLifetime(Func<bool> lifetime)
     {
-        auditImpactPreview?.Retire("Native lifetime changed; preview retired.");
+        auditImpactPreview?.Retire("Settings changed or closed. The previous preview was retired.");
         auditRetentionNativeLifetime = lifetime;
         OnPropertyChanged(nameof(CanChangeAuditRetentionNative));
         NotifyAuditImpactPreview();
@@ -115,7 +115,8 @@ public sealed partial class MainViewModel
         {
             auditRetentionConfiguration!.HoldUnavailable();
             ApplicationLog.Error(logger, exception, "Configuring future-only audit retention");
-            PresentAuditRetentionFailure("Audit retention not confirmed.", "The cause is unknown. No safe recovery is currently available from this message.");
+            PresentAuditRetentionFailure("Security record storage period not confirmed.",
+                "In Settings > Logging, choose Refresh from the Keep security records menu before making another change.");
         }
         finally
         {
@@ -170,7 +171,7 @@ public sealed partial class MainViewModel
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
             or InvalidOperationException or OperationCanceledException or TimeoutException or ArgumentOutOfRangeException)
         {
-            auditImpactPreview.Retire(refused);
+            auditImpactPreview.Retire(refused, reportWhenIdle: true);
             await CompleteAuditAsync(audit, SecurityAuditOutcome.Failed, "preview-unavailable");
             if (!disposed) { ReportTranscriptFeedback(refused,
                 actions: [new(ResponseActionKind.OpenSettings, "Open security record storage", "settings.logging.security-audit.audit-retention-days")]); }

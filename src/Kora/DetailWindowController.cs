@@ -181,7 +181,8 @@ public sealed partial class DetailWindowController : IDisposable
             result = PublishContent(content, owner, prepared, result, activateOnly, () => acknowledged = true);
             if (!acknowledged) { throw new InvalidOperationException(result); }
             conversationValidation?.Start();
-            return result;
+            return prepared.State.RenderState == DetailRenderState.SourceFallback
+                ? prepared.Document.Status : string.Empty;
         }
         catch (Exception exception)
         {

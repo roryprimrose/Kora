@@ -76,7 +76,7 @@ unsent text and does not answer or approve anything. See
 [Sessions needing an answer](waiting-questions.md).
 
 There is no separate Work and attention panel or window. **Sessions** opens Chat.
-Choose **More session actions > Activity** or type `open all work` to see requests.
+Choose **More session actions > Activity**, then **Check work**, or type `open all work` to see requests.
 **Stop all work...** requires a separate review across conversations. Search conversation content using
 **Search and filter sessions** in expanded Sessions. The old All work metadata voice
 commands are not content-search commands; without their original admitted
@@ -139,30 +139,6 @@ unchanged, without an automatic search. Soft-wrapped visual rows are **not logic
 source lines or citation positions**. Notices, excerpts and exact match spans are
 not reformatted by this control.
 
-### Decoded/admitted display text size
-
-The native preview passively shows **UTF-16 code units**, **Unicode scalars** and
-**strict UTF-8 re-encoding bytes** for only the exact currently displayed admitted
-text. Combining marks count separately; an astral scalar uses two UTF-16 units.
-Newlines and an actual displayed BOM character count as text, unchanged.
-An admitted empty text has zero counts; missing or retired text is unavailable,
-not an empty-file claim. Invalid Unicode makes scalar/byte measurement explicitly
-unavailable, never replacement text or a guessed zero.
-
-These are **decoded/admitted text metrics**, not the original file's encoding,
-on-disk size, retained storage bytes, folder totals or model tokens/capacity.
-The separate **Original source bytes at admission** comes from existing admitted
-metadata and includes a stripped leading UTF-8 BOM, so it can differ from the
-re-encoded text. It is not a fresh filesystem observation.
-
-Changing the folder item changes the measurement subject; no other item is
-counted. Retained inspection measures the already loaded historical text on its
-existing read channel, without recapture or storage reads. Source/window,
-privacy, host input and admission retirement clear the derived values.
-This native-only feedback does not search, edit, copy, save, refresh, renew
-activity, authorize model use or send text/counts to a response, speech, log or
-clipboard. No new text quota or model capacity is inferred.
-
 ### Find a literal in the currently inspected original file
 
 In an admitted file preview, selected captured-folder file or retained Session attachment, enter a one-line literal in **Literal Find** and explicitly choose **Find first**. This searches only the displayed immutable original, not every folder file, the current filesystem, a provider or a conversation.
@@ -179,7 +155,7 @@ Retained Find validates the exact private historical Session/storage source afte
 
 ### Activated voice for focused Literal Find
 
-Focus one visible, current Find surface: clipboard preview, displayed file/folder file, Details, the New request draft, an owned instruction buffer or one comparison pane. Audit and Logs are not Find targets. Say **Kora, find text exact literal**, **Kora, find next match**, **Kora, find previous match** or **Kora, clear find**, using your configured assistant name.
+Focus one visible Find surface: the clipboard preview, a displayed file, Details, an owned instruction buffer or one comparison pane. Audit and Logs are not Find targets. Say **Kora, find text exact literal**, **Kora, find next match**, **Kora, find previous match** or **Kora, clear find**, using your configured assistant name.
 
 The literal keeps its exact case, spaces and punctuation and must fit the same native query limits. File Find uses its current **Match case** choice; other surfaces keep their native matching rules. Each command uses only that surface's existing Find/reveal route; it does not open another surface, combine panes, edit, save, submit, copy or invoke a model.
 
@@ -323,7 +299,7 @@ Browsing does not resume a Done session or add model context/consent.
 
 ## Tray icon
 
-Open **Permissions** to [review saved permissions](settings.md#permission-grants) on this device. To include permissions for a specific conversation, open **Permissions...** from that session's menu.
+Open **Permissions** to [review saved permissions](settings.md#permission-grants) on this device. For one Active conversation, right-click its row in the session list and choose **Permissions...**.
 
 **Help > Diagnostics** opens **Audit**, initially reading the last 24 hours of committed interaction audits.
 The separate **Logs** workbench destination initially reads the last hour at Information or above.
@@ -448,13 +424,14 @@ A new deliberate **Push to talk** can capture one command after confirmed releas
 
 ### Minimal durable Sessions
 
-Choose **Sessions** or type `open sessions` to open Chat. In the selected conversation, choose **More session actions > Activity** and **Refresh requests**. Select a request and choose **Check selected request**. Selecting it alone doesn't cancel it.
+Choose **Sessions** or type `open sessions` to open Chat. In the Workbench, choose **More session actions > Activity**, then **Check work**. Use **Refresh requests** to update the list. Select a request and choose **Check selected request**. Selecting it alone doesn't cancel it.
 
-If **Cancel selected request** is available, check the request before cancelling. A cancellation request doesn't prove the work stopped. Use **Check work** to see the current outcome. **Session logs** and **Session audit** are separate reads.
+If **Cancel selected request** is available, check the request before cancelling. A cancellation request doesn't prove the work stopped. Use **Check work** to see the current outcome. To read records for this conversation, open **More session actions > Logs and audit** and choose **Session logs** or **Session audit**.
 
 Selection and browsing do not redirect questions, approvals, voice input or
-the session message box, and never resume. **Mark Done** and
-**Restore session** take effect in one click on the exact session shown.
+the session message box, and never resume. For the open conversation, choose
+**More session actions > Mark session done** or, if it's Done, **Restore session**
+above the messages. Both take effect in one click on the exact session shown.
 Check any unsent message first. Live/Unknown work and unresolved questions block
 them; Kora does not cancel or abandon work to make them eligible. Ownership,
 privacy, call policy/revision, committed control intent and atomic authoritative

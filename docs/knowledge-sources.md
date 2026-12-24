@@ -119,7 +119,7 @@ The separate conversation-linked and voice **Find excerpts** routes remain word-
 
 ## Keep one documentation revision with a conversation
 
-In the conversation workbench, select the conversation and choose **Review this conversation's documentation source** to open its source window. Opening the window doesn't link a source, read files or ask a question.
+In the Workbench, select an Active conversation and choose **More session actions > What Kora uses to answer > Documentation source...**. Opening the window doesn't link a source, read files or ask a question.
 
 With Sessions visible, you can also type `session source open <session-id>`, or say `Kora, session source open <session-id>` using your current assistant name and the conversation's complete lowercase ID.
 Alternatively, select one conversation there and use `session source open selected`
@@ -127,7 +127,7 @@ with the current assistant-name prefix for voice. Kora reads its name before
 using the same source-window route; missing or changed selection refuses.
 Names are labels, never selectors.
 Kora selects that exact Active conversation and opens **Documentation source for this conversation**. Voice reads back the conversation and the navigation-only effect without speaking source content or taking focus.
-Unknown, Done or other-instance conversations, hidden Sessions, privacy closure and protected calls refuse opening. Show Sessions and choose an Active conversation first; if the readback can't be spoken, use **Review this conversation's documentation source**.
+Unknown, Done or other-instance conversations, hidden Sessions, privacy closure and protected calls refuse opening. Show Sessions and choose an Active conversation first; if the readback can't be spoken, use **More session actions > What Kora uses to answer > Documentation source...**.
 
 Choose a knowledge source, then choose **Review link**. Check the source's folder and files, then choose **Link source** within two minutes.
 

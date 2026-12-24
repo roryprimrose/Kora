@@ -3,6 +3,7 @@ using System.Globalization;
 using AwesomeAssertions;
 
 using Kora.Application.Diagnostics;
+using Kora.Application.Presentation;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Windows.IntegrationTests.Audio;
@@ -33,9 +34,11 @@ public sealed class SessionsRetentionViewModelTests
         var audits = fixture.Count("security_audit_events");
         await viewer.RefreshAsync();
         await viewer.SelectAsync(viewer.Sessions.Single());
-        viewer.RetentionStatus.Should().Contain(Kora.Application.Presentation.LocalTimeDisplay.Format(clock.LastMeaningfulActivity))
-            .And.Contain(Kora.Application.Presentation.LocalTimeDisplay.Format(clock.ArchiveDue))
-            .And.Contain(Kora.Application.Presentation.LocalTimeDisplay.Format(clock.DeleteDue));
+        var dates = $"Checked: {LocalTimeDisplay.Format(fixture.Time.Now)}"
+            + $"\nLast used: {LocalTimeDisplay.Format(clock.LastMeaningfulActivity)}"
+            + $"\nArchive after: {LocalTimeDisplay.Format(clock.ArchiveDue)}"
+            + $"\nDelete after: {LocalTimeDisplay.Format(clock.DeleteDue)}";
+        viewer.RetentionStatus.Should().Be(dates);
         fixture.Count("security_audit_events").Should().Be(audits);
         viewer.CanKeepSession.Should().BeTrue();
         viewer.PreviewRetention(keep: true);
@@ -45,12 +48,13 @@ public sealed class SessionsRetentionViewModelTests
         viewer.PreviewRetention(keep: true);
         await viewer.ConfirmRetentionAsync();
         viewer.Status.Should().BeEmpty("a confirmed retention change is routine");
+        viewer.RetentionStatus.Should().Be(dates + "\nThis conversation won't be archived or deleted automatically.");
         (await fixture.Store.ReadRetentionAsync(fixture.Request.SessionId, fixture.Token)).Should().Be(clock with { Perpetual = true });
         fixture.Time.Now = clock.DeleteDue.AddDays(1);
         await viewer.RefreshRetentionAsync();
         viewer.PreviewRetention(keep: false);
         viewer.RetentionPreview.Should().Contain("already due").And.Contain("archived or deleted soon")
-            .And.Contain(Kora.Application.Presentation.LocalTimeDisplay.Format(clock.DeleteDue));
+            .And.Contain(LocalTimeDisplay.Format(clock.DeleteDue)).And.Contain("won't be archived or deleted automatically");
         viewer.CanConfirmRetention.Should().BeTrue();
         await viewer.ConfirmRetentionAsync();
         viewer.Status.Should().BeEmpty("a confirmed retention change is routine");
@@ -59,6 +63,55 @@ public sealed class SessionsRetentionViewModelTests
         viewer.Close();
         viewer.CanConfirmRetention.Should().BeFalse();
         viewer.RetentionPreview.Should().NotContain(fixture.Request.SessionId.Value.ToString("D"));
+    }
+
+    [WindowsFact]
+    public async Task Exact_status_distinguishes_removal_from_confirmed_content_deletion()
+    {
+        using var fixture = new InteractionStorageFixture();
+        await fixture.InitializeAsync();
+        await WindowsSqliteSessionWorkspaceTests.FinishAsync(fixture, HostTaskState.Succeeded);
+        var id = fixture.Request.SessionId;
+        fixture.Time.Now = (await fixture.Store.ReadRetentionAsync(id, fixture.Token)).DeleteDue;
+        var checkpoint = new InteractionTransactionCheckpoint();
+        fixture.Reopen(checkpoint);
+        await fixture.Store.InitializeAsync(fixture.Token);
+        var access = new WindowsSqliteSessionWorkspaceTests.Access();
+        var sink = new WindowsSqliteEvidenceSink(fixture.Paths);
+        sink.Initialize();
+        var viewer = new SessionsViewModel(WindowsSqliteSessionWorkspaceTests.Service(fixture, access),
+            new(new WindowsSqliteEvidenceReader(sink), access, fixture.Time, NullLogger<DurableEvidenceQuery>.Instance),
+            access, NullLogger<SessionsViewModel>.Instance);
+        viewer.HistorySessionId = id.Value.ToString("D");
+
+        async Task ApplyAsync()
+        {
+            using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem),
+                HostActivityLayer.Application, HostOperation.Retention);
+            await fixture.Store.ApplyRetentionAsync(() => true, static (_, _) => ValueTask.CompletedTask, fixture.Token);
+        }
+
+        checkpoint.Commit = (connection, transaction) =>
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "PRAGMA query_only=ON;";
+            command.ExecuteNonQuery();
+        };
+        Func<Task> remove = ApplyAsync;
+        await remove.Should().ThrowAsync<IOException>().WithMessage("*committed*unconfirmed*");
+        checkpoint.Commit = null;
+        await viewer.ReadExactRetentionAsync();
+        viewer.RetentionStatus.Should().EndWith("This conversation was removed, but deletion of its saved content is unconfirmed.");
+        viewer.CanKeepSession.Should().BeFalse();
+        viewer.CanUseOrdinaryRetention.Should().BeFalse();
+
+        await ApplyAsync();
+        await viewer.RefreshRetentionAsync();
+        viewer.RetentionStatus.Should().EndWith("This conversation and its saved content were deleted.")
+            .And.NotContain("unconfirmed");
+        viewer.CanKeepSession.Should().BeFalse();
+        viewer.Close();
     }
 
     [Theory]

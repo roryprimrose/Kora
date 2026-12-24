@@ -16,11 +16,11 @@ public sealed partial class MainViewModelTests
         f.ViewModel.BindVoiceOwnershipGate(() => true);
         f.Voice.IsLiteralDictationAvailable = true;
         await f.ViewModel.InitializeAsync();
-        using var composer = DictationComposer(f);
+        using var composer = new DictationTestBuffer();
         composer.Body = "independent original input";
         await using var dictation = f.ViewModel.BindComposerDictation(NullLogger<ComposerDictationService>.Instance);
         f.ViewModel.CaptureFreshOrdinaryRequestEligibility()().Should().BeTrue();
-        await dictation.BeginAsync(composer, () => true, TestContext.Current.CancellationToken);
+        await dictation.BeginAsync(composer.Capture(), () => true, TestContext.Current.CancellationToken);
         await f.Voice.RaiseTranscriptAsync("literal text", 1);
         await dictation.EndAsync();
         dictation.HasReview.Should().BeTrue();

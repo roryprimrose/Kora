@@ -173,7 +173,8 @@ internal sealed partial class SessionInteractionView
                 await model.RefreshInstructionsAsync();
                 if (chatReviewOwner != model || !IsConversationPresented) { return; }
                 InstructionPanel.IsVisible = true;
-                InstructionSelection.Focus();
+                if (model.InstructionChoices.Count == 0) { ClearInstruction.Focus(); }
+                else { InstructionSelection.Focus(); }
                 return;
             }
             if (TopLevel.GetTopLevel(this) is not ResponseWindow owner || !IsConversationPresented)

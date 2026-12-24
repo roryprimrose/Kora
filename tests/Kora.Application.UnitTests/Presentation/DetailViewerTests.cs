@@ -3,6 +3,7 @@ using AwesomeAssertions;
 using Kora.Application.Presentation;
 using Kora.Core.Hosting;
 using Kora.Core.Context;
+using Kora.Core.Dependencies;
 using Kora.Core.Presentation;
 
 namespace Kora.Application.UnitTests.Presentation;
@@ -32,7 +33,7 @@ public sealed partial class DetailViewerTests
         state.ActiveText.Should().Contain("Unknown / not recorded").And.NotContain(message.Body)
             .And.NotContain(message.AssistantResponse.Body);
         state.AssistantText.Should().BeEmpty("metadata inspection does not admit the answer body as secondary chrome");
-        state.HostText.Should().Contain("Succeeded").And.NotContain(message.AssistantResponse.Body);
+        state.HostText.Should().Be("Status: Answer received.").And.NotContain(message.AssistantResponse.Body);
         state.CanInteractWithFinalDocument.Should().BeFalse();
         state.TryGetCopySource(true, true, out _).Should().BeFalse();
         state.TryGetCopySelection(true, true, 0, 8, out _).Should().BeFalse();
@@ -80,7 +81,7 @@ public sealed partial class DetailViewerTests
         var state = new DetailViewerState(content, () => live);
         state.ActiveText.Should().Be(message.Body);
         state.AssistantText.Should().Be("genuine ASSISTANT only");
-        state.HostText.Should().Contain("Succeeded").And.NotContain("genuine ASSISTANT only");
+        state.HostText.Should().Be("Status: Answer received.").And.NotContain("genuine ASSISTANT only");
         state.TryGetCopySource(true, true, out _).Should().BeFalse();
         state.Find("only", SnapshotFindDirection.First).Should().BeTrue();
         state.MatchCount.Should().Be(1, "only the original USER body is counted, not the separately visible ASSISTANT");
@@ -91,12 +92,12 @@ public sealed partial class DetailViewerTests
         state.FindText.Should().NotContain("genuine ASSISTANT only");
         state.Find("only", SnapshotFindDirection.First).Should().BeFalse();
         state.MatchCount.Should().Be(0);
-        state.Find("Succeeded", SnapshotFindDirection.First).Should().BeTrue();
-        state.MatchCount.Should().Be(2, "the typed HOST observation includes outcome and task status");
+        state.Find("Answer received", SnapshotFindDirection.First).Should().BeTrue();
+        state.MatchCount.Should().Be(1, "the request status reports the outcome once");
         state.MatchOrdinal.Should().Be(1);
         state.SetFindHost(false);
         state.MatchCount.Should().BeNull();
-        state.Find("Succeeded", SnapshotFindDirection.First).Should().BeFalse();
+        state.Find("Answer received", SnapshotFindDirection.First).Should().BeFalse();
         state.MatchCount.Should().Be(0);
         live = false;
         state.AssistantText.Should().BeEmpty();
@@ -366,7 +367,7 @@ public sealed partial class DetailViewerTests
         viewer.Find("semantic", SnapshotFindDirection.First).Should().BeTrue();
         viewer.SetFindHost(true);
         viewer.FindHost.Should().BeFalse();
-        viewer.Status.Should().Contain("unavailable");
+        viewer.Status.Should().Contain("no request status");
         viewer.HostText.Should().BeEmpty();
         viewer.Find("semantic", SnapshotFindDirection.First).Should().BeTrue();
         var invalidDirection = () => viewer.Find("semantic", (SnapshotFindDirection)99);
@@ -388,12 +389,12 @@ public sealed partial class DetailViewerTests
             message.Body, conversationMessage: message);
         var allowed = true;
         var viewer = new DetailViewerState(content, () => allowed);
-        viewer.Find("HOST", SnapshotFindDirection.First).Should().BeFalse();
+        viewer.Find("Check work", SnapshotFindDirection.First).Should().BeFalse();
         viewer.SetFindHost(true);
         viewer.FindHost.Should().BeTrue();
         viewer.FindText.Should().Be(viewer.HostText);
-        viewer.HostText.Should().Contain("Pending / inspect task recovery");
-        viewer.Find("HOST", SnapshotFindDirection.First).Should().BeTrue();
+        viewer.HostText.Should().Contain("No reply recorded yet.");
+        viewer.Find("Check work", SnapshotFindDirection.First).Should().BeTrue();
         viewer.ActiveText.Should().Be(message.Body);
         viewer.TryGetCopySource(true, true, out _).Should().BeFalse();
         viewer.SetFindHost(false);
@@ -446,16 +447,76 @@ public sealed partial class DetailViewerTests
             message.Body, conversationMessage: message);
         var allowed = true;
         var viewer = new DetailViewerState(content, findAdmission: () => allowed);
-        viewer.HostText.Should().Contain("Unavailable").And.Contain("UnregisteredModel");
+        viewer.HostText.Should().Contain("selected model wasn't available").And.Contain("Settings > Models");
         viewer.SetFindHost(true);
         viewer.PropertyChanged += (_, args) =>
         {
             if (string.Equals(args.PropertyName, nameof(DetailViewerState.CanNavigateFind), StringComparison.Ordinal)
                 && viewer.MatchStart >= 0) { allowed = false; }
         };
-        viewer.Find("Unavailable", SnapshotFindDirection.First).Should().BeFalse();
+        viewer.Find("Settings > Models", SnapshotFindDirection.First).Should().BeFalse();
         viewer.Content.Should().BeNull();
         viewer.HostText.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(ModelTurnOutcome.TimedOut, ModelTurnReason.DeadlineExceeded, "timed out")]
+    [InlineData(ModelTurnOutcome.Cancelled, ModelTurnReason.CallerCancelled, "cancelled")]
+    [InlineData(ModelTurnOutcome.Unknown, ModelTurnReason.HostInterrupted, "interrupted")]
+    [InlineData(ModelTurnOutcome.Unknown, ModelTurnReason.ProviderOutcome, "unknown")]
+    [InlineData(ModelTurnOutcome.Unknown, ModelTurnReason.InvalidProviderResponse, "reply couldn't be verified")]
+    [InlineData(ModelTurnOutcome.Unknown, ModelTurnReason.ToolResultRejected, "tool result couldn't be used")]
+    public void DispatchedMessagesNeverSuggestAnUnconfirmedRequestCanBeRepeated(ModelTurnOutcome outcome,
+        ModelTurnReason reason, string explanation)
+    {
+        var request = HostRequest.Create(RequestOrigin.LocalUi);
+        var message = new Kora.Core.Conversation.ConversationMessage(request, new(1), 1, 3, DateTimeOffset.UnixEpoch,
+            "private original message", outcome, reason)
+        {
+            Version = 2, Execution = new(new(Guid.NewGuid()), request, ModelProviderSelection.OllamaCandidate),
+            ExecutionMetadataRevision = 0,
+        };
+        var status = ConversationMessageStatus.Describe(message);
+        status.Should().Contain(explanation).And.Contain("Check work before sending another request")
+            .And.NotContain("try again").And.NotContain(message.Body).And.NotContain(reason.ToString());
+    }
+
+    [Theory]
+    [InlineData(ModelTurnOutcome.Cancelled, ModelTurnReason.CallerCancelled, "The request was cancelled.")]
+    [InlineData(ModelTurnOutcome.AuthenticationRequired, ModelTurnReason.ProviderOutcome, "Settings > Models to sign in")]
+    [InlineData(ModelTurnOutcome.QuotaExceeded, ModelTurnReason.ProviderOutcome, "usage limit")]
+    [InlineData(ModelTurnOutcome.DeniedEgress, ModelTurnReason.ContextMismatch, "Sending the requested data was blocked")]
+    [InlineData(ModelTurnOutcome.Unavailable, ModelTurnReason.ProviderBusy, "service was busy")]
+    [InlineData(ModelTurnOutcome.Unavailable, ModelTurnReason.ProviderOutcome, "No answer was available")]
+    [InlineData(ModelTurnOutcome.Denied, ModelTurnReason.ContextExpired, "expired before it was sent")]
+    [InlineData(ModelTurnOutcome.Denied, ModelTurnReason.ContextMissing, "missing or had changed")]
+    [InlineData(ModelTurnOutcome.Denied, ModelTurnReason.EnvelopeLimitExceeded, "request was too large")]
+    [InlineData(ModelTurnOutcome.Denied, ModelTurnReason.PolicyChanged, "rules changed")]
+    [InlineData(ModelTurnOutcome.Denied, ModelTurnReason.LocalEvidenceNotDisclosable, "sharing restricted information")]
+    [InlineData(ModelTurnOutcome.Denied, ModelTurnReason.ToolUseNotPermitted, "couldn't use the tool")]
+    [InlineData(ModelTurnOutcome.Denied, ModelTurnReason.ToolLoopBudgetExceeded, "tool use limit")]
+    [InlineData(ModelTurnOutcome.Denied, ModelTurnReason.ToolResultRejected, "tool result couldn't be used")]
+    [InlineData(ModelTurnOutcome.Denied, ModelTurnReason.InvalidProviderResponse, "reply couldn't be verified")]
+    [InlineData(ModelTurnOutcome.Denied, ModelTurnReason.ProviderOutcome, "request was blocked")]
+    public void RequestStatusExplainsTheRecordedOutcomeWithoutShowingCodes(ModelTurnOutcome outcome, ModelTurnReason reason,
+        string explanation)
+    {
+        var message = new Kora.Core.Conversation.ConversationMessage(HostRequest.Create(RequestOrigin.LocalUi),
+            new(1), 1, 2, DateTimeOffset.UnixEpoch, "private original message", outcome, reason) { OrdinaryText = true };
+        ConversationMessageStatus.Describe(message).Should().Contain(explanation).And.NotContain(reason.ToString())
+            .And.NotContain(message.Body);
+        if (reason == ModelTurnReason.ContextExpired)
+        {
+            ConversationMessageStatus.Describe(message with { OrdinaryText = false }).Should()
+                .Contain("information needed").And.NotContain("before it was sent");
+            ConversationMessageStatus.Describe(message with
+            {
+                Version = 2, Revision = 3, ExecutionMetadataRevision = 0,
+                Execution = new(new(Guid.NewGuid()), message.Request, ModelProviderSelection.OllamaCandidate),
+            }).Should().Contain("information needed").And.NotContain("before it was sent");
+            ConversationMessageStatus.Describe(message with { Outcome = ModelTurnOutcome.Unavailable }).Should()
+                .NotContain("before it was sent");
+        }
     }
 
     [Theory]

@@ -90,6 +90,30 @@ public sealed partial class MainViewModelTests
         configuration.Mutations.Should().Be(0);
     }
 
+    [Fact]
+    public async Task WebsiteRuleBlockerNamesAMissingActionOrAPendingDetailsQuestion()
+    {
+        var (missing, _) = CreateUriFixture("clear");
+        await using (missing.OutputAdmission)
+        {
+            missing.ViewModel.PreapprovedUriBlocker.Should().Be("This instance of Kora doesn't support editing website rules.");
+        }
+        var (f, configuration) = CreateUriFixture();
+        await using var admission = f.OutputAdmission;
+        await using var details = new PendingDetailsQuestion(f);
+        await f.ViewModel.InitializeAsync();
+        f.ViewModel.PreapprovedUriBlocker.Should().BeNull();
+        (string? Blocker, bool CanChange)? working = null;
+        configuration.BeforeExecute = () => working ??= (f.ViewModel.PreapprovedUriBlocker, f.ViewModel.CanChangePreapprovedUris);
+        await f.ViewModel.RefreshPreapprovedUrisCommand.ExecuteAsync();
+        configuration.BeforeExecute = null;
+        working.Should().Be(((string?)null, false));
+        await details.PresentAsync();
+        f.ViewModel.PreapprovedUriBlocker.Should().Be("Answer the Details question in Chat before changing website rules.");
+        f.ViewModel.CanChangePreapprovedUris.Should().BeFalse();
+        configuration.Mutations.Should().Be(0);
+    }
+
     private static (Fixture Fixture, UriUiConfiguration Configuration) CreateUriFixture(string? omitted = null)
     {
         var configuration = new UriUiConfiguration();

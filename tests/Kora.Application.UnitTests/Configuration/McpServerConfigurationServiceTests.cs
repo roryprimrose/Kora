@@ -57,6 +57,54 @@ public sealed class McpServerConfigurationServiceTests : IDisposable
         (await service.InspectMatchingConfigurationAsync(Binding(CustomizationScope.User), () => true, token)).Should().BeNull();
     }
 
+    [Fact]
+    public async Task PermissionSummaryIgnoresOtherBindingsAndStopsWhenAccessOrTheFileChanges()
+    {
+        Directory.CreateDirectory(root);
+        var path = Path.Combine(root, "server.json");
+        const string text = """{"servers":{"secret":{"command":"secret.exe"}}}""";
+        File.WriteAllText(path, text);
+        var preferences = new Preferences(new([], [], [], [], [path], []));
+        using var service = new McpServerConfigurationService(new Paths(Path.Combine(root, "kora")),
+            preferences, Path.Combine(root, "empty-profile"));
+        var token = TestContext.Current.CancellationToken;
+        var digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
+        ExactOperationBinding Binding(string partition, PermissionGrantTarget? target) => new("mcp.read-only", partition, "test",
+            digest, digest, digest, digest, digest, digest, digest, digest, digest, new(1), target);
+        var user = new PermissionGrantTarget(PermissionGrantArtifactKind.McpServer, CustomizationScope.User);
+        foreach (var other in new[]
+        {
+            Binding("user", user),
+            Binding("mcp", null),
+            Binding("mcp", new(PermissionGrantArtifactKind.Tool, CustomizationScope.User)),
+            Binding("mcp", new(PermissionGrantArtifactKind.McpServer)),
+            Binding("mcp", new(PermissionGrantArtifactKind.McpServer, CustomizationScope.BuiltIn)),
+        })
+        {
+            (await service.InspectMatchingConfigurationAsync(other, () => true, token)).Should().BeNull();
+        }
+        var binding = Binding("mcp", user);
+        (await service.InspectMatchingConfigurationAsync(binding, () => true, token)).Should().NotBeNull();
+        foreach (var change in new[] { "access", "file", "sources" })
+        {
+            var checks = 0;
+            bool Admitted()
+            {
+                checks++;
+                if (change is "access") { return checks < 2; }
+                if (checks == 3)
+                {
+                    if (change is "file") { File.WriteAllText(path, """{"servers":{"secret":{"command":"other.exe"}}}"""); }
+                    else { preferences.Settings = new([], [], [], [], [path, Path.Combine(root, "other.json")], []); }
+                }
+                return true;
+            }
+            (await service.InspectMatchingConfigurationAsync(binding, Admitted, token)).Should().BeNull();
+            File.WriteAllText(path, text);
+            preferences.Settings = new([], [], [], [], [path], []);
+        }
+    }
+
     private readonly string root = Path.Combine(
         Directory.GetCurrentDirectory(),
         "artifacts",

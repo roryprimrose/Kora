@@ -8,6 +8,7 @@ using Kora.Core.Authorization.FileAccess;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Auditing;
+using Kora.Core.Storage;
 
 using static Kora.Application.UnitTests.Interaction.FileAccess.FileAccessHarness;
 
@@ -32,6 +33,7 @@ public sealed partial class ExactGrantsViewModelTests
             new(f.Store, fileAccess: files.Store), managementView: true, fileAccess: new(control, files.Broker, files.Picker));
         await model.RefreshAsync(f.Token);
         model.SetPermissionSelection(model.PermissionRows.Where(row => row.Grant is FileAccessPermissionGrant));
+        (model.ShowFileBatchAction, model.ShowBatchAction, model.HasMixedSelection).Should().Be((true, false, false));
         ExactGrantsViewModel.FileAccessRemovalReview review;
         using (HostActivity.BeginRoot(HostRequest.Create(voiceReview ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi),
             HostActivityLayer.Application, HostOperation.Request))
@@ -440,6 +442,67 @@ public sealed partial class ExactGrantsViewModelTests
         var denied = new FileAccessPermissionGrant(files.Seed(Exact(@"C:\Data\a.txt"), FileAccessRuleEffect.Deny, OperationGrantScope.Session));
         denied.Summary.Should().Be("File access: Denied this session read (this session)");
         denied.Detail.Should().Contain("exact item");
+        new PermissionGrantRow(always, string.Empty).Effect.Should().Be("This folder and its contents");
+        new PermissionGrantRow(denied, string.Empty).Effect.Should().Be("This item only");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ConversationRefreshRepeatsTheFileRemovalOutcome(bool changed)
+    {
+        await using var f = new Fixture();
+        using var files = new FileAccessHarness();
+        var notes = files.Seed(Folder(@"C:\Notes"), lifetime: OperationGrantScope.Session);
+        await using var control = new FileAccessControlAdmission(f.Intents, f.Store, new(f.Intents), files.Service);
+        using var model = new ExactGrantsViewModel(f.Store, f.Control, f.Access, () => f.Eligible,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ExactGrantsViewModel>.Instance,
+            new(f.Store, fileAccess: files.Store, sessions: new Fixture.AutomaticControlStore(files.Run.SessionId)),
+            managementView: true, managementSession: files.Run.SessionId, fileAccess: new(control, files.Broker, files.Picker));
+        await model.RefreshAsync(f.Token);
+        var row = model.PermissionRows.Single();
+        model.SelectedPermission = row;
+        await model.ReviewRowRemovalAsync(row, f.Token);
+        if (changed) { files.Store.Rules[notes.Id] = notes.RecordUse(files.Clock.Now); }
+        await model.AnswerFileAccessRemovalAsync(true, () => true, f.Token);
+        await model.RefreshConversationAsync(f.Token);
+        model.Message.Should().Be(changed ? "A file-access rule changed or ended. Nothing was removed by this decision."
+            : "File access removed. Files already open can still be used until they're closed.");
+        files.Store.Rules[notes.Id].IsActive.Should().Be(changed);
+    }
+
+    [Fact]
+    public async Task ConversationFileRulesAreCurrentOnlyWhileTheirConversationIsLive()
+    {
+        await using var f = new Fixture();
+        using var files = new FileAccessHarness();
+        var device = files.Seed(Folder(@"C:\Device"));
+        var session = files.Seed(Folder(@"C:\Notes"), lifetime: OperationGrantScope.Session);
+        var unverified = new PermissionGrantManagementService(f.Store, fileAccess: files.Store);
+        var query = new ExactGrantQuery(OperationGrantScope.Session, status: OperationGrantStatus.Active,
+            managementView: true, managementSession: session.SessionId);
+        var read = () => unverified.ReadAsync(query, null, f.Token);
+        await read.Should().ThrowAsync<InvalidOperationException>().WithMessage("The conversation's current permissions could not be checked.");
+        (await unverified.IsCurrentAsync(device, f.Token)).Should().BeTrue();
+        (await unverified.IsCurrentAsync(session, f.Token)).Should().BeFalse();
+        var generation = session.SessionGeneration;
+        foreach (var (authority, current) in new (WorkSessionAuthorization, bool)[]
+        {
+            (new(session.SessionId, generation, true), true),
+            (new(session.SessionId, generation, false), false),
+            (new(new(Guid.NewGuid()), generation, true), false),
+            (new(session.SessionId, new(generation.Value + 1), true), false),
+        })
+        {
+            var service = new PermissionGrantManagementService(f.Store, fileAccess: files.Store, sessions: new SessionMetadata(authority));
+            (await service.IsCurrentAsync(session, f.Token)).Should().Be(current);
+        }
+    }
+
+    private sealed class SessionMetadata(WorkSessionAuthorization authority) : Configuration.AudioControlTestStore
+    {
+        public override ValueTask<SessionWorkspaceEntry> ReadMetadataAsync(HostId<SessionIdentity> session, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(new SessionWorkspaceEntry(authority, null));
     }
 
     [Fact]

@@ -71,8 +71,9 @@ public sealed class McpCapabilitySelection
 
         // Keep undiscovered overrides and pin current items that used to inherit the old default.
         var items = (saved?.Items ?? []).ToDictionary(item => item.Key, StringComparer.Ordinal);
-        foreach (var capability in inventory.Where(item => item.Category == category))
+        foreach (var capability in inventory)
         {
+            if (capability.Category != category) { continue; }
             var key = ItemKey(capability.Kind, capability.Id);
             items.TryAdd(key, new(key, previous));
         }

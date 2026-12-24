@@ -68,14 +68,42 @@ public sealed class SavedScriptInspectionTests
         }
     }
 
-    private static HostOperationProposal Proposal()
+    [Theory]
+    [InlineData(OperationGrantScope.Perpetual)]
+    [InlineData(OperationGrantScope.Never)]
+    public void A_saved_device_choice_is_current_without_a_conversation_only_for_a_model_script(OperationGrantScope scope)
+    {
+        var proposal = Proposal();
+        var grant = new OperationGrant(new(Guid.NewGuid()), new(1), proposal, scope, new(1), RequestOrigin.LocalUi, DateTimeOffset.UnixEpoch);
+        SavedScriptInspection.IsCurrent(new("store", grant, null, true), null).Should().BeTrue();
+        var other = grant with { ApprovedProposal = Proposal(effect: HostOperationEffect.BoundedRead) };
+        SavedScriptInspection.IsCurrent(new("store", other, null, true), null).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("effect")]
+    [InlineData("tracked")]
+    [InlineData("definition")]
+    [InlineData("declared")]
+    [InlineData("resource")]
+    public void A_script_cannot_be_disclosed_for_a_permission_bound_to_other_content(string field)
+    {
+        var script = new SavedScriptInspection(Source, "model-a", "Display a value.", "Claude");
+        var proposal = Proposal(field is "effect" ? HostOperationEffect.BoundedRead : HostOperationEffect.BoundedWrite, field);
+        script.Invoking(item => item.Validate(proposal)).Should().Throw<InvalidDataException>()
+            .WithMessage("The saved script does not match the reviewed permission.");
+    }
+
+    private static HostOperationProposal Proposal(HostOperationEffect effect = HostOperationEffect.BoundedWrite, string? changed = null)
     {
         var root = HostRequest.Create(RequestOrigin.LocalUi);
         var request = new HostRequest(root.RequestId, root.SessionId, root.TaskId, root.Origin, new(Guid.NewGuid()));
         var digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Source)));
+        var other = new string('0', 64);
+        string Digest(string name) => string.Equals(changed, name, StringComparison.Ordinal) ? other : digest;
         var binding = new ExactOperationBinding("script.run", "script-host", "model-script." + digest[..32],
-            digest, digest, digest, digest, digest, digest, digest, digest, digest, new(1),
+            Digest("definition"), Digest("declared"), Digest("tracked"), digest, digest, Digest("resource"), digest, digest, digest, new(1),
             new(PermissionGrantArtifactKind.Tool, label: "Script written by Claude: \"Display a value.\""));
-        return new(request, new(Guid.NewGuid()), new(1), binding, HostOperationEffect.BoundedWrite, DateTimeOffset.MaxValue);
+        return new(request, new(Guid.NewGuid()), new(1), binding, effect, DateTimeOffset.MaxValue);
     }
 }

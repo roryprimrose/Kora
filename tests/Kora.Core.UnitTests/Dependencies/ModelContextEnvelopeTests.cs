@@ -26,6 +26,14 @@ public sealed class ModelContextEnvelopeTests
         load.Should().Throw<InvalidDataException>();
     }
 
+    [Fact]
+    public void ReviewedInstructionFollowsTheSystemPolicy()
+    {
+        var instruction = SensitiveDataInstruction.File;
+        instruction.Text.Should().NotBeNullOrWhiteSpace();
+        SensitiveDataInstruction.ApplyTo("Policy.").Should().Be("Policy.\n\n" + instruction.Text);
+    }
+
     [Theory]
     [InlineData(ModelOutputFormat.OwnedAgentProposal)]
     [InlineData(ModelOutputFormat.DefinitionBodyProposal)]

@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 
 using Kora.Core.Authorization;
@@ -48,19 +49,22 @@ public sealed record PermissionGrantRow(PermissionGrantRecord Grant, string Scop
         new(OtherActions),
     ];
 
-    private static string CategoryName(PermissionGrantArtifactKind kind) => kind switch
-    {
-        PermissionGrantArtifactKind.Tool => "Tools",
-        PermissionGrantArtifactKind.Skill => "Skills",
-        PermissionGrantArtifactKind.Instruction => "Instructions",
-        PermissionGrantArtifactKind.Agent => "Agents",
-        PermissionGrantArtifactKind.McpServer => "MCP servers",
-        PermissionGrantArtifactKind.Prompt => "Prompts",
-        PermissionGrantArtifactKind.Uri => "Websites",
-        PermissionGrantArtifactKind.FileAccess => "File access",
-        PermissionGrantArtifactKind.Program => "Programs",
-        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
-    };
+    // PermissionGrantTarget admits only defined kinds, so every recorded kind has a section.
+    private static readonly FrozenDictionary<PermissionGrantArtifactKind, string> CategoryNames =
+        new Dictionary<PermissionGrantArtifactKind, string>
+        {
+            [PermissionGrantArtifactKind.Tool] = "Tools",
+            [PermissionGrantArtifactKind.Skill] = "Skills",
+            [PermissionGrantArtifactKind.Instruction] = "Instructions",
+            [PermissionGrantArtifactKind.Agent] = "Agents",
+            [PermissionGrantArtifactKind.McpServer] = "MCP servers",
+            [PermissionGrantArtifactKind.Prompt] = "Prompts",
+            [PermissionGrantArtifactKind.Uri] = "Websites",
+            [PermissionGrantArtifactKind.FileAccess] = "File access",
+            [PermissionGrantArtifactKind.Program] = "Programs",
+        }.ToFrozenDictionary();
+
+    private static string CategoryName(PermissionGrantArtifactKind kind) => CategoryNames[kind];
 
     public string Category => Grant switch
     {

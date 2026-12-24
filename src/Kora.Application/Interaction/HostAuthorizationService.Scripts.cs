@@ -25,8 +25,9 @@ public sealed partial class HostAuthorizationService
         finally { liveScripts.TryRemove(review.Proposal, out _); }
     }
 
+    // Only an approval commits a grant in the answer transitions that retain a reviewed script.
     private SavedScriptInspection? ApprovedScript(HostInteractionDecision decision) =>
-        decision is { Outcome: HostInteractionOutcome.Approved, Grant: { Scope: not OperationGrantScope.Once } grant }
+        decision.Grant is { Scope: not OperationGrantScope.Once } grant
             && liveScripts.TryGetValue(grant.ApprovedProposal, out var script) ? script : null;
 
     internal async Task<ScriptAccessDecision?> TryUseFreshScriptCoverageAsync(ScriptPermissionReview approved,

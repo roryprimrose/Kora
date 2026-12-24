@@ -18,8 +18,8 @@ public sealed partial class McpServerConfigurationService
     {
         ArgumentNullException.ThrowIfNull(binding);
         ArgumentNullException.ThrowIfNull(admitted);
-        if (binding is not { SourcePartition: "mcp", Target: { Kind: PermissionGrantArtifactKind.McpServer,
-            Scope: CustomizationScope.User or CustomizationScope.Kora } }
+        if (binding.SourcePartition is not "mcp" || binding.Target is not { Kind: PermissionGrantArtifactKind.McpServer,
+            Scope: CustomizationScope.User or CustomizationScope.Kora }
             || !admitted()) { return null; }
 
         var scope = binding.Target.Scope.Value;

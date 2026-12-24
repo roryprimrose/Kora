@@ -8,6 +8,7 @@ using Kora.Core.Authorization.FileAccess;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Auditing;
+using Kora.Core.Storage;
 
 using static Kora.Application.UnitTests.Interaction.FileAccess.FileAccessHarness;
 
@@ -32,6 +33,7 @@ public sealed partial class ExactGrantsViewModelTests
             new(f.Store, fileAccess: files.Store), managementView: true, fileAccess: new(control, files.Broker, files.Picker));
         await model.RefreshAsync(f.Token);
         model.SetPermissionSelection(model.PermissionRows.Where(row => row.Grant is FileAccessPermissionGrant));
+        (model.ShowFileBatchAction, model.ShowBatchAction, model.HasMixedSelection).Should().Be((true, false, false));
         ExactGrantsViewModel.FileAccessRemovalReview review;
         using (HostActivity.BeginRoot(HostRequest.Create(voiceReview ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi),
             HostActivityLayer.Application, HostOperation.Request))
@@ -263,7 +265,7 @@ public sealed partial class ExactGrantsViewModelTests
     }
 
     [Fact]
-    public async Task FileRowsListThisConversationFirstAndReviewRemovalOnlyForCurrentRules()
+    public async Task FileRowsListOnlyThisConversationAndReviewRemovalOnlyForCurrentRules()
     {
         await using var f = new Fixture();
         using var files = new FileAccessHarness();
@@ -273,14 +275,13 @@ public sealed partial class ExactGrantsViewModelTests
         await using var control = new FileAccessControlAdmission(f.Intents, f.Store, new(f.Intents), files.Service);
         using var model = new ExactGrantsViewModel(f.Store, f.Control, f.Access, () => f.Eligible,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<ExactGrantsViewModel>.Instance,
-            new(f.Store, fileAccess: files.Store), managementView: true, managementSession: files.Run.SessionId,
+            new(f.Store, fileAccess: files.Store, sessions: new Fixture.AutomaticControlStore(files.Run.SessionId)),
+            managementView: true, managementSession: files.Run.SessionId,
             fileAccess: new(control, files.Broker, files.Picker), managementSessionName: "Project notes");
         await model.RefreshAsync(f.Token);
         const string detail = "photo-tidy from user.scripts | folder and contents | revision 1 | uses 0";
         model.PermissionRows.Select(row => (row.ScopeHeading, row.Name, row.Kind, row.Limits)).Should().Equal(
-            ("Only in Project notes", @"C:\Notes", "File access: Allow read (this session)", detail),
-            ("Across conversations on this device", "Recorded target unavailable", "Action permission", "Always"),
-            ("", @"C:\Data", "File access: Never allow delete (until removed)", detail));
+            (string.Empty, @"C:\Notes", "File access: Allow read (this session)", detail));
         model.HasFileAccessSelection.Should().BeFalse();
         model.HasFileAccessRemovalSelection.Should().BeFalse();
         model.HasFileAccessRemoval.Should().BeFalse();
@@ -326,11 +327,12 @@ public sealed partial class ExactGrantsViewModelTests
         await using var f = new Fixture();
         using var files = new FileAccessHarness();
         files.Seed(Folder(@"C:\Notes"), lifetime: OperationGrantScope.Session);
-        files.Seed(Folder(@"C:\Data"), FileAccessRuleEffect.Never, access: FileAccessKind.Delete);
+        files.Seed(Folder(@"C:\Data"), lifetime: OperationGrantScope.Session, access: FileAccessKind.Delete);
         await using var control = new FileAccessControlAdmission(f.Intents, f.Store, new(f.Intents), files.Service);
         using var model = new ExactGrantsViewModel(f.Store, f.Control, f.Access, () => f.Eligible,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<ExactGrantsViewModel>.Instance,
-            new(f.Store, fileAccess: files.Store), managementView: true, managementSession: files.Run.SessionId,
+            new(f.Store, fileAccess: files.Store, sessions: new Fixture.AutomaticControlStore(files.Run.SessionId)),
+            managementView: true, managementSession: files.Run.SessionId,
             fileAccess: new(control, files.Broker, files.Picker), managementSessionName: "Project notes");
         await model.RefreshAsync(f.Token);
         var row = model.PermissionRows.Single(item => string.Equals(item.Name, @"C:\Notes", StringComparison.Ordinal));
@@ -363,7 +365,7 @@ public sealed partial class ExactGrantsViewModelTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task RefreshDisclosesThatOnlyTheFirstFiftyFileRulesAreShown(bool moreExactRecords)
+    public async Task RefreshDisclosesAndAdvancesFileRulesIndependentlyOfExactRecords(bool moreExactRecords)
     {
         await using var f = new Fixture();
         using var files = new FileAccessHarness();
@@ -376,9 +378,50 @@ public sealed partial class ExactGrantsViewModelTests
             new(f.Store, fileAccess: files.Store), managementView: true, fileAccess: new(control, files.Broker, files.Picker));
         await model.RefreshAsync(f.Token);
         model.PermissionRows.Count(row => row.Grant is FileAccessPermissionGrant).Should().Be(50);
-        model.Message.Should().Be(moreExactRecords
-            ? "More saved records may match. Choose Next page to check. Only the first 50 file-access rules are shown."
-            : "Only the first 50 file-access rules are shown.");
+        model.Message.Should().Contain("Next page");
+        var first = model.PermissionRows.Select(row => row.Grant).OfType<FileAccessPermissionGrant>().ToArray();
+        model.PermissionSearch = "not on this page";
+        model.PermissionRows.Should().BeEmpty();
+        model.Message.Should().BeEmpty();
+        model.NextCommand.CanExecute(null).Should().BeTrue();
+        model.IsVerifiedEmpty.Should().BeFalse();
+        model.PermissionSearch = string.Empty;
+        f.Store.Next = null;
+        await model.NextAsync(f.Token);
+        var last = model.PermissionRows.Select(row => row.Grant).OfType<FileAccessPermissionGrant>().Single();
+        first.Should().NotContain(last);
+        model.HasNextPage.Should().BeFalse();
+        f.Store.Pages.Should().Be(moreExactRecords ? 2 : 1);
+    }
+
+    [Fact]
+    public async Task ConversationFileOverflowReachesEveryScopedRuleAndRechecksRemovalOnTheLaterPage()
+    {
+        await using var f = new Fixture();
+        using var files = new FileAccessHarness();
+        for (var i = 0; i < 51; i++) { files.Seed(Folder(@"C:\Data\item" + i), lifetime: OperationGrantScope.Session); }
+        files.Seed(Folder(@"C:\Device"));
+        files.Seed(Folder(@"C:\Run"), lifetime: OperationGrantScope.Once);
+        await using var control = new FileAccessControlAdmission(f.Intents, f.Store, new(f.Intents), files.Service);
+        using var model = new ExactGrantsViewModel(f.Store, f.Control, f.Access, () => f.Eligible,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ExactGrantsViewModel>.Instance,
+            new(f.Store, fileAccess: files.Store, sessions: new Fixture.AutomaticControlStore(files.Run.SessionId)),
+            managementView: true, managementSession: files.Run.SessionId, fileAccess: new(control, files.Broker, files.Picker));
+        await model.RefreshAsync(f.Token);
+        var first = model.PermissionRows;
+        first.Length.Should().BeInRange(48, 50);
+        model.HasNextPage.Should().BeTrue();
+        await model.NextAsync(f.Token);
+        model.HasNextPage.Should().BeFalse();
+        first.Concat(model.PermissionRows).Select(row => row.Name).Should().BeEquivalentTo(
+            Enumerable.Range(0, 51).Select(index => @"C:\Data\item" + index));
+        model.SelectedPermission = model.PermissionRows[0];
+        await model.ReviewRowRemovalAsync(model.SelectedPermission, f.Token);
+        model.HasFileAccessRemoval.Should().BeTrue();
+        await model.RefreshConversationAsync(f.Token);
+        model.HasFileAccessRemoval.Should().BeFalse();
+        model.Message.Should().Contain("Review the permission again");
+        files.Store.Audits.Should().BeEmpty();
     }
 
     [Fact]
@@ -399,6 +442,67 @@ public sealed partial class ExactGrantsViewModelTests
         var denied = new FileAccessPermissionGrant(files.Seed(Exact(@"C:\Data\a.txt"), FileAccessRuleEffect.Deny, OperationGrantScope.Session));
         denied.Summary.Should().Be("File access: Denied this session read (this session)");
         denied.Detail.Should().Contain("exact item");
+        new PermissionGrantRow(always, string.Empty).Effect.Should().Be("This folder and its contents");
+        new PermissionGrantRow(denied, string.Empty).Effect.Should().Be("This item only");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ConversationRefreshRepeatsTheFileRemovalOutcome(bool changed)
+    {
+        await using var f = new Fixture();
+        using var files = new FileAccessHarness();
+        var notes = files.Seed(Folder(@"C:\Notes"), lifetime: OperationGrantScope.Session);
+        await using var control = new FileAccessControlAdmission(f.Intents, f.Store, new(f.Intents), files.Service);
+        using var model = new ExactGrantsViewModel(f.Store, f.Control, f.Access, () => f.Eligible,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ExactGrantsViewModel>.Instance,
+            new(f.Store, fileAccess: files.Store, sessions: new Fixture.AutomaticControlStore(files.Run.SessionId)),
+            managementView: true, managementSession: files.Run.SessionId, fileAccess: new(control, files.Broker, files.Picker));
+        await model.RefreshAsync(f.Token);
+        var row = model.PermissionRows.Single();
+        model.SelectedPermission = row;
+        await model.ReviewRowRemovalAsync(row, f.Token);
+        if (changed) { files.Store.Rules[notes.Id] = notes.RecordUse(files.Clock.Now); }
+        await model.AnswerFileAccessRemovalAsync(true, () => true, f.Token);
+        await model.RefreshConversationAsync(f.Token);
+        model.Message.Should().Be(changed ? "A file-access rule changed or ended. Nothing was removed by this decision."
+            : "File access removed. Files already open can still be used until they're closed.");
+        files.Store.Rules[notes.Id].IsActive.Should().Be(changed);
+    }
+
+    [Fact]
+    public async Task ConversationFileRulesAreCurrentOnlyWhileTheirConversationIsLive()
+    {
+        await using var f = new Fixture();
+        using var files = new FileAccessHarness();
+        var device = files.Seed(Folder(@"C:\Device"));
+        var session = files.Seed(Folder(@"C:\Notes"), lifetime: OperationGrantScope.Session);
+        var unverified = new PermissionGrantManagementService(f.Store, fileAccess: files.Store);
+        var query = new ExactGrantQuery(OperationGrantScope.Session, status: OperationGrantStatus.Active,
+            managementView: true, managementSession: session.SessionId);
+        var read = () => unverified.ReadAsync(query, null, f.Token);
+        await read.Should().ThrowAsync<InvalidOperationException>().WithMessage("The conversation's current permissions could not be checked.");
+        (await unverified.IsCurrentAsync(device, f.Token)).Should().BeTrue();
+        (await unverified.IsCurrentAsync(session, f.Token)).Should().BeFalse();
+        var generation = session.SessionGeneration;
+        foreach (var (authority, current) in new (WorkSessionAuthorization, bool)[]
+        {
+            (new(session.SessionId, generation, true), true),
+            (new(session.SessionId, generation, false), false),
+            (new(new(Guid.NewGuid()), generation, true), false),
+            (new(session.SessionId, new(generation.Value + 1), true), false),
+        })
+        {
+            var service = new PermissionGrantManagementService(f.Store, fileAccess: files.Store, sessions: new SessionMetadata(authority));
+            (await service.IsCurrentAsync(session, f.Token)).Should().Be(current);
+        }
+    }
+
+    private sealed class SessionMetadata(WorkSessionAuthorization authority) : Configuration.AudioControlTestStore
+    {
+        public override ValueTask<SessionWorkspaceEntry> ReadMetadataAsync(HostId<SessionIdentity> session, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(new SessionWorkspaceEntry(authority, null));
     }
 
     [Fact]
@@ -412,7 +516,8 @@ public sealed partial class ExactGrantsViewModelTests
         await using var control = new FileAccessControlAdmission(f.Intents, f.Store, new(f.Intents), files.Service);
         using var model = new ExactGrantsViewModel(f.Store, f.Control, f.Access, () => f.Eligible,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<ExactGrantsViewModel>.Instance,
-            new(f.Store, fileAccess: files.Store), managementView: true, managementSession: denied.SessionId,
+            new(f.Store, fileAccess: files.Store, sessions: new Fixture.AutomaticControlStore(denied.SessionId)),
+            managementView: true,
             fileAccess: new(control, files.Broker, files.Picker));
         await model.RefreshAsync(f.Token);
         model.FileAccessInspection.Should().StartWith("Select one file-access rule");
@@ -422,9 +527,14 @@ public sealed partial class ExactGrantsViewModelTests
         model.SelectedPermission = Row(never);
         model.FileAccessInspection.Should().Contain(@"Path: C:\Private (folder and contents)").And.Contain("(any revision)")
             .And.Contain("stays usable until it is closed");
-        model.SelectedPermission = Row(denied);
-        model.FileAccessInspection.Should().Contain("(exact item)");
-        model.NarrowFileAccessRuleCommand.CanExecute(null).Should().BeFalse();
+        using var conversation = new ExactGrantsViewModel(f.Store, f.Control, f.Access, () => f.Eligible,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ExactGrantsViewModel>.Instance,
+            new(f.Store, fileAccess: files.Store, sessions: new Fixture.AutomaticControlStore(denied.SessionId)),
+            managementView: true, managementSession: denied.SessionId, fileAccess: new(control, files.Broker, files.Picker));
+        await conversation.RefreshAsync(f.Token);
+        conversation.SelectedPermission = conversation.PermissionRows.Single();
+        conversation.FileAccessInspection.Should().Contain("(exact item)");
+        conversation.NarrowFileAccessRuleCommand.CanExecute(null).Should().BeFalse();
         model.SelectedPermission = Row(allow);
         model.FileAccessInspection.Should().Contain("(this exact script revision)");
         model.CanChangeFileAccessRule.Should().BeTrue();
@@ -457,7 +567,7 @@ public sealed partial class ExactGrantsViewModelTests
         await model.RevokeFileAccessRuleAsync(f.Token);
         files.Store.Rules[allow.Id].Status.Should().Be(OperationGrantStatus.Revoked);
         model.Message.Should().Contain("already opened handles stay usable");
-        model.PermissionRows.Select(row => row.Grant).OfType<FileAccessPermissionGrant>().Should().HaveCount(2);
+        model.PermissionRows.Select(row => row.Grant).OfType<FileAccessPermissionGrant>().Should().ContainSingle().Which.Rule.Should().Be(never);
         var unselected = () => model.RevokeFileAccessRuleAsync(f.Token);
         await unselected.Should().ThrowAsync<InvalidOperationException>();
     }
@@ -475,16 +585,23 @@ public sealed partial class ExactGrantsViewModelTests
         {
             using var model = new ExactGrantsViewModel(f.Store, f.Control, f.Access, () => f.Eligible,
                 Microsoft.Extensions.Logging.Abstractions.NullLogger<ExactGrantsViewModel>.Instance,
-                new(f.Store, fileAccess: files.Store), managementView: true, managementSession: target);
+                new(f.Store, fileAccess: files.Store, sessions: new Fixture.AutomaticControlStore(denied.SessionId)),
+                managementView: true, managementSession: target);
             await model.RefreshAsync(f.Token);
             var displayed = model.PermissionRows.Select(row => row.Grant).OfType<FileAccessPermissionGrant>().Select(row => row.Rule);
             if (target == denied.SessionId)
             {
-                displayed.Should().BeEquivalentTo(new[] { denied, deviceAllow, deviceNever });
-                displayed.First().Should().Be(denied);
+                displayed.Should().Equal(denied);
             }
-            else { displayed.Should().BeEquivalentTo(new[] { deviceAllow, deviceNever }); }
+            else if (target is null) { displayed.Should().BeEquivalentTo(new[] { deviceAllow, deviceNever }); }
+            else { displayed.Should().BeEmpty(); }
         }
+        files.Store.Rules[denied.Id] = denied with { SessionGeneration = new(2) };
+        var permissions = new PermissionGrantManagementService(f.Store, fileAccess: files.Store,
+            sessions: new Fixture.AutomaticControlStore(denied.SessionId));
+        var current = await permissions.ReadAsync(new(status: OperationGrantStatus.Active,
+            managementView: true, managementSession: denied.SessionId), null, f.Token);
+        current.Grants.OfType<FileAccessPermissionGrant>().Should().BeEmpty();
     }
 
     [Fact]
@@ -497,7 +614,8 @@ public sealed partial class ExactGrantsViewModelTests
             Microsoft.Extensions.Logging.Abstractions.NullLogger<ExactGrantsViewModel>.Instance,
             new(f.Store, fileAccess: files.Store), managementView: true);
         await model.RefreshAsync(f.Token);
-        model.Message.Should().EndWith("Only the first 50 file-access rules are shown.");
+        model.Message.Should().Contain("Next page");
+        model.HasNextPage.Should().BeTrue();
         model.SelectedPermission = model.PermissionRows.First(row => row.Grant is FileAccessPermissionGrant);
         model.CanChangeFileAccessRule.Should().BeFalse();
         model.RevokeFileAccessRuleCommand.CanExecute(null).Should().BeFalse();

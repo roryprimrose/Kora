@@ -11,17 +11,16 @@ public sealed class ExactGrantsWindowContractTests
     {
         var source = Read("ExactGrantsView.axaml");
         var document = XDocument.Parse(source);
-        foreach (var binding in new[] { "RefreshCommand", "NextCommand", "InspectCommand", "RevokeCommand", "SelectedPermission", "Inspection", "Reviewed", "Message",
+        foreach (var binding in new[] { "RefreshCommand", "NextCommand", "InspectCommand", "RevokeCommand", "Inspection", "PermissionSearch", "PermissionType", "Message",
             "UriPatternInput", "AddUriRuleCommand", "RemoveUriRuleCommand", "ClearUriRulesCommand",
-            "PreviewBatchCommand", "RevokeBatchCommand", "BatchInspection", "BatchReviewed",
+            "PreviewBatchCommand", "ConfirmBatchRemovalCommand", "BatchInspection",
             "ReadHistoryCommand", "NextHistoryCommand", "HistoryDisplayRows", "HistorySummary",
-            "HistoryOutcomeFilter}", "HistoryInitiatorFilter}", "HistoryReasonCodeFilter", "ClearHistoryFiltersCommand",
+            "HistoryOutcomeFilter}", "SelectedHistoryInitiator", "HistoryReasonCodeFilter", "ClearHistoryFiltersCommand",
             "HistoryRetentionFilter}", "HistoryCommittedFromUtc", "HistoryCommittedUntilUtc", "HistoryDueFromUtc", "HistoryDueUntilUtc",
             "HistoryAuditCorrelationId", "HistoryApprovalFilter}", "HistoryApprovalId",
             "HistorySessionId", "HistoryRequestId", "HistoryTaskId",
             "HistoryMinimumOtherChanges", "HistoryMaximumOtherChanges",
             "HistoryMinimumOtherRequestedGrants", "HistoryMaximumOtherRequestedGrants",
-            "ScopeFilter}", "StatusFilter}", "ActionIdFilter", "OriginatingSessionFilter", "ClearFiltersCommand", "InventorySummary",
             "FileAccessInspection", "NarrowFileAccessRuleCommand",
             "FileAccessRemovalInspection", "PreviewFileAccessRemovalCommand", "ConfirmFileAccessRemovalCommand",
             "CancelFileAccessRemovalCommand" })
@@ -33,25 +32,29 @@ public sealed class ExactGrantsWindowContractTests
                     || attribute.Value.StartsWith(expression + ",", StringComparison.Ordinal)));
             control.Attribute("AutomationProperties.Name")!.Value.Should().NotBeNullOrWhiteSpace();
         }
-        source.Should().Contain("not that it applies right now")
-            .And.Contain("doesn't stop or undo anything already running")
-            .And.Contain("I've checked this permission and want to revoke only this one.");
+        source.Should().Contain("Saved permissions don't guarantee an action is allowed now.")
+            .And.Contain("{Binding InspectionOverview}").And.Contain("{Binding BatchOverview}")
+            .And.Contain("Remove permission").And.NotContain("{Binding Reviewed}");
         var status = document.Descendants().Single(element =>
             string.Equals(element.Attribute("Text")?.Value, "{Binding Message}", StringComparison.Ordinal));
         status.Attribute("AutomationProperties.LiveSetting")!.Value.Should().Be("Polite");
-        document.Descendants().Single(element =>
-            string.Equals(element.Attribute("AutomationProperties.Name")?.Value, "Permissions: action permissions and web address rules", StringComparison.Ordinal))
-            .Name.LocalName.Should().Be("ScrollableListBox");
+        var lists = document.Descendants().Where(element =>
+            string.Equals(element.Attribute("Classes")?.Value, "permission-rows", StringComparison.Ordinal)).ToArray();
+        lists.Should().HaveCount(2).And.OnlyContain(element =>
+            string.Equals(element.Name.LocalName, "ScrollableListBox", StringComparison.Ordinal)
+            && string.Equals((string?)element.Attribute("SelectionMode"), "Multiple", StringComparison.Ordinal)
+            && !string.IsNullOrWhiteSpace((string?)element.Attribute("AutomationProperties.Name")));
         document.Descendants().Where(element => string.Equals(element.Name.LocalName, "Button", StringComparison.Ordinal))
             .Should().Contain(element => (string?)element.Attribute("Click") == "OnReviewRowRemoval")
             .And.Contain(element => (string?)element.Attribute("Command") == "{Binding NarrowFileAccessRuleCommand}");
         document.Descendants().Single(element =>
             string.Equals(element.Attribute("ItemsSource")?.Value, "{Binding HistoryDisplayRows}", StringComparison.Ordinal))
             .Name.LocalName.Should().Be("ScrollableListBox");
-        source.Should().Contain("SelectionMode=\"Multiple\"").And.Contain("I've checked every permission listed")
+        source.Should().Contain("SelectionMode=\"Multiple\"").And.NotContain("{Binding BatchReviewed}")
             .And.Contain("SelectionChanged=\"OnSelectionChanged\"");
-        source.Should().Contain("Saved status").And.Contain("correlation only")
-            .And.Contain("Any by default").And.NotContain("Watermark=");
+        source.Should().NotContain("Saved status").And.NotContain("InventoryTroubleshooting")
+            .And.NotContain("ShowRetainedHistory").And.NotContain("{Binding InventorySummary}")
+            .And.NotContain("Watermark=");
         Read("App.ExactGrants.cs").Should().Contain("IExactGrantStore").And.Contain("ExactGrantControlAdmission");
         Read("SettingsView.axaml").Should().NotContain("Permission grants...").And.NotContain("InspectNetworkPermissionGrants")
             .And.NotContain("ItemsSource=\"{Binding PreapprovedUriPatterns}\"");

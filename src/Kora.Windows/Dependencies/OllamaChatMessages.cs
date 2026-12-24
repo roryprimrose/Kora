@@ -38,7 +38,7 @@ internal static class OllamaChatMessages
 
     internal static List<ChatMessage> CreateContext(ModelToolRequest request)
     {
-        List<ChatMessage> messages = [new(ChatRole.System, request.Context.SystemPolicy)];
+        List<ChatMessage> messages = [new(ChatRole.System, SensitiveDataInstruction.ApplyTo(request.Context.SystemPolicy))];
         if (request.Context.Constraints is { } constraints)
         {
             messages.Add(new(ChatRole.System, JsonSerializer.Serialize(new

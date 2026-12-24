@@ -57,7 +57,21 @@ public sealed partial class ExactGrantsViewModel
         set
         {
             ObjectDisposedException.ThrowIf(disposed, this);
-            if (SetProperty(ref historyInitiatorFilter, value)) { HistoryFiltersChanged(); }
+            if (SetProperty(ref historyInitiatorFilter, value))
+            {
+                OnPropertyChanged(nameof(SelectedHistoryInitiator));
+                HistoryFiltersChanged();
+            }
+        }
+    }
+    public ExactGrantHistoryInitiatorOption? SelectedHistoryInitiator
+    {
+        get => HistoryInitiatorFilters.SingleOrDefault(option =>
+            string.Equals(option.Label, HistoryInitiatorFilter, StringComparison.Ordinal));
+        set
+        {
+            // A selector has no item while its template attaches. Only a real choice edits the query.
+            if (value is not null) { HistoryInitiatorFilter = value.Label; }
         }
     }
     public string HistoryRetentionFilter
@@ -226,6 +240,7 @@ public sealed partial class ExactGrantsViewModel
         ClearHistoryCollateralInputs();
         OnPropertyChanged(nameof(HistoryOutcomeFilter));
         OnPropertyChanged(nameof(HistoryInitiatorFilter));
+        OnPropertyChanged(nameof(SelectedHistoryInitiator));
         OnPropertyChanged(nameof(HistoryReasonCodeFilter));
         OnPropertyChanged(nameof(HistoryRetentionFilter));
         OnPropertyChanged(nameof(HistoryCommittedFromUtc));

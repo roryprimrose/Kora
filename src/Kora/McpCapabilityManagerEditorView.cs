@@ -24,11 +24,14 @@ internal sealed class McpCapabilityManagerEditorView : UserControl
     private bool closed;
     private readonly McpCapabilityManagerView inventory;
     private readonly CheckBox server = new() { Content = $"Server enabled in {AssistantNameDisplay.Current.Name}", IsChecked = true };
+    private readonly TextBlock serverOff = new() { Text = "Server off. Your selections are kept but can't be used.", TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+    private readonly TextBlock selectionIssue = new() { IsVisible = false, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     private readonly StackPanel editor = new() { Spacing = 12 };
     private readonly StackPanel review = new() { Spacing = 12, IsVisible = false };
     private readonly Dictionary<McpCapability, CheckBox> items = [];
     private readonly Dictionary<McpCapability, TextBlock> toolNumbers = [];
     private readonly Dictionary<McpCapabilityCategory, TextBlock> summaries = [];
+    private readonly Dictionary<McpCapabilityCategory, ToggleSwitch> defaults = [];
     private readonly Dictionary<McpCapabilityCategory, StackPanel> categoryPanels = [];
     private readonly McpCapabilityRows displayed = new();
     internal readonly TextBlock CapabilityFilterSummary = new();
@@ -48,17 +51,24 @@ internal sealed class McpCapabilityManagerEditorView : UserControl
         owner.Closed += OnOwnerClosed;
         selection = inventory.Selection;
         server.IsChecked = inventory.ServerIncluded;
-        editor.Children.Add(new TextBlock
-        {
-            Text = "These are consideration preferences, not connection, content, model or execution approval."
-                + " Server disablement preserves category/item choices. Category-wide actions replace individual exceptions;"
-                + " newly discovered items inherit that category's default. Nothing is written before separate Save confirmation.",
-            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-        });
+        editor.Children.Add(new TextBlock { Text = inventory.ServerName, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
         editor.Children.Add(server);
+        editor.Children.Add(serverOff);
+        editor.Children.Add(selectionIssue);
         server.IsCheckedChanged += (_, _) => { if (!updating) { RefreshSelections(); } };
         editor.Children.Add(CapabilityFilterSummary);
-        foreach (var category in Enum.GetValues<McpCapabilityCategory>()) { AddCategory(category); }
+        if (inventory.HasInventory)
+        {
+            foreach (var category in Enum.GetValues<McpCapabilityCategory>()) { AddCategory(category); }
+        }
+        else
+        {
+            editor.Children.Add(new TextBlock
+            {
+                Text = "Only the server switch will change. To see its tools, resources and prompts, use Review MCP options in Sessions.",
+                TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            });
+        }
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var prepare = new Button { Content = "Review changes" };
         prepare.Click += (_, _) =>
@@ -88,15 +98,24 @@ internal sealed class McpCapabilityManagerEditorView : UserControl
         editor.Children.Add(panel);
         summaries.Add(category, summary);
         panel.Children.Add(summary);
+        var policyLabel = "Automatically enable new " + category.ToString().ToLowerInvariant();
+        var automatic = new ToggleSwitch { OnContent = "On", OffContent = "Off" };
+        AutomationProperties.SetName(automatic, policyLabel);
+        automatic.IsCheckedChanged += (_, _) =>
+        {
+            if (updating) { return; }
+            ChangeSelection(() => selection.SetNewItemDefault(inventory.ServerId, category, automatic.IsChecked == true, inventory.Items));
+        };
+        defaults.Add(category, automatic);
+        var policy = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+        policy.Children.Add(new TextBlock { Text = policyLabel, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 8, 0) });
+        policy.Children.Add(automatic);
+        panel.Children.Add(policy);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         foreach (var enabled in new[] { true, false })
         {
             var button = new Button { Content = (enabled ? "Enable all " : "Disable all ") + category };
-            button.Click += (_, _) =>
-            {
-                selection = selection.SetCategory(inventory.ServerId, category, enabled);
-                RefreshSelections();
-            };
+            button.Click += (_, _) => ChangeSelection(() => selection.SetCategory(inventory.ServerId, category, enabled));
             actions.Children.Add(button);
         }
         panel.Children.Add(actions);
@@ -112,8 +131,7 @@ internal sealed class McpCapabilityManagerEditorView : UserControl
             check.IsCheckedChanged += (_, _) =>
             {
                 if (updating) { return; }
-                selection = selection.SetItem(inventory.ServerId, capability.Kind, capability.Id, check.IsChecked == true);
-                RefreshSelections();
+                ChangeSelection(() => selection.SetItem(inventory.ServerId, capability.Kind, capability.Id, check.IsChecked == true));
             };
             items.Add(capability, check);
             if (category == McpCapabilityCategory.Tools)
@@ -129,6 +147,26 @@ internal sealed class McpCapabilityManagerEditorView : UserControl
         }
     }
 
+    private void ChangeSelection(Func<McpCapabilitySelection> change)
+    {
+        try
+        {
+            selection = change();
+            selectionIssue.IsVisible = false;
+        }
+        catch (ArgumentException)
+        {
+            selectionIssue.Text = "This change exceeds the limit for individual choices. Use Enable all or Disable all to reset a group first.";
+            selectionIssue.IsVisible = true;
+        }
+        catch (InvalidOperationException)
+        {
+            selectionIssue.Text = "This group can't accept another revision. Cancel and refresh the server list to check your saved choices.";
+            selectionIssue.IsVisible = true;
+        }
+        RefreshSelections();
+    }
+
     private void RefreshSelections()
     {
         draftRevision = checked(draftRevision + 1);
@@ -136,24 +174,15 @@ internal sealed class McpCapabilityManagerEditorView : UserControl
         updating = true;
         try
         {
+            serverOff.IsVisible = server.IsChecked != true;
             foreach (var (capability, check) in items)
             { check.IsChecked = selection.IsEnabled(inventory.ServerId, capability.Kind, capability.Id); }
             foreach (var (category, summary) in summaries)
             {
-                var known = inventory.Items.Where(item => item.Category == category).ToArray();
-                var enabled = known.Count(item => selection.IsEnabled(inventory.ServerId, item.Kind, item.Id));
                 var saved = selection.Categories.SingleOrDefault(item =>
                     string.Equals(item.ServerId, inventory.ServerId, StringComparison.Ordinal) && item.Category == category);
-                var provided = category switch
-                {
-                    McpCapabilityCategory.Tools => inventory.Capabilities.Tools,
-                    McpCapabilityCategory.Resources => inventory.Capabilities.Resources,
-                    McpCapabilityCategory.Prompts => inventory.Capabilities.Prompts,
-                    _ => throw new InvalidOperationException("The saved MCP category is unsupported."),
-                };
-                summary.Text = category + ": " + (known.Length == 0 ? provided ? "no items in this discovery" : "not provided by this server"
-                    : enabled == 0 ? "all disabled" : enabled == known.Length ? "all enabled" : "mixed")
-                    + ". Newly discovered items default " + (saved?.Enabled != false ? "enabled." : "disabled.");
+                defaults[category].IsChecked = saved?.Enabled != false;
+                summary.Text = inventory.Summary(category, selection);
             }
         }
         finally { updating = false; }
@@ -188,7 +217,7 @@ internal sealed class McpCapabilityManagerEditorView : UserControl
         foreach (var (capability, label) in toolNumbers) { label.IsVisible = visible.Contains(capability); }
         foreach (var (category, panel) in categoryPanels)
         { panel.IsVisible = displayed.Category is null || displayed.Category == category; }
-        CapabilityFilterSummary.Text = displayed.CountText;
+        CapabilityFilterSummary.Text = inventory.HasInventory ? displayed.CountText : string.Empty;
     }
 
     private void ReviewChanges()
@@ -196,23 +225,26 @@ internal sealed class McpCapabilityManagerEditorView : UserControl
         reviewBinding = new();
         var binding = reviewBinding;
         var revision = draftRevision;
-        var text = "Server: " + inventory.ServerName + "\nServer enabled: " + inventory.ServerIncluded + " -> " + (server.IsChecked == true)
-            + "\n\nCategory defaults and prior item exceptions:\n";
-        foreach (var category in Enum.GetValues<McpCapabilityCategory>())
+        static string State(bool enabled) => enabled ? "On" : "Off";
+        var text = inventory.ServerName + "\nServer: " + State(inventory.ServerIncluded) + " -> " + State(server.IsChecked == true)
+            + (inventory.HasInventory ? "\n\nAutomatically enable new items:\n" : "\nYour tool, resource and prompt selections are kept.");
+        foreach (var category in defaults.Keys)
         {
             var before = inventory.Selection.Categories.SingleOrDefault(item =>
                 string.Equals(item.ServerId, inventory.ServerId, StringComparison.Ordinal) && item.Category == category);
             var after = selection.Categories.SingleOrDefault(item =>
                 string.Equals(item.ServerId, inventory.ServerId, StringComparison.Ordinal) && item.Category == category);
-            text += category + ": default " + (before?.Enabled != false) + " -> " + (after?.Enabled != false)
+            text += category + ": " + State(before?.Enabled != false) + " -> " + State(after?.Enabled != false)
                 + "; saved individual choices " + (before?.Items.Length ?? 0) + " -> " + (after?.Items.Length ?? 0) + "\n";
         }
-        text += "\nComplete discovered item selections:\n" + string.Join("\n", inventory.Items.Select(item =>
-            item.Kind + ": " + item.Name + "\n" + item.Id + "\n"
-            + inventory.Selection.IsEnabled(inventory.ServerId, item.Kind, item.Id) + " -> "
-            + selection.IsEnabled(inventory.ServerId, item.Kind, item.Id)));
-        text += $"\n\nSaving changes only {AssistantNameDisplay.Current.Name}'s device-local preferences. No external configuration, source content,"
-            + " account, permission, content retrieval or model use is approved. Pending operations must be reviewed again.";
+        if (inventory.HasInventory)
+        {
+            text += "\nComplete discovered item selections:\n" + string.Join("\n", inventory.Items.Select(item =>
+                item.Kind + ": " + item.Name + "\n" + item.Id + "\n"
+                + State(inventory.Selection.IsEnabled(inventory.ServerId, item.Kind, item.Id)) + " -> "
+                + State(selection.IsEnabled(inventory.ServerId, item.Kind, item.Id))));
+        }
+        text += $"\n\nThis changes only what {AssistantNameDisplay.Current.Name} can use on this device. No permissions or connections change. Review pending actions again.";
         review.Children.Clear();
         review.Children.Add(new TextBox
         {
@@ -275,7 +307,9 @@ internal sealed class McpCapabilityManagerEditorView : UserControl
             var included = tools.Count(item => selection.IsEnabled(inventory.ServerId, item.Kind, item.Id));
             return "Server " + inventory.ServerName + ". " + included.ToString(CultureInfo.InvariantCulture)
                 + " tools included and " + (tools.Length - included).ToString(CultureInfo.InvariantCulture)
-                + " excluded. This only changes which tools " + AssistantNameDisplay.Current.Name
+                + " excluded. Server " + (server.IsChecked == true ? "on" : "off") + ". New tools "
+                + (defaults[McpCapabilityCategory.Tools].IsChecked == true ? "on" : "off")
+                + ". This only changes which tools " + AssistantNameDisplay.Current.Name
                 + " may consider; approvals and connections are unchanged. Say " + AssistantNameDisplay.Current.Name
                 + ", confirm mcp capabilities to save, or use the editor's buttons.";
         }, current =>
@@ -336,7 +370,7 @@ internal sealed class McpCapabilityManagerEditorView : UserControl
         owner.PropertyChanged += OwnerChanged;
         owner.Closed += OwnerClosed;
         using var cancellation = token.Register(() => Dispatcher.UIThread.Post(() => window.Close()));
-        var voiceHost = model as MainViewModel ?? (model as SessionsViewModel)?.McpCapabilityVoiceHost;
+        var voiceHost = inventory.HasInventory ? model as MainViewModel ?? (model as SessionsViewModel)?.McpCapabilityVoiceHost : null;
         var voiceTarget = window.VoiceTarget(admitted);
         try
         {

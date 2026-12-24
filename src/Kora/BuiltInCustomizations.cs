@@ -1,15 +1,16 @@
 using Kora.Core.Customizations;
+using Kora.Definitions.Instructions;
 using Kora.Definitions.Prompts;
 using Kora.Definitions.Skills;
 
 namespace Kora;
 
-// The skills and prompts bundled with Kora, as read-only customization sources with their packaged files.
+// Bundled read-only sources with their packaged files.
 internal static class BuiltInCustomizations
 {
     internal static IReadOnlyList<CustomizationSnapshot> Load()
     {
-        var found = new List<CustomizationSnapshot>();
+        var found = new List<CustomizationSnapshot>(EmbeddedInstructionCatalogue.Load());
         foreach (var package in EmbeddedSkillCatalogue.Load().Packages)
         {
             var primary = package.Manifest.Files.Single(file => file.Kind is "instructions").Name;

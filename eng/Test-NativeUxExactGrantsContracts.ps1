@@ -47,6 +47,21 @@ $tokens = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($driver, [ref]$tokens, [ref]$errors)
 if ($errors.Count -ne 0) { throw ($errors.Message -join "`n") }
 $passed.Add('Exact native driver parses without execution')
+foreach ($suffix in 'Exact', 'ExactBatch') {
+    $review = $ast.Find({ param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq "Review-$suffix"
+    }, $true)
+    $confirm = $ast.Find({ param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq "Confirm-$suffix"
+    }, $true)
+    $invoke = { param($node)
+        $node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -ceq 'Invoke-Named'
+    }
+    if (!$review -or !$confirm -or $review.Body.Find($invoke, $true) -or $confirm.Body.FindAll($invoke, $true).Count -ne 1) {
+        throw "Review-$suffix must be passive and Confirm-$suffix must invoke exactly one separate removal."
+    }
+}
+$passed.Add('Single and batch review wait for an independent removal action without acknowledgement toggles')
 function Assert-PageDiscoveryBody {
     param([Management.Automation.Language.ScriptBlockAst] $Body)
     $commands = @($Body.FindAll({ param($node)
@@ -233,23 +248,22 @@ Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 & {
     # Mock page sequences: the store filters after each bounded advance, so loaded pages may be empty before or after matches.
     $script:grantWindow = [pscustomobject]@{ SyntheticContractOnly = $true }
-    foreach ($name in 'Exact-PageState', 'Exact-Cursor', 'Wait-ExactReady', 'Next-Exact', 'Exact-AllIds', 'Select-Exact') {
+    foreach ($name in 'Exact-PageState', 'Exact-PageNumber', 'Wait-ExactReady', 'Next-Exact', 'Exact-AllIds', 'Select-Exact', 'Assert-ExactRevoked') {
         $definition = $ast.Find({ param($node)
             $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name
         }, $true)
         if ($null -eq $definition) { throw "Paging helper $name is required." }
         . ([scriptblock]::Create($definition.Extent.Text))
     }
-    $continueEmpty = 'No matches on this page. Choose Next page to check more saved records.'
+    $continueEmpty = 'Choose Next page to check more saved records.'
     $continueRows = 'More saved records may match. Choose Next page to check.'
     $lastRows = 'No more saved records in this view.'
     $lastEmpty = 'No matches on this last page. Choose Refresh to return to the first page.'
     $noneFirst = 'No saved permissions match this view.'
     $failed = 'The permission-grant operation could not be confirmed. Refresh the list, then check the current permission.'
-    function Cursor { param([int] $Number) '00000000-0000-4000-8000-{0:x12}' -f $Number }
     function Page {
-        param([string[]] $Ids, [string] $Message, [string] $Cursor, [bool] $Next, [bool] $Loaded = $true)
-        @{ Ids = @($Ids); Message = $Message; Cursor = $Cursor; Next = $Next; Loaded = $Loaded }
+        param([string[]] $Ids, [string] $Message, [string] $Number, [bool] $Next, [bool] $Loaded = $true)
+        @{ Ids = @($Ids); Message = $Message; Number = $Number; Next = $Next; Loaded = $Loaded }
     }
     $sim = @{ pages = @(); page = 0; actions = 0; refreshes = 0; selected = $null; inspected = $null; wrongInspection = $false }
     function Current { $sim.pages[$sim.page] }
@@ -260,24 +274,27 @@ Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
     function Get-NamedElement {
         param($Root, [string] $Name, [switch] $Prefix)
         switch -CaseSensitive ($Name) {
-            'Refresh permission inventory: exact page and device URI rules' { return Control (Current).Loaded }
+            'Refresh permissions' { return Control (Current).Loaded }
             'Read next bounded exact grant page' { return Control ((Current).Loaded -and (Current).Next) }
         }
         throw "Unexpected mocked control: $Name"
+    }
+    function Exact-Present {
+        param([string] $Name)
+        if ($Name.EndsWith(' (0)', [StringComparison]::Ordinal)) {
+            if ((Current).Message -ceq '' -and $Name -cne (Current)['Missing']) { return Control $true }
+            return
+        }
+        if ($Name -cne 'Read next bounded exact grant page') { throw 'Unexpected conditional control.' }
+        if ((Current).Next) { return Control (Current).Loaded }
     }
     function Exact-Text {
         param([string] $Name)
         switch -CaseSensitive ($Name) {
             'Exact grant operation status' { return "Exact grant operation status: $((Current).Message)" }
-            'Exact inventory query scan bounds, omitted rows and continuation: ' {
-                return "Exact inventory query scan bounds, omitted rows and continuation: Matches in this page: $((Current).Ids.Count); advanced through exact ID: $((Current).Cursor); row scan bound reached: False"
-            }
+            'Permissions page: ' { return "Permissions page: Page $((Current).Number)" }
         }
         throw "Unexpected mocked text: $Name"
-    }
-    function Open-ExactExpander {
-        param([string] $Header)
-        if ($Header -cne 'Troubleshooting filters') { throw 'Paging opened an unexpected expander.' }
     }
     function Check-Native {
         param([bool]$Condition, [string]$Description)
@@ -326,71 +343,80 @@ Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
         }
     }
 
-    $result = Run @((Page @('a', 'b') $continueRows (Cursor 1) $true), (Page @('c') $lastRows (Cursor 2) $false)) { Next-Exact; $sim.page }
+    $result = Run @((Page @('a', 'b') $continueRows 1 $true), (Page @('c') $lastRows 2 $false)) { Next-Exact; $sim.page }
     if ($result -ne 1 -or $sim.actions -ne 1 -or $sim.refreshes -ne 0) {
         throw 'Next must advance exactly once, observe changed IDs and wait for readiness without refresh/retry.'
     }
     $passed.Add('Deterministic Next advances once and preserves the next page without refresh or action retry')
 
-    $result = Run @((Page @() $continueEmpty (Cursor 50) $true), (Page @('a', 'b') $lastRows (Cursor 52) $false)) { Exact-AllIds }
+    $result = Run @((Page @() $continueEmpty 1 $true), (Page @('a', 'b') $lastRows 2 $false)) { Exact-AllIds }
     if ((@($result.ids | Sort-Object) -join ',') -cne 'a,b' -or ($result.pageSizes -join ',') -cne '0,2' -or $sim.actions -ne 1 -or $sim.refreshes -ne 1) {
         throw 'An empty filtered first page must continue to later matches.'
     }
-    $result = Run @((Page @('a', 'b') $continueRows (Cursor 50) $true), (Page @() $lastEmpty (Cursor 52) $false)) { Exact-AllIds }
+    $result = Run @((Page @('a', 'b') $continueRows 1 $true), (Page @() $lastEmpty 2 $false)) { Exact-AllIds }
     if ((@($result.ids | Sort-Object) -join ',') -cne 'a,b' -or ($result.pageSizes -join ',') -cne '2,0' -or $sim.actions -ne 1) {
         throw 'Matches followed by a valid empty terminal page must finish with the earlier matches.'
     }
-    $result = Run @((Page @() $continueEmpty (Cursor 50) $true), (Page @() $continueEmpty (Cursor 100) $true),
-        (Page @('c') "$lastRows" (Cursor 101) $false)) { Exact-AllIds }
+    $result = Run @((Page @() $continueEmpty 1 $true), (Page @() $continueEmpty 2 $true),
+        (Page @('c') "$lastRows" 3 $false)) { Exact-AllIds }
     if ((@($result.ids) -join ',') -cne 'c' -or ($result.pageSizes -join ',') -cne '0,0,1' -or $sim.actions -ne 2) {
-        throw 'Consecutive empty loaded pages must be followed by their advanced cursors.'
+        throw 'Consecutive empty loaded pages must advance the displayed page number.'
     }
-    $result = Run @((Page @('a') "$continueRows Only the first 50 file-access rules are shown." (Cursor 50) $true),
-        (Page @('b') 'Only the first 50 file-access rules are shown.' (Cursor 52) $false)) { Exact-AllIds }
-    if ((@($result.ids | Sort-Object) -join ',') -cne 'a,b') { throw 'The file-access overflow note must not hide the page continuation.' }
+    $result = Run @((Page @('a') $continueRows 1 $true), (Page @('b') $lastRows 2 $false)) { Exact-AllIds }
+    if ((@($result.ids | Sort-Object) -join ',') -cne 'a,b') { throw 'The continuation must advance both independent permission sources.' }
     $passed.Add('Deterministic paging follows empty pages before matches, finishes on a valid empty terminal page and keeps the bounded aggregate')
 
-    Refuse @((Page @('a') $continueRows (Cursor 50) $true), (Page @() $failed (Cursor 50) $false)) { Exact-AllIds } 'advanced store cursor' 'failed next page'
-    Refuse @((Page @('a') $continueRows (Cursor 50) $true), (Page @() $continueEmpty (Cursor 52) $true $false)) { Exact-AllIds } 'advanced store cursor' 'pending next page'
+    Refuse @((Page @('a') $continueRows 1 $true), (Page @() $failed 1 $false)) { Exact-AllIds } 'advanced page number' 'failed next page'
+    Refuse @((Page @('a') $continueRows 1 $true), (Page @() $continueEmpty 2 $true $false)) { Exact-AllIds } 'advanced page number' 'pending next page'
     Refuse @((Page @() $failed 'none' $false)) { Exact-AllIds } 'requires a loaded page' 'failed first page'
-    Refuse @((Page @('a') $continueRows (Cursor 50) $false)) { Exact-AllIds } 'requires a loaded page' 'continuation status without an enabled Next'
-    Refuse @((Page @() $continueEmpty (Cursor 50) $true), (Page @('a') $lastRows (Cursor 50) $false)) { Exact-AllIds } 'advanced store cursor' 'unchanged cursor after Next'
-    Refuse @((Page @() $continueEmpty (Cursor 50) $true), (Page @('a') $lastRows 'none' $false)) { Exact-AllIds } 'advanced store cursor' 'unadvanced cursor after Next'
+    Refuse @((Page @('a') $continueRows 1 $false)) { Exact-AllIds } 'requires a loaded page' 'continuation status without an enabled Next'
+    Refuse @((Page @() $continueEmpty 1 $true), (Page @('a') $lastRows 1 $false)) { Exact-AllIds } 'advanced page number' 'unchanged page after Next'
+    Refuse @((Page @() $continueEmpty 1 $true), (Page @('a') $lastRows 3 $false)) { Exact-AllIds } 'advanced page number' 'skipped page after Next'
     Refuse @((Page @() $noneFirst 'none' $false)) { Exact-AllIds } 'empty aggregate is not success' 'empty seeded aggregate'
-    Refuse @((Page @() $continueEmpty (Cursor 50) $true), (Page @() $lastEmpty (Cursor 52) $false)) { Exact-AllIds } 'empty aggregate is not success' 'empty pages throughout'
-    Refuse @((Page @('a') $continueRows (Cursor 50) $true), (Page @('a') $lastRows (Cursor 52) $false)) { Exact-AllIds } 'duplicated an exact ID' 'duplicate across pages'
-    Refuse @((Page @(1..51 | ForEach-Object { "id$_" }) $lastRows (Cursor 51) $false)) { Exact-AllIds } 'at most 50 records' 'oversized page'
-    Refuse @(1..53 | ForEach-Object { Page @("id$_") $continueRows (Cursor $_) $true }) { Exact-AllIds } '52-page bound' 'unbounded continuation'
+    Refuse @((Page @() $continueEmpty 1 $true), (Page @() $lastEmpty 2 $false)) { Exact-AllIds } 'empty aggregate is not success' 'empty pages throughout'
+    Refuse @((Page @('a') $continueRows 1 $true), (Page @('a') $lastRows 2 $false)) { Exact-AllIds } 'duplicated an exact ID' 'duplicate across pages'
+    Refuse @((Page @(1..51 | ForEach-Object { "id$_" }) $lastRows 1 $false)) { Exact-AllIds } 'at most 50 records' 'oversized page'
+    Refuse @(1..53 | ForEach-Object { Page @("id$_") $continueRows $_ $true }) { Exact-AllIds } '52-page bound' 'unbounded continuation'
     $passed.Add('Deterministic paging rejects failed, pending, inconsistent, unadvanced, duplicate, oversized, unbounded and empty-aggregate sequences')
 
-    Run @((Page @() $continueEmpty (Cursor 50) $true), (Page @('a') $lastRows (Cursor 52) $false)) { Select-Exact 'a' }
+    Run @((Page @() $continueEmpty 1 $true), (Page @('a') $lastRows 2 $false)) { Select-Exact 'a' }
     if ($sim.inspected -cne 'a' -or $sim.actions -ne 1) { throw 'Selection must follow an empty page to the later exact ID.' }
-    Refuse @((Page @() $continueEmpty (Cursor 50) $true), (Page @('a') $lastRows (Cursor 52) $false)) { Select-Exact 'missing' } 'was not discovered' 'missing exact ID after exhaustion'
-    Refuse @((Page @('a') $lastRows (Cursor 50) $false)) { $sim.wrongInspection = $true; Select-Exact 'a' } 'fresh exact ID inspection' 'wrong inspected exact ID'
+    Refuse @((Page @() $continueEmpty 1 $true), (Page @('a') $lastRows 2 $false)) { Select-Exact 'missing' } 'was not discovered' 'missing exact ID after exhaustion'
+    Refuse @((Page @('a') $lastRows 1 $false)) { $sim.wrongInspection = $true; Select-Exact 'a' } 'fresh exact ID inspection' 'wrong inspected exact ID'
     Refuse @((Page @() $failed 'none' $false)) { Select-Exact 'a' } 'requires a loaded page' 'failed page during selection'
     $passed.Add('Deterministic selection follows empty pages, rejects a missing ID after exhaustion, a wrong inspected ID and a failed page')
 
-    & {
-        $script:summary = ''
-        function Exact-Text { param([string] $Name) "Exact inventory query scan bounds, omitted rows and continuation: $script:summary" }
-        $script:summary = "Matches in this page: 0; advanced through exact ID: $(Cursor 7); continuation: more"
-        if ((Exact-Cursor) -cne (Cursor 7)) { throw 'The page cursor parser must return one lowercase advanced ID.' }
-        $script:summary = 'Matches in this page: 0; advanced through exact ID: none; continuation: end'
-        if ((Exact-Cursor) -cne 'none') { throw 'The page cursor parser must report an unadvanced page.' }
-        foreach ($bad in "advanced through exact ID: $((Cursor 0xabc).ToUpperInvariant());", 'no cursor',
-            "advanced through exact ID: $(Cursor 7); advanced through exact ID: $(Cursor 8);") {
-            $script:summary = $bad
-            $failure = $null
-            try { Exact-Cursor | Out-Null } catch { $failure = $_ }
-            if ($null -eq $failure) { throw "The page cursor parser accepted malformed summary: $bad" }
-        }
-        $passed.Add('Page cursor parser accepts one lowercase advanced ID or none and rejects absent, repeated or malformed cursors')
+    foreach ($bad in 'none', '0', '1 2', '01', '1; Page 2') {
+        Refuse @((Page @() $continueEmpty $bad $true)) { Exact-PageNumber } 'page number is invalid' 'invalid page number'
     }
+    $removed = @{ Id = 'a'; Revision = 2; UseCount = 0; Reason = 'explicit-user-revocation' }
+    Assert-ExactRevoked @{ Revoked = @($removed) } 'a'
+    Refuse @() { Assert-ExactRevoked @{ Revoked = @($removed) } 'b' } 'explicit revocation' 'wrong revocation identity'
+    Refuse @() { Assert-ExactRevoked @{ Revoked = @($removed, $removed) } 'a' } 'explicit revocation' 'duplicate revocation receipt'
+    $removed.UseCount = 1
+    Refuse @() { Assert-ExactRevoked @{ Revoked = @($removed) } 'a' } 'explicit revocation' 'changed use count'
+    $passed.Add('Page number and exact synthetic revocation receipts reject incorrect or ambiguous evidence')
 
-    Run @((Page @() $lastEmpty (Cursor 52) $false)) { Wait-ExactReady }
+    Run @((Page @() $lastEmpty 2 $false)) { Wait-ExactReady }
+    $missingBadge = Page @() '' 'none' $false
+    $missingBadge.Missing = 'Websites (0)'
+    Refuse @($missingBadge) { Wait-ExactReady } 'pending or failed reads are not empty pages' 'missing zero badge'
+    Run @((Page @() '' 'none' $false)) { Wait-ExactReady }
+    $result = Run @((Page @() '' 1 $true), (Page @('a') $lastRows 2 $false)) { Exact-AllIds }
+    if (($result.pageSizes -join ',') -cne '0,1' -or $sim.actions -ne 1) { throw 'Zero badges must preserve the next bounded page.' }
+    foreach ($empty in 'No permissions for this conversation', $lastEmpty) {
+        Run @((Page @() $empty 'none' $false)) { Wait-ExactReady }
+        Refuse @((Page @() $empty 1 $true)) { Wait-ExactReady } 'pending or failed reads are not empty pages' 'empty claim with a continuation'
+        Refuse @((Page @() "$empty Only the first 50 file-access rules are shown." 'none' $false)) { Wait-ExactReady } 'pending or failed reads are not empty pages' 'partial empty claim'
+    }
+    foreach ($unverified in 'Reading saved permissions…',
+        'Permissions are private. Reopen Permissions when Kora can show private information.',
+        "Kora couldn't read the saved permissions. Choose Refresh to reload the list.") {
+        Refuse @((Page @() $unverified 'none' $false)) { Wait-ExactReady } 'pending or failed reads are not empty pages' 'unverified inventory'
+    }
     Refuse @((Page @() $failed 'none' $false)) { Wait-ExactReady } 'pending or failed reads are not empty pages' 'failed read readiness'
     Refuse @((Page @() "Filters changed. Prior results, selection, history and single/batch confirmations retired. Refresh to validate and read a new exact query." 'none' $false)) { Wait-ExactReady } 'pending or failed reads are not empty pages' 'retired filter readiness'
-    $passed.Add('Readiness accepts a loaded empty page and rejects failed or retired reads')
+    $passed.Add('Readiness accepts loaded empty pages and verified empty scopes, not partial empty claims, private, pending, failed or retired reads')
 }
 Write-ProofJson @{
     schema = 1; status = 'Pass'; tests = @($passed); windowsLaunched = $false; desktopInputSent = $false

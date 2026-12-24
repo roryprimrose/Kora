@@ -291,7 +291,8 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
         panel.Children.Add(button);
     }
 
-    internal void SetSource(CustomizationSource? source, bool recovery, bool originalRegistered = true, bool owned = false)
+    internal void SetSource(CustomizationSource? source, bool recovery, bool originalRegistered = true, bool owned = false,
+        bool disabled = false)
     {
         if (!ReferenceEquals(shownSource, source))
         {
@@ -312,7 +313,8 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
         Editor.IsReadOnly = !writable || recovery;
         actions["Save"].IsEnabled = writable;
         actions["Reload"].IsEnabled = writable;
-        SetSaveAsCopyAvailable(source is not null && !recovery && !mcp);
+        SetSaveAsCopyAvailable(source is { IsRequiredInstruction: false } && !recovery && !mcp);
+        Editor.TextWrapping = source is { IsRequiredInstruction: true } ? TextWrapping.Wrap : TextWrapping.NoWrap;
         actions["Create Kora adaptation"].IsEnabled = source?.Kind == CustomizationKind.Skill && !recovery;
         actions["Review recovery"].IsEnabled = writable && !mcp;
         SetItemMenu(source, recovery, owned);
@@ -329,10 +331,10 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
         var copilotSelection = source?.Kind is CustomizationKind.Skill or CustomizationKind.Agent;
         actions["Run selected with Copilot"].IsVisible = copilotSelection;
         actions["Stop selected Copilot request"].IsVisible = copilotSelection;
-        actions["Run selected with Copilot"].IsEnabled = copilotSelection && !recovery && source?.UnavailableReason is null;
+        actions["Run selected with Copilot"].IsEnabled = copilotSelection && !disabled && !recovery && source?.UnavailableReason is null;
         actions["Run selected with Claude"].IsVisible = copilotSelection;
         actions["Stop selected Claude request"].IsVisible = copilotSelection;
-        actions["Run selected with Claude"].IsEnabled = copilotSelection && !recovery && source?.UnavailableReason is null;
+        actions["Run selected with Claude"].IsEnabled = copilotSelection && !disabled && !recovery && source?.UnavailableReason is null;
         CopilotTarget.IsVisible = copilotSelection;
         CopilotTarget.IsEnabled = copilotSelection && !recovery;
         Request.IsEnabled = (writable || copilotSelection) && !recovery && !mcp;
@@ -404,12 +406,12 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
                 button.Click += (_, _) => { SelectedSource = source; select(source); };
                 var row = new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 8 };
                 row.Children.Add(button);
-                if (source.UnavailableReason is null)
+                if (source.UnavailableReason is null && !source.IsRequiredInstruction)
                 {
                     var use = new ToggleSwitch
                     {
-                        OnContent = string.Empty,
-                        OffContent = string.Empty,
+                        OnContent = "On",
+                        OffContent = "Off",
                         IsChecked = !off,
                         VerticalAlignment = VerticalAlignment.Center,
                     };

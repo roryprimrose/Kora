@@ -1,6 +1,7 @@
 ﻿using System.ComponentModel;
 using System.Diagnostics;
 
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
@@ -148,6 +149,52 @@ public sealed class McpCapabilityManagerTests
     }
 
     [Fact]
+    public Task ChangingTheDefaultKeepsHiddenToolsAndDoesNotChangeOtherGroupsOrSaveWithoutReview() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var listener = Listen();
+            var owner = new Window();
+            owner.Show();
+            try
+            {
+                var inventory = McpCapabilityManagerView.FromInventory(Inventory());
+                inventory = inventory with
+                {
+                    Items = inventory.Items.Add(new(McpCapabilityKind.Tool, "post", "Post", "{}", "Unsupported definition.")),
+                };
+                var pending = McpCapabilityManagerWindow.ShowAsync(owner, new Changes(), inventory, static () => true,
+                    TestContext.Current.CancellationToken, "Search", McpCapabilityCategory.Tools);
+                var dialog = owner.OwnedWindows.Single();
+                var automatic = dialog.GetLogicalDescendants().OfType<ToggleSwitch>().Single(toggle =>
+                    string.Equals(AutomationProperties.GetName(toggle), "Automatically enable new tools", StringComparison.Ordinal));
+                automatic.IsChecked.Should().BeTrue();
+                automatic.IsChecked = false;
+                var summary = dialog.GetLogicalDescendants().OfType<TextBlock>().Single(block =>
+                    block.Text?.StartsWith("Tools:", StringComparison.Ordinal) == true);
+                summary.Text.Should().Contain("All (2 of 2)").And.Contain("1 unavailable");
+                var first = dialog.GetLogicalDescendants().OfType<CheckBox>().Single(check => Equals(check.Content, "Tool: Search"));
+                first.IsChecked = false;
+                summary.Text.Should().Contain("Some (1 of 2)");
+                Click(dialog, "Disable all Tools");
+                summary.Text.Should().Contain("None (0 of 2)");
+                first.IsChecked = true;
+                automatic.IsChecked = true;
+                summary.Text.Should().Contain("Some (1 of 2)");
+                inventory.Selection.Categories.Should().BeEmpty();
+                Click(dialog, "Review changes");
+                pending.IsCompleted.Should().BeFalse();
+                Click(dialog, "Confirm Save of these preferences");
+                var saved = await pending;
+                saved!.ServerIncluded.Should().BeTrue();
+                saved.Selection.IsEnabled(inventory.ServerId, McpCapabilityKind.Tool, "search").Should().BeTrue();
+                saved.Selection.IsEnabled(inventory.ServerId, McpCapabilityKind.Tool, "post").Should().BeFalse();
+                saved.Selection.IsEnabled(inventory.ServerId, McpCapabilityKind.Tool, "future").Should().BeTrue();
+                saved.Selection.IsEnabled(inventory.ServerId, McpCapabilityKind.Resource, "data://item").Should().BeTrue();
+            }
+            finally { owner.Close(); }
+        });
+
+    [Fact]
     public async Task ActiveFilterDoesNotNarrowCategoryBulkChangesOrDiscardIndividualDraftChoices()
     {
         await HeadlessSession.RunAsync(async () =>
@@ -214,7 +261,7 @@ public sealed class McpCapabilityManagerTests
                 checkboxes.Single(check => Equals(check.Content, "ResourceTemplate: Files")).IsChecked.Should().BeFalse();
                 checkboxes.Single(check => Equals(check.Content, "Resource: Reference")).IsChecked = true;
                 dialog.GetLogicalDescendants().OfType<TextBlock>().Should().Contain(block =>
-                    block.Text != null && block.Text.StartsWith("Resources: mixed", StringComparison.Ordinal));
+                    block.Text == "Resources: Some (1 of 2)");
                 checkboxes.Single(check => Equals(check.Content, "Server enabled in Kora")).IsChecked = false;
                 pending.IsCompleted.Should().BeFalse();
                 Click(dialog, "Review changes");

@@ -33,6 +33,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests
         using var root = fixture.Root();
         var scenario = new ToolScenario(fixture, 1, framing, capture: true) { Fault = fault };
         await using var transport = await scenario.Open();
+        AssertSystemInstruction(fixture.Client.Configuration!);
         var first = await transport!.CompleteAsync(scenario.Request([]), Token);
         first.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
         var calls = first.Message.Should().BeOfType<ModelAssistantToolCalls>().Which;

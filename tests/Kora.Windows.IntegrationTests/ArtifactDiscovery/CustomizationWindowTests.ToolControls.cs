@@ -21,6 +21,69 @@ namespace Kora.Windows.IntegrationTests.ArtifactDiscovery;
 
 public sealed partial class CustomizationWindowTests
 {
+    [Fact]
+    public Task ServerSwitchWorksWithoutDiscoveryAndPreservesSelectionsButRefusesChangedConfiguration() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = OwnedSession();
+            await fixture.InitializeAsync();
+            await using var admission = new InstructionControlAdmission(fixture.Interactions, fixture.Interactions, new HostTaskCoordinator(fixture.Tasks));
+            var profile = Path.Combine(fixture.LocalRoot, "external-profile");
+            var file = Path.Combine(profile, "Code", "User", "mcp.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            await File.WriteAllTextAsync(file, """{"servers":{"sample":{"url":"https://example.com/mcp"}}}""", fixture.Token);
+            var serverId = McpServerConfigurationService.CreateId(file, "sample");
+            var store = new WindowsCustomizationStore(fixture, profile, Path.Combine(fixture.LocalRoot, "external-user"));
+            var use = new ArtifactUsePreferences(fixture);
+            using var catalogue = EmbeddedArtifactCatalogue.Load();
+            var directories = new LocalArtifactDirectoryPreferences(fixture);
+            var settings = new ArtifactDirectoryConfigurationService(directories, fixture.Audit);
+            var policy = new McpCapabilityPreferences(use, directories, settings);
+            policy.SetCategoryEnabled(serverId, McpCapabilityCategory.Tools, false);
+            policy.SetToolEnabled(serverId, "search", true);
+            using var configuration = new McpServerConfigurationService(fixture, directories, profile, use, policy);
+            using var reload = new ArtifactCatalogueReloadService(catalogue, fixture, directories, settings,
+                configuration, NullLogger<ArtifactCatalogueReloadService>.Instance, profileRoamingRoot: profile);
+            var management = new CustomizationManagementService(store, admission, use, catalogue, fixture.Audit, settings);
+            using var controller = new CustomizationWindowController(fixture.Main, management, new Authoring(), catalogue, reload,
+                () => true, () => 1, NullLogger<CustomizationWindowController>.Instance,
+                mcpConfiguration: configuration, mcpSettings: settings);
+            var windows = new List<CustomizationWindow>();
+            using var observe = Window.WindowOpenedEvent.AddClassHandler<CustomizationWindow>((window, _) => windows.Add(window));
+            controller.Bind();
+            controller.Open();
+            await controller.WaitForOperation();
+            var owner = windows.Single();
+            owner.Kind = CustomizationKind.McpServer;
+            McpCapabilityManagerWindow Review(bool enabled)
+            {
+                owner.GetLogicalDescendants().OfType<Button>().Single(button => Equals(button.Content, "Review server switch"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var dialog = owner.OwnedWindows.Single().Should().BeOfType<McpCapabilityManagerWindow>().Subject;
+                dialog.GetLogicalDescendants().OfType<CheckBox>().Single().IsChecked = enabled;
+                dialog.GetLogicalDescendants().OfType<ToggleSwitch>().Should().BeEmpty();
+                Click(dialog, "Review changes");
+                return dialog;
+            }
+
+            var enable = Review(true);
+            policy.IsServerEnabled(serverId).Should().BeFalse();
+            Click(enable, "Confirm Save of these preferences");
+            await controller.WaitForOperation();
+            policy.IsToolEnabled(serverId, "search").Should().BeTrue();
+            policy.IsToolEnabled(serverId, "new").Should().BeFalse();
+            Click(Review(false), "Confirm Save of these preferences");
+            await controller.WaitForOperation();
+            policy.IsToolEnabled(serverId, "search").Should().BeFalse();
+            policy.IsToolSelected(serverId, "search").Should().BeTrue();
+            var stale = Review(true);
+            await File.WriteAllTextAsync(file, """{"servers":{"sample":{"url":"https://example.org/mcp"}}}""", fixture.Token);
+            Click(stale, "Confirm Save of these preferences");
+            await controller.WaitForOperation();
+            policy.IsServerEnabled(serverId).Should().BeFalse();
+            policy.IsToolSelected(serverId, "search").Should().BeTrue();
+        });
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -52,6 +115,8 @@ public sealed partial class CustomizationWindowTests
             using var controller = new CustomizationWindowController(fixture.Main, management, new Authoring(), catalogue, reload,
                 () => true, () => 1, NullLogger<CustomizationWindowController>.Instance,
                 mcpConfiguration: configuration, mcpSettings: settings);
+            var links = new List<(string ServerId, McpCapability Item)>();
+            controller.OpenCapabilityPermissions = (server, item) => links.Add((server, item));
             var windows = new List<CustomizationWindow>();
             using var observe = Window.WindowOpenedEvent.AddClassHandler<CustomizationWindow>((window, _) => windows.Add(window));
             controller.Bind();
@@ -64,6 +129,11 @@ public sealed partial class CustomizationWindowTests
             var row = owner.GetLogicalDescendants().OfType<Button>().Single(button => Equals(button.Content, "Tool: " + id));
             row.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var selected = owner.SelectedCapability;
+            owner.GetLogicalDescendants().OfType<Button>().Single(button => Equals(button.Content, "Saved permissions"))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await controller.WaitForOperation();
+            links.Should().ContainSingle().Which.Should().Be((KoraMcpCatalog.ServerId, selected!.Capability));
+            policy.IsToolEnabled(KoraMcpCatalog.ServerId, id).Should().BeTrue();
             owner.Editor.Text = "unsaved source buffer";
             owner.Request.Text = "unsaved editing request";
             owner.Search.Text = id;

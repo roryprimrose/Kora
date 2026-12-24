@@ -12,6 +12,8 @@ internal sealed partial class SessionInteractionView
     private bool selectingDocumentTab;
     private long documentTabRevision;
     private DetailContentReference? openingDocumentReference;
+    private DetailContentReference? SelectedDocumentReference => permissionReader?.Reference ?? permissions?.Tab.Reference
+        ?? activeDetails?.Reference ?? activeEvidenceReference ?? openingDocumentReference;
     internal Func<SessionContentTab, Func<bool>, Task>? ReopenHostDocumentAsync { get; set; }
 
     private bool AdmitDocumentTab(SessionDocumentTab candidate)
@@ -42,12 +44,14 @@ internal sealed partial class SessionInteractionView
         try
         {
             DocumentTabs.Items.Clear();
-            var session = observedModel?.SelectedSessionRecord?.Authority.SessionId;
-            foreach (var tab in documentTabs.Where(tab => tab.Session == session))
+            var authority = observedModel?.SelectedSessionRecord?.Authority;
+            foreach (var tab in documentTabs.Where(tab => tab.Session == authority?.SessionId
+                && (tab is not PermissionsTab scoped || scoped.Authority == authority)))
             {
                 var title = new TextBlock { Text = tab.Title, MaxWidth = 220, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
                 var open = new Button { Name = "OpenDocumentTab", Content = title, Tag = tab };
-                Avalonia.Automation.AutomationProperties.SetName(open, "Read exact document tab " + tab.Title);
+                Avalonia.Automation.AutomationProperties.SetName(open, tab is PermissionsTab
+                    ? "Conversation permissions" : "Read exact document tab " + tab.Title);
                 open.Click += OnOpenDocumentTab;
                 var close = new Button { Name = "CloseDocumentTab", Content = "x", Tag = tab, Margin = new(6, 0, 0, 0) };
                 Avalonia.Automation.AutomationProperties.SetName(close, "Close document tab " + tab.Title);
@@ -64,16 +68,44 @@ internal sealed partial class SessionInteractionView
         finally { selectingDocumentTab = false; }
     }
 
+    private bool IsCurrentTabButton(Button button) => DocumentTabs.Items.OfType<TabItem>()
+        .Any(item => item.Header is StackPanel header && header.Children.Contains(button));
+
     private void OnCloseDocumentTab(object? sender, RoutedEventArgs args)
     {
-        if (sender is not Button { Tag: SessionDocumentTab tab }) { return; }
+        if (sender is not Button { Tag: SessionDocumentTab tab, IsEffectivelyVisible: true } button || !IsCurrentTabButton(button)
+            || !documentTabs.Any(item => ReferenceEquals(item, tab))
+            || observedModel?.SelectedSessionRecord?.Authority.SessionId != tab.Session) { return; }
         args.Handled = true;
         Interlocked.Increment(ref documentTabRevision);
+        documentTabs.Remove(tab);
+        if (tab is PermissionReaderTab && permissions is { } presentation)
+        {
+            if (permissionReader == tab || DocumentTabs.SelectedItem is TabItem item && ReferenceEquals(item.Tag, tab))
+            { ShowPermissionInventory(presentation); }
+            else { PresentDocumentTabs(SelectedDocumentReference); FocusDocumentTab(); }
+            return;
+        }
+        if (tab is PermissionsTab && permissions?.Tab == tab)
+        {
+            HideDetailsAndRestoreFocus();
+            if (DocumentTabs.ItemCount > 0) { RevealRemainingTabs(); }
+            return;
+        }
         if (activeDetails?.Reference == tab.Reference || activeEvidenceReference == tab.Reference
             || openingDocumentReference == tab.Reference) { HideDetails(); }
-        documentTabs.Remove(tab);
         readingPositions.Remove(tab.Reference);
-        PresentDocumentTabs(activeDetails?.Reference);
+        PresentDocumentTabs(SelectedDocumentReference);
+        if (!DetailsVisible && DocumentTabs.Items.OfType<TabItem>().Any(item => item.Tag is PermissionsTab))
+        { RevealRemainingTabs(); }
+        else if (DetailsVisible) { FocusDocumentTab(); }
+    }
+
+    private void RevealRemainingTabs()
+    {
+        DetailsHeading.Text = "Details";
+        RevealDetails();
+        DocumentTabs.Focus();
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
@@ -91,7 +123,7 @@ internal sealed partial class SessionInteractionView
     private async void OnOpenDocumentTab(object? sender, RoutedEventArgs args)
     {
         args.Handled = true;
-        if (sender is Button { Tag: SessionDocumentTab tab, IsEffectivelyVisible: true })
+        if (sender is Button { Tag: SessionDocumentTab tab, IsEffectivelyVisible: true } button && IsCurrentTabButton(button))
         { await (Operation = OpenDocumentTabAsync(tab)); }
     }
 
@@ -99,8 +131,22 @@ internal sealed partial class SessionInteractionView
     {
         if (!documentTabs.Any(item => ReferenceEquals(item, tab))
             || activeDetails?.Reference == tab.Reference || activeEvidenceReference == tab.Reference
-            || observedModel is not { } model || TopLevel.GetTopLevel(this) is not ResponseWindow window)
+            || observedModel is not { } model || model.SelectedSessionRecord?.Authority.SessionId != tab.Session
+            || TopLevel.GetTopLevel(this) is not ResponseWindow window)
         { return; }
+        if (tab is PermissionsTab scoped)
+        {
+            if (model.SelectedSessionRecord?.Authority != scoped.Authority) { return; }
+            await OpenConversationPermissionsAsync(model, window.CaptureSessionWorkspacePresentation());
+            return;
+        }
+        if (tab is PermissionReaderTab reader)
+        {
+            if (permissions is not { } presentation || presentation.Tab != reader.Owner || !presentation.Admitted()) { return; }
+            Interlocked.Increment(ref documentTabRevision);
+            await presentation.View.OpenDocumentAsync(reader.Row, reader.Path);
+            return;
+        }
         HideDetails();
         openingDocumentReference = tab.Reference;
         var revision = Interlocked.Read(ref documentTabRevision);

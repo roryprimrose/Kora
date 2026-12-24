@@ -75,22 +75,30 @@ connector.
 The Customizations MCP Servers page shows built-in Kora tools and any external capability metadata admitted during an explicit Session discovery.
 Its existing Search field also filters those rows by name, exact item identity, source or group; category filtering changes visibility only.
 
-Select an admitted capability row and choose **Review selected server capabilities** to edit that server's saved parent/category/item choices through the shared manager. The built-in catalogue needs no delegated account or invented HTTPS endpoint.
-External editing still requires its original current discovery receipt; expired or retired metadata cannot authorize a save.
+Choose **Edit selections** under a server, or select a capability and choose **Review selected server capabilities**.
+For a configured server without a current list, **Review server switch** changes only whether Kora includes that server.
+It doesn't connect or discover anything. If its source is off, switch the source on too.
+To change individual external items, first get a current list in Sessions.
 
 After **Review MCP options**, select an included server and, for HTTPS only, a delegated account, then choose **Manage MCP servers**. Approve connection and bounded metadata discovery; this does not read resource bodies, retrieve prompt messages or invoke tools.
 
-The private manager groups **Tools**, **Resources** (including resource templates), and **Prompts**. Capability preferences default enabled. A server's master enabled choice suppresses all categories without discarding child selections.
-**Enable all / Disable all** within a category replaces its individual exceptions and sets the default for newly discovered entries. Individual checkboxes produce a mixed selection.
+**Server enabled in Kora** controls **Tools**, **Resources** (including templates) and **Prompts** together.
+Turn it off to block all three. Turn it back on to restore your selections.
+Turning off every tool leaves the server, resources and prompts alone.
 
-Category-wide actions apply to the entire category, including items hidden by a live filter. Clearing a filter changes visibility only; it does not discard individual draft choices or change the category's default.
+- **All**, **Some** and **None** count selections in the whole group, including items hidden by search.
+  An unavailable item can be selected but can't be used. **None found** means the server offered the group but returned no items.
+- **Automatically enable new tools** starts on. Switch it off to choose new tools yourself without changing the tools already listed.
+  Resources and prompts have their own switches. Kora remembers explicit choices even if an item disappears and returns.
+- **Enable all** or **Disable all** resets individual choices for the entire group, including hidden items, and changes the default for new items too.
+- If a tool changes but keeps its name, its selection can stay the same. A permission for an earlier tool definition doesn't approve a changed one.
 
 Choose **Review changes**, inspect the server/category/item changes, then separately confirm Save. Closing or cancelling writes nothing. These device-local preferences do not change another application's MCP configuration.
 Excluded and unsupported items are not offered for use; enabled does not mean connected, authorized, automatically read or inserted into every model request.
 
 In the one open server editor, tool rows have separate visible numbers in inventory order. Say your configured assistant name followed by `mcp include 1,3` or `mcp exclude 2` to change only that draft. Unknown numbers or numbers hidden by the current filter refuse the entire edit.
 
-After each numbered change, the assistant speaks only the server name, included/excluded tool counts and the consideration-only effect; it never speaks tool names or descriptions. Separately say the assistant name followed by `confirm mcp capabilities` to use the existing Confirm Save step. A changed draft needs a new numbered change and completed readback.
+After each numbered change, the assistant reads back the server name, server switch, tool counts and new-tool default, not tool names or descriptions. Separately say the assistant name followed by `confirm mcp capabilities` to use the existing Confirm Save step. A changed draft needs a new numbered change and completed readback.
 
 If speech is forbidden or unavailable, or the owner, privacy, call policy or current review changes, use the editor's buttons or start a fresh review. Generic `yes` does not confirm. Spoken answers retain voice audit attribution, including an editor opened by a click; connections and approvals are unchanged.
 

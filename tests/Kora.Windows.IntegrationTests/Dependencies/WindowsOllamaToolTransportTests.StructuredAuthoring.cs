@@ -20,10 +20,12 @@ public sealed partial class WindowsOllamaToolTransportTests
         {
             model = Model, done = true, message = new { role = "assistant", content = answer },
         })));
-        var reply = await f.Transport.CompleteAsync(f.Request(toolMode: ModelToolMode.None, outputFormat: format), Token);
+        var request = f.Request(toolMode: ModelToolMode.None, outputFormat: format);
+        var reply = await f.Transport.CompleteAsync(request, Token);
         reply.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
         reply.Message.Should().BeOfType<ModelFinalResponse>().Which.Answer.Should().Be(answer);
         using var sent = JsonDocument.Parse(f.Bodies.Should().ContainSingle().Subject);
+        AssertSystemInstruction(sent.RootElement, request.Context.SystemPolicy);
         var physicalSchema = sent.RootElement.GetProperty("format");
         JsonElement.DeepEquals(physicalSchema, ModelOutputSchemas.GetSchema(format)!.Value).Should().BeTrue();
         if (format == ModelOutputFormat.PromptTemplateProposal)

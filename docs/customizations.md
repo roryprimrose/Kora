@@ -89,7 +89,14 @@ Each type has three source groups:
 - **User**: supported Copilot skill folders and VS Code/VS Code Insiders user
   profile sources. The source path distinguishes identical names and profiles.
 
-Each item has a switch on the right; see [disable or enable Kora use](#disable-or-enable-kora-use).
+To read the rule for sensitive data, open **Customizations > Instructions > Built-in**
+and select **Keep secrets out of scripts and definitions**. It's always on and
+read-only. It tells the model to use named parameters, not secret values, and
+to stop if there's no approved way to supply a secret securely. It doesn't
+provide a secure input method or check generated code. Review scripts before
+running them. Never paste secrets into chat or command arguments.
+
+Optional items have a switch on the right; see [disable or enable Kora use](#disable-or-enable-kora-use).
 An item that can't be used shows the reason instead of a switch. Select the item
 itself to inspect it in the editor.
 
@@ -128,8 +135,10 @@ In **MCP Servers**, the same input additionally filters built-in Kora tools and 
 Capability matching uses names, exact item identities and displayed source/group labels, not schemas or content. Without an admitted capability snapshot, ordinary artifact filtering/counts remain unchanged.
 A hidden selected row is not silently replaced; private closure removes the snapshot and blocks late repopulation.
 
-Select one capability and **Review selected server capabilities** to review server/category/item consideration choices. A category's **Enable all / Disable all** applies to every item, including filter-hidden rows, and sets the default for new entries.
-Saving requires separate confirmation; filtering never saves or supplies permission ([capability management](mcp-transport.md#choose-which-capabilities-kora-may-consider)).
+Choose **Edit selections** under a server, or select a capability and choose **Review selected server capabilities**.
+Each group shows **All**, **Some** or **None** selected across the full list, even when you filter it.
+The server switch turns all groups off or restores your selections. It doesn't grant permission to run them.
+See [MCP selections](mcp-transport.md#choose-which-capabilities-kora-may-consider) for new items and servers without a current list.
 
 Built-in groups can
 be empty for a type. Selecting an artifact reads its complete bounded file set as
@@ -455,13 +464,17 @@ Each stage needs its exact separate reply; generic "yes" does not save. **Kora, 
 
 ## Disable or enable Kora use
 
-When an item's switch is on, Kora uses it whenever you ask for it, by name,
-from the list or by voice. This includes Kora's own instructions and prompts; there
-is no separate review before using them. Asking is your permission for that use. Turn the switch
-off to stop Kora using it, including a built-in. The choice persists in
-device-local Kora preferences across restarts without changing definition
-content or another application's settings. Actions an item takes that need
-their own approval, such as MCP tool calls, web pages or scripts, still ask.
+Turn an item **On** to use it when you ask by name, from the list or by voice.
+You don't need to grant permission just to select a prompt, instruction, skill or agent.
+Kora still checks what it can read and run. An enabled item can have no saved permissions.
+
+Turn it **Off** to stop new use, including for optional built-in items. Switching it off keeps saved permissions;
+turning it back on doesn't resume an earlier request or approval. Only permissions that still match can apply.
+Switches are saved on this device. They don't change the files or another application's settings.
+
+Open a saved item's **More actions** menu and choose **Saved permissions**. For an MCP tool,
+select the tool and choose **Saved permissions**. Removing a permission doesn't turn the item off.
+See [Permission grants](settings.md#permission-grants) for what each permission covers.
 
 If an item's file changes outside Kora after you turned it on or saved it in
 Kora, the list shows **Changed outside Kora** under its name. The item is still
@@ -475,19 +488,13 @@ it does not re-enable runtime use.
 Disabling and re-enabling does not revive an earlier MCP connection, tool or
 invocation review; start a new workflow.
 
-Turning the switch on is your confirmation for the item's current source and
-removes only Kora's exclusion; no separate review opens. For file-backed catalogue
-entries it records that primary revision on this computer. New or externally changed entries need a fresh review;
-restoring an observed retired version does not restore its previous permission.
-It does not bypass source registration, skill compatibility, agent runtime qualification, MCP inclusion,
-authentication or other existing admission. Newly edited User sources are not
-automatically registered for Kora runtime use. An allowed artifact can therefore
-still be unavailable; the window displays that distinction.
+An enabled item can still need a registered source, compatible software or a signed-in account.
+If an executable skill or script changes, its previous permission can't approve the new version.
+Restoring an old file doesn't restore a revoked permission.
 
-Typed `disable example agent` or `enable example MCP server` selects the same
-item and opens a source-qualified review before changing it. Files are retained
-when disabled. For MCP servers, which servers and capabilities Kora may consider
-is chosen separately with **Review selected server capabilities**.
+Typed `disable example agent` or `enable example MCP server` changes the item's switch.
+For MCP servers, turning on the source doesn't include the server automatically.
+Use **Review server switch** to include a configured server before discovery.
 
 Windows may roam definition content, not these local reviews. See
 [Data storage and roaming profiles](data-storage.md) before editing on multiple

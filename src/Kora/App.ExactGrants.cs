@@ -1,3 +1,4 @@
+using Kora.Application.Configuration;
 using Kora.Application.Interaction;
 using Kora.Application.ViewModels;
 using Kora.Core.Storage;
@@ -18,5 +19,8 @@ public sealed partial class App
                 && !OwnershipBridge.IsHandoffRecoveryRequired,
             Services.GetRequiredService<ILogger<ExactGrantsViewModel>>(),
             Services.GetRequiredService<PermissionGrantManagementService>(),
-            Services.GetRequiredService<FileAccessManagement>());
+            Services.GetRequiredService<FileAccessManagement>(),
+            Services.GetRequiredService<McpServerConfigurationService>(),
+            Services.GetRequiredService<ArtifactUsePreferences>(),
+            Services.GetRequiredService<McpCapabilityPreferences>());
 }

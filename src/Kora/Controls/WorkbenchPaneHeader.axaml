@@ -1,7 +1,17 @@
 <UserControl x:Class="Kora.Controls.WorkbenchPaneHeader"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Kora.Controls"
     x:Name="Header">
+  <UserControl.Styles>
+    <Style Selector="TextBlock#PaneSubtitle">
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+    <Style Selector="controls|WorkbenchPaneHeader.permissions TextBlock#PaneSubtitle">
+      <Setter Property="Foreground" Value="{DynamicResource KoraForegroundBrush}" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+  </UserControl.Styles>
   <Border x:Name="Frame" MinHeight="72" Padding="30,8" BorderThickness="0,0,0,1"
           BorderBrush="{DynamicResource KoraHeaderBorderBrush}"
           Background="{DynamicResource KoraWindowBackgroundBrush}">
@@ -22,7 +32,7 @@
         <TextBlock x:Name="PaneTitle" Text="{Binding #Header.Heading}" TextWrapping="Wrap"
                    FontSize="20" FontWeight="SemiBold" />
         <TextBlock x:Name="PaneSubtitle" Text="{Binding #Header.Subtitle}" TextWrapping="Wrap"
-                   Classes="muted" FontSize="11" />
+                   Classes="muted" />
       </StackPanel>
     </Grid>
   </Border>

@@ -111,7 +111,15 @@ Kora doesn't automatically select a search result.
 Right-click a session, or focus it and press **Shift+F10** or the **Menu** key.
 Opening the menu leaves your current conversation open. Choose an action to
 work with that row's session, even if another session has the same name.
-Choose **Permissions...** to check permissions for that conversation.
+Choose **Permissions...** for an active conversation, or select the
+**Conversation permissions** shield in Chat. Compact Chat expands and opens
+the **Permissions** tab in Details. Choose the shield again to return to that tab.
+
+These permissions apply only to this conversation and end when you mark it
+done. **View script** opens the saved script in a separate read-only tab.
+Closing a tab doesn't remove a permission. Closing the last tab hides Details;
+Chat stays expanded until you collapse it. For permissions that apply across
+conversations, choose **Manage saved permissions**.
 
 To change a title, choose **Rename**, enter the new name and choose **Rename**
 to save it. Renaming a Done session leaves it Done.
@@ -295,9 +303,9 @@ placing two unreadable panes side by side. **Conversation** releases Details and
 to the same unsent composer; **Show details** explicitly reopens an eligible
 source. Resizing and switching views never submit text or read another session.
 
-The Workbench has a vertical activity rail of icons with tooltips. From the top:
-**Sessions**, **Permissions**, **Audit**, **Logs** and
-**Customizations**; **Settings** and **Help** sit at the bottom. The current view's icon is
+The Workbench has a vertical activity rail of icons with tooltips. At the top are
+**Sessions**, **Customizations**, **Permissions** and **Audit**.
+At the bottom are **Settings**, **Logs** and **Help**. The current view's icon is
 highlighted across its full button, with a selected edge band. A dot on **Sessions** shows that a question or permission prompt is waiting in any session,
 and a **Pending reviews** icon appears only while hidden review tabs exist. The normal Settings, Help,
 permission inventory, evidence, shared customization editor and Activity use this same window. The existing

@@ -11,7 +11,12 @@ internal sealed partial class NativeQuestionHost
     /// Publishes one script permission proposal for its own invocation, lets retained grants decide it, or shows
     /// the native question and waits for its answer. Voice uses a bound interpretation; the complete script stays on screen.
     /// </summary>
-    internal async Task<ScriptPermissionPresentation> RequestScriptPermissionAsync(ScriptPermissionReview review,
+    internal Task<ScriptPermissionPresentation> RequestScriptPermissionAsync(ScriptPermissionReview review,
+        HostRevision generation, Func<bool> admitted, Func<NativeQuestionViewModel, Task> present, CancellationToken token) =>
+        authorization.PresentScriptAsync(review, (live, current, cancellation) =>
+            RequestScriptPermissionCoreAsync(live, generation, current, present, cancellation), admitted, token);
+
+    private async Task<ScriptPermissionPresentation> RequestScriptPermissionCoreAsync(ScriptPermissionReview review,
         HostRevision generation, Func<bool> admitted, Func<NativeQuestionViewModel, Task> present, CancellationToken token)
     {
         var request = review.Proposal.Request;

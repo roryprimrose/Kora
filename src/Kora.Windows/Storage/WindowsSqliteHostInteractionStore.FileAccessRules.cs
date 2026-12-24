@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 
 using Kora.Core.Auditing;
+using Kora.Core.Authorization;
 using Kora.Core.Authorization.FileAccess;
 using Kora.Core.Authorization.SessionPermission;
 using Kora.Core.Diagnostics;
@@ -74,7 +75,12 @@ public sealed partial class WindowsSqliteHostInteractionStore : IFileAccessRuleS
                         changes: [.. payloads.Select(item => FileAccessChange(item.Rule, item.Payload))],
                         fileAccessRequestedRules: commit.ReviewedRules.IsDefault ? null
                             : [.. commit.ReviewedRules.Select(rule => FileAccessChange(rule, HostInteractionCodec.Encode(rule)))]);
-                    foreach (var (rule, payload) in payloads) { WriteFileAccessRule(connection, transaction, rule, payload, sequence); }
+                    foreach (var (rule, payload) in payloads)
+                    {
+                        WriteFileAccessRule(connection, transaction, rule, payload, sequence);
+                        if (rule.Lifetime == OperationGrantScope.Session)
+                        { changedPermissions.GetOrCreateValue(transaction).Add(rule.SessionId); }
+                    }
                     Commit(transaction, request, cancellationToken, admitted);
                     storage.Complete(HostOperationOutcome.Completed);
                     return commit;

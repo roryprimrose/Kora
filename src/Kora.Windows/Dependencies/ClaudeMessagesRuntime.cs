@@ -163,7 +163,7 @@ public sealed partial class ClaudeMessagesRuntime : IClaudeToolTurnRuntime, ICla
 
     private static List<ChatMessage> CreateMessages(ModelContextEnvelope context, SelectedHostedDefinition? selection = null)
     {
-        List<ChatMessage> messages = [new(ChatRole.System, context.SystemPolicy)];
+        List<ChatMessage> messages = [new(ChatRole.System, SensitiveDataInstruction.ApplyTo(context.SystemPolicy))];
         if (selection is not null) { messages.Add(new(ChatRole.User, selection.SourceText)); }
         messages.Add(new(ChatRole.User, HasHostedHistory(context)
             ? Kora.Core.Conversation.HostedConversationHistoryContext.NativeInput(context) : context.UserRequest));

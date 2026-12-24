@@ -6,6 +6,7 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 
 using Kora.Application.ViewModels;
+using Kora.Core.Hosting;
 
 namespace Kora;
 
@@ -26,6 +27,23 @@ public sealed partial class ResponseWindow
         SessionWorkspace.UpdateResponsiveLayout();
         return IsExpanded && IsSessionWorkspacePresented;
     }
+    internal bool ShowConversationPermissions(HostId<SessionIdentity> target, ExactGrantsView view,
+        Func<bool> admitted, Action close)
+    {
+        bool Current() => !sessionWindowClosed && IsSessionWorkspacePresented && viewModel.CanRevealPrivatePresentation
+            && SessionWorkspace.DataContext is SessionsViewModel { SelectedSessionRecord: { } selected }
+            && selected.Authority.IsActive && selected.Authority.SessionId == target && admitted();
+        if (!Current()) { return false; }
+        if (!IsExpanded) { SetExpanded(true, preservePresentation: true, openChat: false); }
+        if (!PrepareDetailsLayout() || !Current() || !SessionWorkspace.ShowConversationPermissions(view, Current, close))
+        { return false; }
+        UpdateLayout();
+        return Current() && view.IsEffectivelyVisible;
+    }
+
+    internal void RemoveConversationPermissions(ExactGrantsView view) =>
+        SessionWorkspace.RemoveConversationPermissions(view);
+
     internal Func<bool> CaptureSessionListPresentation()
     {
         var epoch = sessionPresentationEpoch;
@@ -275,7 +293,8 @@ public sealed partial class ResponseWindow
         {
             scaleFitRequested = false;
             Interlocked.Increment(ref sessionPresentationEpoch);
-            if (!IsVisible) { SessionWorkspace.HideDetails(); }
+            if (!IsVisible || WindowState == WindowState.Minimized && SessionWorkspace.HasConversationPermissions)
+            { SessionWorkspace.HideDetails(); }
         }
     }
 }

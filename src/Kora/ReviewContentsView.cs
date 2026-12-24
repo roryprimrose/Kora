@@ -41,7 +41,7 @@ internal sealed class ReviewContentsView : UserControl
         };
         AutomationProperties.SetName(DocumentText, "Exact read-only file contents");
 
-        BuildTree();
+        BuildTree(Tree, contents, documents);
         Tree.SelectionChanged += (_, _) => ShowSelected();
 
         var heading = new StackPanel { Spacing = 2 };
@@ -114,13 +114,13 @@ internal sealed class ReviewContentsView : UserControl
         Display(document);
     }
 
-    private void BuildTree()
+    internal static void BuildTree(TreeView tree, ReviewContents contents, Dictionary<TreeViewItem, ReviewDocument> documents)
     {
         var folders = new Dictionary<string, TreeViewItem>(StringComparer.Ordinal);
         foreach (var document in contents.Documents.OrderBy(TreeOrder, StringComparer.OrdinalIgnoreCase))
         {
             var segments = document.Segments;
-            ItemCollection siblings = Tree.Items;
+            ItemCollection siblings = tree.Items;
             var prefix = string.Empty;
             for (var index = 0; index < segments.Length - 1; index++)
             {

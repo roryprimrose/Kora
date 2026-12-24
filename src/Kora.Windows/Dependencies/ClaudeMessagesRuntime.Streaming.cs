@@ -63,7 +63,7 @@ public sealed partial class ClaudeMessagesRuntime
                 var answer = new StringBuilder();
                 ChatFinishReason? finishReason = null;
                 await foreach (var update in chat.GetStreamingResponseAsync(
-                    [new ChatMessage(ChatRole.System, context.SystemPolicy), new ChatMessage(ChatRole.User, context.UserRequest)],
+                    CreateMessages(context),
                     CreateChatOptions(profile, outputLimit), token).ConfigureAwait(false))
                 {
                     token.ThrowIfCancellationRequested();

@@ -17,6 +17,7 @@ internal sealed partial class CustomizationWindowController
     private readonly Dictionary<string, McpDisplayedServer> displayedServers = new(StringComparer.Ordinal);
     private long capabilityPresentationRevision;
     private bool publishingCapabilities;
+    private McpDisplayedServer? requestedServer;
 
     internal void ObserveMcpCapabilities(McpCapabilityInventory inventory)
     {
@@ -45,10 +46,22 @@ internal sealed partial class CustomizationWindowController
                     mcpConfiguration.IsServerSelected(server.Id)), server.Source, "Built-in", server.IsIncluded));
             }
             else if (externalInventories.TryGetValue(server.Id, out var inventory)
-                && inventory.Source.SourceControlRevision == mcpConfiguration.SourceControlRevision(server.Id))
+                && inventory.Source.SourceControlRevision == mcpConfiguration.SourceControlRevision(server.Id)
+                && inventory.Consumed == 0 && inventory.ExpiresAt > TimeProvider.System.GetUtcNow())
             {
                 displayedServers.Add(server.Id, McpDisplayedServer.FromInventory(inventory,
                     mcpConfiguration.IsServerSelected(server.Id), server.IsIncluded));
+            }
+            else
+            {
+                externalInventories.Remove(server.Id);
+                var ambiguous = servers.Count(other => string.Equals(server.Name, other.Name, StringComparison.Ordinal)
+                    && string.Equals(server.Source, other.Source, StringComparison.OrdinalIgnoreCase)) > 1;
+                displayedServers.Add(server.Id, new(new(server.Id, server.Name + " (" + server.Source + ")",
+                    [], selection, new(false, false, false), mcpConfiguration.IsServerSelected(server.Id), HasInventory: false),
+                    server.Source, "External", server.IsIncluded,
+                    ambiguous ? "Two servers have this name and file name. Give them distinct names and refresh." : null)
+                    { SourceRevision = mcpConfiguration.SourceControlRevision(server.Id) });
             }
         }
         foreach (var id in externalInventories.Keys.Where(id => !displayedServers.ContainsKey(id)).ToArray())
@@ -58,11 +71,14 @@ internal sealed partial class CustomizationWindowController
 
     private async Task ManageCapabilities(Func<bool> current, CancellationToken token)
     {
-        if (window?.SelectedCapability is not { } selected || mcpConfiguration is null || mcpSettings is null
-            || !displayedServers.TryGetValue(selected.ServerId, out var displayed))
+        var requested = requestedServer;
+        var serverId = requested?.View.ServerId ?? window?.SelectedCapability?.ServerId;
+        if (window is null || serverId is null || mcpConfiguration is null || mcpSettings is null
+            || !displayedServers.TryGetValue(serverId, out var displayed)
+            || requested is not null && !ReferenceEquals(requested, displayed) || displayed.UnavailableReason is not null)
         { throw new InvalidOperationException("Select an exact admitted MCP capability row before managing its server."); }
         var revision = capabilityPresentationRevision;
-        var sourceRevision = mcpConfiguration.CaptureCapabilityRevision(selected.ServerId);
+        var sourceRevision = mcpConfiguration.CaptureCapabilityRevision(serverId);
         var origin = HostActivity.RequireCurrent().Request.Origin;
         bool Current() => current() && revision == capabilityPresentationRevision;
         var change = await McpCapabilityManagerWindow.ShowAsync(window.Owner, main, displayed.View, Current, token,
@@ -71,14 +87,29 @@ internal sealed partial class CustomizationWindowController
         if (change is null) { return; }
         if (change.Answer is { } answer && (!answer.Accepted || !answer.IsCurrent()))
         { throw new InvalidOperationException("The MCP capability answer is no longer current. Nothing was saved."); }
-        if (!string.Equals(sourceRevision, mcpConfiguration.CaptureCapabilityRevision(selected.ServerId), StringComparison.Ordinal))
+        if (!string.Equals(sourceRevision, mcpConfiguration.CaptureCapabilityRevision(serverId), StringComparison.Ordinal))
         { throw new InvalidOperationException("MCP preferences changed during review. Refresh before another proposal."); }
         publishingCapabilities = true;
         try
         {
-            if (!string.Equals(selected.ServerId, KoraMcpCatalog.ServerId, StringComparison.Ordinal))
+            if (!displayed.View.HasInventory)
             {
-                if (!externalInventories.TryGetValue(selected.ServerId, out var inventory) || mcpConversation is null)
+                // Server inclusion alone needs current registered metadata, never a discovery or a capability edit.
+                var registered = mcpConfiguration.Load();
+                if (displayed.SourceRevision != mcpConfiguration.SourceControlRevision(serverId)
+                    || !ReferenceEquals(change.Selection, displayed.View.Selection)
+                    || !registered.Any(item => string.Equals(item.Id, serverId, StringComparison.Ordinal)))
+                { throw new InvalidOperationException("The registered server changed during review."); }
+                RequireCurrent(Current, token);
+                using var commit = change.Answer?.BeginCommit();
+                mcpSettings.SetMcpServerIncluded(serverId, change.ServerIncluded,
+                    (change.Answer?.CommitOrigin(origin) ?? origin) == RequestOrigin.ActivatedVoice
+                        ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser);
+                commit?.Complete(HostOperationOutcome.Completed);
+            }
+            else if (!string.Equals(serverId, KoraMcpCatalog.ServerId, StringComparison.Ordinal))
+            {
+                if (!externalInventories.TryGetValue(serverId, out var inventory) || mcpConversation is null)
                 { throw new InvalidOperationException("External MCP metadata needs a fresh explicit Session discovery."); }
                 await mcpConversation.SaveMcpCapabilitiesAsync(inventory, change.Selection, change.ServerIncluded, Current, token, change.Answer);
             }
@@ -86,8 +117,8 @@ internal sealed partial class CustomizationWindowController
             {
                 RequireCurrent(Current, token);
                 using var commit = change.Answer?.BeginCommit();
-                mcpSettings.SetMcpCapabilities(selected.ServerId, change.ServerIncluded, change.Selection,
-                    displayed.View.Selection.Fingerprint(selected.ServerId),
+                mcpSettings.SetMcpCapabilities(serverId, change.ServerIncluded, change.Selection,
+                    displayed.View.Selection.Fingerprint(serverId),
                     (change.Answer?.CommitOrigin(origin) ?? origin) == RequestOrigin.ActivatedVoice
                         ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser);
                 commit?.Complete(HostOperationOutcome.Completed);
@@ -97,7 +128,14 @@ internal sealed partial class CustomizationWindowController
         RequireCurrent(current, token);
         RefreshCapabilityMetadata();
         RenderSources();
-        window.Status.Text = "MCP consideration preferences saved and verified. Existing authority, source-use vetoes and separate approvals are unchanged.";
+        window.Status.Text = "MCP choices saved and verified. Permissions are unchanged.";
+    }
+
+    private void ReviewServer(McpDisplayedServer server)
+    {
+        requestedServer = server;
+        try { Start("Mcp capabilities"); }
+        finally { requestedServer = null; }
     }
 
     private void RetireCapabilityMetadata(object? sender, EventArgs args)

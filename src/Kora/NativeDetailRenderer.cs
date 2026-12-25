@@ -66,7 +66,8 @@ internal sealed partial class NativeDetailRenderer(
         DetailContentReference? reference = null,
         NativeDetailFormat format = NativeDetailFormat.TextV1,
         IReadOnlyDictionary<string, UserDocumentationImage>? images = null,
-        bool guide = false)
+        bool guide = false,
+        bool preservePlainText = false)
     {
         var tables = kind == DetailContentKind.Markdown
             && format == NativeDetailFormat.PipeTablesV2 && pipeTablesAvailable;
@@ -142,6 +143,14 @@ internal sealed partial class NativeDetailRenderer(
         {
             return Fallback(source, "Structure", validation.Error, reference,
                 validation.Blocks, validation.Nodes, validation.Depth);
+        }
+        // Keep ordinary chat lines and spacing as typed unless Markdown actually transforms the text.
+        if (preservePlainText && document.Count > 0 && document.All(block =>
+            block is ParagraphBlock { Inline: { } paragraph } && paragraph.All(inline =>
+                inline is LiteralInline { IsFirstCharacterEscaped: false } or LineBreakInline { IsBackslash: false })))
+        {
+            render?.SetStatus(ActivityStatusCode.Ok);
+            return Success(source, [new(source, NativeTextStyle.Paragraph)], validation.Blocks, validation.Nodes, validation.Depth);
         }
         if (tables && ValidateTables(document, source) is { } tableError)
         {

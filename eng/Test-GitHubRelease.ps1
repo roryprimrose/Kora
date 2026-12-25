@@ -233,6 +233,18 @@ try {
     Assert ($global:KoraReleaseTestState.Writes.Count -eq $complete.Writes.Count) 'No-op publication changed assets.'
     Test-BatchReleaseSafety
 
+    $global:KoraReleaseTestState = New-ReleaseFixtureState
+    $uploadState = $global:KoraReleaseTestState
+    $setupName = "Kora-Setup-$version-win-x64.exe"
+    $uploadState.TimedOutAsset = $setupName
+    Reject { Invoke-Release Publish } "Upload timed out for $setupName"
+    Assert ($uploadState.Releases[0].draft -and $null -eq $uploadState.Tag -and
+        ($uploadState.Writes -join ',') -eq 'create,upload,upload,upload,upload') 'An uncertain upload continued or replayed publication.'
+    $uploadState.TimedOutAsset = ''
+    Invoke-Release Publish | Out-Null
+    Assert (-not $uploadState.Releases[0].draft -and
+        @($uploadState.Writes | Where-Object { $_ -eq 'upload' }).Count -eq 9) 'A later invocation did not reconcile the accepted upload.'
+
     foreach ($visibility in @('hidden', 'stale')) {
         $global:KoraReleaseTestState = New-ReleaseFixtureState
         if ($visibility -eq 'hidden') { $global:KoraReleaseTestState.HideCreatedDrafts = $true }

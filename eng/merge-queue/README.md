@@ -231,6 +231,12 @@ candidate artifacts are never relabeled. Independent publication is beta-only,
 with `make_latest=false`; semantic channel selection cannot regress merely because
 an older beta finishes later. Stable publication still requires the serial profile.
 
+The Ubuntu release jobs log each asset name before upload and bound each
+`gh` upload to five minutes (with five seconds for termination). An upload
+timeout fails publication without retrying the uncertain write, tagging, or
+promoting the draft. A later authorized invocation must read back the draft
+and verify any existing asset before continuing.
+
 The historical measured 45m41s cycle contained 24m17s of main qualification and
 19m46s of candidate validation. Removing the main-result barrier suggests 21m24s
 before new scheduling/record overhead, **not a measured post-change cadence**.

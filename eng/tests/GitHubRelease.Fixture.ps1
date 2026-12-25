@@ -9,7 +9,7 @@ function New-ReleaseFixtureState {
         Pages = @{}; UseNativeExit = $false; Annotated = @{}; HardStop = ''; ResultPath = ''
         HideCreatedDrafts = $false; CreateResponse = ''; DirectReadChange = ''; ReadTimeout = $false
         CompetingAfterCreate = $false; TagVisibilityDelayReads = 0
-        DriftBodyOnUpload = $false
+        DriftBodyOnUpload = $false; TimedOutAsset = ''
         SafetyRecords = @{}; SafetySequences = @{}; SafetyAfterUpload = @{}; SafetyAfterTag = @{}
     }
 }
@@ -100,6 +100,17 @@ jobs:
     }
     $state.SafetyRecords["$prefix/contents/.github/workflows/ci.yml?ref=$Revision"] =
         New-ReleaseSafetyFile '.github/workflows/ci.yml' $workflow
+}
+
+function timeout {
+    $arguments = $args
+    if ($arguments[2] -cne 'gh') { throw 'Unexpected bounded command.' }
+    $uploadArguments = $arguments[3..($arguments.Count - 1)]
+    & gh @uploadArguments
+    if ($LASTEXITCODE -eq 0 -and
+        [IO.Path]::GetFileName($uploadArguments[-1]) -ceq $global:KoraReleaseTestState.TimedOutAsset) {
+        $global:LASTEXITCODE = 124
+    }
 }
 
 function gh {

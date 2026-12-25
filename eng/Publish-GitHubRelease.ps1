@@ -410,9 +410,18 @@ $($generated.body)
     foreach ($name in $names) {
         if ($name -cin @($draft.assets | ForEach-Object name)) { continue }
         $encodedName = [Uri]::EscapeDataString($name)
-        Invoke-Gh -Arguments @('api', '--method', 'POST',
+        $uploadArguments = @('api', '--method', 'POST',
             "https://uploads.github.com/repos/$repository/releases/$draftId/assets?name=$encodedName",
-            '-H', 'Content-Type: application/octet-stream', '--input', (Join-Path $output $name)) | Out-Null
+            '-H', 'Content-Type: application/octet-stream', '--input', (Join-Path $output $name))
+        Write-Host "Uploading release asset: $name"
+        $response = @(& timeout --kill-after=5s 5m gh @uploadArguments 2>&1)
+        $exitCode = $LASTEXITCODE
+        if ($exitCode -in @(124, 137)) {
+            throw "Upload timed out for $name. The remote write is uncertain; publication stopped without retrying."
+        }
+        if ($exitCode -ne 0) {
+            throw "Upload failed for ${name}: $($response -join "`n")"
+        }
     }
     $draft = Get-ReleaseState -KnownReleaseId $draftId
     if ($null -eq $draft -or $draft.id -ne $draftId -or $draft.body -cne $draftBody) { throw 'Draft identity/body changed during upload.' }

@@ -1,5 +1,8 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.VisualTree;
 
 using AwesomeAssertions;
@@ -11,6 +14,80 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionsConversationTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task MarkdownPreviewAndConversationFormatBothRolesWithoutChangingSource(bool compact) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            const string question = "Brief response:\r\nQuestion\r\n\r\nDetailed response:\r\n- **Try *this*** with `code`";
+            const string answer = "Brief response:\nSummary\n\nDetailed response:\n# Result\n\n**Done**";
+            var adapter = new OriginalRequestAdapter { Answer = answer };
+            await using var composition = new Composition(f, adapter: adapter);
+            var model = composition.Model;
+            var owner = new SessionsPresentationOwner(model);
+            Window window = compact ? new CompactSessionWindow(model, owner) : new ChatTestWindow(model, owner);
+            window.Show();
+            try
+            {
+                await model.RefreshAsync();
+                await model.SelectAsync(model.Sessions.Single());
+                var editor = HostedSearchFixture.Composer(window);
+                var toggle = window.FindControl<ToggleButton>("PreviewMarkdown")!;
+                var preview = window.FindControl<ChatMarkdownBlock>("DraftPreview")!;
+                editor.Text = "![example](https://example.org/image.png)";
+                preview.Children.Should().BeEmpty();
+                toggle.IsChecked = true;
+                preview.Children.Should().ContainSingle().Which.Should().BeOfType<TextBlock>()
+                    .Which.Text.Should().Be(editor.Text, "images stay literal and never load");
+                editor.Text = "  first line\r\nsecond line  ";
+                preview.Children.OfType<TextBlock>().Single().Text.Should().Be(editor.Text);
+                editor.Text = question;
+                window.UpdateLayout();
+                preview.IsEffectivelyVisible.Should().BeTrue();
+                CheckQuestion(preview);
+                toggle.IsChecked = false;
+                preview.Children.Should().BeEmpty();
+                model.ComposerBody.Should().Be(question);
+                adapter.Calls.Should().Be(0);
+                f.Count("conversation_drafts").Should().Be(0);
+                toggle.IsChecked = true;
+                Click(window, compact ? "SubmitConversation" : "SubmitMessage");
+                await KeyboardSubmitOperation(window);
+                await model.ReadConversationAsync();
+                window.UpdateLayout();
+                preview.Children.Should().BeEmpty();
+                adapter.Calls.Should().Be(1);
+                var message = model.ConversationMessages.Should().ContainSingle().Which;
+                message.Body.Should().Be(question);
+                message.AssistantResponse!.Body.Should().Be(answer);
+                var blocks = window.GetVisualDescendants().OfType<ChatMarkdownBlock>()
+                    .Where(block => block.IsEffectivelyVisible && ReferenceEquals(block.DataContext, message)).ToArray();
+                CheckQuestion(blocks.Single(block => block.Name is "ContentUserText" or "OriginalMessageText"));
+                var reply = blocks.Single(block => block.Name is "ContentAssistantMarkdown" or "RetainedAssistantText");
+                var lines = reply.Children.OfType<TextBlock>().ToArray();
+                lines.Select(line => line.Inlines?.Text ?? line.Text).Should().Equal("Summary", "Result", "Done");
+                lines[1].FontSize.Should().BeGreaterThan(lines[0].FontSize);
+                lines[2].Inlines!.OfType<Span>().Single().FontWeight.Should().Be(FontWeight.Bold);
+            }
+            finally { owner.Revoke(); }
+
+            static void CheckQuestion(ChatMarkdownBlock block)
+            {
+                var lines = block.Children.OfType<TextBlock>().ToArray();
+                lines[0].Text.Should().Contain("Brief response:");
+                lines[1].Text.Should().Contain("Detailed response:");
+                lines[2].Inlines!.Text.Should().Be("- Try this with code");
+                var spans = lines[2].Inlines!.OfType<Span>().ToArray();
+                spans[0].FontWeight.Should().Be(FontWeight.Bold);
+                spans[0].Inlines.OfType<Span>().Single().FontStyle.Should().Be(FontStyle.Italic);
+                spans[1].FontFamily.Name.Should().Be("Consolas");
+            }
+        });
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -66,9 +143,10 @@ public sealed partial class SessionsConversationTests
                 else
                 {
                     workspace.UpdateLayout();
-                    workspace.Chat.GetVisualDescendants().OfType<TextBlock>().Single(text =>
-                        text.Name is "ContentUserText" && ReferenceEquals(text.DataContext, model.ConversationMessages.Single()))
-                        .Text.Should().Be(body + " edited", "Chat presents the retained original without a manual refresh");
+                    var question = workspace.Chat.GetVisualDescendants().OfType<ChatMarkdownBlock>().Single(block =>
+                        block.Name is "ContentUserText" && ReferenceEquals(block.DataContext, model.ConversationMessages.Single()));
+                    question.Markdown.Should().Be(body + " edited", "Chat receives the retained original without a manual refresh");
+                    question.Children.OfType<TextBlock>().Single().Text.Should().Be(body + " edited");
                 }
                 var displayed = model.ConversationMessages.Should().ContainSingle().Which;
                 displayed.Body.Should().Be(body + " edited");

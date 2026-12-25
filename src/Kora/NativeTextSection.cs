@@ -6,6 +6,7 @@ namespace Kora;
 
 internal sealed record NativeTextSection(string Text, NativeTextStyle Style)
 {
+    internal NativeClipboardNode? FormattedBlock { get; init; }
     internal IReadOnlyList<MarkdownStrikethroughSpan> Strikethrough { get; init; } = [];
     internal CodeSource? Code { get; init; }
     internal string? HeadingId { get; init; }

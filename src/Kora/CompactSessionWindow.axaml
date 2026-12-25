@@ -84,12 +84,28 @@
       <controls:ScrollableListBox x:Name="ConversationSearchResults" ItemsSource="{Binding ConversationSearchMessages}" MaxHeight="160"
           KeyboardNavigation.TabNavigation="Continue"
           ItemTemplate="{StaticResource ConversationMessageTemplate}"
-          AutomationProperties.Name="Shared exact retained conversation matches for the selected USER, HOST or ASSISTANT fields; complete inert text with separately admitted record actions" />
+          AutomationProperties.Name="Shared exact retained conversation matches for the selected USER, HOST or ASSISTANT fields; complete inert text with separately admitted record actions">
+        <controls:ScrollableListBox.Resources>
+          <DataTemplate x:Key="ConversationUserBody">
+            <TextBlock Name="OriginalMessageText" Text="{Binding Body}" TextWrapping="Wrap" Focusable="True" />
+          </DataTemplate>
+          <DataTemplate x:Key="ConversationAssistantBody">
+            <controls:NamedTextBlock Name="RetainedAssistantText" Text="{Binding AssistantResponse.Body}" TextWrapping="Wrap" Focusable="True"
+                AutomationProperties.Name="Complete finalized retained ASSISTANT text, inert read-only data separate from original USER and typed HOST status" />
+          </DataTemplate>
+        </controls:ScrollableListBox.Resources>
+      </controls:ScrollableListBox>
       <TextBlock Text="Kora sends your message to the AI service chosen in Settings, or this session's own choice. Tool permissions still apply. Kora blocks text that looks like a password or key but can't catch every secret. This window and the Sessions window share the same unsent message." TextWrapping="Wrap" />
       <TextBox x:Name="ConversationComposer" Text="{Binding ComposerBody, Mode=TwoWay}" AcceptsReturn="True"
           Height="110" TextWrapping="Wrap" IsEnabled="{Binding CanCompose}"
           PlaceholderText="Type your message (up to 4,096 characters)"
           AutomationProperties.Name="Shared exact-session memory draft, not question input or approval" />
+      <ToggleButton x:Name="PreviewMarkdown" Content="Preview" IsEnabled="{Binding CanCompose}"
+          ToolTip.Tip="Preview Markdown as you type" AutomationProperties.Name="Preview Markdown as you type" />
+      <ScrollViewer MaxHeight="120" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding #PreviewMarkdown.IsChecked}">
+        <local:ChatMarkdownBlock x:Name="DraftPreview" Kind="Preview" IsVisible="{Binding #PreviewMarkdown.IsChecked}"
+            Markdown="{Binding ComposerBody}" AutomationProperties.Name="Markdown preview" />
+      </ScrollViewer>
       <controls:NamedTextBlock x:Name="DraftSizeFeedback" Text="{Binding ComposerDraftSizeFeedback}" TextWrapping="Wrap"
           AutomationProperties.Name="Current editable shared conversation draft size and shape" />
       <local:SessionDictationButton IsEnabled="{Binding CanCompose}" />

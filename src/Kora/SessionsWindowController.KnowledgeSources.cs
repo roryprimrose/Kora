@@ -53,7 +53,7 @@ internal sealed partial class SessionsWindowController : ISessionKnowledgeSource
         if (!Exact() || current != target)
         { throw new InvalidOperationException("The conversation changed during opening. Choose it again in Sessions."); }
         var presented = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        KnowledgeSourceOperation = state.OpenKnowledgeSourceAsync(Exact, origin, () => presented.TrySetResult());
+        KnowledgeSourceOperation = state.OpenKnowledgeSourceAsync(Exact, surface, origin, () => presented.TrySetResult());
         await Task.WhenAny(presented.Task, KnowledgeSourceOperation);
         if (!presented.Task.IsCompletedSuccessfully || !Exact())
         { throw new InvalidOperationException("The source window couldn't open. Check Sessions and choose the conversation again."); }

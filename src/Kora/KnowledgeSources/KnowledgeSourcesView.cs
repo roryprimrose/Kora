@@ -91,8 +91,8 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         AutomationProperties.SetName(query, "Words to search for in the open source");
         AutomationProperties.SetName(status, "Knowledge sources status");
         status.FontWeight = Avalonia.Media.FontWeight.SemiBold;
-        status.Text = "Choose Reload list to see your knowledge sources. To add one, enter a name under Add a knowledge source "
-            + "and choose Choose folder.";
+        status.Text = "Choose Reload list to see your knowledge sources. To add one, enter a name under Add a knowledge source, "
+            + "then select the Choose folder button.";
         body.Children.Add(status);
         body.Children.Add(Button("Reload list", LoadAsync));
         sources.IsVisible = false;
@@ -197,7 +197,7 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         RetirePresentation();
         sources.ItemsSource = await manager.ListAsync(Eligible, lifetime.Token);
         status.Text = sources.ItemCount == 0
-            ? "You don't have any knowledge sources yet. To add one, enter a name under Add a knowledge source and choose Choose folder."
+            ? "You don't have any knowledge sources yet. To add one, enter a name under Add a knowledge source, then select the Choose folder button."
             : "List loaded. Select one source to manage it, or one or two sources to ask a question.";
         UpdateActions();
     }

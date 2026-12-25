@@ -458,10 +458,14 @@ public sealed class KnowledgeSourcesWindowTests
             window.Show();
             try
             {
+                window.GetVisualDescendants().OfType<TextBlock>().Single(item =>
+                    string.Equals(AutomationProperties.GetName(item), "Knowledge sources status", StringComparison.Ordinal))
+                    .Text.Should().Contain("select the Choose folder button").And.NotContain("choose Choose");
                 await Press(window, "Reload list");
                 window.GetVisualDescendants().OfType<TextBlock>().Single(item =>
                     string.Equals(AutomationProperties.GetName(item), "Knowledge sources status", StringComparison.Ordinal))
-                    .Text.Should().Contain("You don't have any knowledge sources yet").And.Contain("Choose folder");
+                    .Text.Should().Contain("You don't have any knowledge sources yet").And.Contain("select the Choose folder button")
+                    .And.NotContain("choose Choose");
                 window.GetVisualDescendants().OfType<ListBox>().Single().IsVisible.Should().BeFalse();
                 IsShown(window, "Open selected source").Should().BeFalse();
                 IsShown(window, "Search").Should().BeFalse();

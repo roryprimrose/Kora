@@ -26,11 +26,13 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
     internal void Close() => close?.Invoke();
 
     internal async Task OpenAsync(SessionWorkspaceEntry target, Func<bool> admitted, CancellationToken token,
-        RequestOrigin origin = RequestOrigin.LocalUi, Action? presented = null)
+        RequestOrigin origin = RequestOrigin.LocalUi, Action? presented = null, Window? presenter = null)
     {
         Kora.Application.Hosting.SessionConversationService.RequireOriginalSource(origin);
         if (close is not null) { throw new InvalidOperationException("Close the open knowledge source window first."); }
-        var parent = owner() ?? throw new InvalidOperationException($"{AssistantNameDisplay.Current.Name} couldn't open the knowledge source window. Try again.");
+        var parent = presenter ?? owner() ?? throw new InvalidOperationException($"{AssistantNameDisplay.Current.Name} couldn't open the knowledge source window. Try again.");
+        // Avalonia refuses to show a window whose owner is hidden, so fail before reading anything.
+        if (!parent.IsVisible) { throw new InvalidOperationException(SessionsViewModel.KnowledgeSourceSurfaceHidden); }
         await using var workflow = createWorkflow();
         var clock = time ?? TimeProvider.System;
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);

@@ -12,7 +12,7 @@ Choosing another type, leaving, hiding or minimizing Kora clears what's shown an
 
 ## Add a folder
 
-1. Enter a short name for the source. Kora copies only the files directly inside the folder unless you select **Include subfolders**. Then choose **Choose folder** and pick the folder.
+1. Enter a short name for the source. Kora copies only the files directly inside the folder unless you select **Include subfolders**. Then select the **Choose folder** button and pick the folder.
 2. Check the list of folders and files, their sizes and when they last changed. Kora hasn't read the files yet. Choose **Read these files** to continue.
 3. Check the contents of each file in the file selector. Choose **Save copy** within two minutes to keep it.
    Kora keeps the copy until you remove it. Deleting a conversation doesn't remove it.

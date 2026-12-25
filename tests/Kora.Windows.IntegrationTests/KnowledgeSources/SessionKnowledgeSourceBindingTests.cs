@@ -3,12 +3,17 @@ using System.Text.Json;
 using System.Reflection;
 using System.Diagnostics;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Kora.Application.Hosting;
 using Kora.Application.Infrastructure;
 using Kora.Application.KnowledgeSources;
 using Kora.Application.ViewModels;
 using Kora.Application.Context;
+using Kora.Application.Dependencies;
 using Kora.Core.Context;
 using Kora.Core.Dependencies;
 using Kora.KnowledgeSources;
@@ -160,6 +165,99 @@ public sealed class SessionKnowledgeSourceBindingTests
                 }
             });
         });
+
+    [Fact]
+    public Task ChatMenuOpensTheSourceWindowOverSessionsWhilePresenceIsHidden() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            await using var native = new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent());
+            await native.InitializeAsync();
+            native.Main.BindClipboardOwnershipGate(static () => true);
+            await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, async () =>
+            {
+                var target = await native.Sessions.CreateAsync(new("Menu conversation"), RequestOrigin.LocalUi, native.Token);
+                var retention = await native.Interactions.ReadRetentionAsync(target.Authority.SessionId, native.Token);
+                // Production owns this controller with the presence window, which is hidden while Sessions is expanded.
+                var presence = new Window();
+                var admission = new ForbiddenAdmission();
+                await using var conversation = new SessionConversationService(native.Interactions, native.Interactions,
+                    native.Sessions, native.Access, admission, native.Time, NullLogger<SessionConversationService>.Instance);
+                var sources = new SessionKnowledgeSourceController(native.Main, () => presence,
+                    () => SourceWorkflow(native), native.Time);
+                using var sessions = new SessionsWindowController(native.Main, native.Sessions, native.Evidence,
+                    native.Access, NullLogger<SessionsViewModel>.Instance, conversation: conversation, knowledgeSources: sources);
+                sessions.Bind();
+                var shown = new TaskCompletionSource<Window>(TaskCreationOptions.RunContinuationsAsynchronously);
+                ResponseWindow? workspace = null;
+                using var notification = Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
+                {
+                    if (window.Title is SessionKnowledgeSourceController.WindowTitle) { shown.TrySetResult(window); }
+                    if (window is ResponseWindow selected) { workspace = selected; }
+                });
+                sessions.Open();
+                var chat = workspace!.SessionView;
+                var model = (SessionsViewModel)chat.DataContext!;
+                try
+                {
+                    await model.SelectExactAsync(target.Authority.SessionId, static () => true, native.Token);
+                    await model.ReadConversationAsync();
+                    model.ComposerBody = "unsent question";
+                    Dispatcher.UIThread.RunJobs();
+                    model.CanCompose.Should().BeTrue(model.ConversationStatus);
+
+                    await model.OpenKnowledgeSourceAsync(static () => true, presence);
+                    model.Status.Should().Be(SessionsViewModel.KnowledgeSourceSurfaceHidden);
+                    shown.Task.IsCompleted.Should().BeFalse();
+                    model.SelectedSessionRecord.Should().Be(target);
+
+                    chat.FindControl<ToggleButton>("ChatMenuButton")!.IsChecked = true;
+                    Dispatcher.UIThread.RunJobs();
+                    var button = chat.FindControl<Button>("ConversationKnowledgeSource")!;
+                    foreach (var group in button.GetLogicalAncestors().OfType<Expander>()) { group.IsExpanded = true; }
+                    Dispatcher.UIThread.RunJobs();
+                    button.IsEffectivelyVisible.Should().BeTrue();
+                    button.IsEffectivelyEnabled.Should().BeTrue();
+                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var window = await shown.Task.WaitAsync(TimeSpan.FromSeconds(30), native.Token);
+
+                    window.Owner.Should().BeSameAs(workspace);
+                    window.IsVisible.Should().BeTrue();
+                    window.GetVisualDescendants().OfType<TextBlock>().Select(item => item.Text)
+                        .Should().Contain(text => text != null && text.Contains("Menu conversation", StringComparison.Ordinal));
+                    chat.Operation.IsCompleted.Should().BeFalse();
+                    model.SelectedSessionRecord.Should().Be(target);
+                    model.ComposerBody.Should().Be("unsent question");
+                    (await native.Interactions.ReadBinding(target.Authority.SessionId, native.Token)).Should().BeNull();
+                    (await native.Interactions.ReadRetentionAsync(target.Authority.SessionId, native.Token)).Should().Be(retention);
+                    (await native.Interactions.ReadConversationPageAsync(target.Authority.SessionId, null, 25, native.Token))
+                        .Messages.Should().BeEmpty();
+                    sources.Close();
+                    await chat.Operation;
+                    model.SelectedSessionRecord.Should().Be(target);
+                    model.ComposerBody.Should().Be("unsent question");
+                    admission.Calls.Should().Be(0);
+                }
+                finally
+                {
+                    sources.Close();
+                    await chat.Operation;
+                    workspace?.Close();
+                    presence.Close();
+                }
+            });
+        });
+
+    private sealed class ForbiddenAdmission : IModelTurnAdmission
+    {
+        internal int Calls { get; private set; }
+        public bool IsQuiescent => true;
+        public Task<ModelTurnAdmission> AdmitAsync(ModelTurnChoice choice, ModelContextEnvelope context,
+            ModelHandoffReview? review, CancellationToken token)
+        {
+            Calls++;
+            throw new InvalidOperationException("Opening the knowledge source window must not ask a model.");
+        }
+    }
 
     private static SessionKnowledgeSourceWorkflow SourceWorkflow(NativeUxFixtureSession native)
     {

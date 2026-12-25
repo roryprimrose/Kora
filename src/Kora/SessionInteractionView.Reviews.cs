@@ -126,7 +126,7 @@ internal sealed partial class SessionInteractionView
         {
             var current = CaptureChatSource();
             return () => current() && observedModel?.CanCompose == true
-                ? Run(model => model.OpenKnowledgeSourceAsync(current)) : Task.CompletedTask;
+                ? Run(model => model.OpenKnowledgeSourceAsync(current, TopLevel.GetTopLevel(this) as Window)) : Task.CompletedTask;
         });
         BindLifecycleButton(ShowRetention, async (model, current) =>
         {

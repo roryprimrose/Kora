@@ -11,7 +11,7 @@ public sealed partial class WindowsCustomizationStore
     private const int MaximumJournalBytes = 4 * 1024 * 1024;
     internal Action? BeforeCopyPublication { get; set; }
     internal Action? BeforePromptPublication { get; set; }
-    private sealed record Journal(CustomizationSource Source, string DirectoryIdentity, DiskFile[] Before, DiskFile[] After);
+    internal sealed record Journal(CustomizationSource Source, string DirectoryIdentity, DiskFile[] Before, DiskFile[] After);
     private string JournalDirectory => Path.Combine(paths.LocalRoot, "DefinitionTransactions");
     private static string JournalName(Target target) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(target.Source.Id))) + ".json";
@@ -185,8 +185,8 @@ public sealed partial class WindowsCustomizationStore
         return [new(target.FileName, new McpDefinitionDocument(original).Replace(target.Entry, files.Single().CopyBytes()), string.Empty)];
     }
 
-    private static bool SameBytes(IReadOnlyList<DiskFile> left, IReadOnlyList<DiskFile> right) =>
-        left.Count == right.Count && left.All(file => right.Any(other =>
+    private static bool SameBytes(IReadOnlyList<DiskFile> left, DiskFile[] right) =>
+        left.Count == right.Length && left.All(file => right.Any(other =>
             string.Equals(file.Name, other.Name, StringComparison.Ordinal) && file.Bytes.AsSpan().SequenceEqual(other.Bytes)));
 
     private static void RequireRecoverable(DiskState current, Journal journal)
@@ -244,7 +244,7 @@ public sealed partial class WindowsCustomizationStore
         return journal;
     }
 
-    private static Journal DeserializeJournal(byte[] bytes)
+    internal static Journal DeserializeJournal(byte[] bytes)
     {
         try
         {

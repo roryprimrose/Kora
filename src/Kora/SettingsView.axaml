@@ -598,35 +598,6 @@
               </Grid>
             </Border>
 
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.components" controls:SettingsSearch.Group="Input"
-                    controls:SettingsSearch.Value="{Binding SelectedSpeechInputProviderChoice.Label}">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
-                <TextBlock Text="Speech-to-text provider" Classes="settings-title" />
-                <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock Text="Choose what turns your speech into text. This does not change automatic listening."
-                             Classes="settings-description" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding SpeechInputStatus}" Classes="settings-description" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding SpeechInputProviderUnavailableReason}" Classes="settings-description" TextWrapping="Wrap" />
-                </StackPanel>
-                <ComboBox Grid.Row="1" Grid.Column="1" x:Name="SpeechInputProviderChoice"
-                          ItemsSource="{Binding SpeechInputProviderChoices}" SelectedItem="{Binding SelectedSpeechInputProviderChoice}"
-                          IsEnabled="{Binding CanChangeSpeechInputNative}" HorizontalAlignment="Stretch"
-                          PlaceholderText="No provider in use" AutomationProperties.Name="Speech-to-text provider"
-                          controls:SettingApply.Command="{Binding ApplySpeechInputProviderCommand}">
-                  <ComboBox.Styles>
-                    <Style Selector="ComboBoxItem" x:DataType="presentation:SpeechInputProviderChoice">
-                      <Setter Property="IsEnabled" Value="{Binding IsSelectable}" />
-                    </Style>
-                  </ComboBox.Styles>
-                  <ComboBox.ItemTemplate>
-                    <DataTemplate x:DataType="presentation:SpeechInputProviderChoice">
-                      <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
-                    </DataTemplate>
-                  </ComboBox.ItemTemplate>
-                </ComboBox>
-              </Grid>
-            </Border>
-
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.listening-permission" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding ListeningStatus}">
               <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
                 <TextBlock Text="Listening permission" Classes="settings-title" />
@@ -678,6 +649,35 @@
                     </MenuFlyout>
                   </controls:SettingActionsButton.Flyout>
                 </controls:SettingActionsButton>
+              </Grid>
+            </Border>
+
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.components" controls:SettingsSearch.Group="Input"
+                    controls:SettingsSearch.Value="{Binding SelectedSpeechInputProviderChoice.Label}">
+              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+                <TextBlock Text="Speech-to-text provider" Classes="settings-title" />
+                <StackPanel Grid.Row="1" Spacing="8">
+                  <TextBlock Text="Choose what turns your speech into text. This does not change automatic listening."
+                             Classes="settings-description" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding SpeechInputStatus}" Classes="settings-description" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding SpeechInputProviderUnavailableReason}" Classes="settings-description" TextWrapping="Wrap" />
+                </StackPanel>
+                <ComboBox Grid.Row="1" Grid.Column="1" x:Name="SpeechInputProviderChoice"
+                          ItemsSource="{Binding SpeechInputProviderChoices}" SelectedItem="{Binding SelectedSpeechInputProviderChoice}"
+                          IsEnabled="{Binding CanChangeSpeechInputNative}" HorizontalAlignment="Stretch"
+                          PlaceholderText="No provider in use" AutomationProperties.Name="Speech-to-text provider"
+                          controls:SettingApply.Command="{Binding ApplySpeechInputProviderCommand}">
+                  <ComboBox.Styles>
+                    <Style Selector="ComboBoxItem" x:DataType="presentation:SpeechInputProviderChoice">
+                      <Setter Property="IsEnabled" Value="{Binding IsSelectable}" />
+                    </Style>
+                  </ComboBox.Styles>
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="presentation:SpeechInputProviderChoice">
+                      <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
               </Grid>
             </Border>
 

@@ -114,7 +114,12 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
         Closed += (_, _) => reportWindow?.Close();
         Records.ItemTemplate = new FuncDataTemplate<EvidenceRecord>((record, _) =>
             record is null ? null : CreateRecordRow(record));
-        Records.ContainerPrepared += (_, _) => RefreshFailureReports(model);
+        Records.ContainerPrepared += (_, args) =>
+        {
+            if (args.Container is ListBoxItem container) { NameRecordContainer(container, model); }
+            RefreshFailureReports(model);
+        };
+        Records.ContainerClearing += (_, args) => args.Container.ClearValue(Avalonia.Automation.AutomationProperties.NameProperty);
         var recordFontSize = Records.FontSize;
         void ScaleRecords(int percent) => Records.FontSize = recordFontSize * percent / ReaderTextScaleSettings.DefaultPercent;
         var retired = false;
@@ -248,10 +253,6 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
             }
             if (model.IsStartingRecord(record))
             { row.Children.Add(new TextBlock { Text = "Starting record", FontWeight = FontWeight.SemiBold }); }
-            void AccessibleName() => Avalonia.Automation.AutomationProperties.SetName(row,
-                ActivityDisplay.Context(record) + "; " + ActivityDisplay.Category(record) + "; " + ActivityDisplay.Result(record)
-                + "; " + summary + "; " + ActivityDisplay.Time(record));
-            AccessibleName();
             model.PropertyChanged += UpdateStatement;
             row.DetachedFromVisualTree += (_, _) => model.PropertyChanged -= UpdateStatement;
             void UpdateStatement(object? sender, PropertyChangedEventArgs args)
@@ -259,7 +260,7 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
                 if (!string.Equals(args.PropertyName, nameof(EvidenceViewModel.ScopeChoices), StringComparison.Ordinal)) { return; }
                 summary = model.RecordStatement(record);
                 statement.Text = summary;
-                AccessibleName();
+                if (row.FindAncestorOfType<ListBoxItem>() is { } container) { NameRecordContainer(container, model); }
             }
             var content = new Grid { ColumnDefinitions = new("*,68") };
             content.Children.Add(row);
@@ -486,6 +487,16 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
     }
     private void OnDataContextChanged(object? sender, EventArgs args) =>
         Volatile.Write(ref boundModel, DataContext as EvidenceViewModel);
+
+    private static void NameRecordContainer(ListBoxItem container, EvidenceViewModel model)
+    {
+        if (container.DataContext is EvidenceRecord record)
+        {
+            Avalonia.Automation.AutomationProperties.SetName(container,
+                ActivityDisplay.RowName(record, model.RecordStatement(record), model.IsStartingRecord(record)));
+        }
+        else { container.ClearValue(Avalonia.Automation.AutomationProperties.NameProperty); }
+    }
     private void OnOwnerClosed(object? sender, EventArgs args) => Dispose();
     private void Close() => CloseRequested?.Invoke(this, EventArgs.Empty);
 

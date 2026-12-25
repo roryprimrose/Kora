@@ -22,7 +22,7 @@ In compact Chat, choose **Open the workbench** first. In the conversation, open 
 - Choose **Knowledge source...** in that group to [link a knowledge source](knowledge-sources.md#keep-one-knowledge-source-with-a-conversation).
 - **Review unsent message once...** shows the exact request before sending. **Discard unsent message...** asks before removing just this conversation's text.
 - **How long to keep this conversation...** shows the current retention information. Review any new dates and immediate consequences before confirming. This doesn't change [how long audit records are kept](settings.md#future-only-audit-retention).
-- In **Activity**, choose **Read activity** to see recorded work and decisions. Opening the tab doesn't load them. You can also **Check work**, **Review answers** or manage notices. **Stop all work...** reviews work across conversations and leaves Kora open. **Stop work and delete this conversation...** is a separate destructive review for this conversation only.
+- In **Activity**, choose **Read activity** to see recorded work and decisions. Opening the tab doesn't load them. Each entry shows what happened, such as **Request finished** or **Question answered**, and its entry number. Entries don't show times. If text is missing, removed or too large to show, the entry says so. You can also **Check work**, **Review answers** or manage notices. Below these, set apart: **Stop all work...** reviews work in every conversation and leaves Kora open. **Stop work and delete this conversation...** is a separate destructive review for this conversation only. Nothing stops or is deleted until you confirm.
 
 ## Attach a file or use a tool
 
@@ -260,7 +260,9 @@ In the Workbench, the session's **...** menu has **Activity** and, under **Logs 
 **Session logs** and **Session audit**. Choose **Activity > Review answers** to check outstanding answers.
 User input, any genuine assistant answer and native action outcomes are distinct.
 Activity contains the existing task/question/answer/decision records; it is not
-a complete tool trace or exact-grant-change feed. Historical records and their
+a complete tool trace or exact-grant-change feed. Requests and decisions show only
+their outcome because Kora doesn't save text for them. **Missing activity** marks a
+part of the record Kora can't show; it doesn't fill it in. Historical records and their
 Details are read-only, never live answer or approval buttons.
 
 Returning to a conversation does not replay delayed submission notifications.

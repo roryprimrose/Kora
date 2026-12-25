@@ -755,29 +755,40 @@
               <TextBlock Text="Activity" FontWeight="SemiBold" VerticalAlignment="Center" />
               <Button Grid.Column="1" x:Name="BackToChat" Content="Back to conversation" Click="OnBackToChat" />
             </Grid>
-            <WrapPanel Grid.Row="1">
-              <Button x:Name="CheckWork" Content="Check work" IsEnabled="{Binding CanCheckConversationWork}"
-                  AutomationProperties.Name="Check running and waiting requests in this conversation" />
-              <Button x:Name="ReadActivity" Content="Read activity" IsEnabled="{Binding CanHistory}" />
-              <Button x:Name="NextActivity" Content="More activity" IsEnabled="{Binding CanNextHistory}">
-                <Button.IsVisible>
-                  <MultiBinding Converter="{x:Static BoolConverters.And}">
-                    <Binding Path="CanNextHistory" />
-                    <Binding Path="#ActivityList.IsVisible" />
-                  </MultiBinding>
-                </Button.IsVisible>
-              </Button>
-              <Button x:Name="ReviewAnswers" Content="Review answers" IsEnabled="{Binding CanReadConversation}" />
-              <Button x:Name="ToggleRoutineNotices" Content="{Binding RoutineNoticeChoice}" IsVisible="{Binding CanChangeRoutineQuiet}"
-                  AutomationProperties.Name="{Binding RoutineQuietStatus}" ToolTip.Tip="{Binding RoutineQuietStatus}" />
-              <Button x:Name="ShowCompletionNotices" Content="Spoken notices..." IsVisible="{Binding CanDisableCompletionNotices}" />
-              <Button x:Name="StopAllSubmittedWork" Content="Stop all work..." IsEnabled="{Binding CanStopAll}"
-                  AutomationProperties.Name="Stop all work after a full host review of all conversations, not just this page"
-                  AutomationProperties.HelpText="Review submitted requests across all conversations. Nothing stops until you confirm." />
-              <Button x:Name="ReviewStopAndDelete" Content="Stop work and delete this conversation..."
-                  IsVisible="{Binding CanReviewStopAndDelete}"
-                  AutomationProperties.Name="Review stopping this selected conversation's running work, then deleting this conversation. Review has no effects." />
-            </WrapPanel>
+            <StackPanel Grid.Row="1" Spacing="6">
+              <!-- Reading and checking never change work; stopping and deleting sit apart below. -->
+              <WrapPanel x:Name="ActivityReadActions">
+                <Button x:Name="ReadActivity" Content="Read activity" IsEnabled="{Binding CanHistory}"
+                    AutomationProperties.HelpText="Shows recorded requests, questions, answers and decisions for this conversation. Reading doesn't change anything." />
+                <Button x:Name="NextActivity" Content="More activity" IsEnabled="{Binding CanNextHistory}">
+                  <Button.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                      <Binding Path="CanNextHistory" />
+                      <Binding Path="#ActivityList.IsVisible" />
+                    </MultiBinding>
+                  </Button.IsVisible>
+                </Button>
+                <Button x:Name="CheckWork" Content="Check work" IsEnabled="{Binding CanCheckConversationWork}"
+                    AutomationProperties.Name="Check running and waiting requests in this conversation" />
+                <Button x:Name="ReviewAnswers" Content="Review answers" IsEnabled="{Binding CanReadConversation}" />
+                <Button x:Name="ToggleRoutineNotices" Content="{Binding RoutineNoticeChoice}" IsVisible="{Binding CanChangeRoutineQuiet}"
+                    AutomationProperties.Name="{Binding RoutineQuietStatus}" ToolTip.Tip="{Binding RoutineQuietStatus}" />
+                <Button x:Name="ShowCompletionNotices" Content="Spoken notices..." IsVisible="{Binding CanDisableCompletionNotices}" />
+              </WrapPanel>
+              <Border x:Name="ActivityStopActions" BorderBrush="{DynamicResource KoraBorderBrush}" BorderThickness="0,1,0,0" Padding="0,6,0,0">
+                <WrapPanel>
+                  <Button x:Name="StopAllSubmittedWork" Content="Stop all work..." IsEnabled="{Binding CanStopAll}"
+                      AutomationProperties.Name="Stop all work in every conversation"
+                      AutomationProperties.HelpText="First shows every request that would stop, in all conversations. Nothing stops until you confirm."
+                      ToolTip.Tip="Stops work in every conversation, not just this one. You review it first." />
+                  <Button x:Name="ReviewStopAndDelete" Content="Stop work and delete this conversation..."
+                      IsVisible="{Binding CanReviewStopAndDelete}"
+                      AutomationProperties.Name="Stop work and delete this conversation"
+                      AutomationProperties.HelpText="First shows what would stop and be deleted in this conversation only. Nothing changes until you confirm."
+                      ToolTip.Tip="This conversation only. You review it first." />
+                </WrapPanel>
+              </Border>
+            </StackPanel>
             <Grid Grid.Row="2" RowDefinitions="Auto,Auto,*">
                 <controls:ScrollableListBox x:Name="ActivityNotices" MaxHeight="150" IsVisible="{Binding ChatNotices, Converter={StaticResource NonEmpty}}"
                     ItemsSource="{Binding ChatNotices}" AutomationProperties.Name="Conversation notices; pending questions remain independent">
@@ -835,20 +846,26 @@
             </StackPanel>
             <controls:ScrollableListBox Grid.Row="2" x:Name="ActivityList" ItemsSource="{Binding HistoryRecords}"
                 SelectedItem="{Binding SelectedHistoryRecord, Mode=OneWay}"
-                AutomationProperties.Name="Inert retained activity for the selected session; never grants or answers"
-                AutomationProperties.HelpText="A record of questions, answers, work and decisions in this session. Past records are read-only; you can't approve anything here.">
+                AutomationProperties.Name="Activity in this conversation"
+                AutomationProperties.HelpText="Recorded requests, questions, answers and decisions, numbered in the order they were recorded. They're read-only; you can't answer or approve anything here.">
+              <ListBox.Styles>
+                <Style Selector="ListBoxItem">
+                  <Setter Property="AutomationProperties.Name" Value="{Binding Converter={x:Static local:ActivityRowText.NameConverter}}" />
+                </Style>
+              </ListBox.Styles>
               <ListBox.ItemTemplate>
                 <DataTemplate>
                     <StackPanel Spacing="2">
                       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                        <TextBlock Text="{Binding Kind}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                        <TextBlock Grid.Column="1" Text="{Binding Decision}" />
+                        <TextBlock Text="{Binding Converter={x:Static local:ActivityRowText.TitleConverter}}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Grid.Column="1" Text="{Binding Converter={x:Static local:ActivityRowText.EntryConverter}}" Classes="muted" />
                       </Grid>
                       <TextBlock Text="{Binding Question}" TextWrapping="Wrap"
                           IsVisible="{Binding Question, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                       <TextBlock Text="{Binding Answer}" TextWrapping="Wrap"
                           IsVisible="{Binding Answer, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                      <TextBlock Text="{Binding Availability, StringFormat='Retained content: {0}'}" Classes="muted" />
+                      <TextBlock Text="{Binding Converter={x:Static local:ActivityRowText.NoteConverter}}" Classes="muted" TextWrapping="Wrap"
+                          IsVisible="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                     </StackPanel>
                 </DataTemplate>
               </ListBox.ItemTemplate>

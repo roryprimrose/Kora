@@ -2,6 +2,8 @@ using System.Diagnostics;
 
 using Avalonia;
 using Avalonia.Automation;
+using Avalonia.Automation.Peers;
+using Avalonia.Automation.Provider;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -177,6 +179,63 @@ public sealed class EvidenceRecordActionsTests
                 reader.LastQuery.Should().BeEquivalentTo(new { Source = EvidenceSource.All, target.Host!.SessionId, trace.TraceId, trace.SpanId });
                 model.DestinationTitle.Should().Be("Application logs");
                 window.FindControl<Button>("Back")!.IsFocused.Should().BeTrue();
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
+    public Task RecordRowsAnnounceAConciseSafeNameInsteadOfTheSerializedRecord() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var listener = WindowsDailyEvidenceReaderTests.Listen();
+            var denied = Record("Denied change") with { Audit = Audit(SecurityAuditOutcome.Denied) };
+            var warning = Record("Disk check finished") with { Level = "Warning" };
+            var repeat = warning with { Reference = new(EvidenceSource.Log, new(Guid.NewGuid())),
+                CommittedUtc = warning.CommittedUtc!.Value.AddHours(-2) };
+            var records = new[] { denied, warning, repeat };
+            var serialized = records.Select(record => record.ToString()).ToArray();
+            var reader = new Reader(records);
+            var model = Model(reader);
+            var window = new EvidenceWindow(model) { Width = 1000, Height = 900 };
+            window.Show();
+            try
+            {
+                await model.SearchAsync();
+                window.UpdateLayout();
+                var list = window.FindControl<ListBox>("Records")!;
+                var names = new List<string>();
+                foreach (var record in records)
+                {
+                    var row = (ListBoxItem)list.ContainerFromItem(record)!;
+                    var peer = ControlAutomationPeer.CreatePeerForElement(row)!;
+                    var name = peer.GetName();
+                    name.Should().Be(ActivityDisplay.RowName(record, model.RecordStatement(record), starting: false));
+                    name.Should().Contain(ActivityDisplay.Result(record)).And.Contain(ActivityDisplay.Time(record))
+                        .And.NotContain(nameof(EvidenceRecord)).And.NotContain("{").And.NotContain("\n")
+                        .And.NotContain(record.Reference.Id.Value.ToString("D"))
+                        .And.NotContain(record.Host!.SessionId.Value.ToString("D"));
+                    name.Length.Should().BeLessThan(160, "the row name is a short summary, not the serialized record");
+                    row.GetVisualDescendants().Where(control => string.Equals(
+                        AutomationProperties.GetName(control), name, StringComparison.Ordinal))
+                        .Should().BeEmpty("the summary is announced once, on the row");
+                    names.Add(name);
+
+                    row.ClearValue(AutomationProperties.NameProperty);
+                    peer.GetName().Should().Contain(nameof(EvidenceRecord), "without a row name the peer falls back to the serialized record");
+                    AutomationProperties.SetName(row, name);
+
+                    peer.GetProvider<ISelectionItemProvider>()!.Select();
+                    list.SelectedItem.Should().BeSameAs(record, "the named row keeps its accessible selection action");
+                }
+                names.Should().OnlyHaveUniqueItems("rows with the same statement remain distinguishable by time");
+                names[0].Should().StartWith("A change to a conversation's AI settings was not allowed. Denied. ");
+
+                var repeatRow = list.ContainerFromItem(repeat)!;
+                Open(window, repeatRow, "shift-f10");
+                repeatRow.ContextMenu!.Items.OfType<MenuItem>().Select(item => item.Header).Should().Contain("Copy details...");
+                repeatRow.ContextMenu.Close();
+                records.Select(record => record.ToString()).Should().Equal(serialized, "presentation never changes the recorded evidence");
+                reader.Calls.Should().Be(1, "naming rows performs no additional reads");
             }
             finally { window.Close(); }
         });

@@ -1,8 +1,10 @@
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 
 using AwesomeAssertions;
 
@@ -75,7 +77,38 @@ public sealed partial class SessionsConversationTests
                 window.Chat.ShowReviewTarget(activity: true);
                 window.UpdateLayout();
                 var review = window.FindControl<Button>("ReviewStopAndDelete")!;
-                AutomationProperties.GetName(review).Should().Contain("selected conversation");
+                AutomationProperties.GetName(review).Should().Be("Stop work and delete this conversation");
+                AutomationProperties.GetHelpText(review).Should().Contain("this conversation only").And.Contain("Nothing changes until you confirm");
+                var stopGroup = window.FindControl<Border>("ActivityStopActions")!;
+                var readGroup = window.FindControl<WrapPanel>("ActivityReadActions")!;
+                var stopAll = window.FindControl<Button>("StopAllSubmittedWork")!;
+                var originalWidth = window.Width;
+                foreach (var width in new[] { originalWidth, 720d })
+                {
+                    window.Width = width;
+                    window.UpdateLayout();
+                    review.IsEffectivelyVisible.Should().BeTrue($"the visible review stays shown at {width}px");
+                    stopAll.IsEffectivelyVisible.Should().BeTrue();
+                    review.GetVisualAncestors().Should().Contain(stopGroup).And.NotContain(readGroup);
+                    stopAll.GetVisualAncestors().Should().Contain(stopGroup);
+                    stopGroup.TranslatePoint(default, window)!.Value.Y.Should().BeGreaterThan(readGroup.TranslatePoint(default, window)!.Value.Y);
+                    review.Bounds.Width.Should().BeGreaterThanOrEqualTo(review.DesiredSize.Width - 1, $"the label isn't clipped at {width}px");
+                    review.TranslatePoint(new(review.Bounds.Width, 0), stopGroup)!.Value.X
+                        .Should().BeLessThanOrEqualTo(stopGroup.Bounds.Width + 1, $"the action fits its group at {width}px");
+                }
+                window.Width = originalWidth;
+                window.UpdateLayout();
+                window.Activate();
+                window.FindControl<Button>("ReadActivity")!.Focus().Should().BeTrue();
+                var reached = false;
+                for (var step = 0; step < 40 && !reached; step++)
+                {
+                    window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                    window.KeyRelease(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                    reached = ReferenceEquals(window.FocusManager!.GetFocusedElement(), review);
+                }
+                reached.Should().BeTrue("Tab reaches Stop work and delete from Read activity");
+                model.StopAndDeleteStatus.Should().BeEmpty("moving focus doesn't open the review");
                 if (nativeSubmission)
                 {
                     window.Activate();
@@ -279,8 +312,17 @@ public sealed partial class SessionsConversationTests
                 }
                 else
                 {
+                    if (change is "decline") { window.Chat.ShowReviewTarget(activity: true); }
                     await model.ReviewStopAndDeleteAsync();
-                    if (change is "decline") { model.CancelStopAndDeleteReview(); }
+                    if (change is "decline")
+                    {
+                        window.UpdateLayout();
+                        var cancel = window.FindControl<Button>("CancelStopAndDelete")!;
+                        cancel.IsEffectivelyVisible.Should().BeTrue();
+                        window.FindControl<Button>("ConfirmStopAndDelete")!.IsEffectivelyVisible.Should().BeTrue();
+                        cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        model.CanConfirmStopAndDelete.Should().BeFalse("Cancel deletion retires the review");
+                    }
                     if (change is "buffer") { model.ComposerBody = "new unreviewed memory"; }
                     if (change is "metadata")
                     {

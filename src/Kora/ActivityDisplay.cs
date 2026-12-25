@@ -25,6 +25,18 @@ internal static partial class ActivityDisplay
 
     internal static string Context(EvidenceRecord record) => record.Host is null ? "Application activity" : "Session activity";
 
+    // A screen-reader row name: the visible statement, its recorded result and local time, without IDs or raw fields.
+    internal static string RowName(EvidenceRecord record, string statement, bool starting)
+    {
+        var parts = new[] { starting ? "Starting record" : null, statement, Result(record), Time(record) }
+            .Select(part => SingleLine(part).TrimEnd('.'))
+            .Where(part => part.Length != 0);
+        return string.Join(". ", parts) + ".";
+
+        static string SingleLine(string? text) => string.Join(' ',
+            (text ?? string.Empty).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
+
     internal static string Result(EvidenceRecord record)
     {
         if (record.Audit is { Outcome: SecurityAuditOutcome.Succeeded }
@@ -279,7 +291,7 @@ internal static partial class ActivityDisplay
     {
         if (record.Text is "Sessions workspace failed; exception type {ExceptionType}."
             or "Native Sessions workspace failed; exception type {ExceptionType}.")
-        { return "A conversation operation failed. This older record does not identify which operation or why."; }
+        { return "A conversation operation failed. This record does not identify which operation or why."; }
         var message = new StringBuilder();
         foreach (var token in MessageParser.Parse(record.Text!).Tokens)
         {

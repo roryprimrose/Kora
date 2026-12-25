@@ -1,7 +1,12 @@
+using Avalonia;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.VisualTree;
 using AwesomeAssertions;
 using Kora.Application.Diagnostics;
+using Kora.Application.Hosting;
 using Kora.Core.Hosting;
 using Kora.Core.Diagnostics;
 using Kora.Core.Presentation;
@@ -16,6 +21,7 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class SessionsHistoryDetailTests
 {
+    private static readonly double[] ActivityWidths = [1100, 720];
     [WindowsFact]
     public async Task Selected_receipt_details_preserve_work_question_focus_queue_and_retention_without_writes()
     {
@@ -88,6 +94,108 @@ public sealed class SessionsHistoryDetailTests
             finally { window.Close(); }
             viewer.HistoryRecords.Should().BeEmpty();
             viewer.SelectedHistoryRecord.Should().BeNull();
+        });
+    }
+
+    [WindowsFact]
+    public async Task Activity_rows_read_as_plain_summaries_and_stop_actions_stay_separate_reachable_and_inert()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            var question = await WindowsSqliteTaskControlTests.WaitAsync(f);
+            var access = new WindowsSqliteSessionWorkspaceTests.Access();
+            var sink = new WindowsSqliteEvidenceSink(f.Paths);
+            sink.Initialize();
+            var viewer = new SessionsViewModel(WindowsSqliteSessionWorkspaceTests.Service(f, access),
+                new(new WindowsSqliteEvidenceReader(sink), access, f.Time, NullLogger<DurableEvidenceQuery>.Instance),
+                access, NullLogger<SessionsViewModel>.Instance);
+            var stops = 0;
+            viewer.BindStopAll((_, _) => { stops++; return new TaskCompletionSource<AllWorkStopResult>().Task; });
+            await viewer.RefreshAsync();
+            await viewer.SelectAsync(viewer.Sessions.Single());
+            var window = new ChatTestWindow(viewer);
+            window.ShowActivity(requests: false);
+            try
+            {
+                var audits = f.Count("security_audit_events");
+                var events = f.Count("host_task_events");
+                var queue = await f.Store.ReadQueueAsync(f.Request.SessionId, f.Token);
+                await viewer.ReadHistoryAsync();
+                window.UpdateLayout();
+                var list = window.FindControl<ListBox>("ActivityList")!;
+                ControlAutomationPeer.CreatePeerForElement(list)!.GetName().Should().Be("Activity in this conversation");
+                viewer.HistoryRecords.Select(record => record.Kind).Should().Contain(SessionHistoryKind.Gap)
+                    .And.Contain(SessionHistoryKind.Decision).And.Contain(SessionHistoryKind.Question);
+                var expected = new Dictionary<SessionHistoryKind, string>
+                {
+                    [SessionHistoryKind.Gap] = "Missing activity. Some activity here can't be shown. Kora doesn't fill it in.",
+                    [SessionHistoryKind.Decision] = "Decision: shown.",
+                    [SessionHistoryKind.Question] = "Question asked.",
+                };
+                for (var index = 0; index < viewer.HistoryRecords.Count; index++)
+                {
+                    var record = viewer.HistoryRecords[index];
+                    var row = (ListBoxItem)list.ContainerFromIndex(index)!;
+                    var name = ControlAutomationPeer.CreatePeerForElement(row)!.GetName();
+                    name.Should().NotContain(question.Spec.Text)
+                        .And.NotContain(nameof(SessionHistoryEvent)).And.NotContain("{").And.NotContain("MetadataOnly");
+                    if (expected.TryGetValue(record.Kind, out var summary))
+                    {
+                        name.Should().Be($"{summary} Entry {record.Sequence}");
+                    }
+                    var text = row.GetVisualDescendants().OfType<TextBlock>().Where(block => block.IsEffectivelyVisible)
+                        .Select(block => block.Text).ToArray();
+                    text.Should().NotContain(value => value != null && (value.Contains("Retained content", StringComparison.Ordinal)
+                        || value.Contains("MetadataOnly", StringComparison.Ordinal) || value == record.Kind.ToString()));
+                    if (record.Kind == SessionHistoryKind.Question)
+                    {
+                        text.Should().Contain(question.Spec.Text, "the recorded question stays readable in the row itself");
+                    }
+                }
+
+                var asked = viewer.HistoryRecords.First(record => record.Kind == SessionHistoryKind.Question);
+                ActivityRowText.AccessibleName(asked with { Availability = SessionHistoryAvailability.Redacted, Question = null })
+                    .Should().Be($"Question asked. Text removed. Only the type and outcome are kept. Entry {asked.Sequence}");
+                ActivityRowText.Note(asked with { Availability = SessionHistoryAvailability.Unavailable, Question = null })
+                    .Should().Be("Text is too large to show here.");
+                ActivityRowText.Title(asked with { Kind = SessionHistoryKind.Task, QuestionStatus = null, TaskState = null })
+                    .Should().Be("Request: outcome not recorded");
+                foreach (var width in ActivityWidths)
+                {
+                    window.Width = width;
+                    window.UpdateLayout();
+                    var read = window.FindControl<Button>("ReadActivity")!;
+                    var stopAll = window.FindControl<Button>("StopAllSubmittedWork")!;
+                    var stopGroup = window.FindControl<Border>("ActivityStopActions")!;
+                    read.GetVisualAncestors().Should().Contain(window.FindControl<WrapPanel>("ActivityReadActions")!);
+                    stopAll.GetVisualAncestors().Should().Contain(stopGroup).And.NotContain(read.GetVisualParent()!);
+                    window.FindControl<Button>("ReviewStopAndDelete")!.GetVisualAncestors().Should().Contain(stopGroup);
+                    stopAll.IsEffectivelyVisible.Should().BeTrue($"emergency stop stays visible at {width}px");
+                    stopAll.IsEffectivelyEnabled.Should().BeTrue();
+                    stopGroup.Bounds.Top.Should().BeGreaterThanOrEqualTo(read.GetVisualParent<Visual>()!.Bounds.Bottom, "destructive actions sit below routine reading");
+                    var peer = ControlAutomationPeer.CreatePeerForElement(stopAll)!;
+                    peer.GetName().Should().Be("Stop all work in every conversation");
+                    peer.GetHelpText().Should().Contain("Nothing stops until you confirm");
+                    read.Focus().Should().BeTrue();
+                    var reached = false;
+                    for (var step = 0; step < 40 && !reached; step++)
+                    {
+                        window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                        window.KeyRelease(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                        reached = ReferenceEquals(window.FocusManager!.GetFocusedElement(), stopAll);
+                    }
+                    reached.Should().BeTrue($"Tab reaches Stop all work from Read activity at {width}px");
+                }
+
+                stops.Should().Be(0, "reading, layout and focus never request a stop");
+                viewer.StopAllStatus.Should().BeEmpty();
+                f.Count("security_audit_events").Should().Be(audits);
+                f.Count("host_task_events").Should().Be(events);
+                (await f.Store.ReadQueueAsync(f.Request.SessionId, f.Token)).Should().BeEquivalentTo(queue);
+            }
+            finally { window.Close(); viewer.Close(); }
         });
     }
 

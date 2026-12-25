@@ -105,8 +105,9 @@ public sealed class SessionAttentionTests
                 await model.SelectAsync(model.Sessions[0]);
                 original.Should().BeNull("passive session inspection never stops work");
                 var button = window.FindControl<Button>("StopAllSubmittedWork")!;
-                ControlAutomationPeer.CreatePeerForElement(button)!.GetName().Should()
-                    .Contain("full host review").And.Contain("not just this page");
+                var buttonPeer = ControlAutomationPeer.CreatePeerForElement(button)!;
+                buttonPeer.GetName().Should().Be("Stop all work in every conversation");
+                buttonPeer.GetHelpText().Should().Contain("all conversations").And.Contain("Nothing stops until you confirm");
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var stopping = model.StopAllOperation;
                 original!().Should().BeTrue();

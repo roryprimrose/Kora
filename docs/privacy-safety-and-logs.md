@@ -206,6 +206,9 @@ Even a page with no matches may have **More records**. A partial search can't te
 that nothing happened. Each row explains what was requested, allowed, completed
 or failed without needing to select it. Known reasons and record limits stay
 in the row. Each row also shows its category and recorded result or severity.
+Screen readers announce each row by its statement, recorded result and local
+time, without record IDs or raw fields; its category and session icon are
+still read inside the row.
 An application or conversation icon identifies whether the record has a session
 context; it does not identify who initiated it. A persistent coloured left edge
 indicates its result separately from selection and keyboard focus. Requests and
@@ -223,7 +226,7 @@ Windows privacy observations show the recorded Windows session and microphone
 permission states. Microphone cleanup reports distinguish earlier recording
 from confirmed resource release; a check or observation is not permission to
 record. Conversation failures identify the operation and stage when recorded.
-Older failures without that context do not guess which operation failed.
+Failures recorded without that context do not guess which operation failed.
 When three error records have the exact same request and a verified parent/child
 operation link for one interrupted activity search, one row explains the failure.
 Choose **Show supporting reports (2)** to reveal the two original reports, each

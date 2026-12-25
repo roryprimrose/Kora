@@ -1,6 +1,7 @@
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
+using System.Text.Json;
 
 using AwesomeAssertions;
 
@@ -340,6 +341,19 @@ public sealed partial class WindowsCustomizationStoreTests : IDisposable
         var current = await store.Read(source, TestContext.Current.CancellationToken);
         await Save(store, source, current, new CustomizationFile("server.json", Encoding.UTF8.GetBytes("{\"url\":\"https://new.invalid\"}")));
         File.ReadAllText(source.Location).Should().Be(external.Replace("https://old.invalid", "https://new.invalid", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Journal_roundtrips_required_instruction_source_without_persisting_derived_policy()
+    {
+        var source = new CustomizationSource(SensitiveDataInstruction.Id, CustomizationKind.Instruction,
+            CustomizationScope.BuiltIn, "Required instruction", "Embedded", "required.instructions.md", IsReadOnly: true);
+        var journal = new WindowsCustomizationStore.Journal(source, new string('0', 48), [], []);
+
+        var recovered = WindowsCustomizationStore.DeserializeJournal(JsonSerializer.SerializeToUtf8Bytes(journal));
+
+        recovered.Source.Should().Be(source);
+        recovered.Source.IsRequiredInstruction.Should().BeTrue();
     }
 
     [Theory]

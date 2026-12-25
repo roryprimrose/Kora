@@ -16,7 +16,7 @@ public sealed partial class MainViewModelTests
         await FluentActions.Awaiting(() => f.ViewModel.ConfirmSpokenAlwaysApprovalsCommand.ExecuteAsync())
             .Should().ThrowAsync<InvalidOperationException>();
         await f.ViewModel.ReviewSpokenAlwaysApprovalsCommand.ExecuteAsync();
-        f.ViewModel.SpokenAlwaysApprovalsStatus.Should().Contain("perpetual");
+        f.ViewModel.SpokenAlwaysApprovalsStatus.Should().Contain("that exact action without asking again");
         f.CallPreferences.SavedSettings.Should().BeNull();
         await f.ViewModel.CancelSpokenAlwaysApprovalsCommand.ExecuteAsync();
         f.ViewModel.SpokenAlwaysApprovalsStatus.Should().Contain("Off");

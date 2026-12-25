@@ -51,7 +51,7 @@ After **normal successful completion**, already-observed text remains for
 uses the original deadline, not a new delay. Pinning never bypasses the immediate
 retirement rules above, and is never saved across responses or restart.
 
-In Settings, **Caption position** and **Keep captions after speech**
+Under **Settings > Responses > Captions**, **Caption position** and **Keep captions after speech**
 are separate rows. Change each value inline; its cog
 resets only that row. **Keep captions after speech** is a slider from **0-30
 seconds**; release the pointer or arrow key to save. **Caption screen** has its
@@ -68,7 +68,7 @@ shows its run-only scope. Invalid saved options are rejected, not defaulted.
 
 **Word emphasis is unavailable in this build:** Kora never estimates timings or highlights words based on a guess. If you have a saved preference, choose **Clear saved word emphasis** in the **Speech captions** cog menu or type `reset settings.responses.presentation.speech-text-word-emphasis`. This doesn't change caption mode, position or delay. A saved preference never replaces your keyboard/pointer selection. **PREVIOUS SPEECH** has no active word.
 
-**Caption screen — until Kora restarts** is available in **Settings > Responses** and the caption. Choose a connected screen and it applies straight away; the section's top-right cog offers **Use main screen** to reset to the current main screen.
+**Caption screen — until Kora restarts** is available under **Settings > Responses > Captions** and in the caption. Choose a connected screen and it applies straight away; the cog offers **Use main screen** to reset to the current main screen.
 Labels show ordinal, primary designation and safe working-area geometry; they are not durable display identities. No monitor choice is saved; restart returns to primary.
 
 Choosing while speech text is Off applies only to the next eligible caption; it does not enable captions or speak/capture. Choosing while eligible text is visible moves only that observed caption, keeping its original completion deadline and pin. The saved corner remains relative to the chosen display's current working area/DPI; tiny areas clip rather than spill.

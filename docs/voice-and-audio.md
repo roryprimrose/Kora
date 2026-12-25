@@ -172,7 +172,7 @@ Only the listed chords are supported; other editing, navigation and system combi
 
 ## Speech capture timing
 
-In **Settings > Speech & audio**, enter decimal **seconds** using a dot in **Wait for a command to start**, **Wait for a reply to start**, **Silence that ends speech** or **Longest speech**. Each value applies when you press Enter or leave the field; an invalid value is not saved. **Reset setting** in a field's cog restores only that field's default.
+In **Settings > Speech & audio > Capture timing**, enter **seconds** in **Wait for a command to start**, **Wait for a reply to start**, **Silence that ends speech** or **Longest speech**. Use a dot for a fraction. Each value applies when you press Enter or leave the field. A value with a red border is invalid and is not saved. **Reset setting** in a field's cog restores only that field's default.
 
 - `settings.speech-audio.input.command-start-wait` - Default: 5 seconds. Supported bounds: 2-10 seconds
 - `settings.speech-audio.input.reply-start-wait` - Default: 15 seconds. Supported bounds: 5-60 seconds

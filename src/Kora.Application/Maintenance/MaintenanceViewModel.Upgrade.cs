@@ -74,6 +74,8 @@ public sealed partial class MaintenanceViewModel
         }
     }
 
+    public bool CanCheckRequestedVersion => !string.IsNullOrWhiteSpace(requestedVersionText);
+
     public bool CanReviewUpgrade => CanOpen && result!.Status == ReleaseAvailability.Available
         && architecture == ReleaseArchitecture.X64 && result.Release!.InstallerUpgradeSupported
         && installerDownloader is not null && installerLauncher is not null
@@ -105,9 +107,12 @@ public sealed partial class MaintenanceViewModel
     public bool CanUpgrade => !busy && UpgradeApproved;
 
     public string UpgradeDisclosure => "The installer is unsigned. SHA-256 verifies consistency with GitHub, not an independent publisher. "
+            + "This release is a non-production proof of concept, and Kora can't confirm whether it was approved for protected deployment. "
+            + "Kora also can't tell how your current copy of Kora was installed. "
         + "Approval downloads and runs only this exact installer. Setup must obtain graceful shutdown before changing Kora, "
         + "and starts the installed version only after success. Windows may request administrator approval. Checking never installs automatically. "
-        + "Older releases without the graceful installer protocol require explicit external maintenance.";
+        + "Older releases without the graceful installer protocol require explicit external maintenance. "
+        + "Kora releases need the .NET 11 Desktop Runtime and other Windows prerequisites.";
 
     public void BindUpgradeServices(IReleaseInstallerDownloader downloader, IReleaseInstallerLauncher launcher)
     {
@@ -277,5 +282,6 @@ public sealed partial class MaintenanceViewModel
         OnPropertyChanged(nameof(UpgradeApproved));
         OnPropertyChanged(nameof(CanUpgrade));
         OnPropertyChanged(nameof(CanReviewUpgrade));
+        OnPropertyChanged(nameof(CanCheckRequestedVersion));
     }
 }

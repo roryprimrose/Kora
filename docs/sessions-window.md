@@ -638,7 +638,7 @@ The Chat window and workbench share the same unsent text for each conversation. 
 
 In every conversation composer, plain **Enter** sends by default and **Shift+Enter**
 adds a new line without sending. Turn off **Enter sends the message** in
-**Settings > Speech & audio > Input** to make plain Enter add a new line.
+**Settings > Sessions > Sending** to make plain Enter add a new line.
 The choice applies immediately and survives restarting Kora. **Ctrl+Enter** sends in either mode.
 Each keyboard send invokes the same currently enabled Send/Submit button action.
 Adding Shift, Alt or Windows to Ctrl+Enter, or Alt or Windows to Enter, does not

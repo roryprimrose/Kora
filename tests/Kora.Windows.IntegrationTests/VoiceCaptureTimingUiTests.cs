@@ -1,7 +1,9 @@
 using System.Reflection;
+using Avalonia;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AwesomeAssertions;
@@ -40,7 +42,34 @@ public sealed class VoiceCaptureTimingUiTests
                 BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(controller)!;
             try
             {
-                window.ShowVoiceRecovery();
+                window.Width = 860;
+                window.ShowFilter(VoiceCaptureTiming.TrailingSilenceId);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var silence = window.FindControl<TextBox>("TrailingSilenceField")!;
+                silence.IsEffectivelyVisible.Should().BeTrue();
+                silence.FindAncestorOfType<Grid>()!.Classes.Should().Contain("narrow-settings-card");
+                var unit = silence.GetVisualDescendants().OfType<TextBlock>()
+                    .Single(text => text.IsEffectivelyVisible && string.Equals(text.Text, "seconds", StringComparison.Ordinal));
+                var unitPosition = unit.TranslatePoint(default, silence)!.Value;
+                unitPosition.X.Should().BeGreaterThan(0);
+                (unitPosition.X + unit.Bounds.Width).Should().BeLessThanOrEqualTo(silence.Bounds.Width);
+                ControlAutomationPeer.CreatePeerForElement(silence)!.GetName().Should().Be("Silence that ends speech in seconds");
+                silence.Focus().Should().BeTrue();
+                window.KeyTextInput("q");
+                silence.Text.Should().Be("1", "letters do not belong in a seconds field");
+                silence.Text = "2.50000001";
+                silence.Classes.Should().Contain("invalid");
+                var timingApply = (AsyncCommand)Kora.Controls.SettingApply.GetCommand(silence)!;
+                await EnterAndWaitAsync(timingApply);
+                preferences.Load().Should().BeNull("an eighth nonzero decimal cannot be rounded into a saved duration");
+                silence.Text.Should().Be("2.50000001");
+                silence.Text = "2.5000001";
+                silence.Classes.Should().NotContain("invalid");
+                await EnterAndWaitAsync(timingApply);
+                preferences.Load().Should().Be(new VoiceCaptureTiming(5, 15, 2.5000001m));
+
+                window.ShowFilter(VoiceCaptureTiming.MaximumCaptureId);
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 var descendants = window.GetVisualDescendants().ToArray();
@@ -49,12 +78,12 @@ public sealed class VoiceCaptureTimingUiTests
                 editor.IsEnabled.Should().BeTrue();
                 editor.Text = "40";
                 fixture.Main.MaximumCaptureSecondsInput.Should().Be("40");
-                preferences.Load().Should().BeNull("typing alone does not save");
+                preferences.Load().Should().Be(new VoiceCaptureTiming(5, 15, 2.5000001m), "typing alone does not save");
                 var apply = (AsyncCommand)Kora.Controls.SettingApply.GetCommand(editor)!;
                 apply.Should().BeSameAs(fixture.Main.ApplyMaximumCaptureCommand);
                 await apply.ExecuteAsync();
                 Dispatcher.UIThread.RunJobs();
-                preferences.Load().Should().Be(new VoiceCaptureTiming(5, 15, 1, 40), fixture.Main.ResponseBody);
+                preferences.Load().Should().Be(new VoiceCaptureTiming(5, 15, 2.5000001m, 40), fixture.Main.ResponseBody);
                 new LocalVoiceCaptureTimingPreferences(fixture).Load().Should().Be(preferences.Load());
                 var actions = descendants.OfType<Kora.Controls.SettingActionsButton>().Single(button =>
                     string.Equals(button.SettingName, "Longest speech", StringComparison.Ordinal));
@@ -70,10 +99,27 @@ public sealed class VoiceCaptureTimingUiTests
                 var resetCommand = reset.Command.Should().BeOfType<AsyncCommand>().Which;
                 resetMenu.Hide();
                 await resetCommand.ExecuteAsync();
-                preferences.Load().Should().Be(VoiceCaptureTiming.Default);
+                preferences.Load().Should().Be(VoiceCaptureTiming.Default with { TrailingSilenceSeconds = 2.5000001m });
                 fixture.Main.MaximumCaptureSecondsInput.Should().Be(VoiceCaptureTiming.Format(VoiceCaptureTiming.Default.MaximumCaptureSeconds));
                 fixture.Voice.StartCalls.Should().Be(0);
                 fixture.Main.HasVoiceConsent.Should().BeFalse();
+
+                async Task EnterAndWaitAsync(AsyncCommand command)
+                {
+                    var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    void OnChanged(object? sender, EventArgs args)
+                    {
+                        if (command.CanExecute(null)) { finished.TrySetResult(); }
+                    }
+                    command.CanExecuteChanged += OnChanged;
+                    try
+                    {
+                        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+                        window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+                        await finished.Task.WaitAsync(TimeSpan.FromSeconds(10), fixture.Token);
+                    }
+                    finally { command.CanExecuteChanged -= OnChanged; }
+                }
             }
             finally { window.Close(); }
         });

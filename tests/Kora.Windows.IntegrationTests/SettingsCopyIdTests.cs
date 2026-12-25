@@ -24,6 +24,7 @@ public sealed class SettingsCopyIdTests
     [InlineData("For new chats", "settings.providers.profile")]
     [InlineData("Listen for Kora", "settings.speech-audio.input.automatic-listening")]
     [InlineData("Voice routing times", "settings.speech-audio.input.voice-routing-times")]
+    [InlineData("Enter sends the message", "settings.speech-audio.input.enter-submits")]
     [InlineData("Session inactivity retention", "settings.sessions.retention.inactive-sessions")]
     [InlineData("Caption position", "settings.responses.presentation.speech-text-placement")]
     [InlineData("Keep captions after speech", "settings.responses.presentation.speech-text-dismissal-delay")]
@@ -99,6 +100,7 @@ public sealed class SettingsCopyIdTests
                     "settings.sessions.retention.inactive-sessions",
                     ProviderModeCommand.OptionId, ProviderProfileCommand.ProfileOption,
                     "settings.speech-audio.input.voice-routing-times", "settings.speech-audio.input.one-off",
+                    "settings.speech-audio.input.components",
                 ]);
                 ids.Should().NotContain(SpeechTextCommand.WordEmphasisId);
                 foreach (var id in ids)
@@ -184,6 +186,14 @@ public sealed class SettingsCopyIdTests
                     browser.ExactSettingId.Should().BeNull();
                     browser.IsSettingVisible(id).Should().BeFalse();
                 }
+                // The Speech-to-text provider row and its command grammar keep the current components ID.
+                browser.ShowFilter("settings.speech-audio.input.components");
+                browser.MatchCount.Should().Be(1);
+                browser.ExactSettingId.Should().Be("settings.speech-audio.input.components");
+                browser.IsSettingVisible("settings.speech-audio.input.components").Should().BeTrue();
+                SpeechInputCommand.Parse("get settings.speech-audio.input.components", "Kora")!.Operation
+                    .Should().Be(AppearanceCommandOperation.Get);
+                SpeechInputCommand.Parse("get settings.speech-audio.input.profile", "Kora").Should().BeNull();
                 ProviderProfileCommand.Parse("get " + ProviderProfileCommand.ServiceOption, "Kora").Should().NotBeNull();
                 SpeechTextCommand.Parse("get " + SpeechTextCommand.PinId, "Kora").Should().NotBeNull();
                 f.Main.IsVoiceEnabled.Should().BeFalse();

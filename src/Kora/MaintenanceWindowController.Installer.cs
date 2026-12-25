@@ -34,7 +34,7 @@ internal sealed partial class MaintenanceWindowController
         };
         var review = installerWindow = new Window
         {
-            Title = "Kora exact installer approval", Width = 760, Height = 440, Content = content,
+            Title = "Kora exact installer approval", Width = 760, Height = 440, Content = new ScrollViewer { Content = content },
         };
         var running = false;
         unsigned.IsCheckedChanged += (_, _) => start.IsEnabled = !running && unsigned.IsChecked == true && Current();

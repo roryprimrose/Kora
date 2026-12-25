@@ -41,6 +41,11 @@ public sealed partial class MainViewModel
         set => SetVoiceTimingInput(VoiceCaptureTiming.MaximumCaptureId, value);
     }
 
+    public bool IsCommandStartInputInvalid => IsVoiceTimingInputInvalid(VoiceCaptureTiming.CommandStartId);
+    public bool IsReplyStartInputInvalid => IsVoiceTimingInputInvalid(VoiceCaptureTiming.ReplyStartId);
+    public bool IsTrailingSilenceInputInvalid => IsVoiceTimingInputInvalid(VoiceCaptureTiming.TrailingSilenceId);
+    public bool IsMaximumCaptureInputInvalid => IsVoiceTimingInputInvalid(VoiceCaptureTiming.MaximumCaptureId);
+
     public AsyncCommand ApplyCommandStartCommand { get; private set; } = null!;
     public AsyncCommand ApplyReplyStartCommand { get; private set; } = null!;
     public AsyncCommand ApplyTrailingSilenceCommand { get; private set; } = null!;
@@ -153,6 +158,13 @@ public sealed partial class MainViewModel
         NotifyVoiceTimingInputs();
     }
 
+    private bool IsVoiceTimingInputInvalid(string id)
+    {
+        if (!voiceTimingInputs.TryGetValue(id, out var input)) { return false; }
+        try { _ = VoiceCaptureTiming.Default.With(id, input); return false; }
+        catch (ArgumentException) { return true; }
+    }
+
     private async Task ApplyVoiceTimingAsync(string id)
     {
         if (!voiceTimingInputs.TryGetValue(id, out var seconds)) { return; }
@@ -192,6 +204,10 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(ReplyStartSecondsInput));
         OnPropertyChanged(nameof(TrailingSilenceSecondsInput));
         OnPropertyChanged(nameof(MaximumCaptureSecondsInput));
+        OnPropertyChanged(nameof(IsCommandStartInputInvalid));
+        OnPropertyChanged(nameof(IsReplyStartInputInvalid));
+        OnPropertyChanged(nameof(IsTrailingSilenceInputInvalid));
+        OnPropertyChanged(nameof(IsMaximumCaptureInputInvalid));
     }
 
     private static decimal SavedSeconds(VoiceCaptureTiming timing, string id) => id switch

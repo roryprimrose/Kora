@@ -5,11 +5,32 @@
     xmlns:controls="using:Kora.Controls">
   <StackPanel Spacing="14">
       <TextBlock Text="App updates" FontSize="24" FontWeight="SemiBold" />
-      <controls:NamedTextBlock Text="{Binding CurrentVersion, StringFormat='Running version: {0}'}"
-                 AutomationProperties.Name="Running application version" />
-      <controls:NamedTextBlock Text="{Binding Disclosure}" TextWrapping="Wrap"
-                 AutomationProperties.Name="Maintenance storage and network disclosure" />
-      <TextBlock Text="Kora checks for stable releases. You can include beta releases too. Review a release before opening its page." TextWrapping="Wrap" />
+      <controls:NamedTextBlock Text="{Binding CurrentVersion, StringFormat='Installed version: {0}'}"
+                 AutomationProperties.Name="Installed application version" />
+      <controls:NamedTextBlock Text="{Binding Status}" TextWrapping="Wrap"
+                 AutomationProperties.Name="Update status" AutomationProperties.LiveSetting="Polite" />
+      <controls:NamedTextBlock Text="{Binding VerificationStatus}" TextWrapping="Wrap"
+                 AutomationProperties.Name="Last successful update check" AutomationProperties.LiveSetting="Polite" />
+      <controls:NamedTextBlock Text="{Binding NextCheckText}" TextWrapping="Wrap"
+                 AutomationProperties.Name="When the next update check can run" />
+      <Button Content="Check for updates now" Command="{Binding CheckCommand}" HorizontalAlignment="Left"
+              AutomationProperties.Name="Check for the latest update now" />
+      <controls:NamedTextBlock Text="{Binding ReleaseDetails}" TextWrapping="Wrap"
+                 AutomationProperties.Name="Verified release details" />
+      <controls:NamedTextBlock Text="{Binding ReleasePage}" TextWrapping="Wrap"
+                 IsVisible="{Binding ReleasePage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                 AutomationProperties.Name="Canonical release page address" />
+      <TextBlock Text="Review a release before you open its page or install it." TextWrapping="Wrap" />
+      <Button Content="Review this release" Command="{Binding ReviewCommand}" IsEnabled="{Binding CanReview}" HorizontalAlignment="Left"
+              AutomationProperties.Name="Review this release" />
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <Button Content="Open release page" Command="{Binding OpenCommand}" IsEnabled="{Binding CanOpen}"
+                AutomationProperties.Name="Open the reviewed canonical release page" />
+        <Button Content="Remind me in 24 hours" Command="{Binding SnoozeCommand}" IsEnabled="{Binding CanSnooze}"
+                AutomationProperties.Name="Snooze this version for 24 hours" />
+      </StackPanel>
+      <Separator />
+      <TextBlock Text="Update checks" FontSize="20" FontWeight="SemiBold" />
       <CheckBox Content="Check for updates on GitHub at startup and regularly"
                 IsChecked="{Binding NetworkEnabled}" controls:SettingApply.Command="{Binding SavePreferencesCommand}"
                 AutomationProperties.Name="Check for updates on GitHub at startup and regularly" />
@@ -23,35 +44,15 @@
       <TextBlock Text="A new interval starts after the next successful check." TextWrapping="Wrap" />
       <controls:NamedTextBlock Text="{Binding PreferencesStatus}" TextWrapping="Wrap"
                  AutomationProperties.Name="Saved update settings status" AutomationProperties.LiveSetting="Polite" />
-      <Button Content="Check for updates now" Command="{Binding CheckCommand}" HorizontalAlignment="Left"
-              AutomationProperties.Name="Check for updates now" />
-      <controls:NamedTextBlock Text="{Binding Status}" TextWrapping="Wrap"
-                 AutomationProperties.Name="Maintenance check status" AutomationProperties.LiveSetting="Polite" />
-      <controls:NamedTextBlock Text="{Binding VerificationStatus}" TextWrapping="Wrap"
-                 AutomationProperties.Name="Release verification status" AutomationProperties.LiveSetting="Polite" />
-      <controls:NamedTextBlock Text="{Binding NextCheck, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat='Next eligible check: {0}'}" TextWrapping="Wrap"
-                 AutomationProperties.Name="Next eligible check time" />
-      <controls:NamedTextBlock Text="{Binding ReleaseDetails}" TextWrapping="Wrap"
-                 AutomationProperties.Name="Verified release details" />
-      <controls:NamedTextBlock Text="{Binding ReleasePage}" TextWrapping="Wrap"
-                 AutomationProperties.Name="Canonical release page address" />
-      <Button Content="Review this release" Command="{Binding ReviewCommand}" IsEnabled="{Binding CanReview}" HorizontalAlignment="Left"
-              AutomationProperties.Name="Review this release" />
-      <StackPanel Orientation="Horizontal" Spacing="12">
-        <Button Content="Open release page" Command="{Binding OpenCommand}" IsEnabled="{Binding CanOpen}"
-                AutomationProperties.Name="Open the reviewed canonical release page" />
-        <Button Content="Remind me in 24 hours" Command="{Binding SnoozeCommand}" IsEnabled="{Binding CanSnooze}"
-                AutomationProperties.Name="Snooze this version for 24 hours" />
-      </StackPanel>
       <TextBlock Text="Update checks happen quietly: Kora doesn't open windows, take focus, play sounds, use the microphone, call a model or install anything on its own. Only your check settings are kept after a restart; reviews and reminders aren't." TextWrapping="Wrap" />
       <Separator />
-      <TextBlock Text="Upgrade Kora" FontSize="20" FontWeight="SemiBold" />
-      <TextBlock Text="Leave the version empty for the latest release, or enter one such as 1.2.3-beta7. Only newer releases can be installed, and beta releases only if you include them."
+      <TextBlock Text="Install an update" FontSize="20" FontWeight="SemiBold" />
+      <TextBlock Text="To install the release shown above, review it, then approve and run its installer below. To install a different newer version instead, enter its number, such as 1.2.3-beta7, and choose Check this version. Beta versions are available only when Include beta releases is on."
                  TextWrapping="Wrap" />
-      <TextBox Text="{Binding RequestedVersionText}" PlaceholderText="Latest, or a version number"
-               MaxLength="64" AutomationProperties.Name="Requested upgrade version" />
-      <Button Content="Check selected version" Command="{Binding CheckSelectedVersionCommand}"
-              HorizontalAlignment="Left" AutomationProperties.Name="Check latest or exact upgrade version" />
+      <TextBox Text="{Binding RequestedVersionText}" PlaceholderText="Version number, such as 1.2.3"
+               MaxLength="64" AutomationProperties.Name="Version to install instead of the latest" />
+      <Button Content="Check this version" Command="{Binding CheckSelectedVersionCommand}" IsEnabled="{Binding CanCheckRequestedVersion}"
+              HorizontalAlignment="Left" AutomationProperties.Name="Check the entered version" />
       <controls:NamedTextBlock Text="{Binding UpgradeDisclosure}" TextWrapping="Wrap"
                  AutomationProperties.Name="Unsigned installer approval disclosure" />
       <CheckBox Content="I approve downloading and running the installer for this reviewed release"

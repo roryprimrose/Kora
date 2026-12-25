@@ -43,8 +43,8 @@ Open Settings by:
 - saying **"Kora, open settings"**; or
 - entering **open settings** as a typed command.
 
-Search by words or a setting ID. IDs start with `settings.` and follow the
-sections on the left, for example `settings.appearance.startup.autostart`.
+Search by words or a setting ID, for example `settings.appearance.startup.autostart`.
+An ID stays the same if its setting moves to a different section.
 Enter a whole leading path such as `settings.appearance.presence` to show that
 section only. `settings.readiness` opens Readiness. Old IDs no longer work;
 your saved preferences are unchanged. Use **Copy Setting ID** in a setting's
@@ -67,7 +67,7 @@ focus has a distinct accent outline. The larger click target, setting-specific
 tooltip and menu behavior are unchanged. When inspection is allowed but changes
 are unavailable, Refresh remains accessible while Reset stays disabled.
 
-**Automatic voice replies**, under **Speech and audio**, is one device-local
+**Automatic voice replies**, under **Speech & audio > Voice requests**, is one device-local
 setting, default **On**, for eligible clarification replies and spoken send or
 cancel after destination readback. An explicit saved **Off** in either former
 setting is preserved as **Off**; never-set preferences become **On**. It never
@@ -76,13 +76,13 @@ Native controls remain available; this setting grants neither microphone
 consent nor hosted disclosure approval.
 See [the complete review interaction](session-routing.md#optional-spoken-send-or-cancel).
 
-**Sending while an answer is running**, under **Speech and audio**, sets separate
+**Sending while an answer is running**, under **Sessions > Sending**, sets separate
 device-local defaults for the **Send** button and for voice, both **Queue** by
 default. **Stop and send** stops the running answer and sends the new message
 next. The arrow beside Send, or a leading spoken "stop and …" or "queue this …",
 chooses for one message. See [sending while an answer is running](#sending-while-an-answer-is-running).
 
-**Suggest where voice requests go**, under **Speech and audio**, is a separate
+**Suggest where voice requests go**, under **Speech & audio > Voice requests**, is a separate
 device-local opt-in, default **Off**. When Kora has no foreground session, On permits
 the unchanged voice request and one bounded permitted Active-session metadata page
 to reach a qualified LOCAL model without tools, history or memory. The last
@@ -98,7 +98,7 @@ unconfirmed saved values leave advice unavailable. This preference grants no
 microphone, hosted-provider, conversation-history or submission authority.
 See [destination review](session-routing.md#choose-acknowledge-correct-submit).
 
-**Where voice requests go**, under **Speech and audio**, balances continuing a
+**When voice requests continue a session**, under **Speech & audio > Voice requests**, balances continuing a
 stale session against creating many small sessions. It applies only to voice requests
 when no Kora session is foreground:
 
@@ -129,7 +129,9 @@ the row wraps rather than clipping at narrower widths. List-management actions
 use compact toolbars. These styles apply only to Settings, not approval or
 recovery dialogs.
 
-Seconds fields share a number-only input with visible up/down buttons. Their nearby help and accessible names identify seconds; units are not placed inside the editable number.
+Under **Speech & audio > Capture timing**, the four fields show **seconds**
+beside the number. Press Enter or leave a field to apply a valid value to future
+voice input. Each field keeps its own range and reset action.
 
 Waiting/running task limits, volume, Windows voice speed and record-retention
 periods use whole-number fields with the existing domain limits. Up and Down
@@ -262,7 +264,7 @@ This feature does not enable ambient name listening, capture during speech playb
 
 ## Enter sends the message
 
-In **Settings > Speech & audio > Input**, **Enter sends the message** is on by default.
+In **Settings > Sessions > Sending**, **Enter sends the message** is on by default.
 Press **Enter** to use the same **Send** action as the button. **Shift+Enter** adds a new line without sending.
 Turn the setting off to make plain **Enter** add a new line instead. The change applies immediately
 to Chat in the workbench, the Chat window and the separate Compact conversation composer, and is saved for the next launch.
@@ -274,7 +276,7 @@ Pasting multiline text remains an edit, not a send. Existing send availability, 
 
 ## Sending while an answer is running
 
-When you send a message while the same conversation is still answering, Kora either **queues** it or **stops the running answer and sends** it. In **Settings > Speech & audio**, the **Sending while an answer is running** card sets two device-local defaults, both **Queue** until you change them:
+When you send a message while the same conversation is still answering, Kora either **queues** it or **stops the running answer and sends** it. In **Settings > Sessions > Sending**, the **Sending while an answer is running** card sets two device-local defaults, both **Queue** until you change them:
 
 - **Send button** - used by **Send**, **Ctrl+Enter** and plain **Enter** when Enter-to-send is on.
 - **Voice** - used by push-to-talk dictation into a conversation and by spoken requests routed to a conversation.

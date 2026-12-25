@@ -7,9 +7,14 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AwesomeAssertions;
+using Kora.Application.Configuration;
+using Kora.Application.Presentation;
+using Kora.Application.Voice;
 using Kora.Controls;
 using Kora.Core.Configuration.RegisteredSettings;
+using Kora.Core.Conversation;
 using Kora.NativeUxFixture;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kora.Windows.IntegrationTests;
 
@@ -17,6 +22,13 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class SettingsBrowserTests
 {
     private static readonly string[] ExactQueries = ["test.option", "TEST.OPTION", "Specific setting"];
+    private static readonly string[] CaptionIds =
+    [
+        "settings.responses.presentation.speech-text",
+        "settings.responses.presentation.speech-text-placement",
+        "settings.responses.presentation.speech-text-dismissal-delay",
+        "settings.responses.presentation.speech-text-screen",
+    ];
 
     [Theory]
     [InlineData(false)]
@@ -634,6 +646,129 @@ public sealed class SettingsBrowserTests
                 window.FindControl<SettingsPage>("SpeechAudioTab").Should().BeSameAs(name);
                 f.Main.AssistantNameInput.Should().Be("Unsaved Orion");
                 f.Main.AssistantName.Should().NotBe("Unsaved Orion");
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task ConversationSendingMovesToSessionsWithoutChangingTheSavedPreferenceOrLegacyPaths()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new NativeUxFixtureSession(Path.GetTempPath());
+            await f.InitializeAsync();
+            await using var admission = new AudioControlAdmission(f.Interactions, f.Interactions, new(f.Tasks));
+            var preferences = new LocalPromptSubmissionPreferences(f);
+            var original = PromptSubmissionDefaults.Default with { Send = PromptSubmissionMode.StopAndSend };
+            preferences.Save(original);
+            f.Main.BindPromptSubmissionConfiguration(new(preferences, admission, f.Audit));
+
+            using var controller = new SettingsWindowController(f.Main, NullLogger<SettingsWindowController>.Instance);
+            SettingsWindow? shown = null;
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<SettingsWindow>((window, _) => shown = window);
+            controller.Navigate(SettingsSection.SpeechAudio, static () => true);
+            var window = shown ?? throw new InvalidOperationException("Native Settings did not open.");
+            try
+            {
+                const string enterId = "settings.speech-audio.input.enter-submits";
+                const string defaultsId = "settings.speech-audio.input.submission-defaults";
+                var browser = window.FindControl<SettingsBrowser>("SettingsTabs")!;
+                var sessions = window.FindControl<SettingsPage>("SessionsTab")!;
+                browser.IsSettingVisible(enterId).Should().BeFalse();
+                browser.IsSettingVisible(defaultsId).Should().BeFalse();
+
+                browser.ShowFilter("settings.speech-audio.input");
+                browser.IsSettingVisible(enterId).Should().BeTrue();
+                browser.IsSettingVisible(defaultsId).Should().BeTrue();
+                browser.IsSettingVisible("settings.speech-audio.input.device").Should().BeTrue();
+                browser.ShowFilter(enterId);
+                browser.MatchCount.Should().Be(1);
+                browser.RevealSetting(enterId);
+                browser.SelectedItem.Should().BeSameAs(sessions);
+                browser.ShowGroup(sessions, "Sending");
+                browser.MatchCount.Should().Be(2);
+                preferences.Load().Should().Be(original, "navigation never saves a preference");
+
+                window.UpdateLayout();
+                var toggle = window.FindControl<CheckBox>("EnterSubmitsToggle")!;
+                toggle.IsChecked.Should().BeTrue();
+                toggle.Focus().Should().BeTrue();
+                var command = f.Main.DisableEnterSubmitsCommand;
+                var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                void OnCommandChanged(object? sender, EventArgs args)
+                {
+                    if (command.CanExecute(null)) { finished.TrySetResult(); }
+                }
+                command.CanExecuteChanged += OnCommandChanged;
+                try
+                {
+                    window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                    window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                    await finished.Task.WaitAsync(TimeSpan.FromSeconds(10), f.Token);
+                }
+                finally { command.CanExecuteChanged -= OnCommandChanged; }
+                toggle.IsChecked.Should().BeFalse();
+                new LocalPromptSubmissionPreferences(f).Load().Should().Be(original with { EnterSubmits = false });
+                f.Voice.StartCalls.Should().Be(0);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CaptionControlsShareOneStatusAndKeepTheirPreviousSearchPath(bool captionsAvailable)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new NativeUxFixtureSession(Path.GetTempPath(), silentCaption: captionsAvailable);
+            await f.InitializeAsync();
+            if (captionsAvailable)
+            {
+                // Opening Settings also starts this discovery; await its admission before testing search.
+                await f.Main.PrepareResponseChoicesCommand.ExecuteAsync();
+                f.Main.SpeechTextChoices.Should().NotBeEmpty();
+            }
+            else
+            {
+                f.Main.CanChangeSpeechText.Should().BeFalse();
+                f.Main.SpeechCaptionPlacement.Should().BeNull();
+            }
+            var status = f.Main.SpeechTextConfigurationStatus;
+            status.Should().StartWith(captionsAvailable
+                ? "Show the words I speak."
+                : "Caption settings aren't available in this app instance, so captions remain off.");
+            var window = new SettingsWindow(f.Main);
+            try
+            {
+                window.Show();
+                var browser = window.FindControl<SettingsBrowser>("SettingsTabs")!;
+                var responses = window.FindControl<SettingsPage>("ResponsesTab")!;
+                browser.ShowFilter("settings.responses.presentation");
+                CaptionIds.Should().OnlyContain(id => browser.IsSettingVisible(id));
+
+                browser.ShowGroup(responses, "Captions");
+                browser.MatchCount.Should().Be(CaptionIds.Length);
+                CaptionIds.Should().OnlyContain(id => browser.IsSettingVisible(id));
+                AssertSingleCaptionStatus();
+
+                browser.ShowFilter("settings.responses.presentation.speech-text-placement");
+                browser.MatchCount.Should().Be(1);
+                AssertSingleCaptionStatus();
+                if (f.SilentSpeech is { } speech) { speech.AdmittedRequests.Should().Be(0); }
+                f.Voice.StartCalls.Should().Be(0);
+
+                void AssertSingleCaptionStatus()
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+                    f.Main.SpeechTextConfigurationStatus.Should().Be(status);
+                    window.GetVisualDescendants().OfType<TextBlock>()
+                        .Where(block => block.IsEffectivelyVisible && string.Equals(block.Text, status, StringComparison.Ordinal))
+                        .Should().ContainSingle();
+                }
             }
             finally { window.Close(); }
         });

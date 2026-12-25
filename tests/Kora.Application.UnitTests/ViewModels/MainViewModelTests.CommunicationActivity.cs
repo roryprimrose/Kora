@@ -111,9 +111,11 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.CanEnableCommunicationActivity.Should().BeTrue();
         fixture.ViewModel.CanChangeCommunicationActivity.Should().BeTrue();
         fixture.ViewModel.CallProtectionLimitations.Should().Contain("hint only");
+        fixture.ViewModel.CallDetectionSettingsStatus.Should().StartWith("Call detection is off.");
         var captures = fixture.Voice.StartCalls;
         await fixture.ViewModel.EnableCommunicationActivityCommand.ExecuteAsync();
         activity.Preferences.Load().Should().Be(CommunicationActivitySelection.WindowsCommunicationsAudio);
+        fixture.ViewModel.CallDetectionSettingsStatus.Should().Contain("Call protections stay on.");
         fixture.ViewModel.IsProtectedCall.Should().BeTrue();
         activity.Source.Signal(CallState.Clear, activity.Time.GetUtcNow());
         await fixture.ViewModel.CallClosureTask;
@@ -122,6 +124,7 @@ public sealed partial class MainViewModelTests
         await fixture.TextToSpeech.SpeakStarted.Task.WaitAsync(TimeSpan.FromSeconds(10), activity.Token);
         fixture.Dispatcher.BeforeInvoke = () => fixture.Events.Should().Contain("speech.invalidate");
         activity.Source.Signal(CallState.Suspected, activity.Time.GetUtcNow());
+        fixture.ViewModel.CallDetectionSettingsStatus.Should().StartWith("Windows noticed audio from a call app. You might be in a call.");
         await fixture.ViewModel.CallClosureTask;
         await response;
         fixture.TextToSpeech.IsSpeaking.Should().BeFalse();
@@ -132,6 +135,8 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.CallClosureTask;
         fixture.TextToSpeech.SpokenText.Should().Be(spoken);
         fixture.ViewModel.CommunicationActivityStatus.Should().Contain("Last checked").And.Contain("never records");
+        fixture.ViewModel.CallDetectionSettingsStatus.Should().StartWith("No call is currently detected.")
+            .And.Contain("Last checked").And.EndWith("Call detection does not record audio.");
         await fixture.ViewModel.DisableCommunicationActivityCommand.ExecuteAsync();
         fixture.ViewModel.AutomaticCallState.Should().Be(CallState.Unavailable);
         await fixture.ViewModel.DisposeAsync();
@@ -179,6 +184,7 @@ public sealed partial class MainViewModelTests
         await activity.Observations.JoinAsync();
         fixture.ViewModel.CanEnableCommunicationActivity.Should().BeFalse();
         fixture.ViewModel.CommunicationActivityStatus.Should().Contain("available on this PC");
+        fixture.ViewModel.CallDetectionSettingsStatus.Should().Be("Automatic call detection isn't available on this PC. Turn on Manual call mode when you're in a call. Call detection does not record audio.");
         fixture.ViewModel.CallProtectionLimitations.Should().Contain("detection isn’t available");
         await fixture.RunAsync("set settings.calls.detection.activity-source to WindowsCommunicationsAudio");
         activity.Source.Opens.Should().Be(0);
@@ -199,6 +205,7 @@ public sealed partial class MainViewModelTests
     {
         var fixture = await Fixture.CreateInitializedAsync();
         fixture.ViewModel.CommunicationActivityStatus.Should().Be("Automatic call detection isn't available in this app instance. You can use Manual call mode in Settings > Calls.");
+        fixture.ViewModel.CallDetectionSettingsStatus.Should().Be("Automatic call detection isn't available in this app instance. Turn on Manual call mode when you're in a call.");
         fixture.ViewModel.CanChangeCommunicationActivity.Should().BeFalse();
         await fixture.ViewModel.InspectCommunicationActivityCommand.ExecuteAsync();
         await fixture.ViewModel.EnableCommunicationActivityCommand.ExecuteAsync();

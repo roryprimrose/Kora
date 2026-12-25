@@ -402,6 +402,9 @@ public sealed class SettingsBrowser : UserControl, IDisposable
                 path.Length > 0 && (string.Equals(pair.Value.Namespace, path, StringComparison.OrdinalIgnoreCase)
                 || pair.Value.Page is not null && pair.Value.Group.Length == 0
                     && string.Equals(pair.Value.Namespace["settings.".Length..], path, StringComparison.OrdinalIgnoreCase)));
+            // These public paths also find rows that moved to a different visual group.
+            var includesMovedRows = string.Equals(path, "settings.speech-audio.input", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(path, "settings.responses.presentation", StringComparison.OrdinalIgnoreCase);
             var isIdPath = query.Contains('.', StringComparison.Ordinal)
                 && query.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '-');
             if (exact is null && namespaceNode is null && !isIdPath && query.Length > 0)
@@ -430,7 +433,8 @@ public sealed class SettingsBrowser : UserControl, IDisposable
                 var text = entry.Id + " "
                     + entry.Page.Header + " " + entry.Group + " "
                     + string.Join(" ", entry.Text.Select(block => block.Text)) + " " + SettingsSearch.GetValue(entry.Control);
-                var matches = namespaceScope is not null ? namespaceScope.Contains(entry)
+                var movedRow = includesMovedRows && entry.Id.StartsWith(path + ".", StringComparison.OrdinalIgnoreCase);
+                var matches = namespaceScope is not null ? namespaceScope.Contains(entry) || movedRow
                     : exact is not null ? ReferenceEquals(entry, exact)
                     : !isIdPath && terms.All(term => text.Contains(term, StringComparison.OrdinalIgnoreCase)
                         || entry.Keywords.Contains(term, StringComparer.OrdinalIgnoreCase));
@@ -440,7 +444,7 @@ public sealed class SettingsBrowser : UserControl, IDisposable
                     matchingScopes.Add(new(entry.Page, string.Empty));
                     matchingScopes.Add(new(entry.Page, entry.Group));
                 }
-                entry.Control.IsVisible = matches && scope.Contains(entry)
+                entry.Control.IsVisible = matches && (scope.Contains(entry) || movedRow && scope == namespaceScope)
                     && (!ShowingOverview || SettingsSearch.GetShowInOverview(entry.Control))
                     && (query.Length != 0 && namespaceScope is null || SettingsSearch.GetShowInGroup(entry.Control));
             }

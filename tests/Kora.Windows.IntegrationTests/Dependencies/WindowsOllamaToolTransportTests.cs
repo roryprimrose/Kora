@@ -22,6 +22,13 @@ public sealed partial class WindowsOllamaToolTransportTests
     private const string Final = """{"model":"deterministic-fake:one","message":{"role":"assistant","content":"Genuine answer"},"done":true,"done_reason":"stop"}""";
     private const string Call = """{"model":"deterministic-fake:one","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"application.get_version","arguments":{}}}]},"done":true}""";
 
+    private static void AssertSystemInstruction(JsonElement body, string policy)
+    {
+        var first = body.GetProperty("messages")[0];
+        first.GetProperty("role").GetString().Should().Be("system");
+        first.GetProperty("content").GetString().Should().Be(policy + "\n\n" + SensitiveDataInstruction.File.Text);
+    }
+
     [Fact]
     public async Task Native_tool_call_and_inert_result_continue_once_to_a_genuine_final_answer()
     {
@@ -39,6 +46,7 @@ public sealed partial class WindowsOllamaToolTransportTests
         second.Message.Should().BeOfType<ModelFinalResponse>().Which.Answer.Should().Be("Genuine answer");
         fixture.Paths.Should().Equal("/api/version", "/api/tags", "/api/chat", "/api/version", "/api/tags", "/api/chat");
         using var sent = JsonDocument.Parse(fixture.Bodies[1]);
+        AssertSystemInstruction(sent.RootElement, "Tools are host-mediated observations.");
         var messages = sent.RootElement.GetProperty("messages").EnumerateArray().ToArray();
         messages.Select(message => message.GetProperty("role").GetString()).Should().Equal("system", "user", "assistant", "tool");
         messages[3].GetProperty("tool_name").GetString().Should().Be(ReadOnlyCapabilityCatalog.Version);

@@ -45,7 +45,7 @@ public sealed partial class ClaudeMessagesRuntimeTests
                 messages[0].GetProperty("content")[0].GetProperty("text").GetString().Should().Be(copy.SourceText);
                 messages[1].GetProperty("role").GetString().Should().Be("user");
                 messages[1].GetProperty("content")[0].GetProperty("text").GetString().Should().Be(context.UserRequest);
-                bytes.RootElement.GetProperty("system")[0].GetProperty("text").GetString().Should().Be(context.SystemPolicy);
+                AssertSystemInstruction(bytes.RootElement, context.SystemPolicy);
                 bytes.RootElement.TryGetProperty("tools", out _).Should().BeFalse();
                 offered.Add(review);
                 return ValueTask.FromResult(offered.Count <= approvals);

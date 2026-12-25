@@ -201,18 +201,29 @@ public sealed partial class WindowsSqliteHostInteractionStore
         }
     }
 
+    private static IEnumerable<string> ExactHistoryGrantIds(AuthorityAudit audit)
+    {
+        // A generic audit's ApprovalId can be a question. Only the typed grant or an exact request identifies a grant.
+        if (audit.ApprovalId is { } grant) { yield return Id(grant); }
+        if (audit.Audit.ActionId is "approval.revoke-exact" && audit.RequestedAudit?.ApprovalId is { } requested)
+        { yield return requested.ToString("D"); }
+        foreach (var change in audit.Changes)
+        {
+            if (change.Kind is "grant") { yield return change.Id; }
+        }
+        foreach (var change in audit.RequestedGrants ?? [])
+        {
+            if (change.Kind is "grant") { yield return change.Id; }
+        }
+    }
+
     private static ExactGrantHistoryEntry? ExactHistoryEntry(AuthorityAudit audit, HostId<ApprovalIdentity> id,
         long sequence, string digest, DateTimeOffset now)
     {
+        if (!ExactHistoryGrantIds(audit).Contains(Id(id), StringComparer.Ordinal)) { return null; }
         var provenance = AuditProvenance(audit, sequence, digest);
         var changes = provenance.Changes.Where(change => Same(change.Kind, "grant") && Same(change.Id, Id(id))).ToArray();
         var requested = provenance.RequestedGrants?.Where(change => Same(change.Kind, "grant") && Same(change.Id, Id(id))).ToArray();
-        // ApprovalId on a generic approval audit can be a QUESTION identity. Never treat that alone as grant membership.
-        if (changes.Length == 0 && requested is not { Length: > 0 } && provenance.GrantId != id
-            && !(Same(audit.Audit.ActionId, "approval.revoke-exact") && audit.RequestedAudit?.ApprovalId == id.Value))
-        {
-            return null;
-        }
         return new(audit.Request, audit.CommittedAt, audit.DueAt,
             audit.DueAt <= now ? EvidenceSegmentStatus.ExpiredButPresent : EvidenceSegmentStatus.Present, audit.Audit,
             provenance with { Changes = changes, RequestedGrants = requested },

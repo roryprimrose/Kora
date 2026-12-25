@@ -1,8 +1,16 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using AwesomeAssertions;
 using Kora.Application.Configuration;
 using Kora.Application.Dependencies;
+using Kora.Application.Hosting;
+using Kora.Application.Interaction;
+using Kora.Application.Voice;
 using Kora.Core.Conversation;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -402,14 +410,123 @@ public sealed partial class SessionsConversationTests
         });
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task CompactShieldKeepsTheSamePermissionTabAcrossDelayedExpansion(bool deactivate) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            await using var native = new NativeUxFixtureSession(Path.GetFullPath("."), exactGrants: true);
+            await using var admission = new AudioControlAdmission(native.Interactions, native.Interactions, new(native.Tasks));
+            var catalogue = new PausedInitialCatalogue(native.Time) { Hold = false };
+            var preferences = new LocalProviderProfilePreferences(native);
+            var app = new ProviderProfileConfigurationService(preferences, catalogue, admission, native.Audit, native.Time);
+            await native.InitializeAsync(null, providerProfileConfiguration: app);
+            var profiles = new SessionProviderProfileConfigurationService(native.Sessions, native.Interactions, preferences,
+                catalogue, native.Time, NullLogger<SessionProviderProfileConfigurationService>.Instance, app);
+            await using var conversation = new SessionConversationService(native.Interactions, native.Interactions, native.Sessions,
+                native.Access, new NoResponseModeModelAdmission(), native.Time, NullLogger<SessionConversationService>.Instance);
+            using var responses = new ResponseWindowController(native.Main, NullLogger<ResponseWindowController>.Instance);
+            await using var sessions = new SessionsWindowController(native.Main, native.Sessions, native.Evidence, native.Access,
+                NullLogger<SessionsViewModel>.Instance, providers: profiles, conversation: conversation);
+            sessions.CreateInteraction = responses.PrepareSessions;
+            sessions.Bind();
+            using var grants = new ExactGrantsWindowController(native.Main, native.Interactions, native.ExactGrantControl!,
+                native.Access, () => native.Access.Open, NullLogger<ExactGrantsViewModel>.Instance,
+                new PermissionGrantManagementService(native.Interactions));
+            grants.BindWorkbench(responses.PrepareWorkbenchOwner, view => responses.ShowHostedView(WorkbenchActivity.Permissions, view));
+            sessions.OpenPermissionGrants = (target, name, current) => grants.Open(target, current, name);
+            sessions.SynchronizePermissionGrants = grants.SynchronizeSessionAdmission;
+            sessions.ShowStartupWorkspace(expanded: true, static () => true);
+            var window = responses.PrepareWorkbenchOwner();
+            var chat = window.SessionView;
+            var model = (SessionsViewModel)chat.DataContext!;
+            window.Width = 900;
+            window.Activate();
+            await model.SelectExactAsync(native.ExactLifecycleSession, static () => true, native.Token);
+            await model.ReadConversationAsync();
+            await chat.ModelPreparationOperation.WaitAsync(native.Token);
+            model.ComposerBody = "Keep this unsent";
+
+            void Press(Button button)
+            {
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                using var frame = window.CaptureRenderedFrame();
+                button.IsEffectivelyEnabled.Should().BeTrue(model.Status);
+                var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
+                window.MouseMove(point);
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+            }
+
+            window.FindControl<Button>("CollapseWorkbench")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            await chat.ModelPreparationOperation.WaitAsync(native.Token);
+            window.IsExpanded.Should().BeFalse();
+            var original = model.SelectedSessionRecord!;
+            original.Authority.SessionId.Should().Be(native.ExactLifecycleSession);
+            var selection = model.CaptureDraftPresentationEligibility();
+            var shield = chat.FindControl<Button>("ConversationPermissions")!;
+            var tabs = chat.FindControl<TabControl>("DocumentTabs")!;
+            var content = chat.FindControl<ContentControl>("DetailsContent")!;
+            catalogue.Hold = true;
+            try
+            {
+                Press(shield);
+                if (deactivate) { HeadlessSession.SetActivation(window, false); }
+                await chat.Operation.WaitAsync(native.Token);
+                await grants.InventoryOperation.WaitAsync(native.Token);
+                window.IsExpanded.Should().BeTrue(model.Status);
+                var scoped = content.Content.Should().BeOfType<ExactGrantsView>("the shield must mount before preparation finishes").Which;
+                scoped.IsNativePresented.Should().BeTrue();
+                tabs.ItemCount.Should().Be(1);
+                var preparing = chat.ModelPreparationOperation;
+                await Task.WhenAny(catalogue.Entered.Task, preparing).WaitAsync(native.Token);
+                catalogue.Entered.Task.IsCompletedSuccessfully.Should().BeTrue("expanding Chat must exercise provider preparation");
+                preparing.IsCompleted.Should().BeFalse();
+                // Win32 can finish the narrow-to-wide transition after the permission view is mounted.
+                window.Width = 1705;
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                chat.FindControl<GridSplitter>("DetailsDivider")!.IsEffectivelyVisible.Should().BeTrue();
+                selection().Should().BeTrue("the controller handoff and resize must preserve the session before releasing preparation");
+                content.Content.Should().BeSameAs(scoped);
+                window.IsActive.Should().Be(!deactivate);
+                catalogue.Release.TrySetResult();
+                await preparing.WaitAsync(native.Token);
+                Dispatcher.UIThread.RunJobs();
+                await model.ListReloadOperation.WaitAsync(native.Token);
+                await chat.AutomaticSelection.WaitAsync(native.Token);
+                await chat.ModelPreparationOperation.WaitAsync(native.Token);
+                Dispatcher.UIThread.RunJobs();
+                selection().Should().BeTrue("a cancelled model check must not clear and reselect the same session");
+                model.SelectedSessionRecord.Should().Be(original);
+                model.ComposerBody.Should().Be("Keep this unsent");
+                shield.IsEffectivelyVisible.Should().BeTrue();
+                shield.IsEffectivelyEnabled.Should().BeTrue();
+                content.Content.Should().BeSameAs(scoped);
+                scoped.IsNativePresented.Should().BeTrue();
+                tabs.IsEffectivelyVisible.Should().BeTrue();
+                tabs.ItemCount.Should().Be(1);
+                tabs.SelectedIndex.Should().Be(0);
+            }
+            finally { catalogue.Release.TrySetResult(); }
+        });
+
     private sealed class PausedInitialCatalogue(TimeProvider time) : IProviderCapabilityCatalogue
     {
+        internal bool Hold { get; set; } = true;
         internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public async Task<ProviderCatalogueObservation> ObserveAsync(CancellationToken cancellationToken)
         {
-            Entered.TrySetResult();
-            await Release.Task.WaitAsync(cancellationToken);
+            if (Hold)
+            {
+                Entered.TrySetResult();
+                await Release.Task.WaitAsync(cancellationToken);
+            }
             return await new SessionsProviderProfileTests.Catalogue(time).ObserveAsync(cancellationToken);
         }
     }

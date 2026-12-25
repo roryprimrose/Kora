@@ -69,7 +69,7 @@ internal sealed class ClaudeSdkRequestHandler(
             if (selection is not null || selectedContext is not null || streamAnswer || toolRequest is not null
                 || !ReferenceEquals(historyContext.Request, provenance.Request)
                 || !Kora.Core.Conversation.HostedConversationHistoryContext.Supports(historyContext)
-                || !ExactText(root.GetProperty("system"), historyContext.SystemPolicy)
+                || !ExactText(root.GetProperty("system"), SensitiveDataInstruction.ApplyTo(historyContext.SystemPolicy))
                 || messages.ValueKind != JsonValueKind.Array || messages.GetArrayLength() != 1
                 || !ExactUser(messages[0], System.Text.Encoding.UTF8.GetString(historyContext.Serialize())))
             { throw new InvalidDataException("The complete hosted history input changed before physical transmission."); }
@@ -77,7 +77,7 @@ internal sealed class ClaudeSdkRequestHandler(
         if (toolRequest is not null && Kora.Core.Conversation.HostedConversationHistoryContext.Supports(toolRequest.Context))
         {
             var messages = root.GetProperty("messages");
-            if (!ExactText(root.GetProperty("system"), toolRequest.Context.SystemPolicy)
+            if (!ExactText(root.GetProperty("system"), SensitiveDataInstruction.ApplyTo(toolRequest.Context.SystemPolicy))
                 || messages.ValueKind != JsonValueKind.Array || messages.GetArrayLength() == 0
                 || !ExactUser(messages[0], Kora.Core.Conversation.HostedConversationHistoryContext.NativeInput(toolRequest.Context)))
             { throw new InvalidDataException("The ordinary tool history input changed before physical transmission."); }
@@ -176,7 +176,7 @@ internal sealed class ClaudeSdkRequestHandler(
     private static void ValidateSelectedInput(JsonElement root, ModelContextEnvelope context, SelectedHostedDefinition selected)
     {
         var messages = root.GetProperty("messages");
-        if (!ExactText(root.GetProperty("system"), context.SystemPolicy)
+        if (!ExactText(root.GetProperty("system"), SensitiveDataInstruction.ApplyTo(context.SystemPolicy))
             || messages.ValueKind != JsonValueKind.Array || messages.GetArrayLength() != 2
             || !ExactUser(messages[0], selected.SourceText) || !ExactUser(messages[1], context.UserRequest))
         { throw new InvalidDataException("The serialized Claude SystemPolicy, selected USER source and final original USER task must match the exact review."); }

@@ -52,6 +52,7 @@ public sealed class ScriptPermissionReview
     /// <summary>The complete script or resource shown under the question. User content: never log it.</summary>
     public string ReviewText { get; }
     public string? ScriptDigest { get; }
+    internal SavedScriptInspection? Inspection { get; private init; }
     internal string SpokenInterpretation { get; }
 
     /// <summary>
@@ -74,7 +75,9 @@ public sealed class ScriptPermissionReview
             identity.ContentDigest, CurrentUser, Hash("restricted-powershell-session"), NoTransformation, new(1),
             new(PermissionGrantArtifactKind.Tool, label: label));
         return new(CreateProposal(request, binding), [binding], found.Resources, ScriptSource,
-            script.Text, state => ScriptText(identity, found, state), identity.ContentDigest, InterpretScript(found));
+            script.Text, state => ScriptText(identity, found, state), identity.ContentDigest,
+            InterpretScript(found) + (identity.Inspection is null ? string.Empty : " " + RetentionNotice))
+        { Inspection = identity.Inspection };
     }
 
     /// <summary>Whether a proposal is the pre-run review of a model-written script, which Approve all never answers.</summary>
@@ -153,15 +156,21 @@ public sealed class ScriptPermissionReview
             new(kind, label: resource.Target));
     }
 
+    private const string RetentionNotice = "Kora saves the script, model and purpose with your choice. "
+        + "Allow in this session keeps them until the conversation ends or you remove the permission. "
+        + "Always allow and Never keep them even after you delete the conversation, until the permission is removed. "
+        + "Allow once and Cancel don't save a copy in Permissions.";
+
     private static string ScriptText(ScriptIdentity identity, ScriptStaticReview found,
         Func<ScriptAccessRequest, ScriptPermissionState> state)
     {
         var text = new StringBuilder();
         text.Append(CultureInfo.InvariantCulture, $"Review the script \"{identity.Name}\" before it runs. Choose Review details to see the whole script.\n");
-        if (identity.ModelPurpose is { } purpose)
+        if (identity.Inspection is { } inspection)
         {
             text.Append(CultureInfo.InvariantCulture,
-                $"The model wrote this script. In the model's own words, it's for: \"{purpose}\"\n");
+                $"The model wrote this script. In the model's own words, it's for: \"{inspection.Purpose}\"\nModel: {inspection.Model}\n");
+            text.Append(RetentionNotice).Append('\n');
         }
         if (found.Resources.IsEmpty)
         { text.Append("I didn't find any programs or websites in it.\n"); }

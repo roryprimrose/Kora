@@ -24,14 +24,17 @@ internal sealed class NativeCodeBlock : StackPanel
     private CodeProjection? projection;
     private bool attached;
     private bool retired;
+    private readonly bool numberedSource;
 
-    internal NativeCodeBlock(CodeSource source, TextBlock reader, bool highlightingAvailable = true, Func<bool>? canRead = null)
+    internal NativeCodeBlock(CodeSource source, TextBlock reader, bool highlightingAvailable = true, Func<bool>? canRead = null,
+        bool numberedSource = false)
     {
         this.source = source;
         this.reader = reader;
         this.canRead = canRead;
+        this.numberedSource = numberedSource;
         reader.Text = source.Text;
-        AutomationProperties.SetName(reader, source.Text);
+        AutomationProperties.SetName(reader, numberedSource ? "Read-only source" : source.Text);
         status = new TextBlock { Text = $"{source.Language}: plain source (highlighting pending)." };
         plain = new CheckBox { Content = "Plain code", IsChecked = false };
         AutomationProperties.SetName(plain, "Show code without syntax colors");
@@ -61,6 +64,22 @@ internal sealed class NativeCodeBlock : StackPanel
             };
             selectionReader.AddHandler(ContextRequestedEvent, BlockContext, RoutingStrategies.Tunnel);
             var reading = new Grid { Children = { reader, selectionReader } };
+            if (numberedSource)
+            {
+                var numbers = new TextBlock
+                {
+                    Text = string.Join(Environment.NewLine, Enumerable.Range(1,
+                        1 + source.Text.ReplaceLineEndings("\n").Count(character => character == '\n'))),
+                    FontFamily = reader.FontFamily, FontSize = reader.FontSize, TextAlignment = TextAlignment.Right,
+                    Margin = new(0, 0, 12, 0), Opacity = 0.75, IsHitTestVisible = false,
+                };
+                selectionReader.Padding = selectionReader.BorderThickness = new(0);
+                reading.ColumnDefinitions = new("Auto,*");
+                Grid.SetColumn(reader, 1);
+                Grid.SetColumn(selectionReader, 1);
+                reading.Children.Add(numbers);
+                wrap.IsCheckedChanged += (_, _) => numbers.IsVisible = wrap.IsChecked != true;
+            }
             viewport = new ScrollViewer
             {
                 Content = reading, MaxHeight = 360,
@@ -84,6 +103,7 @@ internal sealed class NativeCodeBlock : StackPanel
                 viewport.HorizontalScrollBarVisibility = wrap.IsChecked == true
                     ? Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled : Avalonia.Controls.Primitives.ScrollBarVisibility.Auto;
             };
+            if (numberedSource) { wrap.IsChecked = false; }
             AddHandler(KeyDownEvent, OnReadingKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
             AddHandler(PointerPressedEvent, (_, args) =>
             {
@@ -165,9 +185,13 @@ internal sealed class NativeCodeBlock : StackPanel
         reader.Inlines?.Clear();
         reader.Text = source.Text;
         if (projection is null) { return; }
-        status.Text = $"{source.Language}: {projection.Outcome}"
-            + (projection.Outcome == CodeHighlightOutcome.Highlighted && plain.IsChecked != true
-                ? " (offline-code-v1)." : "; exact plain code.");
+        status.Text = numberedSource
+            ? projection.Outcome == CodeHighlightOutcome.Highlighted
+                ? $"{source.Language} · Read-only"
+                : "Showing the complete plain text. Kora couldn't add syntax colours to this file."
+            : $"{source.Language}: {projection.Outcome}"
+                + (projection.Outcome == CodeHighlightOutcome.Highlighted && plain.IsChecked != true
+                    ? " (offline-code-v1)." : "; exact plain code.");
         if (plain.IsChecked == true || projection.Outcome != CodeHighlightOutcome.Highlighted) { return; }
         reader.Text = null;
         var position = 0;

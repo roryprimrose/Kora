@@ -125,6 +125,14 @@ public sealed partial class ExactGrantsViewModel
             {
                 throw new InvalidDataException("Exact history returned foreign metadata or exceeded its complete page bounds.");
             }
+            if (managementView && (page.Current != exact
+                || page.Current.Grant.ApprovedProposal.Binding.Target != exact.Grant.ApprovedProposal.Binding.Target))
+            {
+                RetireChangedPage();
+                Message = "This permission changed or ended. Choose Refresh to check the current list.";
+                activity.Complete(HostOperationOutcome.Cancelled);
+                return;
+            }
             if (page.Current is null) { inspectedHistoryTarget = null; }
             historyNext = page.Next;
             historyOverviewRows = page.Records.Select(FormatHistoryOverview).ToImmutableArray();
@@ -149,6 +157,7 @@ public sealed partial class ExactGrantsViewModel
                     + Environment.NewLine + "Stored use count: " + page.Current.Grant.UseCount.ToString(CultureInfo.InvariantCulture)
                     + "; not reconstructed or compared as exhaustive action history." + Environment.NewLine + ExactGrantHistoryPage.Disclosure;
             Message = page.Current is null ? "Exact record unavailable; refresh current inventory."
+                : managementView ? "Showing saved history for this permission. Choose Remove… to start a new removal review."
                 : "Passive exact-ID committed history only. Revocation confirmation cleared; inspect afresh before a new explicit review.";
             OnPropertyChanged(nameof(Inspection));
             if (speak is not null && page.Current is not null)

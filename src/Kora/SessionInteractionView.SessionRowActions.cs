@@ -117,7 +117,7 @@ internal sealed partial class SessionInteractionView
         else { Add("Restore session", RowAction.Resume, model.CanControlSessionRows); }
         Add("Delete session...", RowAction.Delete, model.CanControlSessionRows);
         menu.Items.Add(new Separator());
-        Add("Permissions...", RowAction.Permissions);
+        Add("Permissions...", RowAction.Permissions, target.Authority.IsActive && model.CanControlSessionRows);
         row.ContextMenu = menu;
         menu.Closed += (_, _) => row.ContextMenu = null;
         menu.Open(row);
@@ -137,7 +137,7 @@ internal sealed partial class SessionInteractionView
             if (model is not { CanRead: true } || target is null || !Presented() || !IsSessionSidebarPresented || !row.IsEffectivelyVisible
                 || revision != ConversationPresentationRevision || source?.Invoke() != true || input != model.SessionLifecycleInputRevision
                 || !ReferenceEquals(row.DataContext, target) || !model.Sessions.Any(entry => ReferenceEquals(entry, target))
-                || action != RowAction.Permissions && !model.CanControlSessionRows)
+                || !model.CanControlSessionRows || action == RowAction.Permissions && !target.Authority.IsActive)
             { model?.ReportSessionLifecycleStale(); return; }
 
             if (action is RowAction.Done or RowAction.Resume)
@@ -158,7 +158,7 @@ internal sealed partial class SessionInteractionView
             if (!Presented() || revision != ConversationPresentationRevision || !reached())
             { model.ReportSessionLifecycleStale(); return; }
 
-            if (action == RowAction.Permissions) { model.PermissionGrantsCommand.Execute(null); return; }
+            if (action == RowAction.Permissions) { await OpenConversationPermissionsAsync(model, Presented); return; }
             if (IsNarrow && narrowSidebarRequested) { OnToggleSessionSidebar(this, new RoutedEventArgs()); }
             ConversationTabs.SelectedItem = ConversationTab;
             var selected = model.CaptureDraftPresentationEligibility();

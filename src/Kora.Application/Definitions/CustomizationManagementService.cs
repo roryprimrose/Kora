@@ -104,7 +104,7 @@ public sealed partial class CustomizationManagementService(ICustomizationStore s
                 return true;
             }, admitted).AsTask(), token);
 
-    public bool IsDisabled(CustomizationSource source) => use.IsDisabled(source.Id);
+    public bool IsDisabled(CustomizationSource source) => !source.IsRequiredInstruction && use.IsDisabled(source.Id);
 
     /// <summary>Whether the item changed outside Kora since it was last turned on or saved in Kora.</summary>
     public bool IsChangedOutside(CustomizationSource source) =>
@@ -174,7 +174,9 @@ public sealed partial class CustomizationManagementService(ICustomizationStore s
 
     public Task<bool> SetDisabled(CustomizationSource source, bool disabled,
         Func<CustomizationSnapshot?, CancellationToken, Task<bool>> confirm, Func<bool> eligible, CancellationToken token) =>
-        admission.Run(eligible, async (request, session, current, admitted) =>
+        source.IsRequiredInstruction
+            ? throw new InvalidOperationException("This built-in instruction is always on. You can read it in Customizations under Instructions.")
+            : admission.Run(eligible, async (request, session, current, admitted) =>
         {
             var controlRevision = use.Revision;
             var snapshot = !disabled && source.Scope != CustomizationScope.BuiltIn
@@ -226,6 +228,8 @@ public sealed partial class CustomizationManagementService(ICustomizationStore s
         CustomizationSnapshot? copiedFrom = null,
         Func<CancellationToken, Task<InstructionMutationAnswer>>? answerConfirmation = null)
     {
+        if (source.IsRequiredInstruction)
+        { throw new InvalidOperationException("This built-in instruction is read-only. Add a separate instruction to give your own guidance."); }
         var proposal = CustomizationSnapshot.ValidateFiles(source, files).ToArray();
         ValidatePrimary(source, proposal);
         if (source.Kind == CustomizationKind.McpServer

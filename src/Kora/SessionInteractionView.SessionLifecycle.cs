@@ -14,6 +14,8 @@ internal sealed partial class SessionInteractionView
     private void BindSessionLifecycle()
     {
         BindSessionRowActions();
+        BindLifecycleButton(ConversationPermissions, OpenConversationPermissionsAsync);
+        BindLifecycleButton(SelectedSessionPermissions, OpenConversationPermissionsAsync);
         foreach (var button in new[] { MarkSessionDone, ChatMarkSessionDone, ResumeSession, ChatResumeSession, ResumeDoneConversation })
         {
             var active = button != MarkSessionDone && button != ChatMarkSessionDone;

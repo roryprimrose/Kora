@@ -54,15 +54,22 @@ public sealed partial class MainViewModel
         }
     }
 
-    public bool CanChangePreapprovedUris =>
-        preapprovedUriList is not null
-        && preapprovedUriAdd is not null
-        && preapprovedUriRemove is not null
-        && preapprovedUriClear is not null
-        && !disposed
-        && IsCallMutationHostEligible
-        && !preapprovedUriControlActive
-        && !IsResponseInteractionPending;
+    private enum UriControlState { Ready, MissingActions, Private, Working, DetailsQuestion }
+
+    private UriControlState UriControl => preapprovedUriList is null || preapprovedUriAdd is null
+        || preapprovedUriRemove is null || preapprovedUriClear is null ? UriControlState.MissingActions
+        : !IsCallMutationHostEligible ? UriControlState.Private
+        : preapprovedUriControlActive ? UriControlState.Working
+        : IsResponseInteractionPending ? UriControlState.DetailsQuestion : UriControlState.Ready;
+
+    public bool CanChangePreapprovedUris => UriControl == UriControlState.Ready;
+
+    public string? PreapprovedUriBlocker => UriControl switch
+    {
+        UriControlState.MissingActions => "This instance of Kora doesn't support editing website rules.",
+        UriControlState.DetailsQuestion => "Answer the Details question in Chat before changing website rules.",
+        _ => null,
+    };
 
     public string PreapprovedUriStatus =>
         preapprovedUriList is null

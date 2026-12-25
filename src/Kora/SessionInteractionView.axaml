@@ -24,26 +24,6 @@
     <Style Selector="Expander.session-group /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Margin" Value="8,0,0,4" />
     </Style>
-    <Style Selector="Expander.session-group /template/ ToggleButton#ExpanderHeader">
-      <Setter Property="MinHeight" Value="28" />
-      <Setter Property="Padding" Value="4,3" />
-      <Setter Property="FontSize" Value="11" />
-      <Setter Property="FontWeight" Value="Medium" />
-      <Setter Property="Foreground" Value="{DynamicResource KoraMutedForegroundBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="BorderBrush" Value="Transparent" />
-      <Setter Property="Template">
-        <ControlTemplate>
-          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-              BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" Padding="{TemplateBinding Padding}">
-            <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Left" />
-          </Border>
-        </ControlTemplate>
-      </Setter>
-    </Style>
-    <Style Selector="Expander.session-group /template/ ToggleButton#ExpanderHeader:focus-visible">
-      <Setter Property="BorderBrush" Value="{DynamicResource KoraAccentBrush}" />
-    </Style>
     <Style Selector="Button.icon, ToggleButton.icon">
       <Setter Property="Width" Value="28" />
       <Setter Property="Height" Value="28" />
@@ -495,8 +475,8 @@
                 <Button x:Name="NextSessions" Content="Next page" IsEnabled="{Binding CanNext}" />
                 <Separator />
                 <Button x:Name="DraftNewRequest" Content="Draft a request without saving" IsVisible="False" IsEnabled="{Binding CanRead}" />
-                <Button Content="Permissions..." Command="{Binding PermissionGrantsCommand}" IsEnabled="{Binding CanRead}"
-                    AutomationProperties.Name="Open Always permissions and grants for the exact selected session" />
+                <Button x:Name="SelectedSessionPermissions" Content="Permissions..." IsEnabled="{Binding CanInspectConversationPermissions}"
+                    AutomationProperties.Name="Permissions for the selected conversation" />
               </StackPanel>
             </Border>
           </Popup>
@@ -544,7 +524,7 @@
       <ScrollViewer Grid.Row="1" x:Name="SessionGroupViewport" IsVisible="False"
           HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <StackPanel>
-          <Expander x:Name="ActiveSessionGroup" Header="Active" Classes="content-group session-group"
+          <Expander x:Name="ActiveSessionGroup" Header="Active" Classes="content-group workbench-section session-group"
               IsExpanded="True" HorizontalAlignment="Stretch" AutomationProperties.Name="Active sessions">
             <controls:ScrollableListBox x:Name="ActiveSessionList" Classes="session-rows" IsEnabled="{Binding CanRead}"
                 ItemTemplate="{StaticResource SessionSidebarRow}" SelectedItem="{Binding SelectedListSession, Mode=OneWay}"
@@ -553,7 +533,7 @@
               <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
             </controls:ScrollableListBox>
           </Expander>
-          <Expander x:Name="DoneSessionGroup" Header="Done" Classes="content-group session-group"
+          <Expander x:Name="DoneSessionGroup" Header="Done" Classes="content-group workbench-section session-group"
               IsExpanded="True" HorizontalAlignment="Stretch" AutomationProperties.Name="Done sessions">
             <controls:ScrollableListBox x:Name="DoneSessionList" Classes="session-rows" IsEnabled="{Binding CanRead}"
                 ItemTemplate="{StaticResource SessionSidebarRow}" SelectedItem="{Binding SelectedListSession, Mode=OneWay}"
@@ -634,6 +614,10 @@
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
           <Button x:Name="ToggleSessionSidebar" Content="Sessions" IsVisible="False" Click="OnToggleSessionSidebar"
               AutomationProperties.Name="Show or hide session navigation in the narrow workbench" />
+          <Button x:Name="ConversationPermissions" Classes="icon" ToolTip.Tip="Conversation permissions"
+              IsEnabled="{Binding CanInspectConversationPermissions}" AutomationProperties.Name="Conversation permissions">
+            <Path Data="M 8,1.5 L 14,4 L 14,7 C 14,10.5 11.5,13 8,14.5 C 4.5,13 2,10.5 2,7 L 2,4 Z M 5.5,7.5 L 7.25,9.25 L 10.5,6" />
+          </Button>
           <ToggleButton x:Name="ChatMenuButton" Classes="icon" ToolTip.Tip="More session actions"
               AutomationProperties.Name="More session actions">
             <Path Data="M 3,8 L 3.01,8 M 8,8 L 8.01,8 M 13,8 L 13.01,8" StrokeThickness="2.5" />

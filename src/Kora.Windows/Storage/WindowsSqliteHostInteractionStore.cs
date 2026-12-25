@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
@@ -108,8 +109,9 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 HostInteractionSchema.ConversationMessageTables, MigrateProviderProcessing),
             conversationRetryMigration: new(24, 25,
                 HostInteractionSchema.ProviderProcessingTables, MigrateConversationRetry),
-            providerBaselineMigration: new(25, HostInteractionSchema.Version,
-                HostInteractionSchema.ConversationRetryTables, MigrateProviderBaselines));
+            providerBaselineMigration: new(25, 26, HostInteractionSchema.ConversationRetryTables, MigrateProviderBaselines),
+            savedScriptMigration: new(26, HostInteractionSchema.Version, HostInteractionSchema.ProviderBaselineTables,
+                static (connection, transaction, _) => Execute(connection, transaction, HostInteractionSchema.SavedScriptTable)));
     }
 
     public ValueTask InitializeAsync(CancellationToken cancellationToken) =>
@@ -477,6 +479,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 {
                     WriteGrant(connection, transaction, grant, sequence);
                 }
+                SaveReviewedScript(connection, transaction, snapshot, commit, grants);
                 WriteSessionAdmissions(connection, transaction, snapshot, commit.Snapshot, sequence);
                 Commit(transaction, request, cancellationToken, () => (originalInput?.Invoke() ?? true)
                     && (detailsOffer is null || DetailsOfferAdmissionCurrent(connection, detailsOffer)));
@@ -547,6 +550,23 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
 
     public event EventHandler? SessionListChanged;
 
+    private readonly ConditionalWeakTable<SqliteTransaction, HashSet<HostId<SessionIdentity>>> changedPermissions = new();
+    private event Action<HostId<SessionIdentity>>? ConversationPermissionsChanged;
+
+    // Arm before reading. Only the asynchronous signal runs at commit, never a UI subscriber.
+    public async Task WaitForPermissionChangeAsync(HostId<SessionIdentity> session, CancellationToken token)
+    {
+        session.Validate();
+        var signal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Changed(HostId<SessionIdentity> changed)
+        {
+            if (changed == session) { signal.TrySetResult(); }
+        }
+        ConversationPermissionsChanged += Changed;
+        try { await signal.Task.WaitAsync(token).ConfigureAwait(false); }
+        finally { ConversationPermissionsChanged -= Changed; }
+    }
+
     // Writes are serialized, so a session row or name written in the current transaction is reported once it commits.
     private int sessionListChangePending;
 
@@ -564,6 +584,11 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             // A failed or uncertain commit never leaves a verified watermark behind.
             authorityWatermark = null;
             throw;
+        }
+        if (changedPermissions.TryGetValue(transaction, out var sessions))
+        {
+            foreach (var subject in sessions) { ConversationPermissionsChanged?.Invoke(subject); }
+            changedPermissions.Remove(transaction);
         }
         if (Interlocked.Exchange(ref sessionListChangePending, 0) == 1) { SessionListChanged?.Invoke(this, EventArgs.Empty); }
     }
@@ -1313,7 +1338,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
     private static bool IsRetained(OperationGrantScope scope) =>
         scope is OperationGrantScope.Perpetual or OperationGrantScope.Never;
 
-    private static void WriteGrant(SqliteConnection connection, SqliteTransaction transaction, OperationGrant grant, long sequence)
+    private void WriteGrant(SqliteConnection connection, SqliteTransaction transaction, OperationGrant grant, long sequence)
     {
         var perpetual = IsRetained(grant.Scope);
         var table = perpetual ? "perpetual_grants" : "scoped_grants";
@@ -1327,6 +1352,12 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         if (written != 1)
         {
             throw new InvalidDataException("The durable grant revision conflicts.");
+        }
+        if (grant.Scope == OperationGrantScope.Session)
+        { changedPermissions.GetOrCreateValue(transaction).Add(grant.ApprovedProposal.Request.SessionId); }
+        if (grant.Status == OperationGrantStatus.Revoked)
+        {
+            Execute(connection, transaction, "DELETE FROM saved_scripts WHERE approval_id=$id;", ("$id", Id(grant.Id)));
         }
     }
 

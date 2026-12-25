@@ -27,15 +27,24 @@ internal sealed partial class CustomizationView
         _ => null,
     };
     private Action? manageCapability;
+    private Action? capabilityPermissions;
+    private Action<McpDisplayedServer>? reviewServer;
+    private IReadOnlyList<McpDisplayedServer> capabilityServers = [];
     private bool capabilityPrivacyClosed;
     private bool capabilitySnapshotActive;
-    private readonly Button manageCapabilityButton = new() { Content = "Review selected server capabilities" };
+    private readonly Button manageCapabilityButton = new() { Content = "Review selected server capabilities", IsVisible = false };
+    private readonly Button capabilityPermissionsButton = new() { Content = "Saved permissions", IsVisible = false };
+    private readonly TextBlock capabilitySelection = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap, IsVisible = false };
 
-    internal void SetCapabilityMetadata(IReadOnlyList<McpDisplayedServer> servers, Action manage)
+    internal void SetCapabilityMetadata(IReadOnlyList<McpDisplayedServer> servers, Action manage,
+        Action? permissions = null, Action<McpDisplayedServer>? review = null)
     {
         if (capabilityPrivacyClosed) { return; }
         capabilitySnapshotActive = servers.Count > 0;
         manageCapability = manage;
+        capabilityPermissions = permissions;
+        reviewServer = review;
+        capabilityServers = servers;
         capabilityRows.SetSnapshot(servers.SelectMany(server => server.Rows));
         RenderCapabilityMetadata();
     }
@@ -47,7 +56,11 @@ internal sealed partial class CustomizationView
         CapabilityCategory.IsVisible = false;
         CapabilityCategory.SelectionChanged += (_, _) => run("Filter");
         manageCapabilityButton.Click += (_, _) => manageCapability?.Invoke();
+        capabilityPermissionsButton.Click += (_, _) => capabilityPermissions?.Invoke();
         browseTop.Children.Add(CapabilityCategory);
+        browseTop.Children.Add(capabilitySelection);
+        browseTop.Children.Add(manageCapabilityButton);
+        browseTop.Children.Add(capabilityPermissionsButton);
         var panel = new StackPanel { Spacing = 8 };
         panel.Children.Add(CapabilityCount);
         panel.Children.Add(capabilityCatalogue);
@@ -63,43 +76,87 @@ internal sealed partial class CustomizationView
         CapabilityCount.IsVisible = visibleCategory;
         if (!visibleCategory)
         {
+            manageCapabilityButton.IsVisible = capabilityPermissionsButton.IsVisible = capabilitySelection.IsVisible = false;
+            capabilitySelection.Text = string.Empty;
             capabilityCatalogue.Children.Clear();
-            CapabilityCount.Text = string.Empty;
+            if (Kind == CustomizationKind.McpServer)
+            {
+                CapabilityCount.IsVisible = true;
+                CapabilityCount.Text = "No current server list. Choose Refresh to check configured servers.";
+            }
+            else { CapabilityCount.Text = string.Empty; }
             return;
         }
         capabilityRows.ApplyFilter(Search.Text, SelectedCapabilityCategory);
         capabilityCatalogue.Children.Clear();
-        foreach (var group in capabilityRows.Visible.GroupBy(row => row.ServerId, StringComparer.Ordinal))
+        var visible = capabilityRows.Visible.ToLookup(row => row.ServerId, StringComparer.Ordinal);
+        foreach (var server in capabilityServers)
         {
+            var view = server.View;
+            var group = visible[view.ServerId];
+            if (!group.Any() && (view.Items.Length != 0 || !CustomizationMetadataMatch.Matches(
+                Search.Text, view.ServerName, server.SourceLabel, server.ScopeLabel))) { continue; }
             var rows = new StackPanel { Spacing = 4 };
-            foreach (var row in group)
+            if (server.UnavailableReason is { } reason)
+            { rows.Children.Add(new TextBlock { Text = reason, TextWrapping = Avalonia.Media.TextWrapping.Wrap }); }
+            else if (reviewServer is not null)
             {
-                var button = new Button
+                var edit = new Button { Content = view.HasInventory ? "Edit selections" : "Review server switch" };
+                edit.Click += (_, _) => reviewServer?.Invoke(server);
+                rows.Children.Add(edit);
+            }
+            if (!view.HasInventory)
+            {
+                rows.Children.Add(new TextBlock
                 {
-                    Content = row.Capability.Kind + ": " + row.Label,
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    HorizontalContentAlignment = HorizontalAlignment.Left,
-                };
-                ToolTip.SetTip(button, row.SourceLabel + "\n" + row.Capability.Id
-                    + (row.AvailabilityReason is { } reason ? "\n" + reason : string.Empty));
-                button.Click += (_, _) =>
+                    Text = "Capabilities unknown. Use Review MCP options in Sessions to discover them.",
+                    TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+                });
+            }
+            if (!server.IsEffective && view.ServerIncluded)
+            {
+                rows.Children.Add(new TextBlock
                 {
-                    capabilityRows.Select(row);
-                    manageCapabilityButton.IsEnabled = true;
-                    CapabilityCount.Text = capabilityRows.CountText + "\nSelected: " + row.Capability.Name
-                        + ". Saved choice " + (row.IsSelected ? "enabled" : "disabled")
-                        + "; currently " + (row.IsEffectiveConsideration ? "considered, not approved for execution." : "unavailable.");
-                };
-                rows.Children.Add(button);
+                    Text = "Check that the source is switched on, then choose Refresh.",
+                    TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+                });
+            }
+            foreach (var category in Enum.GetValues<McpCapabilityCategory>())
+            {
+                if (!view.HasInventory || SelectedCapabilityCategory is { } filter && category != filter) { continue; }
+                var choices = new StackPanel { Spacing = 4 };
+                foreach (var row in group.Where(item => item.Capability.Category == category))
+                {
+                    var button = new Button
+                    {
+                        Content = row.Capability.Kind + ": " + row.Label,
+                        HorizontalAlignment = HorizontalAlignment.Stretch,
+                        HorizontalContentAlignment = HorizontalAlignment.Left,
+                    };
+                    ToolTip.SetTip(button, row.SourceLabel + "\n" + row.Capability.Id);
+                    button.Click += (_, _) =>
+                    {
+                        capabilityRows.Select(row);
+                        ShowCapabilitySelection();
+                    };
+                    choices.Children.Add(button);
+                }
+                var summary = view.Summary(category, view.Selection);
+                if (choices.Children.Count == 0)
+                { rows.Children.Add(new TextBlock { Text = summary, TextWrapping = Avalonia.Media.TextWrapping.Wrap }); }
+                else
+                {
+                    rows.Children.Add(new Expander { Header = summary, IsExpanded = true, Content = choices });
+                }
             }
             capabilityCatalogue.Children.Add(new Expander
             {
-                Header = group.First().ServerName + " (" + group.Count() + " capabilities)",
+                Header = view.ServerName + (server.IsEffective ? " · On" : view.ServerIncluded ? " · Source off" : " · Off"),
                 IsExpanded = true,
                 Content = rows,
             });
         }
-        if (capabilityRows.Visible.IsEmpty)
+        if (capabilityCatalogue.Children.Count == 0)
         {
             capabilityCatalogue.Children.Add(new TextBlock
             {
@@ -108,9 +165,20 @@ internal sealed partial class CustomizationView
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap,
             });
         }
-        manageCapabilityButton.IsEnabled = SelectedCapability is not null;
-        capabilityCatalogue.Children.Add(manageCapabilityButton);
         CapabilityCount.Text = capabilityRows.CountText;
+        ShowCapabilitySelection();
+    }
+
+    private void ShowCapabilitySelection()
+    {
+        var selected = SelectedCapability is { } candidate && capabilityRows.Visible.Contains(candidate) ? candidate : null;
+        manageCapabilityButton.IsEnabled = selected is not null;
+        manageCapabilityButton.IsVisible = selected is not null;
+        capabilityPermissionsButton.IsVisible = selected is not null && capabilityPermissions is not null;
+        capabilitySelection.IsVisible = selected is not null;
+        capabilitySelection.Text = selected is null ? string.Empty
+            : selected.ServerName + ": " + selected.Label
+                + (selected.AvailabilityReason is { } reason ? "\n" + reason : string.Empty);
     }
 
     private void ClearCapabilityMetadata()
@@ -120,7 +188,12 @@ internal sealed partial class CustomizationView
         capabilityRows.ClearPrivate();
         capabilityCatalogue.Children.Clear();
         CapabilityCount.Text = string.Empty;
+        capabilitySelection.Text = string.Empty;
+        manageCapabilityButton.IsVisible = capabilityPermissionsButton.IsVisible = capabilitySelection.IsVisible = false;
         manageCapability = null;
+        capabilityPermissions = null;
+        reviewServer = null;
+        capabilityServers = [];
         CapabilityCategory.SelectedIndex = 0;
     }
 }

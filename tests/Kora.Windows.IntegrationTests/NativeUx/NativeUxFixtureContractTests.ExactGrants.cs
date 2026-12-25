@@ -4,6 +4,8 @@ using Avalonia.Controls;
 using Avalonia.Automation.Peers;
 using Avalonia.Automation.Provider;
 using Avalonia.LogicalTree;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Avalonia.Automation;
 using AwesomeAssertions;
 using Kora.Application.Interaction;
@@ -62,28 +64,40 @@ public sealed partial class NativeUxFixtureContractTests
                 state.Selected = state.Records.Single(item => item.Grant.Id == grant.Id);
                 await state.InspectAsync();
             }
+            state.HistoryInitiatorFilter = "LocalUser";
             await state.RefreshAsync();
             state.Selected = state.Records[0];
             await state.InspectAsync();
+            var records = state.Records;
+            var actions = state.PermissionTypes.Single(item => item.Label is "Other actions");
+            records.Should().NotBeEmpty(state.Message);
+            actions.Rows.Should().HaveCount(records.Length);
+            actions.IsExpanded.Should().BeTrue("the preloaded page contains active records");
+            var selection = state.Selected;
+            var inspection = state.Inspection;
             var window = new ExactGrantsWindow(state);
             window.Show();
             try
             {
-                var records = state.Records;
-                var selection = state.Selected;
-                var inspection = state.Inspection;
-                var list = window.GetLogicalDescendants().OfType<ListBox>().Single(item =>
-                    string.Equals(Avalonia.Automation.AutomationProperties.GetName(item), "Permissions: action permissions and web address rules", StringComparison.Ordinal));
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                state.HistoryInitiatorFilter.Should().Be("LocalUser");
+                state.Records.Length.Should().Be(records.Length, state.Message);
+                state.Records.Should().Equal(records);
+                actions.Rows.Should().HaveCount(records.Length, state.Message);
+                actions.IsExpanded.Should().BeTrue("the section should remain open after presentation: " + state.Message);
+                var list = window.GetVisualDescendants().OfType<ScrollableListBox>()
+                    .Where(item => ReferenceEquals(item.DataContext, actions)).Should().ContainSingle().Which;
+                AutomationProperties.GetName(list).Should().Be("Saved permissions: Other actions");
                 list.Items.Count.Should().Be(records.Length);
                 window.UpdateLayout();
                 var controls = window.GetLogicalDescendants().OfType<Control>().ToArray();
                 controls.Should().NotContain(control => string.Equals(control.Name, "PermissionGrouping", StringComparison.Ordinal));
-                var filters = controls.OfType<Expander>().Single(control => string.Equals(control.Name, "InventoryTroubleshooting", StringComparison.Ordinal));
-                filters.Header.Should().Be("Troubleshooting filters");
-                filters.IsExpanded.Should().BeFalse();
-                controls.OfType<Expander>().Single(control => string.Equals(control.Name, "WebsiteRules", StringComparison.Ordinal)).Header.Should().Be("Manage website rules");
-                controls.OfType<CheckBox>().Should().ContainSingle(control =>
-                    Equals(control.Content, "Include used and removed permissions") && control.IsChecked == false);
+                controls.OfType<Expander>().Should().NotContain(control => string.Equals(control.Name, "InventoryTroubleshooting", StringComparison.Ordinal));
+                controls.OfType<Expander>().Single(control => string.Equals(control.Name, "WebsiteRules", StringComparison.Ordinal)).Header.Should().BeSameAs(state.Websites);
+                actions.SectionName.Should().Be($"Other actions ({records.Length})");
+                controls.OfType<CheckBox>().Should().NotContain(control =>
+                    Equals(control.Content, "Include used and removed permissions"));
                 var ids = records.Select(item => item.Grant.Id.Value.ToString("D")).ToArray();
                 state.PermissionRows.Should().OnlyContain(row => row.CanReviewRemoval
                     && !ids.Any(id => row.Name.Contains(id, StringComparison.Ordinal)));
@@ -172,6 +186,8 @@ public sealed partial class NativeUxFixtureContractTests
             after.UnrelatedSha256.Should().Be(before.UnrelatedSha256);
             var target = after.Roles.Single(role => string.Equals(role.Name, "target", StringComparison.Ordinal)).Inspection.Grant;
             target.Status.Should().Be(OperationGrantStatus.Revoked);
+            after.Revoked.Should().Contain(new NativeUxFixtureSession.ExactFixtureRevocation(
+                target.Id.Value, 2, 0, "explicit-user-revocation"));
             target.Revision.Value.Should().Be(2);
             target.UseCount.Should().Be(0);
             after.Roles.Single(role => string.Equals(role.Name, "target", StringComparison.Ordinal)).Retention.State
@@ -204,12 +220,13 @@ public sealed partial class NativeUxFixtureContractTests
                 var cursors = new HashSet<string>(StringComparer.Ordinal);
                 string[] continuation =
                 [
-                    "No matches on this page. Choose Next page to check more saved records.",
+                    "Choose Next page to check more saved records.",
                     "More saved records may match. Choose Next page to check.",
                 ];
                 string[] terminal =
                 [
                     "No saved permissions match this view.",
+                    "No permissions for this conversation",
                     "No matches on this last page. Choose Refresh to return to the first page.",
                     "No more saved records in this view.",
                 ];
@@ -220,7 +237,14 @@ public sealed partial class NativeUxFixtureContractTests
                     pages.Should().HaveCountLessThan(NativeUxFixtureSession.ExactSeedCount, "paging must remain bounded");
                     view.Records.Length.Should().BeInRange(0, ExactGrantPage.MaximumRecords);
                     var hasNext = view.NextCommand.CanExecute(null);
-                    view.Message.Should().BeOneOf(hasNext ? continuation : terminal, "a loaded page reports its continuation");
+                    view.InventoryPage.Should().Be(pages.Count + 1);
+                    if (session is null && view.PermissionRows.IsEmpty)
+                    {
+                        view.Message.Should().BeEmpty();
+                        view.PermissionTypes.Skip(1).Should().OnlyContain(type => type.HasCount && type.ShowSection && type.Rows.IsEmpty);
+                        view.HasNextPage.Should().Be(hasNext);
+                    }
+                    else { view.Message.Should().BeOneOf(hasNext ? continuation : terminal, "a loaded page reports its continuation"); }
                     cursors.Add(view.InventorySummary).Should().BeTrue("each bounded page advances the store cursor");
                     pages.Add(view.Records.Length);
                     foreach (var record in view.Records)
@@ -237,10 +261,10 @@ public sealed partial class NativeUxFixtureContractTests
             }
 
             var shared = await ReadAsync(fixture.ExactSession, NativeUxFixtureSession.ExactSessionName);
-            shared.Ids.Should().HaveCount(NativeUxFixtureSession.ExactSeedCount - 1);
+            shared.Ids.Should().HaveCount(NativeUxFixtureSession.ExactSeedCount - 2);
             shared.Pages.Should().HaveCountGreaterThan(1);
-            shared.Ids.Should().Contain([fixture.ExactTarget.Id, fixture.ExactUseTarget.Id, perpetual])
-                .And.NotContain(fixture.ExactLifecycleTarget.Id);
+            shared.Ids.Should().Contain([fixture.ExactTarget.Id, fixture.ExactUseTarget.Id])
+                .And.NotContain(fixture.ExactLifecycleTarget.Id).And.NotContain(perpetual);
             fixture.ExactTarget.Scope.Should().Be(OperationGrantScope.Session);
             fixture.ExactUseTarget.Scope.Should().Be(OperationGrantScope.Session);
             fixture.ExactLifecycleTarget.Scope.Should().Be(OperationGrantScope.Session);
@@ -250,7 +274,7 @@ public sealed partial class NativeUxFixtureContractTests
             fixture.ExactLifecycleSession.Should().NotBe(fixture.ExactSession);
 
             var lifecycle = await ReadAsync(fixture.ExactLifecycleSession, NativeUxFixtureSession.ExactLifecycleSessionName);
-            lifecycle.Ids.Should().BeEquivalentTo([fixture.ExactLifecycleTarget.Id, perpetual]);
+            lifecycle.Ids.Should().BeEquivalentTo([fixture.ExactLifecycleTarget.Id]);
             var global = await ReadAsync(null, null);
             global.Ids.Should().BeEquivalentTo([perpetual]);
         });
@@ -264,7 +288,13 @@ public sealed partial class NativeUxFixtureContractTests
             var window = new ExactGrantsWindow();
             window.IsVisible.Should().BeFalse();
             var view = window.Content.Should().BeOfType<ExactGrantsView>().Which;
-            view.Content.Should().BeOfType<ScrollViewer>().Which.Content.Should().BeOfType<Border>().Which.Child.Should().BeOfType<Grid>();
+            var workbench = view.Content.Should().BeOfType<Grid>().Which;
+            var viewport = workbench.Children.OfType<ScrollViewer>().Single();
+            viewport.IsVisible.Should().BeTrue();
+            viewport.Content.Should().BeOfType<Border>().Which.Child.Should().BeOfType<Grid>();
+            var reader = workbench.Children.OfType<Grid>().Single();
+            reader.Name.Should().Be("DocumentPane");
+            reader.IsVisible.Should().BeFalse();
             window.Title.Should().Be("Permissions");
             window.Close();
             return Task.CompletedTask;

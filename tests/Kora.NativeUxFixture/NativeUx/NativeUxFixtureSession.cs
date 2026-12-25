@@ -169,6 +169,7 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
     internal HostQuestionRecord? RevisionQuestion { get; private set; }
     internal MainViewModel Main => main ?? throw new InvalidOperationException("The native fixture has not initialized its presentation state.");
     internal ILogger<MainViewModel>? MainLogger { get; set; }
+    internal Kora.Core.Network.IPreapprovedUriConfiguration? WebsiteRules { get; init; }
     internal ITextToSpeechService? SpeechOverride { get; set; }
     internal ArtifactCatalogue ArtifactCatalogue { get; private set; } = null!;
     internal IUserDocumentationProvider Documents { get; } = new EmbeddedUserDocumentationProvider();
@@ -310,6 +311,10 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
                 NullLogger<Kora.Application.Presentation.AudioPlaybackSettings>.Instance),
             speechTextConfiguration: captionConfiguration,
             inCallFeedbackConfiguration: inCallFeedbackConfiguration,
+            preapprovedUriList: WebsiteRules is null ? null : new(WebsiteRules),
+            preapprovedUriAdd: WebsiteRules is null ? null : new(WebsiteRules),
+            preapprovedUriRemove: WebsiteRules is null ? null : new(WebsiteRules),
+            preapprovedUriClear: WebsiteRules is null ? null : new(WebsiteRules),
             webPageGet: webPageGet, speechComponentSetup: speechComponentSetup,
             ordinaryDeadlineConfiguration: ordinaryDeadlineConfiguration,
             conversationExecution: conversationExecution,

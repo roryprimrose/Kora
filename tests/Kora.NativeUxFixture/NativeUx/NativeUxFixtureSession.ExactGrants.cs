@@ -166,14 +166,19 @@ internal sealed partial class NativeUxFixtureSession
         var digest = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(inventory)));
         var unrelated = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
             inventory.Where(item => !exactGrantSeeds.Take(3).Any(seed => seed.Id == item.Grant.Id)).ToArray())));
-        return new(head, pages, inventory.Count, digest, unrelated, roles, ExactConsumeOutcome);
+        var revoked = inventory.Where(item => item.Grant.Status == OperationGrantStatus.Revoked)
+            .Select(item => new ExactFixtureRevocation(item.Grant.Id.Value, item.Grant.Revision.Value,
+                item.Grant.UseCount, item.Grant.RevocationReason)).ToArray();
+        return new(head, pages, inventory.Count, digest, unrelated, roles, ExactConsumeOutcome, revoked);
     }
 
     internal sealed record ExactFixtureRetention(SessionRetentionState State, HostRevision Generation,
         long ExemptionAuditSequence, bool WorkHoldObserved, bool Removed);
     internal sealed record ExactFixtureRole(string Name, ExactGrantInspection Inspection, ExactFixtureRetention Retention);
+    internal sealed record ExactFixtureRevocation(Guid Id, long Revision, long UseCount, string? Reason);
     internal sealed record ExactFixtureObservation(ExactGrantCursor AuditHead, int Pages, int Count,
-        string InventorySha256, string UnrelatedSha256, IReadOnlyList<ExactFixtureRole> Roles, HostInteractionOutcome? ConsumeOutcome)
+        string InventorySha256, string UnrelatedSha256, IReadOnlyList<ExactFixtureRole> Roles, HostInteractionOutcome? ConsumeOutcome,
+        IReadOnlyList<ExactFixtureRevocation> Revoked)
     {
         public string? ConsumeOutcomeName => ConsumeOutcome?.ToString();
     }

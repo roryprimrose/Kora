@@ -54,6 +54,7 @@ public sealed partial class WindowsOllamaToolTransportTests
             updates[0].Provenance.Should().BeSameAs(f.Provenance);
             pending.IsCompleted.Should().BeFalse("a provisional answer is not a completed response");
             using var body = JsonDocument.Parse(f.Bodies.Single());
+            AssertSystemInstruction(body.RootElement, request.Context.SystemPolicy);
             body.RootElement.GetProperty("stream").GetBoolean().Should().BeTrue();
             body.RootElement.GetProperty("think").GetBoolean().Should().BeFalse();
             body.RootElement.TryGetProperty("tools", out _).Should().BeFalse();

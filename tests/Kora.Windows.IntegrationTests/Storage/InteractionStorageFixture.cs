@@ -260,9 +260,11 @@ internal sealed class InteractionStorageFixture : IDisposable
 
     internal void RestoreVersion25ProviderProfileSchema()
     {
+        if (Count("saved_scripts") != 0)
+        { throw new InvalidOperationException("A legacy fixture must not discard saved script reviews."); }
         if (Count("session_provider_baseline") != 0)
         { throw new InvalidOperationException("A legacy fixture must not discard captured defaults."); }
-        Mutate("DROP TABLE session_provider_baseline; "
+        Mutate("DROP TABLE saved_scripts; DROP TABLE session_provider_baseline; "
             + "CREATE TABLE fixture_provider_profiles AS SELECT * FROM session_provider_profile; "
             + "DROP TABLE session_provider_profile; " + HostInteractionSchema.SessionProviderProcessingTable
             + "; INSERT INTO session_provider_profile SELECT * FROM fixture_provider_profiles; DROP TABLE fixture_provider_profiles;");

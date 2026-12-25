@@ -1194,6 +1194,7 @@ internal sealed partial class SessionsViewModel(
             OnPropertyChanged(nameof(CanEvidence));
             OnPropertyChanged(nameof(CanNextEvidence));
             OnPropertyChanged(nameof(CanControlSessionRows));
+            OnPropertyChanged(nameof(CanInspectConversationPermissions));
             OnPropertyChanged(nameof(CanDone));
             OnPropertyChanged(nameof(CanResume));
             NotifySessionLifecycle();

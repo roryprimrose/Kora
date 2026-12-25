@@ -1,4 +1,8 @@
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -20,8 +24,93 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class WorkbenchEvidenceNavigationTests
 {
     private static readonly string[] RailButtons =
-        ["SessionsActivity", "SettingsActivity", "HelpActivity", "PermissionsActivity",
-            "AuditActivity", "LogsActivity", "CustomizationsActivity"];
+        ["SessionsActivity", "CustomizationsActivity", "PermissionsActivity", "AuditActivity",
+            "SettingsActivity", "LogsActivity", "HelpActivity"];
+
+    [Fact]
+    public Task Rail_anchors_both_groups_and_keeps_every_destination_in_visual_tab_order_when_short() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var native = new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent(), syntheticVoice: true);
+            await native.InitializeAsync();
+            using var responses = new ResponseWindowController(native.Main, NullLogger<ResponseWindowController>.Instance);
+            var owner = responses.PrepareWorkbenchOwner();
+            owner.BindPermissionNavigation(() => owner.ShowHostedView(WorkbenchActivity.Permissions, new Border()));
+            owner.BindCustomizationNavigation(() => owner.ShowHostedView(WorkbenchActivity.Customizations, new Border()));
+            owner.BindEvidenceNavigation(() => owner.ShowHostedView(WorkbenchActivity.Audit, new Border()),
+                () => owner.ShowHostedView(WorkbenchActivity.Logs, new Border()));
+            owner.ShowHostedView(WorkbenchActivity.NewRequest, new Border());
+            var rail = owner.FindControl<Border>("WorkbenchActivities")!;
+            var buttons = RailButtons.Select(name => owner.FindControl<Button>(name)!).ToArray();
+            try
+            {
+                var gap = CheckGroups(600);
+                CheckGroups(820).Should().BeGreaterThan(gap);
+                Resize(300);
+                rail.Bounds.Height.Should().BeLessThan(buttons.Sum(button => button.Bounds.Height));
+                buttons[0].Focus(NavigationMethod.Tab).Should().BeTrue();
+                foreach (var button in buttons)
+                {
+                    if (button != buttons[0]) { Press(Key.Tab, RawInputModifiers.None); }
+                    AssertReachable(button);
+                }
+                foreach (var button in buttons.Reverse().Skip(1))
+                {
+                    Press(Key.Tab, RawInputModifiers.Shift);
+                    AssertReachable(button);
+                }
+                Press(Key.Tab, RawInputModifiers.None);
+                Press(Key.Space, RawInputModifiers.None);
+                owner.ActiveActivity.Should().Be(WorkbenchActivity.Customizations);
+                buttons[1].Classes.Should().Contain("active");
+            }
+            finally { owner.Close(); }
+
+            double Top(Button button) => button.TranslatePoint(default, rail)!.Value.Y;
+            double Bottom(Button button) => Top(button) + button.Bounds.Height;
+
+            void Resize(double height)
+            {
+                owner.Height = height;
+                Dispatcher.UIThread.RunJobs();
+                owner.UpdateLayout();
+                using var frame = owner.CaptureRenderedFrame();
+                frame.Should().NotBeNull();
+            }
+
+            double CheckGroups(double height)
+            {
+                Resize(height);
+                buttons.OrderBy(Top).Select(button => button.Name).Should().Equal(RailButtons);
+                Top(buttons[0]).Should().BeApproximately(4, 1);
+                Bottom(buttons[^1]).Should().BeApproximately(rail.Bounds.Height - 4, 1);
+                for (var index = 1; index < buttons.Length; index++)
+                {
+                    if (index != 4) { Top(buttons[index]).Should().BeApproximately(Bottom(buttons[index - 1]), 1); }
+                }
+                var space = Top(buttons[4]) - Bottom(buttons[3]);
+                space.Should().BePositive();
+                return space;
+            }
+
+            void Press(Key key, RawInputModifiers modifiers)
+            {
+                owner.KeyPress(key, modifiers, PhysicalKey.None, null);
+                owner.KeyRelease(key, modifiers, PhysicalKey.None, null);
+                Dispatcher.UIThread.RunJobs();
+                owner.UpdateLayout();
+            }
+
+            void AssertReachable(Button button)
+            {
+                owner.FocusManager!.GetFocusedElement().Should().BeSameAs(button, button.Name!);
+                AutomationProperties.GetName(button).Should().NotBeNullOrWhiteSpace();
+                Top(button).Should().BeGreaterThanOrEqualTo(0, button.Name!);
+                Bottom(button).Should().BeLessThanOrEqualTo(rail.Bounds.Height, button.Name!);
+                var hit = owner.InputHitTest(button.TranslatePoint(new Rect(button.Bounds.Size).Center, owner)!.Value) as Visual;
+                (ReferenceEquals(hit, button) || hit?.GetVisualAncestors().Contains(button) == true).Should().BeTrue(button.Name!);
+            }
+        });
 
     [Theory]
     [InlineData(false, false)]

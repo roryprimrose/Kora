@@ -1,9 +1,8 @@
 using Avalonia.Controls;
-using Avalonia.LogicalTree;
+using Avalonia.Interactivity;
 
 using AwesomeAssertions;
 
-using Kora.Application.Infrastructure;
 using Kora.Core.Hosting;
 using Kora.Windows.IntegrationTests.Storage;
 
@@ -40,10 +39,11 @@ public sealed partial class SessionsConversationTests
                 Func<bool>? admitted = null;
                 model.InspectPermissionGrants = (target, name, eligibility) =>
                 { opened = target; openedName = name; admitted = eligibility; };
-                var button = window.GetLogicalDescendants().OfType<Button>()
-                    .Single(item => ReferenceEquals(item.Command, model.PermissionGrantsCommand));
+                var chat = (SessionInteractionView)window.Content!;
+                var button = chat.FindControl<Button>("ConversationPermissions")!;
                 button.IsEnabled.Should().BeTrue();
-                await ((AsyncCommand)button.Command!).ExecuteAsync();
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await chat.Operation;
                 opened.Should().Be(first);
                 openedName.Should().Be(model.Sessions.Single(row => row.Authority.SessionId == first)
                     .Metadata?.Name.Value ?? "Unnamed conversation");

@@ -275,7 +275,8 @@ public sealed partial class HostAuthorizationService(
 
     public ValueTask<HostInteractionDecision> ApproveAsync(HostQuestionKey key, QuestionAnswer answer,
         RequestOrigin channel, CancellationToken cancellationToken) =>
-        transaction.RunAsync(key.Request, "approval.confirm", snapshot => Approve(snapshot, key, answer, channel), cancellationToken);
+        transaction.RunAsync(key.Request, "approval.confirm", snapshot => Approve(snapshot, key, answer, channel),
+            cancellationToken, savedScript: ApprovedScript);
 
     public static bool SupportsSpokenReply(HostQuestionRecord question)
     {
@@ -328,7 +329,7 @@ public sealed partial class HostAuthorizationService(
                 : channel == RequestOrigin.ActivatedVoice && answer.Choices is not (["once"] or ["session"] or ["perpetual"])
                 ? InteractionTransaction.Reject(snapshot, "native-approval-required")
                 : Reply(snapshot, expected, channel, admitted, () => Approve(snapshot, expected.Key, answer, channel)),
-            cancellationToken, answerChannel: backgroundAnswer?.AnswerChannel);
+            cancellationToken, answerChannel: backgroundAnswer?.AnswerChannel, savedScript: ApprovedScript);
 
     public ValueTask<HostInteractionDecision> CancelReplyAsync(HostQuestionRecord expected,
         RequestOrigin channel, Func<bool> admitted, CancellationToken cancellationToken, DecisionAnswer? backgroundAnswer = null) =>

@@ -323,14 +323,14 @@ public sealed class WindowsSqliteAuditPrefixRetentionTests
         await WindowsSqliteSessionWorkspaceTests.FinishAsync(f, HostTaskState.Succeeded);
     }
 
-    private static async Task<AuthorityAuditRetentionBatch> Prune(InteractionStorageFixture f)
+    internal static async Task<AuthorityAuditRetentionBatch> Prune(InteractionStorageFixture f)
     {
         using var owner = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem),
             HostActivityLayer.Windows, HostOperation.Startup);
         return await f.Store.PruneAuditPrefixAsync(() => true, f.Token);
     }
 
-    private static string[] Rows(InteractionStorageFixture f)
+    internal static string[] Rows(InteractionStorageFixture f)
     {
         using var connection = f.OpenRaw();
         using var command = connection.CreateCommand();

@@ -143,9 +143,16 @@ public sealed partial class ExactGrantsViewModel
                     review.Rules, answer, Admitted, linked.Token);
                 RequireCurrent(review.ControlRevision, review.SelectionVersion, true, linked.Token);
                 RetireFileAccessRemovalReview();
+                if (managementView) { RetireChangedPage(); }
                 Message = result.Outcome == SecurityAuditOutcome.Succeeded
-                    ? "Entire file-access selection removed. New handles are refused; already opened handles stay usable until closed. Refresh current authority."
-                    : "File-access selection changed or ended. NONE removed by this decision. Refresh and review a new selection.";
+                    ? "Entire file-access selection removed. Files already open can still be used until they're closed. Choose Refresh to reload the list."
+                    : "A file-access rule changed or ended. NONE removed by this decision. Choose Refresh and review the selection again.";
+                if (IsConversation)
+                {
+                    conversationReceipt = result.Outcome == SecurityAuditOutcome.Succeeded
+                        ? "File access removed. Files already open can still be used until they're closed."
+                        : "A file-access rule changed or ended. Nothing was removed by this decision.";
+                }
             }
             finally { EndOperation(); }
         }

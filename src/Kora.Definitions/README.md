@@ -18,10 +18,10 @@ project per definition type, and it does not implement C# tool effects.
 |---|---|---|
 | Skills | Versioned outcome, selection guidance, instructions, fixtures and registered task/tool references. | [Skills](Skills): fixed embedded package inspection plus explicit instruction selection for local-model requests; scripts remain unavailable. |
 | Prompts | Reusable bounded USER requests with explicit literal inputs. | [Rewrite for clarity](Prompts/rewrite-for-clarity.prompt.md), explicitly registered immutable source using the canonical reviewed conversation submission. |
-| Instructions | Shared scoped guidance reused by tasks or profiles. | Planned category; a skill's own instructions remain in its package. |
+| Instructions | Guidance for model requests. | [Required sensitive data instruction](Instructions/EmbeddedInstructionCatalogue.cs); a skill's own instructions remain in its package. |
 | Agents | Named declarative task profiles referencing guidance, skills, admitted tools and runtime/locality/budget constraints. | Planned/gated; no profile loader or agent runtime exists. |
 
-Do not create empty `Instructions` or `Agents` folders or placeholder
+Do not create empty `Agents` folders or placeholder
 loaders. The legacy JSON selector/system framing was removed with the unreachable
 Windows `api/generate` reasoner, not moved to this project. Its fallback proposal
 tree is retired; unmatched requests outside session routing
@@ -42,7 +42,16 @@ Skills/
 Prompts/
   EmbeddedPromptCatalogue.cs
   rewrite-for-clarity.prompt.md
+Instructions/
+  EmbeddedInstructionCatalogue.cs
 ```
+
+The instruction catalogue shows the same [sensitive data rule](../Kora.Core/Dependencies/sensitive-data.instructions.md)
+that Core embeds once as `Kora.Instructions.SensitiveData`. Unlike optional scoped
+instructions, it is host policy, not a selectable artifact. Ollama, Claude and
+Copilot add it to the native system message before transport budget and disclosure
+checks, not to the user's request or evidence. It guides generation; it does
+not inspect output, supply secrets or grant execution rights.
 
 Keep each skill's instructions, fixtures and scripts together. The shared
 helper is embedded once and declared by all three packages. C# catalogue

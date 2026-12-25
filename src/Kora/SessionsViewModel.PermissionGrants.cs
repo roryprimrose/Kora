@@ -1,6 +1,4 @@
-using System.Windows.Input;
-
-using Kora.Application.Infrastructure;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 
 namespace Kora;
@@ -8,18 +6,34 @@ namespace Kora;
 internal sealed partial class SessionsViewModel
 {
     internal Action<HostId<SessionIdentity>, string, Func<bool>>? InspectPermissionGrants { get; set; }
-    private AsyncCommand? permissionGrantsCommand;
-    public ICommand PermissionGrantsCommand => permissionGrantsCommand ??= new AsyncCommand(() => RunAsync(() =>
+    public bool CanInspectConversationPermissions => CanControlSessionRows && selected is { Authority.IsActive: true };
+
+    internal async Task OpenConversationPermissionsAsync(Func<bool> opening)
     {
-        var target = RequireSelected();
+        if (!CanInspectConversationPermissions || selected is not { } target || !opening()) { return; }
         var admitted = CaptureDraftPresentationEligibility();
-        (InspectPermissionGrants ?? throw new InvalidOperationException("Permission grants navigation is unavailable."))
-            (target.Authority.SessionId, target.Metadata?.Name.Value ?? "Unnamed conversation", admitted);
-        return Task.CompletedTask;
-    }), exception =>
-    {
-        Kora.Application.Diagnostics.ApplicationLog.Error(logger, exception, "Opening session permission grants");
-        status = $"{AssistantNameDisplay.Current.Name} couldn't open this session's permissions. Try again.";
-        Notify();
-    });
+        using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), target.Authority.SessionId,
+            viewer.TaskId, RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Presentation);
+        try
+        {
+            var current = await service.ReadExactMetadataAsync(target.Authority.SessionId, lifetime.Token);
+            if (!admitted() || !opening() || current != target)
+            {
+                activity.Complete(HostOperationOutcome.Cancelled);
+                if (admitted() && opening()) { ReportSessionLifecycleStale(); }
+                return;
+            }
+            (InspectPermissionGrants ?? throw new InvalidOperationException("Permission grants navigation is unavailable."))
+                (target.Authority.SessionId, target.Metadata?.Name.Value ?? "Unnamed conversation", admitted);
+            activity.Complete(HostOperationOutcome.Completed);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException
+            or UnauthorizedAccessException or ArgumentException or OperationCanceledException)
+        {
+            activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
+            Failure(logger, exception.GetType().Name);
+            if (admitted() && opening())
+            { ReportNavigationStatus($"{AssistantNameDisplay.Current.Name} couldn't check this conversation's permissions. Select the active conversation again in Sessions."); }
+        }
+    }
 }

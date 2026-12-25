@@ -318,6 +318,16 @@ primary window, not another top-level window:
   expands the primary window if compact, and reveals the Details pane. It does not
   rerun work, submit input or grant authority. Default hands-free Offer and explicit
   voice opening use the same route and policy as UI opening.
+- The **Conversation permissions** shield in either Chat layout and the active
+  session's **Permissions...** menu open or focus one **Permissions** tab in
+  Details. Expand compact Chat in place without selecting a different session,
+  changing the composer or switching to the global workbench. Recheck the exact
+  active session and generation before opening. Only conversation grants belong
+  here; **Manage saved permissions** leads to the separate persistent inventory.
+  Supported component readers use adjacent tabs under the same limit, with
+  fresh source checks. Retire private content, reviews and callbacks on leaving
+  the conversation or losing admission. Closing a tab never revokes a grant;
+  closing the last tab hides Details but does not collapse Chat.
 - Keep the pane closed until requested or allowed by the existing foreground-only
   automatic-detail preference. Background completion may indicate available content
   but never replaces the item being read, selects a session or steals focus.

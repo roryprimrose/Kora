@@ -77,7 +77,7 @@ internal sealed partial class CustomizationView
     private void AddItemMenu(Panel panel, Action<string> run)
     {
         var flyout = new MenuFlyout();
-        foreach (var action in OwnedItemActions.Append("Delete"))
+        foreach (var action in OwnedItemActions.Append("Delete").Append("Saved permissions"))
         {
             var item = new MenuItem { Header = action, IsVisible = action is "Delete" };
             item.Click += (_, _) =>
@@ -108,6 +108,8 @@ internal sealed partial class CustomizationView
     }
 
     private bool restoreAvailable;
+
+    internal void SetSavedPermissionsVisible(bool visible) => menuItems["Saved permissions"].IsVisible = visible;
 
     /// <summary>Restore previous version is offered only after a save made in this window.</summary>
     internal void SetRestoreAvailable(bool available)

@@ -922,10 +922,10 @@ public sealed partial class ExactGrantsViewModelTests
         internal Fixture(ILogger<ExactGrantsViewModel>? logger = null, Kora.Core.Network.IPreapprovedUriConfiguration? uris = null,
             bool managementView = false, HostId<SessionIdentity>? managementSession = null, bool automatic = false)
         {
-            var request = new HostRequest(new(Guid.NewGuid()), new(Guid.NewGuid()), new(Guid.NewGuid()), RequestOrigin.LocalUi, new(Guid.NewGuid()));
+            var request = new HostRequest(new(Guid.NewGuid()), managementSession ?? new(Guid.NewGuid()), new(Guid.NewGuid()), RequestOrigin.LocalUi, new(Guid.NewGuid()));
             var grant = new OperationGrant(new(Guid.NewGuid()), new(1),
                 new(request, new(Guid.NewGuid()), new(1), InteractionFixture.Binding(), HostOperationEffect.BoundedRead, DateTimeOffset.UnixEpoch),
-                OperationGrantScope.Perpetual, new(1), RequestOrigin.LocalUi, DateTimeOffset.UnixEpoch);
+                managementSession is null ? OperationGrantScope.Perpetual : OperationGrantScope.Session, new(1), RequestOrigin.LocalUi, DateTimeOffset.UnixEpoch);
             Preview = new("store", grant, new(request.SessionId, new(1), true), false);
             Store = new(Intents, Preview);
             Authorization = new(Store, TimeProvider.System);

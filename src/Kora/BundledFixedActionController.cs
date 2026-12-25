@@ -139,11 +139,12 @@ internal sealed partial class BundledFixedActionController : IDisposable
         try
         {
             var script = Resolve(id);
+            var packageCurrent = sources.CaptureBuiltInUse(script.Package);
             bool Current() => !disposed && !activity.Activity!.IsStopped && activity.Outcome == HostOperationOutcome.Unknown
                 && !cancellation.IsCancellationRequested && admitted() && ownsHost()
                 && (selectedTarget is null || main.CurrentPermissionControlTarget == selectedTarget)
                 && ownerRevision == ownershipRevision() && main.CallPolicyRevision == call
-                && main.CanRevealPrivatePresentation && main.IsSkillReviewCallEligible && sources.IsReviewing(script.Package);
+                && main.CanRevealPrivatePresentation && main.IsSkillReviewCallEligible && packageCurrent();
             if (!Current()) { throw new InvalidOperationException("The original package review is not current."); }
             if (worker.QualifiedImplementationDigest is null)
             { throw new InvalidOperationException(sources.RuntimeDescription + " Prepare PowerShell for built-in skills in Settings > Readiness. You can still review the skill."); }

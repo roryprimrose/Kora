@@ -21,7 +21,7 @@ public sealed class AssistantSearchDocumentationTests
             .And.Contain("**Match 1 of N**")
             .And.Contain("**Next match** and **Previous match**, or F3 and Shift+F3")
             .And.Contain("highlights and focuses the first occurrence")
-            .And.Contain("A located model answer shows its complete original text")
+            .And.Contain("A matching question or answer shows its complete original text, rather than treating formatted Markdown positions as original offsets.")
             .And.Contain("Commands and replies can match even when the conversation has no messages.")
             .And.Contain("Typing does not switch or open a conversation.")
             .And.Contain("keeps each conversation's unsent message separate")

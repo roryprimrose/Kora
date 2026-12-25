@@ -1,5 +1,7 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Layout;
 using Avalonia.Media;
 
@@ -23,14 +25,45 @@ internal static class MarkdownDocumentRenderer
         IReadOnlyDictionary<string, UserDocumentationImage>? images = null) =>
         CreateControls(Renderer.Render(markdown, images: images));
 
-    // Chat replies use the same admitted parser at a conversation scale, with no active links or code actions.
-    // Unsupported markup (such as tables) shows the reply's exact text without the diagnostic fallback status.
-    internal static IReadOnlyList<Control> RenderChat(string markdown)
+    // Chat never activates destinations. Unsupported markup stays readable as source.
+    internal static IReadOnlyList<Control> RenderChat(string markdown, ChatMarkdownKind kind)
     {
-        var result = Renderer.Render(markdown);
+        var result = Renderer.Render(markdown, preservePlainText: kind is ChatMarkdownKind.Message or ChatMarkdownKind.Preview);
+        var selectable = kind == ChatMarkdownKind.Answer;
         return result.IsFallback
-            ? [CreateText(result.Source, NativeTextStyle.Paragraph, selectable: true, compact: true)]
-            : CreateControls(result, compact: true);
+            ? [CreateText(result.Source.Length == 0 ? result.Status : result.Source, NativeTextStyle.Paragraph, selectable, compact: true)]
+            : CreateControls(result, selectable, chat: kind);
+    }
+
+    private static void FormatChatText(TextBlock text, string content, NativeClipboardNode block)
+    {
+        var inlines = new InlineCollection();
+        void Append(NativeClipboardNode parent, InlineCollection target)
+        {
+            var cursor = parent.Start;
+            void Literal(int end)
+            {
+                if (cursor < end) { target.Add(new Run(content[(cursor - block.Start)..(end - block.Start)])); }
+            }
+            foreach (var child in parent.Children)
+            {
+                Literal(child.Start);
+                var span = new Span();
+                switch (child.Tag)
+                {
+                    case NativeClipboardTag.Strong: span.FontWeight = FontWeight.Bold; break;
+                    case NativeClipboardTag.Emphasis: span.FontStyle = FontStyle.Italic; break;
+                    case NativeClipboardTag.Code: span.FontFamily = new FontFamily("Consolas"); break;
+                }
+                Append(child, span.Inlines);
+                target.Add(span);
+                cursor = child.End;
+            }
+            Literal(parent.End);
+        }
+        Append(block, inlines);
+        text.Inlines = inlines;
+        AutomationProperties.SetName(text, content);
     }
 
     internal const string FinalInteractionFallbackStatus =
@@ -49,8 +82,9 @@ internal static class MarkdownDocumentRenderer
 
     internal static IReadOnlyList<Control> CreateControls(NativeDocumentResult result, bool selectable = true,
         NativeDocumentInteraction? interaction = null,
-        NativeFinalDocumentInteraction? finalInteraction = null, bool compact = false)
+        NativeFinalDocumentInteraction? finalInteraction = null, ChatMarkdownKind? chat = null)
     {
+        var compact = chat is not null;
         if (result.IsFallback)
         {
             return
@@ -85,12 +119,13 @@ internal static class MarkdownDocumentRenderer
                 continue;
             }
             var text = CreateText(section.Text, section.Style, selectable, compact);
+            if (compact && section.FormattedBlock is { } block) { FormatChatText(text, section.Text, block); }
             NativeStrikethroughText.Attach(text, section);
             if (interaction is not null && section.HeadingId is { } id)
             { interaction.RegisterHeading(id, text); }
             Control control = interaction is not null && section.Table is { IsHeader: true } table
                 ? interaction.CreateTable(table.Data)
-                : section.Code is { } code
+                : chat != ChatMarkdownKind.Preview && section.Code is { } code
                     ? new NativeCodeBlock(code, text, highlight, finalInteraction is null ? null : () => finalInteraction.CanReadCode) : text;
             controls.Add(control);
             if (interaction is not null) { controls.AddRange(interaction.CreateLinks(section.Links)); }

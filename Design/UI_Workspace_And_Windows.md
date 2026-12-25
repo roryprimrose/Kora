@@ -386,8 +386,11 @@ primary window, not another top-level window:
   permission level and model ([W3](Decision_Register.md#simplified-session-chat-workbench---2026-11-27));
   other selection routes perform no source read, and restoration needing fresh resolution
   requires explicit Open. No unrelated item is relabelled as the new session's result.
-- The session renders each retained assistant answer in full through the native
+- The session renders questions and complete assistant answers through the native
   Markdown renderer with links and code actions inactive ([W7](Decision_Register.md#simplified-session-chat-workbench---2026-11-27)).
+  **Preview** toggles a live, local rendering beside the editable Markdown source.
+  Only answers omit the brief/detail markers. Drafts, submission, search matches
+  and reviews keep the original source. Provisional output remains plain text.
   **+** commits one empty Active "New session" session through the ordinary audited
   create path and opens it in place ([W8](Decision_Register.md#simplified-session-chat-workbench---2026-11-27)).
   New automatic chats use the first sent prompt's first line, then may use a

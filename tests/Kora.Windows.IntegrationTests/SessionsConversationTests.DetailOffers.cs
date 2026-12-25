@@ -310,7 +310,8 @@ public sealed partial class SessionsConversationTests
                 window.UpdateLayout();
                 if (surface == 2)
                 {
-                    var answer = interaction.GetVisualDescendants().OfType<ChatMarkdownBlock>().Single();
+                    var answer = interaction.GetVisualDescendants().OfType<ChatMarkdownBlock>()
+                        .Single(block => block.Name is "ContentAssistantMarkdown");
                     string.Join("\n", answer.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text))
                         .Should().Contain("A bounded summary.").And.Contain("Exact answer",
                             "the chat shows the complete answer, not only its brief")

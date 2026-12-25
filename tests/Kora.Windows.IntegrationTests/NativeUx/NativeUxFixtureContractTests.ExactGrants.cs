@@ -226,7 +226,8 @@ public sealed partial class NativeUxFixtureContractTests
                 string[] terminal =
                 [
                     "No saved permissions match this view.",
-                    "No permissions for this conversation",
+                    "No permissions saved for this conversation.",
+                    "No saved permissions on this device. Choose Always when Kora asks about an action to save one here.",
                     "No matches on this last page. Choose Refresh to return to the first page.",
                     "No more saved records in this view.",
                 ];
@@ -238,13 +239,12 @@ public sealed partial class NativeUxFixtureContractTests
                     view.Records.Length.Should().BeInRange(0, ExactGrantPage.MaximumRecords);
                     var hasNext = view.NextCommand.CanExecute(null);
                     view.InventoryPage.Should().Be(pages.Count + 1);
-                    if (session is null && view.PermissionRows.IsEmpty)
+                    if (view.PermissionRows.IsEmpty)
                     {
-                        view.Message.Should().BeEmpty();
-                        view.PermissionTypes.Skip(1).Should().OnlyContain(type => type.HasCount && type.ShowSection && type.Rows.IsEmpty);
+                        view.PermissionTypes.Skip(1).Should().OnlyContain(type => type.HasCount && !type.ShowSection && type.Rows.IsEmpty);
                         view.HasNextPage.Should().Be(hasNext);
                     }
-                    else { view.Message.Should().BeOneOf(hasNext ? continuation : terminal, "a loaded page reports its continuation"); }
+                    view.Message.Should().BeOneOf(hasNext ? continuation : terminal, "a loaded page reports its continuation");
                     cursors.Add(view.InventorySummary).Should().BeTrue("each bounded page advances the store cursor");
                     pages.Add(view.Records.Length);
                     foreach (var record in view.Records)

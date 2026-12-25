@@ -52,6 +52,7 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
         && (batchReviewOrigin == RequestOrigin.LocalUi && ShowBatchAction || batchVoiceReviewCurrent?.Invoke() == true);
     private readonly SessionWorkspaceService? permissionWorkspace;
     private SessionPermissionPolicy? automaticPermission;
+    private SessionPermissionLevel? approvalLevel;
     private bool HasAutomaticPermission => automaticPermission is { } policy
         && (managementSession ?? permissionWorkspace!.PermissionControlTarget?.Authority.SessionId) == policy.SessionId;
 
@@ -313,9 +314,32 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
     {
         currentFilePage = nextFilePage = null;
         InventoryPage = 0;
+        SetApprovalLevel(null);
         SetProperty(ref records, [], nameof(Records));
         SetPermissionRecords([]);
     }
+
+    private void SetApprovalLevel(SessionPermissionLevel? level)
+    {
+        if (approvalLevel == level) { return; }
+        approvalLevel = level;
+        OnPropertyChanged(nameof(ApprovalSummary));
+        OnPropertyChanged(nameof(HasApprovalSummary));
+    }
+
+    /// <summary>What this conversation's approval level does with the permissions listed beside it.</summary>
+    public string ApprovalSummary => approvalLevel switch
+    {
+        SessionPermissionLevel.ReviewAll =>
+            "Approval level: Review all. Kora uses these permissions and asks you before anything they don't cover.",
+        SessionPermissionLevel.ModelReview =>
+            "Approval level: Model review. Kora uses these permissions. Anything they don't cover needs a separate safety check to approve it; otherwise Kora asks you.",
+        SessionPermissionLevel.ApproveAll =>
+            "Approval level: Approve all. Eligible actions run without asking and each one is recorded. "
+            + "Kora still asks before running a script it wrote, and sign-in, microphone permission and built-in safety limits still apply.",
+        _ => string.Empty,
+    };
+    public bool HasApprovalSummary => approvalLevel is not null;
     public string Message { get => message; private set => SetProperty(ref message, value); }
     public bool Busy
     {
@@ -400,6 +424,7 @@ public sealed partial class ExactGrantsViewModel : ObservableObject, IDisposable
                 var policy = await permissionWorkspace.ReadSessionPermissionAsync(subject, linked.Token);
                 RequireCurrent(revision, version, controlRequired: false, linked.Token);
                 if (policy.Level == SessionPermissionLevel.ApproveAll) { automaticPermission = policy; }
+                if (IsConversation) { SetApprovalLevel(policy.Level); }
             }
             var page = inventory.ExactPage;
             SetProperty(ref records, page.Records, nameof(Records));

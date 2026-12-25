@@ -281,10 +281,10 @@ Find cannot change filters/selection, open/resume a session, read files/bodies/p
 
 ### Catalogue reading and filters
 
-In Chat, choose **Attachments > Find attachments across sessions...**, then **Search**. Expand **More filters and sorting** to see the active filters. Hiding them doesn't turn them off. A prepared exact session ID opens these controls automatically.
-Browse or prepare one canonical exact session ID; opening and typing perform no read.
-The catalogue opens within the Workbench. Its list and details stack when narrow; leaving, hiding or minimizing clears loaded metadata and Find without reading on return.
-Stored lifecycle, inclusion of removed slots, copy status, retained media type and inclusive stored-byte bounds remain available.
+In Chat, choose **Attachments > Find attachments across sessions...**, then **Search**. Nothing is listed until you choose **Search**. The line under the filters shows every filter in use, even while **More filters and sorting** is closed. A prepared exact session ID opens these controls automatically.
+Set **Search by** (in **More filters and sorting**) to **All conversations**, or to **One session ID** and enter the ID; opening and typing perform no read.
+The catalogue opens within the Workbench. Its list and details stack when narrow; leaving, hiding or minimizing clears loaded metadata and Find without reading on return. When you show it again, choose **Search** to list attachments again.
+**Session state** and **Include removed attachments** are always shown. **More filters and sorting** has **Search by**, **File type**, **Copy status**, **Smallest size** and **Largest size** in bytes, and **Sort this page**. An invalid value keeps a red border and the status says which field to fix before **Search** is available.
 
 Generation/revision, authority/profile/source correlation, digest, observation-time and file-reference query fields are retired.
 Selected details still display admitted source/provenance/integrity metadata; ordinary loaded-page size ordering and literal Find remain.

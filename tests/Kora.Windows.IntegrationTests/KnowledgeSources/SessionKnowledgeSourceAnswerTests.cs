@@ -96,7 +96,7 @@ public sealed class SessionKnowledgeSourceAnswerTests
                 var next = new TaskCompletionSource<Window>(TaskCreationOptions.RunContinuationsAsynchronously);
                 using var opened = Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
                 {
-                    if (string.Equals(window.Title, "Documentation source for this conversation", StringComparison.Ordinal))
+                    if (string.Equals(window.Title, "Knowledge source for this conversation", StringComparison.Ordinal))
                     { next.TrySetResult(window); }
                 });
                 var opening = controller.OpenAsync(target, () => true, native.Token);
@@ -118,7 +118,7 @@ public sealed class SessionKnowledgeSourceAnswerTests
                     next = new(TaskCreationOptions.RunContinuationsAsynchronously);
                     opening = controller.OpenAsync(target, () => true, native.Token);
                     window = await WaitForWindow(next.Task, opening, native.Token);
-                    Status(window).Text.Should().Contain("A source is linked").And.Contain("hasn't been opened");
+                    Status(window).Text.Should().Contain("Linked knowledge source").And.Contain("hasn't been opened");
                     using (File.Open(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
                     adapter.Calls.Should().Be(0);
                     // Read only the production registration; exercise its public target contract below.
@@ -213,7 +213,7 @@ public sealed class SessionKnowledgeSourceAnswerTests
         });
 
     private static TextBlock Status(Control window) => window.GetVisualDescendants().OfType<TextBlock>().Single(item =>
-        string.Equals(AutomationProperties.GetName(item), "Documentation source status", StringComparison.Ordinal));
+        string.Equals(AutomationProperties.GetName(item), "Knowledge source status", StringComparison.Ordinal));
 
     private static async Task<Window> WaitForWindow(Task<Window> shown, Task operation, CancellationToken token)
     {

@@ -53,6 +53,8 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
     private readonly TextBox query = new() { PlaceholderText = "Words to search for in the open source" };
     private readonly TextBlock results = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     private readonly StackPanel citationLinks = new() { Spacing = 4 };
+    private readonly WrapPanel selectionActions = new() { Orientation = Orientation.Horizontal };
+    private readonly StackPanel search = new() { Spacing = 6 };
     private KnowledgeSourceRevision? opened;
     private KnowledgeSource? openedSource;
     private bool running;
@@ -87,7 +89,23 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         AutomationProperties.SetName(sourceName, "Source name");
         AutomationProperties.SetName(preview, "File contents");
         AutomationProperties.SetName(query, "Words to search for in the open source");
-        body.Children.Add(new TextBlock
+        AutomationProperties.SetName(status, "Knowledge sources status");
+        status.FontWeight = Avalonia.Media.FontWeight.SemiBold;
+        status.Text = "Choose Reload list to see your knowledge sources. To add one, enter a name under Add a knowledge source "
+            + "and choose Choose folder.";
+        body.Children.Add(status);
+        body.Children.Add(Button("Reload list", LoadAsync));
+        sources.IsVisible = false;
+        body.Children.Add(sources);
+        selectionActions.Children.Add(Button("Refresh selected source", RefreshAsync));
+        selectionActions.Children.Add(Button("Turn off selected source", DisableAsync));
+        selectionActions.Children.Add(Button("Remove selected source", ReviewRemovalAsync));
+        selectionActions.Children.Add(Button("Open selected source", InspectAsync));
+        selectionActions.IsVisible = false;
+        body.Children.Add(selectionActions);
+        var add = new StackPanel { Spacing = 6 };
+        add.Children.Add(new TextBlock { Text = "Add a knowledge source", FontWeight = Avalonia.Media.FontWeight.SemiBold });
+        add.Children.Add(new TextBlock
         {
             [!TextBlock.TextProperty] = new Binding(nameof(AssistantNameDisplay.Name))
             {
@@ -101,26 +119,25 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
             },
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         });
-        body.Children.Add(sourceName);
+        add.Children.Add(sourceName);
         AutomationProperties.SetName(descendants, "Include subfolders");
-        body.Children.Add(descendants);
-        body.Children.Add(Button("Choose folder", AddAsync));
-        body.Children.Add(Button("Reload list", LoadAsync));
-        body.Children.Add(sources);
-        var actions = new WrapPanel { Orientation = Orientation.Horizontal };
-        actions.Children.Add(Button("Refresh selected source", RefreshAsync));
-        actions.Children.Add(Button("Turn off selected source", DisableAsync));
-        actions.Children.Add(Button("Remove selected source", ReviewRemovalAsync));
-        actions.Children.Add(Button("Open selected source", InspectAsync));
-        body.Children.Add(actions);
-        BindCaptureLimits(actions);
-        body.Children.Add(status);
+        add.Children.Add(descendants);
+        add.Children.Add(Button("Choose folder", AddAsync));
+        body.Children.Add(add);
+        BindCaptureLimits(selectionActions);
         body.Children.Add(review);
+        preview.IsVisible = false;
+        preview.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == TextBox.TextProperty) { preview.IsVisible = !string.IsNullOrEmpty(preview.Text); }
+        };
         body.Children.Add(preview);
-        body.Children.Add(query);
-        body.Children.Add(Button("Search", SearchAsync));
-        body.Children.Add(results);
-        body.Children.Add(citationLinks);
+        search.Children.Add(query);
+        search.Children.Add(Button("Search", SearchAsync));
+        search.Children.Add(results);
+        search.Children.Add(citationLinks);
+        search.IsVisible = false;
+        body.Children.Add(search);
         BindAnswers();
         Content = new ScrollViewer { Content = body };
         host.PropertyChanged += OnHostChanged;
@@ -163,6 +180,7 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         {
             running = false;
             body.IsEnabled = true;
+            UpdateActions();
             if (closing) { Close(); }
             operationPresentation = null;
             completion.SetResult();
@@ -178,7 +196,20 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
     {
         RetirePresentation();
         sources.ItemsSource = await manager.ListAsync(Eligible, lifetime.Token);
-        status.Text = "List loaded. Select one source to manage it, or one or two sources to ask a question.";
+        status.Text = sources.ItemCount == 0
+            ? "You don't have any knowledge sources yet. To add one, enter a name under Add a knowledge source and choose Choose folder."
+            : "List loaded. Select one source to manage it, or one or two sources to ask a question.";
+        UpdateActions();
+    }
+
+    // Shows only the controls that apply to what's loaded, selected and open; hiding a control never runs or cancels anything.
+    private void UpdateActions()
+    {
+        var selected = sources.SelectedItems?.OfType<KnowledgeSource>().ToArray() ?? [];
+        sources.IsVisible = sources.ItemCount > 0;
+        selectionActions.IsVisible = selected.Length == 1;
+        search.IsVisible = opened is not null;
+        UpdateAnswerActions(selected);
     }
 
     private KnowledgeSource Selected() => sources.SelectedItems?.Count == 1 && sources.SelectedItem is KnowledgeSource exact ? exact
@@ -421,6 +452,7 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         results.Text = null;
         citationLinks.Children.Clear();
         review.Children.Clear();
+        UpdateActions();
     }
 
     private void OnHostChanged(object? sender, PropertyChangedEventArgs args)

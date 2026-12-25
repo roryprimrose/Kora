@@ -7,6 +7,7 @@ The optional Markdown search by meaning below uses a separately selected AI mode
 Adding a folder doesn't give AI access to it; AI only uses a source when you ask a question about it.
 
 The knowledge sources manager fills the Customizations page while that type is selected. A knowledge source command opens the same page.
+It doesn't read your sources until you choose **Reload list**. Actions for a source appear when you select it, and search appears when you open one.
 Choosing another type, leaving, hiding or minimizing Kora clears what's shown and cancels anything you were checking. Saved copies aren't removed.
 
 ## Add a folder
@@ -117,27 +118,27 @@ cloud fallback. A changed model or source invalidates the operation. If semantic
 search cannot finish, use **Find excerpts** for model-free word matching.
 The separate conversation-linked and voice **Find excerpts** routes remain word-based.
 
-## Keep one documentation revision with a conversation
+## Keep one knowledge source with a conversation
 
-In the Workbench, select an Active conversation and choose **More session actions > What Kora uses to answer > Documentation source...**. Opening the window doesn't link a source, read files or ask a question.
+In the Workbench, select an Active conversation and choose **More session actions > What Kora uses to answer > Knowledge source...**. Opening the window doesn't link a source, read files or ask a question.
 
 With Sessions visible, you can also type `session source open <session-id>`, or say `Kora, session source open <session-id>` using your current assistant name and the conversation's complete lowercase ID.
 Alternatively, select one conversation there and use `session source open selected`
 with the current assistant-name prefix for voice. Kora reads its name before
 using the same source-window route; missing or changed selection refuses.
 Names are labels, never selectors.
-Kora selects that exact Active conversation and opens **Documentation source for this conversation**. Voice reads back the conversation and the navigation-only effect without speaking source content or taking focus.
-Unknown, Done or other-instance conversations, hidden Sessions, privacy closure and protected calls refuse opening. Show Sessions and choose an Active conversation first; if the readback can't be spoken, use **More session actions > What Kora uses to answer > Documentation source...**.
+Kora selects that exact Active conversation and opens **Knowledge source for this conversation**. Voice reads back the conversation and the navigation-only effect without speaking source content or taking focus.
+Unknown, Done or other-instance conversations, hidden Sessions, privacy closure and protected calls refuse opening. Show Sessions and choose an Active conversation first; if the readback can't be spoken, use **More session actions > What Kora uses to answer > Knowledge source...**.
 
-Choose a knowledge source, then choose **Review link**. Check the source's folder and files, then choose **Link source** within two minutes.
+The window starts by saying whether a source is linked and what you can do next; it shows only the buttons that apply. If no source is linked, choose a knowledge source, then choose **Review link**. Check the source's folder and files, then choose **Link source** within two minutes.
 
-With **Documentation source for this conversation** open, you can say `Kora, review source link Team notes`, using the exact name of one enabled source.
+With **Knowledge source for this conversation** open, you can say `Kora, review source link Team notes`, using the exact name of one enabled source.
 Kora reads back the conversation, source, folder, file count and exact registered version and revision. Nothing is copied into the conversation, and the link stops working if the source changes.
 Then say `Kora, confirm source link` in a separate utterance, or choose **Link source**, within two minutes. Say `Kora, cancel source link` to cancel the review.
 If the readback can't be spoken, voice confirmation is refused. Use **Review link** and **Link source** instead. Voice review is also refused during a protected call.
 
 When you come back to the conversation later, Kora shows that a source is linked but doesn't open it. Choose **Open linked source** to open it.
-If the source has been refreshed, turned off or removed, or can't be reached, the link stops working; Kora doesn't switch to a newer copy.
+If the source has been refreshed, turned off or removed, or can't be reached, the link stops working; Kora doesn't switch to a newer copy. The window says why, and you can choose **Review unlink** and then **Unlink source** before linking it again.
 
 Type a question, then choose **Find excerpts**. Check the question and excerpts, then choose **Get answer**. The answer comes from the AI model on this PC, with no tools or online services.
 

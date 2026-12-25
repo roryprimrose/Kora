@@ -4,6 +4,7 @@ using Kora.Application.Configuration;
 using Kora.Application.Interaction;
 using Kora.Core.Auditing;
 using Kora.Core.Authorization;
+using Kora.Core.Authorization.SessionPermission;
 using Kora.Core.Customizations;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -60,7 +61,7 @@ public sealed partial class ExactGrantsViewModelTests
         state.PermissionType.Should().BeSameAs(choices[0]);
         choices.Where(item => item.IsSelectable).Should().ContainSingle().Which.Should().BeSameAs(choices[0]);
         state.IsVerifiedEmpty.Should().BeFalse();
-        state.Message.Should().BeEmpty();
+        state.Message.Should().Be("No matches on this last page. Choose Refresh to return to the first page.");
         state.HasPages.Should().BeTrue();
         state.RefreshCommand.CanExecute(null).Should().BeTrue();
         f.Store.Current = script;
@@ -166,11 +167,13 @@ public sealed partial class ExactGrantsViewModelTests
             f.State.PermissionTypes.Should().OnlyContain(type => !type.HasCount);
         };
         await f.State.RefreshAsync(f.Token);
-        var empty = named ? "No permissions for this conversation" : string.Empty;
+        var empty = named ? "No permissions saved for this conversation."
+            : "No saved permissions on this device. Choose Always when Kora asks about an action to save one here.";
         f.State.Message.Should().Be(empty);
         f.State.IsVerifiedEmpty.Should().BeTrue();
+        f.State.PermissionTypes.Should().OnlyContain(type => !type.ShowSection);
         f.State.PermissionSearch = "folder";
-        f.State.Message.Should().Be(named ? "No saved permissions match this view." : string.Empty);
+        f.State.Message.Should().Be("No saved permissions match this view.");
         f.State.IsVerifiedEmpty.Should().BeFalse();
         f.State.PermissionSearch = string.Empty;
         f.State.Message.Should().Be(empty);
@@ -178,20 +181,47 @@ public sealed partial class ExactGrantsViewModelTests
         f.State.ScopeFilter = "Never";
         await f.State.RefreshAsync(f.Token);
         f.State.IsVerifiedEmpty.Should().BeFalse();
-        f.State.Message.Should().Be(named ? "No saved permissions match this view." : string.Empty);
+        f.State.Message.Should().Be("No saved permissions match this view.");
         f.State.ClearFilters();
         f.Store.Next = new("store", 1, new string('a', 64), Guid.NewGuid());
         await f.State.RefreshAsync(f.Token);
         f.State.IsVerifiedEmpty.Should().BeFalse();
         f.State.PermissionSearch = "script";
         f.State.NextCommand.CanExecute(null).Should().BeTrue();
-        f.State.Message.Should().Be(named ? "Choose Next page to check more saved records." : string.Empty);
+        f.State.Message.Should().Be("Choose Next page to check more saved records.");
         f.State.ClearFilters();
         f.Store.Next = null;
         f.State.ActionIdFilter = "script.run";
         await f.State.RefreshAsync(f.Token);
         f.State.IsVerifiedEmpty.Should().BeFalse();
-        f.State.Message.Should().Be(named ? "No saved permissions match this view." : string.Empty);
+        f.State.Message.Should().Be("No saved permissions match this view.");
+    }
+
+    [Theory]
+    [InlineData(SessionPermissionLevel.ReviewAll, "Review all. Kora uses these permissions and asks you")]
+    [InlineData(SessionPermissionLevel.ModelReview, "Model review. Kora uses these permissions.")]
+    [InlineData(SessionPermissionLevel.ApproveAll, "Approve all. Eligible actions run without asking and each one is recorded. Kora still asks before running a script it wrote")]
+    public async Task ConversationExplainsWhatItsApprovalLevelDoesOnlyWhileTheListIsCurrent(SessionPermissionLevel level, string expected)
+    {
+        await using var f = new Fixture(managementView: true, managementSession: new(Guid.NewGuid()), automatic: true);
+        f.PermissionStore!.Policy = f.PermissionStore.Policy with { Level = level };
+        f.State.HasApprovalSummary.Should().BeFalse();
+        await f.State.RefreshAsync(f.Token);
+        f.State.ApprovalSummary.Should().Contain(expected);
+        f.State.HasApprovalSummary.Should().BeTrue();
+        f.Store.BeforePage = () => throw new IOException("private detail");
+        f.State.RefreshCommand.Execute(null);
+        f.State.Message.Should().Contain("couldn't read");
+        f.State.HasApprovalSummary.Should().BeFalse();
+        f.State.ApprovalSummary.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task SavedPermissionsDoNotDescribeAnotherConversationsApprovalLevel()
+    {
+        await using var f = new Fixture(managementView: true, automatic: true);
+        await f.State.RefreshAsync(f.Token);
+        f.State.HasApprovalSummary.Should().BeFalse();
     }
 
     [Fact]
@@ -235,8 +265,8 @@ public sealed partial class ExactGrantsViewModelTests
         f.State.PermissionType.Label.Should().Be("All types");
         f.State.PermissionSearch = "not present";
         f.State.PermissionRows.Should().BeEmpty();
-        f.State.Message.Should().BeEmpty();
-        f.State.PermissionTypes.Skip(1).Should().OnlyContain(type => type.ShowSection && type.HasCount && type.Rows.IsEmpty);
+        f.State.Message.Should().Be("Nothing on this page matches your search. Clear the search to see every permission on this page.");
+        f.State.PermissionTypes.Skip(1).Should().OnlyContain(type => !type.ShowSection && type.HasCount && type.Rows.IsEmpty);
         f.State.PermissionSearch = "photo";
         f.State.PermissionType = f.State.PermissionTypes.Single(type => type.Label is "Scripts");
         var row = f.State.PermissionRows.Single();
@@ -445,6 +475,25 @@ public sealed partial class ExactGrantsViewModelTests
         f.State.Invoking(state => state.SetPermissionSelection([current, current])).Should().Throw<InvalidOperationException>();
         f.State.ReportFailure(new IOException("private"));
         f.State.PermissionRows.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AddingAWebsiteRuleRevealsTheOtherwiseHiddenWebsitesSectionUntilCancelled()
+    {
+        var preferences = new UriPreferences();
+        await using var f = new Fixture(uris: new PreapprovedUriConfigurationService(preferences, new UriAudit()), managementView: true);
+        f.Store.Current = null;
+        await f.State.RefreshAsync(f.Token);
+        var model = f.State;
+        model.IsVerifiedEmpty.Should().BeTrue();
+        model.Websites.ShowSection.Should().BeFalse();
+        model.CanManageWebsiteRules.Should().BeTrue();
+        model.BeginWebsiteRule();
+        model.Websites.ShowSection.Should().BeTrue();
+        model.Websites.IsExpanded.Should().BeTrue();
+        model.CancelWebsiteRule();
+        model.Websites.ShowSection.Should().BeFalse();
+        preferences.Saves.Should().Be(0);
     }
 
     [Fact]

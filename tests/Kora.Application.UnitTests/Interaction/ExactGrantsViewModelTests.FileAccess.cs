@@ -382,7 +382,7 @@ public sealed partial class ExactGrantsViewModelTests
         var first = model.PermissionRows.Select(row => row.Grant).OfType<FileAccessPermissionGrant>().ToArray();
         model.PermissionSearch = "not on this page";
         model.PermissionRows.Should().BeEmpty();
-        model.Message.Should().BeEmpty();
+        model.Message.Should().Be("Nothing on this page matches your search. Clear the search to see every permission on this page.");
         model.NextCommand.CanExecute(null).Should().BeTrue();
         model.IsVerifiedEmpty.Should().BeFalse();
         model.PermissionSearch = string.Empty;

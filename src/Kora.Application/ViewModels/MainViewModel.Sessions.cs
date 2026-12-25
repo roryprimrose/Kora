@@ -272,7 +272,7 @@ public sealed partial class MainViewModel
                 var outcome = SecurityAuditOutcome.Failed;
                 try
                 {
-                    await (originalOpener ?? throw new InvalidOperationException("Show Sessions and choose Review this conversation's documentation source."))
+                    await (originalOpener ?? throw new InvalidOperationException("Show Sessions and choose More session actions > What Kora uses to answer > Knowledge source..."))
                         .OpenAsync(new(command.SessionId.Value), origin, Eligible,
                             origin == RequestOrigin.ActivatedVoice
                                 ? (text, current, token) => SpeakExactQuestionAsync(text, current, token)
@@ -445,7 +445,7 @@ public sealed partial class MainViewModel
                 if (!disposed && IsHostInputEligible)
                 {
                     ShowFailure("Conversation source window not opened.",
-                        $"Show Sessions and choose an Active conversation owned by this {AssistantName} instance. Finish any open source window first. If voice readback is unavailable, choose Review this conversation's documentation source.");
+                        $"Show Sessions and choose an Active conversation owned by this {AssistantName} instance. Finish any open source window first. If voice readback is unavailable, choose More session actions > What {AssistantName} uses to answer > Knowledge source....");
                 }
                 return;
             }

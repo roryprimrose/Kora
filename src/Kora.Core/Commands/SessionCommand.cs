@@ -39,7 +39,7 @@ public sealed partial record SessionCommand(
     public const string KnowledgeSourceSyntax =
         "session source open <session-id>|selected. Use a complete canonical lowercase D GUID or select one Active conversation in Sessions. "
         + "Show Sessions first. Voice requires the current assistant-name prefix. "
-        + "Opens only the conversation documentation source window; no linking, source reading or answer.";
+        + "Opens only the conversation knowledge source window; no linking, source reading or answer.";
     public const string Syntax =
         "session help | session list [after <exact-id>] [limit <1-50>] | session status <exact-id> | "
         + "session inspect <exact-id> [tasks|questions] [after <exact-id>] [limit <1-50>] | "

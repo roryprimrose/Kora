@@ -351,7 +351,7 @@ public sealed partial class MainViewModelTests
             Kora.Core.Diagnostics.HostActivityLayer.Application, Kora.Core.Diagnostics.HostOperation.Request);
         var dispatch = typeof(MainViewModel).GetMethod("HandleTranscriptAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
         await (Task)dispatch.Invoke(f.ViewModel,
-            [text, 1f, Kora.Core.Auditing.SecurityAuditInitiator.TypedCommand, null, null, null, null, null, null, EditorVoiceTarget(), null])!;
+            [text, 1f, Kora.Core.Auditing.SecurityAuditInitiator.TypedCommand, null, null, null, null, null, EditorVoiceTarget(), null])!;
         (f.ViewModel.Transcript + " " + f.ViewModel.ResponseBody).Should().Contain(refusal);
         f.HostStore.Records.Count.Should().Be(tasks);
         f.TextToSpeech.SpeakCalls.Should().Be(0);

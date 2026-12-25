@@ -808,9 +808,9 @@ Exact operation grants and session permission levels remain separate and unchang
 
 ## Permission grants
 
-Open **Permissions** in the sidebar for decisions that apply across conversations on this device: **Always**, **Never**, persistent file access and website rules. The number beside each type counts matching entries on the current page. Expand a type to see its entries.
+Open **Permissions** in the sidebar for decisions that apply across conversations on this device: **Always**, **Never**, persistent file access and website rules. Kora lists only the types that have entries on the current page; the number beside each type counts them. Expand a type to see its entries. If nothing is saved, Kora says so once and explains that choosing **Always** when Kora asks about an action saves it here. If the list can't be read, Kora says that instead of showing an empty list.
 
-For one active conversation, choose the **Conversation permissions** shield in Chat or right-click the conversation in the session list and choose **Permissions...**. Chat expands to show a **Permissions** tab in Details. It shows only that conversation's current permissions and updates as they change. **View script** opens another tab. Closing a tab doesn't remove a permission. Choose **Manage saved permissions** to switch to device-wide decisions.
+For one active conversation, choose the **Conversation permissions** shield in Chat or right-click the conversation in the session list and choose **Permissions...**. Chat expands to show a **Permissions** tab in Details. It shows only that conversation's current permissions and updates as they change. It also says what the conversation's permission level does: with **Review all** or **Model review**, these permissions are used before Kora asks; with **Approve all**, eligible actions run without asking, each is recorded, and Kora still asks before running a script it wrote. **View script** opens another tab. Closing a tab doesn't remove a permission. Choose **Manage saved permissions** to switch to device-wide decisions.
 
 Permissions shows current saved decisions, including refusals. It doesn't list one-time, expired or removed permissions. **Always** and **Never** stay saved when you delete the conversation. [Remove the permission](#exact-operation-grants) to end that choice. Conversation-only permissions end with their conversation.
 
@@ -844,7 +844,7 @@ still refuse.
 
 ### URI permission rules
 
-Choose **+** beside **Websites**, even if the section is collapsed. A rule matches an address; it doesn't give Kora permission to read the page. Enter an HTTP or HTTPS pattern such as `https://*.example.com/*` and choose **Add** or **Cancel**. Use `*` for a whole part of the host name. Don't include credentials or fragments. A dimmed **+** on another type means Kora needs a specific request before you can decide.
+Choose **Add website address rule** above the list. A rule matches an address; it doesn't give Kora permission to read the page. Enter an HTTP or HTTPS pattern such as `https://*.example.com/*` and choose **Add** or **Cancel**. Use `*` for a whole part of the host name. Don't include credentials or fragments. Other permission types are saved only when you answer a specific request, so they have no add button.
 
 To remove one rule, choose **Remove…** on its row, review the address and choose **Remove website rule** or **Cancel**. **Clear all website rules** in the editor affects only address patterns on this device. It doesn't remove other permissions, stop running work or undo past actions.
 

@@ -617,7 +617,7 @@
                 <Separator />
                 <Expander x:Name="ChatAnswerContextGroup" Classes="content-group" Header="What Kora uses to answer"
                     HorizontalAlignment="Stretch"
-                    AutomationProperties.Name="What Kora uses to answer: memories, instructions, earlier messages and documentation">
+                    AutomationProperties.Name="What Kora uses to answer: memories, instructions, earlier messages and knowledge source">
                   <StackPanel>
                     <Button x:Name="ShowMemories" Content="Memories..." IsEnabled="{Binding CanReadMemories}" />
                     <Button x:Name="SessionInstructionScopes" Content="Instructions for this conversation..." IsEnabled="{Binding CanCompose}" />
@@ -625,7 +625,7 @@
                         IsEnabled="{Binding CanRefreshInstructions}" />
                     <Button x:Name="ReviewHistoryContext" Content="Use earlier messages..." IsEnabled="{Binding CanOpenHistoryContext}" />
                     <Button x:Name="OpenMixedContext" Content="Combine messages, instructions and memories..." IsEnabled="{Binding CanOpenMixedContext}" />
-                    <Button x:Name="ConversationKnowledgeSource" Content="Documentation source..." IsEnabled="{Binding CanCompose}" />
+                    <Button x:Name="ConversationKnowledgeSource" Content="Knowledge source..." IsEnabled="{Binding CanCompose}" />
                   </StackPanel>
                 </Expander>
                 <Separator />

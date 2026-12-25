@@ -68,7 +68,7 @@ Invalid, denied, unavailable or retired use cannot fabricate a supported retaine
 Detach removes only the audited association. Session deletion inventories and invalidates that metadata without removing the independent registered source; association controls do not renew session/source retention or confer future read/model authority ([storage regressions](../tests/Kora.Windows.IntegrationTests/KnowledgeSources/SessionKnowledgeSourceBindingTests.cs)).
 Privacy withdrawal and closure revoke pending use and join cancellation-ignoring model work before releasing source ownership ([native regressions](../tests/Kora.Windows.IntegrationTests/KnowledgeSources/SessionKnowledgeSourceAnswerTests.cs)).
 
-This is bounded implementation, not provider/device enablement or qualification. Source/attachment limits, stored source bytes/indexes, global retention domains, model qualification, hosted-grounding prohibitions and explicit per-question consent are unchanged. See [the complete user operation](../docs/knowledge-sources.md#keep-one-documentation-revision-with-a-conversation).
+This is bounded implementation, not provider/device enablement or qualification. Source/attachment limits, stored source bytes/indexes, global retention domains, model qualification, hosted-grounding prohibitions and explicit per-question consent are unchanged. See [the complete user operation](../docs/knowledge-sources.md#keep-one-knowledge-source-with-a-conversation).
 
 ## Explicit volatile folder-grounded local answer implementation
 

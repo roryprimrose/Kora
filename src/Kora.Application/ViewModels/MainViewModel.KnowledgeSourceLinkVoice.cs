@@ -37,7 +37,7 @@ public sealed partial class MainViewModel
     private async Task ExecuteKnowledgeSourceLinkVoiceAsync(
         KnowledgeSourceLinkVoiceCommand command, string input, SecurityAuditInitiator initiator)
     {
-        const string refused = "Source link voice command refused. Open one Documentation source for this conversation window, "
+        const string refused = "Source link voice command refused. Open one Knowledge source for this conversation window, "
             + "then review the link or unlink outside a protected call. Use the current assistant name when speaking.";
         var admission = ObserveQuestionVoiceAdmission();
         var name = assistantNameConfiguration.Get().Revision;
@@ -98,7 +98,7 @@ public sealed partial class MainViewModel
         {
             CancelKnowledgeSourceLinkVoiceReview();
             // Source failures can contain private paths; do not forward their messages to diagnostic sinks.
-            Transcript = "Source link operation unconfirmed. Check the conversation's documentation source window "
+            Transcript = "Source link operation unconfirmed. Check the conversation's knowledge source window "
                 + "before reviewing again. If the readback couldn't be spoken, use Review link or Review unlink and its button.";
             ReportHostInteractionFailure(Transcript);
         }

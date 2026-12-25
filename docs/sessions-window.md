@@ -19,7 +19,7 @@ In compact Chat, choose **Open the workbench** first. In the conversation, open 
 
 - In **What Kora uses to answer**, **Memories...** lets you inspect what Kora remembers. Saving a memory doesn't automatically share it. [Review what to include](reviewed-context.md) for one answer.
 - In the same group, choose **Instructions for this conversation...** for ongoing guidance or **Use an instruction once...** for a single message. **Use earlier messages...** and **Combine messages, instructions and memories...** let you review the sources before sending.
-- Choose **Documentation source...** in that group to [link a documentation source](knowledge-sources.md#keep-one-documentation-revision-with-a-conversation).
+- Choose **Knowledge source...** in that group to [link a knowledge source](knowledge-sources.md#keep-one-knowledge-source-with-a-conversation).
 - **Review unsent message once...** shows the exact request before sending. **Discard unsent message...** asks before removing just this conversation's text.
 - **How long to keep this conversation...** shows the current retention information. Review any new dates and immediate consequences before confirming. This doesn't change [how long audit records are kept](settings.md#future-only-audit-retention).
 - In **Activity**, choose **Read activity** to see recorded work and decisions. Opening the tab doesn't load them. You can also **Check work**, **Review answers** or manage notices. **Stop all work...** reviews work across conversations and leaves Kora open. **Stop work and delete this conversation...** is a separate destructive review for this conversation only.
@@ -28,7 +28,7 @@ In compact Chat, choose **Open the workbench** first. In the conversation, open 
 
 1. Choose the paperclip (**Attachments**) and **Attach a file...**. Check the file and the conversation. Use **View or remove attachment...** to check the saved copy later.
 2. To ask a question, choose **Ask about this attachment...**. Enter the question separately. Review the evidence and give permission for this use only. Attaching a file isn't permission to send it to a model.
-3. To find a file in another conversation, choose **Find attachments across sessions...**, then **Search**. Open **More filters and sorting** to narrow the list. It opens automatically for a prepared exact ID.
+3. To find a file in another conversation, choose **Find attachments across sessions...**, then **Search**. Open **More filters and sorting** to narrow the list; the line under it shows the filters in use. It opens automatically for a prepared exact ID.
 
 Choose **Tools** to review an available tool and its inputs before running it. A tool described as read-only isn't necessarily isolated from your device or a network. Check the destination and permissions. [Reviewing a saved result](mcp-result-follow-up.md) doesn't run the tool again.
 

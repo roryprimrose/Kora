@@ -15,6 +15,9 @@ public sealed partial class MainViewModel
     private Func<bool> sessionRetentionNativeLifetime = static () => false;
     private const string CheckSessionLimits = "To check the saved limits, " + SettingsText.RefreshFromActionsMenu + ".";
     private string sessionRetentionStatus = "Session retention is unavailable in this window. The numbers are defaults, not confirmed limits.";
+    private SessionRetentionStatusSource sessionRetentionStatusSource;
+
+    private enum SessionRetentionStatusSource { Message, ServiceState, ConfirmedSave }
 
     public IReadOnlyList<int> SessionRetentionChoices { get; } = Enumerable.Range(1, SessionRetentionSettings.MaximumDays).ToArray();
     public int? SavedSessionArchiveDays => sessionRetentionConfiguration?.Available == true
@@ -33,7 +36,15 @@ public sealed partial class MainViewModel
         get => selectedSessionDeleteDays;
         set { if (SetProperty(ref selectedSessionDeleteDays, value)) { OnPropertyChanged(nameof(IsSessionRetentionDraftChanged)); } }
     }
-    public string SessionRetentionStatus { get => sessionRetentionStatus; private set => SetProperty(ref sessionRetentionStatus, value); }
+    public string SessionRetentionStatus
+    {
+        get => sessionRetentionStatus;
+        private set
+        {
+            sessionRetentionStatusSource = SessionRetentionStatusSource.Message;
+            SetProperty(ref sessionRetentionStatus, value);
+        }
+    }
     public bool CanChangeSessionRetentionNative => sessionRetentionConfiguration is not null
         && CanChangeDiagnosticRetentionNative && sessionRetentionNativeLifetime();
     public AsyncCommand RefreshSessionRetentionCommand { get; }
@@ -52,20 +63,46 @@ public sealed partial class MainViewModel
     {
         if (sessionRetentionConfiguration is null) { return; }
         var limits = sessionRetentionConfiguration.GetDisplayState();
-        if (limits.Effective is not { } current)
+        if (limits.Effective is { } current)
         {
-            sessionRetentionStatus = (limits.Checked
-                ? "Session retention is unavailable. The numbers are defaults, not confirmed limits. "
-                : "These are the default limits. Saved limits haven't been checked yet. ") + CheckSessionLimits;
-            return;
+            // Publish both limits together so refreshing a saved pair never previews a half-updated draft.
+            selectedSessionArchiveDays = current.ArchiveDays;
+            selectedSessionDeleteDays = current.DeleteDays;
         }
+        sessionRetentionStatus = DescribeSessionRetention(limits);
+        sessionRetentionStatusSource = SessionRetentionStatusSource.ServiceState;
+    }
 
-        // Publish both limits together so refreshing a saved pair never previews a half-updated draft.
-        selectedSessionArchiveDays = current.ArchiveDays;
-        selectedSessionDeleteDays = current.DeleteDays;
-        sessionRetentionStatus = (limits.UsingDefaults ? "Using the defaults. " : "Saved on this device. ")
-            + $"Days of inactivity before archiving: {current.ArchiveDays}. Before deletion: {current.DeleteDays}. "
-            + "Applies to new sessions or after activity in an existing session. Existing dates are not changed immediately.";
+    private static string DescribeSessionRetention(
+        (bool Checked, SessionRetentionSettings? Effective, bool UsingDefaults) limits) =>
+        limits.Effective is not { } current
+            ? (limits.Checked
+                ? "Session retention is unavailable. The numbers are defaults, not confirmed limits. "
+                : "These are the default limits. Saved limits haven't been checked yet. ") + CheckSessionLimits
+            : (limits.UsingDefaults ? "Using the defaults. " : "Saved on this device. ")
+                + $"Days of inactivity before archiving: {current.ArchiveDays}. Before deletion: {current.DeleteDays}. "
+                + "Applies to new sessions or after activity in an existing session. Existing dates are not changed immediately.";
+
+    private void OnSessionRetentionConfigurationChanged(object? sender, EventArgs args) => uiDispatcher.Post(() =>
+    {
+        if (!disposed) { PresentSessionRetentionAvailability(); }
+    });
+
+    // Typed, spoken and native paths share the service, so status that claims saved limits follows its current
+    // availability. Draft values and explicit command outcomes stay as the user last saw them.
+    private void PresentSessionRetentionAvailability()
+    {
+        var limits = sessionRetentionConfiguration!.GetDisplayState();
+        if (sessionRetentionStatusSource == SessionRetentionStatusSource.ServiceState
+            || sessionRetentionStatusSource == SessionRetentionStatusSource.ConfirmedSave && limits.Effective is null)
+        {
+            SessionRetentionStatus = DescribeSessionRetention(limits);
+            sessionRetentionStatusSource = SessionRetentionStatusSource.ServiceState;
+        }
+        OnPropertyChanged(nameof(SavedSessionArchiveDays));
+        OnPropertyChanged(nameof(SavedSessionDeleteDays));
+        OnPropertyChanged(nameof(IsSessionRetentionDraftChanged));
+        NotifySessionRetentionPlan();
     }
 
     private async Task ConfigureSessionRetentionAsync(bool save, bool reset)

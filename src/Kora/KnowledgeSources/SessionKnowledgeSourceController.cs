@@ -156,6 +156,13 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
                 activity.Complete(HostOperationOutcome.Cancelled);
                 if (origin == RequestOrigin.ActivatedVoice) { throw; }
             }
+            catch (SourceActionRefusedException refused)
+            {
+                status.Text = refused.Message;
+                host.ReportHostInteractionFailure(refused.Message);
+                activity.Complete(HostOperationOutcome.Failed);
+                if (origin == RequestOrigin.ActivatedVoice) { throw; }
+            }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 detail.Text = null;
@@ -308,15 +315,35 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
             detachExpiresAt = clock.GetUtcNow().AddMinutes(2);
             reviewAdmission = Current;
             cancellationToken.ThrowIfCancellationRequested();
-            status.Text = "Unlink this source from the conversation? The source and the conversation aren't changed. Choose Unlink source to confirm.";
+            status.Text = "Unlink this source from the conversation? The source and the conversation aren't changed. "
+                + "Choose Unlink source within two minutes to confirm, or Cancel unlink to keep it linked.";
         }
         async Task ConfirmUnlink(CancellationToken cancellationToken)
         {
             var exact = detachReview ?? throw new InvalidOperationException("Review the exact detach operation first.");
-            if (!reviewAdmission() || voiceReview is not null && !voiceRead || clock.GetUtcNow() >= detachExpiresAt
-                || clock.GetUtcNow() < detachExpiresAt.AddMinutes(-2)
-                || HostActivity.RequireCurrent().Request.RequestId == detachOriginal?.RequestId)
-            { throw new InvalidOperationException("Separate confirmation of the current unlink review is required."); }
+            var now = clock.GetUtcNow();
+            if (now >= detachExpiresAt)
+            {
+                RetireInput(cancel: false);
+                throw new SourceActionRefusedException("The unlink check expired, so the source is still linked. "
+                    + "Choose Review unlink to check it again.");
+            }
+            if (!reviewAdmission() || now < detachExpiresAt.AddMinutes(-2))
+            {
+                RetireInput(cancel: false);
+                throw new SourceActionRefusedException("The unlink check is no longer current, so the source is still linked. "
+                    + "Choose Review unlink to check it again.");
+            }
+            if (voiceReview is not null && !voiceRead)
+            {
+                throw new SourceActionRefusedException("The unlink details haven't been read aloud yet, so the source is still linked. "
+                    + "Wait for them to finish, or choose Cancel unlink.");
+            }
+            if (HostActivity.RequireCurrent().Request.RequestId == detachOriginal?.RequestId)
+            {
+                throw new SourceActionRefusedException("Unlinking needs a separate confirmation, so the source is still linked. "
+                    + "Choose Unlink source to confirm, or Cancel unlink.");
+            }
             detachReview = null;
             await workflow.DetachAsync(target, exact, reviewAdmission, cancellationToken);
             binding = null;
@@ -327,8 +354,16 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
         }
         var reviewUnlinkButton = Action("Review unlink", ReviewUnlink);
         var unlinkButton = Action("Unlink source", ConfirmUnlink);
+        var cancelUnlinkButton = Action("Cancel unlink", _ =>
+        {
+            if (detachReview is null) { throw new InvalidOperationException("No unlink is waiting for confirmation."); }
+            RetireInput(cancel: false);
+            status.Text = "Unlink cancelled. The source is still linked to this conversation.";
+            return Task.CompletedTask;
+        });
         body.Children.Add(reviewUnlinkButton);
         body.Children.Add(unlinkButton);
+        body.Children.Add(cancelUnlinkButton);
         body.Children.Add(Action("Close", _ => { Stop(); return Task.CompletedTask; }));
         void UpdateView()
         {
@@ -343,6 +378,7 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
             answerButton.IsVisible = question.IsVisible && answerReview is not null;
             reviewUnlinkButton.IsVisible = linked && !unlinking;
             unlinkButton.IsVisible = linked && unlinking;
+            cancelUnlinkButton.IsVisible = linked && unlinking;
         }
         refresh = UpdateView;
         voiceTarget = new VoiceTarget(() => !stopping && Current(), () => status.Text ?? string.Empty,
@@ -536,6 +572,9 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
         return (source is null ? "The linked knowledge source " : $"The linked knowledge source, {source.Name}, ") + reason
             + ", so this link no longer works. To use the source here, choose Review unlink and then Unlink source, then link it again.";
     }
+
+    // Refusals that leave nothing changed and carry their own plain-English recovery status.
+    private sealed class SourceActionRefusedException(string message) : InvalidOperationException(message);
 
     private sealed class VoiceTarget(Func<bool> current, Func<string> status,
         Func<KnowledgeSourceLinkVoiceCommand, Func<bool>, CancellationToken, Task<string>> prepare,

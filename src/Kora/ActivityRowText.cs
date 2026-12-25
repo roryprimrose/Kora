@@ -73,7 +73,8 @@ internal static class ActivityRowText
     {
         null => "Request: outcome not recorded",
         HostTaskState.IntentRecorded => "Request recorded before it started",
-        HostTaskState.DispatchRecorded => "Request started",
+        // Recorded before Kora verifies and runs the request, so it doesn't prove the request ran.
+        HostTaskState.DispatchRecorded => "Kora recorded an attempt to start the request",
         HostTaskState.Succeeded => "Request finished",
         HostTaskState.Failed => "Request failed",
         HostTaskState.Denied => "Request not allowed",

@@ -380,7 +380,8 @@ public sealed class SessionKnowledgeSourceBindingTests
                 var target = await native.Sessions.CreateAsync(new("Alpha conversation"), RequestOrigin.LocalUi, native.Token);
                 var parent = new Window();
                 parent.Show();
-                var controller = new SessionKnowledgeSourceController(native.Main, () => parent, () => SourceWorkflow(native), native.Time);
+                var unlinkClock = new UnlinkClock();
+                var controller = new SessionKnowledgeSourceController(native.Main, () => parent, () => SourceWorkflow(native), unlinkClock);
                 TaskCompletionSource<Window> shown = new(TaskCreationOptions.RunContinuationsAsynchronously);
                 using var notification = Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
                 {
@@ -411,6 +412,48 @@ public sealed class SessionKnowledgeSourceBindingTests
                     StatusText(window).Should().Contain("Knowledge source linked: Team notes");
                     Visible(window).Should().BeEquivalentTo("Open linked source", "Review unlink", "Close");
                     choices.IsVisible.Should().BeFalse();
+                    var linked = await native.Interactions.ReadBinding(target.Authority.SessionId, native.Token);
+                    var registeredSource = (await store.ListAsync(native.Token)).Single();
+                    var retention = await native.Interactions.ReadRetentionAsync(target.Authority.SessionId, native.Token);
+
+                    await PressButton(window, "Review unlink");
+                    Visible(window).Should().BeEquivalentTo("Unlink source", "Cancel unlink", "Close");
+                    unlinkClock.Offset += TimeSpan.FromMinutes(2);
+                    await PressButton(window, "Unlink source");
+                    StatusText(window).Should().Contain("expired").And.Contain("still linked").And.Contain("Review unlink");
+                    Visible(window).Should().BeEquivalentTo("Open linked source", "Review unlink", "Close");
+                    (await native.Interactions.ReadBinding(target.Authority.SessionId, native.Token)).Should().BeEquivalentTo(linked);
+                    (await store.ListAsync(native.Token)).Single().Should().BeEquivalentTo(registeredSource);
+                    (await native.Interactions.ReadRetentionAsync(target.Authority.SessionId, native.Token)).Should().Be(retention);
+
+                    await PressButton(window, "Review unlink");
+                    unlinkClock.Offset -= TimeSpan.FromMinutes(1);
+                    await PressButton(window, "Unlink source");
+                    StatusText(window).Should().Contain("no longer current").And.NotContain("expired").And.Contain("Review unlink");
+                    Visible(window).Should().BeEquivalentTo("Open linked source", "Review unlink", "Close");
+                    (await native.Interactions.ReadBinding(target.Authority.SessionId, native.Token)).Should().BeEquivalentTo(linked);
+                    (await store.ListAsync(native.Token)).Single().Should().BeEquivalentTo(registeredSource);
+                    (await native.Interactions.ReadRetentionAsync(target.Authority.SessionId, native.Token)).Should().Be(retention);
+
+                    await PressButton(window, "Review unlink");
+                    await PressButton(window, "Cancel unlink");
+                    StatusText(window).Should().Contain("Unlink cancelled").And.Contain("still linked");
+                    Visible(window).Should().BeEquivalentTo("Open linked source", "Review unlink", "Close");
+                    window.IsVisible.Should().BeTrue();
+                    (await native.Interactions.ReadBinding(target.Authority.SessionId, native.Token)).Should().BeEquivalentTo(linked);
+                    (await store.ListAsync(native.Token)).Single().Should().BeEquivalentTo(registeredSource);
+                    (await native.Interactions.ReadRetentionAsync(target.Authority.SessionId, native.Token)).Should().Be(retention);
+
+                    await PressButton(window, "Review unlink");
+                    await PressButton(window, "Unlink source");
+                    (await native.Interactions.ReadBinding(target.Authority.SessionId, native.Token)).Should().BeNull();
+                    StatusText(window).Should().Contain("Knowledge source unlinked");
+                    (await store.ListAsync(native.Token)).Single().Should().BeEquivalentTo(registeredSource);
+                    (await native.Interactions.ReadRetentionAsync(target.Authority.SessionId, native.Token)).Should().Be(retention);
+
+                    choices.SelectedIndex = 0;
+                    await PressButton(window, "Review link");
+                    await PressButton(window, "Link source");
                     controller.Close();
                     await opening;
 
@@ -448,6 +491,13 @@ public sealed class SessionKnowledgeSourceBindingTests
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             await Task.Delay(10, token);
         }
+    }
+
+    private sealed class UnlinkClock : TimeProvider
+    {
+        public TimeSpan Offset { get; set; }
+
+        public override DateTimeOffset GetUtcNow() => System.GetUtcNow() + Offset;
     }
 
     private sealed class NoAnswerRunner : IModelContextRunner

@@ -1,7 +1,11 @@
 using System.Globalization;
 
+using Kora.Core.Authorization;
 using Kora.Core.Commands;
+using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
+using Kora.Core.Interaction;
+using Kora.Core.Interaction.ConversationNotices;
 using Kora.Core.Storage;
 
 namespace Kora.Application.Presentation;
@@ -64,15 +68,11 @@ internal static class SessionCommandText
         foreach (var row in result.TaskDetails)
         {
             lines.Add($"Task {row.Task.Request.TaskId.Value:D}: {State(row.Task.State)} | revision {row.Task.Revision.Value}");
-            lines.Add($"Session {row.Task.Request.SessionId.Value:D} | generation {row.Generation.Value} | request {row.Task.Request.RequestId.Value:D} | {row.Task.Request.Origin}");
+            lines.Add($"Session {row.Task.Request.SessionId.Value:D} | generation {row.Generation.Value}");
             lines.Add($"Source: {row.Source} ({(row.CurrentSource ? "current" : "not current")})");
-            if (row.Question is { } question)
-            {
-                lines.Add($"Question {question.Key.QuestionId.Value:D}: {question.Status} | revision {question.Key.Revision.Value} | expires {LocalTimeDisplay.Format(question.ExpiresAt)}");
-                lines.Add(question.Spec.Text);
-                lines.AddRange(question.Spec.Options.Select(option => $"{option.Id}: {option.Label}"));
-            }
+            if (row.Question is { } question) { AddQuestion(lines, question); }
             else { lines.Add("No question recorded for this task."); }
+            if (row.ConversationNotice is { } notice) { AddNotice(lines, notice); }
         }
         if (result.Next is { } next)
         {
@@ -90,6 +90,94 @@ internal static class SessionCommandText
         HostTaskState.Unknown => "Outcome uncertain. Check the conversation before sending again",
         _ => state.ToString(),
     };
+
+    internal static string Kind(QuestionKind kind) => kind switch
+    {
+        QuestionKind.SingleChoice => "Choose one",
+        QuestionKind.MultipleChoice => "Choose one or more",
+        QuestionKind.Text => "Text answer",
+        QuestionKind.Form => "Form",
+        _ => kind.ToString(),
+    };
+
+    internal static string Effect(HostOperationEffect effect) => effect switch
+    {
+        HostOperationEffect.BoundedRead => "Limited read",
+        HostOperationEffect.BoundedWrite => "Limited write",
+        HostOperationEffect.VoiceOrCallSettings => "Voice or call settings",
+        HostOperationEffect.Prohibited => "Not allowed",
+        _ => "Unknown effect",
+    };
+
+    internal static string Channel(RequestOrigin channel) => channel switch
+    {
+        RequestOrigin.LocalUi => "on screen",
+        RequestOrigin.ActivatedVoice => "by voice",
+        _ => channel.ToString(),
+    };
+
+    internal static string Target(PermissionGrantArtifactKind kind) => kind switch
+    {
+        PermissionGrantArtifactKind.McpServer => "MCP server",
+        PermissionGrantArtifactKind.Uri => "Web address",
+        PermissionGrantArtifactKind.FileAccess => "File access",
+        _ => kind.ToString(),
+    };
+
+    internal static string Outcome(ModelTurnOutcome outcome) => outcome switch
+    {
+        ModelTurnOutcome.Succeeded => "Finished",
+        ModelTurnOutcome.Unavailable => "The answer service was unavailable",
+        ModelTurnOutcome.AuthenticationRequired => "Sign-in was needed",
+        ModelTurnOutcome.QuotaExceeded => "A usage limit was reached",
+        ModelTurnOutcome.TimedOut => "Timed out before a result was recorded",
+        ModelTurnOutcome.Cancelled => "Stopped before a result was recorded",
+        ModelTurnOutcome.DeniedEgress or ModelTurnOutcome.Denied => "Blocked",
+        _ => "Result unknown",
+    };
+
+    // Exact binding digests and proposal/invocation IDs stay in the AuthorityAudit evidence inspector;
+    // task cancellation only needs the task, generation and question tokens shown here.
+    private static void AddQuestion(List<string> lines, HostQuestionRecord question)
+    {
+        var spec = question.Spec;
+        lines.Add($"Question {question.Key.QuestionId.Value:D}: {question.Status} | revision {question.Key.Revision.Value} | expires {LocalTimeDisplay.Format(question.ExpiresAt)}");
+        lines.Add($"Answer type: {Kind(spec.Kind)}");
+        lines.Add(spec.Text);
+        lines.AddRange(spec.Options.Select(option => $"{option.Id}: {option.Label}"));
+        lines.AddRange(spec.Fields.Select(field => "Field: " + field.Label));
+        var channel = question.AnswerChannel is { } origin ? " " + Channel(origin) : "";
+        if (question.Draft is { } answer)
+        {
+            lines.Add(question.Status == QuestionStatus.Answered ? $"Answered{channel}:" : "Unsent draft answer:");
+            if (!answer.Choices.IsEmpty) { lines.Add("Chosen: " + string.Join(", ", answer.Choices.Select(choice => Label(spec.Options, choice)))); }
+            if (answer.Text is not null) { lines.Add(answer.Text); }
+            foreach (var value in answer.Fields)
+            {
+                var field = spec.Fields.FirstOrDefault(candidate => string.Equals(candidate.Id, value.FieldId, StringComparison.Ordinal));
+                lines.Add($"{field?.Label ?? value.FieldId}: {value.Text ?? (value.Choice is { } choice ? Label(field?.Options ?? [], choice) : "not chosen yet")}");
+            }
+        }
+        else if (channel.Length > 0) { lines.Add($"Answered{channel}."); }
+        if (question.Proposal is { } proposal)
+        {
+            lines.Add($"Approval: {Effect(proposal.Effect)} using {proposal.Binding.ActionId} | approval expires {LocalTimeDisplay.Format(proposal.ExpiresAt)}");
+            if (proposal.Binding.Target is { } target)
+            {
+                lines.Add("Target: " + Target(target.Kind) + (target.Scope is { } scope ? $" | {scope} scope" : "")
+                    + (target.Label is { } label ? $" | {label}" : ""));
+            }
+        }
+        if (question.DetailsOffer is { } offer) { lines.Add($"More details were offered until {LocalTimeDisplay.Format(offer.ExpiresAt)}."); }
+    }
+
+    private static string Label(IEnumerable<QuestionOption> options, string id) =>
+        options.FirstOrDefault(option => string.Equals(option.Id, id, StringComparison.Ordinal))?.Label ?? id;
+
+    private static void AddNotice(List<string> lines, ConversationNoticeAuthority notice) =>
+        lines.Add(notice.QuestionExpiresAt is { } expires
+            ? $"Conversation reply waiting for your answer until {LocalTimeDisplay.Format(expires)}."
+            : $"Conversation reply: {Outcome(notice.Outcome!.Value)}.");
 
     private static string Retention(SessionRetentionObservation observation)
     {

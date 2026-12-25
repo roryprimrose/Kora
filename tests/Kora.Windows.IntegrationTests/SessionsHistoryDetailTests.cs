@@ -105,6 +105,12 @@ public sealed class SessionsHistoryDetailTests
             using var f = new InteractionStorageFixture();
             await f.InitializeAsync();
             var question = await WindowsSqliteTaskControlTests.WaitAsync(f);
+            var dispatched = new HostRequest(new(Guid.NewGuid()), f.Request.SessionId, new(Guid.NewGuid()), RequestOrigin.LocalUi);
+            using (HostActivity.BeginRoot(dispatched, HostActivityLayer.Application, HostOperation.Request))
+            {
+                var intent = await f.Store.RecordControlIntentAsync(dispatched, f.Token);
+                await f.Tasks.CommitAsync(intent.Next(HostTaskState.DispatchRecorded), intent.Revision.Value, f.Token);
+            }
             var access = new WindowsSqliteSessionWorkspaceTests.Access();
             var sink = new WindowsSqliteEvidenceSink(f.Paths);
             sink.Initialize();
@@ -153,7 +159,20 @@ public sealed class SessionsHistoryDetailTests
                     {
                         text.Should().Contain(question.Spec.Text, "the recorded question stays readable in the row itself");
                     }
+                    if (record.Kind == SessionHistoryKind.Task && record.TaskId == dispatched.TaskId.Value
+                        && record.TaskState == HostTaskState.DispatchRecorded)
+                    {
+                        // Dispatch is stored before verification and invocation, so the row must not claim the request ran.
+                        name.Should().Be($"Kora recorded an attempt to start the request. Entry {record.Sequence}");
+                        text.Should().Contain("Kora recorded an attempt to start the request");
+                        text.Should().NotContain(value => value != null && (value.Contains("started", StringComparison.OrdinalIgnoreCase)
+                            || value.Contains("finished", StringComparison.OrdinalIgnoreCase)
+                            || value.Contains("failed", StringComparison.OrdinalIgnoreCase)));
+                    }
                 }
+                viewer.HistoryRecords.Should().ContainSingle(record => record.Kind == SessionHistoryKind.Task
+                    && record.TaskId == dispatched.TaskId.Value && record.TaskState == HostTaskState.DispatchRecorded,
+                    "a real persisted dispatch-only row is shown");
 
                 var asked = viewer.HistoryRecords.First(record => record.Kind == SessionHistoryKind.Question);
                 ActivityRowText.AccessibleName(asked with { Availability = SessionHistoryAvailability.Redacted, Question = null })

@@ -119,6 +119,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(IsSessionRetentionDraftChanged));
         SessionRetentionStatus = $"Policy saved: archive after {current.ArchiveDays} inactive days; delete after {current.DeleteDays}."
             + " Applies to future runs only. Existing deadlines change only after activity.";
+        sessionRetentionStatusSource = SessionRetentionStatusSource.ConfirmedSave;
         return new("confirmed", SessionRetentionStatus);
     }
 }

@@ -183,10 +183,34 @@ internal sealed partial class SessionsViewModel
         }
     }
 
-    private static string TerminalConversationStatus(ConversationSubmissionReceipt receipt) =>
-        receipt.Message.AssistantResponse is null
-            ? ConversationMessageStatus.Describe(receipt.Message)
-            : $"{AssistantNameDisplay.Current.Name} answered your message.";
+    // Only the host's own recovery sentences are kept, never the message they describe.
+    private string? statusRecoveryShown;
+    private string? statusRecoveryThroughWorkbench;
+    private long statusRecoveryRevision;
+
+    // Every writer assigns the status once, straight after this call, so the recovery sentence belongs only to the next revision.
+    private string TerminalConversationStatus(ConversationSubmissionReceipt receipt)
+    {
+        statusRecoveryShown = null;
+        statusRecoveryThroughWorkbench = null;
+        if (receipt.Message.AssistantResponse is not null) { return $"{AssistantNameDisplay.Current.Name} answered your message."; }
+        var shown = ConversationMessageStatus.Describe(receipt.Message);
+        statusRecoveryShown = shown;
+        statusRecoveryThroughWorkbench = ConversationMessageStatus.Describe(receipt.Message, ConversationActivityRoute.ThroughWorkbench);
+        statusRecoveryRevision = Interlocked.Read(ref conversationStatusRevision) + 1;
+        return shown;
+    }
+
+    /// <summary>
+    /// Shows <paramref name="status"/> for a presenter. Only the recovery sentence written into the current status is reworded;
+    /// an older, newer or different status is shown unchanged.
+    /// </summary>
+    internal string RouteConversationStatus(string status, ConversationActivityRoute route) =>
+        route == ConversationActivityRoute.ThroughWorkbench
+            && Interlocked.Read(ref conversationStatusRevision) == statusRecoveryRevision
+            && string.Equals(status, conversationStatus, StringComparison.Ordinal)
+            ? ConversationMessageStatus.ForRoute(status, statusRecoveryShown, statusRecoveryThroughWorkbench)
+            : status;
 
     /// <summary>A turn that produced its answer is routine; one without an answer stays visible in the chat.</summary>
     private void PresentTerminalConversationStatus(ConversationSubmissionReceipt receipt, string suffix = "")

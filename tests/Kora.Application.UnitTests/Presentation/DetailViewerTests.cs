@@ -520,6 +520,46 @@ public sealed partial class DetailViewerTests
     }
 
     [Theory]
+    [InlineData(ModelTurnOutcome.TimedOut, ModelTurnReason.DeadlineExceeded, "choose Check work before sending another request")]
+    [InlineData(ModelTurnOutcome.Unavailable, ModelTurnReason.ProviderBusy, "choose Check work to see what's running")]
+    [InlineData(ModelTurnOutcome.Unavailable, ModelTurnReason.ProviderOutcome, "choose Read activity to check what happened")]
+    public void SmallConversationViewNamesTheWorkbenchRouteToActivity(ModelTurnOutcome outcome, ModelTurnReason reason,
+        string action)
+    {
+        var message = new Kora.Core.Conversation.ConversationMessage(HostRequest.Create(RequestOrigin.LocalUi),
+            new(1), 1, 2, DateTimeOffset.UnixEpoch, "private original message", outcome, reason);
+        var full = ConversationMessageStatus.Describe(message);
+        var small = ConversationMessageStatus.Describe(message, ConversationActivityRoute.ThroughWorkbench);
+        full.Should().Contain("Open Activity and " + action).And.NotContain("workbench");
+        small.Should().Contain("Open the workbench, then open Activity and " + action)
+            .And.NotContain(message.Body).And.NotContain(reason.ToString());
+        small.Replace("Open the workbench, then open Activity", "Open Activity", StringComparison.Ordinal).Should().Be(full);
+        ConversationMessageStatus.Describe(message with { Outcome = null }, ConversationActivityRoute.ThroughWorkbench).Should()
+            .Be("No reply recorded yet. Open the workbench, then open Activity and choose Check work to see what's still running.");
+    }
+
+    [Fact]
+    public void SmallConversationViewRewordsOnlyTheRecordedRecoverySentence()
+    {
+        var message = new Kora.Core.Conversation.ConversationMessage(HostRequest.Create(RequestOrigin.LocalUi),
+            new(1), 1, 2, DateTimeOffset.UnixEpoch, "private original message", ModelTurnOutcome.TimedOut, ModelTurnReason.DeadlineExceeded);
+        const string other = " Open Activity and choose Check work, said the tool result.";
+        var shown = ConversationMessageStatus.Describe(message);
+        var small = ConversationMessageStatus.Describe(message, ConversationActivityRoute.ThroughWorkbench);
+        var status = "Retry: " + shown + other;
+
+        ConversationMessageStatus.ForRoute(status, shown, small).Should().Be("Retry: " + small + other);
+        ConversationMessageStatus.ForRoute("Your reply: " + shown, shown, small).Should().Be("Your reply: " + small);
+        ConversationMessageStatus.ForRoute(shown + " " + shown, shown, small).Should()
+            .Be(small + " " + shown, "text after the host sentence is kept even when it repeats the sentence");
+        ConversationMessageStatus.ForRoute("Tool said: " + shown, shown, small).Should()
+            .Be("Tool said: " + shown, "a sentence the host didn't place at the start is never reworded");
+        ConversationMessageStatus.ForRoute(other, shown, small).Should().Be(other);
+        ConversationMessageStatus.ForRoute(status, null, null).Should().Be(status);
+        ConversationMessageStatus.ForRoute(status, shown, shown).Should().Be(status);
+    }
+
+    [Theory]
     [InlineData(DetailSensitivity.Public, false, true)]
     [InlineData(DetailSensitivity.Private, false, true)]
     [InlineData(DetailSensitivity.DisclosureConfirmationRequired, false, false)]

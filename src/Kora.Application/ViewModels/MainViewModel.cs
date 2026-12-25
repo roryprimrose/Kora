@@ -389,6 +389,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         this.diagnosticRetentionConfiguration = diagnosticRetentionConfiguration;
         this.sessionRetentionConfiguration = sessionRetentionConfiguration;
         SynchronizeSessionRetention();
+        if (sessionRetentionConfiguration is not null) { sessionRetentionConfiguration.Changed += OnSessionRetentionConfigurationChanged; }
         this.ordinaryDeadlineConfiguration = ordinaryDeadlineConfiguration;
         this.sessionRetentionPlanner = sessionRetentionPlanner;
         if (sessionRetentionPlanner is not null) { sessionRetentionPlanner.Changed += OnSessionRetentionPlannerChanged; }

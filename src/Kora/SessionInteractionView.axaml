@@ -371,8 +371,14 @@
           <TextBlock Text="{x:Static conversation:ConversationResponse.OnDeviceAnswerNotice}" IsVisible="{Binding IsOnDeviceAnswer}"
               TextWrapping="Wrap" Classes="muted" FontSize="12" />
         </StackPanel>
-        <TextBlock Name="MessageOutcome" Text="{Binding Converter={x:Static local:ChatMessageActionConverter.Status}}"
-            IsVisible="{Binding !HasAssistantResponse}" TextWrapping="Wrap" Classes="muted" FontSize="12" />
+        <TextBlock Name="MessageOutcome" IsVisible="{Binding !HasAssistantResponse}" TextWrapping="Wrap" Classes="muted" FontSize="12">
+          <TextBlock.Text>
+            <MultiBinding Converter="{x:Static local:ChatMessageActionConverter.Status}">
+              <Binding />
+              <Binding Path="$parent[UserControl].IsCompactPresentation" />
+            </MultiBinding>
+          </TextBlock.Text>
+        </TextBlock>
         <local:ClarificationExchangeView Workspace="{Binding $parent[UserControl].DataContext}" />
         <WrapPanel Classes="message-actions">
           <Button Name="ReviewFailedRetry" Content="Try this request again..."
@@ -1154,8 +1160,16 @@
                     Data="M 3,12 A 9,9 0 1 0 21,12 A 9,9 0 1 0 3,12 Z M 12,11 L 12,16.5 M 12,7.5 L 12,7.7" />
               </Panel>
               <StackPanel Grid.Column="1" Spacing="2">
-                <controls:NamedTextBlock x:Name="ConversationStatusMessage" Text="{Binding ConversationStatus}" FontSize="12"
-                    TextWrapping="Wrap" AutomationProperties.Name="Selected conversation submission, source hold and recovery outcome" />
+                <controls:NamedTextBlock x:Name="ConversationStatusMessage" FontSize="12"
+                    TextWrapping="Wrap" AutomationProperties.Name="Selected conversation submission, source hold and recovery outcome">
+                  <controls:NamedTextBlock.Text>
+                    <MultiBinding Converter="{x:Static local:ChatMessageActionConverter.StatusRoute}">
+                      <Binding Path="ConversationStatus" />
+                      <Binding Path="$parent[UserControl].IsCompactPresentation" />
+                      <Binding />
+                    </MultiBinding>
+                  </controls:NamedTextBlock.Text>
+                </controls:NamedTextBlock>
                 <controls:FeedbackActionsView Model="{Binding SettingsFeedbackModel}" Feedback="{Binding ConversationStatusFeedback}"
                     TextElement.FontSize="{Binding #ConversationStatusMessage.FontSize}" />
               </StackPanel>

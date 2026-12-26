@@ -81,7 +81,17 @@ public sealed class SessionComposerLifecycleTests
             changed.Authority.Generation.Value.Should().Be(f.Target.Authority.Generation.Value + 1);
             stale().Should().BeFalse();
             decisions.Should().Be(route is "native" ? 1 : 0, "only the explicit discard asks for a decision");
-            model.ComposerBody.Should().BeEmpty();
+            // Check the selected chat's body, not a transient state while its fallback selection loads.
+            await f.Interaction.SessionView.AutomaticSelection.WaitAsync(f.Native.Token);
+            if (model.SelectedSessionRecord is { } selected && selected.Authority.SessionId != changed.Authority.SessionId)
+            {
+                selected.Authority.Should().Be(otherAuthority);
+                model.ComposerBody.Should().Be(OtherBody);
+            }
+            else
+            {
+                model.ComposerBody.Should().BeEmpty("the retired target's input must not remain visible");
+            }
             var originalModel = model;
             f.Controller.Open();
             f.Controller.OpenCompact();

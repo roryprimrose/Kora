@@ -36,7 +36,7 @@ public sealed class SessionDispositionReviewControllerTests
             Directory.CreateDirectory(parent);
             using var f = new NativeUxFixtureSession(parent);
             await f.InitializeAsync();
-            using var controller = new SessionsWindowController(f.Main, f.Sessions, f.Evidence, f.Access, NullLogger<SessionsViewModel>.Instance);
+            await using var controller = new SessionsWindowController(f.Main, f.Sessions, f.Evidence, f.Access, NullLogger<SessionsViewModel>.Instance);
             controller.Bind();
             ChatTestWindow.Bind(controller, f.Main);
             ResponseWindow? window = null;
@@ -60,6 +60,63 @@ public sealed class SessionDispositionReviewControllerTests
             if (!closeOwner) { window.Close(); }
         });
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task ControllerDisposalJoinsAutomaticSelectionEvenAfterItsWindowCloses(bool closeOwner) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            var token = TestContext.Current.CancellationToken;
+            using var fixture = new NativeUxFixtureSession(Path.GetTempPath());
+            await fixture.InitializeAsync();
+            var controller = new SessionsWindowController(fixture.Main, fixture.Sessions, fixture.Evidence,
+                fixture.Access, NullLogger<SessionsViewModel>.Instance);
+            controller.Bind();
+            ChatTestWindow.Bind(controller, fixture.Main);
+            ResponseWindow? window = null;
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<ResponseWindow>((view, _) => window = view);
+            await controller.ShowInteractionAsync(true, static () => true);
+            var model = (SessionsViewModel)window!.SessionView.DataContext!;
+            window.SessionView.DataContext = null;
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Task selection = Task.CompletedTask;
+            model.BindAutomaticChatSelection(_ => selection = HoldStoreAsync());
+            try
+            {
+                model.RevokeSessionPresentation(fixture.LifecycleTarget!.SessionId);
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
+                if (closeOwner) { window.Close(); }
+                var disposal = controller.DisposeAsync().AsTask();
+                disposal.IsCompleted.Should().BeFalse("retired automatic selection still owns the interaction database");
+                model.CanRead.Should().BeFalse();
+                model.Sessions.Should().BeEmpty();
+                Directory.Exists(fixture.LocalRoot).Should().BeTrue();
+                release.TrySetResult();
+                await disposal.WaitAsync(TimeSpan.FromSeconds(10), token);
+                selection.IsCompleted.Should().BeTrue();
+                model.SelectedSessionRecord.Should().BeNull();
+                model.Sessions.Should().BeEmpty("late store completion cannot disclose retired session rows");
+                fixture.Dispose();
+                Directory.Exists(fixture.LocalRoot).Should().BeFalse();
+            }
+            finally
+            {
+                release.TrySetResult();
+                await selection.WaitAsync(TimeSpan.FromSeconds(10), token);
+                await controller.DisposeAsync();
+            }
+
+            async Task HoldStoreAsync()
+            {
+                using var held = new FileStream(Path.Combine(fixture.LocalRoot, "InteractionStorageV1", "interaction.db"),
+                    FileMode.Open, FileAccess.Read, FileShare.None);
+                entered.TrySetResult();
+                await release.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
+            }
+        });
 
     [Theory]
     [InlineData(0, SessionRetentionApplyEffect.DeadlinesOnly, false, false)]
@@ -189,7 +246,7 @@ public sealed class SessionDispositionReviewControllerTests
             Directory.CreateDirectory(parent);
             using var host = new NativeUxFixtureSession(parent);
             await host.InitializeAsync();
-            using var controller = new SessionsWindowController(host.Main, host.Sessions, host.Evidence,
+            await using var controller = new SessionsWindowController(host.Main, host.Sessions, host.Evidence,
                 host.Access, NullLogger<SessionsViewModel>.Instance);
             controller.Bind();
             ChatTestWindow.Bind(controller, host.Main);
@@ -237,7 +294,7 @@ public sealed class SessionDispositionReviewControllerTests
             Directory.CreateDirectory(parent);
             using var f = new NativeUxFixtureSession(parent);
             await f.InitializeAsync();
-            using var controller = new SessionsWindowController(f.Main, f.Sessions, f.Evidence, f.Access, NullLogger<SessionsViewModel>.Instance);
+            await using var controller = new SessionsWindowController(f.Main, f.Sessions, f.Evidence, f.Access, NullLogger<SessionsViewModel>.Instance);
             controller.Bind();
             ChatTestWindow.Bind(controller, f.Main);
             ResponseWindow? window = null;

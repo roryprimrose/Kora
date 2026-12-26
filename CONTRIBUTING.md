@@ -279,6 +279,12 @@ and writes each partition's TRX and console log under `.net-test-artifacts\windo
 For a focused check, build the project without `--runtime` and run
 `dotnet test --project .\tests\Kora.Windows.IntegrationTests\Kora.Windows.IntegrationTests.csproj --configuration Release --no-build --timeout 15m --long-running 60 --filter-class <class>`.
 
+When a native test owns a `SessionsWindowController`, await its asynchronous
+disposal before disposing the storage fixture. Closing its window cancels input
+but does not complete pending store reads. The controller retains list reloads,
+automatic chat selection, close saves and Stop All work from closed presentations
+until those operations finish; fixture cleanup must not race them.
+
 Always give a test run a time limit, so a hung test fails the run instead of
 holding it. `--timeout` aborts the test process with exit code 3 when the limit
 passes; `--long-running <seconds>` names each test still running after that

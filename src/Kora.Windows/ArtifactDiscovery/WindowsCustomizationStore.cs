@@ -380,7 +380,7 @@ public sealed partial class WindowsCustomizationStore : ICustomizationStore, ICu
         foreach (var directory in directories) { yield return directory; }
     }
 
-    private sealed record DiskFile(string Name, byte[] Bytes, string Identity);
+    internal sealed record DiskFile(string Name, byte[] Bytes, string Identity);
     private sealed record DiskState(string DirectoryIdentity, IReadOnlyList<DiskFile> Files)
     {
         internal string Revision

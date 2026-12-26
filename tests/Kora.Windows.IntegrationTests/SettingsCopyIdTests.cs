@@ -93,6 +93,7 @@ public sealed class SettingsCopyIdTests
                 ids.Should().Contain(
                 [
                     "settings.appearance.presence.show", "settings.speech-audio.input.automatic-listening",
+                    "settings.speech-audio.input.components",
                     SpeechTextCommand.OptionId, SpeechTextCommand.PlacementId, SpeechTextCommand.DelayId,
                     "settings.responses.presentation.speech-text-screen",
                     "settings.sessions.retention.inactive-sessions",
@@ -170,7 +171,7 @@ public sealed class SettingsCopyIdTests
                 var browser = window.FindControl<SettingsBrowser>("SettingsTabs")!;
                 foreach (var id in new[]
                 {
-                    "settings.speech-audio.input.wake-word", "settings.speech-audio.input.components",
+                    "settings.speech-audio.input.wake-word",
                     "settings.speech-audio.input.profile", "settings.speech-audio.input.resource", "settings.speech-audio.input.residency",
                     "settings.speech-audio.input.continue-last-chat", "settings.speech-audio.input.new-chat-after",
                     "settings.sessions.retention.archive-after-days", "settings.sessions.retention.delete-after-days",

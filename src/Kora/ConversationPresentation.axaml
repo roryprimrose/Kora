@@ -4,18 +4,25 @@
     xmlns:controls="using:Kora.Controls"
     xmlns:conversation="clr-namespace:Kora.Core.Conversation;assembly=Kora.Core">
   <local:ObservationChoicesConverter x:Key="ObservedResultChoices" />
+  <DataTemplate x:Key="ConversationUserBody">
+    <local:ChatMarkdownBlock Name="OriginalMessageText" Markdown="{Binding Body}" Focusable="True"
+        AutomationProperties.Name="Your message" />
+  </DataTemplate>
+  <DataTemplate x:Key="ConversationAssistantBody">
+    <local:ChatMarkdownBlock Name="RetainedAssistantText" Kind="CompactAnswer" Markdown="{Binding AssistantResponse.Body}"
+        Focusable="True" AutomationProperties.Name="Assistant answer" />
+  </DataTemplate>
   <DataTemplate x:Key="ConversationMessageTemplate">
     <StackPanel Spacing="4">
       <TextBlock Text="{Binding Sequence, StringFormat='Your message ({0})'}" />
       <TextBlock Text="{Binding Request.RequestId.Value, StringFormat='Original request {0}'}" TextWrapping="Wrap" />
       <TextBlock Text="{Binding Request.TaskId.Value, StringFormat='Original task {0}'}" TextWrapping="Wrap" />
       <TextBlock Text="{Binding SubmittedAt, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat='Submitted {0}'}" />
-      <TextBlock Name="OriginalMessageText" Text="{Binding Body}" TextWrapping="Wrap" Focusable="True" />
+      <ContentControl Content="{Binding}" ContentTemplate="{DynamicResource ConversationUserBody}" HorizontalContentAlignment="Stretch" />
       <StackPanel IsVisible="{Binding HasAssistantResponse}">
         <TextBlock Text="Kora's answer" />
         <TextBlock Text="{x:Static conversation:ConversationResponse.OnDeviceAnswerNotice}" IsVisible="{Binding IsOnDeviceAnswer}" TextWrapping="Wrap" />
-        <controls:NamedTextBlock Name="RetainedAssistantText" Text="{Binding AssistantResponse.Body}" TextWrapping="Wrap" Focusable="True"
-            AutomationProperties.Name="Complete finalized retained ASSISTANT text, inert read-only data separate from original USER and typed HOST status" />
+        <ContentControl Content="{Binding}" ContentTemplate="{DynamicResource ConversationAssistantBody}" HorizontalContentAlignment="Stretch" />
         <Button Name="ReplyToAssistantAnswer" Content="_Reply to this answer"
             IsEnabled="{Binding $parent[Window].DataContext.CanReplyToAnswer}"
             AutomationProperties.Name="Reply to this exact displayed retained assistant answer in the same Active conversation; review and separate local-only confirmation required" />

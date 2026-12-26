@@ -592,6 +592,15 @@ interpretation has an explicit outcome and a native recovery path. No generic
 session-routing retry follows a rejected editor proposal. Local inference
 failure never selects a hosted model.
 
+The [test-only decision comparison](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.EditorIntentDecision.cs)
+passes synthetic utterances through [current interpretation](../src/Kora.Application/Definitions/CustomizationAuthoringService.cs)
+and, separately, one [MEAI choice question](https://raw.githubusercontent.com/dotnet/extensions/ec513f282588f3913b27da41b51bca01c333b3a7/src/Libraries/Microsoft.Extensions.AI.Abstractions/Decisions/IDecisionClient.cs).
+Both providers are scripted. For "Cut this draft down to one line.", the chat fixture asks for clarification and the decision fixture suggests refinement. That difference is an input to the test, not evidence of fewer questions. No probabilities are assumed. Neither proposal executes an edit.
+
+[Local decision models use System One](https://devblogs.microsoft.com/dotnet/decisions-dotnet-preview/), not the
+[admitted Ollama chat transport](../src/Kora.Windows/Dependencies/OllamaSdkRequestHandler.cs).
+Keep this alternative out of runtime routing unless an admitted local provider demonstrates fewer unnecessary questions without additional wrong routes, setup, disclosure or latency. Evaluate it as a replacement for interpretation, not a second call. All existing reviews and host checks still apply.
+
 Clarification offers only actual eligible, source-qualified targets, with
 **Cancel**. The delivered choices are the captured artifact's refinement or
 discussion; separate explicit routes select another destination. A later

@@ -60,15 +60,22 @@ public sealed partial class MainViewModelTests
     {
         var f = await Fixture.CreateInitializedAsync();
         var store = BindSessions(f);
-        store.SeedHistory(2);
+        store.SeedHistory(3);
         var id = store.Session.Authority.SessionId.Value;
         var command = search ? $"session search {id:D} limit 1 \"private\"" : $"session history {id:D} limit 1";
         await f.RunAsync(command);
         f.ViewModel.ResponseBody.Should().Contain("private retained answer 1").And.NotContain("private retained answer 2");
-        var next = f.ViewModel.ResponseBody.Split('\n').Single(line => line.StartsWith("Next page: ", StringComparison.Ordinal));
-        await f.RunAsync(next["Next page: ".Length..].Replace("<same query>", "private", StringComparison.Ordinal));
-        f.ViewModel.ResponseBody.Should().Contain("private retained answer 2").And.NotContain("private retained answer 1")
-            .And.NotContain("Next page:").And.NotContain("\"historySearch\":");
+        for (var page = 2; page <= 3; page++)
+        {
+            var next = f.ViewModel.ResponseBody.Split('\n').Single(line => line.StartsWith("Next page: ", StringComparison.Ordinal));
+            var continuation = next["Next page: ".Length..].Replace("<same query>", "private", StringComparison.Ordinal);
+            SessionCommand.Parse(continuation, "Kora")!.Limit.Should().Be(1, continuation);
+            await f.RunAsync(continuation);
+            f.ViewModel.ResponseBody.Should().Contain("private retained answer " + page)
+                .And.NotContain("private retained answer " + (page - 1)).And.NotContain("\"historySearch\":");
+            if (page < 3) { f.ViewModel.ResponseBody.Should().NotContain("private retained answer 3"); }
+        }
+        f.ViewModel.ResponseBody.Should().NotContain("Next page:");
         f.ViewModel.RevokeSessionPresentation(store.Session.Authority.SessionId);
         f.ViewModel.ResponseBody.Should().NotContain("private retained answer");
     }
@@ -401,6 +408,35 @@ public sealed partial class MainViewModelTests
         queue.Mutations.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task Pause_status_shows_pause_and_hold_independently_without_changing_the_queue(bool paused, bool held)
+    {
+        var f = await ReplyHostAsync();
+        await using var model = f.ViewModel;
+        await using var queue = new SelectedQueueHarness(f);
+        queue.Paused = paused;
+        queue.Held = held;
+        var records = f.HostStore.Records.ToArray();
+        var before = await queue.ReadQueueAsync(queue.Store.Session.Authority.SessionId, CancellationToken.None);
+
+        await f.RunAsync("queue pause-status " + queue.Store.Session.Authority.SessionId.Value.ToString("D"));
+
+        model.ResponseTitle.Should().Be("Session command observed.", model.ResponseBody);
+        var body = model.ResponseBody;
+        (body.Contains("\nPaused: new queue work won't start in this run.", StringComparison.Ordinal)).Should().Be(paused, body);
+        (body.Contains("\nOn hold: Kora couldn't confirm the pause state", StringComparison.Ordinal)).Should().Be(held, body);
+        if (held) { body.Should().Contain("Resuming a pause doesn't clear this hold, and nothing is replayed."); }
+        (body.Contains("\nNot paused or on hold.", StringComparison.Ordinal)).Should().Be(!paused && !held, body);
+        body.Should().NotContain("Dispatch control is unconfirmed").And.NotContain("| Paused").And.NotContain("| On hold");
+        queue.Mutations.Should().BeEmpty();
+        f.HostStore.Records.Should().Equal(records);
+        (await queue.ReadQueueAsync(queue.Store.Session.Authority.SessionId, CancellationToken.None)).Should().BeEquivalentTo(before);
+    }
+
     private sealed class SelectedQueueHarness : IAsyncDisposable, ISessionQueueStore, ISessionWorkStore, IDeterministicVersionQueueAction
     {
         private readonly SessionQueueService queue;
@@ -410,6 +446,8 @@ public sealed partial class MainViewModelTests
         internal long Revision { get; set; } = 1;
         internal long ControlRevision { get; set; }
         internal long PauseRevision { get; set; }
+        internal bool Paused { get; set; }
+        internal bool Held { get; set; }
         internal bool Empty { get; set; }
         internal Action? BeforeRead { get; set; }
         internal List<RequestOrigin> Mutations { get; } = [];
@@ -428,7 +466,7 @@ public sealed partial class MainViewModelTests
 
         private SessionQueueSnapshot Snapshot() => new(Store.Session.Authority.SessionId, Store.Session.Authority.Generation,
             Revision, Empty ? [] : [Entry])
-        { DispatchControl = new(run, Store.Session.Authority.Generation, PauseRevision, 0, false, false) };
+        { DispatchControl = new(run, Store.Session.Authority.Generation, PauseRevision, 0, Paused, Held) };
 
         public ValueTask<SessionWorkSnapshot> ReadWorkAsync(HostId<SessionIdentity> session, long admissionRevision,
             SessionQueueLimits limits, CancellationToken token)
@@ -821,7 +859,9 @@ public sealed partial class MainViewModelTests
         await Run("task inspect 1", 3);
         model.ResponseTitle.Should().Be("Session command observed.", model.ResponseBody);
         store.TaskResult.Should().Be(row);
-        spoken.Should().OnlyContain(text => !text.Contains(row.Question!.Key.QuestionId.Value.ToString("D"), StringComparison.Ordinal));
+        spoken.Should().OnlyContain(text => !text.Contains(row.Question!.Key.QuestionId.Value.ToString("D"), StringComparison.Ordinal)
+            && !text.Contains(nameof(HostTaskState.IntentRecorded), StringComparison.Ordinal));
+        if (voice) { spoken.Should().Contain(text => text.Contains("Task 1. Local version check. Request received. No start recorded yet.", StringComparison.Ordinal)); }
         store.Origins.Should().OnlyContain(origin => origin == (voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi));
     }
 

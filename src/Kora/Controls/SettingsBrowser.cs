@@ -403,8 +403,11 @@ public sealed class SettingsBrowser : UserControl, IDisposable
                 || pair.Value.Page is not null && pair.Value.Group.Length == 0
                     && string.Equals(pair.Value.Namespace["settings.".Length..], path, StringComparison.OrdinalIgnoreCase)));
             // These public paths also find rows that moved to a different visual group.
-            var includesMovedRows = string.Equals(path, "settings.speech-audio.input", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(path, "settings.responses.presentation", StringComparison.OrdinalIgnoreCase);
+            var movedRowsNamespace = namespaceScope?.Namespace is { } searched
+                && (string.Equals(searched, "settings.speech-audio", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(searched, "settings.speech-audio.input", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(searched, "settings.responses.presentation", StringComparison.OrdinalIgnoreCase))
+                ? searched + "." : null;
             var isIdPath = query.Contains('.', StringComparison.Ordinal)
                 && query.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '-');
             if (exact is null && namespaceNode is null && !isIdPath && query.Length > 0)
@@ -433,7 +436,7 @@ public sealed class SettingsBrowser : UserControl, IDisposable
                 var text = entry.Id + " "
                     + entry.Page.Header + " " + entry.Group + " "
                     + string.Join(" ", entry.Text.Select(block => block.Text)) + " " + SettingsSearch.GetValue(entry.Control);
-                var movedRow = includesMovedRows && entry.Id.StartsWith(path + ".", StringComparison.OrdinalIgnoreCase);
+                var movedRow = movedRowsNamespace is not null && entry.Id.StartsWith(movedRowsNamespace, StringComparison.OrdinalIgnoreCase);
                 var matches = namespaceScope is not null ? namespaceScope.Contains(entry) || movedRow
                     : exact is not null ? ReferenceEquals(entry, exact)
                     : !isIdPath && terms.All(term => text.Contains(term, StringComparison.OrdinalIgnoreCase)

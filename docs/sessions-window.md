@@ -693,7 +693,7 @@ The separate native window shows the complete unchanged **USER** body as inert p
 
 Find and exact-source viewing stay passive. Reopening the same unchanged record activates its viewer; eight viewers are allowed. Stale selection/body/source refuses with Refresh rather than opening a newer message. Done reading does not Resume or renew activity. Privacy, owner/source/selection loss, deletion, retention or closure clears private viewer state.
 
-These conversation Details grant **no clipboard/export disclosure authority**. Copy exact source, selection, Ctrl+C and automatic copy remain blocked, even after disclosure confirmation; other admitted viewer origins retain their existing policy. Opening Details never generates content, invokes a provider/tool or accesses the network. Exact source, literal USER Find and original-text reuse remain USER-only; they do not silently include assistant output.
+These conversation Details grant **no clipboard/export disclosure authority**. Copy exact source, selection, Ctrl+C and automatic copy remain blocked, even after disclosure confirmation; other admitted viewer origins retain their existing policy. Opening Details never generates content, invokes a provider/tool or accesses the network. Exact source and literal USER Find remain USER-only; they do not silently include assistant output.
 
 ## Find a literal in open Details
 
@@ -703,7 +703,7 @@ Queries must wholly fit 256 UTF-16 characters / 512 UTF-8 bytes: nonempty well-f
 
 With the Find query focused, **Ctrl+A** selects the query so you can type its replacement; it does not select the result or switch the reader projection. Outside Find and native code readers, **Ctrl+A** still selects the continuous result text. Clipboard/paste restrictions are unchanged.
 
-Find counts only the current frozen, bounded in-memory reader projection, never another source read or the complete source/corpus/history. **Original text** switches to the admitted source and resets Find. In retained conversation Details, **Find in Kora's status note** counts only the separate already-displayed HOST chrome, not the original USER body or ASSISTANT answer. No targets or hidden fields are combined. Switching targets resets Find.
+Find counts only the current frozen, bounded in-memory reader projection, never another source read or the complete source/corpus/history. **Original text** switches to the admitted source and resets Find. In retained conversation Details, **Find in request status** counts only the separate already-displayed HOST chrome, not the original USER body or ASSISTANT answer. No targets or hidden fields are combined. Switching targets resets Find.
 
 **Cancel Find** releases the match/cursor, count and ordinal and retains the query; **Clear Find** also releases the query. Both return focus to the query. Query edits and rendering changes reset navigation and make the count unavailable until an explicit Find. Escape closes Details; private/source loss, replacement or closure clears text and prevents old controls from publishing a match or stale count. Failed match focus retires the result. The match follows the reader text scale; the separate accessible count status is not a live region repeatedly announcing query edits.
 

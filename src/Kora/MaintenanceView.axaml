@@ -5,8 +5,8 @@
     xmlns:controls="using:Kora.Controls">
   <StackPanel Spacing="14">
       <TextBlock Text="App updates" FontSize="24" FontWeight="SemiBold" />
-      <controls:NamedTextBlock Text="{Binding CurrentVersion, StringFormat='Installed version: {0}'}"
-                 AutomationProperties.Name="Installed application version" />
+      <controls:NamedTextBlock Text="{Binding CurrentVersion, StringFormat='Running version: {0}'}"
+                 AutomationProperties.Name="Running Kora version" />
       <controls:NamedTextBlock Text="{Binding Status}" TextWrapping="Wrap"
                  AutomationProperties.Name="Update status" AutomationProperties.LiveSetting="Polite" />
       <controls:NamedTextBlock Text="{Binding VerificationStatus}" TextWrapping="Wrap"

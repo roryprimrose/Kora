@@ -741,11 +741,13 @@ internal sealed partial class SessionInteractionView : UserControl
         Operation = DataContext is SessionsViewModel model ? operation(model) : Task.CompletedTask;
 
     // Keyboard users stay on Next page while more pages remain; on the last page they move to the new rows.
+    // Focus the user moved elsewhere while the page was read stays where they put it.
     private async Task NextSessionsPageAsync()
     {
+        var model = observedModel;
         var keyboard = NextSessions.IsKeyboardFocusWithin;
-        await Run(model => model.NextAsync());
-        if (!keyboard) { return; }
+        await Run(current => current.NextAsync());
+        if (!keyboard || !ReferenceEquals(observedModel, model) || !IsEffectivelyVisible || !PagerKeepsFocus()) { return; }
         UpdateLayout();
         if (NextSessions.IsEffectivelyVisible && NextSessions.IsEffectivelyEnabled)
         {
@@ -755,6 +757,15 @@ internal sealed partial class SessionInteractionView : UserControl
         var list = SessionLists.FirstOrDefault(rows => rows.IsEffectivelyVisible && rows.ItemCount != 0);
         list?.ContainerFromIndex(Math.Max(list.SelectedIndex, 0))?.Focus(NavigationMethod.Tab);
     }
+
+    // Focus still on Next page, or lost when it hid or was disabled, belongs to the pager; anything else was a deliberate move.
+    private bool PagerKeepsFocus() => TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() switch
+    {
+        null or TopLevel => true,
+        InputElement { IsEffectivelyVisible: false } or InputElement { IsEffectivelyEnabled: false } => true,
+        Avalonia.Visual focused => ReferenceEquals(focused, NextSessions) || focused.IsVisualAncestorOf(NextSessions),
+        _ => false,
+    };
 
     // The chat always shows a session when the presented list has one: the most recently active chat.
     // Compact keeps the Active-only current chat; expanded falls back to the most recent presented row.

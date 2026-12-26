@@ -444,6 +444,30 @@ public sealed class SessionKnowledgeSourceBindingTests
                     (await store.ListAsync(native.Token)).Single().Should().BeEquivalentTo(registeredSource);
                     (await native.Interactions.ReadRetentionAsync(target.Authority.SessionId, native.Token)).Should().Be(retention);
 
+                    // An opened preview survives question edits; unlink review retires it and expiry restores an exact reopen.
+                    await PressButton(window, "Open linked source");
+                    DetailBox(window).Text.Should().Contain("private document content");
+                    Visible(window).Should().BeEquivalentTo("Find excerpts", "Review unlink", "Close");
+                    QuestionBox(window).Text = "What is private?";
+                    StatusText(window).Should().Contain("Question changed");
+                    DetailBox(window).Text.Should().Contain("private document content");
+                    DetailBox(window).IsVisible.Should().BeTrue();
+                    Visible(window).Should().BeEquivalentTo("Find excerpts", "Review unlink", "Close");
+                    await PressButton(window, "Review unlink");
+                    DetailBox(window).IsVisible.Should().BeFalse();
+                    Visible(window).Should().BeEquivalentTo("Unlink source", "Cancel unlink", "Close");
+                    unlinkClock.Offset += TimeSpan.FromMinutes(2);
+                    await PressButton(window, "Unlink source");
+                    StatusText(window).Should().Contain("expired").And.Contain("still linked");
+                    DetailBox(window).IsVisible.Should().BeFalse();
+                    Visible(window).Should().BeEquivalentTo("Open linked source", "Review unlink", "Close");
+                    await PressButton(window, "Open linked source");
+                    DetailBox(window).Text.Should().Contain("private document content");
+                    Visible(window).Should().BeEquivalentTo("Find excerpts", "Review unlink", "Close");
+                    (await native.Interactions.ReadBinding(target.Authority.SessionId, native.Token)).Should().BeEquivalentTo(linked);
+                    (await store.ListAsync(native.Token)).Single().Should().BeEquivalentTo(registeredSource);
+                    (await native.Interactions.ReadRetentionAsync(target.Authority.SessionId, native.Token)).Should().Be(retention);
+
                     await PressButton(window, "Review unlink");
                     await PressButton(window, "Unlink source");
                     (await native.Interactions.ReadBinding(target.Authority.SessionId, native.Token)).Should().BeNull();
@@ -475,6 +499,9 @@ public sealed class SessionKnowledgeSourceBindingTests
 
     private static TextBox DetailBox(Window window) => window.GetVisualDescendants().OfType<TextBox>()
         .Single(item => string.Equals(Avalonia.Automation.AutomationProperties.GetName(item), "Source details", StringComparison.Ordinal));
+
+    private static TextBox QuestionBox(Window window) => window.GetVisualDescendants().OfType<TextBox>()
+        .Single(item => string.Equals(Avalonia.Automation.AutomationProperties.GetName(item), "Question about the linked source", StringComparison.Ordinal));
 
     private static string[] Visible(Window window) => [.. window.GetVisualDescendants().OfType<Button>()
         .Where(button => button.IsEffectivelyVisible).Select(button => (string)button.Content!)];

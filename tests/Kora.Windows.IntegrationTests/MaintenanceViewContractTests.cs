@@ -45,13 +45,17 @@ public sealed class MaintenanceViewContractTests
     }
 
     [Fact]
-    public void MaintenanceLeadsWithInstalledVersionAndKeepsDistinctCheckRoutesWithoutEmptyMetadata()
+    public void MaintenanceLeadsWithRunningVersionAndKeepsDistinctCheckRoutesWithoutEmptyMetadata()
     {
         var text = Read("MaintenanceView.axaml");
         var document = XDocument.Parse(text);
         var texts = document.Descendants().Select(element => element.Attribute("Text")?.Value).OfType<string>().ToList();
-        texts.Should().HaveElementAt(1, "{Binding CurrentVersion, StringFormat='Installed version: {0}'}")
+        texts.Should().HaveElementAt(1, "{Binding CurrentVersion, StringFormat='Running version: {0}'}")
             .And.HaveElementAt(2, "{Binding Status}");
+        document.Descendants().Single(element => string.Equals(element.Attribute("Text")?.Value,
+                "{Binding CurrentVersion, StringFormat='Running version: {0}'}", StringComparison.Ordinal))
+            .Attribute("AutomationProperties.Name")!.Value.Should().Be("Running Kora version");
+        text.Should().NotContain("Installed version").And.NotContain("Installed application version");
         text.Should().NotContain("Next eligible check").And.NotContain("{Binding Disclosure}")
             .And.NotContain("{Binding NextCheck,").And.NotContain("Check selected version");
         Buttons(document, "{Binding CheckCommand}").Should().ContainSingle()

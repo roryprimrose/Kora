@@ -6,7 +6,7 @@ Check the conversation name before sending. You can [change a suggested destinat
 
 After lock or desktop-owner loss, return to the unlocked session and explicitly choose **Sessions**, **Show Kora** or **Settings**. Private windows stay retired until their owned shutdown has completed successfully and current desktop ownership is available. A gesture made while retirement is pending is not queued; choose again after recovery.
 
-In reopened Sessions, select the conversation and explicitly read its conversation or open its result again. Unlock does not restore a private page, confirmation, or unsent input, and never submits it. Retained conversation history and legacy read-only input recovery keep their separate existing policies.
+In reopened Sessions, select the conversation and explicitly read its conversation or open its result again. Unlock does not restore a private page, confirmation, or unsent input, and never submits it. Text typed since you last closed the conversation or exited Kora isn't saved when privacy ends the session. Text saved by an earlier close or exit comes back when you open the conversation, as described in [the composer](sessions-window.md#exact-session-conversation-and-composer). Retained conversation history keeps its separate existing policy.
 
 ## Deliberately ask the foreground conversation
 

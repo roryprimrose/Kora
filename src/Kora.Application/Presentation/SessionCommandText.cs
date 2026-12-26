@@ -18,7 +18,7 @@ internal static class SessionCommandText
         _ = SessionCommandResult.Serialize(result);
         if (result.Queue is not null) { return SessionQueueText.Format(command, result); }
         if (result.History is not null || result.HistorySearch is not null || result.HistoryEvent is not null)
-        { return History(result); }
+        { return History(result, limit: command.Limit); }
         if (result.RequestReview is { } request) { return SessionRequestText.Review(request); }
         if (result.RequestSubmission is { } submission) { return SessionRequestText.Submission(submission); }
         if (result.PendingClearReview is { } pending) { return SessionRequestText.PendingReview(pending); }
@@ -189,7 +189,7 @@ internal static class SessionCommandText
             + $"\nRecorded archive date: {LocalTimeDisplay.Format(state.ArchiveDue)} | deletion date: {LocalTimeDisplay.Format(state.DeleteDue)}";
     }
 
-    internal static string History(SessionCommandResult result, bool numbered = false)
+    internal static string History(SessionCommandResult result, bool numbered = false, int limit = SessionCommand.DefaultPageSize)
     {
         var history = result.History;
         var search = result.HistorySearch;
@@ -230,8 +230,9 @@ internal static class SessionCommandText
         else if (next is not null)
         {
             var cursor = FormattableString.Invariant($"{next.Generation.Value}:{next.Snapshot}:{next.After}");
-            lines.Add(search is null ? $"Next page: session history {session.Value:D} after {cursor}"
-                : $"Next page: session search {session.Value:D} after {cursor}:{search.Next!.QueryDigest} \"<same query>\"");
+            var pageSize = FormattableString.Invariant($"limit {limit}");
+            lines.Add(search is null ? $"Next page: session history {session.Value:D} after {cursor} {pageSize}"
+                : $"Next page: session search {session.Value:D} after {cursor}:{search.Next!.QueryDigest} {pageSize} \"<same query>\"");
         }
         return string.Join('\n', lines);
     }

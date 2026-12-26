@@ -7,6 +7,7 @@ using Kora.Core.Context;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
+using Kora.Windows.Storage;
 
 using Microsoft.Extensions.Logging;
 
@@ -361,9 +362,27 @@ internal sealed partial class AttachmentCatalogueViewModel(
         visibleRecords = SessionAttachmentPageOrdering.Apply(result, order);
         page = result;
         status = ResultStatus(result, query, next);
-    }, origin, originalAdmission, reportFailure, "Searching saved attachments. Choose Stop loading to cancel.",
+    }, origin, originalAdmission, reportFailure, SearchWording);
+
+    private static readonly RunWording SearchWording = new("Searching saved attachments. Choose Stop loading to cancel.",
         "Kora couldn't read the saved attachment list, so nothing is shown. This doesn't mean there are no attachments. "
-            + "The cause isn't known. Choose Search to read the list again.");
+            + "The cause isn't known. Choose Search to read the list again.",
+        "The search took too long, so Kora stopped it and nothing is shown. This doesn't mean there are no attachments. "
+            + "Choose Search to try again.",
+        "The search stopped because this view was hidden or access changed, so nothing is shown. Choose Search to start again.",
+        "The search stopped before it finished, so nothing is shown. The cause isn't known. Choose Search to start again.");
+
+    private static readonly RunWording NavigateWording = new("Opening the attachment. Choose Stop loading to cancel.",
+        "Kora couldn't open that attachment. It may have been removed or changed since the list was shown. "
+            + "Choose Search to update the list.",
+        "Opening the attachment took too long, so Kora stopped and cleared the list. Nothing was opened. "
+            + "Choose Search to list attachments again, then open it again.",
+        "Opening the attachment stopped because this view was hidden or access changed, so the list was cleared. "
+            + "Choose Search to list attachments again.",
+        "Opening the attachment stopped before it finished, so the list was cleared. The cause isn't known. "
+            + "Choose Search to list attachments again.");
+
+    private sealed record RunWording(string Busy, string Failed, string TimedOut, string AccessChanged, string Stopped);
 
     private static string ResultStatus(SessionAttachmentPage result, SessionAttachmentQuery query, bool next)
     {
@@ -394,14 +413,13 @@ internal sealed partial class AttachmentCatalogueViewModel(
         await navigate(exact, Original, token);
         if (!Original()) { throw new OperationCanceledException("The original exact navigation selection was revoked."); }
         status = "Opened the attachment in its conversation. The conversation wasn't resumed.";
-    }, busyText: "Opening the attachment. Choose Stop loading to cancel.",
-        failureText: "Kora couldn't open that attachment. It may have been removed or changed since the list was shown. "
-            + "Choose Search to update the list.");
+    }, wording: NavigateWording);
 
     private async Task Run(Func<Func<bool>, CancellationToken, Task> action,
         RequestOrigin origin = RequestOrigin.LocalUi, Func<bool>? originalAdmission = null, bool reportFailure = false,
-        string busyText = "", string failureText = "")
+        RunWording? wording = null)
     {
+        ArgumentNullException.ThrowIfNull(wording);
         if (!CanRead)
         {
             if (reportFailure) { throw new InvalidOperationException("The catalogue is busy or unavailable."); }
@@ -412,7 +430,7 @@ internal sealed partial class AttachmentCatalogueViewModel(
         var control = access.ControlRevision;
         using var cancellation = new CancellationTokenSource();
         operation = cancellation;
-        busyStatus = busyText;
+        busyStatus = wording.Busy;
         bool Current() => !disposed && epoch == originalEpoch && !cancellation.IsCancellationRequested
             && access.CanInspect && access.ControlRevision == control && admitted() && originalAdmission?.Invoke() != false;
         var request = new HostRequest(viewer.RequestId, viewer.SessionId, viewer.TaskId, origin);
@@ -424,18 +442,23 @@ internal sealed partial class AttachmentCatalogueViewModel(
             if (!Current()) { throw new OperationCanceledException("Private attachment catalogue admission changed."); }
             activity.Complete(HostOperationOutcome.Completed);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException exception)
         {
             if (epoch == originalEpoch) { Clear(); }
+            // An explicit stop, filter change or revocation has already advanced the epoch and set its own status.
             if (!disposed && epoch == originalEpoch)
-            { status = "The search stopped because this view was hidden or access changed, so nothing is shown. Choose Search to start again."; }
+            {
+                status = exception is AttachmentCatalogueTimeoutException ? wording.TimedOut
+                    : !Current() ? wording.AccessChanged : wording.Stopped;
+            }
             activity.Complete(HostOperationOutcome.Cancelled);
             if (reportFailure) { throw; }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             if (epoch == originalEpoch) { Clear(); }
-            if (!disposed && epoch == originalEpoch) { status = failureText; }
+            if (!disposed && epoch == originalEpoch)
+            { status = exception is StorageLeaseTimeoutException ? wording.TimedOut : wording.Failed; }
             Failure(logger, exception.GetType().Name);
             activity.Complete(HostOperationOutcome.Failed);
             if (reportFailure) { throw; }

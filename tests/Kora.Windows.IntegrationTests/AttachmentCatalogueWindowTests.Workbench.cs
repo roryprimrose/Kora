@@ -228,4 +228,45 @@ public sealed partial class AttachmentCatalogueWindowTests
         model.CanSearch.Should().BeTrue();
         reads.Should().Be(6);
     }
+
+    [Theory]
+    [InlineData("timeout")]
+    [InlineData("stopped")]
+    public async Task SearchAndOpenTimeoutsAreReportedSeparatelyFromUnknownStopsAndClearTheList(string cause)
+    {
+        using var storage = new InteractionStorageFixture();
+        await storage.InitializeAsync();
+        var summary = Summary(storage.Request);
+        var failRead = true;
+        Exception Interrupted(CancellationToken token) => cause is "timeout"
+            ? new global::Kora.Windows.Storage.AttachmentCatalogueTimeoutException(new OperationCanceledException(), token)
+            : new OperationCanceledException(token);
+        using var model = new AttachmentCatalogueViewModel((query, _, _, token) =>
+        {
+            if (failRead) { throw Interrupted(token); }
+            return Task.FromResult(new SessionAttachmentPage(query, [summary], null, DateTimeOffset.UnixEpoch, 1, new string('a', 64), 1, false));
+        }, (_, _, token) => throw Interrupted(token),
+            new WindowsSqliteSessionWorkspaceTests.Access(), () => true, NullLogger<AttachmentCatalogueViewModel>.Instance);
+        model.SynchronizeAuthority();
+
+        await model.Refresh();
+        model.Status.Should().Be(cause is "timeout"
+            ? "The search took too long, so Kora stopped it and nothing is shown. This doesn't mean there are no attachments. Choose Search to try again."
+            : "The search stopped before it finished, so nothing is shown. The cause isn't known. Choose Search to start again.");
+        model.HasRecords.Should().BeFalse();
+        model.CanSearch.Should().BeTrue();
+
+        failRead = false;
+        await model.Refresh();
+        model.Select(summary);
+        await model.Navigate();
+        model.Status.Should().Be(cause is "timeout"
+            ? "Opening the attachment took too long, so Kora stopped and cleared the list. Nothing was opened. "
+                + "Choose Search to list attachments again, then open it again."
+            : "Opening the attachment stopped before it finished, so the list was cleared. The cause isn't known. "
+                + "Choose Search to list attachments again.");
+        model.HasRecords.Should().BeFalse();
+        model.SelectedRecord.Should().BeNull();
+        model.CanSearch.Should().BeTrue();
+    }
 }

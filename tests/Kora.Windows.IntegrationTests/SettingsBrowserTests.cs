@@ -682,6 +682,17 @@ public sealed class SettingsBrowserTests
                 browser.IsSettingVisible(enterId).Should().BeTrue();
                 browser.IsSettingVisible(defaultsId).Should().BeTrue();
                 browser.IsSettingVisible("settings.speech-audio.input.device").Should().BeTrue();
+                void ParentSearchIncludesSending(string parent)
+                {
+                    browser.ShowFilter(parent);
+                    browser.IsSettingVisible(enterId).Should().BeTrue(parent);
+                    browser.IsSettingVisible(defaultsId).Should().BeTrue(parent);
+                    browser.IsSettingVisible("settings.speech-audio.input.device").Should().BeTrue(parent);
+                    browser.IsSettingVisible("settings.speech-audio.output.windows-rate").Should().BeTrue(parent);
+                    browser.IsSettingVisible("settings.sessions.permissions.permission-default").Should().BeFalse(parent);
+                }
+                ParentSearchIncludesSending("settings.speech-audio");
+                ParentSearchIncludesSending("speech-audio");
                 browser.ShowFilter(enterId);
                 browser.MatchCount.Should().Be(1);
                 browser.RevealSetting(enterId);

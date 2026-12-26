@@ -2085,8 +2085,8 @@ positions. Group headings are decorations, not selectable rows. Existing
 page ordering applies within each lifecycle group.
 
 Right-click, the Menu key and Shift+F10 open a session row's actions without
-selecting or opening it. The sidebar **...** menu stays available; **Next page**
-is a list action, not a row action. Rename, Mark done or Resume, Delete,
+selecting or opening it. The sidebar has no separate **...** menu; **Next page**
+is a direct button below the list, not a row action. Rename, Mark done or Resume, Delete,
 and Permissions target the invoked row, not the previously
 selected conversation. Navigation preserves per-session unsent input. Recheck
 the exact session, generation, metadata revision and presentation before acting;

@@ -612,7 +612,10 @@ public sealed partial class DetailContentView : UserControl
                 if (state.FindAvailable) { search.Focus(); }
                 else { RequestClose(); }
                 break;
-            case DetailKeyboardNavigation.Action.ToggleSource: source.IsChecked = source.IsChecked != true; break;
+            // Single-view Details have no source switch, so the shortcut leaves Find and the selection alone.
+            case DetailKeyboardNavigation.Action.ToggleSource:
+                if (source.IsVisible) { source.IsChecked = source.IsChecked != true; }
+                break;
             case DetailKeyboardNavigation.Action.PreviousMatch: Find(SnapshotFindDirection.Previous); break;
             case DetailKeyboardNavigation.Action.NextMatch: Find(SnapshotFindDirection.Next); break;
             case DetailKeyboardNavigation.Action.Close: RequestClose(); break;

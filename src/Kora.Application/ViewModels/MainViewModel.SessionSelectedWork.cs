@@ -724,7 +724,7 @@ public sealed partial class MainViewModel
     }
 
     private static string NumberedTaskReadback(HostTaskObservation row, int number) =>
-        NumberedTaskLabel(row, number) + "State: " + row.Task.State + ".";
+        NumberedTaskLabel(row, number) + SessionCommandText.State(row.Task.State) + ".";
 
     private static string NumberedTaskLabel(HostTaskObservation row, int number) =>
         "Task " + number.ToString(CultureInfo.InvariantCulture) + ". "

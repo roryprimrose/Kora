@@ -45,9 +45,16 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
         window.Content = new ScrollViewer { Content = body };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold };
         var detail = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 180, IsVisible = false };
+        // The opened source preview survives question edits; anything else replacing or clearing it retires it.
+        var presentingPreview = false;
+        var previewShown = false;
         detail.PropertyChanged += (_, args) =>
         {
-            if (args.Property == TextBox.TextProperty) { detail.IsVisible = !string.IsNullOrEmpty(detail.Text); }
+            if (args.Property == TextBox.TextProperty)
+            {
+                detail.IsVisible = !string.IsNullOrEmpty(detail.Text);
+                previewShown = presentingPreview && detail.IsVisible;
+            }
         };
         IReadOnlyList<KnowledgeSource> registered = [];
         Action refresh = static () => { };
@@ -91,7 +98,7 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
             answerReview?.Revoke();
             answerReview = null;
             citations.Children.Clear();
-            detail.Text = null;
+            if (!previewShown) { detail.Text = null; }
             refresh();
         }
         var stopping = false;
@@ -105,6 +112,7 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
             if (questionVoiceTarget is not null) { host.UnbindKnowledgeSourceQuestionVoice(questionVoiceTarget); }
             RetireInput(cancel: false);
             opened = null;
+            detail.Text = null;
             stopped.TrySetResult();
             window.Close();
         }
@@ -226,8 +234,12 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
         {
             var exact = binding ?? throw new InvalidOperationException("No source association exists.");
             RetireInput(cancel: false);
+            opened = null;
+            detail.Text = null;
             opened = await workflow.OpenSourceAsync(target, exact, Current, cancellationToken);
-            detail.Text = string.Join("\n\n", opened.Revision.Files.Select(file => file.Text));
+            presentingPreview = true;
+            try { detail.Text = string.Join("\n\n", opened.Revision.Files.Select(file => file.Text)); }
+            finally { presentingPreview = false; }
             status.Text = "Linked source opened. Ask a question below.";
         }
         var openButton = Action("Open linked source", OpenLinkedSource);
@@ -310,6 +322,7 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
             RetireInput(cancel: false);
             await workflow.RevokeAsync();
             opened = null;
+            detail.Text = null;
             detachReview = binding ?? throw new InvalidOperationException("No association exists.");
             detachOriginal = HostActivity.RequireCurrent().Request;
             detachExpiresAt = clock.GetUtcNow().AddMinutes(2);
@@ -372,7 +385,7 @@ internal sealed class SessionKnowledgeSourceController(MainViewModel host, Func<
             choices.IsVisible = !linked && choices.ItemCount > 0;
             reviewLinkButton.IsVisible = choices.IsVisible && bindingReview is null && choices.SelectedItem is not null;
             linkButton.IsVisible = !linked && bindingReview is not null;
-            openButton.IsVisible = linked && !unlinking && opened is null && IsUsable(binding!, registered);
+            openButton.IsVisible = linked && !unlinking && (opened is null || !previewShown) && IsUsable(binding!, registered);
             question.IsVisible = linked && !unlinking && opened is not null;
             findButton.IsVisible = question.IsVisible;
             answerButton.IsVisible = question.IsVisible && answerReview is not null;

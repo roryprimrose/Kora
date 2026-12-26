@@ -25,12 +25,57 @@ public sealed partial class MaintenanceViewModelTests
 
         await f.State.CheckAsync();
         f.Client.Calls.Should().Be(1);
-        f.State.NextCheckText.Should().Be("Next check: " + LocalTimeDisplay.Format(f.State.NextCheck!.Value)
-            + ". Checking sooner waits until then.");
+        f.State.NextCheckText.Should().Be("Next automatic check: " + LocalTimeDisplay.Format(f.State.NextCheck!.Value)
+            + ". You can't check sooner.");
         changed.Should().Contain(nameof(MaintenanceViewModel.NextCheckText));
 
         f.State.NetworkEnabled = false;
         f.State.NextCheckText.Should().Contain("Update checks are off");
+    }
+
+    [Fact]
+    public async Task Next_check_text_never_offers_a_check_while_one_is_blocked_running_or_saving()
+    {
+        var preferences = new Preferences();
+        using var f = new Fixture(preferences);
+        f.State.NetworkEnabled = true;
+        f.State.NextCheckText.Should().Be("You can check for updates now.");
+
+        string? whileSaving = null;
+        preferences.OnSave = () => whileSaving = f.State.NextCheckText;
+        await f.State.SavePreferencesAsync();
+        whileSaving.Should().Be("Update checks wait until your update settings finish saving.");
+        preferences.OnSave = null;
+
+        f.Admitted = false;
+        f.State.NextCheckText.Should().StartWith("Update checks are on hold during a protected call")
+            .And.NotContain("check for updates now");
+        await f.State.CheckAsync();
+        f.Client.Calls.Should().Be(0, "the blocked text matches the gate that refuses the check");
+        f.Admitted = true;
+
+        var response = new TaskCompletionSource<ReleaseCheck>(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.Client.Pending = response.Task;
+        var check = f.State.CheckAsync();
+        f.State.NextCheckText.Should().Be("Checking for updates now.");
+        response.SetResult(f.Client.Success(f.Time.Now));
+        await check;
+        f.Client.Pending = null;
+        var earliest = LocalTimeDisplay.Format(f.State.NextCheck!.Value);
+        f.State.NextCheckText.Should().Be("Next automatic check: " + earliest + ". You can't check sooner.");
+
+        f.State.PrivacyClosed();
+        f.State.NextCheckText.Should().Be("Next automatic check: " + LocalTimeDisplay.Format(f.State.NextCheck!.Value)
+            + ". You can't check sooner.", "saved checks are rescheduled after privacy closes");
+        f.Client.Calls.Should().Be(1, "reading the text never starts a check");
+
+        using var unsaved = new Fixture();
+        unsaved.State.NetworkEnabled = true;
+        await unsaved.State.CheckAsync();
+        unsaved.State.PrivacyClosed();
+        unsaved.State.NextCheckText.Should().Be("Automatic checks are paused because privacy or a call held one back. "
+            + "The earliest you can check is " + LocalTimeDisplay.Format(unsaved.State.NextCheck!.Value) + ".");
+        unsaved.Client.Calls.Should().Be(1);
     }
 
     [Theory]

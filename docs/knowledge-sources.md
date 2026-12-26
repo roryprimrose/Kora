@@ -144,8 +144,9 @@ Type a question, then choose **Find excerpts**. Check the question and excerpts,
 
 The question and answer are saved in this conversation, not a new **Local context** conversation. Choose **Show source** to see an excerpt highlighted.
 If the AI's answer can't be checked against the source, it isn't shown as an answer.
+Editing the question keeps the opened source on screen. If excerpts, an answer or an error replace it, choose **Open linked source** to see the same linked version again.
 
-To remove the link, choose **Review unlink**, then **Unlink source**. The source and the conversation aren't changed.
+To remove the link, choose **Review unlink**, then **Unlink source** within two minutes. The source and the conversation aren't changed. To keep the link, choose **Cancel unlink**. If the two minutes pass, nothing is unlinked; choose **Review unlink** to check again.
 In the same open window, you can say `Kora, review source unlink`, then separately `Kora, confirm source unlink` within two minutes. Kora reads back that only the link is removed. **Unlink source** confirms the same review; `Kora, cancel source link` cancels it.
 You can also ask questions by voice in this window, or in the answer view opened by `answer using source`:
 

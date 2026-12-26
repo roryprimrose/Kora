@@ -73,8 +73,15 @@ internal static class SessionQueueText
     private static string Header(SessionQueueSnapshot queue) =>
         $"Session {queue.SessionId.Value:D} | generation {queue.Generation.Value} | queue revision {queue.Revision}"
         + (queue.DispatchControl is { } control
-            ? $"\nRun {control.RunId:D} | pause revision {control.Revision} | {(control.Held ? "On hold" : control.Paused ? "Paused" : "Not paused")}"
+            ? $"\nRun {control.RunId:D} | pause revision {control.Revision}" + DispatchState(control)
             : "\nPause status not recorded.");
+
+    // Pause and hold are independent; showing only one would hide the other block on new work.
+    private static string DispatchState(SessionQueueDispatchControl control) =>
+        (control.Paused ? "\nPaused: new queue work won't start in this run. Work already sent finishes normally." : "")
+        + (control.Held ? "\nOn hold: Kora couldn't confirm the pause state, or this conversation's private access changed. "
+            + "Resuming a pause doesn't clear this hold, and nothing is replayed." : "")
+        + (control.Paused || control.Held ? "" : "\nNot paused or on hold.");
 
     private static string Entry(SessionQueueEntry entry) =>
         $"{entry.Request.TaskId.Value:D} | {entry.State} | revision {entry.Revision.Value} | {SessionQueueReadProfiles.Describe(entry.ReadProfile, entry.Target)}"

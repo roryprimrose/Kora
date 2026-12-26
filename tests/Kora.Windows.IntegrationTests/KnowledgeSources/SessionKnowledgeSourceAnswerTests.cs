@@ -147,7 +147,10 @@ public sealed class SessionKnowledgeSourceAnswerTests
                         window.GetVisualDescendants().OfType<TextBox>().Single(item =>
                         string.Equals(AutomationProperties.GetName(item), "Question about the linked source",
                             StringComparison.Ordinal)).Text = "  What does alpha identify?  ";
+                        Detail(window).Text.Should().Be("alpha original source");
+                        VisibleButtons(window).Should().NotContain("Open linked source");
                         await Press(window, "Find excerpts");
+                        VisibleButtons(window).Should().Contain("Open linked source");
                     }
                     adapter.Calls.Should().Be(0);
                     var answering = outcome is "voice"
@@ -189,6 +192,12 @@ public sealed class SessionKnowledgeSourceAnswerTests
                         await ((AsyncCommand)citation.Command!).ExecuteAsync();
                         window.GetVisualDescendants().OfType<TextBox>().Single(item => item.IsReadOnly)
                             .SelectedText.Should().Be("alpha original source");
+                        await Press(window, "Open linked source");
+                        Detail(window).Text.Should().Be("alpha original source");
+                        VisibleButtons(window).Should().NotContain("Open linked source").And.NotContain("Get answer")
+                            .And.NotContain(text => text.StartsWith("Show source:", StringComparison.Ordinal));
+                        (await native.Interactions.ReadBinding(target.Authority.SessionId, native.Token))
+                            .Should().BeEquivalentTo(binding);
                         await Press(window, "Review unlink");
                         await Press(window, "Unlink source");
                         (await native.Interactions.ReadBinding(target.Authority.SessionId, native.Token)).Should().BeNull();
@@ -214,6 +223,16 @@ public sealed class SessionKnowledgeSourceAnswerTests
 
     private static TextBlock Status(Control window) => window.GetVisualDescendants().OfType<TextBlock>().Single(item =>
         string.Equals(AutomationProperties.GetName(item), "Knowledge source status", StringComparison.Ordinal));
+
+    private static TextBox Detail(Control window) => window.GetVisualDescendants().OfType<TextBox>().Single(item =>
+        string.Equals(AutomationProperties.GetName(item), "Source details", StringComparison.Ordinal));
+
+    private static string[] VisibleButtons(Control window)
+    {
+        window.UpdateLayout();
+        return [.. window.GetVisualDescendants().OfType<Button>().Where(item => item.IsEffectivelyVisible)
+            .Select(item => item.Content as string ?? string.Empty)];
+    }
 
     private static async Task<Window> WaitForWindow(Task<Window> shown, Task operation, CancellationToken token)
     {

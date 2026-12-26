@@ -58,7 +58,7 @@ public sealed partial class SessionsConversationTests
                 NullLogger<DetailWindowController>.Instance, NullLogger<NativeDetailRenderer>.Instance,
                 NullLogger<StaticHtmlDetailRenderer>.Instance);
             using var responses = new ResponseWindowController(native.Main, NullLogger<ResponseWindowController>.Instance);
-            using var sessions = new SessionsWindowController(native.Main, composed.Workspace, native.Evidence,
+            await using var sessions = new SessionsWindowController(native.Main, composed.Workspace, native.Evidence,
                 composed.Access, NullLogger<SessionsViewModel>.Instance, details: details, conversation: composed.Conversation);
             ResponseWindow? window = null;
             sessions.CreateInteraction = (model, owner) =>

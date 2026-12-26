@@ -52,7 +52,7 @@ public sealed partial class SessionsConversationTests
             typeof(Kora.Application.ViewModels.MainViewModel).GetField("conversationalReplies",
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(main, configuration);
             using var responses = new ResponseWindowController(main, NullLogger<ResponseWindowController>.Instance);
-            using var controller = new SessionsWindowController(main, composed.Workspace, native.Evidence,
+            await using var controller = new SessionsWindowController(main, composed.Workspace, native.Evidence,
                 composed.Access, NullLogger<SessionsViewModel>.Instance, conversation: composed.Conversation);
             ResponseWindow? surface = null;
             controller.CreateInteraction = (state, owner) => surface = responses.PrepareSessions(state, owner);

@@ -170,6 +170,8 @@ that same request; Kora does not make an extra AI request to name it. If no titl
 is provided, the first-line title stays. Naming stops after an AI title or any
 manual rename. Older chats keep their existing names, including "New session".
 Unsent text and messages refused before sending do not change a title.
+If naming is interrupted but the message is sent, reading the chat again can
+restore its first-line title.
 Applied session instructions remain applied through automatic title changes.
 
 A dot marks another session that needs you: a question or approval is waiting,

@@ -273,7 +273,7 @@ public sealed partial class SessionsConversationTests
             conversation: composed.Conversation, conversationPresentationDispatcher: dispatcher, openConversationDetail: openDetail);
     }
 
-    private sealed class DeferredConversationDispatcher : IUiDispatcher
+    internal sealed class DeferredConversationDispatcher : IUiDispatcher
     {
         private readonly Lock gate = new();
         private readonly Queue<Action> callbacks = new();

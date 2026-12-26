@@ -51,14 +51,19 @@ internal sealed partial class SessionsViewModel
     {
         if (changed.Authority != previous.Authority || changed.Metadata?.NameSource is not
             (SessionNameSource.FirstPrompt or SessionNameSource.Model)) { return; }
-        if (sessions is { } page)
-        { sessions = new([.. page.Records.Select(row => row == previous ? changed : row)], page.Next); }
-        if (selected == previous || selected == changed)
+        var updated = false;
+        if (sessions is { } page && page.Records.Contains(previous))
+        {
+            sessions = new([.. page.Records.Select(row => row == previous ? changed : row)], page.Next);
+            updated = true;
+        }
+        if (selected == previous)
         {
             selected = changed;
             nameDraft = changed.Metadata.Name.Value;
+            updated = true;
         }
-        Notify();
+        if (updated) { Notify(); }
     }
 
     private void PresentAutomaticName(SessionWorkspaceEntry previous, SessionWorkspaceEntry changed, long control)
@@ -102,7 +107,11 @@ internal sealed partial class SessionsViewModel
                 var control = access.ControlRevision;
                 bool Current() => !closed && access.CanInspect && access.CanControl && access.ControlRevision == control
                     && selectionEpoch == epoch && selected == target && admitted?.Invoke() != false;
-                try { await conversation!.NameFromPromptAsync(target, prompt, origin, Current, lifetime.Token); }
+                try
+                {
+                    var renamed = await conversation!.NameFromPromptAsync(target, prompt, origin, Current, lifetime.Token);
+                    if (Current()) { ApplyAutomaticName(target, renamed); }
+                }
                 catch (Exception exception) when (exception is not OutOfMemoryException)
                 { Failure(logger, exception.GetType().Name); }
             }

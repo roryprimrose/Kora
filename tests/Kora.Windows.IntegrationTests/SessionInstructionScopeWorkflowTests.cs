@@ -5,6 +5,7 @@ using Avalonia.Interactivity;
 
 using AwesomeAssertions;
 
+using Kora.Application;
 using Kora.Application.Configuration;
 using Kora.Application.Dependencies;
 using Kora.Application.Definitions;
@@ -64,7 +65,8 @@ public sealed class SessionInstructionScopeWorkflowTests
     {
         await HeadlessSession.RunAsync(async () =>
         {
-            await using var f = await Fixture.CreateAsync();
+            var dispatcher = new SessionsConversationTests.DeferredConversationDispatcher();
+            await using var f = await Fixture.CreateAsync(dispatcher: dispatcher);
             await f.Model.NewChatAsync();
             var target = f.Model.SelectedSessionRecord!;
             await f.Scopes.ConfirmAsync(await f.Scopes.ReviewAsync(target, f.Commands.Choices.Single(),
@@ -80,8 +82,19 @@ public sealed class SessionInstructionScopeWorkflowTests
             f.Scopes.Applies(target.Authority.SessionId).Should().BeFalse();
             f.Adapter.Guidance.Should().Equal(false);
             f.Model.ConversationMessages.Should().ContainSingle().Which.AssistantResponse!.Body.Should().Be("Genuine context-free answer");
+            dispatcher.Drain();
             await f.Model.ReadConversationAsync();
-            f.Model.SelectedSessionRecord!.Metadata!.NameSource.Should().Be(SessionNameSource.FirstPrompt);
+            var stored = await f.Storage.Store.ReadMetadataAsync(target.Authority.SessionId, f.Storage.Token);
+            stored.Metadata!.NameSource.Should().Be(SessionNameSource.FirstPrompt);
+            var presented = f.Model.SelectedSessionRecord!;
+            presented.Metadata!.NameSource.Should().Be(SessionNameSource.FirstPrompt,
+                "the explicit read applies the confirmed title without waiting for a posted notification");
+            presented.Metadata.Name.Value.Should().Be("Original user prompt");
+            presented.Should().Be(stored);
+            f.Model.NameDraft = "Unconfirmed rename";
+            dispatcher.Drain();
+            f.Model.SelectedSessionRecord.Should().Be(presented);
+            f.Model.NameDraft.Should().Be("Unconfirmed rename");
             f.Scopes.Applies(target.Authority.SessionId).Should().BeFalse();
         });
     }
@@ -193,7 +206,7 @@ public sealed class SessionInstructionScopeWorkflowTests
         private ModelTurnHost host = null!;
         private AudioControlAdmission admission = null!;
 
-        internal static async Task<Fixture> CreateAsync(bool requestProfile = false)
+        internal static async Task<Fixture> CreateAsync(bool requestProfile = false, IUiDispatcher? dispatcher = null)
         {
             var f = new Fixture();
             await f.Storage.InitializeAsync();
@@ -233,7 +246,7 @@ public sealed class SessionInstructionScopeWorkflowTests
             sink.Initialize();
             f.Model = new(f.Workspace, new DurableEvidenceQuery(new WindowsSqliteEvidenceReader(sink), f.Access,
                 f.Storage.Time, NullLogger<DurableEvidenceQuery>.Instance), f.Access, NullLogger<SessionsViewModel>.Instance,
-                conversation: conversation);
+                conversation: conversation, conversationPresentationDispatcher: dispatcher);
             await f.Model.RefreshAsync();
             await f.Model.SelectAsync(f.Model.Sessions.Single());
             await f.Model.ReadConversationAsync();

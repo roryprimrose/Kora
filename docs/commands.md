@@ -72,7 +72,9 @@ use native lists or readable-name routes elsewhere.
 ## Find a setting
 
 Open **Settings** in the Workbench. Use **Search settings** to match
-setting IDs, titles, descriptions or displayed values. Search ignores case;
+setting IDs, titles, descriptions or displayed values. You can also search for
+**talk slower**, **speak quieter**, **switch headphones**, **change mic** or
+**pin chat**. These searches only show settings. Search ignores case;
 multiple words must all match. Choose a page or subsection in the hierarchy to
 narrow the results, or **All settings** to search everywhere. Clearing the search
 restores settings in the selected section. Categories without search matches are

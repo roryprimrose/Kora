@@ -432,7 +432,8 @@ public sealed class SettingsBrowser : UserControl, IDisposable
                     + string.Join(" ", entry.Text.Select(block => block.Text)) + " " + SettingsSearch.GetValue(entry.Control);
                 var matches = namespaceScope is not null ? namespaceScope.Contains(entry)
                     : exact is not null ? ReferenceEquals(entry, exact)
-                    : !isIdPath && terms.All(term => text.Contains(term, StringComparison.OrdinalIgnoreCase));
+                    : !isIdPath && terms.All(term => text.Contains(term, StringComparison.OrdinalIgnoreCase)
+                        || entry.Keywords.Contains(term, StringComparer.OrdinalIgnoreCase));
                 entry.MatchesFilter = matches;
                 if (matches)
                 {
@@ -508,6 +509,7 @@ public sealed class SettingsBrowser : UserControl, IDisposable
     }
     private sealed record Entry(Control Control, SettingsPage Page, string Group, string Id, TextBlock[] Text)
     {
+        public string[] Keywords { get; } = SettingsSearch.GetKeywords(Control).Split(' ', StringSplitOptions.RemoveEmptyEntries);
         public bool MatchesFilter { get; set; }
     }
 }

@@ -737,6 +737,51 @@ public sealed class SettingsBrowserTests
     }
 
     [Fact]
+    public async Task EverydaySearchTermsFindExistingSettingsWithoutChangingDraftsOrLeavingTheSelectedSection()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new NativeUxFixtureSession(Path.GetTempPath());
+            await f.InitializeAsync();
+            var window = new SettingsWindow(f.Main);
+            try
+            {
+                window.Show();
+                var browser = window.FindControl<SettingsBrowser>("SettingsTabs")!;
+                var saved = f.Main.SavedPlaybackVolume;
+                f.Main.SelectedPlaybackVolume = 73;
+                browser.SearchField.Text = "TALK  slower";
+                Dispatcher.UIThread.RunJobs();
+                browser.MatchCount.Should().Be(1);
+                browser.IsSettingVisible("settings.speech-audio.output.windows-rate").Should().BeTrue();
+
+                browser.ShowFilter("speak");
+                browser.IsSettingVisible("settings.speech-audio.output.windows-rate").Should().BeTrue();
+                browser.IsSettingVisible("settings.speech-audio.output.playback-volume").Should().BeTrue();
+                browser.ShowFilter("speak quieter");
+                browser.MatchCount.Should().Be(1);
+                browser.IsSettingVisible("settings.speech-audio.output.playback-volume").Should().BeTrue();
+                browser.ShowFilter("switch headphones");
+                browser.IsSettingVisible("settings.speech-audio.output.device").Should().BeTrue();
+                browser.ShowFilter("change mic");
+                browser.IsSettingVisible("settings.speech-audio.input.device").Should().BeTrue();
+                browser.ShowFilter("pin chat");
+                browser.IsSettingVisible("settings.appearance.response-window.topmost").Should().BeTrue();
+
+                browser.ShowFilter("settings.appearance");
+                browser.SearchField.Text = "speak quieter";
+                Dispatcher.UIThread.RunJobs();
+                browser.MatchCount.Should().Be(0);
+                browser.ShowFilter("speak quieter headphones");
+                browser.MatchCount.Should().Be(0);
+                f.Main.SelectedPlaybackVolume.Should().Be(73);
+                f.Main.SavedPlaybackVolume.Should().Be(saved);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
     public async Task NumericAndCompoundDisplayedDraftValuesAreSearchableWithoutSaving()
     {
         await HeadlessSession.RunAsync(async () =>

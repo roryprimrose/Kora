@@ -232,7 +232,8 @@
               </Grid>
             </Border>
 
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.appearance.response-window.topmost" controls:SettingsSearch.Group="Response window" controls:SettingsSearch.Value="{Binding SelectedResponseTopmost.Name}">
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.appearance.response-window.topmost" controls:SettingsSearch.Group="Response window" controls:SettingsSearch.Value="{Binding SelectedResponseTopmost.Name}"
+                    controls:SettingsSearch.Keywords="pin chat always above other windows">
               <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
                 <TextBlock Text="Keep responses on top" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
@@ -566,6 +567,7 @@
             </Border>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.device" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding MicrophoneAvailabilityMessage}"
+                    controls:SettingsSearch.Keywords="change switch choose mic recording"
                     controls:SettingsSearch.NeedsAttention="{Binding IsMicrophoneUnavailable}">
               <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
                 <TextBlock Text="Microphone" Classes="settings-title" />
@@ -1119,7 +1121,8 @@
               </Grid>
             </Border>
 
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.output.device" controls:SettingsSearch.Group="Output" controls:SettingsSearch.Value="{Binding SelectedOutputChoice.Title}">
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.output.device" controls:SettingsSearch.Group="Output" controls:SettingsSearch.Value="{Binding SelectedOutputChoice.Title}"
+                    controls:SettingsSearch.Keywords="change switch choose speaker speakers headphones">
               <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
                 <TextBlock Text="Audio output" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
@@ -1152,7 +1155,8 @@
               </Grid>
             </Border>
 
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.output.playback-volume" controls:SettingsSearch.Group="Output" controls:SettingsSearch.Value="{Binding SelectedPlaybackVolume}">
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.output.playback-volume" controls:SettingsSearch.Group="Output" controls:SettingsSearch.Value="{Binding SelectedPlaybackVolume}"
+                    controls:SettingsSearch.Keywords="talk speak voice louder quieter softer mute turn up down">
               <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
                 <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='{}{0} playback volume (0-100%)'}" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
@@ -1178,7 +1182,8 @@
               </Grid>
             </Border>
 
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.output.windows-rate" controls:SettingsSearch.Group="Output" controls:SettingsSearch.Value="{Binding SelectedWindowsSpeechRate}">
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.output.windows-rate" controls:SettingsSearch.Group="Output" controls:SettingsSearch.Value="{Binding SelectedWindowsSpeechRate}"
+                    controls:SettingsSearch.Keywords="talk speak speaking slower faster more slowly quickly slow down speed up">
               <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
                 <TextBlock Text="Windows voice speed" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">

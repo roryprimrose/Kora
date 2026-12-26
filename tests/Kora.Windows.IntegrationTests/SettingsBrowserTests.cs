@@ -678,6 +678,17 @@ public sealed class SettingsBrowserTests
                 browser.IsSettingVisible(enterId).Should().BeFalse();
                 browser.IsSettingVisible(defaultsId).Should().BeFalse();
 
+                browser.SearchField.Text = "Speech & audio Enter";
+                Dispatcher.UIThread.RunJobs();
+                browser.IsSettingVisible(enterId).Should().BeFalse("keyword searches stay within the selected page");
+                browser.ShowFilter("Speech & audio Enter");
+                browser.IsSettingVisible(enterId).Should().BeTrue();
+                browser.ShowFilter("Press Enter");
+                browser.IsSettingVisible(enterId).Should().BeTrue();
+                browser.ExactSettingId.Should().BeNull();
+                browser.ShowFilter("Speech & audio queue");
+                browser.IsSettingVisible(defaultsId).Should().BeTrue();
+
                 browser.ShowFilter("settings.speech-audio.input");
                 browser.IsSettingVisible(enterId).Should().BeTrue();
                 browser.IsSettingVisible(defaultsId).Should().BeTrue();

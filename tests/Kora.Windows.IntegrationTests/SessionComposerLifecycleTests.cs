@@ -36,7 +36,7 @@ public sealed class SessionComposerLifecycleTests
     {
         await HeadlessSession.RunAsync(async () =>
         {
-            using var f = new Fixture();
+            await using var f = new Fixture();
             await f.Initialize(resume);
             var model = f.Model;
             var otherAuthority = f.Other.Authority;
@@ -134,7 +134,7 @@ public sealed class SessionComposerLifecycleTests
     {
         await HeadlessSession.RunAsync(async () =>
         {
-            using var f = new Fixture();
+            await using var f = new Fixture();
             await f.Initialize();
             var model = f.Model;
             if (!targetSelected) { await model.SelectAsync(f.Other); }
@@ -172,7 +172,7 @@ public sealed class SessionComposerLifecycleTests
     {
         await HeadlessSession.RunAsync(async () =>
         {
-            using var f = new Fixture();
+            await using var f = new Fixture();
             await f.Initialize();
             var decision = new TaskCompletionSource<ComposerDraftDecision>(TaskCreationOptions.RunContinuationsAsynchronously);
             var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -206,7 +206,7 @@ public sealed class SessionComposerLifecycleTests
     {
         await HeadlessSession.RunAsync(async () =>
         {
-            using var f = new Fixture();
+            await using var f = new Fixture();
             await f.Initialize();
             var current = true;
             var command = new SessionCommand(SessionCommandOperation.Done, f.Target.Authority.SessionId.Value,
@@ -231,7 +231,7 @@ public sealed class SessionComposerLifecycleTests
     {
         await HeadlessSession.RunAsync(async () =>
         {
-            using var f = new Fixture();
+            await using var f = new Fixture();
             await f.Initialize();
             f.Native.Access.SetOpen(false);
             if (privacyClosure)
@@ -261,7 +261,7 @@ public sealed class SessionComposerLifecycleTests
     {
         await HeadlessSession.RunAsync(async () =>
         {
-            using var f = new Fixture();
+            await using var f = new Fixture();
             await f.Initialize();
             f.Model.NameDraft = "Renamed exact target";
             f.Checkpoint.BeforeCommitAction = () => f.Controller.RevokeSession(f.Target.Authority.SessionId);
@@ -278,7 +278,7 @@ public sealed class SessionComposerLifecycleTests
         });
     }
 
-    private sealed class Fixture : IDisposable
+    private sealed class Fixture : IAsyncDisposable
     {
         internal NativeUxFixtureSession Native { get; }
         internal NoAdmission Admission { get; } = new();
@@ -358,12 +358,12 @@ public sealed class SessionComposerLifecycleTests
             await Interaction.SessionView.Operation.WaitAsync(Native.Token);
         }
 
-        public void Dispose()
+        public async ValueTask DisposeAsync()
         {
-            Controller?.Dispose();
+            if (Controller is not null) { await Controller.DisposeAsync(); }
             responses?.Dispose();
             compactOpened.Dispose();
-            Native.Dispose();
+            await Native.DisposeAsync();
         }
     }
 

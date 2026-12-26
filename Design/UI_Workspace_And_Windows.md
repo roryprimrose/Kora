@@ -388,7 +388,7 @@ primary window, not another top-level window:
   requires explicit Open. No unrelated item is relabelled as the new session's result.
 - The session renders questions and complete assistant answers through the native
   Markdown renderer with links and code actions inactive ([W7](Decision_Register.md#simplified-session-chat-workbench---2026-11-27)).
-  **Preview** toggles a live, local rendering beside the editable Markdown source.
+  **Preview** toggles a live, local rendering below the editable Markdown source.
   Only answers omit the brief/detail markers. Drafts, submission, search matches
   and reviews keep the original source. Provisional output remains plain text.
   **+** commits one empty Active "New session" session through the ordinary audited

@@ -100,7 +100,6 @@ public sealed class SettingsCopyIdTests
                     "settings.sessions.retention.inactive-sessions",
                     ProviderModeCommand.OptionId, ProviderProfileCommand.ProfileOption,
                     "settings.speech-audio.input.voice-routing-times", "settings.speech-audio.input.one-off",
-                    "settings.speech-audio.input.components",
                 ]);
                 ids.Should().NotContain(SpeechTextCommand.WordEmphasisId);
                 foreach (var id in ids)

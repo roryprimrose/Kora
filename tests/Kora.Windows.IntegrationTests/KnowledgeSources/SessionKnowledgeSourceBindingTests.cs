@@ -50,7 +50,7 @@ public sealed class SessionKnowledgeSourceBindingTests
                 parent.Show();
                 var sources = new SessionKnowledgeSourceController(native.Main, () => parent,
                     () => SourceWorkflow(native), native.Time);
-                using var sessions = new SessionsWindowController(native.Main, native.Sessions, native.Evidence,
+                await using var sessions = new SessionsWindowController(native.Main, native.Sessions, native.Evidence,
                     native.Access, NullLogger<SessionsViewModel>.Instance, knowledgeSources: sources);
                 sessions.Bind();
                 Window? shown = null;
@@ -123,7 +123,7 @@ public sealed class SessionKnowledgeSourceBindingTests
                 parent.Show();
                 var sources = new SessionKnowledgeSourceController(native.Main, () => parent,
                     () => SourceWorkflow(native), native.Time);
-                using var sessions = new SessionsWindowController(native.Main, native.Sessions, native.Evidence,
+                await using var sessions = new SessionsWindowController(native.Main, native.Sessions, native.Evidence,
                     native.Access, NullLogger<SessionsViewModel>.Instance, knowledgeSources: sources);
                 sessions.Bind();
                 var shown = 0;
@@ -184,7 +184,7 @@ public sealed class SessionKnowledgeSourceBindingTests
                     native.Sessions, native.Access, admission, native.Time, NullLogger<SessionConversationService>.Instance);
                 var sources = new SessionKnowledgeSourceController(native.Main, () => presence,
                     () => SourceWorkflow(native), native.Time);
-                using var sessions = new SessionsWindowController(native.Main, native.Sessions, native.Evidence,
+                await using var sessions = new SessionsWindowController(native.Main, native.Sessions, native.Evidence,
                     native.Access, NullLogger<SessionsViewModel>.Instance, conversation: conversation, knowledgeSources: sources);
                 sessions.Bind();
                 var shown = new TaskCompletionSource<Window>(TaskCreationOptions.RunContinuationsAsynchronously);

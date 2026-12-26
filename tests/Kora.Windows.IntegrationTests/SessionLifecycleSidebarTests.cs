@@ -1388,7 +1388,7 @@ public sealed partial class SessionLifecycleSidebarTests
         public async ValueTask DisposeAsync()
         {
             Gate.Release();
-            Controller?.Dispose();
+            if (Controller is not null) { await Controller.DisposeAsync(); }
             responses?.Dispose();
             if (responses is not null) { await responses.PlacementOperation; }
             await Native.DisposeAsync();

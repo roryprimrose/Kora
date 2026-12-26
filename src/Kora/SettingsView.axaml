@@ -1459,7 +1459,8 @@
               <TextBlock Text="Sending" FontSize="18" FontWeight="SemiBold" />
             </StackPanel>
 
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.enter-submits" controls:SettingsSearch.Group="Sending" controls:SettingsSearch.Value="{Binding EnterSubmitsPrompt}">
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.enter-submits" controls:SettingsSearch.Group="Sending" controls:SettingsSearch.Value="{Binding EnterSubmitsPrompt}"
+                    controls:SettingsSearch.Keywords="press speech &amp; audio">
               <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
                 <TextBlock Text="Enter sends the message" Classes="settings-title" />
                 <TextBlock Grid.Row="1" Text="When on, Enter sends and Shift+Enter adds a new line. When off, Enter adds a new line. Ctrl+Enter always sends."
@@ -1474,7 +1475,8 @@
                                                IsEnabled="{Binding CanChangePromptSubmission}" />
               </Grid>
             </Border>
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.submission-defaults" controls:SettingsSearch.Group="Sending" controls:SettingsSearch.Value="{Binding PromptSubmissionStatus}">
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.submission-defaults" controls:SettingsSearch.Group="Sending" controls:SettingsSearch.Value="{Binding PromptSubmissionStatus}"
+                    controls:SettingsSearch.Keywords="speech &amp; audio">
               <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
                 <TextBlock Text="Sending while an answer is running" Classes="settings-title" />
                 <TextBlock Grid.Row="1" Text="Queue waits for the running answer and earlier messages. Stop and send stops the answer and sends your message next. To choose once, use the arrow on Send or start a spoken request with &quot;stop and&quot; or &quot;queue this&quot;."

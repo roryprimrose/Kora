@@ -26,7 +26,7 @@ public sealed class ConversationShutdownGuardTests
             var access = new ShutdownAccess(f.Access, f.Main);
             await using var conversation = new SessionConversationService(f.Interactions, f.Interactions, f.Sessions,
                 access, new UnavailableModelAdmission(), TimeProvider.System, NullLogger<SessionConversationService>.Instance);
-            using var sessions = new SessionsWindowController(f.Main, f.Sessions, f.Evidence, access,
+            await using var sessions = new SessionsWindowController(f.Main, f.Sessions, f.Evidence, access,
                 NullLogger<SessionsViewModel>.Instance, conversation: conversation);
             sessions.Bind();
             ConversationShutdownGuard.Bind(f.Main, sessions);
@@ -83,7 +83,7 @@ public sealed class ConversationShutdownGuardTests
             var access = new ShutdownAccess(f.Access, f.Main);
             await using var conversation = new SessionConversationService(f.Interactions, f.Interactions, f.Sessions,
                 access, new UnavailableModelAdmission(), TimeProvider.System, NullLogger<SessionConversationService>.Instance);
-            using var sessions = new SessionsWindowController(f.Main, f.Sessions, f.Evidence, access,
+            await using var sessions = new SessionsWindowController(f.Main, f.Sessions, f.Evidence, access,
                 NullLogger<SessionsViewModel>.Instance, conversation: conversation);
             sessions.Bind();
             ConversationShutdownGuard.Bind(f.Main, sessions);

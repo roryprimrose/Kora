@@ -6,6 +6,48 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionsConversationTests
 {
+    [Fact]
+    public Task ClosingJoinsAutomaticChatSelectionUntilItsConversationReadReleasesTheStore() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var reader = new SearchReader(async (session, cursor, limit, token) =>
+            {
+                entered.TrySetResult();
+                await release.Task;
+                return await f.Store.ReadConversationPageAsync(session, cursor, limit, token);
+            }, readDraft: f.Store.ReadConversationDraftAsync, readMetadata: f.Store.ReadMetadataAsync);
+            await using var composed = new Composition(f, conversationReader: reader);
+            var model = composed.Model;
+            await model.RefreshAsync();
+            var selection = model.OpenMostRecentChatAsync();
+            try
+            {
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), f.Token);
+                model.Close();
+                var join = model.JoinStoreWorkAsync();
+                join.IsCompleted.Should().BeFalse("cancellation does not release the pending conversation read");
+                model.Sessions.Should().BeEmpty();
+                release.TrySetResult();
+                await join.WaitAsync(TimeSpan.FromSeconds(10), f.Token);
+                selection.IsCompleted.Should().BeTrue();
+                model.SelectedSessionRecord.Should().BeNull();
+                model.ConversationMessages.Should().BeEmpty();
+                f.Count("conversation_messages").Should().Be(0);
+                f.Count("conversation_drafts").Should().Be(0);
+            }
+            finally
+            {
+                release.TrySetResult();
+                await selection.WaitAsync(TimeSpan.FromSeconds(10), f.Token);
+                model.Close();
+            }
+        });
+
     [Theory]
     [InlineData("cancel")]
     [InlineData("failure")]

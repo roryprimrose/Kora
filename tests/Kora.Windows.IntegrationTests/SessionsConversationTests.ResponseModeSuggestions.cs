@@ -35,7 +35,7 @@ public sealed partial class SessionsConversationTests
             await using var conversation = new SessionConversationService(fixture.Interactions, fixture.Interactions, fixture.Sessions,
                 fixture.Access, new NoResponseModeModelAdmission(), TimeProvider.System,
                 NullLogger<SessionConversationService>.Instance);
-            using var controller = new SessionsWindowController(fixture.Main, fixture.Sessions, fixture.Evidence,
+            await using var controller = new SessionsWindowController(fixture.Main, fixture.Sessions, fixture.Evidence,
                 fixture.Access, NullLogger<SessionsViewModel>.Instance, conversation: conversation);
             var surface = await OpenSettingReviewChatAsync(controller, fixture.Main, compact);
             var state = (SessionsViewModel)surface.SessionView.DataContext!;

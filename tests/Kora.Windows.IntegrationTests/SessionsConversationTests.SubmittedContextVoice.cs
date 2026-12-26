@@ -164,7 +164,7 @@ public sealed partial class SessionsConversationTests
                     HostActivity.RequireCurrent().Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
                     return new DetailWindow(state, result, copy);
                 }, NullLogger<DetailWindowController>.Instance);
-            using var controller = new SessionsWindowController(main, composed.Workspace, native.Evidence,
+            await using var controller = new SessionsWindowController(main, composed.Workspace, native.Evidence,
                 composed.Access, NullLogger<SessionsViewModel>.Instance, details: details, conversation: composed.Conversation);
             controller.Bind();
             ChatTestWindow.Bind(controller, main);

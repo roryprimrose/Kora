@@ -160,11 +160,12 @@ internal sealed partial class SessionsViewModel
         return save;
     }
 
-    /// <summary>Waits for store work this model started that can outlive <see cref="Close"/>: a posted list reload and close saves.</summary>
+    /// <summary>Waits for store work that can outlive <see cref="Close"/>: list reloads, automatic selection and close saves.</summary>
     internal async Task JoinStoreWorkAsync()
     {
 #pragma warning disable VSTHRD003 // Joins only store work this model started, so the owner can release the store.
         await ListReloadOperation;
+        await automaticChatSelectionOperation;
         await JoinContentSearchAsync();
         // The close save's caller already observed and reported its outcome; this join only waits for the store release.
         await closeSaves.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);

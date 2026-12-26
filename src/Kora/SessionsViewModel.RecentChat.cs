@@ -12,6 +12,7 @@ internal sealed partial class SessionsViewModel
     internal object? AutomaticSelectionSource => contentSearchUsed || listSearchMode || sessions is null ? null : (sessions, EffectiveSessionFilter);
 
     private Func<ListReloadTrigger, Task>? automaticChatSelection;
+    private Task automaticChatSelectionOperation = Task.CompletedTask;
 
     /// <summary>Binds the presenting chat workbench, which keeps a chat selected while its list has one.</summary>
     internal void BindAutomaticChatSelection(Func<ListReloadTrigger, Task> select) => automaticChatSelection = select;
@@ -22,9 +23,23 @@ internal sealed partial class SessionsViewModel
         if (automaticChatSelection == select) { automaticChatSelection = null; }
     }
 
-    private Task SelectChatWhenClearedAsync(ListReloadTrigger? trigger = null) =>
-        closed || contentSearchUsed || listSearchMode || selected is not null || retentionSubject is not null || automaticChatSelection is not { } select
-            ? Task.CompletedTask : select(trigger ?? ListReloadTrigger.Native);
+    private Task SelectChatWhenClearedAsync(ListReloadTrigger? trigger = null)
+    {
+        if (closed || contentSearchUsed || listSearchMode || selected is not null || retentionSubject is not null
+            || automaticChatSelection is not { } select) { return Task.CompletedTask; }
+        var selection = select(trigger ?? ListReloadTrigger.Native);
+        TrackAutomaticChatSelection(selection);
+        return selection;
+    }
+
+    private void TrackAutomaticChatSelection(Task selection)
+    {
+        if (!selection.IsCompleted)
+        {
+            automaticChatSelectionOperation = automaticChatSelectionOperation.IsCompleted
+                ? selection : Task.WhenAll(automaticChatSelectionOperation, selection);
+        }
+    }
 
     /// <summary>
     /// Opens the most recently active presented chat when none is selected, so the chat can accept a message.
@@ -34,7 +49,14 @@ internal sealed partial class SessionsViewModel
     public Task OpenMostRecentChatAsync(bool anyLifecycle = false) =>
         OpenMostRecentChatAsync(ListReloadTrigger.Native, anyLifecycle);
 
-    internal async Task OpenMostRecentChatAsync(ListReloadTrigger trigger, bool anyLifecycle = false)
+    internal Task OpenMostRecentChatAsync(ListReloadTrigger trigger, bool anyLifecycle = false)
+    {
+        var selection = OpenMostRecentChatCoreAsync(trigger, anyLifecycle);
+        TrackAutomaticChatSelection(selection);
+        return selection;
+    }
+
+    private async Task OpenMostRecentChatCoreAsync(ListReloadTrigger trigger, bool anyLifecycle)
     {
         if (closed || selected is not null || listSearchMode || retentionSubject is not null || conversation is null || !CanRead) { return; }
         if (!HasSessionListPage) { await RefreshAsync(); }

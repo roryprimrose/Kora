@@ -59,7 +59,7 @@ public sealed partial class SessionsConversationTests
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(main, configuration);
             using var responses = new ResponseWindowController(main,
                 Microsoft.Extensions.Logging.Abstractions.NullLogger<ResponseWindowController>.Instance);
-            using var controller = new SessionsWindowController(main, composed.Workspace, native.Evidence,
+            await using var controller = new SessionsWindowController(main, composed.Workspace, native.Evidence,
                 composed.Access, Microsoft.Extensions.Logging.Abstractions.NullLogger<SessionsViewModel>.Instance,
                 memories: composed.Memories, conversation: composed.Conversation, instructionUse: broker);
             ResponseWindow? surface = null;

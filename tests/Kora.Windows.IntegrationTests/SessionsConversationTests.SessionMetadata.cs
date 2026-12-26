@@ -70,7 +70,7 @@ public sealed partial class SessionsConversationTests
                 native.Voice.IsCaptureQuiescent.Should().BeTrue();
                 native.Main.BindSessionRoutingCaptureRelease(Kora.Application.Voice.HandsFreeVoiceContinuation.CaptureRelease.Preserved);
             }
-            using var controller = new SessionsWindowController(native.Main, composed.Workspace, native.Evidence,
+            await using var controller = new SessionsWindowController(native.Main, composed.Workspace, native.Evidence,
                 composed.Access, NullLogger<SessionsViewModel>.Instance, conversation: composed.Conversation);
             controller.Bind();
             var opened = new TaskCompletionSource<SessionMetadataAnswerWindow>(TaskCreationOptions.RunContinuationsAsynchronously);

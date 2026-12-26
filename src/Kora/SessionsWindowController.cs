@@ -43,7 +43,7 @@ internal sealed partial class SessionsWindowController(
     internal SessionRoutingPresentationLease? RetainRoutingPresentation() => presentation?.RetainRoutingPresentation();
     private bool disposed;
     private long evidenceSelectionEpoch;
-    private Task retiredStopAll = Task.CompletedTask;
+    private Task retiredStoreWork = Task.CompletedTask;
 
     internal MainViewModel.EvidenceConversationCapture? CaptureEvidenceConversation()
     {
@@ -701,7 +701,8 @@ internal sealed partial class SessionsWindowController(
     private void ReleaseUnusedPresentation()
     {
         if (compact is not null || interaction is not null) { return; }
-        if (model is not null) { retiredStopAll = Task.WhenAll(retiredStopAll, model.StopAllOperation); }
+        if (model is not null)
+        { retiredStoreWork = Task.WhenAll(retiredStoreWork, model.StopAllOperation, model.JoinStoreWorkAsync()); }
         if (model is not null) { model.PropertyChanged -= OnPermissionSourceChanged; }
         AssistantNameDisplay.Current.PropertyChanged -= OnAssistantNameFeedbackChanged;
         main.BindChatReplyRecorder(null);
@@ -897,7 +898,8 @@ internal sealed partial class SessionsWindowController(
         SynchronizePermissionGrants?.Invoke();
         SynchronizePermissionGrants = null;
         OpenPermissionGrants = null;
-        if (model is not null) { retiredStopAll = Task.WhenAll(retiredStopAll, model.StopAllOperation); }
+        if (model is not null)
+        { retiredStoreWork = Task.WhenAll(retiredStoreWork, model.StopAllOperation, model.JoinStoreWorkAsync()); }
         compact = null;
         interaction = null;
         model = null;
@@ -907,8 +909,8 @@ internal sealed partial class SessionsWindowController(
     public async ValueTask DisposeAsync()
     {
         Dispose();
-#pragma warning disable VSTHRD003 // Joins only the exact Stop All operations retained by this owner.
-        await retiredStopAll;
+#pragma warning disable VSTHRD003 // Joins store work retained from this owner's live and closed presentations.
+        await retiredStoreWork;
 #pragma warning restore VSTHRD003
     }
 }

@@ -54,7 +54,7 @@ public sealed partial class SessionsConversationTests
             await native.InitializeAsync(null, ordinaryDeadlineConfiguration: deadline);
             native.Main.HostedModelsEnabled = true;
             await native.Main.PreferenceUpdate;
-            using var controller = new SessionsWindowController(native.Main, composed.Workspace, native.Evidence,
+            await using var controller = new SessionsWindowController(native.Main, composed.Workspace, native.Evidence,
                 composed.Access, NullLogger<SessionsViewModel>.Instance, conversation: composed.Conversation);
             var surface = await OpenSettingReviewChatAsync(controller, native.Main, compact);
             var model = (SessionsViewModel)surface.SessionView.DataContext!;

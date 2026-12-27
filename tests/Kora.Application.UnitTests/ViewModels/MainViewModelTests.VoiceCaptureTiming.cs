@@ -19,7 +19,8 @@ public sealed partial class MainViewModelTests
         using var model = f.ViewModel;
         await model.InitializeAsync();
         var starts = f.Voice.StartCalls;
-        model.VoiceTimingStatus.Should().StartWith("Using the default timings.");
+        model.VoiceTimingStatus.Should().Be("Using the default timings.");
+        model.VoiceTimingIssue.Should().BeEmpty();
         model.SelectedVoiceTimingOption = VoiceCaptureTiming.MaximumCaptureId;
         model.VoiceTimingSeconds = "40";
         model.VoiceTimingOptions.Should().Contain(model.SelectedVoiceTimingOption);
@@ -31,6 +32,7 @@ public sealed partial class MainViewModelTests
         await model.ConfirmVoiceTimingCommand.ExecuteAsync();
         f.CaptureTimingPreferences.Value.Should().Be(new VoiceCaptureTiming(5, 15, 1, 40));
         model.VoiceTimingIssue.Should().BeEmpty();
+        model.VoiceTimingStatus.Should().Be("Changes apply the next time you speak.");
         model.HasVoiceTimingReview.Should().BeFalse();
         await f.RunAsync("set settings.speech-audio.input.reply-start-wait to 20");
         await f.RunAsync("confirm voice.timing");

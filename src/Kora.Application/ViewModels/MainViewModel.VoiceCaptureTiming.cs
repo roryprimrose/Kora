@@ -40,7 +40,8 @@ public sealed partial class MainViewModel
             var snapshot = captureTiming?.Get();
             if (snapshot?.Timing is null) { return UnreadableTiming; }
             var status = snapshot.Value.IsSaved ? "Changes apply the next time you speak." : "Using the default timings.";
-            return SpeechInputIssue is { Length: > 0 } issue ? status + " " + issue : status;
+            var issue = SpeechInputIssue;
+            return issue.Length > 0 ? status + " " + issue : status;
         }
     }
     public string VoiceTimingReviewStatus => timingReview is { } review

@@ -13,6 +13,31 @@ namespace Kora.Application.UnitTests.ViewModels;
 public sealed partial class MainViewModelTests
 {
     [Fact]
+    public async Task GlobalShortcutInspectionReportsUnreadablePreferenceWithoutWritingOrListening()
+    {
+        await using var ptt = new GlobalPttConfigurationServiceTests.Fixture();
+        ptt.Inner.Store.LoadFailure = new InvalidDataException();
+        var f = new Fixture();
+        await using var admission = f.OutputAdmission;
+        using var model = f.ViewModel;
+        var applied = new List<GlobalPttShortcut?>();
+        model.BindGlobalPtt(ptt.Service, shortcut =>
+        {
+            applied.Add(shortcut);
+            return Task.CompletedTask;
+        });
+        model.BindGlobalPttNativeLifetime(static () => true);
+        await model.InitializeAsync();
+        model.ReportGlobalPttRegistration("No shortcut registered.");
+        await f.RunAsync("get global push-to-talk shortcut");
+        model.Transcript.Should().Be("Global hold-to-talk shortcut. The saved shortcut couldn't be read. No shortcut registered.");
+        model.EffectiveGlobalPttShortcut.Should().BeNull();
+        applied.Should().BeEmpty();
+        ptt.Inner.Store.Writes.Should().Be(0);
+        f.Voice.StartCalls.Should().Be(0);
+    }
+
+    [Fact]
     public async Task GlobalNativeTypedAndActivatedSettingsNeverEnableListeningOrConsent()
     {
         await using var ptt = new GlobalPttConfigurationServiceTests.Fixture();

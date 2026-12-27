@@ -7,6 +7,35 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Fact]
+    public async Task ConversationExecutionStatusShowsOnlyUnavailableChangedOrReviewedSettings()
+    {
+        var f = new Fixture(enableConversationExecution: true);
+        await using var admission = f.OutputAdmission;
+        using var model = f.ViewModel;
+        await model.InitializeAsync();
+        await model.RefreshConversationExecutionCommand.ExecuteAsync();
+        model.ShowConversationExecutionStatus.Should().BeFalse();
+        var changes = new List<string?>();
+        model.PropertyChanged += (_, args) => changes.Add(args.PropertyName);
+        model.SelectedConversationExecutionLimit = model.SelectedConversationExecutionLimit;
+        changes.Should().BeEmpty();
+        model.SelectedConversationExecutionLimit = model.ConversationExecutionLimits[0];
+        changes.Should().Contain(nameof(model.ShowConversationExecutionStatus));
+        model.ShowConversationExecutionStatus.Should().BeTrue();
+        model.SelectedConversationExecutionLimit = model.ConversationExecutionLimits[1];
+        model.ShowConversationExecutionStatus.Should().BeFalse();
+        await model.ReviewConversationExecutionCommand.ExecuteAsync();
+        model.ShowConversationExecutionStatus.Should().BeTrue("even an unchanged value has a pending review");
+        await model.CancelConversationExecutionCommand.ExecuteAsync();
+        model.ShowConversationExecutionStatus.Should().BeFalse();
+        f.ConversationExecutionConfiguration!.HoldUnavailable();
+        model.ShowConversationExecutionStatus.Should().BeTrue();
+        model.ConversationExecutionStatus.Should().Contain("unavailable");
+        f.ConversationExecutionPreferences.Writes.Should().Be(0);
+        f.Voice.StartCalls.Should().Be(0);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

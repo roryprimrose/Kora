@@ -260,6 +260,7 @@ internal sealed class InteractionStorageFixture : IDisposable
 
     internal void RestoreVersion25ProviderProfileSchema()
     {
+        RestoreVersion27Schema();
         if (Count("saved_scripts") != 0)
         { throw new InvalidOperationException("A legacy fixture must not discard saved script reviews."); }
         if (Count("session_provider_baseline") != 0)
@@ -268,6 +269,13 @@ internal sealed class InteractionStorageFixture : IDisposable
             + "CREATE TABLE fixture_provider_profiles AS SELECT * FROM session_provider_profile; "
             + "DROP TABLE session_provider_profile; " + HostInteractionSchema.SessionProviderProcessingTable
             + "; INSERT INTO session_provider_profile SELECT * FROM fixture_provider_profiles; DROP TABLE fixture_provider_profiles;");
+    }
+
+    internal void RestoreVersion27Schema()
+    {
+        if (Count("conversation_presentation") != 0 || Count("automations") != 0 || Count("session_visible_output") != 0)
+        { throw new InvalidOperationException("A legacy fixture must not discard message presentation or schedules."); }
+        Mutate("DROP TABLE session_visible_output; DROP TABLE conversation_presentation; DROP TABLE automations; PRAGMA user_version=27;");
     }
 
     internal void DropEmptyKoraEntrySchemaForLegacy()

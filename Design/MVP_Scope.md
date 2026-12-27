@@ -25,6 +25,7 @@ This section is the authoritative product-scope decision for the 2026-10-21 real
 - Enforce permissions, grants, consent, ownership and privacy.
 - Record inspectable audit outcomes, diagnostics and causal activity.
 - Manage concurrent sessions, their work and their retained data.
+- [Schedule a session and recover missed replies](Decision_Register.md#scheduled-sessions-and-missed-replies---2026-12-27) without granting the schedule independent tool or disclosure authority.
 
 Capture, source admission, setup, storage, cancellation, recovery, distribution and accessibility are supporting responsibilities when consumed by these outcomes. Their existence does not justify a separate user-facing toolbox. [Feature placement](Extensibility.md#feature-placement) remains authoritative for those supporting seams.
 

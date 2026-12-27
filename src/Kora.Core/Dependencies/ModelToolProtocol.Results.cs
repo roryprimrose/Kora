@@ -30,6 +30,14 @@ public static partial class ModelToolProtocol
         }
         if (reply.Script is not null)
         { throw new InvalidDataException("Script output cannot be returned by another tool."); }
+        if (call.CapabilityId == NotifyUserTool.Id)
+        {
+            if (CapabilityInputPolicy.Read(NotifyUserTool.Descriptor, call.InputJson).Notification is null
+                || reply.Reason != NotifyUserTool.Recorded
+                || !CapabilityReplyWire.IsSingleDescriptor(reply, NotifyUserTool.Descriptor))
+            { throw new InvalidDataException("A notification requires the exact recording receipt."); }
+            return;
+        }
         if (string.Equals(call.CapabilityId, SettingsNavigationTool.Id, StringComparison.Ordinal))
         {
             if (CapabilityInputPolicy.Read(SettingsNavigationTool.Descriptor, call.InputJson).DenialReason is not null

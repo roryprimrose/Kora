@@ -53,8 +53,14 @@ internal sealed partial class CompactSessionWindow : Window
             await (ConversationOperation = model.ShowRemainingWorkAsync(presenter.Capture()));
         };
         DiscardComposer.Click += async (_, _) => await (ConversationOperation = model.DiscardComposerBufferAsync());
-        SubmitConversation.Click += async (_, _) => await (ConversationOperation = model.SubmitConversationAsync());
-        PromptSubmissionMenu.Attach(SubmitOptions, mode => ConversationOperation = model.SubmitConversationAsync(mode));
+        async Task Submit(Kora.Core.Conversation.PromptSubmissionMode? mode)
+        {
+            using var owner = new NativeViewLifetime(ConversationComposer, this, model.CaptureDraftPresentationEligibility());
+            var source = owner.Capture();
+            await model.SubmitConversationAsync(mode, presented: () => owner.IsActive && source());
+        }
+        SubmitConversation.Click += async (_, _) => await (ConversationOperation = Submit(null));
+        PromptSubmissionMenu.Attach(SubmitOptions, mode => ConversationOperation = Submit(mode));
         NativeComposerSubmitBinding.Bind(ConversationComposer, SubmitConversation, () => model.EnterSubmitsPrompt);
         RefreshRunningConversation.Click += async (_, _) => await model.RefreshRunningConversationAsync();
         CancelRunningConversation.Click += async (_, _) =>

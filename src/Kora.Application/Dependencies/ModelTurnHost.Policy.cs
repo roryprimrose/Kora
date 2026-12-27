@@ -12,7 +12,11 @@ public sealed partial class ModelTurnHost
     private readonly Lock policyGate = new();
 
     /// <summary>Seeds a session once from confirmed device state; subsequent preference edits do not replace its policy.</summary>
-    public async Task<(ModelTurnResult Result, ModelProviderPolicy? Policy)> InitializePolicyAsync(CancellationToken token)
+    public Task<(ModelTurnResult Result, ModelProviderPolicy? Policy)> InitializePolicyAsync(CancellationToken token) =>
+        InitializePolicyAsync(token, null);
+
+    private async Task<(ModelTurnResult Result, ModelProviderPolicy? Policy)> InitializePolicyAsync(CancellationToken token,
+        Hosting.ScheduledConversation? scheduled)
     {
         var current = HostActivity.Current;
         if (current is null || current.Activity!.IsStopped || current.Outcome != HostOperationOutcome.Unknown)
@@ -24,12 +28,13 @@ public sealed partial class ModelTurnHost
         try
         {
             var control = access.ControlRevision;
-            bool Live() => Eligible(control) && !current.Activity!.IsStopped && current.Outcome == HostOperationOutcome.Unknown;
+            bool Live() => Eligible(control, scheduled) && !current.Activity!.IsStopped && current.Outcome == HostOperationOutcome.Unknown;
             var session = await workspace.ReadMetadataAsync(current.Request.SessionId, token).ConfigureAwait(false);
             var task = await workspace.ReadTaskAsync(current.Request.SessionId, current.Request.TaskId, token).ConfigureAwait(false);
             lock (policyGate)
             {
                 var reason = current.Request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+                    && !ReferenceEquals(scheduled?.Request, current.Request)
                     ? ModelTurnReason.OriginalUserRequired
                     : !Live() || session.Authority.SessionId != current.Request.SessionId || !session.Authority.IsActive
                         || session.Authority.Generation.Value <= 0 || !OwnsTask(task, current.Request, session.Authority.Generation)

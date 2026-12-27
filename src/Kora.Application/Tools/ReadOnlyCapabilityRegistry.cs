@@ -41,13 +41,21 @@ public sealed class ReadOnlyCapabilityRegistry(
     }
 
     public CapabilityReply Invoke(
-        CapabilityCaller caller, string id, string input, CancellationToken cancellationToken)
+        CapabilityCaller caller, string id, string input, CancellationToken cancellationToken) =>
+        InvokeCore(caller, id, input, cancellationToken, null);
+
+    internal CapabilityReply InvokeScheduled(Hosting.ScheduledConversation scheduled, string id, string input,
+        CancellationToken token) =>
+        InvokeCore(new(registryId, HostActivity.RequireCurrent(), CapabilityLane.Execution), id, input, token, scheduled);
+
+    private CapabilityReply InvokeCore(CapabilityCaller caller, string id, string input,
+        CancellationToken cancellationToken, Hosting.ScheduledConversation? scheduled)
     {
         ArgumentNullException.ThrowIfNull(caller);
         ArgumentNullException.ThrowIfNull(input);
         cancellationToken.ThrowIfCancellationRequested();
         var descriptor = ReadOnlyCapabilityCatalog.FindExact(id);
-        if (!IsAdmitted(caller) || !ReferenceEquals(HostActivity.Current, caller.Activity))
+        if (!IsAdmitted(caller, scheduled) || !ReferenceEquals(HostActivity.Current, caller.Activity))
         {
             return Finish("unadmitted", new(CapabilityOutcome.Denied, "current-host-context-required"));
         }
@@ -61,7 +69,7 @@ public sealed class ReadOnlyCapabilityRegistry(
                 ? new CapabilityReply(CapabilityOutcome.Denied, "mcp-capability-disabled")
                 : Dispatch(descriptor, input);
             cancellationToken.ThrowIfCancellationRequested();
-            if (!IsAdmitted(caller) || !ReferenceEquals(HostActivity.Current, activity)
+            if (!IsAdmitted(caller, scheduled) || !ReferenceEquals(HostActivity.Current, activity)
                 || !string.Equals(capabilities?.Revision, useRevision, StringComparison.Ordinal))
             {
                 reply = new(CapabilityOutcome.Denied, "host-admission-changed");
@@ -103,8 +111,10 @@ public sealed class ReadOnlyCapabilityRegistry(
         return reply;
     }
 
-    private bool IsAdmitted(CapabilityCaller caller) =>
-        caller.RegistryId == registryId && Enum.IsDefined(caller.Lane) && host.IsCurrentHost
+    private bool IsAdmitted(CapabilityCaller caller, Hosting.ScheduledConversation? scheduled = null) =>
+        caller.RegistryId == registryId && Enum.IsDefined(caller.Lane)
+        && (scheduled is null ? host.IsCurrentHost
+            : scheduled.ModelCurrent() && ReferenceEquals(scheduled.Request, caller.Activity.Request))
         && HostActivity.Current is { } current
         && ReferenceEquals(current.Request, caller.Activity.Request)
         && caller.Activity.Outcome == HostOperationOutcome.Unknown;

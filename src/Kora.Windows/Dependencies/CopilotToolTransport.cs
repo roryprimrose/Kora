@@ -303,5 +303,6 @@ internal static class CopilotToolTransport
         { foreach (var item in element.EnumerateArray()) { Unique(item); } }
     }
 
-    private static string Name(string capability) => "kora_" + capability.Replace('.', '_');
+    private static string Name(string capability) => capability == Kora.Core.Tools.NotifyUserTool.Id
+        ? capability : "kora_" + capability.Replace('.', '_');
 }

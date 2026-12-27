@@ -21,6 +21,7 @@ public sealed partial class ProviderCatalogueRefreshService(
         service => service, service => new ProviderCatalogueServiceState(service, ProviderCatalogueRefreshPhase.NotLoaded, null, null));
     private Func<ProviderCatalogueAdmission> admission = static () => new(false, null);
     private Func<ProviderCapabilityCatalogue, bool> remainsCurrent = static _ => true;
+    private Func<ProviderService, ProviderCapabilityCatalogue?>? scheduledSource;
     private ProviderCatalogueAdmission observedAdmission = new(false, null);
     private ProviderCatalogueObservation observation = Empty(time.GetUtcNow());
     private HashSet<ProviderService> refreshing = [];
@@ -40,6 +41,71 @@ public sealed partial class ProviderCatalogueRefreshService(
 
     public event EventHandler? Changed;
     public bool IsPreparationAvailable { get { lock (gate) { return started && !paused && !stopped; } } }
+
+    internal bool? ScheduledExecutionEnabled(ProviderService service)
+    {
+        lock (gate)
+        {
+            var current = admission();
+            return !started || paused || stopped || current.Execution is null ? null : current.ExecutionEnabled(service);
+        }
+    }
+
+    // Never publish a locked observation to the picker or refresh unrelated services for a scheduled request.
+    internal async Task<(ProviderCatalogueObservation Observation, Func<bool> Current)> ObserveScheduled(
+        ProviderProfileTuple model, Func<bool> owned, CancellationToken token)
+    {
+        var service = model.Service;
+        bool Current()
+        {
+            lock (gate)
+            {
+                // The selected source can invalidate the picker cache as it publishes this very observation.
+                return started && !paused && !stopped && owned() && admission().ExecutionEnabled(service);
+            }
+        }
+        if (!Current()) { throw new InvalidOperationException("Scheduled model execution is not enabled."); }
+        using var activity = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem),
+            HostActivityLayer.Application, HostOperation.Runtime);
+        try
+        {
+            // Capture a run-scoped observation even when the picker is currently open. Closing private
+            // presentation clears the picker, not a still-live scheduled provider lease.
+            ProviderCatalogueObservation? cached;
+            lock (gate) { cached = admission().Allows(service) ? Get().Observation : null; }
+            var result = cached ?? await source.RefreshAsync(service, Current, token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            var selected = result.For(service);
+            var binding = ProviderProfileRules.Resolve(model, selected, time.GetUtcNow())?.Binding;
+            bool Valid()
+            {
+                lock (gate)
+                {
+                    // Unlock may resume normal metadata refresh. It cannot renew this captured account or lease.
+                    var now = time.GetUtcNow();
+                    if (!Current() || !selected.IsCurrent(now) || !remainsCurrent(selected)) { return false; }
+                    if (scheduledSource is null) { return true; }
+                    var latest = scheduledSource(service);
+                    return ReferenceEquals(latest, selected) || latest is not null && binding is not null
+                        && ProviderProfileRules.Resolve(model, latest, now)?.Binding == binding;
+                }
+            }
+            if (!Current() || selected.IsCurrent(time.GetUtcNow()) && !Valid())
+            { throw new InvalidOperationException("The scheduled service changed during metadata observation."); }
+            activity.Complete(HostOperationOutcome.Completed);
+            return (result, Valid);
+        }
+        catch (OperationCanceledException)
+        {
+            activity.Complete(HostOperationOutcome.Cancelled);
+            throw;
+        }
+        catch
+        {
+            activity.Complete(HostOperationOutcome.Failed);
+            throw;
+        }
+    }
 
     public async Task<bool> WaitForMetadataAsync(CancellationToken token)
     {
@@ -89,11 +155,12 @@ public sealed partial class ProviderCatalogueRefreshService(
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    public void BindAdmission(Func<ProviderCatalogueAdmission> read, Func<ProviderCapabilityCatalogue, bool> current)
+    public void BindAdmission(Func<ProviderCatalogueAdmission> read, Func<ProviderCapabilityCatalogue, bool> current,
+        Func<ProviderService, ProviderCapabilityCatalogue?>? readScheduledSource = null)
     {
         ArgumentNullException.ThrowIfNull(read);
         ArgumentNullException.ThrowIfNull(current);
-        lock (gate) { admission = read; remainsCurrent = current; }
+        lock (gate) { admission = read; remainsCurrent = current; scheduledSource = readScheduledSource; }
         RevalidateAdmission();
     }
 

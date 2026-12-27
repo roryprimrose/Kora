@@ -267,13 +267,13 @@ public sealed partial class MainViewModel : ISpeechReadOncePlayback
                 var sourceActivity = HostActivity.RequireCurrent().Activity!;
                 sourceActivity.SetTag("kora.source.request.id", retained.Source.Request.RequestId.Value);
                 sourceActivity.SetTag("kora.source.task.id", retained.Source.Request.TaskId.Value);
-                sourceActivity.SetTag("kora.source.revision", retained.Source.Revision);
+                sourceActivity.SetTag("kora.source.revision", retained.Target.Revision);
             }
             bool Eligible() => input.Eligible() && !cancellation.IsCancellationRequested;
-            if (retained is not null && wakeOwner is not null)
+            if (retained is { Attention: false } && wakeOwner is not null)
             { wakeInterruption = await StartWakeSpeechInterruptionAsync(wakeOwner, cancellation.Token); }
             var played = Eligible() && await TrySpeakCurrentResponseAsync(cancellationToken: cancellation.Token,
-                additionalEligibility: Eligible, spokenText: callSpeechLease?.Text ?? retained?.Source.AssistantResponse!.Body,
+                additionalEligibility: Eligible, spokenText: callSpeechLease?.Text ?? retained?.Source.Text,
                 validateReadSource: retained?.Validate,
                 callSpeechLease: callSpeechLease, readOutcome: actual => outcome = actual);
             playbackCompleted = played;
@@ -285,11 +285,13 @@ public sealed partial class MainViewModel : ISpeechReadOncePlayback
             audit = null;
             outcome = played ? Eligible() ? SpeechReadOutcome.Played : SpeechReadOutcome.Unknown : outcome;
             if (retained is not null && outcome == SpeechReadOutcome.Played)
-            { retained.Result = "Exact retained ASSISTANT answer playback completed once. No replay is queued."; }
+            { retained.Result = retained.Attention ? "Playback finished. The item is still in Sessions."
+                : "Exact retained ASSISTANT answer playback completed once. No replay is queued."; }
             else if (retained is { Interrupted: true } && !textToSpeech.IsSpeaking)
             {
                 retained.InterruptionConfirmed = true;
-                retained.Result = "Exact retained ASSISTANT answer playback interrupted. No successful full reading or replay is claimed.";
+                retained.Result = retained.Attention ? "Playback stopped. The item is still in Sessions."
+                    : "Exact retained ASSISTANT answer playback interrupted. No successful full reading or replay is claimed.";
             }
             activity.Complete(ResponseReadActivityOutcome(outcome));
             if (outcome == SpeechReadOutcome.Unknown)

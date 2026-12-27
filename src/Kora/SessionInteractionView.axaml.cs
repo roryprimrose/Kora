@@ -119,6 +119,11 @@ internal sealed partial class SessionInteractionView : UserControl
             ScheduleChatModelPreparation();
         };
         NextSessions.Click += async (_, _) => await NextSessionsPageAsync();
+        OpenSessionItem.Click += async (_, _) => await Run(model => model.InspectAttentionAsync());
+        ListenSessionItem.Click += async (_, _) => await Run(model => model.InspectAttentionAsync(SessionAttentionAction.Listen));
+        ReviewSessionItem.Click += async (_, _) => await Run(model => model.InspectAttentionAsync(SessionAttentionAction.Review));
+        DismissSessionItem.Click += async (_, _) => await Run(model => model.InspectAttentionAsync(SessionAttentionAction.Dismiss));
+        SnoozeSessionItem.Click += async (_, _) => await Run(model => model.InspectAttentionAsync(SessionAttentionAction.Snooze));
         BindContentSearch();
         ConfirmNativeRetry.Click += async (_, _) => await Run(current => current.ConfirmNativeRetryAsync());
         CancelNativeRetry.Click += (_, _) => (DataContext as SessionsViewModel)?.CancelNativeRetry();
@@ -140,10 +145,17 @@ internal sealed partial class SessionInteractionView : UserControl
         ReadActivity.Click += async (_, _) => { ShowRecordedActivity(); await Run(model => model.ReadHistoryAsync()); };
         NextActivity.Click += async (_, _) => await Run(model => model.ReadHistoryAsync(next: true));
         ActivityDetails.Click += async (_, _) => await Run(model => model.OpenHistoryDetailAsync());
-        SubmitMessage.Click += async (_, _) => await Run(model => model.SubmitConversationAsync());
+        Func<bool> CaptureSubmit()
+        {
+            var source = CaptureChatSource();
+            var owner = auditPresentation;
+            var active = IsConversationPresented && owner?.IsActive == true;
+            return () => active && owner?.IsActive == true && source();
+        }
+        SubmitMessage.Click += async (_, _) => await Run(model => model.SubmitConversationAsync(null, presented: CaptureSubmit()));
         NativeComposerSubmitBinding.Bind(SessionComposer, SubmitMessage,
             () => DataContext is SessionsViewModel { EnterSubmitsPrompt: true });
-        PromptSubmissionMenu.Attach(SubmitOptions, mode => Run(model => model.SubmitConversationAsync(mode)));
+        PromptSubmissionMenu.Attach(SubmitOptions, mode => Run(model => model.SubmitConversationAsync(mode, presented: CaptureSubmit())));
         StopLocalAnswer.Click += async (_, _) =>
         {
             if (DataContext is SessionsViewModel model)

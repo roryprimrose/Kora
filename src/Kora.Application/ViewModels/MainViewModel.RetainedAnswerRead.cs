@@ -3,16 +3,18 @@ using Kora.Core.Auditing;
 using Kora.Core.Conversation;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
+using Kora.Core.Storage;
 using Kora.Core.Voice;
 
 namespace Kora.Application.ViewModels;
 
 public sealed partial class MainViewModel : ISessionAnswerPlayback
 {
-    private sealed class RetainedAnswerSpeech(ConversationMessage source, ResponseSpeechTarget target, HostRequest request,
-        Func<bool> admitted, Func<CancellationToken, Task> validate)
+    private sealed class RetainedAnswerSpeech(SessionAttentionContent source, ResponseSpeechTarget target, HostRequest request,
+        Func<bool> admitted, Func<CancellationToken, Task> validate, bool attention)
     {
-        internal ConversationMessage Source { get; } = source;
+        internal SessionAttentionContent Source { get; } = source;
+        internal bool Attention { get; } = attention;
         internal ResponseSpeechTarget Target { get; } = target;
         internal HostRequest Request { get; } = request;
         internal Func<bool> Admitted { get; } = admitted;
@@ -49,14 +51,34 @@ public sealed partial class MainViewModel : ISessionAnswerPlayback
         Func<CancellationToken, Task> validateSource, CancellationToken token)
     {
         source.Validate();
+        if (source.AssistantResponse is null)
+        { return "Retained answer read refused: select an exact ASSISTANT answer with unchanged private input admission. No replay was queued."; }
+        return await ReadRetainedOnceAsync(new(source.Request, source.AssistantResponse.Body), source.Revision,
+            admitted, validateSource, token, attention: false);
+    }
+
+    private async Task<string> ReadAttentionOnceAsync(SessionAttentionItem item, SessionAttentionContent content,
+        Func<bool> admitted, Func<CancellationToken, Task> validate, CancellationToken token)
+    {
+        string? outcome = null;
+        await uiDispatcher.InvokeAsync(async () =>
+        {
+            outcome = await ReadRetainedOnceAsync(content, item.Revision, admitted, validate, token, attention: true);
+        });
+        return outcome ?? throw new InvalidOperationException("The playback window closed.");
+    }
+
+    private async Task<string> ReadRetainedOnceAsync(SessionAttentionContent source, long revision, Func<bool> admitted,
+        Func<CancellationToken, Task> validateSource, CancellationToken token, bool attention)
+    {
         var request = HostActivity.RequireCurrent().Request;
-        if (source.AssistantResponse is null || source.Request.SessionId != request.SessionId
+        if (source.Request.SessionId != request.SessionId
             || request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
             || request.InvocationId is not null || !admitted() || !CanEnterRetainedAnswerRead || retainedAnswerSpeech is not null
             || IsSpeaking || responseReadCancellation is not null)
         { return "Retained answer read refused: select an exact ASSISTANT answer with unchanged private input admission. No replay was queued."; }
-        var binding = new RetainedAnswerSpeech(source, new(Guid.NewGuid(), source.Revision, CallPolicyRevision), request,
-            () => admitted() && CanEnterRetainedAnswerRead, validateSource);
+        var binding = new RetainedAnswerSpeech(source, new(Guid.NewGuid(), revision, CallPolicyRevision), request,
+            () => admitted() && CanEnterRetainedAnswerRead, validateSource, attention);
         retainedAnswerSpeech = binding;
         try
         {

@@ -595,7 +595,7 @@ public sealed class WindowsSqliteHostTaskStore : IHostTaskStore
             using var validate = connection.CreateCommand();
             validate.CommandText = """
                 SELECT count(*) FROM host_tasks t
-                WHERE origin NOT IN (0,1,2) OR state NOT BETWEEN 0 AND 8 OR revision NOT BETWEEN 1 AND 3
+                WHERE origin NOT IN (0,1,2,3) OR state NOT BETWEEN 0 AND 8 OR revision NOT BETWEEN 1 AND 3
                     OR length(task_id)<>36 OR length(request_id)<>36 OR length(session_id)<>36
                     OR (invocation_id IS NOT NULL AND length(invocation_id)<>36)
                     OR NOT EXISTS(SELECT 1 FROM host_task_events e

@@ -5,7 +5,7 @@ internal static class HostInteractionSchema
     internal const string Partition = "InteractionStorageV1";
     internal const string FileName = "interaction.db";
     internal const int ApplicationId = 1263489587;
-    internal const int Version = 27;
+    internal const int Version = 28;
     internal const string LegacyObservationTable = """
         CREATE TABLE host_observations(
             request_id TEXT PRIMARY KEY NOT NULL,
@@ -368,5 +368,22 @@ internal static class HostInteractionSchema
             tag BLOB NOT NULL CHECK(length(tag)=16),
             ciphertext BLOB NOT NULL CHECK(length(ciphertext) BETWEEN 1 AND 262144)) STRICT
         """;
-    internal static readonly string[] CurrentTables = [.. ProviderBaselineTables, SavedScriptTable];
+    internal static readonly string[] SavedScriptTables = [.. ProviderBaselineTables, SavedScriptTable];
+    internal const string PresentationTable = """
+        CREATE TABLE conversation_presentation(
+            request_id TEXT PRIMARY KEY NOT NULL REFERENCES conversation_messages(request_id) ON DELETE CASCADE,
+            session_id TEXT NOT NULL REFERENCES work_sessions(session_id),
+            revision INTEGER NOT NULL CHECK(revision>0),
+            payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB)) BETWEEN 1 AND 8192),
+            audit_sequence INTEGER NOT NULL REFERENCES security_audit_events(sequence)) STRICT
+        """;
+    internal const string VisibleOutputTable = """
+        CREATE TABLE session_visible_output(
+            session_id TEXT PRIMARY KEY NOT NULL,
+            sequence INTEGER NOT NULL CHECK(sequence BETWEEN 1 AND 100),
+            audit_sequence INTEGER REFERENCES security_audit_events(sequence),
+            FOREIGN KEY(session_id,sequence) REFERENCES conversation_messages(session_id,sequence) ON DELETE CASCADE) STRICT
+        """;
+    internal static readonly string[] CurrentTables =
+        [.. SavedScriptTables, PresentationTable, VisibleOutputTable, WindowsSqliteHostInteractionStore.AutomationTable];
 }

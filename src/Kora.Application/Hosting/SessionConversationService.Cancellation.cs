@@ -14,6 +14,18 @@ public sealed partial class SessionConversationService
     private readonly Dictionary<HostId<SessionIdentity>, ConversationCancellationLease> runningConversations = [];
     public event Action<ConversationExecutionStatus>? RunningConversationChanged;
 
+    public bool IsConversationWorking(SessionWorkspaceEntry entry)
+    {
+        if (!access.CanInspect || !entry.Authority.IsActive) { return false; }
+        lock (cancellationGate)
+        {
+            return runningConversations.TryGetValue(entry.Authority.SessionId, out var lease)
+                && lease.Target.Generation == entry.Authority.Generation
+                && lease.Status.Phase is ConversationExecutionPhase.Waiting or ConversationExecutionPhase.Running
+                    or ConversationExecutionPhase.Cancelling or ConversationExecutionPhase.Completing;
+        }
+    }
+
     public async Task<ConversationExecutionStatus?> ReadRunningConversationAsync(SessionWorkspaceEntry target,
         Func<bool> admitted, CancellationToken token)
     {

@@ -4,6 +4,9 @@ namespace Kora.Application.ViewModels;
 
 public sealed partial class MainViewModel
 {
+    [LoggerMessage(127, LogLevel.Warning, "New session notification speech unconfirmed: {FailureType}.")]
+    private static partial void SessionNoticeSpeechFailed(ILogger logger, string failureType);
+
     [LoggerMessage(125, LogLevel.Warning, "Application exit did not dispatch Close at {ExitPhase}: {ExitReason}; outcome {ExitOutcome}; exception type {ExceptionType}.")]
     private static partial void ExitNotDispatched(ILogger logger, ExitPhase exitPhase, ExitReason exitReason,
         ExitOutcome exitOutcome, string? exceptionType);

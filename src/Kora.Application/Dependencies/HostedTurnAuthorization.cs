@@ -16,6 +16,7 @@ public abstract class HostedTurnAuthorization
     internal HostActivity Issuer { get; }
     internal ModelContextEnvelope Context { get; }
     internal int Used;
+    internal Hosting.ScheduledConversation? Scheduled { get; init; }
     /// <summary>The admitted turn's clock; set once by the host when it binds this authorization to that turn.</summary>
     internal ModelTurnLifetime? Lifetime { get; set; }
     internal bool ContextCurrent(TimeProvider time) =>

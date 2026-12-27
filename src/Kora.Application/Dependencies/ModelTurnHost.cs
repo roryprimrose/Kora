@@ -114,13 +114,15 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
 
     private async Task<ModelTurnAdmission> AdmitSelectionAsync(ModelProviderSelection selection,
         ModelContextEnvelope? context, HostActivity? issuer, CancellationToken cancellationToken,
-        Kora.Core.Providers.ProviderProfileTuple? profile = null, HostedTurnAuthorization? hostedAuthorization = null)
+        Kora.Core.Providers.ProviderProfileTuple? profile = null, HostedTurnAuthorization? hostedAuthorization = null,
+        Hosting.ScheduledConversation? scheduled = null)
     {
         ArgumentNullException.ThrowIfNull(selection);
         var current = HostActivity.Current;
         if (current is null || current.Activity!.IsStopped || current.Outcome != HostOperationOutcome.Unknown
             || issuer is null || issuer.Activity!.IsStopped || issuer.Outcome != HostOperationOutcome.Unknown
-            || !ReferenceEquals(issuer.Request, current.Request))
+            || !ReferenceEquals(issuer.Request, current.Request)
+            || current.Request.Origin == RequestOrigin.Scheduled && !ReferenceEquals(scheduled?.Request, current.Request))
         {
             return new(Finish(ModelTurnOutcome.Denied, ModelTurnReason.HostContextRequired));
         }
@@ -150,7 +152,7 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
             else if (context.ToolMode is ModelToolMode.ProviderSettings or ModelToolMode.ApplicationMaintenance
                 && selection.Provider != ModelProviderIdentity.Ollama)
             { result = Finish(ModelTurnOutcome.Denied, ModelTurnReason.InvalidPolicy, provenance); }
-            else if (!Eligible(revision))
+            else if (!Eligible(revision, scheduled))
             {
                 result = Finish(ModelTurnOutcome.Denied, ModelTurnReason.HostAdmissionClosed, provenance);
             }
@@ -161,7 +163,7 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
                     cancellationToken).ConfigureAwait(false);
                 var registration = registrations.SingleOrDefault(item => item.Selection == selection);
                 var wire = context!.Serialize();
-                if (!Eligible(revision))
+                if (!Eligible(revision, scheduled))
                 {
                     result = Finish(ModelTurnOutcome.Denied, ModelTurnReason.HostAdmissionClosed, provenance);
                 }
@@ -184,10 +186,13 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
                         && (selection.Provider == ModelProviderIdentity.Ollama || hostedAuthorization is not null))
                     { registration = await registrationSource.ResolveAsync(selection, profile, cancellationToken).ConfigureAwait(false); }
                     cancellationToken.ThrowIfCancellationRequested();
-                    if (!Eligible(revision))
+                    if (!Eligible(revision, scheduled))
                     { result = Finish(ModelTurnOutcome.Denied, ModelTurnReason.HostAdmissionClosed, provenance); }
                     else if (registration is null || registration.Selection != selection)
-                    { result = Finish(ModelTurnOutcome.Unavailable, ModelTurnReason.UnregisteredModel, provenance); }
+                    {
+                        result = Finish(ModelTurnOutcome.Unavailable,
+                            scheduled is null ? ModelTurnReason.UnregisteredModel : ModelTurnReason.QualificationPending, provenance);
+                    }
                     else if (!registration.IsQualified(time.GetUtcNow()))
                     { result = Finish(ModelTurnOutcome.Unavailable, ModelTurnReason.QualificationPending, provenance); }
                     else if (selection.Provider != ModelProviderIdentity.Ollama
@@ -199,7 +204,7 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
                     else
                     {
                         turn = new(owner, issuer, provenance, context, wire, session.Authority.Generation, task!.Task.Revision,
-                            revision, registration, time);
+                            revision, registration, time) { Scheduled = scheduled };
                         CaptureCapabilityUse(turn);
                         if (hostedAuthorization is not null)
                         {
@@ -434,11 +439,36 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
             ToolDenied(logger);
             return new(CapabilityOutcome.Denied, "mcp-capability-disabled");
         }
+        if (turn.Scheduled is { } scheduled && (id == SessionMetadataTool.Id
+            || id == Kora.Core.Network.LocalWebPageTool.Descriptor.Id || id == Kora.Core.Mcp.ConversationMcpTool.Id
+            || id == Kora.Core.Scripts.ConversationScriptTool.Id))
+        {
+            // A new session has no MCP server/account selection. An Always grant cannot select that source
+            // or replace private access for the metadata, page or script review workflows.
+            using (turn.BeginHostWait())
+            {
+                if (!await scheduled.Admission.WaitForManagementAsync(linked.Token).ConfigureAwait(false))
+                { return new(CapabilityOutcome.Denied, "scheduled-review-unavailable"); }
+            }
+            if (!scheduled.BindPrivateSource(access)
+                || await RevalidateAdapterContinuationAsync(turn, linked.Token).ConfigureAwait(false) != ModelTurnReason.None)
+            { return new(CapabilityOutcome.Denied, "scheduled-review-retired"); }
+        }
         var useRevision = capabilities?.Revision;
-        if (MaintenanceTools.FindExact(id) is not null || ProviderSettingsTools.FindExact(id) is not null)
+        if (id == NotifyUserTool.Id || MaintenanceTools.FindExact(id) is not null || ProviderSettingsTools.FindExact(id) is not null)
         { turn.ConsequentialToolDispatched = true; }
         turn.PublishExecutionStep?.Invoke(Kora.Core.Conversation.ConversationExecutionStep.ReadingObservation);
         async ValueTask<CapabilityReply> Invoke(CancellationToken toolToken) =>
+            id == NotifyUserTool.Id
+            ? workspace is ISessionAttentionStore attention && turn.Context.ToolMode == ModelToolMode.InteractiveConversation
+                ? await Kora.Tools.Sessions.NotifyUser.ExecuteAsync(attention, turn.Provenance, turn.SessionGeneration, input,
+                    () => Eligible(turn.ControlRevision, turn.Scheduled) && turn.IsRunning && ConsumerAdmissionCurrent(turn)
+                        && CapabilityUseCurrent(turn) && turn.ContextCurrent(time) && !toolToken.IsCancellationRequested
+                        && string.Equals(capabilities?.Revision, useRevision, StringComparison.Ordinal)
+                        && (turn.Scheduled is not null || access.CanInspect),
+                    toolToken).ConfigureAwait(false)
+                : new(CapabilityOutcome.Unavailable, "notification-storage-unavailable")
+            :
             ScreenTools.FindExact(id) is not null
             ? screenTools is not null
                 ? string.Equals(id, ScreenTools.Capture, StringComparison.Ordinal)
@@ -505,6 +535,8 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
             : string.Equals(id, SessionMetricsTool.Id, StringComparison.Ordinal)
             ? Kora.Tools.Sessions.SessionMetricsGet.Execute(
                 await metrics.ReadAsync(turn.Provenance.Request.SessionId, toolToken).ConfigureAwait(false), input)
+            : turn.Scheduled is { } automation
+            ? tools.InvokeScheduled(automation, id, input, toolToken)
             : tools.Invoke(tools.Admit(CapabilityLane.Execution), id, input, toolToken);
         var reply = builtInMcp is not null && turn.Context.ToolMode is not (ModelToolMode.McpReadOnly or ModelToolMode.SessionMetadata)
             && !(string.Equals(id, SessionMetadataTool.Id, StringComparison.Ordinal)
@@ -523,6 +555,8 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
             ToolDenied(logger);
             return new(CapabilityOutcome.Denied, "model-turn-admission-changed");
         }
+        if (id == NotifyUserTool.Id && reply.Outcome == CapabilityOutcome.Succeeded)
+        { turn.RecordedNotice = CapabilityInputPolicy.Read(NotifyUserTool.Descriptor, input).Notification; }
         if (reply is { Outcome: CapabilityOutcome.Succeeded, ResourceUse: { } resourceUse })
         {
             turn.ResourceLineage = new(1, resourceUse.Execution,
@@ -531,6 +565,7 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         }
         // Fresh resources, scripts and screen tools have their own retention; old observations cannot promote their results.
         if (turn.RetainsLocalObservations && !string.Equals(id, SettingsNavigationTool.Id, StringComparison.Ordinal)
+            && id != NotifyUserTool.Id
             && !string.Equals(id, SessionMetadataTool.Id, StringComparison.Ordinal)
             && !string.Equals(id, Kora.Core.Scripts.ConversationScriptTool.Id, StringComparison.Ordinal)
             && reply.ResourceUse is null
@@ -564,7 +599,7 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         { return ModelTurnReason.SessionNotAdmitted; }
         // Later preference edits affect later turns; only the captured tuple's live authority is revalidated.
         return await providerProfileConfiguration.ValidateTurnAsync(profile, token,
-            turn.CapturedModelBinding).ConfigureAwait(false)
+            turn.CapturedModelBinding, turn.Scheduled).ConfigureAwait(false)
             ? ModelTurnReason.None : ModelTurnReason.UnregisteredModel;
     }
 
@@ -591,14 +626,14 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         if (turn.Policy is { } policy && !IsCurrentPolicy(policy)) { return ModelTurnReason.PolicyChanged; }
         var reason = ContextReason(turn.Context, turn.Provenance.Request, turn.Lifetime);
         if (reason != ModelTurnReason.None) { return reason; }
-        if (!Eligible(turn.ControlRevision) || !ConsumerAdmissionCurrent(turn) || !CapabilityUseCurrent(turn))
+        if (!Eligible(turn.ControlRevision, turn.Scheduled) || !ConsumerAdmissionCurrent(turn) || !CapabilityUseCurrent(turn))
         { return ModelTurnReason.HostAdmissionClosed; }
         var session = await workspace.ReadMetadataAsync(turn.Provenance.Request.SessionId, token).ConfigureAwait(false);
         var task = await workspace.ReadTaskAsync(turn.Provenance.Request.SessionId, turn.Provenance.Request.TaskId,
             token).ConfigureAwait(false);
         await ValidateConsumerSourceAsync(turn, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
-        if (!Eligible(turn.ControlRevision) || !ConsumerAdmissionCurrent(turn) || !CapabilityUseCurrent(turn))
+        if (!Eligible(turn.ControlRevision, turn.Scheduled) || !ConsumerAdmissionCurrent(turn) || !CapabilityUseCurrent(turn))
         { return ModelTurnReason.HostAdmissionClosed; }
         if (session.Authority.SessionId != turn.Provenance.Request.SessionId || !session.Authority.IsActive
             || turn.ConversationTarget is { } target && target != session
@@ -616,8 +651,10 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         return turn.Registration.IsQualified(time.GetUtcNow()) ? ModelTurnReason.None : ModelTurnReason.QualificationPending;
     }
 
-    private bool Eligible(long revision) =>
-        !disposed && host.IsCurrentHost && access.CanControl && access.ControlRevision == revision;
+    private bool Eligible(long revision, Hosting.ScheduledConversation? scheduled = null) =>
+        !disposed && (scheduled is null
+            ? host.IsCurrentHost && access.CanControl && access.ControlRevision == revision
+            : scheduled.ModelCurrent());
 
     private static bool OwnsTask(HostTaskObservation? task, HostRequest request, HostRevision generation) =>
         task is not null && task.CurrentSource && task.Generation == generation

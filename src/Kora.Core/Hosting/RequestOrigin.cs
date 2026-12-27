@@ -5,4 +5,6 @@ public enum RequestOrigin
     LocalUi,
     ActivatedVoice,
     HostSystem,
+    /// <summary>A claimed automation, never fresh interactive input.</summary>
+    Scheduled,
 }

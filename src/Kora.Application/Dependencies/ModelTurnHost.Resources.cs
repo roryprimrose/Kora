@@ -60,7 +60,7 @@ public sealed partial class ModelTurnHost
     {
         if (!turn.ResourceDispatched && conversationExecution is not null && conversationExecution.Capture() is null)
         { return false; }
-        return turn.Owner == owner && Eligible(turn.ControlRevision)
+        return turn.Owner == owner && Eligible(turn.ControlRevision, turn.Scheduled)
             && turn.ResourceLease is { Joined: false } lease && resources.IsCurrent(lease);
     }
 

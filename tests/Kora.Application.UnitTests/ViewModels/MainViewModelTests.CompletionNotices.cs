@@ -8,11 +8,89 @@ using Kora.Core.Auditing;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
+using Kora.Core.Storage;
 
 namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Theory]
+    [InlineData("active")]
+    [InlineData("completion-only")]
+    [InlineData("no-input")]
+    [InlineData("away")]
+    [InlineData("lost-foreground")]
+    [InlineData("pending-question")]
+    [InlineData("output-change")]
+    [InlineData("visual-only")]
+    [InlineData("locked")]
+    public async Task FreshScheduledNotificationNeedsPrivateActivityAndCannotOpenCaptureOrReplay(string scenario)
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        using var source = new LocalEventBrokerTests.Fixture();
+        await using var broker = source.Create();
+        var store = BindSessions(f);
+        var target = store.Session;
+        source.Session = target.Authority.SessionId;
+        f.ViewModel.BindLocalEvents(broker);
+        if (f.ViewModel.IsVoiceEnabled) { await f.ViewModel.ToggleListeningCommand.ExecuteAsync(); }
+        await f.ViewModel.ToggleListeningCommand.ExecuteAsync();
+        f.ViewModel.PublishForegroundConversationTarget(new(target, () => true));
+        using (var root = HostActivity.BeginRoot(new(new(Guid.NewGuid()), source.Session, new(Guid.NewGuid()), RequestOrigin.LocalUi),
+            HostActivityLayer.Desktop, HostOperation.Policy))
+        {
+            await f.ViewModel.ChangeCompletionNoticesNativeAsync(source.Session, target.Authority.Generation,
+                true, () => true, source.Token, readNotifications: scenario != "completion-only");
+        }
+        var foreground = true;
+        if (scenario != "no-input") { f.ViewModel.ObservePrivateSessionInput(() => foreground); }
+        if (scenario == "away") { source.Time.Now = source.Time.Now.AddSeconds(30); }
+        if (scenario == "lost-foreground") { f.Dispatcher.BeforeInvoke = () => foreground = false; }
+        if (scenario == "pending-question") { f.ViewModel.BindResponseReadDecisionGate(static () => false); }
+        if (scenario == "output-change")
+        { f.Dispatcher.BeforeInvoke = () => f.ViewModel.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly; }
+        if (scenario == "visual-only") { f.ViewModel.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly; }
+        if (scenario == "locked")
+        {
+            PublishVoiceSession(f, Kora.Core.Platform.WindowsSessionState.Locked);
+            await f.ViewModel.PrivacyClosureTask;
+        }
+        var before = f.TextToSpeech.SpeakCalls;
+        var capture = f.Voice.StartCalls;
+        f.WindowActions.Clear();
+        var request = HostRequest.Create(RequestOrigin.Scheduled);
+        using (HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
+        {
+            store.RecordNotification(new(request, new(1), source.Time.Now, "Leave for the train."));
+            await f.Dispatcher.LastInvocation;
+        }
+        foreground = true;
+        f.ViewModel.ObservePrivateSessionInput(() => foreground);
+        f.TextToSpeech.SpeakCalls.Should().Be(before + (scenario == "active" ? 1 : 0));
+        if (scenario == "active") { f.TextToSpeech.SpokenText.Should().Be("AI notification: Leave for the train."); }
+        f.Voice.StartCalls.Should().Be(capture);
+        f.WindowActions.Should().BeEmpty();
+        await f.ViewModel.DisposeAsync();
+    }
+
+    private sealed partial class SessionCommandStore : ISessionNoticeSource
+    {
+        public event Action<FreshSessionNotice>? NoticeRecorded;
+        private FreshSessionNotice? recorded;
+        internal void RecordNotification(FreshSessionNotice item)
+        {
+            recorded = item;
+            NoticeRecorded?.Invoke(item);
+        }
+
+        public Task StartNoticeSpeechAsync(FreshSessionNotice notice, Func<bool> admitted, Action start, CancellationToken token)
+        {
+            if (recorded != notice || !admitted()) { throw new OperationCanceledException(token); }
+            start();
+            return Task.CompletedTask;
+        }
+    }
+
     [Fact]
     public async Task CompletionNoticeMissingCompositionIsHonestlyUnavailableAndCannotSpeak()
     {

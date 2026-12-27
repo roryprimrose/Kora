@@ -1861,6 +1861,18 @@ Answer, observations, terminal task and content-free audit share the authoritati
 Explicit exact named links reopen the original source after restart under current private/session/source admission, without tool/model/network replay, Done resume, activity renewal or new context, speech, export, clipboard or execution authority ([exact resolver](../src/Kora.Application/Hosting/SessionWorkspaceService.Conversation.cs)).
 Disposition and retention remove the owning embedded payload; independent audit/grant lifetimes remain unchanged ([deletion regression](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteConversationTests.Observations.cs)).
 
+## Transient management interactions
+
+Under the [scheduled sessions and missed replies decision](Decision_Register.md#scheduled-sessions-and-missed-replies---2026-12-27), voice and text can manage Kora across turns without creating a user conversation. "What did I miss?" reads the [attention projection](Proactive_Interaction.md#session-owned-attention). Keep only short-lived private context and exact references to what was presented.
+
+Use a host control identity for accountability, not an ordinary chat hidden after the fact. The interaction never appears in Active, Done, history, search, session counts or attention. Do not persist its dialogue as conversation content: [ordinary record-keeping sessions with content become visible](../src/Kora.Application/Hosting/SessionWorkspaceService.List.cs).
+
+1. The [management lane](Work_Management.md#management-operating-envelope-and-degraded-mode) can interpret the request and propose bounded management tools. The host resolves targets, performs admitted operations and reports verified outcomes. Listing metadata does not authorize reading conversation bodies or disclosing them to a model.
+2. After "Three builds failed", "Why did they fail?" implicitly continues the exact report session. Recheck its identity, generation, source and access. Clarify ambiguity; never substitute the selected chat or a newer list item. A reply to a pending question goes to that exact live question. Routing is not approval, retry or implicit Resume of Done work.
+3. New substantive work starts a visible session. Hand off only the relevant request and re-evaluate authority in the destination. Management neither inherits Approve all nor borrows another session's grants. Offer no **This session** or new **Always** grant in transient management; preserve [required reviews](Security_Data_Flows.md#grant-types-and-inheritance).
+
+On handoff, completion, inactivity expiry, lock, cancellation or exit, retire targets, discard dialogue and join owned resources. Never restore context on restart. Preserve committed effects and [correlated evidence](Architecture.md#activity-tracing-and-evidence-correlation): link the management and destination requests without conflating outcomes or transferring authority.
+
 ## New Requests and Routing
 
 ### New conversation and the retired unsaved draft

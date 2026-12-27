@@ -110,8 +110,10 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             conversationRetryMigration: new(24, 25,
                 HostInteractionSchema.ProviderProcessingTables, MigrateConversationRetry),
             providerBaselineMigration: new(25, 26, HostInteractionSchema.ConversationRetryTables, MigrateProviderBaselines),
-            savedScriptMigration: new(26, HostInteractionSchema.Version, HostInteractionSchema.ProviderBaselineTables,
-                static (connection, transaction, _) => Execute(connection, transaction, HostInteractionSchema.SavedScriptTable)));
+            savedScriptMigration: new(26, 27, HostInteractionSchema.ProviderBaselineTables,
+                static (connection, transaction, _) => Execute(connection, transaction, HostInteractionSchema.SavedScriptTable)),
+            presentationMigration: new(27, HostInteractionSchema.Version, HostInteractionSchema.SavedScriptTables,
+                MigratePresentation), currentVersion: HostInteractionSchema.Version);
     }
 
     public ValueTask InitializeAsync(CancellationToken cancellationToken) =>
@@ -703,6 +705,11 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         { ValidateScreenshots(connection); }
         if (Convert.ToInt32(version.ExecuteScalar(), CultureInfo.InvariantCulture) >= 21)
         { ValidateFileAccessRules(connection); }
+        if (Convert.ToInt32(version.ExecuteScalar(), CultureInfo.InvariantCulture) >= 28)
+        {
+            ValidatePresentation(connection);
+            ValidateVisibleOutputs(connection);
+        }
     }
 
     private static void ValidateConsolidatedAuthority(SqliteConnection connection)
@@ -1034,14 +1041,19 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         }
         var nativeEntryControl = Same(audit.Audit.ActionId, "session.answer-review.set")
             || Same(audit.Audit.ActionId, "conversation.kora-entry");
+        var presentationControl = audit.Audit.ActionId is "session.notice.record" or "session.reply.delivery"
+            or "session.notice.change" or "session.output.visible";
+        var automationControl = ValidateAutomationAudit(audit);
         var koraEntryControl = Same(audit.Audit.ActionId, "conversation.kora-entry");
         var detailsControl = audit.DetailsOffer is not null;
         if (detailsControl && (audit.RequestedGrantRevision is not null || audit.RequestedGrants is not null
             || audit.ApprovalId is not null || audit.GrantRevision is not null || audit.Request.InvocationId is not null
             || !IsDetailsAuditAction(audit.Audit.ActionId)))
         { throw new InvalidDataException("Details audit cannot authorize unrelated question, grant or execution operations."); }
-        if ((Same(audit.Audit.ActionId, "approval.revoke-exact") || batch || queueControl || conversationControl || permissionControl || automaticControl || nativeEntryControl || detailsControl) != (audit.RequestedAudit is not null)
-            || !batch && !queueControl && !conversationControl && !permissionControl && !automaticControl && !nativeEntryControl && !detailsControl && (audit.RequestedAudit is null) != (audit.RequestedGrantRevision is null)
+        var pairedControl = queueControl || conversationControl || permissionControl || automaticControl
+            || nativeEntryControl || detailsControl || presentationControl || automationControl;
+        if ((Same(audit.Audit.ActionId, "approval.revoke-exact") || batch || pairedControl) != (audit.RequestedAudit is not null)
+            || !batch && !pairedControl && (audit.RequestedAudit is null) != (audit.RequestedGrantRevision is null)
             || audit.RequestedGrantRevision is { Value: <= 0 }
             || batch != (audit.RequestedGrants is not null)
             || batch && (audit.RequestedGrantRevision is not null || audit.Audit.ApprovalId is not null
@@ -1086,8 +1098,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             || !Same(requested.TargetId, audit.Audit.TargetId) || requested.ApprovalId != audit.Audit.ApprovalId
             || audit.Audit.Outcome is not (SecurityAuditOutcome.Succeeded or SecurityAuditOutcome.Denied)
                 && !((conversationControl || detailsControl) && audit.Audit.Outcome is SecurityAuditOutcome.Cancelled or SecurityAuditOutcome.Unknown)
-            || !(Same(requested.ActionId, "approval.revoke-exact") || batch || queueControl || conversationControl || permissionControl || automaticControl || nativeEntryControl || detailsControl)
-            || !queueControl && !conversationControl && !permissionControl && !automaticControl && !detailsControl && !nativeEntryControl
+            || !(Same(requested.ActionId, "approval.revoke-exact") || batch || pairedControl)
+            || !pairedControl
                 && audit.Request.Origin != RequestOrigin.LocalUi
                 && !((Same(requested.ActionId, "approval.revoke-exact") || batch)
                     && audit.Request.Origin == RequestOrigin.ActivatedVoice && audit.Request.InvocationId is null
@@ -1134,13 +1146,13 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 ? !Same(audit.Audit.ActionId, "conversation.submit") || audit.Request.Origin != RequestOrigin.LocalUi
                 : !Same(audit.Audit.ActionId, "conversation.answer"))))
         { throw new InvalidDataException("Retry metadata requires its exact audited retention or completion."); }
-        if (conversationControl && (audit.Request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
-            || audit.Request.Origin == RequestOrigin.ActivatedVoice && audit.Audit.ActionId.StartsWith("conversation.draft.", StringComparison.Ordinal)
+        if (conversationControl && (audit.Request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice or RequestOrigin.Scheduled)
+            || audit.Request.Origin != RequestOrigin.LocalUi && audit.Audit.ActionId.StartsWith("conversation.draft.", StringComparison.Ordinal)
+            || audit.Request.Origin == RequestOrigin.Scheduled && credentialRejection
             || audit.Request.InvocationId is not null
             || audit.RequestedGrantRevision is not null || audit.RequestedGrants is not null || audit.Audit.ApprovalId is not null
             || audit.Outcome is not null || audit.QuestionId is not null || audit.ApprovalId is not null
-            || audit.Audit.Initiator != (audit.Request.Origin == RequestOrigin.ActivatedVoice
-                ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.TypedCommand)
+            || audit.Audit.Initiator != ConversationInitiator(audit.Request.Origin)
             || audit.Changes.Length != (credentialRejection ? 1 : 2 + recoveryChanges.Length)
             || !audit.Changes.Any(change => Same(change.Kind, "task") && Same(change.Id, Id(audit.Request.TaskId)))
             || !credentialRejection && !audit.Changes.Any(change =>
@@ -1152,6 +1164,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         if (credentialRejection && (audit.Audit.Outcome != SecurityAuditOutcome.Denied
             || !Same(audit.Audit.ReasonCode ?? string.Empty, "credential-like-content")))
         { throw new InvalidDataException("Credential rejection audit must be a content-free denial."); }
+        ValidatePresentationAudit(audit);
+        ValidateVisibleOutputAudit(audit);
         ValidateFileAccessAudit(audit);
         return audit;
     }
@@ -1458,7 +1472,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         change is not null && change.Digest is not null && IsHex(change.Digest, 64) && change.Revision > 0
         && change.Kind is ("session" or "observation" or "question" or "grant" or "metadata" or "task" or "wait"
             or "queue" or "queue-order" or "retention" or "memory" or "session-file" or "session-provider-profile" or "session-provider-baseline"
-            or "conversation-draft" or "conversation-message" or "session-permission" or "session-admission" or "answer-review"
+            or "conversation-draft" or "conversation-message" or "session-permission" or "session-admission" or "answer-review" or "presentation" or "output-visible" or "automation"
             or "session-source" or "kora-entry" or "file-access-rule" or "conversation-retry" or "attempt-settlement")
         && Guid.TryParseExact(change.Id, "D", out var id) && id != Guid.Empty && Same(change.Id, id.ToString("D"));
 

@@ -64,6 +64,16 @@ warning.
 [SessionsViewModel.SessionLifecycle](../src/Kora/SessionsViewModel.SessionLifecycle.cs)
 selects the ordinary presentation.
 
+## Scheduled sessions and missed replies - 2026-12-27
+
+**Accepted direction, not a claim of availability or qualification.** Under [product admission](MVP_Scope.md#feature-admission), let users schedule permissioned conversations and recover missed output from any session. For example, schedule a daily 3 am build report, then ask "What did I miss?" and "Why did they fail?" without creating a second chat.
+
+Only the host can claim a due occurrence once, establish session authority, protect output while locked and route a reply back to the right work. The build query itself belongs to an admitted tool, skill or MCP integration under the [placement rule](Extensibility.md#placement-rule). This does not reinstate timer utilities or the retired fixed-job queue.
+
+The smallest useful path is to review and save one prompt, time and model, start an independent session, and recover the actual result or reason it could not run. Recurrence uses the same [scheduled session contract](Work_Management.md#scheduled-sessions) and [unattended authority](Security_Data_Flows.md#scheduled-session-authority).
+
+Acceptance requires both [session-owned attention](Proactive_Interaction.md#session-owned-attention) and [implicit handoff](Interaction_And_Sessions.md#transient-management-interactions): prove no duplicate dispatch, locked disclosure, inferred acknowledgement, grant transfer or extra visible management chat. A saved schedule, a timer callback or successful speech alone proves none of these.
+
 ## Interrupted-run recovery is automatic - 2026-12-17
 
 The product owner requested automated recovery "without the user even having to

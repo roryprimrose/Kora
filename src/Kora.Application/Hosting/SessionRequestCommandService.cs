@@ -46,8 +46,8 @@ public sealed partial class SessionRequestCommandService(
         }
     }
 
-    internal void BindTaskResponseOutput(Func<Kora.Core.Voice.TaskResponseMode, RequestOrigin, TaskResponseOutputReview> review) =>
-        conversation.BindTaskResponseOutput(review);
+    internal void BindTaskResponseOutput(Func<Kora.Core.Voice.TaskResponseMode, RequestOrigin, TaskResponseOutputReview> review,
+        Func<bool>? voiceExpected = null) => conversation.BindTaskResponseOutput(review, voiceExpected);
 
     public void Retire()
     {

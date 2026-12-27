@@ -1,10 +1,17 @@
+using System.ComponentModel;
+
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 
+using Kora.Application.ViewModels;
+using Kora.Controls;
+using Kora.Core.Presentation;
 using Kora.Core.Storage;
 
 namespace Kora;
@@ -21,6 +28,41 @@ internal sealed partial class SessionInteractionView
 
     internal ListBox SessionListFor(SessionWorkspaceEntry entry) =>
         entry.Authority.IsActive ? ActiveSessionList : DoneSessionList;
+
+    internal void BindSidebarMotion(Window owner, MainViewModel main, IMotionPreferenceSource source)
+    {
+        var motion = new PresenceMotionBinding(enabled => SessionSidebar.Classes.Set("row-motion", enabled), source,
+            action => Dispatcher.UIThread.Post(action),
+            error => main.ReportHostInteractionFailure(error, "Session animation is off",
+                "Kora couldn't read the Windows animation setting. Working sessions still show their status."));
+        motion.SetReducedMotion(main.IsReducedMotionEnabled);
+        main.PropertyChanged += OnPreferenceChanged;
+        SessionSidebar.IsEffectivelyVisibleChanged += OnVisibilityChanged;
+        owner.PropertyChanged += OnWindowChanged;
+        owner.Closed += OnClosed;
+        UpdateMotion();
+
+        void UpdateMotion() => motion.SetEligible(SessionSidebar.IsEffectivelyVisible && owner.IsVisible
+            && owner.WindowState != WindowState.Minimized && ReferenceEquals(TopLevel.GetTopLevel(SessionSidebar), owner));
+        void OnVisibilityChanged(object? sender, EventArgs args) => UpdateMotion();
+        void OnWindowChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
+        {
+            if (args.Property == IsVisibleProperty || args.Property == Window.WindowStateProperty) { UpdateMotion(); }
+        }
+        void OnPreferenceChanged(object? sender, PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName == nameof(MainViewModel.IsReducedMotionEnabled))
+            { motion.SetReducedMotion(main.IsReducedMotionEnabled); }
+        }
+        void OnClosed(object? sender, EventArgs args)
+        {
+            owner.Closed -= OnClosed;
+            owner.PropertyChanged -= OnWindowChanged;
+            SessionSidebar.IsEffectivelyVisibleChanged -= OnVisibilityChanged;
+            main.PropertyChanged -= OnPreferenceChanged;
+            motion.Dispose();
+        }
+    }
 
     internal void RestoreSessionGroups(bool active, bool done)
     {

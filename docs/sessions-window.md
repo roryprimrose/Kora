@@ -7,11 +7,17 @@ the tray, presence, themes and other windows, see
 
 Choose **Open the workbench** to [start or switch conversations](#expand-and-collapse-the-interaction-window). You can [find a message](#find-content-across-conversations), [choose a model for one message](#choose-a-model-for-one-unsent-message) or [stop work without exiting](#stop-all-submitted-work-without-exiting).
 
+The number on **Sessions** counts each conversation that needs attention once, even if it has several items. A bold name or work in progress alone doesn't add to the count. Close session search and select **Needs attention** to [find a missed reply, notification or scheduled result](conversation-notices.md#catch-up-in-sessions).
+
 Want Enter to add a new line instead of sending? Turn off [Enter sends the message](setting:settings.speech-audio.input.enter-submits). To decide what happens when a reply is still in progress, use [Sending while an answer is running](setting:settings.speech-audio.input.submission-defaults).
 
 ## Find a conversation and its actions
 
 Choose **New session** from the tray to start a fresh Chat. To return to an existing one, open **Sessions** and use **Search by name or ID**. That searches the list, not messages. To find something you said, [search message content](#find-content-across-conversations) instead.
+
+The tinted row shows which conversation you've selected. A **bold name** means Kora hasn't yet shown its newest reply at the bottom of the conversation. Bring the unlocked window to the front and scroll to the end, or choose **New messages** when available. Selecting the row, listening or marking the reply reviewed doesn't by itself clear the bold text. Showing the reply doesn't mark it reviewed.
+
+The icon and short label show the most important status first: permission or an answer needed, work to check, work in progress, then a missed reply, notification or scheduled result. With no other status, a larger dot means a new reply hasn't been shown; a small dot means no pending update. **Active** and **Done** label groups, not individual rows.
 
 In compact Chat, choose **Open the workbench** first. In the conversation, open **More session actions**. Use **Tab** or **Shift+Tab** to move through the menu, **Space** to expand or collapse a group and **Esc** to return to the menu button.
 
@@ -23,6 +29,42 @@ In compact Chat, choose **Open the workbench** first. In the conversation, open 
 - **Review unsent message once...** shows the exact request before sending. **Discard unsent message...** asks before removing just this conversation's text.
 - **How long to keep this conversation...** shows the current retention information. Review any new dates and immediate consequences before confirming. This doesn't change [how long audit records are kept](settings.md#future-only-audit-retention).
 - In **Activity**, choose **Read activity** to see recorded work and decisions. Opening the tab doesn't load them. Each entry shows what happened, such as **Request finished** or **Question answered**, and its entry number. Entries don't show times. If text is missing, removed or too large to show, the entry says so. You can also **Check work**, **Review answers** or manage notices. Below these, set apart: **Stop all work...** reviews work in every conversation and leaves Kora open. **Stop work and delete this conversation...** is a separate destructive review for this conversation only. Nothing stops or is deleted until you confirm.
+
+## Schedule a prompt with Automations
+
+In Chat, choose **Open the workbench**, then **Automations** (the clock icon) > **New automation**. Each run starts a new session without this chat's messages or attachments.
+
+You can also [schedule a prompt by voice or text](commands.md#manage-automations), for example `Remind me in 30 minutes to call John`. Check the prompt and time before you confirm.
+
+1. Enter a one-line **Name** (up to 120 characters) and a **Prompt** (up to 4,096 characters). Include everything the new session needs. Leave out passwords and keys.
+2. Choose a **Schedule**. For **Once, after a delay**, enter a positive whole number of minutes, such as `30`. The delay starts when you choose **Review**. For **Once, on a date**, choose a future date, time and time zone.
+3. For **Daily** or **Weekdays (Monday to Friday)**, choose a time and time zone instead. The schedule stays in that zone when you travel. If the clocks skip that time, Kora skips that run. If the time occurs twice, Kora uses the first one.
+4. Under **Model for future runs**, check **Service**, **Model**, **Effort** and **Context size**. Kora starts with your [new chat settings](settings.md#app-default-service-and-desired-profiles) when available. An online model sends the prompt to that service when the run is allowed, using the selected account.
+5. Choose **Review**. Check the exact prompt, model, schedule and next run in your local time. Choose **Back to edit** to make changes or **Save automation** to confirm. Saving doesn't send the prompt now.
+
+### While your PC is locked
+
+Keep the PC awake and Kora running. If Kora can confirm that your Windows session is locked and it still controls the session, a scheduled prompt can run without showing or speaking the result. That includes sending the prompt to the selected online service when allowed. Kora won't start a run if Windows reports a disconnected or unknown session.
+
+Scheduling doesn't grant permission. Steps such as reading a web page, calling an MCP tool or running a script can wait for you to unlock the PC before Kora checks permissions. Unlocking doesn't approve anything. [Check Sessions](conversation-notices.md#catch-up-in-sessions) for the result, a question or a reason the run didn't finish.
+
+### Manage an automation and check a run
+
+Select the automation to see its next run and **Run history**. Choose **Open session** beside a run when available. If Kora couldn't confirm a change, choose **Refresh** and check the saved details and history before repeating it.
+
+- **Run now** requests a new session. Check the result in **Run history**. If you see **Outcome unknown**, check what happened before requesting another run to avoid repeating an action.
+- **Skip next** skips one scheduled run. **Pause** stops future starts. **Resume** doesn't catch up on paused runs. If a one-time date has passed, choose **Edit** and set a future time first.
+- **Edit** changes future runs. **Delete** removes the saved prompt and schedule without stopping or deleting existing sessions. Review the effect and confirm the action or choose **Cancel**.
+
+### Missed runs and unavailable models
+
+If Kora was closed or the PC was asleep, Kora considers only the latest missed run for each automation. It can start automatically up to 30 minutes late. After that, select the automation marked **Missed** and choose **Run now** or **Skip**.
+
+Changing the default model for new chats doesn't change the automation's model. Kora won't switch models or accounts for you. A **Retiring** notice alone doesn't stop a run.
+
+If the model isn't available, check the service and sign-in under **Settings > Models**, then choose **Change model** > **Check availability** in the automation. Choose an available model and options, then **Review** > **Save automation**. This doesn't retry a blocked run.
+
+**On-device only** and **Prefer on-device** prevent automatic online runs. Choose an on-device model for this automation, or select **Prefer online** under **Settings > Models > For new chats > AI service mode for new sessions**. That setting affects all new sessions. If Kora can't confirm the mode, choose **Refresh** from that setting's actions menu.
 
 ## Attach a file or use a tool
 

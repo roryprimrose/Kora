@@ -16,20 +16,21 @@
   </Window.Resources>
   <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="18" Spacing="8">
-      <TextBlock Text="Conversation" FontSize="20" FontWeight="SemiBold" />
       <WrapPanel>
         <Button x:Name="Sessions" Content="_Sessions" />
         <Button x:Name="NewRequest" Content="_New request" />
       </WrapPanel>
       <controls:NamedTextBlock x:Name="ComposerTargetLabel" Text="{Binding ComposerTarget}" TextWrapping="Wrap"
           AutomationProperties.Name="Conversation name and exact session identity for this message" />
-      <TextBlock Text="{Binding SelectedSessionRecord.Authority.IsActive, TargetNullValue='No session selected', StringFormat='Open (not Done): {0}'}" />
+      <TextBlock Text="{Binding SelectedSessionRecord.Authority.IsActive, StringFormat='Open (not Done): {0}'}"
+          IsVisible="{Binding SelectedSessionRecord, Converter={x:Static ObjectConverters.IsNotNull}}" />
       <local:SessionRequestReviewPanel x:Name="OriginalRequestReview" />
       <local:AnswerReviewPanel />
       <local:SessionMetricsPanel />
       <controls:NamedTextBlock Text="{Binding WorkStatus}" TextWrapping="Wrap"
+          IsVisible="{Binding SelectedSessionRecord, Converter={x:Static ObjectConverters.IsNotNull}}"
           AutomationProperties.Name="Observed exact selected-session work source and time; not inferred execution or current success" />
-      <TextBlock Text="No session selected? Choose Sessions and pick one. Questions, approvals and voice replies still appear in their own windows." TextWrapping="Wrap" />
+      <TextBlock Text="Questions, approvals and voice replies appear in their own windows." TextWrapping="Wrap" />
       <WrapPanel>
         <Button x:Name="ReadConversation" Content="Load conversation" IsEnabled="{Binding CanReadConversation}" />
         <Button x:Name="NextConversation" Content="Next page" IsEnabled="{Binding CanNextConversation}" />
@@ -52,7 +53,7 @@
         <Button x:Name="ReadSelectedAnswer" Content="Read selected answer aloud" IsEnabled="{Binding CanReadSelectedAnswer}" />
         <Button x:Name="CancelAnswerRead" Content="Cancel answer reading" IsEnabled="{Binding CanCancelAnswerRead}" />
       </WrapPanel>
-      <controls:NamedTextBlock Text="{Binding AnswerReadStatus}" TextWrapping="Wrap"
+      <controls:NamedTextBlock Text="{Binding AnswerReadStatus}" TextWrapping="Wrap" IsVisible="{Binding HasAnswerReadFeedback}"
           AutomationProperties.Name="Exact retained assistant answer speech outcome; selection never starts playback" />
       <controls:FeedbackActionsView Model="{Binding SettingsFeedbackModel}" Feedback="{Binding AnswerReadStatusFeedback}" />
       <TextBox x:Name="ConversationQuery" Text="{Binding ConversationQuery, Mode=TwoWay}" IsEnabled="{Binding CanReadConversation}"
@@ -124,7 +125,8 @@
           IsEnabled="{Binding CanCancelRunningConversation}"
           AutomationProperties.HelpText="Requests cancellation only for this exact observed running task; waits for owned resources and retains a terminal outcome." />
       </WrapPanel>
-      <controls:NamedTextBlock Text="{Binding RunningConversationStatus}" TextWrapping="Wrap"
+      <controls:NamedTextBlock x:Name="RunningConversationMessage" Text="{Binding RunningConversationStatus}" TextWrapping="Wrap"
+        IsVisible="{Binding ShowsRunningConversationStatus}"
         AutomationProperties.Name="Exact running conversation task and cancellation state" />
       <local:TurnCheckInPanel />
       <local:PendingConversationPanel />
@@ -135,7 +137,8 @@
         <TextBlock Text="{Binding ProvisionalAnswer}" TextWrapping="Wrap"
             AutomationProperties.Name="Unstable provisional local answer; not spoken automatically" />
       </StackPanel>
-      <controls:NamedTextBlock Text="{Binding ConversationStatus}" TextWrapping="Wrap"
+      <controls:NamedTextBlock x:Name="ConversationStatusMessage" Text="{Binding ConversationStatus}" TextWrapping="Wrap"
+          IsVisible="{Binding ShowsConversationStatus}"
           AutomationProperties.Name="Actual shared conversation submission, unavailable or legacy recovery outcome" />
       <controls:FeedbackActionsView Model="{Binding SettingsFeedbackModel}" Feedback="{Binding ConversationStatusFeedback}" />
       <local:ModelMemoryProposalPanel />

@@ -11,11 +11,11 @@
         <Button x:Name="CloseNewRequest" Content="Close new request"
             AutomationProperties.Name="Close this isolated memory composer with explicit discard protection; no session deletion" />
       </WrapPanel>
-      <TextBlock Text="Draft a request without saving it. When you're ready, create a new conversation, review your request, then submit it. This draft won't answer a question or approve anything." TextWrapping="Wrap" />
+      <TextBlock Text="This draft isn't saved and can't answer a pending question or approve anything. Create an empty conversation, then review and submit your request." TextWrapping="Wrap" />
       <StackPanel x:Name="DraftFindPanel" Spacing="4" />
       <TextBox x:Name="NewRequestBody" Text="{Binding Body, Mode=TwoWay}" AcceptsReturn="True"
           Height="150" TextWrapping="Wrap" IsEnabled="{Binding CanEdit}"
-          PlaceholderText="Up to 4,096 characters. Your text isn't saved automatically."
+          PlaceholderText="Up to 4,096 characters"
           AutomationProperties.Name="Memory-only New request input; literal dictation requires this exact explicitly armed buffer, never a question reply or approval" />
       <controls:NamedTextBlock x:Name="DraftSizeFeedback" Text="{Binding DraftSizeFeedback}" TextWrapping="Wrap"
           AutomationProperties.Name="Current editable New request draft size and shape" />
@@ -39,9 +39,9 @@
       <TextBlock Text="Kora rejects text that looks like a password, key or other secret, and you'll need to remove it to continue. It can't catch every secret, so don't paste them here." TextWrapping="Wrap" />
       <Button x:Name="CreateTarget" Content="_Create conversation" IsEnabled="{Binding CanCreate}"
           AutomationProperties.Name="Explicitly commit one fresh empty New session; separate from body submission" />
-      <TextBlock Text="{Binding TargetLabel}" TextWrapping="Wrap"
+      <TextBlock Text="{Binding TargetLabel}" TextWrapping="Wrap" IsVisible="{Binding HasCreationAttempt}"
           AutomationProperties.Name="Exact accepted or observed session ID, name, generation and metadata revision" />
-      <TextBlock Text="{Binding AttemptLabel}" TextWrapping="Wrap"
+      <TextBlock x:Name="CreationAttempt" Text="{Binding AttemptLabel}" TextWrapping="Wrap" IsVisible="{Binding HasCreationAttempt}"
           AutomationProperties.Name="Exact original creation and submission request and task identities for inspection without retry" />
       <WrapPanel>
         <Button x:Name="ReviewNewRequest" Content="_Review request" IsEnabled="{Binding CanReview}" />
@@ -56,10 +56,12 @@
             AutomationProperties.Name="Explicit exact-ID navigation only; never transfers this body and protects dirty named-session buffers" />
       </WrapPanel>
       <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="New request truthful partial success or recovery hold" />
-      <TextBlock Text="Kora's answer, when available" />
-      <TextBlock Text="{Binding AssistantAnswer}" TextWrapping="Wrap"
-          AutomationProperties.Name="Complete read-only ASSISTANT answer, separate from original USER request and typed HOST status" />
-      <TextBlock Text="Creating the conversation and submitting your request are separate steps. Unsent text isn't saved: if you close with unsent text, Kora asks you to discard it or keep writing. Closing doesn't submit, finish or delete the conversation." TextWrapping="Wrap" />
+      <StackPanel x:Name="RequestAnswer" Spacing="12" IsVisible="{Binding AssistantAnswer, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+        <TextBlock Text="Kora's answer" />
+        <TextBlock Text="{Binding AssistantAnswer}" TextWrapping="Wrap"
+            AutomationProperties.Name="Complete read-only ASSISTANT answer, separate from original USER request and typed HOST status" />
+      </StackPanel>
+      <TextBlock Text="If you close with unsent text, Kora asks you to discard it or keep writing. Closing doesn't submit, finish or delete the conversation." TextWrapping="Wrap" />
     </StackPanel>
   </ScrollViewer>
 </UserControl>

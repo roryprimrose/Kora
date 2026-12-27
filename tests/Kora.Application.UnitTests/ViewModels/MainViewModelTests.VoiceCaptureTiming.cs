@@ -30,6 +30,7 @@ public sealed partial class MainViewModelTests
         f.CaptureTimingPreferences.Writes.Should().Be(0);
         await model.ConfirmVoiceTimingCommand.ExecuteAsync();
         f.CaptureTimingPreferences.Value.Should().Be(new VoiceCaptureTiming(5, 15, 1, 40));
+        model.VoiceTimingIssue.Should().BeEmpty();
         model.HasVoiceTimingReview.Should().BeFalse();
         await f.RunAsync("set settings.speech-audio.input.reply-start-wait to 20");
         await f.RunAsync("confirm voice.timing");
@@ -85,6 +86,7 @@ public sealed partial class MainViewModelTests
         using var model = f.ViewModel;
         await model.InitializeAsync();
         model.BindSpeechInputNativeLifetime(static () => true);
+        model.VoiceTimingIssue.Should().StartWith(configured ? "Speech input isn't ready yet." : "The saved capture timings couldn't be read");
         model.VoiceTimingStatus.Should().Be(configured
             ? "Using the default timings. Speech input isn't ready yet. Check the speech input profile and components in Settings > Speech & audio."
             : "The saved capture timings couldn't be read, so voice capture is off. Check the timing settings under Speech & audio before changing them.");

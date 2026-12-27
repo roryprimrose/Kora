@@ -40,6 +40,7 @@ public sealed partial class MainViewModelTests
         await f.ViewModel.SaveGlobalPttCommand.ExecuteAsync();
         applied.Should().Equal(null, GlobalPttShortcut.ControlShiftF9);
         f.ViewModel.EffectiveGlobalPttShortcut.Should().Be(GlobalPttShortcut.ControlShiftF9);
+        f.ViewModel.GlobalPttStatus.Should().Be("Registration test readback.");
         await f.RunAsync("get global push-to-talk shortcut");
         f.ViewModel.Transcript.Should().Contain("Control Shift F9").And.Contain("Registration test readback");
         await f.RunAsync("set global push-to-talk to Control C");

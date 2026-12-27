@@ -40,11 +40,15 @@ public sealed partial class SessionsConversationTests
                 const string body = "  unrelated original e\u0301🙂\r\nsame bytes  ";
                 window.FindControl<TextBox>("NewRequestBody")!.Text = body;
                 composer.Body.Should().Be(body);
+                var attempt = window.FindControl<TextBlock>("CreationAttempt")!;
+                attempt.IsEffectivelyVisible.Should().BeFalse();
                 window.FindControl<Button>("SubmitNewRequest")!.IsEnabled.Should().BeFalse();
                 window.FindControl<Button>("CreateTarget")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await window.Operation;
                 var target = composer.Target!;
                 target.Authority.SessionId.Should().NotBe(previous);
+                attempt.IsEffectivelyVisible.Should().BeTrue();
+                attempt.Text.Should().Contain(composer.Creation!.Request.RequestId.Value.ToString("D"));
                 model.TargetLabel.Should().Contain(target.Authority.SessionId.Value.ToString("D"))
                     .And.Contain("New session").And.Contain("generation 1").And.Contain("metadata revision 1");
                 f.Count("conversation_messages").Should().Be(0);
@@ -59,6 +63,7 @@ public sealed partial class SessionsConversationTests
                 message.Request.Should().Be(composer.Submission);
                 message.Outcome.Should().Be(Kora.Core.Dependencies.ModelTurnOutcome.Unavailable);
                 composer.Status.Should().Contain("HOST Unavailable").And.Contain("UnregisteredModel");
+                window.FindControl<StackPanel>("RequestAnswer")!.IsEffectivelyVisible.Should().BeFalse();
                 composer.Body.Should().BeEmpty();
                 composed.Model.ComposerBody.Should().Be("dirty named buffer never transferred");
                 composed.Model.SelectedSessionRecord!.Authority.SessionId.Should().Be(previous);

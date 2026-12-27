@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Avalonia.Controls;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AwesomeAssertions;
 using Kora.Application.Configuration;
@@ -21,6 +22,49 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class PlaybackVolumeUiContractTests
 {
+    [Fact]
+    public Task VolumeShowsThePercentageOnceAndRestoresRecoveryWhenTheValueIsUnconfirmed() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new NativeUxFixtureSession(Path.GetTempPath());
+            var store = new AudioControlTestStore();
+            await using var admission = new AudioControlAdmission(store, store, new(store));
+            var preferences = new LocalPlaybackVolumePreferences(f);
+            await using var playback = new PlaybackData();
+            var volume = new PlaybackVolumeConfigurationService(preferences, playback, admission, new VolumeAudit());
+            using var settings = new AudioPlaybackSettings(new AvaloniaUiDispatcher(),
+                NullLogger<AudioPlaybackSettings>.Instance, volume);
+            await f.InitializeAsync(null, audioPlaybackSettings: settings);
+            using var controller = new SettingsWindowController(f.Main, NullLogger<SettingsWindowController>.Instance);
+            controller.Navigate(SettingsSection.SpeechAudio, static () => true);
+            var window = SettingsWindow(controller);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var field = window.GetVisualDescendants().OfType<SettingsSlider>()
+                .Single(item => string.Equals(item.Label, "Volume", StringComparison.Ordinal));
+            var card = field.GetVisualAncestors().OfType<Border>().First(item => SettingsSearch.GetId(item).Length > 0);
+            string?[] VisibleText() => card.GetVisualDescendants().OfType<TextBlock>()
+                .Where(block => block.IsEffectivelyVisible).Select(block => block.Text).ToArray();
+
+            f.Main.SelectedPlaybackVolume = 16;
+            await f.Main.SavePlaybackVolumeCommand.ExecuteAsync();
+            Dispatcher.UIThread.RunJobs();
+            preferences.Load().Should().Be(new PlaybackVolume(16));
+            VisibleText().Where(text => text?.Contains("16%", StringComparison.Ordinal) == true).Should().Equal("16%");
+            VisibleText().Should().NotContain(text => text != null && text.Contains("Saved on this device", StringComparison.Ordinal));
+            VisibleText().Should().Contain(text => text != null && text.Contains("At 0%, responses appear on screen only", StringComparison.Ordinal));
+
+            volume.HoldUnavailable();
+            Dispatcher.UIThread.RunJobs();
+            VisibleText().Should().Contain(text => text != null && text.Contains("unconfirmed", StringComparison.Ordinal)
+                && text.Contains("refresh", StringComparison.Ordinal));
+            await f.Main.RefreshPlaybackVolumeCommand.ExecuteAsync();
+            Dispatcher.UIThread.RunJobs();
+            f.Main.SavedPlaybackVolume.Should().Be(16);
+            VisibleText().Should().NotContain(text => text != null && text.Contains("unconfirmed", StringComparison.Ordinal));
+            VisibleText().Where(text => text?.Contains("16%", StringComparison.Ordinal) == true).Should().Equal("16%");
+        });
+
     [Theory]
     [InlineData("hide")]
     [InlineData("close")]

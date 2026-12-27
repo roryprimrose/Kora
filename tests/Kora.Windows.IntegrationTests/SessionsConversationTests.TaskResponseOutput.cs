@@ -70,7 +70,8 @@ public sealed partial class SessionsConversationTests
                 panel.GetLogicalDescendants().OfType<Button>().Single(button => string.Equals(button.Name, "ConfirmTaskOutput", StringComparison.Ordinal))
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await panel.Operation;
-                model.ConversationStatus.Should().Contain("Kora answered your message.");
+                model.ConversationStatus.Should().Contain("Kora answered your message.").And.Contain("Your next messages use your usual settings.");
+                model.ShowsConversationStatus.Should().BeTrue("the one-message output outcome is separate from the answer");
                 var retained = model.ConversationMessages.Single();
                 retained.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
                 retained.Body.Should().Be(body);

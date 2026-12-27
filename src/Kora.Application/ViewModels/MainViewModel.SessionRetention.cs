@@ -74,8 +74,7 @@ public sealed partial class MainViewModel
             var current = sessionRetentionConfiguration.Settings;
             SelectedSessionArchiveDays = current.ArchiveDays;
             SelectedSessionDeleteDays = current.DeleteDays;
-            SessionRetentionStatus = $"Archive after {current.ArchiveDays} idle days; delete after {current.DeleteDays} idle days. "
-                + "Applies to new sessions or after activity in an existing session. Existing dates are not changed immediately.";
+            SessionRetentionStatus = "Applies to new sessions or after activity in an existing session. Existing dates are not changed immediately.";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
             or InvalidOperationException or ArgumentOutOfRangeException)

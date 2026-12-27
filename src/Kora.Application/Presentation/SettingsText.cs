@@ -101,23 +101,25 @@ internal static class SettingsText
         ? $"{ProviderMode(mode)} for new sessions. {Source(state.Source)}"
         : Unavailable(state.Recovery);
 
-    public static string Describe(InCallFeedbackCommandResult state) => state.Available && state.Desired is { } mode
-        ? $"{CallFeedback(mode)}. {Source(state.Source)}"
-            + (state.Applied ? " Applies to the current call." : " Not currently applied.")
+    public static string Describe(InCallFeedbackCommandResult state, InCallFeedbackMode? selected = null) => state.Available && state.Desired is { } mode
+        ? (selected == mode ? string.Empty : $"{CallFeedback(mode)}. ")
+            + (state.Applied ? "Applies to the current call." : "Not currently applied.")
             + (state.MandatoryVisual ? " The full response must remain on screen." : string.Empty)
         : Unavailable(state.Recovery);
 
-    public static string Describe(SpeechTextState state) => state.Available && state.Effective is { } mode
-        ? (mode switch
+    public static string Describe(SpeechTextState state)
+    {
+        if (!state.Available || state.Effective is null) { return Unavailable(state.Recovery); }
+        var status = state.Effective == SpeechTextMode.CurrentSentence
+            ? "Sentence captions are saved but unavailable. The complete answer remains on screen. Choose Show spoken words to see the full spoken text."
+            : string.Empty;
+        if (state.SavedCaptionOptions?.WordEmphasis == true)
         {
-            SpeechTextMode.Off => "Captions are off. ",
-            SpeechTextMode.CurrentSentence => "Sentence captions are saved but unavailable. The complete answer remains on screen. Choose Show spoken words to see the full spoken text. ",
-            _ => "Show the words I speak. ",
-        }) + Source(state.Source)
-            + (state.SavedCaptionOptions?.WordEmphasis == true
-                ? " Word emphasis is saved but unavailable. To remove this preference, choose Clear saved word emphasis in the Speech captions menu."
-                : string.Empty)
-        : Unavailable(state.Recovery);
+            status += (status.Length > 0 ? " " : string.Empty)
+                + "Word emphasis is saved but unavailable. To remove this preference, choose Clear saved word emphasis in the Speech captions menu.";
+        }
+        return status;
+    }
 
     public static string Describe(ProviderProfileConfigurationState state, ProviderCapabilityCatalogue? catalogue = null)
     {

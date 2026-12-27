@@ -75,6 +75,7 @@ public sealed partial class MainViewModelTests
             await f.ViewModel.ReviewConversationExecutionCommand.ExecuteAsync();
         }
         f.ViewModel.ConversationExecutionStatus.Should().Contain("2 -> 1").And.Contain("not qualified effective capacity");
+        f.ViewModel.ShowConversationExecutionStatus.Should().BeTrue();
         f.ConversationExecutionPreferences.Writes.Should().Be(0);
         f.ViewModel.CanConfirmConversationExecution.Should().BeTrue();
         if (typed) { await f.RunAsync("confirm settings.responses.execution.execution-maximum"); }
@@ -126,6 +127,7 @@ public sealed partial class MainViewModelTests
         if (boundary is "missing")
         {
             f.ViewModel.ConversationExecutionStatus.Should().Be("Conversation execution settings aren't available in this app instance. There is no available setup action here.");
+            f.ViewModel.ShowConversationExecutionStatus.Should().BeTrue();
             f.ViewModel.CanConfirmConversationExecution.Should().BeFalse();
         }
         if (boundary is "owner") { f.ViewModel.BindCallOwnershipGate(static () => false); }

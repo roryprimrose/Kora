@@ -275,10 +275,12 @@ public sealed partial class MainViewModelTests
         fixture.OutputConfiguration!.Get(0).Effective.Should().Be("other");
         fixture.ViewModel.IsSpeechOutputAvailable.Should().BeTrue();
         fixture.ViewModel.OutputDeviceAvailabilityMessage.Should().Contain("follows the Windows default");
+        fixture.ViewModel.AudioOutputConfigurationStatus.Should().Be(fixture.ViewModel.OutputDeviceAvailabilityMessage);
         fixture.TextToSpeech.OutputDevices = [];
         await PublishTopologyAsync(fixture, 2);
         fixture.OutputConfiguration.Get(0).Effective.Should().BeNull();
         fixture.ViewModel.OutputDeviceAvailabilityMessage.Should().Contain("unavailable");
+        fixture.ViewModel.AudioOutputConfigurationStatus.Should().Contain("Speaker unavailable").And.Contain("no endpoint");
         fixture.ViewModel.IsSpeechOutputAvailable.Should().BeFalse();
         fixture.TextToSpeech.SpeakCalls.Should().Be(speechCalls);
         fixture.AudioPreferences.OutputDeviceId.Should().BeNull();
@@ -454,7 +456,9 @@ public sealed partial class MainViewModelTests
         await fixture.Dispatcher.LastInvocation;
         await fixture.ViewModel.ExecuteOutputDeviceCommandAsync(new(AppearanceCommandOperation.Reset), SecurityAuditInitiator.VoiceCommand, TestContext.Current.CancellationToken);
         fixture.ViewModel.ResponseTitle.Should().Be("Output preference not confirmed.");
-        fixture.ViewModel.AudioOutputConfigurationStatus.Should().Contain("Using the default");
+        fixture.OutputConfiguration!.Get(0).Source.Should().Be("default");
+        fixture.ViewModel.AudioOutputConfigurationStatus.Should().Contain("Using the default")
+            .And.Contain("not confirmed").And.Contain("Refresh and inspect saved state");
         using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Application, HostOperation.Request))
         {
             await fixture.ViewModel.ExecuteOutputDeviceCommandAsync(new(AppearanceCommandOperation.Set, "0"), SecurityAuditInitiator.VoiceCommand, TestContext.Current.CancellationToken);

@@ -48,7 +48,8 @@ public sealed partial class MainViewModel
         internal Func<bool> SkillQuestionEligible { get; init; } = static () => false;
     }
 
-    public string ManualCallConfigurationStatus => manualCallControl is null
+    public bool HasManualCallControl => manualCallControl is not null;
+    public string ManualCallConfigurationStatus => !HasManualCallControl
         ? "Manual call controls are unavailable. Call protections remain active."
         : CallStateStatus;
     public Kora.Application.Infrastructure.AsyncCommand GetManualCallStatusCommand { get; }

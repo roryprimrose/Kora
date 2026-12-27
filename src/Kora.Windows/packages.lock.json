@@ -4,9 +4,9 @@
     "net11.0-windows10.0.19041": {
       "Anthropic": {
         "type": "Direct",
-        "requested": "[13.20.0, )",
-        "resolved": "13.20.0",
-        "contentHash": "Fb8J30eNlfLmGkoWeSm4qHLJcUwfHQqcr6NjZmZ88p6GgsKuTT83Q359g2Kf4xOGECqTVfgixoHEOPSvgvXMbQ==",
+        "requested": "[13.23.0, )",
+        "resolved": "13.23.0",
+        "contentHash": "0zwBBvF/v3C/2mAQPYt1fJIgUc2CMAaDbztCKqg2flL0JFqeOMOiXFtwhDxQlchiICNiIqGW+P4vHrynAqlENQ==",
         "dependencies": {
           "Microsoft.Extensions.AI.Abstractions": "10.5.1"
         }
@@ -28,15 +28,15 @@
       },
       "Meziantou.Analyzer": {
         "type": "Direct",
-        "requested": "[3.0.354, )",
-        "resolved": "3.0.354",
-        "contentHash": "YNLhRctGEHazSMLbG9mwHjt4Tyl7r2Qd/dZl4OclI0NO2t25M+ZrH/93rDfKKLcWhOGrUjYpBKJYazihnPeMDg=="
+        "requested": "[3.0.359, )",
+        "resolved": "3.0.359",
+        "contentHash": "CBaezvN539ze4Sdr357ulqInzj5KpEWLNNDy+OGwLFPD64MWzG0cxylnuHteoTyFZd/97d8o8NB7qsxIfJL6TA=="
       },
       "Microsoft.Copilot.SDK": {
         "type": "Direct",
-        "requested": "[2.0.12, )",
-        "resolved": "2.0.12",
-        "contentHash": "oPz2aLt8VktEeZjecnzMuS8H49xN83kheeJlje94LzhjFCCc+jw//Lxmr2wYTjv6C39D0Zt0AxcDBH/Zx4Xz7A==",
+        "requested": "[2.0.16, )",
+        "resolved": "2.0.16",
+        "contentHash": "b18KBsW4WJ9lx3Bo21UCZQtAxpvyi7SAxXk/IXiMpQNTxSIbZNWxGQwsq83myFUh3EtW0gWtBNie0bmr2jS0WA==",
         "dependencies": {
           "Microsoft.Extensions.AI.Abstractions": "11.0.1"
         }
@@ -64,9 +64,9 @@
       },
       "Microsoft.Win32.SystemEvents": {
         "type": "Direct",
-        "requested": "[11.0.0, )",
-        "resolved": "11.0.0",
-        "contentHash": "cI7p6SRuPcNTsgoryUpb367r1DhE+69l5XZeAS1UmyU293gwkguh2LPMiCg0YlZUZxBx0CPfXqI59Q/20Dlnvg=="
+        "requested": "[11.0.1, )",
+        "resolved": "11.0.1",
+        "contentHash": "V0QFnRdBLVD0idD1Fq88jypOfAjkZEeoAlrAiszlexiUddE2yylYZqQaLjZt1J1/AaggKuTY1We6IaLxiK654Q=="
       },
       "MisakiSharp": {
         "type": "Direct",
@@ -76,23 +76,23 @@
       },
       "ModelContextProtocol.Core": {
         "type": "Direct",
-        "requested": "[2.4.0, )",
-        "resolved": "2.4.0",
-        "contentHash": "q98pZMlcxhsh0LpGXcT2ow7sGNveCPhDlJT3zJ7Cz5nNyPmPkm8P57dUIUpzv1w6qWbdSZcR/Z+RbZtNYjEmXQ==",
+        "requested": "[2.5.0, )",
+        "resolved": "2.5.0",
+        "contentHash": "GoiMvkmhSmjaE8ZpxbVjCXvtbPV7iR8bqmNZ+GwtGA9t17MXzXv2lEsy6BW1JhivkXFAJYhJ5Ph8cd+rc11FTw==",
         "dependencies": {
-          "Microsoft.Extensions.AI.Abstractions": "10.11.0"
+          "Microsoft.Extensions.AI.Abstractions": "11.1.0"
         }
       },
       "NAudio": {
         "type": "Direct",
-        "requested": "[3.3.0, )",
-        "resolved": "3.3.0",
-        "contentHash": "XSOr9vFTjY+ZxjtpD8/2MkLQLwiyd6TgdLw4GIlrBX55Gn+lDFiIkKms+d3BUftYN6sj/mrpq9HxqEYTK/ofuw==",
+        "requested": "[3.4.0, )",
+        "resolved": "3.4.0",
+        "contentHash": "DbDVOA+LboKfdVhZQAuyjZi2aV1ofgdYi+D+8IV2WchlGufJXVRPBtfxfJE0u2JbqXoAJ4Q1/lpRnQw1aCAh4Q==",
         "dependencies": {
-          "NAudio.Core": "3.3.0",
-          "NAudio.Midi": "3.3.0",
-          "NAudio.Wasapi": "3.3.0",
-          "NAudio.WinMM": "3.3.0"
+          "NAudio.Core": "3.4.0",
+          "NAudio.Midi": "3.4.0",
+          "NAudio.Wasapi": "3.4.0",
+          "NAudio.WinMM": "3.4.0"
         }
       },
       "OllamaSharp": {
@@ -144,35 +144,35 @@
       },
       "NAudio.Core": {
         "type": "Transitive",
-        "resolved": "3.3.0",
-        "contentHash": "xU3f1/5jBTfdjauhcPbjo0O1Ow+PVTPnjMo0KbV7twkWRcoY3GnVmA3mbUXxAePtJ2eUbWgteHWfFjOAvGovLg==",
+        "resolved": "3.4.0",
+        "contentHash": "O3zk7vTHEqe1escA5HSZKf8AxLVnlJd53MHrfYVsq6ejnveksW7Yg4PJzb4T1tfiNBabAY75Xng1Bfa+XOXdMQ==",
         "dependencies": {
           "System.Numerics.Tensors": "9.0.0"
         }
       },
       "NAudio.Midi": {
         "type": "Transitive",
-        "resolved": "3.3.0",
-        "contentHash": "ha7yD5Pf2YjBlk31T2ItNl/7rDHhksRjk3KVzxbT4NibVSO7C9IygO02U/pgbrE5CU3M48IvZArLYh7UPxR6QQ==",
+        "resolved": "3.4.0",
+        "contentHash": "H6WXg2BmVqT8VRz/2P+ZS1OpNm8b645s2oB7+P9m+0XSkl8UJkzvP0kRVyNMdtcpRmdSyLpsDFffqaKgCXxMvA==",
         "dependencies": {
-          "NAudio.Core": "3.3.0"
+          "NAudio.Core": "3.4.0"
         }
       },
       "NAudio.Wasapi": {
         "type": "Transitive",
-        "resolved": "3.3.0",
-        "contentHash": "wUFqmyrTHde79yzt68g/akvtVG9KDnOVFJ0Aawr07zlbwcGOQo/IWO/NTw9YJTuESl9WGgncZitx/Q7JWQaaBA==",
+        "resolved": "3.4.0",
+        "contentHash": "h7i7uyPSCQoYpI8rjmIeNRqmYNBVyhMERIXmkxvqbI8Sla82vIq6OsDmgZw8Zj3si1iutgIzyk/gCr+Pj9aM2A==",
         "dependencies": {
-          "NAudio.Core": "3.3.0"
+          "NAudio.Core": "3.4.0"
         }
       },
       "NAudio.WinMM": {
         "type": "Transitive",
-        "resolved": "3.3.0",
-        "contentHash": "8E5LCxXDftvBe3/O8fal8HbJt1LB3odYDGvWrRoyK7qTp2i0ELrOcr3ydDR0JIqhdi7AMXPosJFR1gssT5kcuw==",
+        "resolved": "3.4.0",
+        "contentHash": "6+AgTkt+XV63JWOLz51fNt2t0Q6Z3xa7CaiNNYiJBjHQSi1Tbh8ZQdmJ6koJNYI3xXoUgmYjPvWfHsi4Nap+Og==",
         "dependencies": {
-          "NAudio.Core": "3.3.0",
-          "NAudio.Midi": "3.3.0"
+          "NAudio.Core": "3.4.0",
+          "NAudio.Midi": "3.4.0"
         }
       },
       "NumSharp": {
@@ -266,9 +266,9 @@
       },
       "Microsoft.Win32.SystemEvents": {
         "type": "Direct",
-        "requested": "[11.0.0, )",
-        "resolved": "11.0.0",
-        "contentHash": "cI7p6SRuPcNTsgoryUpb367r1DhE+69l5XZeAS1UmyU293gwkguh2LPMiCg0YlZUZxBx0CPfXqI59Q/20Dlnvg=="
+        "requested": "[11.0.1, )",
+        "resolved": "11.0.1",
+        "contentHash": "V0QFnRdBLVD0idD1Fq88jypOfAjkZEeoAlrAiszlexiUddE2yylYZqQaLjZt1J1/AaggKuTY1We6IaLxiK654Q=="
       },
       "Silk.NET.OpenAL.Soft.Native": {
         "type": "Direct",
@@ -305,9 +305,9 @@
       },
       "Microsoft.Win32.SystemEvents": {
         "type": "Direct",
-        "requested": "[11.0.0, )",
-        "resolved": "11.0.0",
-        "contentHash": "cI7p6SRuPcNTsgoryUpb367r1DhE+69l5XZeAS1UmyU293gwkguh2LPMiCg0YlZUZxBx0CPfXqI59Q/20Dlnvg=="
+        "requested": "[11.0.1, )",
+        "resolved": "11.0.1",
+        "contentHash": "V0QFnRdBLVD0idD1Fq88jypOfAjkZEeoAlrAiszlexiUddE2yylYZqQaLjZt1J1/AaggKuTY1We6IaLxiK654Q=="
       },
       "Silk.NET.OpenAL.Soft.Native": {
         "type": "Direct",

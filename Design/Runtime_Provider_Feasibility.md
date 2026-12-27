@@ -81,7 +81,7 @@ are met. This cleanup retires no runtime experiment or qualification gate.
 ### Maintained external MCP SDK boundary
 
 The Windows [external client](../src/Kora.Windows/Mcp/McpHttpConnection.Sdk.cs)
-uses official `ModelContextProtocol.Core` 2.4.0 for initialization, correlation,
+uses official `ModelContextProtocol.Core` 2.5.0 for initialization, correlation,
 page requests, tools, resources and prompt retrieval. Core exposes
 [typed connection operations](../src/Kora.Core/Mcp/IMcpConnection.cs);
 Application no longer constructs external JSON-RPC requests or assigns IDs.

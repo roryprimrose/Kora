@@ -18,8 +18,13 @@ public sealed partial class MainViewModel
     public ConversationExecutionLimit SelectedConversationExecutionLimit
     {
         get => selectedConversationExecutionLimit;
-        set => SetProperty(ref selectedConversationExecutionLimit, value);
+        set
+        {
+            if (SetProperty(ref selectedConversationExecutionLimit, value)) { OnPropertyChanged(nameof(ShowConversationExecutionStatus)); }
+        }
     }
+    public bool ShowConversationExecutionStatus => conversationExecution is null || conversationExecution.Current?.Limit != SelectedConversationExecutionLimit
+        || conversationExecution.Review is not null;
     public string ConversationExecutionStatus => conversationExecution is null
         ? "Conversation execution settings aren't available in this app instance. There is no available setup action here."
         : conversationExecution.Description + (conversationExecution.Review is { } review ? "\n" + review.Description : string.Empty);
@@ -47,6 +52,7 @@ public sealed partial class MainViewModel
     private void NotifyConversationExecution()
     {
         OnPropertyChanged(nameof(ConversationExecutionStatus));
+        OnPropertyChanged(nameof(ShowConversationExecutionStatus));
         OnPropertyChanged(nameof(CanChangeConversationExecution));
         OnPropertyChanged(nameof(CanConfirmConversationExecution));
     }

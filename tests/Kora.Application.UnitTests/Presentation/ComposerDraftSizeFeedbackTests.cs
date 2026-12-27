@@ -8,27 +8,28 @@ namespace Kora.Application.UnitTests.Presentation;
 public sealed class ComposerDraftSizeFeedbackTests
 {
     [Theory]
-    [InlineData("", "valid", "empty/whitespace cannot be submitted")]
-    [InlineData(" \t\r\n", "valid", "empty/whitespace cannot be submitted")]
-    [InlineData("PRIVATE_MARKER", "valid", "valid")]
-    [InlineData("\0", "unsupported control or binary content", "unsupported control or binary content")]
-    public void FeedbackContainsOnlyMetricsAndTruthfulShape(string body, string save, string submit)
+    [InlineData("", "Enter a message that isn't blank.")]
+    [InlineData(" \t\r\n", "Enter a message that isn't blank.")]
+    [InlineData("PRIVATE_MARKER", "Size and format are valid.")]
+    [InlineData("\0", "Remove unsupported control or binary content.")]
+    public void FeedbackContainsOnlyMetricsAndTruthfulShape(string body, string feedback)
     {
         var result = ComposerDraftSizeFeedback.Format(ConversationText.Measure(body));
-        result.Should().Contain("Input shape: " + save).And.Contain("Submit shape: " + submit)
+        result.Should().StartWith(feedback).And.NotContain("Submit shape:")
             .And.Contain("16384 UTF-8 bytes / 4096 UTF-16 code units")
             .And.Contain("no scalar limit").And.Contain("credential checks");
-        result.Should().NotContain("PRIVATE_MARKER");
+        result[feedback.Length..].Should().NotContain(feedback).And.NotContain("PRIVATE_MARKER");
     }
 
     [Fact]
     public void MalformedOversizedAndUnavailableFeedbackIsNotSuccessShaped()
     {
         ComposerDraftSizeFeedback.Format(ConversationText.Measure("\ud800")).Should()
-            .Contain("Malformed Unicode").And.Contain("count unavailable")
-            .And.Contain("Input shape: ill-formed Unicode; Submit shape: ill-formed Unicode");
+            .StartWith("Malformed Unicode. Replace the invalid text.").And.Contain("count unavailable")
+            .And.NotContain("Size and format are valid.");
         ComposerDraftSizeFeedback.Format(ConversationText.Measure(new string('a', 4097))).Should()
-            .Contain("4097 UTF-8 bytes; 4097 Unicode scalars").And.Contain("Input shape: over limit; Submit shape: over limit");
+            .Contain("4097 UTF-8 bytes; 4097 Unicode scalars").And.StartWith("Draft over limit. Shorten the text.")
+            .And.NotContain("Size and format are valid.");
         ComposerDraftSizeFeedback.Format(null).Should().Contain("metrics unavailable").And.NotContain("0 UTF");
     }
 }

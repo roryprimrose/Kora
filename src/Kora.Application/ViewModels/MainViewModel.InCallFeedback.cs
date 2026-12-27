@@ -46,7 +46,7 @@ public sealed partial class MainViewModel
     public bool CanChangeInCallFeedbackNative => CanInspectInCallFeedbackNative && inCallFeedbackConfiguration!.Get().Available;
     public string InCallFeedbackStatus => inCallFeedbackConfiguration is null
         ? "Call response settings are unavailable. Call and privacy protections still apply."
-        : SettingsText.Describe(DescribeInCallFeedback());
+        : SettingsText.Describe(DescribeInCallFeedback(), SelectedInCallFeedbackChoice?.Mode);
 
     private InCallFeedbackMode DesiredInCallFeedback => inCallFeedbackConfiguration?.Get().Desired ?? InCallFeedbackRules.Default;
     public bool IsInCallFeedbackOverrideApplied => communicationPolicy.Current.EffectiveState is CallState.Active or CallState.Suspected

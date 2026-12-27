@@ -122,6 +122,10 @@ public sealed partial class SessionsConversationTests
                 model.ProvisionalAnswer.Should().Be("provisional answer");
                 model.HasProvisionalAnswer.Should().BeTrue();
                 model.RunningConversationStatus.Should().Contain("Running");
+                if (surface is "compact")
+                {
+                    window.FindControl<TextBlock>("RunningConversationMessage")!.IsEffectivelyVisible.Should().BeTrue();
+                }
                 model.CanCancelRunningConversation.Should().BeTrue();
                 operation.IsCompleted.Should().BeFalse();
                 var stored = await f.Store.ReadConversationMessageAsync(provenance.Request.SessionId,
@@ -194,6 +198,11 @@ public sealed partial class SessionsConversationTests
                     stored.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
                     model.ConversationMessages.Single().Should().Be(stored);
                     model.RunningConversationStatus.Should().Contain("Finished: Succeeded");
+                    if (surface is "compact")
+                    {
+                        window.FindControl<TextBlock>("RunningConversationMessage")!.IsEffectivelyVisible.Should().BeFalse();
+                        window.FindControl<TextBlock>("ConversationStatusMessage")!.IsEffectivelyVisible.Should().BeFalse();
+                    }
                 }
                 else { stored.AssistantResponse.Should().BeNull(); }
                 if (terminal is "cancel")

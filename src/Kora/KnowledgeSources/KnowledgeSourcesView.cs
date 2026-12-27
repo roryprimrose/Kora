@@ -177,8 +177,9 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
     private async Task LoadAsync()
     {
         RetirePresentation();
-        sources.ItemsSource = await manager.ListAsync(Eligible, lifetime.Token);
-        status.Text = "List loaded. Select one source to manage it, or one or two sources to ask a question.";
+        var loaded = await manager.ListAsync(Eligible, lifetime.Token);
+        sources.ItemsSource = loaded;
+        status.Text = loaded.Count == 0 ? "No sources yet. Enter a name and choose a folder to add one." : null;
     }
 
     private KnowledgeSource Selected() => sources.SelectedItems?.Count == 1 && sources.SelectedItem is KnowledgeSource exact ? exact

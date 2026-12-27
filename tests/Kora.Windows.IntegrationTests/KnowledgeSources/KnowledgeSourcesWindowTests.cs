@@ -273,6 +273,9 @@ public sealed class KnowledgeSourcesWindowTests
                 window.UpdateLayout();
                 try
                 {
+                    await Press(window, "Reload list");
+                    window.GetVisualDescendants().OfType<TextBlock>().Should().Contain(item =>
+                        item.Text != null && item.Text.Contains("No sources yet. Enter a name", StringComparison.Ordinal));
                     var name = window.GetVisualDescendants().OfType<TextBox>().Single(item =>
                         string.Equals(AutomationProperties.GetName(item), "Source name", StringComparison.Ordinal));
                     name.Text = "Nested";
@@ -391,6 +394,8 @@ public sealed class KnowledgeSourcesWindowTests
                 {
                     await Press(window, "Reload list");
                     var list = window.GetVisualDescendants().OfType<ListBox>().Single();
+                    window.GetVisualDescendants().OfType<TextBlock>().Should().NotContain(item =>
+                        item.Text != null && item.Text.StartsWith("List loaded.", StringComparison.Ordinal));
                     list.SelectedIndex = 0;
                     var preview = window.GetVisualDescendants().OfType<TextBox>().Single(item =>
                         string.Equals(AutomationProperties.GetName(item), "File contents", StringComparison.Ordinal));

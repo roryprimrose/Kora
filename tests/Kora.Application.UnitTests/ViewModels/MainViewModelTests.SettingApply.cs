@@ -256,13 +256,16 @@ public sealed partial class MainViewModelTests
     {
         var f = new Fixture(enableConversationExecution: true);
         await f.ViewModel.RefreshConversationExecutionCommand.ExecuteAsync();
+        f.ViewModel.ShowConversationExecutionStatus.Should().BeFalse();
         f.ViewModel.SelectedConversationExecutionLimit = f.ViewModel.ConversationExecutionLimits[0];
+        f.ViewModel.ShowConversationExecutionStatus.Should().BeTrue();
 
         await f.ViewModel.ApplyConversationExecutionCommand.ExecuteAsync();
 
         f.ConversationExecutionPreferences.Writes.Should().Be(1);
         f.ViewModel.CanConfirmConversationExecution.Should().BeFalse();
         f.ViewModel.ConversationExecutionStatus.Should().NotContain("2 -> 1");
+        f.ViewModel.ShowConversationExecutionStatus.Should().BeFalse();
     }
 
     [Fact]

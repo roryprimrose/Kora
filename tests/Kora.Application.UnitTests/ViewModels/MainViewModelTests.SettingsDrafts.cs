@@ -51,6 +51,7 @@ public sealed partial class MainViewModelTests
         var fixture = new Fixture(enableManualCallControl: enabled);
         await using var admission = fixture.OutputAdmission;
         await fixture.ViewModel.InitializeAsync();
+        fixture.ViewModel.HasManualCallControl.Should().Be(enabled);
         if (enabled) { fixture.ViewModel.ManualCallConfigurationStatus.Should().Be(fixture.ViewModel.CallStateStatus); }
         else { fixture.ViewModel.ManualCallConfigurationStatus.Should().Contain("unavailable").And.Contain("protections remain active"); }
         var serialize = typeof(MainViewModel).GetMethod("SerializeProviderFieldPreview", BindingFlags.NonPublic | BindingFlags.Instance)!;

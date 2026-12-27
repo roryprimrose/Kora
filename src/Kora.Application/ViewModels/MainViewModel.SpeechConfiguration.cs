@@ -11,6 +11,8 @@ public sealed partial class MainViewModel
 {
     private readonly SpeechConfigurationService speechConfiguration;
     private string speechSettingStatus = SpeechCommand.Syntax;
+    private bool hasSpeechSettingError;
+    private string? speechSummaryNote;
 
     public IReadOnlyList<SpeechOptionDescriptor> SpeechOptions => SpeechOptionRegistry.Options;
     public IReadOnlyList<SpeechVoice> InstalledSpeechVoices => speechConfiguration.Get().Voices;
@@ -49,6 +51,16 @@ public sealed partial class MainViewModel
     {
         get => speechSettingStatus;
         private set => SetProperty(ref speechSettingStatus, value);
+    }
+    public bool HasSpeechSettingError
+    {
+        get => hasSpeechSettingError;
+        private set => SetProperty(ref hasSpeechSettingError, value);
+    }
+    public string? SpeechSummaryNote
+    {
+        get => speechSummaryNote;
+        private set => SetProperty(ref speechSummaryNote, value);
     }
 
     public SpeechProvider? SelectedInstalledSpeechProvider
@@ -90,6 +102,8 @@ public sealed partial class MainViewModel
         SetActiveSpeechVoice(current.IsAvailable ? current.EffectiveVoice : null);
         VoiceAvailabilityMessage = current.Recovery
             ?? $"{current.EffectiveVoice!.Name} ({current.EffectiveVoice.Culture}) is selected.";
+        HasSpeechSettingError = false;
+        SpeechSummaryNote = current.SummaryLimitsRecovery;
         SpeechSettingStatus = SettingsText.Describe(current);
         UpdateSpeechProviderAvailability();
     }
@@ -121,6 +135,8 @@ public sealed partial class MainViewModel
         if (!result.Succeeded)
         {
             SpeechSettingStatus = result.Error!;
+            if (SpeechOptionRegistry.Get(proposal.Option).IsSummaryLimit) { SpeechSummaryNote = result.Error; }
+            else { HasSpeechSettingError = true; }
             ShowFailure("The speech setting was not changed.", result.Error!);
         }
         return result.Succeeded;

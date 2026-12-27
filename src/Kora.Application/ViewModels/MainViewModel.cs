@@ -1403,7 +1403,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
     public string OutputDeviceAvailabilityMessage
     {
         get => outputDeviceAvailabilityMessage;
-        private set => SetProperty(ref outputDeviceAvailabilityMessage, value);
+        private set
+        {
+            if (SetProperty(ref outputDeviceAvailabilityMessage, value)) { OnPropertyChanged(nameof(AudioOutputConfigurationStatus)); }
+        }
     }
 
     public ResponseOutputMode DefaultResponseMode
@@ -3667,7 +3670,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 "System is selected, but Windows has no active default microphone. Connect or enable a microphone, or choose an available microphone here.",
             not null when !Microphones.Contains(SelectedMicrophone) =>
                 "The saved microphone is unavailable. Choose an available microphone.",
-            not null => $"{SelectedMicrophone.Name} is selected for {AssistantName} capture.",
+            not null => string.Empty,
             null when selectedMicrophoneUnavailable =>
                 "The saved microphone is unavailable. Choose an available microphone.",
             _ => "No Windows microphone was found. Connect or enable one, then choose Refresh in microphone settings.",
@@ -3693,7 +3696,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 "System is selected, but Windows has no active default speakers or headphones. Connect or enable audio output, or choose an available device. Replies stay on screen.",
             { IsMuted: true } =>
                 $"{SelectedOutputDevice.Name} is muted or its Windows volume is zero. Unmute it or raise Windows volume, then refresh audio output. {mutedOutputStatus}",
-            not null => $"{SelectedOutputDevice.Name} is selected for {AssistantName} playback.",
+            not null => string.Empty,
             null when selectedDeviceUnavailable =>
                 "The saved speakers or headphones are unavailable. Choose an available audio output.",
             null when OutputDevices.Count == 0 =>
@@ -6065,7 +6068,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 normalizedName,
                 AssistantName,
                 StringComparison.Ordinal)
-                ? $"The current name is {AssistantName}."
+                ? string.Empty
                 : $"Use {normalizedName} for the assistant's name on screen, in speech and when addressing it.";
         }
         catch (ArgumentException)

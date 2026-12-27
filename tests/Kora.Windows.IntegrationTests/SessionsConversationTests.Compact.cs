@@ -112,6 +112,9 @@ public sealed partial class SessionsConversationTests
                 model.ConversationMessages.Should().BeEmpty();
                 model.CanSubmitConversation.Should().BeFalse();
                 model.ComposerTarget.Should().Contain("Select a session");
+                var status = compact.FindControl<TextBlock>("ConversationStatusMessage")!;
+                status.IsEffectivelyVisible.Should().BeFalse("the composer already prompts for a session");
+                compact.FindControl<TextBlock>("RunningConversationMessage")!.IsEffectivelyVisible.Should().BeFalse();
                 f.Count("conversation_drafts").Should().Be(0);
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
@@ -137,6 +140,8 @@ public sealed partial class SessionsConversationTests
                 model.ComposerBody.Should().BeEmpty();
                 if (workspaceFirst)
                 {
+                    status.IsEffectivelyVisible.Should().BeTrue();
+                    status.Text.Should().Be(model.ConversationStatus);
                     Click(compact, "ReadConversation");
                     await compact.ConversationOperation;
                 }

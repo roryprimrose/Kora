@@ -34,6 +34,7 @@ internal sealed partial class NewRequestViewModel : ObservableObject, IDisposabl
     public bool CanReview => Composer.CanReview;
     public bool CanSubmit => Composer.CanSubmit;
     public bool CanInspect => Composer.CanInspectAttempt;
+    public bool HasCreationAttempt => Composer.Creation is not null;
     public string TargetLabel => Composer.Target is { } target
         ? "Exact created / observed target: " + target.Authority.SessionId.Value.ToString("D")
             + " | name: " + (target.Metadata?.Name.Value ?? "Unnamed")
@@ -63,7 +64,7 @@ internal sealed partial class NewRequestViewModel : ObservableObject, IDisposabl
             return;
         }
         foreach (var name in new[] { nameof(Body), nameof(ReviewedBody), nameof(Status), nameof(AssistantAnswer), nameof(CanEdit),
-            nameof(CanCreate), nameof(CanReview), nameof(CanSubmit), nameof(CanInspect), nameof(TargetLabel), nameof(AttemptLabel) })
+            nameof(CanCreate), nameof(CanReview), nameof(CanSubmit), nameof(CanInspect), nameof(HasCreationAttempt), nameof(TargetLabel), nameof(AttemptLabel) })
         { OnPropertyChanged(name); }
     }
 

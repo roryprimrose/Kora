@@ -598,6 +598,9 @@ public sealed class SettingsChoiceLoadingTests
                 f.Main.ProviderServiceChoices.Select(choice => choice.Service).Should()
                     .Equal(ProviderService.Unset, ProviderService.Local, ProviderService.Copilot, ProviderService.Claude);
                 browser.ShowFilter("Models");
+                // Returning to Models from a section prepares its choices again; model changes wait for that to finish.
+                await window.View.ProviderChoicesOperation;
+                Dispatcher.UIThread.RunJobs();
                 browser.IsSettingVisible("settings.models.claude.account").Should().BeTrue();
                 f.Main.HostedModelsEnabled = false;
                 await f.Main.PreferenceUpdate;

@@ -75,7 +75,7 @@ internal sealed partial class SessionsViewModel
         get => !closed && access.CanInspect && composerControl == access.ControlRevision ? composerBody : string.Empty;
         set
         {
-            if (closed || !access.CanInspect || conversationBusy || protectingComposer) { return; }
+            if (closed || !access.CanInspect || conversationBusy || protectingComposer || selected is { Authority.IsActive: false }) { return; }
             if (selected is null)
             {
                 if (value.Length != 0)

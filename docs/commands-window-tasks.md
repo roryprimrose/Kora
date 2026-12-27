@@ -128,7 +128,7 @@ history. No typed/voice `session delete` or model deletion tool is admitted.
 Alternatively, select one conversation in Sessions and say `Kora, review session disposition selected`, using your current assistant name. Kora reads the selected conversation's name before opening its exact preview. No selection, changed selection, closed window or replaced Sessions model refuses the route; names and the current question are never selectors.
 Use `confirm session disposition selected` separately for the same open review, with the current assistant name outside an automatic reply window. Both commands also accept original typed input. Changing the selection never substitutes a different target into the open confirmation.
 
-The question names the session and warns what you'll lose. Expand **What will be deleted and kept** for the exact ID, label, generation, metadata revision, inventory counts, retained records and exclusions. Opening the preview speaks no private inventory and sends nothing to a model.
+The question names the session and warns what you'll lose. Expand **What will be deleted and kept** for the exact ID, label, generation, metadata revision, inventory counts, retained records and exclusions. Opening the preview speaks no private inventory and sends nothing to a model. (The shorter question from a session's **Delete session** icon or menu omits this list; see [what deleting a session removes and keeps](sessions-window.md#what-deleting-a-session-removes-and-keeps).)
 
 Review removes nothing. Choose **Cancel** to keep the conversation. To confirm, choose **Delete session**, or use `confirm session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` matching the already-open preview. Original typed input and current-name activated voice share the same single-use confirmation. Before a spoken confirmation commits, Kora reads the conversation name, every inventory count and the logical scope/exclusions through the speech/privacy policy. Forbidden or interrupted readback refuses the spoken route. Protected calls refuse command confirmation; changes to source, selection, preview, name, consent or private ownership prevent stale execution. Typed confirmation uses the already-displayed review without speech. Audit retains the actual input channel, never relabels voice as native UI, and contains no conversation content. `session delete` and model deletion tools remain unavailable.
 
@@ -169,6 +169,13 @@ commands and how to continue when another page is available. The full syntax is 
 
 Select one conversation in Sessions to use `session status selected`, `session done selected`, `session resume selected` or `session rename selected "<name>"`. Voice first reads back the conversation name, current state and proposed effect. Done, resume and rename then require a separate exact `confirm session lifecycle` or `cancel session lifecycle` within two minutes; generic yes is not confirmation.
 The confirmation rechecks the same selection, generation and metadata revision. Selection, owner, privacy, speech-policy or call changes refuse stale work; no name matching or replacement target is used. Lifecycle changes retain the existing idle-work and pending-question gates, scoped-grant and memory invalidation, and original-channel audit.
+
+Marking a conversation done keeps its unsent message without sending it. Resume that conversation to edit the message again. A different conversation never receives it.
+
+You can use `session done` or `session resume` without retrying a timed-out
+request if Kora can verify that all its work stopped and no action that could
+make changes was sent. The timeout stays recorded. Other unfinished or uncertain
+work and pending questions still block the change.
 
 `session history selected [next]` and `session search selected "<query>" [next]` show a private numbered page. Use `session get <number>` for one event from that page. Voice reads only the conversation name and a content-free disclosure notice, never history, search queries or retained event contents. Numbers and continuations refuse after selection, metadata, lifecycle or history-head changes; request a fresh first page. Exact GUID forms remain unchanged.
 

@@ -29,6 +29,7 @@ using Kora.Windows.Storage;
 using Kora.Windows.IntegrationTests.Storage;
 
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kora.Windows.IntegrationTests;
@@ -233,7 +234,7 @@ public sealed partial class SessionLifecycleSidebarTests
     {
         await HeadlessSession.RunAsync(async () =>
         {
-            await using var f = new Fixture();
+            await using var f = new Fixture(isolated: true, reopenedAccess: true);
             await f.Initialize();
             await f.Select(f.Target);
             f.Model.ComposerBody = "target unsent";
@@ -261,13 +262,21 @@ public sealed partial class SessionLifecycleSidebarTests
             f.Window.MouseDown(point, MouseButton.Left);
             tick.IsPressed.Should().BeTrue();
             f.Window.MouseUp(point, MouseButton.Left);
-            await f.Settle();
-            f.Model.Status.Should().Contain("unsent").And.Contain("Discard unsent message");
+            await SettleList(f);
+            f.Model.Status.Should().BeEmpty();
             f.Model.SelectedSessionRecord.Should().Be(f.Other);
             f.Model.ComposerBody.Should().Be("other unsent");
-            (await f.Native.Interactions.ReadMetadataAsync(f.Target.Authority.SessionId, f.Native.Token)).Authority.Should().Be(f.Target.Authority);
-            await f.Select(f.Target);
+            var done = await f.Native.Interactions.ReadMetadataAsync(f.Target.Authority.SessionId, f.Native.Token);
+            done.Authority.IsActive.Should().BeFalse();
+            await f.Choose(f.RightClick(done), "Restore session");
+            await SettleList(f);
+            f.Model.SelectedSessionRecord.Should().Be(f.Other);
+            f.Model.ComposerBody.Should().Be("other unsent");
+            var restored = await f.Native.Interactions.ReadMetadataAsync(done.Authority.SessionId, f.Native.Token);
+            restored.Authority.IsActive.Should().BeTrue();
+            await f.Select(restored);
             f.Model.ComposerBody.Should().Be("target unsent");
+            f.Model.CanCompose.Should().BeTrue();
             await f.Select(f.Other);
             f.Model.ComposerBody.Should().Be("other unsent");
         });
@@ -351,13 +360,13 @@ public sealed partial class SessionLifecycleSidebarTests
         await HeadlessSession.RunAsync(async () =>
         {
             await using var f = new Fixture(isolated: true);
-            await f.Initialize();
+            await f.Initialize(doneInput: "kept done-session input");
             await f.Select(f.Target);
             f.Model.ComposerBody = "active unsent input";
             f.Model.SessionFilter = filter;
             await f.Settle();
             await f.Select(f.Done);
-            f.Model.ComposerBody = "kept done-session input";
+            f.Model.ComposerBody.Should().BeEmpty();
             await f.Collapse();
             var selected = f.Model.SelectedSessionRecord;
             var rows = f.Model.Sessions.ToArray();
@@ -381,7 +390,7 @@ public sealed partial class SessionLifecycleSidebarTests
             f.View.FindControl<Button>("SwitcherNewChat")!.IsEnabled.Should().BeTrue();
             changes.Should().BeEmpty("opening reads compact metadata without broadcasting expanded/model changes");
             f.Model.SelectedSessionRecord.Should().BeSameAs(selected);
-            f.Model.ComposerBody.Should().Be("kept done-session input");
+            f.Model.ComposerBody.Should().BeEmpty();
             f.View.FindControl<TextBlock>("SessionSwitcherTitle")!.Text.Should().Be(title);
             (f.Native.Main.ResponseTitle, f.Native.Main.ResponseBody).Should().Be(response);
             f.View.ModelPreparationOperation.Should().BeSameAs(preparation);
@@ -409,6 +418,11 @@ public sealed partial class SessionLifecycleSidebarTests
             f.Model.SelectedSessionRecord!.Authority.Should().Be(f.Target.Authority);
             f.Model.ComposerBody.Should().Be("active unsent input");
             f.Menu.IsOpen.Should().BeFalse("keyboard activation chooses the actual Active menu button");
+            f.Window.FindControl<Button>("ExpandSessions")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await f.Settle();
+            await f.Select(f.Done);
+            await f.Click("ResumeDoneConversation");
+            f.Model.ComposerBody.Should().Be("kept done-session input");
             f.Admission.Calls.Should().Be(0);
         });
     }
@@ -631,11 +645,6 @@ public sealed partial class SessionLifecycleSidebarTests
             await f.Select(f.Target);
             f.Model.ComposerBody = "target unsent";
             await f.Click("ChatMarkSessionDone");
-            f.Model.Status.Should().Contain("unsent");
-            f.Model.ComposerBody.Should().Be("target unsent");
-            (await f.Native.Interactions.ReadMetadataAsync(f.Target.Authority.SessionId, f.Native.Token)).Authority.IsActive.Should().BeTrue();
-            f.Model.ComposerBody = string.Empty;
-            await f.Click("ChatMarkSessionDone");
             await f.Settle();
             f.Model.Status.Should().BeEmpty();
             var done = await f.Native.Interactions.ReadMetadataAsync(f.Target.Authority.SessionId, f.Native.Token);
@@ -652,6 +661,7 @@ public sealed partial class SessionLifecycleSidebarTests
             await f.Click("ResumeDoneConversation");
             await f.Settle();
             f.Model.CanCompose.Should().BeTrue(f.Model.Status);
+            f.Model.ComposerBody.Should().Be("target unsent");
             (await f.Native.Interactions.ReadMetadataAsync(f.Target.Authority.SessionId, f.Native.Token)).Authority.IsActive.Should().BeTrue();
             f.Model.SessionFilter = SessionListFilter.All;
             await f.Settle();
@@ -1078,10 +1088,10 @@ public sealed partial class SessionLifecycleSidebarTests
             f.Model.ComposerBody = "kept until confirmed";
             await f.Click("ChatDeleteSession");
             f.Model.HasSessionDeleteReview.Should().BeTrue();
-            f.Model.SessionDeletePrompt.Should().Contain(f.Target.Metadata!.Name.Value);
-            f.Model.SessionDeleteReviewText.Should().Contain("haven't sent").And.Contain("Always permissions")
-                .And.Contain("provider copies").And.Contain("cannot be undone").And.NotContain("SQLite");
-            f.Model.Detail.Should().Contain("Perpetual grants").And.Contain("knowledge-source bindings");
+            var prompt = "Delete \"" + f.Target.Metadata!.Name.Value + "\"?";
+            OrdinaryQuestion();
+            f.Model.Detail.Should().Contain("Perpetual grants").And.Contain("knowledge-source bindings",
+                "the spoken readback still uses the full inventory even though the question doesn't show it");
             f.Model.CanCompose.Should().BeFalse();
             f.DeleteQuestion.FindControl<Button>("CancelSessionDelete")!.IsFocused.Should().BeTrue();
             (await f.Native.Interactions.ReadHistoryAsync(f.Target.Authority.SessionId, null, 25, f.Native.Token)).Disposed.Should().BeFalse();
@@ -1091,6 +1101,23 @@ public sealed partial class SessionLifecycleSidebarTests
             f.Model.ComposerBody.Should().Be("kept until confirmed");
             f.Model.HasSessionDeleteReview.Should().BeFalse();
             f.Model.CanCompose.Should().BeTrue();
+
+            // A command-opened review keeps its full text and details, and the next ordinary review is short again.
+            (await f.Model.ReviewDispositionAsync(new(f.Target.Authority.SessionId.Value, f.Target.Authority.Generation.Value,
+                f.Target.Metadata.Revision.Value), RequestOrigin.LocalUi, () => true, () => true, f.Native.Token)).Should().BeTrue();
+            await f.Settle();
+            f.Model.HasSessionDeleteReview.Should().BeTrue();
+            f.Model.HasSessionDeleteDetails.Should().BeTrue();
+            f.Model.SessionDeleteReviewText.Should().Contain("haven't sent").And.Contain("provider copies").And.Contain("cannot be undone");
+            f.DeleteQuestion.FindControl<Expander>("Inventory")!.IsEffectivelyVisible.Should().BeTrue();
+            f.DeleteQuestion.FindControl<Button>("ConfirmSessionDelete")!.Content.Should().Be("Delete session");
+            await f.Click("CancelSessionDelete");
+            f.Model.HasSessionDeleteReview.Should().BeFalse();
+            await f.Click("ChatDeleteSession");
+            OrdinaryQuestion();
+
+            await f.Click("CancelSessionDelete");
+            f.Model.ComposerBody.Should().Be("kept until confirmed");
             await f.Click("ChatDeleteSession");
             await f.Click("ConfirmSessionDelete");
             await f.Settle();
@@ -1098,6 +1125,29 @@ public sealed partial class SessionLifecycleSidebarTests
             (await f.Native.Interactions.ReadHistoryAsync(f.Target.Authority.SessionId, null, 25, f.Native.Token)).Disposed.Should().BeTrue();
             (await f.Native.Interactions.ReadMetadataAsync(f.Other.Authority.SessionId, f.Native.Token)).Authority.Should().Be(f.Other.Authority);
             f.Model.Sessions.Should().NotContain(row => row.Authority.SessionId == f.Target.Authority.SessionId);
+
+            void OrdinaryQuestion()
+            {
+                f.Model.HasSessionDeleteDetails.Should().BeFalse();
+                f.Model.SessionDeletePrompt.Should().Be(prompt);
+                f.Model.SessionDeleteReviewText.Should().Be("You can't undo this.", "the ordinary question has no unsent-message or inventory text");
+                f.DeleteQuestion.FindControl<Expander>("Inventory")!.IsEffectivelyVisible.Should().BeFalse();
+                f.DeleteQuestion.GetVisualDescendants().OfType<TextBlock>()
+                    .Where(text => text.IsEffectivelyVisible && text.FindAncestorOfType<Button>() is null)
+                    .Select(text => text.Text).Should().Equal(prompt, "You can't undo this.");
+                f.DeleteQuestion.GetVisualDescendants().OfType<Button>().Where(button => button.IsEffectivelyVisible)
+                    .Select(button => button.Content).Should().Equal("Cancel", "Delete");
+                var automation = new List<string?>();
+                void Collect(AutomationPeer peer)
+                {
+                    automation.Add(peer.GetName());
+                    foreach (var child in peer.GetChildren()) { Collect(child); }
+                }
+                Collect(ControlAutomationPeer.CreatePeerForElement(f.DeleteQuestion));
+                automation.Should().NotContain(name => name != null && (name.Contains("inventory", StringComparison.OrdinalIgnoreCase)
+                    || name.Contains("deleted and kept", StringComparison.Ordinal) || name.Contains("Perpetual", StringComparison.Ordinal)));
+                f.DeleteQuestion.FindControl<Button>("CancelSessionDelete")!.IsFocused.Should().BeTrue();
+            }
         });
     }
 
@@ -1214,15 +1264,19 @@ public sealed partial class SessionLifecycleSidebarTests
     private sealed class Fixture : IAsyncDisposable
     {
         private readonly bool isolated;
+        private readonly bool reopenedAccess;
         private readonly IWorkbenchPlacementPreferences? placementPreferences;
-        internal Fixture(bool isolated = false, IWorkbenchPlacementPreferences? placementPreferences = null, bool exactGrants = false)
+        internal Fixture(bool isolated = false, IWorkbenchPlacementPreferences? placementPreferences = null, bool exactGrants = false,
+            bool reopenedAccess = false)
         {
             this.isolated = isolated;
+            this.reopenedAccess = reopenedAccess;
             this.placementPreferences = placementPreferences;
             Native = new(Path.GetFullPath("."), silentCaption: !exactGrants, exactGrants: exactGrants, interactionCheckpoint: Gate);
         }
 
         internal CommitGate Gate { get; } = new();
+        internal StaleCheckLogger Logger { get; } = new();
         internal NativeUxFixtureSession Native { get; }
         internal Admission Admission { get; } = new();
         internal SessionsWindowController Controller { get; private set; } = null!;
@@ -1250,8 +1304,14 @@ public sealed partial class SessionLifecycleSidebarTests
             return grants;
         }
 
-        internal async Task Initialize()
+        internal async Task Initialize(string? doneInput = null)
         {
+            if (reopenedAccess)
+            {
+                // Production access has a nonzero revision once bound; reach one before the desktop starts.
+                Native.Access.SetOpen(false);
+                Native.Access.SetOpen(true);
+            }
             await Native.InitializeAsync();
             if (isolated)
             {
@@ -1264,13 +1324,13 @@ public sealed partial class SessionLifecycleSidebarTests
             Target = await Native.Sessions.CreateAsync(new("Target conversation"), RequestOrigin.LocalUi, Native.Token);
             Other = await Native.Sessions.CreateAsync(new("Other conversation"), RequestOrigin.LocalUi, Native.Token);
             var done = await Native.Sessions.CreateAsync(new("Done conversation"), RequestOrigin.LocalUi, Native.Token);
-            Done = done with { Authority = await Native.Sessions.ChangeLifecycleAsync(done.Authority.SessionId,
-                done.Authority.Generation, false, RequestOrigin.LocalUi, Native.Token) };
+            Done = doneInput is null ? done with { Authority = await Native.Sessions.ChangeLifecycleAsync(done.Authority.SessionId,
+                done.Authority.Generation, false, RequestOrigin.LocalUi, Native.Token) } : done;
             var conversation = new SessionConversationService(Native.Interactions, Native.Interactions, Native.Sessions,
                 Native.Access, Admission, Native.Time, NullLogger<SessionConversationService>.Instance);
             responses = new(Native.Main, NullLogger<ResponseWindowController>.Instance, placementPreferences: placementPreferences);
             Controller = new(Native.Main, Native.Sessions, Native.Evidence, Native.Access,
-                NullLogger<SessionsViewModel>.Instance, conversation: conversation);
+                Logger, conversation: conversation);
             Controller.CreateInteraction = (model, owner) =>
             {
                 PresentationOwner = owner;
@@ -1281,6 +1341,18 @@ public sealed partial class SessionLifecycleSidebarTests
             await Settle();
             Model.SessionFilter = SessionListFilter.All;
             await Settle();
+            if (doneInput is not null) { Done = await MarkDoneWithInput(done, doneInput); }
+        }
+
+        internal async Task<SessionWorkspaceEntry> MarkDoneWithInput(SessionWorkspaceEntry active, string body)
+        {
+            await SettleList(this);
+            await Select(active);
+            Model.ComposerBody = body;
+            await Click("ChatMarkSessionDone");
+            await SettleList(this);
+            Model.IsDoneConversation.Should().BeTrue(Model.Status);
+            return Model.SelectedSessionRecord!;
         }
 
         internal async Task Select(SessionWorkspaceEntry entry)
@@ -1393,6 +1465,27 @@ public sealed partial class SessionLifecycleSidebarTests
             if (responses is not null) { await responses.PlacementOperation; }
             await Native.DisposeAsync();
             Gate.Dispose();
+        }
+    }
+
+    private sealed class StaleCheckLogger : ILogger<SessionsViewModel>
+    {
+        private readonly List<(EventId Event, LogLevel Level, IReadOnlyList<KeyValuePair<string, object?>> State, string Message)> entries = [];
+
+        internal IReadOnlyList<(EventId Event, LogLevel Level, IReadOnlyList<KeyValuePair<string, object?>> State, string Message)> StaleChecks
+        {
+            get { lock (entries) { return [.. entries.Where(entry => entry.Event.Id == 317)]; } }
+        }
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            var values = state as IReadOnlyList<KeyValuePair<string, object?>> ?? [];
+            lock (entries) { entries.Add((eventId, logLevel, [.. values], formatter(state, exception))); }
         }
     }
 

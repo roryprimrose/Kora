@@ -529,9 +529,11 @@
         <Button x:Name="NextSessions" Content="Next page" HorizontalAlignment="Left"
             IsVisible="{Binding HasNextSessionsPage}" IsEnabled="{Binding CanNext}"
             AutomationProperties.Name="Next page of sessions" />
-        <TextBlock Text="{Binding Status}" Classes="muted status"
-            IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-            AutomationProperties.Name="Session navigation outcome or failure" />
+        <ScrollViewer MaxHeight="112" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+            IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+          <TextBlock Text="{Binding Status}" Classes="muted status" TextWrapping="Wrap" TextTrimming="None"
+              AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="Session navigation outcome or failure" />
+        </ScrollViewer>
       </StackPanel>
     </Grid>
     <GridSplitter x:Name="SessionSidebarDivider" Grid.Column="1" Width="4" ResizeDirection="Columns" />

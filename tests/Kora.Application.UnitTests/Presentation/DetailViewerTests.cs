@@ -459,8 +459,21 @@ public sealed partial class DetailViewerTests
         viewer.HostText.Should().BeEmpty();
     }
 
+    [Fact]
+    public void TimeoutReportsOnlyTheRecordedOutcomeInBothConversationViews()
+    {
+        var request = HostRequest.Create(RequestOrigin.LocalUi);
+        var message = new Kora.Core.Conversation.ConversationMessage(request, new(1), 1, 3, DateTimeOffset.UnixEpoch,
+            "private original message", ModelTurnOutcome.TimedOut, ModelTurnReason.DeadlineExceeded)
+        {
+            Version = 2, Execution = new(new(Guid.NewGuid()), request, ModelProviderSelection.OllamaCandidate),
+            ExecutionMetadataRevision = 0,
+        };
+        ConversationMessageStatus.Describe(message).Should().Be("The request timed out.");
+        ConversationMessageStatus.Describe(message, ConversationActivityRoute.ThroughWorkbench).Should().Be("The request timed out.");
+    }
+
     [Theory]
-    [InlineData(ModelTurnOutcome.TimedOut, ModelTurnReason.DeadlineExceeded, "timed out")]
     [InlineData(ModelTurnOutcome.Cancelled, ModelTurnReason.CallerCancelled, "cancelled")]
     [InlineData(ModelTurnOutcome.Unknown, ModelTurnReason.HostInterrupted, "interrupted")]
     [InlineData(ModelTurnOutcome.Unknown, ModelTurnReason.ProviderOutcome, "unknown")]
@@ -520,7 +533,7 @@ public sealed partial class DetailViewerTests
     }
 
     [Theory]
-    [InlineData(ModelTurnOutcome.TimedOut, ModelTurnReason.DeadlineExceeded, "choose Check work before sending another request")]
+    [InlineData(ModelTurnOutcome.Unknown, ModelTurnReason.InvalidProviderResponse, "choose Check work before sending another request")]
     [InlineData(ModelTurnOutcome.Unavailable, ModelTurnReason.ProviderBusy, "choose Check work to see what's running")]
     [InlineData(ModelTurnOutcome.Unavailable, ModelTurnReason.ProviderOutcome, "choose Read activity to check what happened")]
     public void SmallConversationViewNamesTheWorkbenchRouteToActivity(ModelTurnOutcome outcome, ModelTurnReason reason,
@@ -542,7 +555,7 @@ public sealed partial class DetailViewerTests
     public void SmallConversationViewRewordsOnlyTheRecordedRecoverySentence()
     {
         var message = new Kora.Core.Conversation.ConversationMessage(HostRequest.Create(RequestOrigin.LocalUi),
-            new(1), 1, 2, DateTimeOffset.UnixEpoch, "private original message", ModelTurnOutcome.TimedOut, ModelTurnReason.DeadlineExceeded);
+            new(1), 1, 2, DateTimeOffset.UnixEpoch, "private original message", ModelTurnOutcome.Unknown, ModelTurnReason.InvalidProviderResponse);
         const string other = " Open Activity and choose Check work, said the tool result.";
         var shown = ConversationMessageStatus.Describe(message);
         var small = ConversationMessageStatus.Describe(message, ConversationActivityRoute.ThroughWorkbench);
@@ -556,6 +569,8 @@ public sealed partial class DetailViewerTests
             .Be("Tool said: " + shown, "a sentence the host didn't place at the start is never reworded");
         ConversationMessageStatus.ForRoute(other, shown, small).Should().Be(other);
         ConversationMessageStatus.ForRoute(status, null, null).Should().Be(status);
+        ConversationMessageStatus.ForRoute(status, shown, null).Should()
+            .Be(status, "an unavailable alternate route must not remove the recorded recovery sentence");
         ConversationMessageStatus.ForRoute(status, shown, shown).Should().Be(status);
     }
 

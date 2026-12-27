@@ -175,6 +175,18 @@ public sealed partial class SessionWorkspaceServiceTests
         }
     }
 
+    [Fact]
+    public async Task ArchivedCloseCarriesOnlyTheExactPriorActiveInputIntoTheCurrentDoneSnapshot()
+    {
+        using var f = new DraftRecoveryFixture();
+        var active = f.Session;
+        f.Session = active with { Generation = new(2), IsActive = false };
+        f.Draft = f.Draft with { Session = f.Session };
+        using var root = HostActivity.BeginRoot(f.Request, HostActivityLayer.Application, HostOperation.Request);
+        await f.Service.SaveUnsentAsync(f.Session, "exact input", static () => true, f.Token, active);
+        f.SavedBodies.Should().Equal("exact input");
+    }
+
     private sealed class DraftRecoveryFixture : Fixture, ISessionConversationStore
     {
         internal DraftRecoveryFixture() => Draft = new(Session, new(Session.SessionId, 1, "private exact saved body"));
@@ -198,7 +210,8 @@ public sealed partial class SessionWorkspaceServiceTests
             HostActivity.RequireCurrent().Request.Should().Be(control);
             control.SessionId.Should().Be(Session.SessionId);
             control.Origin.Should().Be(RequestOrigin.LocalUi);
-            expected.Should().Be(Draft);
+            if (Session.IsActive) { expected.Should().Be(Draft); }
+            else { expected.AllowsArchivedClose(body).Should().BeTrue(); }
             admitted().Should().BeTrue();
             SavedBodies.Add(body);
             return ValueTask.FromResult(expected with { Draft = new(Session.SessionId, expected.Draft.Revision + 1, body) });

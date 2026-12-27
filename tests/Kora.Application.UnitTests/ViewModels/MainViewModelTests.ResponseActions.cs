@@ -246,6 +246,7 @@ public sealed partial class MainViewModelTests
         f.Probe.Status = new(f.PowerShell.TaskId, f.PowerShell.TaskName,
             Kora.Core.Dependencies.DependencyReadiness.Missing, "PowerShell is not installed.");
         await f.ViewModel.InitializeAsync();
+        await f.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
         var presenter = new SettingsNavigationFake();
         f.ViewModel.BindSettingsSectionNavigation(presenter);
         var action = f.ViewModel.PowerShellSetupAction!;

@@ -12,6 +12,7 @@ using Kora.Core.Conversation;
 using Kora.Core.Auditing;
 using Kora.Core.Authorization;
 using Kora.Core.Authorization.SessionPermission;
+using Kora.Core.Commands;
 using Kora.Core.Interaction;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
@@ -100,6 +101,9 @@ public sealed partial class SessionsConversationTests
             composed.Turns.IsQuiescent.Should().BeFalse();
             (await f.Store.ReadAttemptSettlementAsync(target.Authority.SessionId, execution.Request.RequestId, f.Token))
                 .Should().BeNull();
+            await composed.Workspace.Invoking(service => service.ChangeLifecycleAsync(target.Authority.SessionId,
+                target.Authority.Generation, false, RequestOrigin.LocalUi, f.Token)).Should().ThrowAsync<InvalidOperationException>();
+            (await f.Store.ReadMetadataAsync(target.Authority.SessionId, f.Token)).Should().Be(target);
             var running = await f.Store.ReadConversationMessageAsync(target.Authority.SessionId, execution.Request.RequestId, f.Token);
             await composed.Conversation.Invoking(value => value.ReviewNativeRetryAsync(target, running, static () => true, f.Token))
                 .Should().ThrowAsync<InvalidOperationException>();
@@ -122,6 +126,168 @@ public sealed partial class SessionsConversationTests
             adapter.Release.TrySetResult(new(ModelTurnOutcome.Unknown, execution.Selection));
             await retrying;
         }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task JoinedTimeoutAllowsOnlyExplicitDoneAndRestoreAcrossRestartWithoutRetry(bool native)
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await WindowsSqliteConversationTests.FinishInitial(f);
+        var session = f.Request.SessionId;
+        var adapter = new NativeRetryAdapter();
+        ConversationMessage original;
+        await using (var first = new Composition(f, adapter: adapter))
+        {
+            var model = first.Model;
+            await model.RefreshAsync();
+            var target = model.Sessions.Single();
+            await model.SelectAsync(target);
+            model.ComposerBody = "context";
+            await model.SubmitConversationAsync();
+            model.ComposerBody = "timeout without retry";
+            await model.SubmitConversationAsync();
+            await model.ReadConversationAsync();
+            original = model.ConversationMessages.Single(message => message.Outcome == ModelTurnOutcome.TimedOut);
+            original.ExpectedTaskState.Should().Be(HostTaskState.Unknown);
+            (await f.Store.ReadAttemptSettlementAsync(session, original.Request.RequestId, f.Token))!
+                .Effects.Should().Be(ConversationAttemptEffects.NoConsequentialDispatch);
+            (await f.Store.ReadRetentionObservationAsync(session, f.Token)).WorkHoldObserved.Should().BeTrue();
+            await f.Store.Invoking(store => store.ReviewRetentionApplyAsync(session, f.Token).AsTask())
+                .Should().ThrowAsync<InvalidOperationException>();
+            await f.Store.Invoking(store => store.PreviewDispositionAsync(session, target.Authority.Generation,
+                target.Metadata!.Revision.Value, f.Token).AsTask()).Should().ThrowAsync<InvalidOperationException>();
+            if (native)
+            {
+                model.ComposerBody = "  private unsent text  ";
+                await model.ChangeNativeLifecycleAsync(target, false, static () => true);
+                model.IsDoneConversation.Should().BeTrue(model.Status);
+                model.CanCompose.Should().BeFalse();
+                model.ComposerBody.Should().BeEmpty();
+                (await model.SaveUnsentForCloseAsync()).Should().BeTrue();
+            }
+            else
+            {
+                await first.Workspace.ExecuteCommandAsync(new(SessionCommandOperation.Done, session.Value,
+                    target.Authority.Generation.Value), RequestOrigin.LocalUi, static () => true, f.Token);
+            }
+            model.Close();
+            await model.JoinStoreWorkAsync();
+        }
+
+        f.Reopen();
+        await f.Store.InitializeAsync(f.Token);
+        var done = await f.Store.ReadMetadataAsync(session, f.Token);
+        done.Authority.IsActive.Should().BeFalse();
+        done.Authority.Generation.Value.Should().Be(original.Generation.Value + 1);
+        await using var second = new Composition(f, adapter: adapter);
+        if (native)
+        {
+            var model = second.Model;
+            model.SessionFilter = Kora.Core.Storage.SessionListFilter.All;
+            await model.RefreshAsync();
+            await model.SelectAsync(done);
+            await model.ReadConversationAsync();
+            model.ComposerBody.Should().BeEmpty();
+            await model.ChangeNativeLifecycleAsync(done, true, static () => true);
+            model.CanCompose.Should().BeTrue(model.Status);
+            model.ComposerBody.Should().Be("  private unsent text  ");
+        }
+        else
+        {
+            await second.Workspace.ExecuteCommandAsync(new(SessionCommandOperation.Resume, session.Value,
+                done.Authority.Generation.Value), RequestOrigin.ActivatedVoice, static () => true, f.Token);
+        }
+        var active = await f.Store.ReadMetadataAsync(session, f.Token);
+        active.Authority.IsActive.Should().BeTrue();
+        active.Authority.Generation.Value.Should().Be(done.Authority.Generation.Value + 1);
+        (await f.Store.ReadConversationMessageAsync(session, original.Request.RequestId, f.Token)).Should().Be(original);
+        (await f.Store.ReadTaskAsync(session, original.Request.TaskId, f.Token))!.Task.State.Should().Be(HostTaskState.Unknown);
+        (await f.Store.ReadRetentionObservationAsync(session, f.Token)).WorkHoldObserved.Should().BeTrue();
+        await f.Store.Invoking(store => store.PreviewDispositionAsync(session, active.Authority.Generation,
+            active.Metadata!.Revision.Value, f.Token).AsTask()).Should().ThrowAsync<InvalidOperationException>();
+        var next = WindowsSqliteConversationTests.Fresh(session);
+        using (HostActivity.BeginRoot(next, HostActivityLayer.Application, HostOperation.Request))
+        {
+            await f.Store.Invoking(store => store.RetainOrdinaryPendingConversationAsync(next, active.Authority.Generation,
+                active.Metadata!.Revision.Value, "not admitted", [], null, static () => true, f.Token).AsTask())
+                .Should().ThrowAsync<InvalidOperationException>();
+        }
+        f.Count("conversation_messages").Should().Be(2);
+        f.Count("conversation_retry_links").Should().Be(0);
+        adapter.Calls.Should().Be(2);
+        f.Time.Now = (await f.Store.ReadRetentionAsync(session, f.Token)).ArchiveDue.AddMinutes(1);
+        using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem), HostActivityLayer.Application, HostOperation.Retention))
+        {
+            var batch = await f.Store.ApplyRetentionAsync(static () => true,
+                static (_, _) => throw new InvalidOperationException("Automatic archive must remain held."), f.Token);
+            batch.Held.Should().Be(1);
+            batch.Archived.Should().Be(0);
+        }
+        (await f.Store.ReadMetadataAsync(session, f.Token)).Should().Be(active);
+        second.Model.Close();
+    }
+
+    [Theory]
+    [InlineData("other-unknown")]
+    [InlineData("proof-removed-at-commit")]
+    [InlineData("foreign-at-commit")]
+    public async Task JoinedTimeoutCannotExemptAnotherTaskOrOutliveItsSettlement(string change)
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await WindowsSqliteConversationTests.FinishInitial(f);
+        var checkpoint = new InteractionTransactionCheckpoint();
+        f.Reopen(checkpoint);
+        await f.Store.InitializeAsync(f.Token);
+        var adapter = new NativeRetryAdapter();
+        await using var composed = new Composition(f, adapter: adapter);
+        var target = await f.Store.ReadMetadataAsync(f.Request.SessionId, f.Token);
+        var session = target.Authority.SessionId;
+        await composed.Conversation.SubmitAsync(target, "context", static () => true, f.Token);
+        var original = await composed.Conversation.SubmitAsync(target, "timeout", static () => true, f.Token);
+        original.Message.Outcome.Should().Be(ModelTurnOutcome.TimedOut);
+        (await f.Store.HasExplicitLifecycleHoldAsync(target, f.Token)).Should().BeFalse();
+        var injected = false;
+        if (change is "other-unknown")
+        {
+            var other = WindowsSqliteConversationTests.Fresh(session);
+            using var root = HostActivity.BeginRoot(other, HostActivityLayer.Application, HostOperation.Request);
+            var intent = new HostTaskRecord(other, new(1), HostTaskState.IntentRecorded);
+            await f.Tasks.CommitAsync(intent, 0, f.Token);
+            var dispatch = intent.Next(HostTaskState.DispatchRecorded);
+            await f.Tasks.CommitAsync(dispatch, 1, f.Token);
+            await f.Tasks.CommitAsync(dispatch.Next(HostTaskState.Unknown), 2, f.Token);
+            (await f.Store.HasExplicitLifecycleHoldAsync(target, f.Token)).Should().BeTrue();
+        }
+        else
+        {
+            var other = await composed.Workspace.CreateAsync(new("Other session"), RequestOrigin.LocalUi, f.Token);
+            checkpoint.Commit = (connection, transaction) =>
+            {
+                using var command = connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText = change is "foreign-at-commit"
+                    ? "UPDATE conversation_attempt_settlements SET session_id=$foreign WHERE request_id=$request;"
+                    : "DELETE FROM conversation_attempt_settlements WHERE request_id=$request;";
+                if (change is "foreign-at-commit") { command.Parameters.AddWithValue("$foreign", other.Authority.SessionId.Value.ToString("D")); }
+                command.Parameters.AddWithValue("$request", original.Message.Request.RequestId.Value.ToString("D"));
+                injected = command.ExecuteNonQuery() == 1;
+                checkpoint.Commit = null;
+            };
+        }
+        var done = () => composed.Workspace.ChangeLifecycleAsync(session, target.Authority.Generation, false, RequestOrigin.LocalUi, f.Token);
+        if (change is "foreign-at-commit") { await done.Should().ThrowAsync<InvalidDataException>(); }
+        else { await done.Should().ThrowAsync<InvalidOperationException>(); }
+        injected.Should().Be(change is not "other-unknown");
+        (await f.Store.ReadMetadataAsync(session, f.Token)).Should().Be(target);
+        (await f.Store.ReadAttemptSettlementAsync(session, original.Message.Request.RequestId, f.Token))!
+            .Effects.Should().Be(ConversationAttemptEffects.NoConsequentialDispatch);
+        adapter.Calls.Should().Be(2);
+        f.Count("conversation_retry_links").Should().Be(0);
+        composed.Model.Close();
     }
 
     [Theory]
@@ -419,6 +585,8 @@ public sealed partial class SessionsConversationTests
                 completed.Outcome.Should().Be(ModelTurnOutcome.Cancelled);
                 f.Count("conversation_attempt_settlements").Should().Be(1);
                 composed.Turns.IsQuiescent.Should().BeTrue();
+                await composed.Workspace.Invoking(service => service.ChangeLifecycleAsync(turn.Request.SessionId,
+                    completed.Generation, false, RequestOrigin.LocalUi, f.Token)).Should().ThrowAsync<InvalidOperationException>();
             }
             finally
             {
@@ -511,7 +679,7 @@ public sealed partial class SessionsConversationTests
                 var rows = view.FindControl<ItemsControl>("ConversationMessageItems")!.GetVisualDescendants().OfType<TextBlock>()
                     .Where(block => block.IsEffectivelyVisible).ToArray();
                 rows.Where(block => block.Name is "MessageOutcome").Should().ContainSingle().Which.Text.Should()
-                    .Contain("timed out").And.Contain("Work may still be running").And.Contain("Check work before sending");
+                    .Be("The request timed out.");
                 rows.Select(block => block.Text).Should().NotContain("DeadlineExceeded").And.NotContain("ProviderOutcome")
                     .And.Contain(ConversationResponse.OnDeviceAnswerNotice);
                 original.Reason.Should().Be(ModelTurnReason.DeadlineExceeded);

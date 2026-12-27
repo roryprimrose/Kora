@@ -19,6 +19,7 @@ public sealed class SettingsCopyIdTests
     [InlineData("Reduced motion", "settings.appearance.theme-and-reading.reduced-motion")]
     [InlineData("Escape hides Kora", "settings.appearance.response-window.escape-hides")]
     [InlineData("Show presence", "settings.appearance.presence.show")]
+    [InlineData("Speech downloads", "settings.speech-audio.setup.provider")]
     [InlineData("Maximum spoken summary words", "settings.speech-audio.output.summary-words")]
     [InlineData("Maximum spoken summary sentences", "settings.speech-audio.output.summary-sentences")]
     [InlineData("For new chats", "settings.providers.profile")]

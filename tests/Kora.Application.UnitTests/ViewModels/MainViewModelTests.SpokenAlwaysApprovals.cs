@@ -15,15 +15,19 @@ public sealed partial class MainViewModelTests
         f.ViewModel.SpokenAlwaysApprovalsStatus.Should().Contain("Off");
         await FluentActions.Awaiting(() => f.ViewModel.ConfirmSpokenAlwaysApprovalsCommand.ExecuteAsync())
             .Should().ThrowAsync<InvalidOperationException>();
+        f.ViewModel.HasSpokenAlwaysApprovalReview.Should().BeFalse();
         await f.ViewModel.ReviewSpokenAlwaysApprovalsCommand.ExecuteAsync();
+        f.ViewModel.HasSpokenAlwaysApprovalReview.Should().BeTrue();
         f.ViewModel.SpokenAlwaysApprovalsStatus.Should().Contain("that exact action without asking again");
         f.CallPreferences.SavedSettings.Should().BeNull();
         await f.ViewModel.CancelSpokenAlwaysApprovalsCommand.ExecuteAsync();
+        f.ViewModel.HasSpokenAlwaysApprovalReview.Should().BeFalse();
         f.ViewModel.SpokenAlwaysApprovalsStatus.Should().Contain("Off");
         f.CallState.SetState(CallState.Active);
         await f.ViewModel.CallClosureTask;
         await f.ViewModel.ReviewSpokenAlwaysApprovalsCommand.ExecuteAsync();
         await f.ViewModel.ConfirmSpokenAlwaysApprovalsCommand.ExecuteAsync();
+        f.ViewModel.HasSpokenAlwaysApprovalReview.Should().BeFalse();
         f.CallPreferences.SavedSettings!.AllowSpokenAlwaysApprovalsDuringCalls.Should().BeTrue();
         f.CallPreferences.SavedSettings.AllowSpokenApprovalsDuringCalls.Should().BeFalse();
         f.ViewModel.SpokenAlwaysApprovalsStatus.Should().Contain("On");

@@ -170,8 +170,10 @@ or **Minimum level**. For example, **Warning** includes Warning, Error and
 Critical. **Any level** includes all levels. To narrow the search, enter part of a recorded action name
 (such as `conversation`) in **Search audit**, or text from a log message or saved
 value in **Search logs**. Choose
-**Refresh**. Manual filter changes update the results after a short pause.
-The **X** clears only search text; **Reset filters** restores the destination defaults.
+the circular arrow (**Refresh saved activity**). Manual filter changes update the results after a short pause.
+The **X** inside the search box clears only search text. The funnel with an **X**
+(**Reset filters**) restores the destination defaults.
+Log rows label their level and use it for the colour band. Audit bands still show the recorded result.
 Open **Scope** to see **All activity**, **Application only** and the same
 visible conversations as Sessions. Kora's record-keeping sessions and unnamed
 sessions appear only when the canonical Sessions service lists them, including

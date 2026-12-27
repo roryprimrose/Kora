@@ -201,6 +201,16 @@ public sealed partial class MainViewModelTests
     }
 
     [Fact]
+    public async Task Missing_detection_and_manual_call_control_never_suggests_turning_on_manual_call_mode()
+    {
+        var fixture = new Fixture(enableManualCallControl: false);
+        await fixture.ViewModel.InitializeAsync();
+        fixture.ViewModel.HasManualCallControl.Should().BeFalse();
+        fixture.ViewModel.CallDetectionSettingsStatus.Should().Be("Automatic call detection isn't available in this app instance.");
+        await fixture.ViewModel.DisposeAsync();
+    }
+
+    [Fact]
     public async Task Missing_optional_source_has_truthful_passive_status_and_no_mutation_route()
     {
         var fixture = await Fixture.CreateInitializedAsync();

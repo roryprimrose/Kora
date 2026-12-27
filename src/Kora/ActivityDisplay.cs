@@ -25,10 +25,11 @@ internal static partial class ActivityDisplay
 
     internal static string Context(EvidenceRecord record) => record.Host is null ? "Application activity" : "Session activity";
 
-    // A screen-reader row name: the visible statement, its recorded result and local time, without IDs or raw fields.
+    // Keep the row name aligned with the visible metadata without adding IDs or raw fields.
     internal static string RowName(EvidenceRecord record, string statement, bool starting)
     {
-        var parts = new[] { starting ? "Starting record" : null, statement, Result(record), Time(record) }
+        var (level, result) = RowLabels(record);
+        var parts = new[] { starting ? "Starting record" : null, statement, level, result, Time(record) }
             .Select(part => SingleLine(part).TrimEnd('.'))
             .Where(part => part.Length != 0);
         return string.Join(". ", parts) + ".";
@@ -36,6 +37,20 @@ internal static partial class ActivityDisplay
         static string SingleLine(string? text) => string.Join(' ',
             (text ?? string.Empty).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
     }
+
+    // The unchanged result is always kept; a separate level label is added only when the result doesn't already show it.
+    internal static (string? Level, string Result) RowLabels(EvidenceRecord record)
+    {
+        var result = Result(record);
+        if (!IsLogRecord(record)) { return (null, result); }
+
+        var level = record.Level is "Trace" or "Debug" or "Information" or "Warning" or "Error" or "Critical"
+            ? record.Level : "Level not recorded";
+        return (string.Equals(result, level, StringComparison.Ordinal) ? null : level, result);
+    }
+
+    private static bool IsLogRecord(EvidenceRecord record) => record.Audit is null
+        && record.Reference.Source is EvidenceSource.Log or EvidenceSource.DailyLog;
 
     internal static string Result(EvidenceRecord record)
     {
@@ -45,7 +60,13 @@ internal static partial class ActivityDisplay
             ? outcome : "Unconfirmed";
     }
 
-    internal static string ResultBrush(EvidenceRecord record) => record.Audit?.Outcome switch
+    internal static string RowBandBrush(EvidenceRecord record) => IsLogRecord(record) ? record.Level switch
+    {
+        "Critical" or "Error" => "KoraErrorBrush",
+        "Warning" => "KoraWarningBrush",
+        "Information" => "KoraAccentBrush",
+        _ => "KoraMutedForegroundBrush",
+    } : record.Audit?.Outcome switch
     {
         SecurityAuditOutcome.Failed or SecurityAuditOutcome.Denied => "KoraErrorBrush",
         SecurityAuditOutcome.Cancelled => "KoraWarningBrush",

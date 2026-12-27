@@ -407,11 +407,12 @@ for the full lifecycle and recovery rules.
 - `windows-sapi` - Built-in Windows provider; installed SAPI voices, no download
 - `kokoro` - Optional local assets, about 219 MiB; separate reviewed download and exact size/SHA-256 validation
 
-**Speech voice** has one selector containing ready installed voices from all
+In **Settings > Speech & audio > Output**, **Speech downloads** is next to
+**Speech voice**. The voice selector lists ready installed voices from all
 providers. Each entry identifies its provider; choosing a voice selects that
 provider automatically, without a separate provider selector.
-**Speech downloads** never changes selection; completing
-Download makes choices available immediately but does not select one.
+Choosing a provider in **Speech downloads** doesn't change your voice.
+After the download, the new voices are available immediately but none is selected for you.
 **Remove downloaded model** in the card's cog menu removes Kokoro assets only.
 See [provider workflow](voice-and-audio.md#speech-providers).
 

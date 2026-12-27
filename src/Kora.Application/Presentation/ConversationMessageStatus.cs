@@ -39,7 +39,7 @@ internal static class ConversationMessageStatus
     {
         null => "No reply recorded yet. " + Activity(route, "Check work to see what's still running."),
         ModelTurnOutcome.Succeeded => "Answer received.",
-        ModelTurnOutcome.TimedOut => "The request timed out. Work may still be running. " + Activity(route, CheckWork),
+        ModelTurnOutcome.TimedOut => "The request timed out.",
         ModelTurnOutcome.Cancelled when message.Execution is not null =>
             "The request was cancelled, but some work may still be running. " + Activity(route, CheckWork),
         ModelTurnOutcome.Cancelled => "The request was cancelled.",

@@ -80,6 +80,36 @@ public sealed partial class MainViewModelTests
         f.ViewModel.ResponseBody.Should().NotContain("private retained answer");
     }
 
+    [Theory]
+    [InlineData("history")]
+    [InlineData("get")]
+    [InlineData("search")]
+    public async Task Exact_history_reads_offer_a_fresh_page_when_inspection_is_unavailable(string operation)
+    {
+        var fixture = await Fixture.CreateInitializedAsync();
+        await using var model = fixture.ViewModel;
+        var store = BindSessions(fixture);
+        store.SeedHistory(1);
+        var row = store.HistoryEvents.Single();
+        var arguments = operation switch
+        {
+            "get" => $" {row.Id:D}",
+            "search" => " \"private\"",
+            _ => "",
+        };
+        var command = $"session {operation} {row.SessionId.Value:D}{arguments}";
+        await fixture.RunAsync(command);
+        model.ResponseBody.Should().Contain(row.Answer!);
+
+        store.AttachmentInspectionEligible = false;
+        await fixture.RunAsync(command);
+
+        model.ResponseTitle.Should().Be("Session command not confirmed.");
+        model.ResponseBody.Should().StartWith("I couldn't verify this history page.")
+            .And.Contain("session history <session-id> limit 5").And.NotContain(row.Answer!);
+        fixture.HostStore.Records.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task Retention_revokes_only_matching_session_presentations_and_never_unrelated_later_responses()
     {
@@ -253,6 +283,28 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.ResponseBody.Should().NotContain("Task not found");
 
         if (scenario is "disposed") { fixture.HostStore.Records.Should().BeEmpty(); }
+    }
+
+    [Theory]
+    [InlineData("status")]
+    [InlineData("inspect")]
+    public async Task Exact_task_reads_offer_current_task_numbers_when_the_read_is_denied(string operation)
+    {
+        var fixture = await Fixture.CreateInitializedAsync();
+        await using var model = fixture.ViewModel;
+        var store = BindSessions(fixture);
+        var task = SeedNumberedWork(store);
+        const string failure = "Private storage details";
+        store.BeforeTaskRead = () => throw new InvalidOperationException(failure);
+        var request = task.Task.Request;
+
+        await fixture.RunAsync($"task {operation} {request.SessionId.Value:D} {request.TaskId.Value:D}");
+
+        model.ResponseTitle.Should().Be("Session command not confirmed.");
+        model.ResponseBody.Should().StartWith("I couldn't verify this task.")
+            .And.Contain("session inspect selected").And.NotContain(failure).And.NotContain($"{request.TaskId.Value:D}");
+        fixture.HostStore.Records.Select(row => row.State).Should().Equal(HostTaskState.IntentRecorded, HostTaskState.Denied);
+        store.TaskResult.Should().BeSameAs(task);
     }
 
     private static SessionCommandStore BindSessions(Fixture fixture)
@@ -435,6 +487,51 @@ public sealed partial class MainViewModelTests
         queue.Mutations.Should().BeEmpty();
         f.HostStore.Records.Should().Equal(records);
         (await queue.ReadQueueAsync(queue.Store.Session.Authority.SessionId, CancellationToken.None)).Should().BeEquivalentTo(before);
+    }
+
+    [Theory]
+    [InlineData("list")]
+    [InlineData("status")]
+    [InlineData("pause-status")]
+    [InlineData("clear")]
+    public async Task Exact_queue_commands_explain_unavailable_reads_or_retired_clear_without_changes(string operation)
+    {
+        var fixture = await Fixture.CreateInitializedAsync();
+        await using var model = fixture.ViewModel;
+        await using var queue = new SelectedQueueHarness(fixture);
+        var session = queue.Store.Session.Authority;
+        var before = await queue.ReadQueueAsync(session.SessionId, CancellationToken.None);
+        var arguments = operation switch
+        {
+            "clear" => $" {session.Generation.Value} {queue.Revision} confirm",
+            "status" => $" {queue.Entry.Request.TaskId.Value:D}",
+            _ => "",
+        };
+        const string failure = "Private queue storage details";
+        var reads = 0;
+        queue.BeforeRead = () =>
+        {
+            reads++;
+            throw new IOException(failure);
+        };
+
+        await fixture.RunAsync($"queue {operation} {session.SessionId.Value:D}{arguments}");
+
+        model.ResponseTitle.Should().Be("Session command not confirmed.");
+        if (operation is "clear")
+        {
+            model.ResponseBody.Should().StartWith("Queue clear is no longer supported.").And.Contain("queue list selected");
+            reads.Should().Be(0);
+        }
+        else
+        {
+            model.ResponseBody.Should().StartWith("I couldn't verify the queue.").And.Contain("queue list <session-id>");
+            reads.Should().Be(1);
+        }
+        model.ResponseBody.Should().NotContain(failure).And.NotContain($"{queue.Entry.Request.TaskId.Value:D}");
+        queue.Mutations.Should().BeEmpty();
+        fixture.HostStore.Records.Should().BeEmpty();
+        (await queue.ReadQueueAsync(session.SessionId, CancellationToken.None)).Should().BeEquivalentTo(before);
     }
 
     private sealed class SelectedQueueHarness : IAsyncDisposable, ISessionQueueStore, ISessionWorkStore, IDeterministicVersionQueueAction

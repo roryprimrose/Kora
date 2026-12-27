@@ -13,6 +13,17 @@ namespace Kora.Application.UnitTests.Hosting;
 public sealed partial class SessionWorkspaceServiceTests
 {
     [Fact]
+    public async Task MissingLifecycleEvidenceNeverReportsAnIdleSession()
+    {
+        using var fixture = new Fixture();
+        using var root = HostActivity.BeginRoot(fixture.Request, HostActivityLayer.Application, HostOperation.Request);
+        var read = () => fixture.Service.HasExplicitLifecycleHoldAsync(new(fixture.Session, null), fixture.Token);
+        await read.Should().ThrowAsync<InvalidOperationException>().WithMessage("*cannot verify*");
+        fixture.TaskWrites.Should().BeEmpty();
+        fixture.ControlCalls.Should().Be(0);
+    }
+
+    [Fact]
     public async Task Work_snapshots_and_exact_queue_list_share_the_same_bounded_host_read_without_activity_writes()
     {
         using var fixture = new Fixture();

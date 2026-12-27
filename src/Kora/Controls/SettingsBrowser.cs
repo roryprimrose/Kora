@@ -397,7 +397,12 @@ public sealed class SettingsBrowser : UserControl, IDisposable
                 || query.Equals("Default model", StringComparison.OrdinalIgnoreCase)
                 || query.Equals("Default service and model", StringComparison.OrdinalIgnoreCase)
                 || query.Equals("For new chats", StringComparison.OrdinalIgnoreCase);
-            var path = providerPath ? "settings.models" : modelPath ? "settings.models.for-new-chats" : query;
+            // Setup now spans Input and Output. Select their common page but match only the old IDs.
+            const string speechSetup = "settings.speech-audio.setup";
+            var speechSetupPath = query.Equals(speechSetup, StringComparison.OrdinalIgnoreCase)
+                || query.Equals("speech-audio.setup", StringComparison.OrdinalIgnoreCase);
+            var path = speechSetupPath ? "settings.speech-audio"
+                : providerPath ? "settings.models" : modelPath ? "settings.models.for-new-chats" : query;
             var (namespaceNode, namespaceScope) = scopes.FirstOrDefault(pair =>
                 path.Length > 0 && (string.Equals(pair.Value.Namespace, path, StringComparison.OrdinalIgnoreCase)
                 || pair.Value.Page is not null && pair.Value.Group.Length == 0
@@ -437,7 +442,8 @@ public sealed class SettingsBrowser : UserControl, IDisposable
                     + entry.Page.Header + " " + entry.Group + " "
                     + string.Join(" ", entry.Text.Select(block => block.Text)) + " " + SettingsSearch.GetValue(entry.Control);
                 var movedRow = movedRowsNamespace is not null && entry.Id.StartsWith(movedRowsNamespace, StringComparison.OrdinalIgnoreCase);
-                var matches = namespaceScope is not null ? namespaceScope.Contains(entry) || movedRow
+                var matches = speechSetupPath ? entry.Id.StartsWith(speechSetup + ".", StringComparison.OrdinalIgnoreCase)
+                    : namespaceScope is not null ? namespaceScope.Contains(entry) || movedRow
                     : exact is not null ? ReferenceEquals(entry, exact)
                     : !isIdPath && terms.All(term => text.Contains(term, StringComparison.OrdinalIgnoreCase)
                         || entry.Keywords.Contains(term, StringComparer.OrdinalIgnoreCase));

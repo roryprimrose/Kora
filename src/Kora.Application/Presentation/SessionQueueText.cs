@@ -88,25 +88,31 @@ internal static class SessionQueueText
         + $"\nRequest {entry.Request.RequestId.Value:D} | queued {LocalTimeDisplay.Format(entry.EnqueuedAt)} | waiting deadline {LocalTimeDisplay.Format(entry.ExpiresAt)}"
         + (entry.ActiveDeadlineAt is { } deadline ? $" | active deadline {LocalTimeDisplay.Format(deadline)}" : "")
         + (entry.Dependency is { } dependency ? $" | depends on {dependency.Value:D}" : "")
-        + (entry.Result is { } result ? "\n" + ReadResult(result) : "");
+        + (entry.Result is { } result ? "\n" + ReadResult(entry, result) : "");
 
-    private static string ReadResult(CapabilityReply reply)
+    private static string ReadResult(SessionQueueEntry entry, CapabilityReply reply)
     {
+        var profile = entry.ReadProfile;
+        if (!SessionQueueReadProfiles.Accepts(profile, reply, entry.Target))
+        {
+            throw new InvalidDataException("The saved queue result doesn't match its read.");
+        }
         static string Capability(CapabilityDescriptor item) =>
             $"{item.Id}: {item.Availability}, {item.Effect}, {item.Input} to {item.Output}. Callers: {string.Join(", ", item.CallerLanes)}. "
             + $"Limits: {item.Limits.MaximumRecords} records, {item.Limits.MaximumInputUtf8Bytes} input and {item.Limits.MaximumOutputUtf8Bytes} output bytes.";
         static string Runtime(RuntimeObservation item) =>
             $"{item.Id}: {item.Locality}, {item.Availability}, {item.Readiness} - {item.Reason} {LocalTimeDisplay.Format(item.ObservedAt)}. Tool loop qualified: {item.ToolLoopQualified}.";
-        return reply switch
+        // Accepts guarantees the one payload each profile owns, so the non-null assertions below cannot fail.
+        return profile switch
         {
-            { Version: { } version } => $"{version.Version}: {version.DeploymentObservation}",
-            { Descriptor: { } descriptor } => Capability(descriptor),
-            { Runtime: { } runtime } => Runtime(runtime),
-            { Capabilities: { } page } => $"Capabilities ({page.Records.Count} of {page.TotalRecords}):\n" + string.Join('\n', page.Records.Select(Capability)),
-            { Runtimes: { } page } => $"Runtimes ({page.Records.Count} of {page.TotalRecords}):\n" + string.Join('\n', page.Records.Select(Runtime)),
-            { Readiness: { } page } => $"Readiness ({page.Records.Count} of {page.TotalRecords}):\n"
-                + string.Join('\n', page.Records.Select(item => $"{item.Id}: {item.Availability}, {item.Readiness} - {item.Reason} {LocalTimeDisplay.Format(item.ObservedAt)}")),
-            _ => $"{reply.Outcome}: {reply.Reason}",
+            SessionQueueReadProfile.Version => $"{reply.Version!.Version}: {reply.Version.DeploymentObservation}",
+            SessionQueueReadProfile.Capability => Capability(reply.Descriptor!),
+            SessionQueueReadProfile.RuntimeStatus => Runtime(reply.Runtime!),
+            SessionQueueReadProfile.Capabilities => $"Capabilities ({reply.Capabilities!.Records.Count} of {reply.Capabilities.TotalRecords}):\n"
+                + string.Join('\n', reply.Capabilities.Records.Select(Capability)),
+            SessionQueueReadProfile.Readiness => $"Readiness ({reply.Readiness!.Records.Count} of {reply.Readiness.TotalRecords}):\n"
+                + string.Join('\n', reply.Readiness.Records.Select(item => $"{item.Id}: {item.Availability}, {item.Readiness} - {item.Reason} {LocalTimeDisplay.Format(item.ObservedAt)}")),
+            _ => $"Runtimes ({reply.Runtimes!.Records.Count} of {reply.Runtimes.TotalRecords}):\n" + string.Join('\n', reply.Runtimes.Records.Select(Runtime)),
         };
     }
 }

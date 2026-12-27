@@ -268,13 +268,18 @@ internal sealed partial class SessionsViewModel(
         return () => !closed && selectionEpoch == epoch;
     }
 
-    internal Func<bool> CaptureRowNavigation(SessionWorkspaceEntry target)
+    internal Func<SessionLifecycleStaleCheck?> CaptureRowNavigation(SessionWorkspaceEntry target)
     {
         var control = access.ControlRevision;
         var search = contentEpoch;
         var expectedSelection = selectionEpoch + (selected == target && SelectedListSession == target ? 0 : 1);
-        return () => CanRead && access.ControlRevision == control && contentEpoch == search
-            && selectionEpoch == expectedSelection && selected == target && SelectedListSession == target;
+        return () => !CanRead ? SessionLifecycleStaleCheck.NavigationSessionsUnavailable
+            : access.ControlRevision != control ? SessionLifecycleStaleCheck.NavigationAccessChanged
+            : contentEpoch != search ? SessionLifecycleStaleCheck.NavigationSearchChanged
+            : selectionEpoch != expectedSelection ? SessionLifecycleStaleCheck.NavigationSelectionChanged
+            : selected != target ? SessionLifecycleStaleCheck.NavigationTargetNotSelected
+            : SelectedListSession != target ? SessionLifecycleStaleCheck.NavigationListSelectionDiffers
+            : null;
     }
     internal async Task<AdmittedDetailContent> ResolvePickerAnswerAsync(Guid requestId,
         DetailContentReference reference, Func<bool> admitted, CancellationToken token)
@@ -300,9 +305,15 @@ internal sealed partial class SessionsViewModel(
         !closed && (selected?.Authority.SessionId == session || workSnapshot?.Session.Authority.SessionId == session || retentionSubject == session
         || string.Equals(historySessionId, session.Value.ToString("D"), StringComparison.Ordinal));
 
-    internal void RevokeSessionPresentation(HostId<SessionIdentity> session)
+    internal void RevokeSessionPresentation(HostId<SessionIdentity> session, WorkSessionAuthorization? successor = null)
     {
-        RetireUnsent(session);
+        if (successor is null) { RetireUnsent(session); }
+        else
+        {
+            if (successor.SessionId != session) { throw new InvalidDataException("The session lifecycle receipt has a different target."); }
+            if (selected?.Authority.SessionId == session && selected.Authority.Generation.Value >= successor.Generation.Value) { return; }
+            AdvanceUnsent(successor);
+        }
         detailSelections.Remove(session);
         if (ReferencesSession(session))
         {
@@ -593,6 +604,7 @@ internal sealed partial class SessionsViewModel(
         if (dispositionPreview is { } preview) { service.DiscardDispositionPreview(preview); }
         dispositionPreview = null;
         sidebarDeletePreview = null;
+        ordinaryDeleteReview = false;
         dispositionNativeAdmission = () => true;
     }
 
@@ -607,7 +619,9 @@ internal sealed partial class SessionsViewModel(
         bool Current() => !closed && access.CanInspect && access.CanControl && selectionEpoch == selection
             && selected == preview.Session && ReferenceEquals(dispositionPreview, preview)
             && service.IsDispositionPreviewCurrent(preview) && dispositionNativeAdmission();
-        return new(DescribeDispositionReadback(preview), Current, async (origin, admitted, token) =>
+        var readback = DescribeDispositionReadback(preview)
+            + (HasArchivedInput ? " You'll also lose the message you haven't sent." : string.Empty);
+        return new(readback, Current, async (origin, admitted, token) =>
         {
             var confirmed = false;
             await RunAsync(async () =>
@@ -817,13 +831,17 @@ internal sealed partial class SessionsViewModel(
         }
         else
         {
-            if (await SessionChangeBlockerAsync(target, admitted) is { } reason) { status = reason; return; }
+            if (await SessionChangeBlockerAsync(target, admitted, active ? SessionChange.Restore : SessionChange.MarkDone) is { } reason)
+            {
+                status = active ? reason : "Couldn't mark this session done. " + reason;
+                return;
+            }
             var result = await service.ExecuteCommandAsync(new(active ? SessionCommandOperation.Resume : SessionCommandOperation.Done,
                 target.Authority.SessionId.Value, target.Authority.Generation.Value), RequestOrigin.LocalUi, admitted, lifetime.Token);
             var committed = result.Sessions.Single();
             changed = new(new(committed.Id), new(committed.Generation), committed.Active);
         }
-        RetireUnsent(target.Authority.SessionId);
+        AdvanceUnsent(changed);
         if (admitted is not null && listSearchMode) { LeaveListSearch(); }
         if (wasSelected)
         {

@@ -114,8 +114,7 @@ public sealed partial class SessionsConversationTests
             {
                 answer.Outcome.Should().Be(ModelTurnOutcome.TimedOut);
                 answer.AssistantResponse.Should().BeNull();
-                model.ConversationStatus.Should().Contain("timed out").And.Contain("Check work")
-                    .And.EndWith("The instruction doesn't apply to your next message.");
+                model.ConversationStatus.Should().Be("The request timed out. The instruction doesn't apply to your next message.");
             }
             (await f.Store.ReadConversationMessageAsync(f.Request.SessionId, answer.Request.RequestId, f.Token)).Should().Be(answer);
             model.CanSubmitInstruction.Should().BeFalse();

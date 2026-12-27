@@ -815,7 +815,7 @@ public sealed class SettingsBrowserTests
                 speech.IsExpanded = true;
                 var presence = appearance.Items.Cast<TreeViewItem>().Single(item => item.Header is "Presence");
                 var output = speech.Items.Cast<TreeViewItem>().Single(item => item.Header is "Output");
-                var setup = speech.Items.Cast<TreeViewItem>().Single(item => item.Header is "Setup");
+                speech.Items.Cast<TreeViewItem>().Any(item => item.Header is "Setup").Should().BeFalse();
 
                 browser.Filter = "settings.speech-audio.output.windows-rate";
                 Dispatcher.UIThread.RunJobs();
@@ -823,7 +823,6 @@ public sealed class SettingsBrowserTests
                 all.Items.Cast<TreeViewItem>().Where(item => item.IsEffectivelyVisible).Should().Equal(speech);
                 speech.Items.Cast<TreeViewItem>().Where(item => item.IsEffectivelyVisible).Should().Equal(output);
                 appearance.IsVisible.Should().BeFalse();
-                setup.IsVisible.Should().BeFalse();
 
                 browser.Filter = "speech";
                 Dispatcher.UIThread.RunJobs();

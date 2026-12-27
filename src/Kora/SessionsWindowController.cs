@@ -6,6 +6,7 @@ using Kora.Application.Diagnostics;
 using Kora.Application.Hosting;
 using Kora.Application.Interaction;
 using Kora.Application.ViewModels;
+using Kora.Core.Authorization;
 using Kora.Core.Storage;
 using Kora.Core.Presentation;
 using Kora.Core.Commands;
@@ -446,7 +447,8 @@ internal sealed partial class SessionsWindowController(
         });
         main.BindQueueCancellationReview(this);
         main.PrivacyClosureRequested += OnPrivacyClosure;
-        service.SessionLifecycleChanged += RevokeSession;
+        service.CaptureLifecycleInput = CaptureLifecycleInput;
+        service.LifecyclePresentationChanged += RevokeSessionPresentation;
         service.SessionRetired += RevokeSession;
         service.SessionMetadataChanging += OnAnswerSourceChanging;
         service.SessionMetadataChanging += OnDictationSourceChanging;
@@ -818,12 +820,22 @@ internal sealed partial class SessionsWindowController(
         && Volatile.Read(ref dispositionOwnerOpen) == 1 && access.CanInspect && access.CanControl
         && main.CanRevealPrivatePresentation;
 
-    internal void RevokeSession(Kora.Core.Hosting.HostId<Kora.Core.Hosting.SessionIdentity> session)
+    private Func<bool> CaptureLifecycleInput(WorkSessionAuthorization target)
+    {
+        if (!Dispatcher.UIThread.CheckAccess()) { return Dispatcher.UIThread.Invoke(() => CaptureLifecycleInput(target)); }
+        var source = model;
+        var current = source?.CaptureLifecycleInput(target);
+        return () => !disposed && ReferenceEquals(source, model) && (current?.Invoke() ?? true);
+    }
+
+    internal void RevokeSession(HostId<SessionIdentity> session) => RevokeSessionPresentation(session, null);
+
+    private void RevokeSessionPresentation(HostId<SessionIdentity> session, WorkSessionAuthorization? successor)
     {
         if (!Dispatcher.UIThread.CheckAccess())
         {
             // Lifecycle notifications run after storage I/O; revoke native content before the caller observes completion.
-            Dispatcher.UIThread.Invoke(() => RevokeSession(session));
+            Dispatcher.UIThread.Invoke(() => RevokeSessionPresentation(session, successor));
             return;
         }
 
@@ -832,7 +844,7 @@ internal sealed partial class SessionsWindowController(
         interaction?.SessionView.RevokeConversationPermissions(session);
         if (model is { } state)
         {
-            state.RevokeSessionPresentation(session);
+            state.RevokeSessionPresentation(session, successor);
         }
     }
 
@@ -877,7 +889,8 @@ internal sealed partial class SessionsWindowController(
         main.SessionsRequested -= OnOpen;
         main.PrivacyClosureRequested -= OnPrivacyClosure;
         main.BindSelectedAnswerRead(static _ => null);
-        service.SessionLifecycleChanged -= RevokeSession;
+        if (service.CaptureLifecycleInput == CaptureLifecycleInput) { service.CaptureLifecycleInput = null; }
+        service.LifecyclePresentationChanged -= RevokeSessionPresentation;
         service.SessionRetired -= RevokeSession;
         service.SessionMetadataChanging -= OnAnswerSourceChanging;
         service.SessionMetadataChanging -= OnDictationSourceChanging;

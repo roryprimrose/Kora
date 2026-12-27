@@ -32,6 +32,9 @@ public interface ISessionWorkspaceStore
         long expectedMetadataRevision, SessionName name, Func<bool> canControl, CancellationToken cancellationToken);
     ValueTask<SessionPage<HostQuestionRecord>> ReadQuestionPageAsync(HostId<SessionIdentity> session, Guid? after, int limit, CancellationToken cancellationToken);
     ValueTask<SessionPage<HostTaskRecord>> ReadTaskPageAsync(HostId<SessionIdentity> session, Guid? after, int limit, CancellationToken cancellationToken);
+    /// <summary>Advisory only. Explicit Done and Restore must recheck every hold at the guarded write.</summary>
+    ValueTask<bool> HasExplicitLifecycleHoldAsync(SessionWorkspaceEntry target, CancellationToken cancellationToken) =>
+        throw new InvalidOperationException("This store cannot verify explicit session lifecycle holds.");
     ValueTask<WorkSessionAuthorization> ChangeIdleLifecycleAsync(HostRequest request, HostRevision expectedGeneration,
         bool active, Func<bool> canControl, CancellationToken cancellationToken);
 }

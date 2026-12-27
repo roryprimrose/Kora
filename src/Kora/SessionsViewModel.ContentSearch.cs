@@ -554,6 +554,8 @@ internal sealed partial class SessionsViewModel
             contentQuery = string.Empty;
             if (hadSearch && !closed)
             { contentSearchStatus = "Private access changed, so the search was cleared. Enter your search again when sessions are available."; }
+            // The cleared search now belongs to the current access, so later notifications don't retire it again.
+            if (!closed && access.CanInspect) { contentControl = access.ControlRevision; }
         }
         var previous = notifying;
         notifying = true;

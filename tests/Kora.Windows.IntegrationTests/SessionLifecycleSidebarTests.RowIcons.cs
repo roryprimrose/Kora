@@ -12,6 +12,8 @@ using AwesomeAssertions;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
 
+using Microsoft.Extensions.Logging;
+
 namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionLifecycleSidebarTests
@@ -158,17 +160,11 @@ public sealed partial class SessionLifecycleSidebarTests
         HeadlessSession.RunAsync(async () =>
         {
             await using var f = new Fixture();
-            await f.Initialize();
+            await f.Initialize(doneInput: "target unsent text");
             var duplicate = await f.Native.Sessions.CreateAsync(new(f.Done.Metadata!.Name.Value), RequestOrigin.LocalUi, f.Native.Token);
-            duplicate = duplicate with { Authority = await f.Native.Sessions.ChangeLifecycleAsync(duplicate.Authority.SessionId,
-                duplicate.Authority.Generation, false, RequestOrigin.LocalUi, f.Native.Token) };
             f.Model.SessionFilter = SessionListFilter.All;
             await f.Model.RefreshAsync();
-            await f.Settle();
-            await f.Select(f.Done);
-            f.Model.ComposerBody = "target unsent text";
-            await f.Select(duplicate);
-            f.Model.ComposerBody = "other same-name session text";
+            duplicate = await f.MarkDoneWithInput(duplicate, "other same-name session text");
             f.Model.SessionFilter = filter;
             await f.Settle();
             await f.Select(duplicate);
@@ -209,51 +205,40 @@ public sealed partial class SessionLifecycleSidebarTests
             f.Model.SelectedSessionRecord!.Authority.SessionId.Should().Be(duplicate.Authority.SessionId);
             f.Window.FindControl<Avalonia.Controls.Shapes.Path>("LogsIcon")!.Data.Should().BeSameAs(Kora.Controls.WorkbenchIcons.Logs);
 
-            await Invoke(restore);
-            f.Model.SelectedSessionRecord!.Authority.SessionId.Should().Be(duplicate.Authority.SessionId);
-            f.Model.Status.Should().Contain("unsent");
-            f.Model.ComposerBody.Should().Be("other same-name session text");
-            await f.Select(f.Done);
-            f.Model.SelectedSessionRecord!.Authority.SessionId.Should().Be(f.Done.Authority.SessionId);
+            f.Model.ComposerBody.Should().BeEmpty();
             (await f.Native.Interactions.ReadMetadataAsync(f.Done.Authority.SessionId, f.Native.Token)).Authority.IsActive.Should().BeFalse();
-            f.Model.ComposerBody.Should().Be("target unsent text");
-            await ShowSidebar();
-            await f.Select(duplicate);
-            f.Model.ComposerBody.Should().Be("other same-name session text");
-
-            await ShowSidebar();
-            row = f.Row(f.Done);
-            row.Focus(NavigationMethod.Tab).Should().BeTrue();
-            await Invoke(Icon("row-delete"));
+            await Invoke(delete);
             f.Model.SelectedSessionRecord!.Authority.SessionId.Should().Be(f.Done.Authority.SessionId);
             f.Model.HasSessionDeleteReview.Should().BeTrue(f.Model.Status);
             f.View.IsConversationPresented.Should().BeTrue();
             f.DeleteQuestion.IsEffectivelyVisible.Should().BeTrue();
             f.DeleteQuestion.FindControl<Button>("CancelSessionDelete")!.IsFocused.Should().BeTrue();
             f.Model.SessionDeletePrompt.Should().Be("Delete \"" + f.Done.Metadata.Name.Value + "\"?");
-            f.Model.SessionDeleteReviewText.Should().Contain("attachments and screenshots")
-                .And.Contain("Original files").And.Contain("audit records and logs")
-                .And.Contain("Always permissions").And.Contain("provider copies").And.Contain("cannot be undone");
+            f.Model.SessionDeleteReviewText.Should().Be("You can't undo this.");
+            f.Model.HasSessionDeleteDetails.Should().BeFalse();
             f.Model.Detail.Should().Contain("Perpetual grants").And.Contain(f.Done.Authority.SessionId.Value.ToString("D"));
             (await f.Native.Interactions.ReadHistoryAsync(f.Done.Authority.SessionId, null, 25, f.Native.Token))
                 .Disposed.Should().BeFalse("the icon only opens a review");
             await f.Click("CancelSessionDelete");
             f.Model.HasSessionDeleteReview.Should().BeFalse();
-            f.Model.ComposerBody.Should().Be("target unsent text");
+            f.Model.ComposerBody.Should().BeEmpty();
             (await f.Native.Interactions.ReadMetadataAsync(duplicate.Authority.SessionId, f.Native.Token)).Authority.Should().Be(duplicate.Authority);
 
-            f.Model.ComposerBody = string.Empty;
             await ShowSidebar();
             row = f.Row(f.Done);
             row.Focus(NavigationMethod.Tab).Should().BeTrue();
             await Invoke(Icon("row-restore"));
             await f.Settle();
             (await f.Native.Interactions.ReadMetadataAsync(f.Done.Authority.SessionId, f.Native.Token)).Authority.IsActive.Should().BeTrue();
+            f.Model.ComposerBody.Should().Be("target unsent text");
             (await f.Native.Interactions.ReadMetadataAsync(duplicate.Authority.SessionId, f.Native.Token)).Authority.Should().Be(duplicate.Authority);
             await ShowSidebar();
             await f.Select(duplicate);
+            f.Model.ComposerBody.Should().BeEmpty();
+            await f.Click("ResumeDoneConversation");
             f.Model.ComposerBody.Should().Be("other same-name session text");
             f.Admission.Calls.Should().Be(0);
+            f.Logger.StaleChecks.Should().BeEmpty("every row action above reached its intended review or change");
 
             Button Icon(string name) => row.GetVisualDescendants().OfType<Button>().Single(button => button.Classes.Contains(name));
             async Task ShowSidebar()
@@ -305,6 +290,140 @@ public sealed partial class SessionLifecycleSidebarTests
             f.Model.SelectedSessionRecord!.Authority.SessionId.Should().Be(f.Target.Authority.SessionId);
             f.Model.HasSessionDeleteReview.Should().BeFalse();
             (await f.Native.Interactions.ReadMetadataAsync(f.Target.Authority.SessionId, f.Native.Token)).Authority.Should().Be(f.Target.Authority);
+            (await f.Native.Interactions.ReadHistoryAsync(f.Done.Authority.SessionId, null, 25, f.Native.Token)).Disposed.Should().BeFalse();
+            (await f.Native.Interactions.ReadMetadataAsync(f.Done.Authority.SessionId, f.Native.Token)).Authority.Should().Be(f.Done.Authority);
+            f.Admission.Calls.Should().Be(0);
+        });
+
+    [Theory]
+    [InlineData(false, "none")]
+    [InlineData(true, "none")]
+    [InlineData(true, "search")]
+    public Task One_click_on_an_unselected_done_row_delete_opens_its_review_after_private_access_reopens(bool reopened, string change) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new Fixture(reopenedAccess: reopened);
+            await f.Initialize();
+            f.Native.Access.ControlRevision.Should().Be(reopened ? 2 : 0);
+            await f.Select(f.Other);
+            f.Model.ContentQuery.Should().BeEmpty();
+            f.Model.HasContentSearch.Should().BeFalse();
+            var row = f.Row(f.Done);
+            f.Window.MouseMove(row.TranslatePoint(new Point(12, 12), f.Window)!.Value);
+            using (f.Window.CaptureRenderedFrame()) { }
+            var delete = row.GetVisualDescendants().OfType<Button>().Single(button => button.Classes.Contains("row-delete"));
+            delete.IsEffectivelyVisible.Should().BeTrue();
+            var point = delete.TranslatePoint(new Point(11, 11), f.Window)!.Value;
+            f.Window.MouseMove(point);
+            f.Window.MouseDown(point, MouseButton.Left);
+            switch (change)
+            {
+                case "search": f.Model.ContentQuery = "conversation"; break;
+            }
+            f.Window.MouseUp(point, MouseButton.Left);
+            await f.Settle();
+
+            if (change is not "none")
+            {
+                f.Model.HasSessionDeleteReview.Should().BeFalse("a genuine {0} change between press and release must stop the action", change);
+            }
+            else
+            {
+                f.Logger.StaleChecks.Select(entry => entry.State.Single(value => string.Equals(value.Key, "StaleCheck", StringComparison.Ordinal)).Value)
+                    .Should().BeEmpty("one click must open the exact review, not stop as stale (B selected={0}, review={1}): {2}",
+                        f.Model.SelectedSessionRecord == f.Done, f.Model.HasSessionDeleteReview, f.Model.Status);
+                f.Model.SelectedSessionRecord.Should().Be(f.Done);
+                f.Model.HasSessionDeleteReview.Should().BeTrue(f.Model.Status);
+                f.Model.SessionDeletePrompt.Should().Be("Delete \"" + f.Done.Metadata!.Name.Value + "\"?");
+                f.DeleteQuestion.FindControl<Button>("CancelSessionDelete")!.IsFocused.Should().BeTrue();
+                await f.Click("CancelSessionDelete");
+                f.Model.HasSessionDeleteReview.Should().BeFalse();
+            }
+            (await f.Native.Interactions.ReadHistoryAsync(f.Done.Authority.SessionId, null, 25, f.Native.Token)).Disposed.Should().BeFalse();
+            (await f.Native.Interactions.ReadMetadataAsync(f.Done.Authority.SessionId, f.Native.Token)).Authority.Should().Be(f.Done.Authority);
+            (await f.Native.Interactions.ReadMetadataAsync(f.Other.Authority.SessionId, f.Native.Token)).Authority.Should().Be(f.Other.Authority);
+            f.Admission.Calls.Should().Be(0);
+        });
+
+    [Theory]
+    [InlineData("none")]
+    [InlineData("access")]
+    [InlineData("search")]
+    [InlineData("selection")]
+    public Task A_pending_row_navigation_still_stops_for_genuine_changes_when_search_starts_off(string change) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new Fixture(reopenedAccess: true);
+            await f.Initialize();
+            await f.Select(f.Other);
+            f.Model.HasContentSearch.Should().BeFalse();
+            f.Model.ContentQuery.Should().BeEmpty();
+            var control = f.Native.Access.ControlRevision;
+            control.Should().Be(2);
+
+            // Same capture the row Delete action takes before it selects the row.
+            var reached = f.Model.CaptureRowNavigation(f.Done);
+            await f.Model.SelectAsync(f.Done);
+            await f.Settle();
+            switch (change)
+            {
+                case "access": f.Native.Access.SetOpen(false); f.Native.Access.SetOpen(true); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); break;
+                case "search": f.Model.ContentQuery = "conversation"; break;
+                case "selection": await f.Model.SelectAsync(f.Other); await f.Settle(); break;
+            }
+
+            reached().Should().Be(change switch
+            {
+                // A private-access change closes Sessions, so the first guard check stops the pending action.
+                "access" => SessionLifecycleStaleCheck.NavigationSessionsUnavailable,
+                "search" => SessionLifecycleStaleCheck.NavigationSearchChanged,
+                "selection" => SessionLifecycleStaleCheck.NavigationSelectionChanged,
+                _ => (SessionLifecycleStaleCheck?)null,
+            });
+            if (change is "access")
+            {
+                f.Native.Access.ControlRevision.Should().BeGreaterThan(control);
+                f.Model.CanRead.Should().BeFalse();
+                f.Model.ContentQuery.Should().BeEmpty();
+            }
+            f.Model.HasSessionDeleteReview.Should().BeFalse();
+            (await f.Native.Interactions.ReadHistoryAsync(f.Done.Authority.SessionId, null, 25, f.Native.Token)).Disposed.Should().BeFalse();
+            (await f.Native.Interactions.ReadMetadataAsync(f.Done.Authority.SessionId, f.Native.Token)).Authority.Should().Be(f.Done.Authority);
+            f.Admission.Calls.Should().Be(0);
+        });
+
+    [Fact]
+    public Task Changed_input_between_delete_press_and_release_logs_only_the_failed_check() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new Fixture();
+            await f.Initialize();
+            await f.Select(f.Other);
+            f.Model.ComposerBody = "private unsent words";
+            var row = f.Row(f.Done);
+            f.Window.MouseMove(row.TranslatePoint(new Point(12, 12), f.Window)!.Value);
+            using (f.Window.CaptureRenderedFrame()) { }
+            var delete = row.GetVisualDescendants().OfType<Button>().Single(button => button.Classes.Contains("row-delete"));
+            delete.IsEffectivelyVisible.Should().BeTrue();
+            var point = delete.TranslatePoint(new Point(11, 11), f.Window)!.Value;
+            f.Window.MouseMove(point);
+            f.Window.MouseDown(point, MouseButton.Left);
+            f.Model.ComposerBody = "private unsent words, edited";
+            f.Window.MouseUp(point, MouseButton.Left);
+            await f.Settle();
+
+            var logged = f.Logger.StaleChecks.Should().ContainSingle().Subject;
+            logged.Level.Should().Be(LogLevel.Information);
+            logged.State.Should().Contain(new KeyValuePair<string, object?>("StaleCheck", SessionLifecycleStaleCheck.RowComposerInputChanged));
+            logged.Message.Should().Be("Session action stopped because check RowComposerInputChanged no longer matched.");
+            var recorded = string.Join('|', logged.State.Select(value => value.Value)) + logged.Message;
+            foreach (var secret in new[] { "private unsent", f.Done.Metadata!.Name.Value, f.Other.Metadata!.Name.Value,
+                f.Done.Authority.SessionId.Value.ToString("D"), f.Other.Authority.SessionId.Value.ToString("D") })
+            { recorded.Should().NotContain(secret); }
+            f.Model.Status.Should().Be("The session or action changed. Select the session again before continuing.");
+            f.Model.HasSessionDeleteReview.Should().BeFalse();
+            f.Model.SelectedSessionRecord.Should().Be(f.Other);
+            f.Model.ComposerBody.Should().Be("private unsent words, edited");
             (await f.Native.Interactions.ReadHistoryAsync(f.Done.Authority.SessionId, null, 25, f.Native.Token)).Disposed.Should().BeFalse();
             (await f.Native.Interactions.ReadMetadataAsync(f.Done.Authority.SessionId, f.Native.Token)).Authority.Should().Be(f.Done.Authority);
             f.Admission.Calls.Should().Be(0);

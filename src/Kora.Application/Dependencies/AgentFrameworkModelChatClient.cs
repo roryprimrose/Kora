@@ -1,6 +1,7 @@
 ﻿using System.Text.Json;
 using System.Text;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Threading.Channels;
 using Kora.Core.Dependencies;
 using Kora.Core.Providers;
@@ -320,10 +321,12 @@ internal sealed class AgentFrameworkModelChatClient : IChatClient
         finally
         {
             Volatile.Write(ref closed, true);
-            await lifetime.CancelAsync().ConfigureAwait(false);
-            try { await producer.ConfigureAwait(false); }
+            var shutdown = Task.WhenAll(lifetime.CancelAsync(), producer);
+            try { await shutdown.ConfigureAwait(false); }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             { /* Enumeration disposal cancels publication but still joins the physical transport. */ }
+            catch (Exception) when (shutdown.Exception is { InnerExceptions.Count: > 1 } failures)
+            { ExceptionDispatchInfo.Throw(failures); }
         }
 
         async Task SendAsync(ChatResponseUpdate update)

@@ -27,6 +27,13 @@
       <Setter Property="Background" Value="{DynamicResource KoraSurfaceBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource KoraAccentBrush}" />
     </Style>
+    <Style Selector="Button.filter-action">
+      <Setter Property="Width" Value="32" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
     <Style Selector="ListBoxItem">
       <Setter Property="BorderThickness" Value="1" />
     </Style>
@@ -172,10 +179,14 @@
         </TextBox>
       </StackPanel>
       <StackPanel x:Name="SearchActions" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Bottom" Spacing="8" Margin="10,0,0,6">
-        <Button x:Name="Search" Classes="primary action-icon" Height="32" IsEnabled="{Binding CanQuery}" AutomationProperties.Name="Refresh saved activity">
-          <StackPanel Orientation="Horizontal" Spacing="6"><Path Data="M 13,6 A 5,5 0 1 0 13,11 M 13,2 L 13,6 L 9,6" /><TextBlock Text="Refresh" /></StackPanel>
+        <Button x:Name="Search" Classes="filter-action action-icon" IsEnabled="{Binding CanQuery}"
+                ToolTip.Tip="Refresh saved activity" AutomationProperties.Name="Refresh saved activity">
+          <Path Data="M 14,8 A 6,6 0 1 1 12,3.5 L 14,5.5 M 14,1.5 L 14,5.5 L 10,5.5" />
         </Button>
-        <Button x:Name="RestoreFilters" Content="Reset filters" Height="32" IsEnabled="{Binding CanQuery}" />
+        <Button x:Name="RestoreFilters" Classes="filter-action action-icon" IsEnabled="{Binding CanQuery}"
+                ToolTip.Tip="Reset filters" AutomationProperties.Name="Reset filters">
+          <Path Data="M 1,2 L 15,2 L 9.5,8 L 9.5,11.5 L 6.5,13 L 6.5,8 Z M 11,10 L 15,14 M 15,10 L 11,14" />
+        </Button>
       </StackPanel>
     </Grid>
     <WrapPanel IsVisible="{Binding ShowCustomPeriod}">

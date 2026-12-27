@@ -16,9 +16,28 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionsConversationTests
 {
+    [Fact]
+    public async Task OrdinaryTimeoutDoesNotAppendHistoryAdviceForAnAnswerThatNeverArrived()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await WindowsSqliteConversationTests.FinishInitial(f);
+        await WindowsSqliteConversationTests.Submit(f, f.Request.SessionId, "earlier unavailable request");
+        var adapter = new NoAnswerAdapter(true);
+        await using var composed = new Composition(f, adapter: adapter);
+        var model = composed.Model;
+        await model.RefreshAsync();
+        await model.SelectAsync(model.Sessions.Single());
+        model.ComposerBody = "current request";
+        await model.SubmitConversationAsync();
+        adapter.Calls.Should().Be(1);
+        model.ConversationStatus.Should().Be("The request timed out.");
+        model.Close();
+    }
+
     [Theory]
     [InlineData(false, "No answer was available. Open Activity and choose Read activity to check what happened.", "ReadActivity")]
-    [InlineData(true, "The request timed out. Work may still be running. Open Activity and choose Check work before sending another request.", "CheckWork")]
+    [InlineData(true, "The request timed out.", "CheckWork")]
     public async Task CompactNoAnswerRecoveryNamesTheWorkbenchRouteAndExpandedNamesActivity(bool timedOut, string expanded, string action)
     {
         const string shown = "Open Activity and choose";
@@ -91,6 +110,8 @@ public sealed partial class SessionsConversationTests
                 model.ComposerBody.Should().Be("kept unsent text");
                 await model.ReadConversationAsync();
                 model.ConversationStatus.Should().NotBe(status);
+                Outcomes().Should().Equal(compact);
+                model.ShowsRunningConversationStatus.Should().BeFalse();
                 model.RouteConversationStatus(status, Kora.Application.Presentation.ConversationActivityRoute.ThroughWorkbench)
                     .Should().Be(status, "a recovery sentence from an earlier status is never reworded");
             }

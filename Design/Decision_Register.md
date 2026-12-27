@@ -16,6 +16,54 @@ The named owner is a role until an individual is assigned.
 A decision is not complete because an implementation was started; its evidence and affected documents must be updated together.
 An Accepted direction status records the agreed behavior, not completed contracts, tested enforcement, or release readiness. Remaining schema/integration/proof work stays open until its acceptance evidence passes.
 
+## Explicit Done and Restore after verified timeouts - 2026-12-27
+
+**Accepted.** Do not require a retry to mark a session Done or restore it
+when the original timed-out request has a verified record that all its work
+ended and no consequential action was dispatched. This applies only to
+explicit lifecycle changes, not new requests, retry, deletion or retention.
+Keep the original timeout, Unknown outcome and audit. Do not replay the
+request, revive permissions or abandon other work. Missing evidence,
+including older timeouts without a complete record, still blocks the change.
+
+See the [proof boundary](Security_Data_Flows.md#native-history-retry-boundaries)
+and [SQLite lifecycle regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.NativeRetry.cs).
+
+## Keep unsent text through Done and Restore - 2026-12-27
+
+**Accepted.** Ordinary unsent text is not a reason to block or confirm **Mark
+done** or **Restore session**. Keep the exact text with its conversation.
+Done is read-only. Restore makes the text editable again without sending it,
+replaying work or reviving permissions. Other conversations, including any
+automatically selected replacement, keep their own input.
+
+The [close and exit rule](#unsent-text-survives-closing-kora---2026-12-03)
+still applies while Done. Changing lifecycle does not save text early. Existing
+privacy, retention, deletion, uncertain-send and live-work protections and
+original-channel reviews still apply. See the [interaction contract](Interaction_And_Sessions.md#session-local-unsent-input-and-legacy-compatibility---2026-10-21)
+and [route regressions](../tests/Kora.Windows.IntegrationTests/SessionComposerLifecycleTests.cs).
+
+## Short ordinary delete question - 2026-12-27
+
+The product owner found the ordinary delete question too verbose ("They just
+want the session gone") and chose the barest form, with no unsent-message
+warning.
+
+- A delete review opened from a session's **Delete session** icon or
+  **Delete session...** menu shows only `Delete "name"? You can't undo this.`
+  with **Cancel** (initially focused) and **Delete**. Escape cancels. It shows
+  no inventory, retention text or unsent-message warning.
+- End-user Help ([Sessions](../docs/sessions-window.md#what-deleting-a-session-removes-and-keeps))
+  discloses what deletion removes, independent retention, exports, provider
+  copies and the lack of forensic erasure.
+- The exact typed/voice `review session disposition` review, spoken readback,
+  typed confirmation and the separate stop-and-delete review are unchanged.
+  Exact target revalidation, single-use preview and audit are unchanged.
+
+[Interaction and sessions](Interaction_And_Sessions.md) owns the contract;
+[SessionsViewModel.SessionLifecycle](../src/Kora/SessionsViewModel.SessionLifecycle.cs)
+selects the ordinary presentation.
+
 ## Interrupted-run recovery is automatic - 2026-12-17
 
 The product owner requested automated recovery "without the user even having to

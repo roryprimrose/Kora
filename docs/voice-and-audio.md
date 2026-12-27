@@ -227,7 +227,7 @@ Inspect preference and audit evidence before explicit repair/restart; do not rem
 
 ## Local speech setup comparison
 
-Kora doesn't show a comparison control when there are no supported setups to compare. Installing Windows speech recognition won't enable it. To check whether Kora can hear you, [choose a microphone](#microphone-selection) and use the microphone test instead.
+**Compare speech recognition setups** appears under **Settings > Speech & audio > Input** only when there are supported setups to compare. Installing Windows speech recognition won't enable it. To check whether Kora can hear you, [choose a microphone](#microphone-selection) and use the microphone test instead.
 
 ## Microphone selection
 
@@ -462,8 +462,8 @@ does not require a model, account, or network connection.
 of Kora, but its model and voices are not installed or downloaded by default.
 To enable it:
 
-1. Open **Settings > Speech & audio**.
-2. Review **Kokoro** under **Speech provider assets (review only)**.
+1. Open **Settings > Speech & audio > Output**.
+2. Review **Kokoro** under **Speech downloads**.
 3. Select **Download**.
 4. Leave Kora running while it downloads, verifies, installs, and prepares
    approximately 219 MiB of assets.

@@ -232,7 +232,13 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
             var metadata = new WrapPanel();
             metadata.Children.Add(new TextBlock { Name = "RecordCategory", Text = ActivityDisplay.Category(record), FontSize = 11,
                 Margin = new(0, 0, 12, 0), TextWrapping = TextWrapping.Wrap });
-            metadata.Children.Add(new TextBlock { Name = "RecordResult", Text = ActivityDisplay.Result(record), FontSize = 11,
+            var (level, result) = ActivityDisplay.RowLabels(record);
+            if (level is not null)
+            {
+                metadata.Children.Add(new TextBlock { Name = "RecordLevel", Text = level, FontSize = 11,
+                    Margin = new(0, 0, 12, 0), TextWrapping = TextWrapping.Wrap });
+            }
+            metadata.Children.Add(new TextBlock { Name = "RecordResult", Text = result, FontSize = 11,
                 Margin = new(0, 0, 12, 0), TextWrapping = TextWrapping.Wrap });
             time.Margin = new(0, 0, 12, 0);
             metadata.Children.Add(time);
@@ -303,7 +309,7 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
             { row.Children.Add(new TextBlock { Text = $"Unavailable linked records: {missing}", TextWrapping = TextWrapping.Wrap }); }
             var resultBorder = new Border { Name = "RecordResultBorder", Child = content, BorderThickness = new(3, 0, 0, 0),
                 Padding = new(8, 0, 0, 0), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
-            resultBorder.Bind(Border.BorderBrushProperty, resultBorder.GetResourceObservable(ActivityDisplay.ResultBrush(record)));
+            resultBorder.Bind(Border.BorderBrushProperty, resultBorder.GetResourceObservable(ActivityDisplay.RowBandBrush(record)));
             return resultBorder;
 
             static Button IconButton(string name, string label, Geometry geometry)

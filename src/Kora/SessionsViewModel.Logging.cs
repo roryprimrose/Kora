@@ -15,6 +15,9 @@ internal sealed partial class SessionsViewModel
     private static partial void OperationFailure(ILogger logger, SessionOperation sessionOperation,
         SessionFailureStage stage, SessionFailureReason reason, string exceptionType);
 
+    [LoggerMessage(317, LogLevel.Information, "Session action stopped because check {StaleCheck} no longer matched.")]
+    private static partial void SessionLifecycleStale(ILogger logger, SessionLifecycleStaleCheck staleCheck);
+
     private static SessionOperation FailureOperation(string caller) => caller switch
     {
         nameof(RefreshAsync) => SessionOperation.RefreshList,

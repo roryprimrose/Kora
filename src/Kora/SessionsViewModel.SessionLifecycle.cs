@@ -8,6 +8,8 @@ namespace Kora;
 internal sealed partial class SessionsViewModel
 {
     private SessionDispositionPreview? sidebarDeletePreview;
+    // The row icon and Delete session menus ask only the short question; command reviews keep their details.
+    private bool ordinaryDeleteReview;
     internal long SessionLifecycleInputRevision => Interlocked.Read(ref composerBufferRevision);
 
     internal Func<bool> CaptureDeleteReviewEligibility()
@@ -21,11 +23,14 @@ internal sealed partial class SessionsViewModel
     public string SessionDeletePrompt => CanConfirmDisposition && dispositionPreview is { } preview
         ? "Delete \"" + (preview.Session.Metadata?.Name.Value ?? SessionName.Default) + "\"?"
         : string.Empty;
-    public string SessionDeleteReviewText => CanConfirmDisposition
-        ? "This removes the session's messages, saved text, session memories, attachments and screenshots from Kora."
-            + (ComposerDirty ? " You'll also lose the message you haven't sent." : "")
-            + " This cannot be undone.\nOriginal files, exports, provider copies, device memories, Always permissions, audit records and logs are kept."
-        : string.Empty;
+    private bool IsOrdinaryDeleteReview => ordinaryDeleteReview && HasSessionDeleteReview;
+    public bool HasSessionDeleteDetails => HasSessionDeleteReview && !ordinaryDeleteReview;
+    public string SessionDeleteConfirmLabel => IsOrdinaryDeleteReview ? "Delete" : "Delete session";
+    public string SessionDeleteReviewText => !CanConfirmDisposition ? string.Empty
+        : IsOrdinaryDeleteReview ? "You can't undo this."
+        : "This removes the session's messages, saved text, session memories, attachments and screenshots from Kora."
+            + (ComposerDirty || HasArchivedInput ? " You'll also lose the message you haven't sent." : "")
+            + " This cannot be undone.\nOriginal files, exports, provider copies, device memories, Always permissions, audit records and logs are kept.";
 
     internal async Task ChangeNativeLifecycleAsync(SessionWorkspaceEntry target, bool active, Func<bool> admitted)
     {
@@ -37,23 +42,22 @@ internal sealed partial class SessionsViewModel
             return;
         }
         var session = target.Authority.SessionId;
-        if (HasUnsentRetentionInput(session))
+        RememberUnsent();
+        var inputCurrent = CaptureLifecycleInput(target.Authority);
+        if (!inputCurrent())
         {
-            ReportNavigationStatus("Open this session to check its unsent message. To remove it, choose Discard unsent message in More session actions.");
+            ReportNavigationStatus("Open this session and check its message and any pending reply before changing it.");
             return;
         }
         var original = selected;
         var selection = selectionEpoch;
-        var control = access.ControlRevision;
-        var buffer = SessionLifecycleInputRevision;
         var changed = 0;
         void OnChanging(HostId<SessionIdentity> id)
         {
             if (id == session) { Interlocked.Exchange(ref changed, 1); }
         }
-        bool Current() => !closed && access.CanInspect && access.CanControl && admitted()
-            && selected == original && selectionEpoch == selection && access.ControlRevision == control
-            && SessionLifecycleInputRevision == buffer && Volatile.Read(ref changed) == 0;
+        bool Current() => inputCurrent() && admitted() && selected == original
+            && selectionEpoch == selection && Volatile.Read(ref changed) == 0;
         service.SessionMetadataChanging += OnChanging;
         try
         {
@@ -65,29 +69,49 @@ internal sealed partial class SessionsViewModel
         { await ReadConversationAsync(repairTitle: false); }
     }
 
-    private async Task<string?> SessionChangeBlockerAsync(SessionWorkspaceEntry target, Func<bool> admitted)
+    private enum SessionChange { MarkDone, Restore, Delete }
+
+    private async Task<string?> SessionChangeBlockerAsync(SessionWorkspaceEntry target, Func<bool> admitted, SessionChange change)
     {
+        const string checkWork = "Open that session and choose More session actions > Activity > Check work.";
         var session = target.Authority.SessionId;
         var work = await service.ReadWorkAsync(session, lifetime.Token);
         if (!admitted() || work.Session != target) { return StaleSessionAction; }
         if (!work.PendingQuestions.IsEmpty)
         { return "This session has a pending question. Open the session and answer or cancel the question first."; }
-        if (work.Tasks.Any(task => !task.Task.IsTerminal) || work.PendingCount != 0)
-        { return "This session has unfinished work. Open it and choose Activity > Check work."; }
-        // Some Unknown tasks have since been settled. Only the store can distinguish those from a live hold.
-        if (work.OmittedTasks != 0 || work.Tasks.Any(task => task.Task.State == HostTaskState.Unknown))
+        // Queue tasks aren't in Tasks, and a running entry is no longer pending.
+        if (work.Tasks.Any(task => !task.Task.IsTerminal) || work.PendingCount != 0
+            || change != SessionChange.Delete && work.QueueRecords.Any(row => row.Entry.IsCurrent))
         {
-            var observation = await service.ReadRetentionAsync(session, lifetime.Token);
-            if (!admitted() || observation.Generation != target.Authority.Generation) { return StaleSessionAction; }
-            if (observation.WorkHoldObserved)
-            { return "Work in this session is unfinished or its outcome is uncertain. Open it and choose Activity > Check work before changing the session."; }
+            return change == SessionChange.MarkDone ? "It has unfinished work. " + checkWork
+                : "This session has unfinished work. Open it and choose Activity > Check work.";
+        }
+        // An exact settled timeout can permit Done/Restore without permitting deletion.
+        if (work.OmittedTasks != 0 || work.Tasks.Any(task => task.Task.State == HostTaskState.Unknown)
+            || change != SessionChange.Delete && (work.OmittedQueueRecords != 0 || work.QueueRecords.Any(row => row.Entry.State == SessionQueueState.Unknown)))
+        {
+            bool held;
+            if (change == SessionChange.Delete)
+            {
+                var observation = await service.ReadRetentionAsync(session, lifetime.Token);
+                if (observation.Generation != target.Authority.Generation) { return StaleSessionAction; }
+                held = observation.WorkHoldObserved;
+            }
+            else { held = await service.HasExplicitLifecycleHoldAsync(target, lifetime.Token); }
+            if (!admitted()) { return StaleSessionAction; }
+            if (held)
+            {
+                return change == SessionChange.MarkDone ? "Work is unfinished or its outcome is uncertain. " + checkWork
+                    : "Work in this session is unfinished or its outcome is uncertain. Open it and choose Activity > Check work before changing the session.";
+            }
         }
         return null;
     }
 
     internal async Task ReviewNativeDeleteAsync(Func<bool> admitted)
     {
-        if (!CanPreviewDisposition || !admitted()) { ReportSessionLifecycleStale(); return; }
+        if (!CanPreviewDisposition) { ReportSessionLifecycleStale(SessionLifecycleStaleCheck.DeleteStartPreviewUnavailable); return; }
+        if (!admitted()) { ReportSessionLifecycleStale(SessionLifecycleStaleCheck.DeleteStartAdmissionChanged); return; }
         if (CanCancelStopAndDelete)
         {
             ReportNavigationStatus("Finish or cancel the stop and delete review first.");
@@ -96,8 +120,15 @@ internal sealed partial class SessionsViewModel
         var target = RequireSelected();
         var selection = selectionEpoch;
         var control = access.ControlRevision;
-        bool Presented() => !closed && admitted() && selected == target && selectionEpoch == selection
-            && access.CanInspect && access.CanControl && access.ControlRevision == control;
+        SessionLifecycleStaleCheck? PresentedCheck() =>
+            closed ? SessionLifecycleStaleCheck.DeleteLayoutClosed
+            : !admitted() ? SessionLifecycleStaleCheck.DeleteLayoutAdmissionChanged
+            : selected != target ? SessionLifecycleStaleCheck.DeleteLayoutSelectionChanged
+            : selectionEpoch != selection ? SessionLifecycleStaleCheck.DeleteLayoutSelectionEpochChanged
+            : !access.CanInspect || !access.CanControl || access.ControlRevision != control
+                ? SessionLifecycleStaleCheck.DeleteLayoutAccessChanged
+            : null;
+        bool Presented() => PresentedCheck() is null;
         if (conversationPage is null || !ConversationReadingAvailable || conversationSourceHeld)
         {
             await ReadConversationAsync(admitted: Presented, repairTitle: false);
@@ -110,17 +141,23 @@ internal sealed partial class SessionsViewModel
             return;
         }
         var buffer = SessionLifecycleInputRevision;
-        bool Current() => Presented() && ReferenceEquals(page, conversationPage) && !conversationSourceHeld
-            && SessionLifecycleInputRevision == buffer;
+        SessionLifecycleStaleCheck? CurrentCheck() => PresentedCheck()
+            ?? (!ReferenceEquals(page, conversationPage) ? SessionLifecycleStaleCheck.DeleteLayoutConversationPageChanged
+            : conversationSourceHeld ? SessionLifecycleStaleCheck.DeleteLayoutConversationSourceHeld
+            : SessionLifecycleInputRevision != buffer ? SessionLifecycleStaleCheck.DeleteLayoutComposerInputChanged
+            : null);
+        bool Current() => CurrentCheck() is null;
         // Allow the selected page and the narrow conversation pane to lay out before revealing the question.
-        if (!await Dispatcher.UIThread.InvokeAsync(Current, DispatcherPriority.Loaded) || !Current() || !CanPreviewDisposition)
-        { ReportSessionLifecycleStale(); return; }
+        if ((await Dispatcher.UIThread.InvokeAsync(CurrentCheck, DispatcherPriority.Loaded) ?? CurrentCheck()
+            ?? (CanPreviewDisposition ? null : SessionLifecycleStaleCheck.DeleteLayoutPreviewUnavailable)) is { } stale)
+        { ReportSessionLifecycleStale(stale); return; }
         await RunAsync(async () =>
         {
             if (!await ProtectDispositionComposerAsync()) { return; }
-            if (await SessionChangeBlockerAsync(target, Current) is { } reason) { status = reason; return; }
+            if (await SessionChangeBlockerAsync(target, Current, SessionChange.Delete) is { } reason) { status = reason; return; }
             await PrepareDispositionAsync(target.Authority.SessionId, target.Authority.Generation,
                 target.Metadata?.Revision.Value ?? 0, Current, Current, lifetime.Token);
+            ordinaryDeleteReview = dispositionPreview is not null;
             sidebarDeletePreview = dispositionPreview;
         }, activitySession: target.Authority.SessionId);
     }
@@ -130,10 +167,18 @@ internal sealed partial class SessionsViewModel
         if (sidebarDeletePreview is { } preview && ReferenceEquals(preview, dispositionPreview))
         { RevokeDispositionReview(); }
         sidebarDeletePreview = null;
+        ordinaryDeleteReview = false;
         NotifySessionLifecycle();
     }
 
     private const string StaleSessionAction = "The session or action changed. Select the session again before continuing.";
+
+    internal void ReportSessionLifecycleStale(SessionLifecycleStaleCheck check)
+    {
+        if (closed || !access.CanInspect) { return; }
+        SessionLifecycleStale(logger, check);
+        ReportSessionLifecycleStale();
+    }
 
     internal void ReportSessionLifecycleStale()
     {
@@ -147,6 +192,8 @@ internal sealed partial class SessionsViewModel
     {
         OnPropertyChanged(nameof(IsDoneConversation));
         OnPropertyChanged(nameof(HasSessionDeleteReview));
+        OnPropertyChanged(nameof(HasSessionDeleteDetails));
+        OnPropertyChanged(nameof(SessionDeleteConfirmLabel));
         OnPropertyChanged(nameof(SessionDeletePrompt));
         OnPropertyChanged(nameof(SessionDeleteReviewText));
     }

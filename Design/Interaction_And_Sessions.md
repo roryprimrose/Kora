@@ -379,7 +379,7 @@ Confirm clears only the unchanged original buffer after a real submission receip
 Input edits, selection changes, private/control retirement and replacement reviews cannot retarget or renew a captured decision. Cancellation during awaited review preparation fences late results without claiming a submission or resource cancellation.
 Existing typed and permitted voice request reviews keep their own original channel and exact-session approval path; the composer action does not consume their command text or review ([native behavioral regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.ComposerRequest.cs)).
 
-Done/Resume and exact-session retirement discard the target's unsent input intentionally; they do not discard another conversation's buffer. Exact source invalidation retires selected content and stale controls without disposing the shared composer owner. Confirmed native lifecycle readback may present the changed target, but never restores its retired input or old authority. Privacy, device/instance ownership revision and mandatory host shutdown still retire all volatile buffers.
+An explicit [Done or Restore](Decision_Register.md#keep-unsent-text-through-done-and-restore---2026-12-27) carries ordinary unsent text only to the exact committed successor generation. Retire the old controls and approvals, not that text. Done hides the text and disables editing; Restore returns it to the original conversation, never to a fallback selection. Typed and activated commands retain their own review and admission rules. Deletion, retention retirement, privacy or ownership loss and mandatory shutdown retain their existing retirement boundaries.
 
 Deferred submitted-work acceptance and terminal notifications retain the private
 control revision, exact selected source and selection epoch observed before native
@@ -481,6 +481,18 @@ loss or uncertain commit/readback may leave DispatchRecorded held for inspection
 Restart recovers that dispatched task as Unknown with no answer/replay. Intent-only
 legacy recovery remains Interrupted. Late output cannot append an answer or release
 an unquiesced provider slot prematurely.
+
+An adapter-reported timeout or exception closes that turn's tool ingress and
+signals its child work before recording usage. It does not cancel the caller,
+terminal storage, another request or a later queued message. Clarification uses
+both the turn and question cancellation tokens for validation and presentation.
+Stream disposal joins the producer even if a cancellation callback throws;
+failed cleanup is not proof of settlement.
+
+In full and compact Chat, including retained history, the ordinary timeout
+message is **The request timed out.** Stale waiting/running progress is not a
+live status. Separate approval, uncertain-effect and unconfirmed-commit warnings
+remain authoritative; a timeout alone neither proves rollback nor invites retry.
 
 ### Running-turn check-ins - 2026-11-28
 
@@ -602,6 +614,8 @@ read that exact conversation before continuing. Switching topics preserves the
 hold and leaves other conversations independent ([native regression](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.Unsent.cs)).
 
 Saved unsent text uses the existing audited draft table, schema and retention. Restoring copies it only into EMPTY input of the exact Active session and neither submits nor renews activity; a restore failure leaves history readable and the saved text in place ([read boundary](../src/Kora.Application/Hosting/SessionWorkspaceService.Conversation.cs), [tests](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.Unsent.cs)).
+
+Closing while Done can save only the input carried from the immediate Active predecessor, including a clear of previously saved text. The [close snapshot](../src/Kora.Core/Conversation/ConversationDraftSnapshot.cs) binds the exact Done session, prior saved revision and body being written. A passive Done read does not authorize editing or replacement. Reopening Done after restart leaves the composer empty until Restore ([restart regression](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.Shutdown.cs)).
 
 The [conversation service](../src/Kora.Application/Hosting/SessionConversationService.cs) retains exact original submitted USER content and its original host-issued request/task under private ownership, source, generation/revision and audit checks. Credential-like structural screening rejects before body writes; malformed/oversized content never becomes truncated or repaired success.
 
@@ -1038,9 +1052,15 @@ Current private desktop
 ownership, unlocked privacy admission and unprotected known call policy,
 including its revision, must still hold at the authoritative commit.
 The consolidated authority lease/connection stays held through the single
-COMMIT; no second nested interaction lease is acquired. A bounded maintained task query rejects any other
-nonterminal or Unknown task (including recovered outcome-unknown work);
-only the exact fresh revision-1 control intent is excepted. Pending questions
+COMMIT; no second nested interaction lease is acquired. Apart from the fresh
+revision-1 control intent, nonterminal tasks and unresolved Unknowns block.
+The existing verified retry-cut rule still applies. Explicit Done and Restore
+also accept an [exact verified timeout](Decision_Register.md#explicit-done-and-restore-after-verified-timeouts---2026-12-27)
+without a retry. The [store](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ConversationRetry.cs)
+checks the original settlement and active history independently of the
+current lifecycle generation. A recovered dispatch with no complete settlement
+remains blocked. This changes neither pending admission nor deletion, automatic
+retention or reviewed apply-now. Pending questions
 also block, even when their deadline passed. Nothing is auto-abandoned or
 synthetically resolved to permit Done/resume. Unsupported work state or
 corrupt/overflowed authority is refusal, not an empty idle result.
@@ -1110,7 +1130,7 @@ Its atomic transaction changes only metadata/revision and the required
 content-minimizing typed audit commitment. It does not resume Done sessions,
 alter generation/grants, revive questions, dispatch work or extend a meaningful
 activity clock. Rename can label a session with Pending/Unknown work without
-resolving it; those records still block Done/resume. No inactivity clock or
+resolving it; the independent lifecycle guards still apply. No inactivity clock or
 automatic retention behavior is delivered by this slice.
 
 Create and rename require fresh original LocalUi/ActivatedVoice lineage,
@@ -2096,9 +2116,10 @@ name validation and metadata operation for both Active and Done sessions.
 Eligible Active rows reserve space on the right for a **Mark done** tick shown
 on pointer hover or keyboard focus. Mark done and Restore session use one
 deliberate native gesture from the row, its menu or the selected conversation.
-The original row acts by identity, not by switching selection. Unsent or
-held input on the target blocks these native actions before lifecycle
-retirement. Other sessions' input and group choices are unchanged. Neither
+The original row acts by identity, not by switching selection. Ordinary unsent
+input stays with that row without a discard question. Held or uncertain input
+and pending reply bindings still block the change. Other sessions' input and
+group choices are unchanged. Neither
 action answers questions or replays work or permissions. A Done conversation
 remains readable with its composer disabled and a visible explicit Restore
 action. Expanded Done-only browsing selects the most
@@ -2107,9 +2128,17 @@ page stays empty. Active and compact automatic-selection behavior is unchanged.
 
 Delete reuses the authoritative disposition preview, complete inventory and
 separate original-native confirmation in the primary window. Open the exact
-conversation before showing the transient inline question. Keep the loss,
+conversation before showing the transient inline question. The ordinary
+question opened from a row icon or **Delete session...** menu shows only
+`Delete "name"? You can't undo this.` with **Cancel** and **Delete**, even
+when unsent input would be lost
+([decision](Decision_Register.md#short-ordinary-delete-question---2026-12-27)).
+End-user Help discloses what deletion removes, independent retention, export
+and provider copies and the lack of forensic erasure. A review opened by the
+exact typed/voice `review session disposition` command keeps the loss,
 independent retention and irreversible effect visible, with the full inventory
-expandable. Cancel is initially focused; Escape cancels. This uses the shared
+expandable, and confirms with **Delete session**; spoken confirmation still
+reads the complete inventory. Cancel is initially focused; Escape cancels. This uses the shared
 native layout without creating a durable question or replacing a pending one.
 Native gesture,
 selection, generation, metadata, input, private and presentation lifetimes

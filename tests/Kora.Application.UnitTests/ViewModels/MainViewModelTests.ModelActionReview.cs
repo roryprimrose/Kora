@@ -287,6 +287,7 @@ public sealed partial class MainViewModelTests
         var f = new Fixture();
         f.Probe.Status = new("local.inference", "Local inference", Kora.Core.Dependencies.DependencyReadiness.Missing, "Needs approved setup.");
         await f.ViewModel.InitializeAsync();
+        await f.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
         f.ViewModel.CanInstallLocalModel.Should().BeTrue();
         f.LocalModel.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var setup = f.ViewModel.InstallLocalModelAsync();

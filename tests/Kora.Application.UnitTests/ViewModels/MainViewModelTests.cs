@@ -5725,6 +5725,7 @@ public sealed partial class MainViewModelTests : IDisposable
             "local.inference", "Local model inference (Ollama)",
             DependencyReadiness.Missing, "Not installed.");
         await fixture.ViewModel.InitializeAsync();
+        await fixture.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
         fixture.LocalModel.Failure = new IOException("download failed");
 
         await fixture.ViewModel.InstallLocalModelAsync();
@@ -5853,6 +5854,7 @@ public sealed partial class MainViewModelTests : IDisposable
         var fixture = new Fixture();
         fixture.Voice.Microphones = [new MicrophoneDevice("0", "First")];
         await fixture.ViewModel.InitializeAsync();
+        await fixture.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
         var title = fixture.ViewModel.ResponseTitle;
         var body = fixture.ViewModel.ResponseBody;
         fixture.Voice.Microphones = [new MicrophoneDevice("1", "Replacement")];

@@ -730,6 +730,26 @@
               </Grid>
             </Border>
 
+            <Border x:Name="SpeechComparisonCard" Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.setup.setup-comparison" controls:SettingsSearch.Group="Input">
+              <StackPanel Spacing="8">
+                <TextBlock Text="Compare speech recognition setups" Classes="settings-title" />
+                <TextBlock Text="{Binding SpeechComparisonDisclosure}" Classes="settings-description" TextWrapping="Wrap" />
+                <TextBox Text="{Binding SpeechComparisonPhrase}" MaxLength="256"
+                         PlaceholderText="Phrase you’ll say during the test"
+                         AutomationProperties.Name="Phrase you’ll say during the test" />
+                <Button Content="Start comparison" Command="{Binding ReviewSpeechComparisonCommand}" />
+                <TextBlock Text="{Binding SpeechComparisonProfiles}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding SpeechComparisonStatus}" TextWrapping="Wrap"
+                           AutomationProperties.Name="{Binding SpeechComparisonStatus}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Content="Test with microphone" Command="{Binding TestSpeechComparisonCommand}"
+                          IsEnabled="{Binding CanTestSpeechComparison}" />
+                  <Button Content="Cancel and discard" Command="{Binding CancelSpeechComparisonCommand}" />
+                </StackPanel>
+                <TextBlock Text="{Binding SpeechComparisonResults}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+
             <StackPanel controls:SettingsSearch.Group="Voice requests" Spacing="5" Margin="0,8,0,0">
               <TextBlock Text="Voice requests" FontSize="18" FontWeight="SemiBold" />
             </StackPanel>
@@ -930,36 +950,16 @@
               </Grid>
             </Border>
 
-            <StackPanel controls:SettingsSearch.Group="Setup" Spacing="5" Margin="0,8,0,0">
-              <TextBlock Text="Setup" FontSize="18" FontWeight="SemiBold" />
+            <StackPanel controls:SettingsSearch.Group="Output" Spacing="5" Margin="0,8,0,0">
+              <TextBlock Text="Output" FontSize="18" FontWeight="SemiBold" />
               <TextBlock
-                  Text="Manage local speech components."
+                  Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Choose {0}’s voice, speaker, volume and how much it says.'}"
                   Classes="muted"
                   FontSize="12"
                   TextWrapping="Wrap" />
             </StackPanel>
 
-            <Border x:Name="SpeechComparisonCard" Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.setup.setup-comparison" controls:SettingsSearch.Group="Setup">
-              <StackPanel Spacing="8">
-                <TextBlock Text="Compare speech recognition setups" Classes="settings-title" />
-                <TextBlock Text="{Binding SpeechComparisonDisclosure}" Classes="settings-description" TextWrapping="Wrap" />
-                <TextBox Text="{Binding SpeechComparisonPhrase}" MaxLength="256"
-                         PlaceholderText="Phrase you’ll say during the test"
-                         AutomationProperties.Name="Phrase you’ll say during the test" />
-                <Button Content="Start comparison" Command="{Binding ReviewSpeechComparisonCommand}" />
-                <TextBlock Text="{Binding SpeechComparisonProfiles}" TextWrapping="Wrap" />
-                <TextBlock Text="{Binding SpeechComparisonStatus}" TextWrapping="Wrap"
-                           AutomationProperties.Name="{Binding SpeechComparisonStatus}" />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Content="Test with microphone" Command="{Binding TestSpeechComparisonCommand}"
-                          IsEnabled="{Binding CanTestSpeechComparison}" />
-                  <Button Content="Cancel and discard" Command="{Binding CancelSpeechComparisonCommand}" />
-                </StackPanel>
-                <TextBlock Text="{Binding SpeechComparisonResults}" TextWrapping="Wrap" />
-              </StackPanel>
-            </Border>
-
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.setup.provider" controls:SettingsSearch.Group="Setup" controls:SettingsSearch.Value="{Binding SelectedSpeechProvider.Name}">
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.setup.provider" controls:SettingsSearch.Group="Output" controls:SettingsSearch.Value="{Binding SelectedSpeechProvider.Name}">
               <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
                 <TextBlock Text="Speech downloads" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
@@ -1003,15 +1003,6 @@
                 </controls:SettingActionsButton>
               </Grid>
             </Border>
-
-            <StackPanel controls:SettingsSearch.Group="Output" Spacing="5" Margin="0,8,0,0">
-              <TextBlock Text="Output" FontSize="18" FontWeight="SemiBold" />
-              <TextBlock
-                  Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Choose {0}’s voice, speaker, volume and how much it says.'}"
-                  Classes="muted"
-                  FontSize="12"
-                  TextWrapping="Wrap" />
-            </StackPanel>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.output.voice" controls:SettingsSearch.Group="Output" controls:SettingsSearch.Value="{Binding SelectedVoice.Name}">
               <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">

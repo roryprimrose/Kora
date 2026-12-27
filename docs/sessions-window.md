@@ -137,24 +137,45 @@ in Chat. An open Done conversation shows **Restore session** above its messages.
 
 Marking a session done keeps its history and ends its session permissions.
 You can still read it without restarting its retention clock. Restoring it
-lets you send messages again. It doesn't rerun work or restore approvals.
+lets you edit messages again. It doesn't rerun work or restore approvals.
 
-If the session has an unsent message, check it first. Send it if appropriate
-or choose **More session actions > Discard unsent message...** if you no longer need it. Other sessions' input is kept. Answer pending questions and use **Activity > Check work** to check uncertain outcomes first. Kora won't stop work automatically.
+You can mark a session done with an unsent message. The message stays with
+that session. It isn't sent or shown in another conversation. Choose
+**Restore session** to edit it again, even if you closed Kora while the session was Done.
+
+If you see **The request timed out.**, Kora didn't get an answer in time.
+Kora tries to stop work on that request. It doesn't stop your other requests
+or undo actions already taken.
+
+You don't need to retry a timed-out request to mark the session done
+or restore it. Kora must be able to verify that the request stopped and that
+it didn't send an action that could change anything. Some older requests
+don't have that record. The timeout stays in the conversation. Sending a new
+message, deleting the session and automatic cleanup still have separate checks.
+
+If the session stays Active, check the message below the list. Open the session
+you tried to finish, even if a different conversation is showing. Answer any
+pending questions. Choose **More session actions > Activity > Check work** to
+inspect unfinished or uncertain requests. Checking doesn't stop work or clear
+an uncertain outcome.
 
 To delete a session from the list, choose **Delete session...** from its row
 menu. Done sessions also have a **Delete session** icon. To delete the
 conversation you have open, choose **More session actions > Delete session...**.
-Kora opens
-that conversation and asks before deleting it. Check the name and what you'll
-lose. Expand **What will be deleted and kept** for the full inventory.
-Choose **Delete session** to confirm. **Cancel** or **Escape** keeps the
-conversation and unsent message.
-Deletion cannot be undone. Kora removes the session's messages, saved text,
-session-only memories and owned attachment and screenshot copies, not your
-original files. Audit records, diagnostics, Always permissions,
-device-profile memories and provider accounts have independent lifetimes;
-user exports and provider-side copies are not erased.
+Kora opens that conversation and asks **Delete "name"? You can't undo this.**
+Choose **Delete** to delete it, or **Cancel** or **Escape** to keep the
+conversation and its unsent message.
+
+#### What deleting a session removes and keeps
+
+Deletion can't be undone. Kora removes the session's messages, its unsent
+message and saved text, session-only memories and Kora's own copies of its
+attachments and screenshots. Your original files don't change. Audit records,
+diagnostics, Always permissions, device-profile memories and provider accounts
+have their own lifetimes and are kept. Exports you made and copies held by AI
+services aren't erased, and deletion isn't forensic erasure. The delete
+question doesn't repeat this list; a review opened with
+`review session disposition` shows the full inventory.
 
 Automatic retention already marks eligible sessions Done after **1 day** and
 deletes them after **30 days**, both measured from their last meaningful

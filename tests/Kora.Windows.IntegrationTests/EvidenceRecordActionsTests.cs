@@ -550,6 +550,82 @@ public sealed class EvidenceRecordActionsTests
             finally { window.Close(); }
         });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task LogBandsFollowTheLevelAndAuditBandsStillFollowTheResult(bool dark) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var listener = WindowsDailyEvidenceReaderTests.Listen();
+            var log = Record("The action was recorded.");
+            var failed = log with { Outcome = HostOperationOutcome.Failed };
+            var completed = log with { Outcome = HostOperationOutcome.Completed };
+            var cases = new (EvidenceRecord Record, string Level, string? Result, string Brush)[]
+            {
+                (failed, "Information", "Failed", "KoraAccentBrush"),
+                (completed with { Level = "Critical" }, "Critical", "Completed", "KoraErrorBrush"),
+                (completed with { Level = "Error" }, "Error", "Completed", "KoraErrorBrush"),
+                (completed with { Level = "Warning" }, "Warning", "Completed", "KoraWarningBrush"),
+                (failed with { Level = "Debug" }, "Debug", "Failed", "KoraMutedForegroundBrush"),
+                (log with { Level = "Trace" }, "Trace", null, "KoraMutedForegroundBrush"),
+                (failed with { Level = null }, "Level not recorded", "Failed", "KoraMutedForegroundBrush"),
+                (log with { Level = null }, "Level not recorded", "Observation", "KoraMutedForegroundBrush"),
+            };
+            var rows = cases.Select(test => test.Record with { Reference = new(EvidenceSource.Log, new(Guid.NewGuid())) }).ToArray();
+            var audit = completed with
+            {
+                Reference = new(EvidenceSource.AuthorityAudit, new(Guid.NewGuid())),
+                Level = "Warning",
+                Audit = Audit(SecurityAuditOutcome.Denied),
+            };
+            var reader = new Reader([.. rows, audit]);
+            var model = Model(reader);
+            model.Severity = null;
+            var theme = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+            var window = new EvidenceWindow(model) { Width = 390, Height = 1100, RequestedThemeVariant = theme };
+            window.Resources.MergedDictionaries.Add(new ResourceInclude(new Uri("avares://Kora/"))
+            { Source = new Uri("avares://Kora/Assets/ThemeResources.axaml") });
+            window.Show();
+            try
+            {
+                await model.SearchAsync();
+                window.UpdateLayout();
+                for (var i = 0; i < rows.Length; i++)
+                {
+                    var (record, level, result, brush) = cases[i];
+                    ActivityDisplay.Result(record).Should().Be(result ?? level, "the existing result text is kept unless it repeats the level");
+                    AssertRow(rows[i], result is null ? [level] : [level, result], brush);
+                }
+                reader.Calls.Should().Be(1);
+
+                model.ResetSearch(EvidenceSource.AuthorityAudit);
+                await model.SearchAsync();
+                window.UpdateLayout();
+                AssertRow(audit, ["Denied"], "KoraErrorBrush");
+                reader.Calls.Should().Be(2);
+            }
+            finally { window.Close(); }
+
+            void AssertRow(EvidenceRecord record, string[] labels, string brush)
+            {
+                var row = window.FindControl<ListBox>("Records")!.ContainerFromItem(record)!;
+                var band = row.GetVisualDescendants().OfType<Border>()
+                    .Single(control => string.Equals(control.Name, "RecordResultBorder", StringComparison.Ordinal));
+                band.BorderThickness.Left.Should().Be(3);
+                window.TryFindResource(brush, theme, out var expected).Should().BeTrue();
+                band.BorderBrush.Should().BeSameAs(expected);
+                var visible = row.GetVisualDescendants().OfType<TextBlock>().Where(text => text.IsEffectivelyVisible).ToArray();
+                visible.Single(text => string.Equals(text.Name, "RecordResult", StringComparison.Ordinal)).Text.Should()
+                    .Be(ActivityDisplay.Result(record), "the recorded result display is unchanged");
+                visible.Where(text => text.Name is "RecordLevel" or "RecordResult")
+                    .Select(text => text.Text).Should().Equal(labels);
+                var statement = visible.Single(text => string.Equals(text.Name, "RecordStatement", StringComparison.Ordinal)).Text!.TrimEnd('.');
+                var time = visible.Single(text => string.Equals(text.Name, "RecordTime", StringComparison.Ordinal)).Text!;
+                ControlAutomationPeer.CreatePeerForElement(row)!.GetName().Should()
+                    .Be(string.Join(". ", [statement, .. labels, time]) + ".");
+            }
+        });
+
     private static SecurityAuditEvent Audit(SecurityAuditOutcome outcome) =>
         new(Guid.NewGuid(), SecurityAuditCategory.ConfigurationWrite, "session.provider-profile", outcome,
             SecurityAuditInitiator.System, Guid.NewGuid().ToString("D"));

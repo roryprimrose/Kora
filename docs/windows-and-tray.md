@@ -478,14 +478,14 @@ After confirmation, Kora waits for the exact owned provider/tool resources, not 
 Cancel deletion while joining prevents delayed deletion but does not abandon an accepted stop's resource ownership. **Work stopped; not deleted** is a partial outcome, not rollback: obtain fresh review before deletion.
 Unconfirmed deletion receipts require inspection, not automatic retry. Only confirmed deletion discards the reviewed conversation's input; other memory buffers, independent audit/diagnostics, Perpetual grants and external copies keep their existing rules.
 
-To delete a session, select it and choose **Delete session...**. Check the
-conversation and the warning. Expand **What will be deleted and kept** for
-the exact ID, name, generation, metadata revision, counts and exclusions.
-Nothing is deleted until you choose **Delete session** in the question.
-Choose **Cancel** or press **Escape** to keep it. There is no
+To delete a session, select it and choose **Delete session...**. Kora asks
+**Delete "name"? You can't undo this.** Nothing is deleted until you choose
+**Delete**. Choose **Cancel** or press **Escape** to keep it. See
+[what deleting a session removes and keeps](sessions-window.md#what-deleting-a-session-removes-and-keeps).
+There is no
 typed `session delete`, model, name-based or automatic deletion route.
 
-Original typed/current-name activated voice may open this **same preview** with `review session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>`. Separately, `confirm session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` confirms only the matching open preview.
+Original typed/current-name activated voice may open the delete review with `review session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>`. That review also shows the warning and **What will be deleted and kept**, with the exact ID, name, generation, metadata revision, counts and exclusions, and its confirm button is **Delete session**. Separately, `confirm session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` confirms only the matching open preview.
 The equivalent `review session stop-and-delete ...` / `confirm session stop-and-delete ...` pair addresses the already-selected exact running conversation. GUID forms never follow newer observed revisions.
 
 For either pair, replace the three identity/revision arguments with `selected` to use the conversation currently selected in Sessions. Voice reads its name before acting; confirmation still requires the exact same ID, generation and metadata revision as the open review. No selection, a selection change, window close or model replacement refuses the captured target; names are never matched.

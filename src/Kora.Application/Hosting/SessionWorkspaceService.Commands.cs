@@ -50,6 +50,9 @@ public sealed partial class SessionWorkspaceService
         var inspection = command.Operation is SessionCommandOperation.Help or SessionCommandOperation.List
             or SessionCommandOperation.Status or SessionCommandOperation.Inspect
             or SessionCommandOperation.TaskStatus or SessionCommandOperation.TaskInspect;
+        var input = command.Operation is SessionCommandOperation.Done or SessionCommandOperation.Resume
+            ? CaptureLifecycleInput?.Invoke(new(subject, new(command.Generation), command.Operation == SessionCommandOperation.Done))
+            : null;
         return ControlAsync(subject, origin, async (request, eligible) =>
         {
             SessionCommandResult result;
@@ -119,7 +122,7 @@ public sealed partial class SessionWorkspaceService
                     var lifecycle = await store.ChangeIdleLifecycleAsync(request, new(command.Generation),
                         command.Operation == SessionCommandOperation.Resume, eligible, token).ConfigureAwait(false);
                     InvalidateWorkOverview(subject);
-                    SessionLifecycleChanged?.Invoke(subject);
+                    NotifyLifecycleChanged(subject, lifecycle);
                     result = new("committed", "Updated the conversation. No tasks or approvals were repeated. Use session list for current names and revisions.")
                     {
                         Sessions = [new(lifecycle.SessionId.Value, lifecycle.IsActive, lifecycle.Generation.Value, null, null)],
@@ -135,7 +138,8 @@ public sealed partial class SessionWorkspaceService
             }
             _ = SessionCommandResult.Serialize(result);
             return result;
-        }, token, admission, inspection || command.Operation == SessionCommandOperation.TaskCancel, existingSubject: exactTask);
+        }, token, input is null ? admission : () => admission() && input(),
+            inspection || command.Operation == SessionCommandOperation.TaskCancel, existingSubject: exactTask);
     }
 
     private const string Observation =

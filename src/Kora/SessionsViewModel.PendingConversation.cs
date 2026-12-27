@@ -216,7 +216,8 @@ internal sealed partial class SessionsViewModel
     private void PresentTerminalConversationStatus(ConversationSubmissionReceipt receipt, string suffix = "")
     {
         var terminal = TerminalConversationStatus(receipt) + suffix;
-        if (receipt.HistoryUsage is { } history && (history.Omitted > 0 || history.Ineligible > 0))
+        if (receipt.Message.Outcome != ModelTurnOutcome.TimedOut
+            && receipt.HistoryUsage is { } history && (history.Omitted > 0 || history.Ineligible > 0))
         {
             conversationStatus = terminal + " Some earlier context was left out: "
                 + history.Omitted.ToString(System.Globalization.CultureInfo.InvariantCulture) + " messages to fit the input limit and "

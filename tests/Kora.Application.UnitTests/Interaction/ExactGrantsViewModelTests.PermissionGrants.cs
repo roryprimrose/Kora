@@ -24,6 +24,8 @@ public sealed partial class ExactGrantsViewModelTests
         var choices = state.PermissionTypes;
         choices.Select(item => item.Label).Should().Equal("All types", "File access", "Websites", "Skills", "Scripts",
             "Programs", "Tools", "MCP servers", "Agents", "Instructions", "Prompts", "Other actions");
+        choices.Select(item => item.ToString()).Should().Equal(choices.Select(item => item.Label),
+            "the picker's text search and closed selection read the plain type name, not the counted section heading");
         choices.Where(item => item.IsSelectable).Should().ContainSingle().Which.Should().BeSameAs(state.PermissionType);
         var script = ExactCopy(f.Preview, "script.run", OperationGrantScope.Never, new(PermissionGrantArtifactKind.Tool, label: "Image cleanup"));
         f.Store.Additional = [script, ExactCopy(f.Preview, "script.web", OperationGrantScope.Perpetual,

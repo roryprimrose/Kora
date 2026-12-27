@@ -78,6 +78,21 @@ public sealed partial class MaintenanceViewModelTests
         unsaved.Client.Calls.Should().Be(1);
     }
 
+    [Fact]
+    public async Task Next_check_text_never_offers_a_check_after_the_maintenance_view_is_disposed()
+    {
+        using var f = new Fixture();
+        f.State.NetworkEnabled = true;
+        f.State.NextCheckText.Should().Be("You can check for updates now.");
+
+        f.State.Dispose();
+
+        f.State.NextCheckText.Should().StartWith("Update checks are on hold")
+            .And.NotContain("check for updates now");
+        await f.State.CheckAsync();
+        f.Client.Calls.Should().Be(0);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

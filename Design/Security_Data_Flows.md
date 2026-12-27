@@ -13,10 +13,21 @@ Complete settlement is issued only by the exact resource owner after every owned
 provider/callback/binding joins. Read-only source-validation leases survive
 physical I/O closure until the final authority check and terminal retention;
 execution stays closed throughout. The stored fact is historical occupancy evidence,
-not a live token after restart. Only exact verified nonconsequential Unknown
-attempts retired by an admitted cut become nonblocking; unrelated, unjoined or
-uncertain consequential work remains held. Original task states and audit remain
-truthful. Active-path lookup does not hydrate inactive message bodies.
+not a live token after restart. For new work, deletion and retention, only
+exact verified nonconsequential Unknown attempts retired by an admitted cut
+become nonblocking. Original task states and audit remain truthful. Active-path
+lookup does not hydrate inactive message bodies.
+
+For [explicit Done and Restore only](Decision_Register.md#explicit-done-and-restore-after-verified-timeouts---2026-12-27),
+an active-path TimedOut message with a terminal Unknown task needs no retry
+cut when its authenticated settlement proves complete join and no consequential
+dispatch. Verify the original request, session, task, execution, run, message
+generation and terminal revision. A later generation must still contain that
+exact message on the same session's active path. The advisory check grants no
+authority: recheck all holds and current admission at the guarded commit.
+Pending questions, live work, unrelated Unknowns, missing or conflicting proof
+and uncertain effects still block. Neither elapsed time nor an empty running
+list is evidence of settlement.
 
 Fresh repeat-effect review derives from the trusted database retry root and its
 invocation descendants, not a model field or caller-settable proposal flag.
@@ -124,7 +135,7 @@ existing policy. [Controlled-barrier regressions](../tests/Kora.Application.Unit
 exercise authority withdrawal, late callbacks and recovery without a real provider.
 
 The [native conversation foundation](Interaction_And_Sessions.md#delivered-exact-session-conversationcomposer-foundation--2026-10-12)
-stores exact explicitly submitted user content in the private session authority. Unsent input is saved only when its conversation view closes or Kora exits, in the same session's private store and retention; credential-like text is refused rather than saved. Opening the conversation restores it.
+stores exact explicitly submitted user content in the private session authority. Unsent input is saved only when its conversation view closes or Kora exits, in the same session's private store and retention; credential-like text is refused rather than saved. Opening an Active conversation restores it. While Done, only the [exact carried input](Decision_Register.md#keep-unsent-text-through-done-and-restore---2026-12-27) can be saved at close. A Done read grants no draft-write authority.
 The 100-message session bound is not an aggregate storage quota. Nothing silently evicts unexpired content or required audit ([unsent input](../src/Kora/SessionsViewModel.Unsent.cs), [read-only recovery](../src/Kora.Application/Hosting/SessionWorkspaceService.Conversation.cs)).
 
 Frozen body/source and fresh task intent share one physical COMMIT with typed

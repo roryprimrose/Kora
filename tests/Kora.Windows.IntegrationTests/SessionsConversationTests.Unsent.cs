@@ -280,7 +280,13 @@ public sealed partial class SessionsConversationTests
                 model.CanSubmitConversation.Should().BeFalse();
                 model.SelectedSessionRecord!.Authority.SessionId.Should().Be(original);
                 model.ComposerBody.Should().Be("held exact input");
+                var held = model.SelectedSessionRecord!;
+                await model.ChangeNativeLifecycleAsync(held, false, static () => true);
+                model.SelectedSessionRecord.Should().Be(held);
+                model.CanSubmitConversation.Should().BeFalse();
                 await model.SelectAsync(other);
+                await model.ChangeNativeLifecycleAsync(held, false, static () => true);
+                (await f.Store.ReadMetadataAsync(original, f.Token)).Should().Be(held);
                 model.ComposerBody.Should().BeEmpty();
                 model.CanCompose.Should().BeTrue("the unconfirmed request cannot hold or retarget another topic");
                 await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == original));

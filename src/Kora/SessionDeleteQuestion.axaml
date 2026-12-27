@@ -9,7 +9,7 @@
         AutomationProperties.LiveSetting="Polite" />
     <StackPanel Grid.Row="2" Spacing="6">
       <TextBlock Text="{Binding SessionDeleteReviewText}" TextWrapping="Wrap" />
-      <Expander x:Name="Inventory" Header="What will be deleted and kept">
+      <Expander x:Name="Inventory" Header="What will be deleted and kept" IsVisible="{Binding HasSessionDeleteDetails}">
         <ScrollViewer MaxHeight="150" HorizontalScrollBarVisibility="Disabled" Focusable="True"
             AutomationProperties.Name="Complete deletion inventory and exclusions">
           <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" />
@@ -18,7 +18,7 @@
     </StackPanel>
     <WrapPanel Grid.Row="3" ItemSpacing="8">
       <Button x:Name="CancelSessionDelete" Content="Cancel" />
-      <Button x:Name="ConfirmSessionDelete" Content="Delete session" Classes="destructive"
+      <Button x:Name="ConfirmSessionDelete" Content="{Binding SessionDeleteConfirmLabel}" Classes="destructive"
           IsEnabled="{Binding CanConfirmDisposition}" />
     </WrapPanel>
   </controls:NativeQuestionLayout>

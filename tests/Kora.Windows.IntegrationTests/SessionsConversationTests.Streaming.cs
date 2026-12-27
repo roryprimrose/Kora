@@ -40,7 +40,11 @@ public sealed partial class SessionsConversationTests
             using var f = new InteractionStorageFixture();
             await f.InitializeAsync();
             await WindowsSqliteConversationTests.FinishInitial(f);
-            var adapter = new ProvisionalConversationAdapter { ProbeRevocation = terminal is "revocation" };
+            var adapter = new ProvisionalConversationAdapter
+            {
+                ProbeRevocation = terminal is "revocation",
+                StreamBurst = surface is "primary" && terminal is "complete" or "cancel",
+            };
             var directories = new LocalArtifactDirectoryPreferences(f.Paths);
             var settings = new ArtifactDirectoryConfigurationService(directories, new AuditLog());
             var capabilityPreferences = new McpCapabilityPreferences(new ArtifactUsePreferences(f.Paths), directories, settings);
@@ -52,9 +56,17 @@ public sealed partial class SessionsConversationTests
             using var mcp = new McpServerConfigurationService(f.Paths, directories, capabilities: capabilityPreferences);
             await using var composed = new Composition(f, adapter: adapter, mcpConfiguration: mcp);
             var model = composed.Model;
+            var prefixes = new List<string>();
+            var showNotifications = 0;
             var terminalPresented = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             void ObserveTerminal(object? sender, PropertyChangedEventArgs args)
             {
+                if (adapter.StreamBurst && args.PropertyName is nameof(model.ProvisionalAnswer) or nameof(model.HasProvisionalAnswer)
+                    && model.HasProvisionalAnswer)
+                {
+                    if (args.PropertyName is nameof(model.ProvisionalAnswer)) { prefixes.Add(model.ProvisionalAnswer); }
+                    else { showNotifications++; }
+                }
                 if (string.Equals(args.PropertyName, nameof(model.RunningConversationStatus), StringComparison.Ordinal)
                     && (model.RunningConversationStatus.Contains("Finished: Succeeded", StringComparison.Ordinal)
                         || model.RunningConversationStatus.Contains("Finished: Cancelled", StringComparison.Ordinal)))
@@ -93,6 +105,20 @@ public sealed partial class SessionsConversationTests
                 if (ReferenceEquals(first, operation))
                 { throw new InvalidOperationException("Streaming did not start: " + model.ConversationStatus); }
                 var provenance = await adapter.Started.Task;
+                TextBlock? burstText = null;
+                if (adapter.StreamBurst)
+                {
+                    burstText = controls.GetVisualDescendants().OfType<TextBlock>()
+                        .Single(value => value.Text is "provisional");
+                    burstText.IsEffectivelyVisible.Should().BeTrue();
+                    operation.IsCompleted.Should().BeFalse();
+                    adapter.ContinueBurst.TrySetResult();
+                    await adapter.BurstPublished.Task.WaitAsync(f.Token);
+                    burstText.Text.Should().Be("provisional answer");
+                    using var scope = new AwesomeAssertions.Execution.AssertionScope();
+                    prefixes.Should().Equal("provisional", "provisional a", "provisional an", "provisional answer");
+                    showNotifications.Should().Be(1);
+                }
                 model.ProvisionalAnswer.Should().Be("provisional answer");
                 model.HasProvisionalAnswer.Should().BeTrue();
                 model.RunningConversationStatus.Should().Contain("Running");
@@ -116,6 +142,7 @@ public sealed partial class SessionsConversationTests
                         chat.Operation.Should().BeSameAs(operation, "Stop must not replace the owned answer join");
                     }
                     else { await model.CancelRunningConversationAsync(); }
+                    if (burstText is not null) { burstText.Text.Should().BeEmpty(); }
                     model.ProvisionalAnswer.Should().BeEmpty();
                     model.HasProvisionalAnswer.Should().BeFalse();
                     model.RunningConversationStatus.Should().Contain("Stopping");
@@ -180,6 +207,7 @@ public sealed partial class SessionsConversationTests
                 else { stored.AssistantResponse.Should().BeNull(); }
                 if (terminal is "cancel")
                 {
+                    if (burstText is not null) { burstText.Text.Should().BeEmpty(); }
                     stored.Outcome.Should().Be(ModelTurnOutcome.Cancelled);
                     model.RunningConversationStatus.Should().Contain("Finished: Cancelled");
                 }
@@ -209,6 +237,7 @@ public sealed partial class SessionsConversationTests
             finally
             {
                 if (terminal is "revocation") { composed.Access.CanControl = true; }
+                adapter.ContinueBurst.TrySetResult();
                 adapter.Probe.TrySetResult();
                 adapter.Release.TrySetResult();
                 await operation;
@@ -228,6 +257,9 @@ public sealed partial class SessionsConversationTests
         internal TaskCompletionSource Rejected { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource CancellationObserved { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal bool ProbeRevocation { get; init; }
+        internal bool StreamBurst { get; init; }
+        internal TaskCompletionSource ContinueBurst { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource BurstPublished { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal bool LatePublicationRejected { get; private set; }
         internal int BufferedCalls { get; private set; }
         internal string? BufferedAnswer { get; init; }
@@ -251,8 +283,15 @@ public sealed partial class SessionsConversationTests
             using var cancellation = cancellationToken.Register(() => CancellationObserved.TrySetResult());
             ModelToolProtocol.ReadContext(context.Span, provenance).ToolMode.Should().Be(ModelToolMode.None);
             Wire = context.ToArray();
-            await publish(new(provenance, "provisional answer"), cancellationToken);
+            await publish(new(provenance, StreamBurst ? "provisional" : "provisional answer"), cancellationToken);
             Started.TrySetResult(provenance);
+            if (StreamBurst)
+            {
+                await ContinueBurst.Task;
+                foreach (var text in new[] { "provisional a", "provisional an", "provisional an", "provisional answer" })
+                { await publish(new(provenance, text), cancellationToken); }
+                BurstPublished.TrySetResult();
+            }
             if (ProbeRevocation)
             {
                 await Probe.Task;

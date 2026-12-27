@@ -10,4 +10,5 @@ internal interface IHostInteractionTransactionCheckpoint
     void BeforeAttachmentCopyVerification() { }
     void BeforeAttachmentMetadataRead(SqliteCommand command) { }
     void AfterAuditRetentionCommit(SqliteConnection connection) { }
+    void BeforeAuthorityValidation() { }
 }

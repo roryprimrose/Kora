@@ -303,6 +303,27 @@ public sealed class WindowsSqliteSessionMetadataTests
     }
 
     [WindowsFact]
+    public async Task Cancelling_a_list_read_during_authority_validation_reports_cancellation()
+    {
+        using var fixture = new InteractionStorageFixture();
+        await fixture.InitializeAsync(named: false);
+        // Enough committed audit history for validation to reach SQLite's progress (cancellation) callback.
+        var service = WindowsSqliteSessionWorkspaceTests.Service(fixture, new());
+        for (var i = 0; i < 20; i++) { await service.CreateAsync(new("Listed"), RequestOrigin.LocalUi, fixture.Token); }
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(fixture.Token);
+        var validations = 0;
+        fixture.Reopen(new InteractionTransactionCheckpoint
+        {
+            AuthorityValidation = () => { validations++; cancellation.Cancel(); },
+        });
+
+        var read = () => fixture.Store.ReadMetadataPageAsync(null, 25, cancellation.Token).AsTask();
+
+        await read.Should().ThrowAsync<OperationCanceledException>();
+        validations.Should().Be(1);
+    }
+
+    [WindowsFact]
     public async Task Missing_partitions_and_invalid_original_lineage_cannot_create_replacement_authority()
     {
         using var fixture = new InteractionStorageFixture();

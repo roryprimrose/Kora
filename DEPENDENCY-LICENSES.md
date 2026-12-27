@@ -27,10 +27,10 @@ Kora retains the fixed endpoint/process gate, strict raw response policy,
 context-integrity controls and resource ownership. This dependency change
 does not qualify or enable any local model.
 
-External MCP uses the official Apache-2.0 `ModelContextProtocol.Core` 2.4.0
+External MCP uses the official Apache-2.0 `ModelContextProtocol.Core` 2.5.0
 package, whose restored metadata records source commit
-`4cbf42ef107763f0bc75c358af8cb2dfe47a769a`. It requires MIT MEAI abstractions
-10.11.0 and includes a managed analyzer, not a server executable. The SDK
+`4e4544d127659e0966aeaa404c12932cc0e1572f`. It requires MIT MEAI abstractions
+11.1.0 and includes a managed analyzer, not a server executable. The SDK
 owns client protocol/session mechanics behind Kora's existing bounded HTTPS
 and raw admission gates. No OAuth, automatic tools, sampling, elicitation,
 roots, reconnects or content logging is enabled. This package admission
@@ -39,7 +39,7 @@ does not qualify a delegated account or widen the supported text-only profile.
 The Windows dependency closure pairs MIT SkiaSharp 4.158.0 with
 `SkiaSharp.NativeAssets.Win32` 4.158.0. Avalonia's Linux/WebAssembly native
 dependencies remain in the restored inventory, not in the supported Windows
-runtime profile. MIT NAudio 3.3.0 supplies Core, Midi, Wasapi and WinMM; its
+runtime profile. MIT NAudio 3.4.0 supplies Core, Midi, Wasapi and WinMM; its
 removed Asio/Dmo meta-package dependencies are not used by Kora. ONNX Runtime
 1.32.0 and its matching managed package retain MIT license files and upstream
 commit `fab30a46491a40f5e4c968b80e8a59acbbb91b53`. These upgrades do not
@@ -166,18 +166,19 @@ and whether Kora redistributes it. Kora currently installs Ollama 0.35.1 only
 after user consent under its MIT license and downloads the pinned Qwen3 1.7B
 model under Apache-2.0; neither is bundled into Kora's publish archives.
 
-The hosted adapter pins the MIT-licensed `Microsoft.Copilot.SDK` **2.0.4**.
-Its managed dependency closure includes
-`Microsoft.Extensions.AI.Abstractions` 11.0.1; logging abstractions are supplied
+The hosted adapter pins the MIT-licensed `Microsoft.Copilot.SDK` **2.0.16**.
+Its managed dependency closure requires
+`Microsoft.Extensions.AI.Abstractions` 11.0.1, resolved to Kora's central
+11.1.0 pin; logging abstractions are supplied
 by the .NET 11 shared framework. The package's build/content assets are excluded: restoring,
 building or publishing Kora must not implicitly download or redistribute the
-separate Copilot runtime. The package declares runtime **1.0.117**; that is
+separate Copilot runtime. The package declares runtime **1.0.129**; that is
 dependency metadata, not installed-runtime or distribution approval.
 
 Historical public SDK API research used release tag `v1.0.26`, commit
 `f527e6134f9b38980af8aa796b4c959458a88769`. The actual restored NuGet package
 instead identifies `github/copilot-agent-runtime` commit
-`8d28cbed42053a7cc5dd083d912a8fef57165733` in its repository metadata.
+`ecf8083e4444723d3ae0452d5424effe97e0645c` in its repository metadata.
 Compilation against the released package is verified independently; no
 public-source/package byte-parity claim is made. Final-request interception
 and typed session-filesystem APIs carry the SDK's experimental `GHCP001`

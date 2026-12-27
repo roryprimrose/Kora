@@ -71,7 +71,7 @@ internal sealed partial class SessionsViewModel
             PublishConversationCompletion(receipt.Message);
         }
         conversationStatus = receipt.Message.Outcome is not null && receipt.Message.AssistantResponse is null
-            ? $"{AssistantNameDisplay.Current.Name} tried again but didn't answer (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
+            ? "Retry: " + TerminalConversationStatus(receipt)
             : string.Empty;
     }, submission: true);
 

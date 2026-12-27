@@ -200,6 +200,7 @@ internal sealed class CustomizationBodyDictation : INotifyPropertyChanged, IDisp
         Interlocked.Increment(ref epoch);
         arming?.Cancel();
         if (OwnsTurn) { service!.Retire("Dictation stopped. Nothing was inserted."); }
+        if (binding is not null) { status.Text = ownsRelease ? service!.Status : string.Empty; }
         binding = null;
         timer.Stop();
         PropertyChanged?.Invoke(this, new(nameof(IsPending)));
@@ -239,6 +240,11 @@ internal sealed class CustomizationBodyDictation : INotifyPropertyChanged, IDisp
         if (binding is not null && opening.IsCompleted && !OwnsTurn) { Cancel(); }
     }
     private void Changed(object? sender, EventArgs args) => Render();
+    internal void ClearStatus()
+    {
+        status.Text = service is null ? "Dictation isn't available. The microphone is off." : string.Empty;
+    }
+
     private void Render()
     {
         var show = ready && OwnsTurn;
@@ -249,8 +255,8 @@ internal sealed class CustomizationBodyDictation : INotifyPropertyChanged, IDisp
         literal.Text = show ? service!.LiteralText : string.Empty;
         proposed.Text = show ? binding!.Proposed(service!.LiteralText) : string.Empty;
         hold.IsEnabled = !disposed && service is not null;
-        status.Text = (binding?.Label is { } label ? label + " " : string.Empty)
-            + (service?.Status ?? "Dictation isn't available. The microphone is off.");
+        if (service is null) { ClearStatus(); }
+        else if (binding is { } current) { status.Text = current.Label + " " + service.Status; }
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",

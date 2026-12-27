@@ -86,7 +86,8 @@ public sealed partial class SessionsConversationTests
             using var f = new InteractionStorageFixture();
             await f.InitializeAsync();
             await WindowsSqliteConversationTests.FinishInitial(f);
-            await SeedReadingMessages(f, f.Request.SessionId, 8);
+            // The message bodies alone must provide enough scroll range, independent of status labels and wrapping.
+            await SeedReadingMessages(f, f.Request.SessionId, 8, separator: '\n');
             var adapter = new MemoryAnswerAdapter();
             var reader = new SearchReader(f.Store.ReadConversationPageAsync);
             await using var composition = new Composition(f, adapter: answer ? adapter : null, conversationReader: reader);
@@ -738,12 +739,12 @@ public sealed partial class SessionsConversationTests
     }
 
     private static async Task SeedReadingMessages(InteractionStorageFixture fixture, HostId<SessionIdentity> session, int count,
-        HostRequest? predecessor = null)
+        HostRequest? predecessor = null, char separator = ' ')
     {
         for (var index = 0; index < count; index++)
         {
             var body = "Earlier message " + index.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                + ": " + string.Join(' ', Enumerable.Repeat("readable original context", 24));
+                + ": " + string.Join(separator, Enumerable.Repeat("readable original context", 24));
             if (predecessor is null) { await WindowsSqliteConversationTests.Submit(fixture, session, body); }
             else
             {

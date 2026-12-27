@@ -24,6 +24,7 @@ public sealed partial class MainViewModelTests
         model.ReplyStartSecondsInput.Should().Be("15");
         model.TrailingSilenceSecondsInput.Should().Be("1");
         model.MaximumCaptureSecondsInput.Should().Be("60");
+        model.IsMaximumCaptureInputInvalid.Should().BeFalse();
         model.CommandStartSecondsInput = "5";
         await model.ApplyCommandStartCommand.ExecuteAsync();
         f.CaptureTimingPreferences.Writes.Should().Be(0, "an unchanged value is not saved again");
@@ -32,6 +33,10 @@ public sealed partial class MainViewModelTests
         model.ReplyStartSecondsInput = "20";
         model.TrailingSilenceSecondsInput = "2";
         model.MaximumCaptureSecondsInput = "40";
+        model.IsCommandStartInputInvalid.Should().BeFalse();
+        model.IsReplyStartInputInvalid.Should().BeFalse();
+        model.IsTrailingSilenceInputInvalid.Should().BeFalse();
+        model.IsMaximumCaptureInputInvalid.Should().BeFalse();
         await model.ApplyCommandStartCommand.ExecuteAsync();
         await model.ApplyReplyStartCommand.ExecuteAsync();
         await model.ApplyTrailingSilenceCommand.ExecuteAsync();
@@ -41,12 +46,14 @@ public sealed partial class MainViewModelTests
         model.HasVoiceTimingReview.Should().BeFalse();
         model.MaximumCaptureSecondsInput.Should().Be("40");
         model.MaximumCaptureSecondsInput = "soon";
+        model.IsMaximumCaptureInputInvalid.Should().BeTrue();
         await model.ApplyMaximumCaptureCommand.ExecuteAsync();
         f.CaptureTimingPreferences.Value.Should().Be(new VoiceCaptureTiming(6, 20, 2, 40));
         model.MaximumCaptureSecondsInput.Should().Be("soon", "an invalid entry stays for correction and is never saved");
         await model.ResetVoiceTimingSettingsCommand.ExecuteAsync();
         f.CaptureTimingPreferences.Value.Should().Be(VoiceCaptureTiming.Default);
         model.MaximumCaptureSecondsInput.Should().Be("60");
+        model.IsMaximumCaptureInputInvalid.Should().BeFalse();
         f.Voice.StartCalls.Should().Be(0);
     }
 

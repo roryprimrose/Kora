@@ -290,6 +290,8 @@ public sealed partial class FinalDocumentInteractionTests
                 reader.RaiseEvent(args);
                 args.Handled.Should().BeTrue();
             }
+            block.Children.OfType<TextBlock>().Should().Contain(text => text.IsVisible
+                && text.Text != null && text.Text.Contains("clipboard copy, cut and paste are unavailable", StringComparison.Ordinal));
             reader.Copy();
             var menu = new ContextRequestedEventArgs();
             reader.RaiseEvent(menu);

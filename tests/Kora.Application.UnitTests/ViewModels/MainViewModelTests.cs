@@ -5726,6 +5726,7 @@ public sealed partial class MainViewModelTests : IDisposable
             "local.inference", "Local model inference (Ollama)",
             DependencyReadiness.Missing, "Not installed.");
         await fixture.ViewModel.InitializeAsync();
+        await fixture.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
         fixture.LocalModel.Failure = new IOException("download failed");
 
         await fixture.ViewModel.InstallLocalModelAsync();
@@ -5854,6 +5855,7 @@ public sealed partial class MainViewModelTests : IDisposable
         var fixture = new Fixture();
         fixture.Voice.Microphones = [new MicrophoneDevice("0", "First")];
         await fixture.ViewModel.InitializeAsync();
+        await fixture.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
         var title = fixture.ViewModel.ResponseTitle;
         var body = fixture.ViewModel.ResponseBody;
         fixture.Voice.Microphones = [new MicrophoneDevice("1", "Replacement")];
@@ -6553,7 +6555,8 @@ public sealed partial class MainViewModelTests : IDisposable
             Kora.Core.Providers.IProviderCapabilityCatalogue? providerProfileCatalogue = null,
             Func<Kora.Core.Providers.ProviderProfileTuple, Kora.Core.Providers.ProviderCapabilityCatalogue,
                 Kora.Core.Providers.ProviderProfileTuple?>? legacyProviderUpgrade = null,
-            SpeechInputSelection? initialSpeechInput = null)
+            SpeechInputSelection? initialSpeechInput = null,
+            Action<SessionRetentionConfigurationService, FakeSessionRetentionPreferences>? prepareSessionRetention = null)
         {
             Catalog = new BuiltInCommandCatalog();
             CaptionPreferences.LoadFailure = captionReadFailure;
@@ -6628,6 +6631,7 @@ public sealed partial class MainViewModelTests : IDisposable
             DiagnosticConfiguration = enableDiagnosticRetention ? new(DiagnosticPreferences, DiagnosticPolicy, DiagnosticAdmission, Audit) : null;
             SessionRetentionConfiguration = enableSessionRetention
                 ? new(SessionRetentionPreferences, new(), DiagnosticAdmission, Audit) : null;
+            prepareSessionRetention?.Invoke(SessionRetentionConfiguration!, SessionRetentionPreferences);
             var auditStore = new Kora.Application.UnitTests.Configuration.AudioControlTestStore();
             AuditAdmission = new(auditStore, auditStore, new HostTaskCoordinator(auditStore));
             AuditPreferences.ReadFailure = auditRetentionReadFailure;

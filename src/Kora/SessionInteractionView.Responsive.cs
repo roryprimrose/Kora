@@ -9,10 +9,16 @@ internal sealed partial class SessionInteractionView
     private bool narrowSidebarRequested;
     private bool previouslyNarrow;
     private bool compactPresentation;
+    internal static readonly DirectProperty<SessionInteractionView, bool> IsCompactPresentationProperty =
+        AvaloniaProperty.RegisterDirect<SessionInteractionView, bool>(nameof(IsCompactPresentation), view => view.compactPresentation);
+
+    /// <summary>True while the small conversation view hides the sidebar, Activity and session actions.</summary>
+    public bool IsCompactPresentation => compactPresentation;
+
     internal void SetCompactPresentation(bool compact)
     {
         if (compactPresentation == compact) { return; }
-        compactPresentation = compact;
+        SetAndRaise(IsCompactPresentationProperty, ref compactPresentation, compact);
         narrowSidebarRequested = false;
         if (compact) { ConversationTabs.SelectedItem = ConversationTab; }
         RetireResponsivePresentation();

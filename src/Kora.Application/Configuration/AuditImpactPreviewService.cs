@@ -15,7 +15,7 @@ public sealed class AuditImpactPreviewService : IDisposable
     private readonly AuditRetentionConfigurationService configuration;
     private readonly TimeProvider time;
     private readonly Lock gate = new();
-    private AuditImpactPreviewState state = new("Choose a shorter proposed security-record retention period, then request a preview with preview settings.logging.security-audit.audit-retention-days <integer 30-365>. Nothing is applied or deleted.");
+    private AuditImpactPreviewState state = new(string.Empty);
     private CancellationTokenSource? scan;
     private ITimer? expiry;
     private Func<bool>? eligible;
@@ -161,9 +161,11 @@ public sealed class AuditImpactPreviewService : IDisposable
         }
     }
 
-    public void Retire(string reason)
+    public void Retire(string reason) => Retire(reason, reportWhenIdle: false);
+
+    internal void Retire(string reason, bool reportWhenIdle)
     {
-        lock (gate) { RetireLocked(reason); }
+        lock (gate) { RetireLocked(eligible is null && !reportWhenIdle ? state.Status : reason); }
         Changed?.Invoke(this, EventArgs.Empty);
     }
 

@@ -18,6 +18,7 @@ internal sealed partial class SessionsViewModel
     private long mixedRevision;
     private string mixedBody = string.Empty;
     private string mixedOutcome = string.Empty;
+    private string mixedGuidance = string.Empty;
     private HistoryContextCandidate[] mixedHistoryChoices = [];
     private MemorySummary[] mixedMemoryChoices = [];
     private ArtifactDefinition[] mixedInstructionChoices = [];
@@ -48,6 +49,8 @@ internal sealed partial class SessionsViewModel
     internal IReadOnlyList<ConversationHistorySelection> MixedSelectedHistory => mixedHistory;
     internal IReadOnlyList<MemorySummary> MixedSelectedMemories => mixedMemories;
     public string MixedOutcome => MixedCurrent ? mixedOutcome : string.Empty;
+    public string MixedGuidance => CanEditMixedContext && mixedReview?.Current != false ? mixedGuidance : string.Empty;
+    public bool ShowMixedCancellation => MixedCurrent && (conversationBusy || mixedReview?.Current == true);
     public string MixedBody
     {
         get => MixedCurrent ? mixedBody : string.Empty;
@@ -124,8 +127,7 @@ internal sealed partial class SessionsViewModel
                 mixedInstruction ?? throw new InvalidOperationException("Select one enabled owned instruction."),
                 mixedMemories, Original, lifetime.Token, origin);
         mixedReview.Retired += () => Dispatcher.UIThread.Post(NotifyMixedContext);
-        conversationStatus = $"Check everything {AssistantNameDisplay.Current.Name} will use and your message, then confirm to send or cancel. "
-            + "Nothing has been sent yet.";
+        mixedGuidance = "Check the sources and your message. Nothing has been sent yet.";
     }, origin: origin);
 
     public Task ConfirmMixedContextAsync() => ConfirmMixedContextAsync(
@@ -148,10 +150,8 @@ internal sealed partial class SessionsViewModel
             mixedBody = string.Empty;
             mixedOutcome = receipt.Message.AssistantResponse is { } answer
                 ? $"{AssistantNameDisplay.Current.Name}\n" + answer.Body
-                : $"{AssistantNameDisplay.Current.Name} didn't answer (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ").";
-            conversationStatus = receipt.Message.AssistantResponse is null
-                ? $"{AssistantNameDisplay.Current.Name} didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
-                : string.Empty;
+                : TerminalConversationStatus(receipt);
+            conversationStatus = receipt.Message.AssistantResponse is null ? mixedOutcome : string.Empty;
         }
         finally { RetireMixedReview(clearOutcome: false); }
     }, submission: true, origin: origin);
@@ -161,6 +161,7 @@ internal sealed partial class SessionsViewModel
         var review = mixedReview ?? throw new InvalidOperationException("Inspect the exact complete input before omitting a contribution.");
         var workflow = mixedWorkflow ?? throw new InvalidOperationException("The source workflow was closed.");
         mixedReview = null;
+        mixedGuidance = string.Empty;
         NotifyMixedContext();
         try
         {
@@ -172,7 +173,7 @@ internal sealed partial class SessionsViewModel
             mixedHistory = replacement.History.ToArray();
             mixedMemories = replacement.Memory.Selection.ToArray();
             replacement.Retired += () => Dispatcher.UIThread.Post(NotifyMixedContext);
-            conversationStatus = "Removed. Check the updated list and your message, then confirm to send.";
+            mixedGuidance = "Removed. Check the updated list and your message.";
         }
         catch
         {
@@ -185,7 +186,7 @@ internal sealed partial class SessionsViewModel
     public void CancelMixedContext()
     {
         RetireMixedReview();
-        conversationStatus = "Cancelled. If your message was already sent, it stays in the conversation.";
+        mixedGuidance = "Cancelled. If your message was already sent, it stays in the conversation.";
         NotifyMixedContext();
         NotifyConversation();
     }
@@ -208,6 +209,7 @@ internal sealed partial class SessionsViewModel
         mixedWorkflow?.Retire();
         mixedReview?.Dispose();
         mixedReview = null;
+        mixedGuidance = string.Empty;
         if (clearSelection)
         {
             mixedHistory = [];
@@ -223,7 +225,8 @@ internal sealed partial class SessionsViewModel
         foreach (var name in new[] { nameof(CanOpenMixedContext), nameof(CanEditMixedContext),
             nameof(CanReviewMixedContext), nameof(CanConfirmMixedContext), nameof(MixedHistoryChoices),
             nameof(MixedMemoryChoices), nameof(MixedInstructionChoices), nameof(MixedInstruction),
-            nameof(MixedBody), nameof(MixedReviewText), nameof(MixedContributions), nameof(MixedOutcome) })
+            nameof(MixedBody), nameof(MixedReviewText), nameof(MixedContributions), nameof(MixedGuidance), nameof(MixedOutcome),
+            nameof(ShowMixedCancellation) })
         { OnPropertyChanged(name); }
     }
 }

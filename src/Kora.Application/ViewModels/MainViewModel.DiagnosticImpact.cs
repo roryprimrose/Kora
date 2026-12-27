@@ -47,6 +47,7 @@ public sealed partial class MainViewModel
             var preview = diagnosticImpactPreview?.Get();
             if (preview is null) { return "Diagnostic record preview isn't available in this app instance. No settings or records were changed."; }
             var status = preview.Status;
+            if (status.Length == 0) { return string.Empty; }
             if (preview.ProposedDays is { } days)
             {
                 status += $" Proposed storage period: {days.ToString(CultureInfo.InvariantCulture)} days. Preview time: {LocalTimeDisplay.Format(preview.CutoffUtc)}.";
@@ -145,14 +146,14 @@ public sealed partial class MainViewModel
     }
 
     private void FailDiagnosticImpactPreview(Exception _) =>
-        diagnosticImpactPreview!.Retire("Preview unavailable or failed; no result. Nothing saved or removed.");
+        diagnosticImpactPreview!.Retire("Preview unavailable or failed; no result. Nothing saved or removed.", reportWhenIdle: true);
 
     private Task ClearDiagnosticImpactAsync()
     {
         Interlocked.Increment(ref diagnosticImpactControlRevision);
         diagnosticImpactEligibility = null;
         ProposedDiagnosticImpactDays = null;
-        diagnosticImpactPreview!.Retire("Preview cleared; nothing saved or removed.");
+        diagnosticImpactPreview!.Retire("Preview cleared; nothing saved or removed.", reportWhenIdle: true);
         return Task.CompletedTask;
     }
 

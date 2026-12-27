@@ -21,6 +21,8 @@ public sealed partial class SessionWorkspaceService(
     public event Action<HostTaskObservation>? WaitingTaskCancelled;
     public event Action<HostId<SessionIdentity>>? SessionRetired;
     public event Action<HostId<SessionIdentity>>? SessionLifecycleChanged;
+    internal event Action<HostId<SessionIdentity>, WorkSessionAuthorization?>? LifecyclePresentationChanged;
+    internal Func<WorkSessionAuthorization, Func<bool>>? CaptureLifecycleInput { get; set; }
     public event Action<HostId<SessionIdentity>>? SessionMetadataChanging;
     private readonly Lock nameControlGate = new();
     private readonly Dictionary<HostId<SessionIdentity>, (long Revision, int Pending)> nameControls = [];
@@ -231,14 +233,25 @@ public sealed partial class SessionWorkspaceService(
         }
     }
 
+    internal Task<bool> HasExplicitLifecycleHoldAsync(SessionWorkspaceEntry target, CancellationToken token) =>
+        ReadAsync(() => store.HasExplicitLifecycleHoldAsync(target, token), token);
+
     public async Task<WorkSessionAuthorization> ChangeLifecycleAsync(HostId<SessionIdentity> session,
         HostRevision expectedGeneration, bool active, RequestOrigin origin, CancellationToken token)
     {
+        var current = CaptureLifecycleInput?.Invoke(new(session, expectedGeneration, !active));
         var result = await ControlAsync(session, origin,
-            (request, eligible) => store.ChangeIdleLifecycleAsync(request, expectedGeneration, active, eligible, token), token).ConfigureAwait(false);
+            (request, eligible) => store.ChangeIdleLifecycleAsync(request, expectedGeneration, active, eligible, token), token,
+            current).ConfigureAwait(false);
         InvalidateWorkOverview(session);
-        SessionLifecycleChanged?.Invoke(session);
+        NotifyLifecycleChanged(session, result);
         return result;
+    }
+
+    private void NotifyLifecycleChanged(HostId<SessionIdentity> session, WorkSessionAuthorization? successor)
+    {
+        LifecyclePresentationChanged?.Invoke(session, successor);
+        SessionLifecycleChanged?.Invoke(session);
     }
 
     internal Task<MemoryCommandResult> ExecuteMemoryControlAsync(HostId<SessionIdentity> session, RequestOrigin origin,

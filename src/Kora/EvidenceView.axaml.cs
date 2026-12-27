@@ -114,7 +114,12 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
         Closed += (_, _) => reportWindow?.Close();
         Records.ItemTemplate = new FuncDataTemplate<EvidenceRecord>((record, _) =>
             record is null ? null : CreateRecordRow(record));
-        Records.ContainerPrepared += (_, _) => RefreshFailureReports(model);
+        Records.ContainerPrepared += (_, args) =>
+        {
+            if (args.Container is ListBoxItem container) { NameRecordContainer(container, model); }
+            RefreshFailureReports(model);
+        };
+        Records.ContainerClearing += (_, args) => args.Container.ClearValue(Avalonia.Automation.AutomationProperties.NameProperty);
         var recordFontSize = Records.FontSize;
         void ScaleRecords(int percent) => Records.FontSize = recordFontSize * percent / ReaderTextScaleSettings.DefaultPercent;
         var retired = false;
@@ -227,7 +232,13 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
             var metadata = new WrapPanel();
             metadata.Children.Add(new TextBlock { Name = "RecordCategory", Text = ActivityDisplay.Category(record), FontSize = 11,
                 Margin = new(0, 0, 12, 0), TextWrapping = TextWrapping.Wrap });
-            metadata.Children.Add(new TextBlock { Name = "RecordResult", Text = ActivityDisplay.Result(record), FontSize = 11,
+            var (level, result) = ActivityDisplay.RowLabels(record);
+            if (level is not null)
+            {
+                metadata.Children.Add(new TextBlock { Name = "RecordLevel", Text = level, FontSize = 11,
+                    Margin = new(0, 0, 12, 0), TextWrapping = TextWrapping.Wrap });
+            }
+            metadata.Children.Add(new TextBlock { Name = "RecordResult", Text = result, FontSize = 11,
                 Margin = new(0, 0, 12, 0), TextWrapping = TextWrapping.Wrap });
             time.Margin = new(0, 0, 12, 0);
             metadata.Children.Add(time);
@@ -248,10 +259,6 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
             }
             if (model.IsStartingRecord(record))
             { row.Children.Add(new TextBlock { Text = "Starting record", FontWeight = FontWeight.SemiBold }); }
-            void AccessibleName() => Avalonia.Automation.AutomationProperties.SetName(row,
-                ActivityDisplay.Context(record) + "; " + ActivityDisplay.Category(record) + "; " + ActivityDisplay.Result(record)
-                + "; " + summary + "; " + ActivityDisplay.Time(record));
-            AccessibleName();
             model.PropertyChanged += UpdateStatement;
             row.DetachedFromVisualTree += (_, _) => model.PropertyChanged -= UpdateStatement;
             void UpdateStatement(object? sender, PropertyChangedEventArgs args)
@@ -259,7 +266,7 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
                 if (!string.Equals(args.PropertyName, nameof(EvidenceViewModel.ScopeChoices), StringComparison.Ordinal)) { return; }
                 summary = model.RecordStatement(record);
                 statement.Text = summary;
-                AccessibleName();
+                if (row.FindAncestorOfType<ListBoxItem>() is { } container) { NameRecordContainer(container, model); }
             }
             var content = new Grid { ColumnDefinitions = new("*,68") };
             content.Children.Add(row);
@@ -302,7 +309,7 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
             { row.Children.Add(new TextBlock { Text = $"Unavailable linked records: {missing}", TextWrapping = TextWrapping.Wrap }); }
             var resultBorder = new Border { Name = "RecordResultBorder", Child = content, BorderThickness = new(3, 0, 0, 0),
                 Padding = new(8, 0, 0, 0), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
-            resultBorder.Bind(Border.BorderBrushProperty, resultBorder.GetResourceObservable(ActivityDisplay.ResultBrush(record)));
+            resultBorder.Bind(Border.BorderBrushProperty, resultBorder.GetResourceObservable(ActivityDisplay.RowBandBrush(record)));
             return resultBorder;
 
             static Button IconButton(string name, string label, Geometry geometry)
@@ -486,6 +493,16 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
     }
     private void OnDataContextChanged(object? sender, EventArgs args) =>
         Volatile.Write(ref boundModel, DataContext as EvidenceViewModel);
+
+    private static void NameRecordContainer(ListBoxItem container, EvidenceViewModel model)
+    {
+        if (container.DataContext is EvidenceRecord record)
+        {
+            Avalonia.Automation.AutomationProperties.SetName(container,
+                ActivityDisplay.RowName(record, model.RecordStatement(record), model.IsStartingRecord(record)));
+        }
+        else { container.ClearValue(Avalonia.Automation.AutomationProperties.NameProperty); }
+    }
     private void OnOwnerClosed(object? sender, EventArgs args) => Dispose();
     private void Close() => CloseRequested?.Invoke(this, EventArgs.Empty);
 

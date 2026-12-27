@@ -1,6 +1,7 @@
 ﻿using System.ComponentModel;
 using System.Text;
 
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
@@ -117,7 +118,7 @@ internal sealed partial class SessionInteractionView : UserControl
             conversationReader.Suspend();
             ScheduleChatModelPreparation();
         };
-        NextSessions.Click += async (_, _) => await Run(model => model.NextAsync());
+        NextSessions.Click += async (_, _) => await NextSessionsPageAsync();
         BindContentSearch();
         ConfirmNativeRetry.Click += async (_, _) => await Run(current => current.ConfirmNativeRetryAsync());
         CancelNativeRetry.Click += (_, _) => (DataContext as SessionsViewModel)?.CancelNativeRetry();
@@ -189,12 +190,13 @@ internal sealed partial class SessionInteractionView : UserControl
         HideSessionDetails.Click += (_, _) => HideDetailsAndRestoreFocus();
         ExpandSessionDetails.Click += (_, _) => ToggleDetailsExpansion();
         evidenceValidation.Tick += async (_, _) => await (EvidenceValidationOperation = RevalidateEvidenceAsync());
-        CloseMenuOnSelection(SessionListMenu);
+        ChatMenu.Opened += (_, _) => FocusManager.FindFirstFocusableElement(ChatMenuItems)?.Focus(NavigationMethod.Tab);
         CloseMenuOnSelection(ChatMenu);
         CloseMenuOnSelection(SessionSwitcherMenu);
         CloseMenuOnEscape(SessionSwitcherMenu, SessionSwitcherButton);
-        CloseMenuOnEscape(SessionListMenu, SessionListMenuButton);
         CloseMenuOnEscape(ChatMenu, ChatMenuButton);
+        NameMenuGroupHeader(ChatAnswerContextGroup);
+        NameMenuGroupHeader(ChatRecordsGroup);
         CloseMenuOnEscape(AttachmentMenu, AttachmentButton);
         CloseMenuOnEscape(PermissionMenu, PermissionChip);
         CloseMenuOnEscape(ModelMenu, ModelChip);
@@ -678,23 +680,15 @@ internal sealed partial class SessionInteractionView : UserControl
         RevealDetails();
     }
 
-    internal void BindChatActions(Action openDraft, Action browseAttachments)
+    internal void BindAttachmentCatalogue(Action browseAttachments)
     {
-        DraftNewRequest.IsVisible = SwitcherDraftNewRequest.IsVisible = BrowseAttachments.IsVisible = true;
-        DraftNewRequest.Click += (_, _) => OpenDraft(SessionListMenu);
-        SwitcherDraftNewRequest.Click += (_, _) => OpenDraft(SessionSwitcherMenu);
+        BrowseAttachments.IsVisible = true;
         NativeSessionGesture.Bind(BrowseAttachments, () => CaptureAttachmentAction(BrowseAttachments, _ =>
         {
             HostRequestRunner.Run(Kora.Core.Hosting.RequestOrigin.LocalUi, browseAttachments);
             return Task.CompletedTask;
         }));
 
-        void OpenDraft(Popup menu)
-        {
-            if (!menu.IsOpen || auditPresentation?.IsPresented != true || observedModel?.CanRead != true) { return; }
-            menu.IsOpen = false;
-            openDraft();
-        }
     }
 
     private void OpenAttachmentMenu()
@@ -745,6 +739,33 @@ internal sealed partial class SessionInteractionView : UserControl
 
     private Task Run(Func<SessionsViewModel, Task> operation) =>
         Operation = DataContext is SessionsViewModel model ? operation(model) : Task.CompletedTask;
+
+    // Keyboard users stay on Next page while more pages remain; on the last page they move to the new rows.
+    // Focus the user moved elsewhere while the page was read stays where they put it.
+    private async Task NextSessionsPageAsync()
+    {
+        var model = observedModel;
+        var keyboard = NextSessions.IsKeyboardFocusWithin;
+        await Run(current => current.NextAsync());
+        if (!keyboard || !ReferenceEquals(observedModel, model) || !IsEffectivelyVisible || !PagerKeepsFocus()) { return; }
+        UpdateLayout();
+        if (NextSessions.IsEffectivelyVisible && NextSessions.IsEffectivelyEnabled)
+        {
+            NextSessions.Focus(NavigationMethod.Tab);
+            return;
+        }
+        var list = SessionLists.FirstOrDefault(rows => rows.IsEffectivelyVisible && rows.ItemCount != 0);
+        list?.ContainerFromIndex(Math.Max(list.SelectedIndex, 0))?.Focus(NavigationMethod.Tab);
+    }
+
+    // Focus still on Next page, or lost when it hid or was disabled, belongs to the pager; anything else was a deliberate move.
+    private bool PagerKeepsFocus() => TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() switch
+    {
+        null or TopLevel => true,
+        InputElement { IsEffectivelyVisible: false } or InputElement { IsEffectivelyEnabled: false } => true,
+        Avalonia.Visual focused => ReferenceEquals(focused, NextSessions) || focused.IsVisualAncestorOf(NextSessions),
+        _ => false,
+    };
 
     // The chat always shows a session when the presented list has one: the most recently active chat.
     // Compact keeps the Active-only current chat; expanded falls back to the most recent presented row.
@@ -972,8 +993,21 @@ internal sealed partial class SessionInteractionView : UserControl
         { ModelChip.IsChecked = false; }
     }
 
+    // The group's toggle is the focusable control, so it carries the group's spoken name.
+    private static void NameMenuGroupHeader(Expander group) =>
+        group.TemplateApplied += (_, args) =>
+        {
+            if (args.NameScope.Find<ToggleButton>("ExpanderHeader") is { } header)
+            { AutomationProperties.SetName(header, AutomationProperties.GetName(group)); }
+        };
+
+    // Expanding or collapsing a group inside a menu keeps the menu open; choosing an action closes it.
     private static void CloseMenuOnSelection(Popup menu) =>
-        menu.Child?.AddHandler(Button.ClickEvent, (_, _) => menu.IsOpen = false, RoutingStrategies.Bubble, handledEventsToo: true);
+        menu.Child?.AddHandler(Button.ClickEvent, (_, args) =>
+        {
+            if (args.Source is ToggleButton { TemplatedParent: Expander }) { return; }
+            menu.IsOpen = false;
+        }, RoutingStrategies.Bubble, handledEventsToo: true);
 
     // A Popup doesn't close on Escape by itself; close it and return keyboard focus to the control that opened it.
     private static void CloseMenuOnEscape(Popup menu, ToggleButton owner) =>

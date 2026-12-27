@@ -11,6 +11,38 @@ public sealed partial class SessionWorkspaceServiceTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task LifecycleCommandsPublishOnlyCommittedSuccessorsAndRecheckTheOriginalComposer(bool command)
+    {
+        using var f = new Fixture();
+        var original = f.Session;
+        var current = true;
+        var committed = new List<Kora.Core.Authorization.WorkSessionAuthorization?>();
+        f.Service.CaptureLifecycleInput = source =>
+        {
+            source.Should().Be(original);
+            return () => current;
+        };
+        f.Service.LifecyclePresentationChanged += (id, changed) =>
+        {
+            id.Should().Be(original.SessionId);
+            committed.Add(changed);
+        };
+        Task Change() => command
+            ? f.Service.ExecuteCommandAsync(new(SessionCommandOperation.Done, original.SessionId.Value, original.Generation.Value),
+                RequestOrigin.ActivatedVoice, static () => true, f.Token)
+            : f.Service.ChangeLifecycleAsync(original.SessionId, original.Generation, false, RequestOrigin.LocalUi, f.Token);
+        f.BeforeTaskWrite = _ => current = false;
+        await ((Func<Task>)Change).Should().ThrowAsync<InvalidOperationException>();
+        committed.Should().BeEmpty();
+        f.BeforeTaskWrite = null;
+        current = true;
+        await Change();
+        committed.Should().ContainSingle().Which.Should().Be(original with { Generation = new(2), IsActive = false });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task RenameIntentNotifiesExactMetadataConsumersBeforeChangingEitherNativeOrCommandSource(bool command)
     {
         using var fixture = new Fixture();
@@ -58,7 +90,7 @@ public sealed partial class SessionWorkspaceServiceTests
         fixture.TaskWrites[0].Request.TaskId.Should().NotBe(fixture.Request.TaskId);
         fixture.TaskWrites[0].Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
         fixture.TaskWrites[1].State.Should().Be(HostTaskState.Succeeded);
-        if (verb is "help") {         result.Message.Should().Be(SessionCommand.Syntax + " " + SessionCommand.TaskSyntax + " " + SessionCommand.QueueSyntax); }
+        if (verb is "help") { result.Message.Should().Contain("session list").And.Contain("session inspect selected").And.NotContain(SessionCommand.Syntax); }
         else { result.Sessions.Should().ContainSingle(); }
         if (verb is "done" or "resume")
         {

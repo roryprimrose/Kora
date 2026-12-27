@@ -13,6 +13,69 @@ namespace Kora.Application.UnitTests.Dependencies;
 
 public sealed partial class ModelTurnHostTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ChildCancellationFailureCannotReplaceTheProviderResultOrBecomeACleanJoin(bool fault)
+    {
+        using var f = new Fixture();
+        using var root = f.Root();
+        var turn = (await f.Host.AdmitAsync(ModelProviderSelection.OllamaCandidate, f.Context(), Token)).Turn!;
+        f.Adapter.OnRun = () =>
+        {
+            f.Adapter.RunToken.Register(static () => throw new IOException("Child cancellation failed."));
+            if (fault) { throw new InvalidOperationException("Original provider failure."); }
+        };
+        f.Adapter.Reply = new(ModelTurnOutcome.TimedOut, turn.Provenance.Selection, Reason: ModelTurnReason.DeadlineExceeded);
+        var run = () => f.Host.RunAsync(turn, Token);
+        if (fault) { await run.Should().ThrowAsync<InvalidOperationException>().WithMessage("Original provider failure."); }
+        else { (await run()).Outcome.Should().Be(ModelTurnOutcome.TimedOut); }
+        var error = await Assert.ThrowsAsync<AggregateException>(() => turn.DisposeAsync().AsTask());
+        error.Flatten().InnerExceptions.Should().ContainSingle().Which.Should().BeOfType<IOException>();
+        (await f.Host.ReadMetricsAsync(f.Request.SessionId, Token)).Executions.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AdapterTimeoutOrFaultCancelsItsOwnChildrenAndClosesToolIngressBeforeUsage(bool fault)
+    {
+        using var f = new Fixture();
+        using var root = f.Root();
+        using var caller = new CancellationTokenSource();
+        var turn = (await f.Host.AdmitAsync(ModelProviderSelection.OllamaCandidate, f.Context(), Token)).Turn!;
+        await using var owned = turn;
+        var child = turn.EnterToolIo()!;
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var failure = new IOException("Synthetic adapter failure");
+        f.Adapter.OnRun = () =>
+        {
+            f.Adapter.RunToken.Register(() => cancelled.TrySetResult());
+            if (fault) { throw failure; }
+        };
+        f.Adapter.Reply = new(ModelTurnOutcome.TimedOut, turn.Provenance.Selection, Reason: ModelTurnReason.DeadlineExceeded);
+        var run = f.Host.RunAsync(turn, caller.Token);
+        try
+        {
+            await Task.WhenAny(run, cancelled.Task).WaitAsync(Token);
+            cancelled.Task.IsCompletedSuccessfully.Should().BeTrue();
+            caller.IsCancellationRequested.Should().BeFalse();
+            turn.IsRunning.Should().BeFalse();
+            using var late = turn.EnterToolIo();
+            late.Should().BeNull();
+            run.IsCompleted.Should().BeFalse("accepted tool work must finish before the lease can be released");
+            (await f.Host.ReadMetricsAsync(f.Request.SessionId, Token)).Executions.Should().Be(0);
+        }
+        finally
+        {
+            child.Dispose();
+            if (fault) { (await Assert.ThrowsAsync<IOException>(() => run)).Should().BeSameAs(failure); }
+            else { (await run).Outcome.Should().Be(ModelTurnOutcome.TimedOut); }
+        }
+        (await f.Host.ReadMetricsAsync(f.Request.SessionId, Token)).Executions.Should().Be(1);
+        f.Host.IsQuiescent.Should().BeTrue();
+    }
+
     [Fact]
     public async Task MetricsAggregateModelsWithinOnlyTheirHostSessionWithoutSummingContext()
     {

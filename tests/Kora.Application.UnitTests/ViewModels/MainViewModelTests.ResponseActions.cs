@@ -16,6 +16,7 @@ public sealed partial class MainViewModelTests
         f.Voice.Microphones = [new Kora.Core.Voice.MicrophoneDevice("0", "Headset")];
         f.Voice.DefaultMicrophoneId = "0";
         await f.ViewModel.InitializeAsync();
+        await f.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
         await f.ViewModel.SelectMicrophoneAsync(f.ViewModel.Microphones.Single(device =>
             string.Equals(device.Id, "0", StringComparison.Ordinal)), f.ViewModel.MicrophoneTopologyRevision);
         f.Voice.Microphones = [new Kora.Core.Voice.MicrophoneDevice("other", "Other microphone")];
@@ -215,6 +216,7 @@ public sealed partial class MainViewModelTests
         f.Voice.Microphones = [new Kora.Core.Voice.MicrophoneDevice("0", "Headset")];
         f.Voice.DefaultMicrophoneId = "0";
         await f.ViewModel.InitializeAsync();
+        await f.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
         var action = f.ViewModel.ResponseActions.Single(item => item.Kind == ResponseActionKind.OpenSettings);
         var frame = f.ViewModel.ResponseFeedback!;
         frame.Actions.Single(item => item.Kind == ResponseActionKind.OpenSettings).Should().BeSameAs(action);
@@ -244,6 +246,7 @@ public sealed partial class MainViewModelTests
         f.Probe.Status = new(f.PowerShell.TaskId, f.PowerShell.TaskName,
             Kora.Core.Dependencies.DependencyReadiness.Missing, "PowerShell is not installed.");
         await f.ViewModel.InitializeAsync();
+        await f.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
         var presenter = new SettingsNavigationFake();
         f.ViewModel.BindSettingsSectionNavigation(presenter);
         var action = f.ViewModel.PowerShellSetupAction!;

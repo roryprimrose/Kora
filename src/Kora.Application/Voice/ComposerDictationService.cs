@@ -50,16 +50,12 @@ public sealed partial class ComposerDictationService : IAsyncDisposable
     public string Status { get { lock (gate) { return status; } } }
     public bool IsActive { get { lock (gate) { return turn is not null; } } }
     public bool IsActiveFor(ComposerDictationTarget target) { lock (gate) { return ReferenceEquals(turn?.Target, target); } }
-    public bool IsActiveFor(NewRequestComposer composer) { lock (gate) { return ReferenceEquals(turn?.Target.Source, composer); } }
     public bool HasReview { get { lock (gate) { return turn?.Review == true; } } }
     public string OriginalBody { get { lock (gate) { return turn?.Review == true ? turn.Original : string.Empty; } } }
     public string LiteralText { get { lock (gate) { return turn?.Review == true ? turn.Literal! : string.Empty; } } }
 #pragma warning disable VSTHRD003 // The service owns this asynchronous native-release receipt; never block the dispatcher.
     public Task Quiescence { get { lock (gate) { return retirement; } } }
 #pragma warning restore VSTHRD003
-
-    public Task BeginAsync(NewRequestComposer composer, Func<bool> exactNativeArm, CancellationToken token) =>
-        BeginAsync(composer.CaptureDictationTarget(), exactNativeArm, token);
 
     public async Task BeginAsync(ComposerDictationTarget target, Func<bool> exactNativeArm, CancellationToken token)
     {

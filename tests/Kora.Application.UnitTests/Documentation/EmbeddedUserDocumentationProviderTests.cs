@@ -205,7 +205,9 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.NotContain("**Troubleshooting filters**")
             .And.Contain("**All types**").And.Contain("**Details > Permission history**")
             .And.Contain("**Always** and **Never** stay saved")
-            .And.Contain("**+** beside **Websites**").And.Contain("**Refresh permissions**")
+            .And.Contain("Choose **Add website address rule** above the list")
+            .And.Contain("A rule matches an address; it doesn't give Kora permission to read the page")
+            .And.NotContain("**+** beside **Websites**").And.Contain("**Refresh permissions**")
             .And.NotContain("**Group permissions by**")
             .And.NotContain("**Settings > Approvals")
             .And.NotContain("double-clicking the tray icon")
@@ -502,15 +504,16 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .Single(page => string.Equals(page.Id, "tools-and-built-in-skills", StringComparison.Ordinal));
 
         page.Title.Should().Be("Tools and built-in skills");
-        page.Markdown.Should().Contain("**In ordinary builds, the fixed bundled script executor can run")
-            .And.Contain("exact installed protected runtime is Prepared through Runtime setup")
-            .And.Contain("direct and model-proposed Lock share exact package review and grants")
-            .And.Contain("without named-action permission reuse or a legacy native-lock fallback")
-            .And.Contain("preserving the original request channel");
+        page.Markdown.Should().Contain("[check PowerShell setup](#powershell-for-built-in-skills)")
+            .And.Contain("[ask to lock Windows](commands-tasks.md#lock-windows) or a model suggests it, the same script review and permission apply.")
+            .And.Contain("Permission for an action named Lock isn't enough.")
+            .And.Contain("If you asked by voice, the same call restrictions still apply.");
         page.Markdown.Should().Contain("### Lock the machine");
         page.Markdown.Should().Contain("### Shut down the computer");
         page.Markdown.Should().Contain("### Restart the computer");
         page.Markdown.Should().Contain("### Read-only integration skill");
+        page.Markdown.Should().Contain("Kora doesn't include a skill for reading GitHub, Azure DevOps or deployment data.")
+            .And.Contain("[MCP availability](mcp-transport.md#availability)");
         page.Markdown.Should().Contain("## 14. Persistent sessions, history, and shared questions");
         page.Markdown.Should().Contain("## 15. Deferred context, knowledge, and general execution");
         page.Markdown.Should().Contain("General concurrent workers/provider scheduling remain unqualified");
@@ -527,27 +530,71 @@ public sealed class EmbeddedUserDocumentationProviderTests
         var skills = markdown.Split("## 13. Built-in skills", StringSplitOptions.None)[1]
             .Split("## 14. Persistent sessions, history, and shared questions", StringSplitOptions.None)[0];
 
-        skills.Should().Contain("exact installed protected runtime is **Prepared** through Runtime setup")
-            .And.Contain("protected runtime preparation and AppContainer containment")
-            .And.Contain("package review, content-bound grants, action confirmation and resource joins remain mandatory")
-            .And.Contain("Model selection or wake listening does not admit worker execution")
+        skills.Should().Contain("the protected copy of PowerShell must be **Prepared**")
+            .And.Contain("Kora must be able to block access to your files and network.")
+            .And.Contain("If the copy is missing, changed or not prepared, Kora won't use another way to run the skill.")
+            .And.Contain("Review the skill description, script and every helper file.")
+            .And.Contain("Permission applies only to those files. If any change, review them again.")
+            .And.Contain("Choosing a model or turning on listening doesn't approve a skill.")
             .And.Contain("not arbitrary scripts or shell commands")
-            .And.Contain("missing, changed or unprepared runtime keeps execution and grants unavailable")
-            .And.Contain("Preparing a runtime never approves a skill, grants an action")
+            .And.Contain("Preparation doesn't approve a skill or confirm a shutdown or restart.")
             .And.NotContain("Development Preview")
             .And.NotContain("Set up development preview capabilities");
-        skills.Should().Contain("Without package admission and separate power confirmation, **No operating-system shutdown request is sent.**")
-            .And.Contain("Without package admission and separate power confirmation, **No operating-system restart request is sent.**");
+        skills.Should().Contain("Without permission for the script and separate confirmation, Kora won't ask Windows to shut down.")
+            .And.Contain("Kora won't ask Windows to restart without both approvals.")
+            .And.Contain("confirm separately within 30 seconds using the same method you used to ask")
+            .And.Contain("Restart needs [its own script permission and confirmation");
         skills.Should().Contain("### Scripts and their permissions")
-            .And.Contain("**Never**, **Allow once**, **Allow in this session** or **Always allow**")
+            .And.MatchRegex(@"\*\*Never\*\*, \*\*Allow once\*\*, \*\*Allow in this session\*\* or\s+\*\*Always allow\*\*")
             .And.Contain("**Cancel run** stops the script.")
             .And.Contain("runs with your normal Windows")
             .And.Contain("removing one means Kora asks again next time")
             .And.Contain("Scripts can't use files or folders yet.");
-        skills.Should().Contain("scripts a model writes use the separate [script host]");
-        markdown.Should().Contain("Signed-in Copilot conversation turns use the same admitted governed")
-            .And.Contain("tool catalogue with unchanged permissions and presentation requirements")
-            .And.Contain("reviewed Copilot session requests stay tool-free");
+        skills.Should().Contain("[Scripts a model writes](#scripts-and-their-permissions) have separate permissions.")
+            .And.Contain("**Approve all** never skips a model-written");
+        markdown.Should().Contain("Ollama, Claude and signed-in Copilot conversations can request the page when the tool and its review are available.")
+            .And.Contain("[Separate Copilot requests](copilot-requests.md#hosted-sends-are-automatic) don't use tools.")
+            .And.Contain("With **Approve all**, Kora can fetch the page and share its text without asking.");
+    }
+
+    [Fact]
+    public void McpFollowUpGuideStatesAvailabilityAndWarnsWhenReviewCanSendWithoutConfirmation()
+    {
+        var guide = new EmbeddedUserDocumentationProvider().GetPages()
+            .Single(page => string.Equals(page.Id, "mcp-result-follow-up", StringComparison.Ordinal));
+
+        guide.Title.Should().Be("Ask about an MCP tool result");
+        guide.Markdown.Should().Contain("**Answering is unavailable in this build.**")
+            .And.Contain("Kora doesn't have any external MCP tools it can verify as read-only for this feature.")
+            .And.Contain("[HTTPS account access](mcp-transport.md#availability) is also unavailable.")
+            .And.Contain("uses that result without calling the tool again.")
+            .And.Contain("in its original **Active** conversation qualifies.")
+            .And.Contain("**With Approve all, choosing Review complete observation and question can send an eligible request to the on-device model immediately.**")
+            .And.Contain("**Consent to ONE local-only tool-free answer**")
+            .And.Contain("Permission to call the tool isn't permission to share its result with a model.")
+            .And.Contain("it won't send a partial request or switch to an online model.")
+            .And.Contain("can't undo processing or take back data already sent.")
+            .And.Contain("Kora won't automatically retry, and cancelling doesn't clear an unconfirmed request.");
+    }
+
+    [Fact]
+    public void DiagramGuideExplainsExplicitLocalRenderingLimitsAndOriginalTextAccess()
+    {
+        var guide = new EmbeddedUserDocumentationProvider().GetPages()
+            .Single(page => string.Equals(page.Id, "diagrams", StringComparison.Ordinal));
+
+        guide.Title.Should().Be("Read diagrams");
+        guide.Markdown.Should().Contain("on this PC without downloading anything or sending the diagram to a website.")
+            .And.Contain("**Render selected Mermaid diagram**")
+            .And.Contain("Opening the answer or selecting a diagram doesn't draw it.")
+            .And.Contain("**Cancel diagram**")
+            .And.Contain("more than eight such blocks, Kora doesn't offer any of them.")
+            .And.Contain("256 KiB of UTF-8 text")
+            .And.Contain("32 KiB of UTF-8 text, 500 nodes and 1,000 connections.")
+            .And.Contain("more than two seconds to draw")
+            .And.Contain("the original text instead of a partial diagram")
+            .And.Contain("**Original text** (Ctrl+U)")
+            .And.Contain("Drawing a diagram doesn't enable copying from a saved conversation.");
     }
 
     [Fact]
@@ -585,7 +632,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .Skip(1)
             .ToArray();
 
-        sections.Should().HaveCount(commands.Count + 31);
+        sections.Should().HaveCount(commands.Count + 30);
         var sessionModelSuggestion = sections.Single(section => section.StartsWith(
             "Review a model's suggestion for this session", StringComparison.Ordinal));
         sessionModelSuggestion.Should().Contain("`Review model suggestion`")
@@ -715,10 +762,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
             RegexOptions.Multiline, TimeSpan.FromSeconds(1))
             .Select(match => match.Groups["phrase"].Value).ToArray();
         sessionPhrases.Should().Equal("open sessions");
-        var newRequest = sections.Single(section => section.StartsWith(
-            "Open the existing New request composer", StringComparison.Ordinal));
-        newRequest.Should().Contain("open new request").And.Contain("Activated voice")
-            .And.Contain("current question or approval").And.Contain("Model-facing opening is unavailable");
+        sections.Should().NotContain(section => section.Contains("open new request", StringComparison.OrdinalIgnoreCase));
         var appearance = sections.Single(section => section.StartsWith(
             "Inspect or change an admitted appearance option", StringComparison.Ordinal));
         var appearancePhrases = Regex.Matches(appearance, @"^- \*\*(?<phrase>.+?)\*\*\r?$",
@@ -832,7 +876,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
             && !ReferenceEquals(section, volumeSuggestion)
             && !ReferenceEquals(section, sharedInvocation)
             && !ReferenceEquals(section, webPage) && !ReferenceEquals(section, conversationSearch)
-            && !ReferenceEquals(section, attachment) && !ReferenceEquals(section, newRequest)
+            && !ReferenceEquals(section, attachment)
             && !ReferenceEquals(section, checkIn)).ToArray();
         for (var index = 0; index < commands.Count; index++)
         {

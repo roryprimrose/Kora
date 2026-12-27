@@ -21,8 +21,8 @@ public sealed partial class NewRequestComposerTests
     public async Task GenerationChangesAfterJoinedReleaseCannotRenewReviewedOwnedBodyAuthority(bool queued)
     {
         await using var f = new DictationFixture();
-        f.Host.Composer.Body = "original";
-        var source = f.Host.Composer.CaptureDictationTarget();
+        f.Host.Buffer.Body = "original";
+        var source = f.Host.CaptureDictationTarget();
         var target = new ComposerDictationTarget(source.Source, source.Body, source.Request, source.IsCurrent, source.Insert,
             ComposerDictationDestination.OwnedInstructionBody);
         await f.Service.BeginAsync(target, () => f.Native, TestContext.Current.CancellationToken);
@@ -35,7 +35,7 @@ public sealed partial class NewRequestComposerTests
         await ending;
         f.Service.Replace();
         await f.Service.Quiescence;
-        f.Host.Composer.Body.Should().Be("original");
+        f.Host.Buffer.Body.Should().Be("original");
         f.Service.HasReview.Should().BeFalse();
     }
 
@@ -45,8 +45,8 @@ public sealed partial class NewRequestComposerTests
     public async Task OwnedInstructionDestinationAlwaysReviewsBeforeItsExplicitLiteralDecision(string body)
     {
         await using var f = new DictationFixture();
-        f.Host.Composer.Body = body;
-        var source = f.Host.Composer.CaptureDictationTarget();
+        f.Host.Buffer.Body = body;
+        var source = f.Host.CaptureDictationTarget();
         var target = new ComposerDictationTarget(source.Source, body,
             HostRequest.Create(RequestOrigin.ActivatedVoice), source.IsCurrent, source.Insert,
             ComposerDictationDestination.OwnedInstructionBody);
@@ -56,23 +56,11 @@ public sealed partial class NewRequestComposerTests
         f.Capture.IsCaptureQuiescent.Should().BeTrue();
         f.Service.HasReview.Should().BeTrue();
         f.Service.Status.Should().Contain("Accept or Cancel");
-        f.Host.Composer.Body.Should().Be(body);
+        f.Host.Buffer.Body.Should().Be(body);
         f.Capture.Observations.Should().Be(0);
         f.Service.Replace();
         await f.Service.Quiescence;
-        f.Host.Composer.Body.Should().Be("Kora, approve; save; enable");
-    }
-
-    [Fact]
-    public void DictationMemoryPublicationRequiresItsOwnExactRevisionAndExplicitHostAdmission()
-    {
-        using var f = new Fixture();
-        var c = f.Composer;
-        var revision = c.DictationRevision;
-        var control = c.DictationControlRevision;
-        c.InsertDictation(revision + 1, control, "no", static () => true).Should().BeFalse();
-        c.InsertDictation(revision, control, "no", static () => false).Should().BeFalse();
-        c.Body.Should().BeEmpty();
+        f.Host.Buffer.Body.Should().Be("Kora, approve; save; enable");
     }
 
     [Fact]
@@ -90,13 +78,13 @@ public sealed partial class NewRequestComposerTests
         await using var g = new DictationFixture();
         g.Capture.Opening = new(TaskCreationOptions.RunContinuationsAsynchronously);
         using var cancellation = new CancellationTokenSource();
-        var opening = g.Service.BeginAsync(g.Host.Composer, () => g.Native, cancellation.Token);
+        var opening = g.Service.BeginAsync(g.Host.CaptureDictationTarget(), () => g.Native, cancellation.Token);
         var ending = g.Service.EndAsync();
         await cancellation.CancelAsync();
         await opening;
         await ending;
         await g.Service.Quiescence;
-        g.Host.Composer.Body.Should().BeEmpty();
+        g.Host.Buffer.Body.Should().BeEmpty();
     }
 
     [Theory]
@@ -119,7 +107,7 @@ public sealed partial class NewRequestComposerTests
             await f.Service.EndAsync();
         }
         await f.Service.Quiescence;
-        f.Host.Composer.Body.Should().BeEmpty();
+        f.Host.Buffer.Body.Should().BeEmpty();
         f.Capture.IsCaptureQuiescent.Should().BeTrue();
     }
 
@@ -128,7 +116,7 @@ public sealed partial class NewRequestComposerTests
     {
         await using var f = new DictationFixture();
         using var cancellation = new CancellationTokenSource();
-        await f.Service.BeginAsync(f.Host.Composer, () => f.Native, cancellation.Token);
+        await f.Service.BeginAsync(f.Host.CaptureDictationTarget(), () => f.Native, cancellation.Token);
         // Inline completion deterministically advances release through registration disposal before SetResult returns.
         f.Capture.Closing = new();
         using var callbackRelease = new ManualResetEventSlim();
@@ -155,7 +143,7 @@ public sealed partial class NewRequestComposerTests
     public async Task DictationFailureDiagnosticsAreStructuredEnabledAndNeverIncludeRawContent()
     {
         await using var f = new DictationFixture(log: true);
-        f.Host.Composer.Body = "PRIVATE_RAW_BODY";
+        f.Host.Buffer.Body = "PRIVATE_RAW_BODY";
         f.Capture.OpenFailure = new IOException("PRIVATE_RAW_TRANSCRIPT");
         await f.Begin();
         await f.Service.Quiescence;
@@ -181,10 +169,10 @@ public sealed partial class NewRequestComposerTests
         f.Capture.Transcript(literal, f.Capture.Generation - 1);
         f.Capture.Transcript(literal);
         f.Capture.Transcript("duplicate ignored");
-        f.Host.Composer.Body.Should().BeEmpty();
+        f.Host.Buffer.Body.Should().BeEmpty();
         await f.Service.EndAsync();
         await f.Service.Quiescence;
-        f.Host.Composer.Body.Should().Be(literal);
+        f.Host.Buffer.Body.Should().Be(literal);
         f.Service.IsActive.Should().BeFalse();
         f.Service.HasReview.Should().BeFalse();
         f.Service.LiteralText.Should().BeEmpty();
@@ -208,7 +196,7 @@ public sealed partial class NewRequestComposerTests
     public async Task NonemptyBufferAlwaysRequiresSeparateAppendReplaceOrCancelAfterRelease(string decision)
     {
         await using var f = new DictationFixture();
-        f.Host.Composer.Body = "original\r\n";
+        f.Host.Buffer.Body = "original\r\n";
         await f.Begin();
         f.Capture.Transcript("literal");
         await f.Service.EndAsync();
@@ -216,39 +204,17 @@ public sealed partial class NewRequestComposerTests
         f.Service.HasReview.Should().BeTrue();
         f.Service.OriginalBody.Should().Be("original\r\n");
         f.Service.LiteralText.Should().Be("literal");
-        f.Host.Composer.Body.Should().Be("original\r\n");
+        f.Host.Buffer.Body.Should().Be("original\r\n");
         f.Capture.IsCaptureQuiescent.Should().BeTrue();
         await f.Service.EndAsync();
         if (decision is "append") { f.Service.Append(); }
         else if (decision is "replace") { f.Service.Replace(); }
         else { f.Service.Retire("Explicit cancel"); }
         await f.Service.Quiescence;
-        f.Host.Composer.Body.Should().Be(decision is "append" ? "original\r\nliteral"
+        f.Host.Buffer.Body.Should().Be(decision is "append" ? "original\r\nliteral"
             : decision is "replace" ? "literal" : "original\r\n");
         f.Service.HasReview.Should().BeFalse();
         f.Host.Creates.Should().Be(0);
-    }
-
-    [Fact]
-    public async Task NonemptyUnsentInputRequiresExplicitReviewAndDictationNeverWritesSavedText()
-    {
-        await using var f = new DictationFixture();
-        await f.Host.Composer.Create();
-        f.Host.Composer.Body = "existing unsent input";
-        f.Host.Composer.Dirty.Should().BeTrue();
-        var target = f.Host.Composer.Target;
-        var saves = f.Host.Saves;
-        await f.Begin();
-        f.Capture.Transcript("new literal");
-        await f.Service.EndAsync();
-        f.Service.HasReview.Should().BeTrue();
-        f.Host.Composer.Body.Should().Be("existing unsent input");
-        f.Service.Replace();
-        await f.Service.Quiescence;
-        f.Host.Composer.Body.Should().Be("new literal");
-        f.Host.Composer.Target.Should().Be(target);
-        f.Host.Composer.Dirty.Should().BeTrue();
-        f.Host.Saves.Should().Be(saves);
     }
 
     [Theory]
@@ -271,7 +237,7 @@ public sealed partial class NewRequestComposerTests
     public async Task ExactBufferAndHostEpochsDiscardLateResultsWithoutLatestTargetFallback(string boundary)
     {
         await using var f = new DictationFixture();
-        f.Host.Composer.Body = "original";
+        f.Host.Buffer.Body = "original";
         await f.Begin();
         var generation = f.Capture.Generation;
         f.Change(boundary);
@@ -280,7 +246,7 @@ public sealed partial class NewRequestComposerTests
         await f.Service.EndAsync();
         await f.Service.Quiescence;
         f.Service.Replace();
-        f.Host.Composer.Body.Should().Be(boundary is "edit" ? "newer independent edit" : boundary is "close" ? string.Empty : "original");
+        f.Host.Buffer.Body.Should().Be(boundary is "edit" ? "newer independent edit" : boundary is "close" ? string.Empty : "original");
         f.Host.Creates.Should().Be(0);
         f.Capture.Transcript("late after release", generation);
     }
@@ -293,14 +259,14 @@ public sealed partial class NewRequestComposerTests
     public async Task ReviewNeverRestoresAuthorityAfterSourceOrHostChanges(string boundary)
     {
         await using var f = new DictationFixture();
-        f.Host.Composer.Body = "original";
+        f.Host.Buffer.Body = "original";
         await f.Begin();
         f.Capture.Transcript("literal");
         await f.Service.EndAsync();
         f.Change(boundary);
         f.Service.Append();
         await f.Service.Quiescence;
-        f.Host.Composer.Body.Should().Be("original");
+        f.Host.Buffer.Body.Should().Be("original");
         f.Service.HasReview.Should().BeFalse();
     }
 
@@ -317,7 +283,7 @@ public sealed partial class NewRequestComposerTests
     {
         await using var f = new DictationFixture();
         using var cancellation = new CancellationTokenSource();
-        f.Host.Composer.Body = "original";
+        f.Host.Buffer.Body = "original";
         if (boundary is "qualification") { f.Capture.Qualified = false; }
         if (boundary is "readiness") { f.Admission = null; }
         if (boundary is "native") { f.Native = false; }
@@ -326,10 +292,10 @@ public sealed partial class NewRequestComposerTests
         if (boundary is "closed") { f.Service.CloseAdmission(); }
         if (boundary is "cancelled") { await cancellation.CancelAsync(); }
         if (boundary is "capture-busy") { f.Capture.NonQuiescent = true; }
-        await f.Service.BeginAsync(f.Host.Composer, () => f.Native, cancellation.Token);
+        await f.Service.BeginAsync(f.Host.CaptureDictationTarget(), () => f.Native, cancellation.Token);
         f.Service.Status.Should().Contain("unavailable");
         f.Capture.Opens.Should().Be(0);
-        f.Host.Composer.Body.Should().Be("original");
+        f.Host.Buffer.Body.Should().Be("original");
     }
 
     [Theory]
@@ -351,12 +317,12 @@ public sealed partial class NewRequestComposerTests
         if (boundary is "early-transcript")
         {
             await f.Service.EndAsync();
-            f.Host.Composer.Body.Should().Be("early");
+            f.Host.Buffer.Body.Should().Be("early");
         }
         else
         {
             f.Service.IsActive.Should().BeFalse();
-            f.Host.Composer.Body.Should().BeEmpty();
+            f.Host.Buffer.Body.Should().BeEmpty();
         }
     }
 
@@ -370,7 +336,7 @@ public sealed partial class NewRequestComposerTests
         await using var f = new DictationFixture();
         using var cancellation = new CancellationTokenSource();
         if (phase is "opening") { f.Capture.Opening = new(TaskCreationOptions.RunContinuationsAsynchronously); }
-        var opening = f.Service.BeginAsync(f.Host.Composer, () => f.Native, cancellation.Token);
+        var opening = f.Service.BeginAsync(f.Host.CaptureDictationTarget(), () => f.Native, cancellation.Token);
         Task ending = Task.CompletedTask;
         if (phase is not "opening")
         {
@@ -391,7 +357,7 @@ public sealed partial class NewRequestComposerTests
         await opening;
         await ending;
         await disposal;
-        f.Host.Composer.Body.Should().BeEmpty();
+        f.Host.Buffer.Body.Should().BeEmpty();
         f.Capture.IsCaptureQuiescent.Should().BeTrue();
     }
 
@@ -406,7 +372,7 @@ public sealed partial class NewRequestComposerTests
         f.Capture.Closing = new(TaskCreationOptions.RunContinuationsAsynchronously);
         var ending = f.Service.EndAsync();
         ending.IsCompleted.Should().BeFalse();
-        f.Host.Composer.Body.Should().BeEmpty();
+        f.Host.Buffer.Body.Should().BeEmpty();
         f.Service.Retire("Cancel during native release");
         var release = f.Service.Quiescence;
         release.IsCompleted.Should().BeFalse();
@@ -415,7 +381,7 @@ public sealed partial class NewRequestComposerTests
         f.Capture.Closing.SetResult();
         await ending;
         await release;
-        f.Host.Composer.Body.Should().BeEmpty();
+        f.Host.Buffer.Body.Should().BeEmpty();
     }
 
     [Theory]
@@ -432,7 +398,7 @@ public sealed partial class NewRequestComposerTests
         if (failure is "generation") { f.Capture.BeforeEnd = () => f.Capture.InvalidateCapture(); }
         if (failure is "nonquiescent") { f.Capture.NonQuiescent = true; }
         await f.Service.EndAsync();
-        f.Host.Composer.Body.Should().BeEmpty();
+        f.Host.Buffer.Body.Should().BeEmpty();
         if (failure is "nonquiescent")
         {
             var release = () => f.Service.Quiescence;
@@ -461,7 +427,7 @@ public sealed partial class NewRequestComposerTests
             : outcome is "recognized" ? VoiceRecognitionCompletionReason.Recognized : VoiceRecognitionCompletionReason.PushToTalkReleased); }
         if (outcome is "recognized" or "released") { await f.Service.EndAsync(); }
         await f.Service.Quiescence;
-        f.Host.Composer.Body.Should().BeEmpty();
+        f.Host.Buffer.Body.Should().BeEmpty();
         f.Capture.Fail();
         f.Capture.Complete(VoiceRecognitionCompletionReason.Failed);
     }
@@ -480,36 +446,6 @@ public sealed partial class NewRequestComposerTests
         f.Capture.Opens.Should().Be(1);
         var dispose = async () => await f.DisposeAsync();
         await dispose.Should().ThrowAsync<IOException>();
-    }
-
-    [Theory]
-    [InlineData("private")]
-    [InlineData("control")]
-    [InlineData("native")]
-    [InlineData("edit")]
-    [InlineData("same")]
-    [InlineData("close")]
-    public async Task SynchronousBindingRevocationRollsBackDictationWithoutOverwritingNewerIndependentEdits(string boundary)
-    {
-        await using var f = new DictationFixture();
-        await f.Begin();
-        f.Capture.Transcript("literal");
-        var fired = false;
-        f.Host.Composer.PropertyChanged += (_, _) =>
-        {
-            if (fired || f.Host.Composer.Body is not "literal") { return; }
-            fired = true;
-            if (boundary is "private") { f.Host.Access.CanInspect = false; }
-            if (boundary is "control") { f.Host.Access.ControlRevision++; }
-            if (boundary is "native") { f.Native = false; }
-            if (boundary is "edit") { f.Host.Composer.Body = "newer"; }
-            if (boundary is "same") { f.Host.Composer.Body = "literal"; }
-            if (boundary is "close") { f.Host.Composer.Dispose(); }
-        };
-        await f.Service.EndAsync();
-        await f.Service.Quiescence;
-        f.Host.Composer.Body.Should().Be(boundary is "edit" ? "newer" : string.Empty);
-        f.Service.Status.Should().Contain("revoked");
     }
 
     [Fact]
@@ -554,18 +490,18 @@ public sealed partial class NewRequestComposerTests
         public List<string> Messages { get; } = [];
         public DictationFixture(bool log = false) => Service = new(Capture, Dispatcher, () => { OnObserve?.Invoke(); return Admission; },
             log ? new DictationLogger(Messages) : NullLogger<ComposerDictationService>.Instance, Time);
-        public Task Begin() => Service.BeginAsync(Host.Composer, () => Native, TestContext.Current.CancellationToken);
+        public Task Begin() => Service.BeginAsync(Host.CaptureDictationTarget(), () => Native, TestContext.Current.CancellationToken);
         public void Change(string boundary)
         {
             switch (boundary)
             {
-                case "same-edit": Host.Composer.Body = Host.Composer.Body; break;
-                case "edit": Host.Composer.Body = "newer independent edit"; break;
-                case "cancel": Host.Composer.Cancel(); break;
+                case "same-edit": Host.Buffer.Body = Host.Buffer.Body; break;
+                case "edit": Host.Buffer.Body = "newer independent edit"; break;
+                case "cancel": Host.Buffer.RetireTarget(); break;
                 case "control-revision": Host.Access.ControlRevision++; break;
                 case "private": Host.Access.CanInspect = false; break;
                 case "control": Host.Access.CanControl = false; break;
-                case "close": Host.Composer.Dispose(); break;
+                case "close": Host.Buffer.Dispose(); break;
                 case "native": Native = false; break;
                 case "recovery": Admission = Admission! with { RecoveryRevision = 2 }; break;
                 case "topology": Admission = Admission! with { TopologyRevision = 2 }; break;

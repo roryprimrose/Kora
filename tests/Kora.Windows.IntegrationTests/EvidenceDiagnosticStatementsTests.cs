@@ -75,7 +75,8 @@ public sealed class EvidenceDiagnosticStatementsTests
     {
         var historical = Record("Kora.SessionsViewModel", 313, ("ExceptionType", "InvalidOperationException")) with
         { Level = "Error", Text = "Native Sessions workspace failed; exception type {ExceptionType}." };
-        ActivityDisplay.Statement(historical).Should().Contain("does not identify which operation or why").And.NotContain("load");
+        ActivityDisplay.Statement(historical).Should().Contain("does not identify which operation or why").And.NotContain("load")
+            .And.NotContain("older", "current code still records this message, so its age is not a known cause");
         var future = Record(historical.Category!, 316, ("SessionOperation", "NextPage"),
             ("Stage", "Operation"), ("Reason", "Unknown"), ("ExceptionType", "private-exception-message"));
         ActivityDisplay.Statement(future).Should().Contain("read the next conversation page")

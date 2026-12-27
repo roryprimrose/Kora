@@ -76,7 +76,7 @@ unsent text and does not answer or approve anything. See
 [Sessions needing an answer](waiting-questions.md).
 
 There is no separate Work and attention panel or window. **Sessions** opens Chat.
-Choose **More session actions > Activity** or type `open all work` to see requests.
+Choose **More session actions > Activity**, then **Check work**, or type `open all work` to see requests.
 **Stop all work...** requires a separate review across conversations. Search conversation content using
 **Search and filter sessions** in expanded Sessions. The old All work metadata voice
 commands are not content-search commands; without their original admitted
@@ -139,30 +139,6 @@ unchanged, without an automatic search. Soft-wrapped visual rows are **not logic
 source lines or citation positions**. Notices, excerpts and exact match spans are
 not reformatted by this control.
 
-### Decoded/admitted display text size
-
-The native preview passively shows **UTF-16 code units**, **Unicode scalars** and
-**strict UTF-8 re-encoding bytes** for only the exact currently displayed admitted
-text. Combining marks count separately; an astral scalar uses two UTF-16 units.
-Newlines and an actual displayed BOM character count as text, unchanged.
-An admitted empty text has zero counts; missing or retired text is unavailable,
-not an empty-file claim. Invalid Unicode makes scalar/byte measurement explicitly
-unavailable, never replacement text or a guessed zero.
-
-These are **decoded/admitted text metrics**, not the original file's encoding,
-on-disk size, retained storage bytes, folder totals or model tokens/capacity.
-The separate **Original source bytes at admission** comes from existing admitted
-metadata and includes a stripped leading UTF-8 BOM, so it can differ from the
-re-encoded text. It is not a fresh filesystem observation.
-
-Changing the folder item changes the measurement subject; no other item is
-counted. Retained inspection measures the already loaded historical text on its
-existing read channel, without recapture or storage reads. Source/window,
-privacy, host input and admission retirement clear the derived values.
-This native-only feedback does not search, edit, copy, save, refresh, renew
-activity, authorize model use or send text/counts to a response, speech, log or
-clipboard. No new text quota or model capacity is inferred.
-
 ### Find a literal in the currently inspected original file
 
 In an admitted file preview, selected captured-folder file or retained Session attachment, enter a one-line literal in **Literal Find** and explicitly choose **Find first**. This searches only the displayed immutable original, not every folder file, the current filesystem, a provider or a conversation.
@@ -179,7 +155,7 @@ Retained Find validates the exact private historical Session/storage source afte
 
 ### Activated voice for focused Literal Find
 
-Focus one visible, current Find surface: clipboard preview, displayed file/folder file, Details, the New request draft, an owned instruction buffer or one comparison pane. Audit and Logs are not Find targets. Say **Kora, find text exact literal**, **Kora, find next match**, **Kora, find previous match** or **Kora, clear find**, using your configured assistant name.
+Focus one visible Find surface: the clipboard preview, a displayed file, Details, an owned instruction buffer or one comparison pane. Audit and Logs are not Find targets. Say **Kora, find text exact literal**, **Kora, find next match**, **Kora, find previous match** or **Kora, clear find**, using your configured assistant name.
 
 The literal keeps its exact case, spaces and punctuation and must fit the same native query limits. File Find uses its current **Match case** choice; other surfaces keep their native matching rules. Each command uses only that surface's existing Find/reveal route; it does not open another surface, combine panes, edit, save, submit, copy or invoke a model.
 
@@ -305,10 +281,10 @@ Find cannot change filters/selection, open/resume a session, read files/bodies/p
 
 ### Catalogue reading and filters
 
-In Chat, choose **Attachments > Find attachments across sessions...**, then **Search**. Expand **More filters and sorting** to see the active filters. Hiding them doesn't turn them off. A prepared exact session ID opens these controls automatically.
-Browse or prepare one canonical exact session ID; opening and typing perform no read.
-The catalogue opens within the Workbench. Its list and details stack when narrow; leaving, hiding or minimizing clears loaded metadata and Find without reading on return.
-Stored lifecycle, inclusion of removed slots, copy status, retained media type and inclusive stored-byte bounds remain available.
+In Chat, choose **Attachments > Find attachments across sessions...**, then **Search**. Nothing is listed until you choose **Search**. The line under the filters shows every filter in use, even while **More filters and sorting** is closed. A prepared exact session ID opens these controls automatically.
+Set **Search by** (in **More filters and sorting**) to **All conversations**, or to **One session ID** and enter the ID; opening and typing perform no read.
+The catalogue opens within the Workbench. Its list and details stack when narrow; leaving, hiding or minimizing clears loaded metadata and Find without reading on return. When you show it again, choose **Search** to list attachments again.
+**Session state** and **Include removed attachments** are always shown. **More filters and sorting** has **Search by**, **File type**, **Copy status**, **Smallest size** and **Largest size** in bytes, and **Sort this page**. An invalid value keeps a red border and the status says which field to fix before **Search** is available.
 
 Generation/revision, authority/profile/source correlation, digest, observation-time and file-reference query fields are retired.
 Selected details still display admitted source/provenance/integrity metadata; ordinary loaded-page size ordering and literal Find remain.
@@ -323,7 +299,7 @@ Browsing does not resume a Done session or add model context/consent.
 
 ## Tray icon
 
-Open **Permissions** to [review saved permissions](settings.md#permission-grants) on this device. To include permissions for a specific conversation, open **Permissions...** from that session's menu.
+Open **Permissions** to [review saved permissions](settings.md#permission-grants) on this device. For one Active conversation, right-click its row in the session list and choose **Permissions...**.
 
 **Help > Diagnostics** opens **Audit**, initially reading the last 24 hours of committed interaction audits.
 The separate **Logs** workbench destination initially reads the last hour at Information or above.
@@ -448,13 +424,14 @@ A new deliberate **Push to talk** can capture one command after confirmed releas
 
 ### Minimal durable Sessions
 
-Choose **Sessions** or type `open sessions` to open Chat. In the selected conversation, choose **More session actions > Activity** and **Refresh requests**. Select a request and choose **Check selected request**. Selecting it alone doesn't cancel it.
+Choose **Sessions** or type `open sessions` to open Chat. In the Workbench, choose **More session actions > Activity**, then **Check work**. Use **Refresh requests** to update the list. Select a request and choose **Check selected request**. Selecting it alone doesn't cancel it.
 
-If **Cancel selected request** is available, check the request before cancelling. A cancellation request doesn't prove the work stopped. Use **Check work** to see the current outcome. **Session logs** and **Session audit** are separate reads.
+If **Cancel selected request** is available, check the request before cancelling. A cancellation request doesn't prove the work stopped. Use **Check work** to see the current outcome. To read records for this conversation, open **More session actions > Logs and audit** and choose **Session logs** or **Session audit**.
 
 Selection and browsing do not redirect questions, approvals, voice input or
-the session message box, and never resume. **Mark Done** and
-**Restore session** take effect in one click on the exact session shown.
+the session message box, and never resume. For the open conversation, choose
+**More session actions > Mark session done** or, if it's Done, **Restore session**
+above the messages. Both take effect in one click on the exact session shown.
 Check any unsent message first. Live/Unknown work and unresolved questions block
 them; Kora does not cancel or abandon work to make them eligible. Ownership,
 privacy, call policy/revision, committed control intent and atomic authoritative
@@ -501,14 +478,14 @@ After confirmation, Kora waits for the exact owned provider/tool resources, not 
 Cancel deletion while joining prevents delayed deletion but does not abandon an accepted stop's resource ownership. **Work stopped; not deleted** is a partial outcome, not rollback: obtain fresh review before deletion.
 Unconfirmed deletion receipts require inspection, not automatic retry. Only confirmed deletion discards the reviewed conversation's input; other memory buffers, independent audit/diagnostics, Perpetual grants and external copies keep their existing rules.
 
-To delete a session, select it and choose **Delete session...**. Check the
-conversation and the warning. Expand **What will be deleted and kept** for
-the exact ID, name, generation, metadata revision, counts and exclusions.
-Nothing is deleted until you choose **Delete session** in the question.
-Choose **Cancel** or press **Escape** to keep it. There is no
+To delete a session, select it and choose **Delete session...**. Kora asks
+**Delete "name"? You can't undo this.** Nothing is deleted until you choose
+**Delete**. Choose **Cancel** or press **Escape** to keep it. See
+[what deleting a session removes and keeps](sessions-window.md#what-deleting-a-session-removes-and-keeps).
+There is no
 typed `session delete`, model, name-based or automatic deletion route.
 
-Original typed/current-name activated voice may open this **same preview** with `review session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>`. Separately, `confirm session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` confirms only the matching open preview.
+Original typed/current-name activated voice may open the delete review with `review session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>`. That review also shows the warning and **What will be deleted and kept**, with the exact ID, name, generation, metadata revision, counts and exclusions, and its confirm button is **Delete session**. Separately, `confirm session disposition <canonical-D-guid> <positive-generation> <nonnegative-metadata-revision>` confirms only the matching open preview.
 The equivalent `review session stop-and-delete ...` / `confirm session stop-and-delete ...` pair addresses the already-selected exact running conversation. GUID forms never follow newer observed revisions.
 
 For either pair, replace the three identity/revision arguments with `selected` to use the conversation currently selected in Sessions. Voice reads its name before acting; confirmation still requires the exact same ID, generation and metadata revision as the open review. No selection, a selection change, window close or model replacement refuses the captured target; names are never matched.

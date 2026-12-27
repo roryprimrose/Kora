@@ -159,7 +159,7 @@ internal sealed partial class SessionsViewModel
         if (review.FailedSource is null && string.Equals(composerBody, review.Body, StringComparison.Ordinal))
         { composerBody = string.Empty; Interlocked.Increment(ref composerBufferRevision); }
         conversationStatus = receipt.Message.Outcome is not null && receipt.Message.AssistantResponse is null
-            ? $"{AssistantNameDisplay.Current.Name} didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
+            ? TerminalConversationStatus(receipt)
             : string.Empty;
     }, submission: true);
 

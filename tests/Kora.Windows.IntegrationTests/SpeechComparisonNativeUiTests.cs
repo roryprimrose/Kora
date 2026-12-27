@@ -11,6 +11,7 @@ using Kora.Application.Configuration;
 using Kora.Application.Infrastructure;
 using Kora.Application.Presentation;
 using Kora.Application.Voice;
+using Kora.Controls;
 using Kora.Core.Voice;
 using Kora.NativeUxFixture;
 
@@ -21,6 +22,7 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class SpeechComparisonNativeUiTests
 {
+    private static readonly string[] SpeechSetupPaths = ["settings.speech-audio.setup", "SPEECH-AUDIO.SETUP"];
     private static readonly string[] UnsupportedSettings =
     [
         "settings.speech-audio.setup.setup-comparison",
@@ -39,7 +41,7 @@ public sealed class SpeechComparisonNativeUiTests
             try
             {
                 window.Show();
-                var browser = window.FindControl<Kora.Controls.SettingsBrowser>("SettingsTabs")!;
+                var browser = window.FindControl<SettingsBrowser>("SettingsTabs")!;
                 foreach (var id in UnsupportedSettings)
                 {
                     browser.ShowFilter(id);
@@ -49,6 +51,72 @@ public sealed class SpeechComparisonNativeUiTests
                 browser.MatchCount.Should().Be(1);
                 browser.ShowFilter("settings.responses.presentation.speech-text");
                 browser.MatchCount.Should().Be(1);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SpeechSetupSearchKeepsOnlyAvailableRowsInTheirNewGroups(bool hasProfiles)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            const string downloadsId = "settings.speech-audio.setup.provider";
+            const string comparisonId = "settings.speech-audio.setup.setup-comparison";
+            const string voiceId = "settings.speech-audio.output.voice";
+            var runtime = new Runtime();
+            await using var comparison = new SpeechSetupComparison(runtime, runtime);
+            await using var fixture = new NativeUxFixtureSession(Path.GetTempPath(), syntheticVoice: true);
+            await fixture.InitializeAsync(null, speechSetupComparison: hasProfiles ? comparison : null);
+            var window = new SettingsWindow(fixture.Main);
+            try
+            {
+                window.Show();
+                var browser = window.FindControl<SettingsBrowser>("SettingsTabs")!;
+                var speech = window.FindControl<SettingsPage>("SpeechAudioTab")!;
+                browser.ShowGroup(speech, "Output");
+                speech.GetVisualDescendants().OfType<Border>().Where(card => card.IsEffectivelyVisible)
+                    .Select(SettingsSearch.GetId).Where(id => id.Length > 0).Take(2)
+                    .Should().Equal(downloadsId, voiceId);
+                browser.IsSettingVisible(comparisonId).Should().BeFalse();
+                browser.ShowGroup(speech, "Input");
+                browser.IsSettingVisible(comparisonId).Should().Be(hasProfiles);
+                browser.IsSettingVisible(downloadsId).Should().BeFalse();
+
+                browser.ShowFilter("Setup");
+                browser.IsSettingVisible(downloadsId).Should().BeTrue();
+                browser.IsSettingVisible(comparisonId).Should().Be(hasProfiles);
+                foreach (var path in SpeechSetupPaths)
+                {
+                    browser.ShowFilter(path);
+                    browser.SelectedItem.Should().BeSameAs(speech);
+                    browser.MatchCount.Should().Be(hasProfiles ? 2 : 1);
+                    browser.IsSettingVisible(downloadsId).Should().BeTrue();
+                    browser.IsSettingVisible(comparisonId).Should().Be(hasProfiles);
+                    var groups = ((TreeViewItem)browser.SectionTree.SelectedItem!).Items.Cast<TreeViewItem>();
+                    groups.Single(item => item.Header is "Input").IsVisible.Should().Be(hasProfiles);
+                    browser.SectionTree.SelectedItem = groups.Single(item => item.Header is "Output");
+                    browser.MatchCount.Should().Be(1);
+                    browser.IsSettingVisible(downloadsId).Should().BeTrue();
+                    browser.IsSettingVisible(voiceId).Should().BeFalse();
+                }
+
+                browser.ShowFilter("settings.speech-audio.output");
+                browser.IsSettingVisible(downloadsId).Should().BeTrue();
+                browser.IsSettingVisible(comparisonId).Should().BeFalse();
+                browser.ShowFilter("settings.speech-audio.input");
+                browser.IsSettingVisible(comparisonId).Should().Be(hasProfiles);
+                browser.IsSettingVisible(downloadsId).Should().BeFalse();
+                browser.ShowFilter(comparisonId);
+                browser.MatchCount.Should().Be(hasProfiles ? 1 : 0);
+                browser.ExactSettingId.Should().Be(hasProfiles ? comparisonId : null);
+                browser.RevealSetting(downloadsId);
+                browser.SelectedItem.Should().BeSameAs(speech);
+                browser.IsSettingVisible(downloadsId).Should().BeTrue();
+                runtime.Captures.Should().Be(0);
+                fixture.Voice.StartCalls.Should().Be(0);
             }
             finally { window.Close(); }
         });

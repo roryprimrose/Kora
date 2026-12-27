@@ -7,6 +7,92 @@ namespace Kora.Windows.IntegrationTests;
 public sealed partial class SessionsConversationTests
 {
     [Fact]
+    public async Task DoneInputSavesOnlyOnCloseAndReturnsOnlyAfterRestoreAcrossRestart()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await WindowsSqliteConversationTests.FinishInitial(f);
+        var session = f.Request.SessionId;
+        const string text = "  exact e\u0301\r\nsecond line  ";
+        await using (var first = new Composition(f))
+        {
+            var model = first.Model;
+            await model.RefreshAsync();
+            await model.SelectAsync(model.Sessions.Single());
+            model.ComposerBody = text;
+            await model.ChangeNativeLifecycleAsync(model.SelectedSessionRecord!, false, static () => true);
+            model.IsDoneConversation.Should().BeTrue(model.Status);
+            model.CanCompose.Should().BeFalse();
+            model.ComposerBody = "not admitted on Done";
+            model.ComposerBody.Should().BeEmpty();
+            f.Count("conversation_drafts").Should().Be(0);
+            await model.PreviewDispositionAsync();
+            model.SessionDeleteReviewText.Should().Contain("message you haven't sent");
+            model.RevokeDispositionReview();
+            await model.SelectAsync(null);
+            await model.OpenMostRecentChatAsync();
+            model.SelectedSessionRecord!.Authority.SessionId.Should().NotBe(session);
+            model.CanCompose.Should().BeTrue();
+            model.ComposerBody.Should().BeEmpty();
+            model.DecideComposerDraft = () => throw new InvalidOperationException("No discard is needed.");
+            (await model.SaveUnsentForCloseAsync()).Should().BeTrue();
+            (await f.Store.ReadConversationDraftAsync(session, f.Token)).Draft.Body.Should().Be(text);
+            model.Close();
+            await model.JoinStoreWorkAsync();
+        }
+        f.Reopen();
+        await f.Store.InitializeAsync(f.Token);
+        await using (var second = new Composition(f))
+        {
+            var model = second.Model;
+            model.SessionFilter = Kora.Core.Storage.SessionListFilter.All;
+            await model.RefreshAsync();
+            await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == session));
+            await model.ReadConversationAsync();
+            model.IsDoneConversation.Should().BeTrue();
+            model.ComposerBody.Should().BeEmpty();
+            await model.ChangeNativeLifecycleAsync(model.SelectedSessionRecord!, true, static () => true);
+            model.CanCompose.Should().BeTrue(model.Status);
+            model.ComposerBody.Should().Be(text);
+            model.DecideComposerDraft = () => Task.FromResult(ComposerDraftDecision.Discard);
+            await model.DiscardComposerBufferAsync();
+            await model.ChangeNativeLifecycleAsync(model.SelectedSessionRecord!, false, static () => true);
+            model.IsDoneConversation.Should().BeTrue();
+            (await model.SaveUnsentForCloseAsync()).Should().BeTrue();
+            (await f.Store.ReadConversationDraftAsync(session, f.Token)).Draft.Body.Should().BeNull();
+            model.Close();
+        }
+        f.Count("conversation_messages").Should().Be(0);
+        WindowsSqliteConversationTests.AuditText(f).Should().NotContain("second line");
+    }
+
+    [Fact]
+    public async Task FailedCloseDoesNotLoseOrExposeInputFromADoneSession()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await WindowsSqliteConversationTests.FinishInitial(f);
+        await using var composed = new Composition(f);
+        var model = composed.Model;
+        await model.RefreshAsync();
+        await model.SelectAsync(model.Sessions.Single());
+        const string unsaveable = "api_key=synthetic-only-unsaved-marker";
+        model.ComposerBody = unsaveable;
+        await model.ChangeNativeLifecycleAsync(model.SelectedSessionRecord!, false, static () => true);
+        model.IsDoneConversation.Should().BeTrue();
+        model.DecideComposerDraft = () => Task.FromResult(ComposerDraftDecision.Cancel);
+        (await model.SaveUnsentForCloseAsync()).Should().BeFalse();
+        model.ComposerBody.Should().BeEmpty();
+        model.NeedsUnsentSave.Should().BeTrue();
+        await model.ChangeNativeLifecycleAsync(model.SelectedSessionRecord!, true, static () => true);
+        model.ComposerBody.Should().Be(unsaveable);
+        f.Count("conversation_drafts").Should().Be(0);
+        f.Count("conversation_messages").Should().Be(0);
+        WindowsSqliteConversationTests.AuditText(f).Should().NotContain(unsaveable);
+        model.Close();
+    }
+
+    [Fact]
     public Task ClosingJoinsAutomaticChatSelectionUntilItsConversationReadReleasesTheStore() =>
         HeadlessSession.RunAsync(async () =>
         {
@@ -301,76 +387,9 @@ public sealed partial class SessionsConversationTests
     }
 
     [Theory]
-    [InlineData("edit")]
-    [InlineData("aba")]
-    [InlineData("control")]
-    [InlineData("permission")]
-    [InlineData("source")]
-    public async Task NewRequestDiscardRevalidatesBufferAndSourceAfterAsyncPrompt(string change)
-    {
-        await HeadlessSession.RunAsync(async () =>
-        {
-            using var f = new InteractionStorageFixture();
-            await f.InitializeAsync();
-            await WindowsSqliteConversationTests.FinishInitial(f);
-            await using var composed = new Composition(f);
-            using var composer = composed.NewComposer();
-            var source = true;
-            var window = new NewRequestWindow(new(composer), () => Task.CompletedTask, _ => { }, () => () => source);
-            window.Show();
-            try
-            {
-                composer.Body = "original";
-                var decision = new TaskCompletionSource<ComposerDraftDecision>(TaskCreationOptions.RunContinuationsAsynchronously);
-                window.DecideDraft = () => decision.Task;
-                var closing = window.PrepareShutdown();
-                closing.IsCompleted.Should().BeFalse();
-                if (change is "edit") { composer.Body = "new input"; }
-                if (change is "aba") { composer.Body = "new input"; composer.Body = "original"; }
-                if (change is "control") { composed.Access.ControlRevision++; }
-                if (change is "permission") { composed.Access.CanControl = false; }
-                if (change is "source") { source = false; }
-                decision.SetResult(ComposerDraftDecision.Discard);
-                var complete = async () => await closing;
-                await complete.Should().ThrowAsync<OperationCanceledException>();
-                window.IsVisible.Should().BeTrue();
-                composer.Body.Should().Be(change is "edit" ? "new input" : "original");
-                f.Count("conversation_drafts").Should().Be(0);
-                f.Count("conversation_messages").Should().Be(0);
-            }
-
-            finally { window.ClosePrivate(); }
-        });
-    }
-
-    [Fact]
-    public async Task PrivateRetirementDuringNewRequestDiscardDoesNotBecomeVoluntaryConfirmation()
-    {
-        await HeadlessSession.RunAsync(async () =>
-        {
-            using var f = new InteractionStorageFixture();
-            await f.InitializeAsync();
-            await WindowsSqliteConversationTests.FinishInitial(f);
-            await using var composed = new Composition(f);
-            using var composer = composed.NewComposer();
-            var window = new NewRequestWindow(new(composer), () => Task.CompletedTask, _ => { });
-            window.Show();
-            composer.Body = "private input";
-            var decision = new TaskCompletionSource<ComposerDraftDecision>(TaskCreationOptions.RunContinuationsAsynchronously);
-            window.DecideDraft = () => decision.Task;
-            var closing = window.PrepareShutdown();
-            window.ClosePrivate();
-            decision.SetResult(ComposerDraftDecision.Discard);
-            (await closing).Should().BeFalse();
-            composer.Body.Should().BeEmpty();
-            window.IsVisible.Should().BeFalse();
-        });
-    }
-
-    [Theory]
     [InlineData(WindowCloseReason.ApplicationShutdown)]
     [InlineData(WindowCloseReason.OSShutdown)]
-    public async Task MandatoryShutdownClearsBothConversationSurfacesAndNewRequestWithoutDiscardPrompt(WindowCloseReason reason)
+    public async Task MandatoryShutdownClearsBothConversationSurfacesWithoutDiscardPrompt(WindowCloseReason reason)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -382,27 +401,21 @@ public sealed partial class SessionsConversationTests
             var owner = new SessionsPresentationOwner(model);
             var sessions = new ChatTestWindow(model, owner);
             var compact = new CompactSessionWindow(model, owner);
-            using var composer = composed.NewComposer();
-            var request = new NewRequestWindow(new(composer), () => Task.CompletedTask, _ => { });
-            sessions.Show(); compact.Show(); request.Show();
+            sessions.Show(); compact.Show();
             try
             {
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
                 model.ComposerBody = "private topic input";
-                composer.Body = "private new input";
                 model.DecideComposerDraft = () => throw new InvalidOperationException("Mandatory retirement cannot prompt.");
-                request.DecideDraft = () => throw new InvalidOperationException("Mandatory retirement cannot prompt.");
                 NativeShutdownPolicy.RequiresImmediateRetirement(reason).Should().BeTrue();
                 owner.Revoke();
-                request.ClosePrivate();
                 model.ComposerBody.Should().BeEmpty();
-                composer.Body.Should().BeEmpty();
                 model.HasUnsentMessages.Should().BeFalse();
                 model.CanRead.Should().BeFalse();
                 f.Count("conversation_drafts").Should().Be(0);
             }
-            finally { owner.Revoke(); sessions.Close(); compact.Close(); request.ClosePrivate(); }
+            finally { owner.Revoke(); sessions.Close(); compact.Close(); }
         });
     }
 

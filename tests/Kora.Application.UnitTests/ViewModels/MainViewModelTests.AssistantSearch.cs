@@ -1,5 +1,4 @@
 ﻿using System.Collections.Immutable;
-using System.Text.Json;
 
 using AwesomeAssertions;
 
@@ -32,24 +31,15 @@ public sealed partial class MainViewModelTests
         Task Send(string text) => voice ? fixture.RaiseActivatedTranscriptAsync("Nova, " + text, 1) : fixture.RunAsync(text);
         await Send(command);
         fixture.ViewModel.ResponseTitle.Should().Be("Exact conversation search.");
-        using (var page = JsonDocument.Parse(fixture.ViewModel.ResponseBody))
-        {
-            var messages = page.RootElement.GetProperty("Messages");
-            messages.GetArrayLength().Should().Be(assistant ? 25 : 0);
-            if (assistant)
-            {
-                messages[0].GetProperty("AssistantResponse").GetProperty("Body").GetString().Should().Be(answer);
-                page.RootElement.GetProperty("Role").GetInt32().Should().Be((int)ConversationSearchRole.ASSISTANT);
-            }
-        }
+        fixture.ViewModel.ResponseBody.Split(answer, StringSplitOptions.None).Should().HaveCount(assistant ? 26 : 1);
+        fixture.ViewModel.ResponseBody.Should().Contain(assistant ? "matches on this page: 25" : "matches on this page: 0");
         if (assistant)
         {
+            fixture.ViewModel.ResponseBody.Should().Contain("search: ASSISTANT").And.Contain("conversation search next " + session);
             await Send("conversation search next " + session);
-            using var page = JsonDocument.Parse(fixture.ViewModel.ResponseBody);
-            page.RootElement.GetProperty("Messages").GetArrayLength().Should().Be(5);
-            page.RootElement.GetProperty("Messages")[0].GetProperty("AssistantResponse").GetProperty("Body")
-                .GetString().Should().Be(answer);
-            page.RootElement.GetProperty("Role").GetInt32().Should().Be((int)ConversationSearchRole.ASSISTANT);
+            fixture.ViewModel.ResponseBody.Split(answer, StringSplitOptions.None).Should().HaveCount(6);
+            fixture.ViewModel.ResponseBody.Should().Contain("search: ASSISTANT").And.Contain("matches on this page: 5")
+                .And.Contain(ConversationResponse.OnDeviceAnswerNotice).And.NotContain("conversation search next");
         }
         store.SearchOrigins.Should().OnlyContain(origin => origin == (voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi));
         fixture.ViewModel.IsSpeechResponseEnabled.Should().BeFalse();

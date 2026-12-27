@@ -316,7 +316,7 @@ public sealed partial class AdaptiveInteractionTests
 
     private sealed class Fixture(bool voice = false, bool screenshots = false) : IDisposable
     {
-        internal NativeUxFixtureSession Native { get; } = new(Path.GetFullPath("."), silentCaption: !voice, syntheticVoice: voice);
+        internal NativeUxFixtureSession Native { get; } = new(Path.GetTempPath(), silentCaption: !voice, syntheticVoice: voice);
         internal NoAdmission Admission { get; } = new();
         internal SessionsWindowController Sessions { get; private set; } = null!;
         private ResponseWindowController? responses;

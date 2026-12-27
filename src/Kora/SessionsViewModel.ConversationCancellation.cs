@@ -41,18 +41,15 @@ internal sealed partial class SessionsViewModel
         && providers?.OnDeviceOnly(observation.Target.Request.SessionId) != true
             ? SlowOnDeviceText : string.Empty;
 
-    public string RunningConversationStatus => closed || !access.CanInspect ? string.Empty
-        : runningConversation is { Phase: ConversationExecutionPhase.Waiting or ConversationExecutionPhase.Running } observed
+    public string RunningConversationStatus => closed || !access.CanInspect
+        || runningConversation is { Phase: ConversationExecutionPhase.Waiting or ConversationExecutionPhase.Running } observed
             && conversation?.IsExecutionProgressCurrent(observed) != true
-            ? $"This may be out of date, and {AssistantNameDisplay.Current.Name} may still be working. Refresh the conversation to check."
-            : runningConversationStatus;
-    public bool ShowsRunningConversationStatus => !closed && access.CanInspect
-        && !string.Equals(RunningConversationStatus, routineRunningConversationStatus, StringComparison.Ordinal);
+        ? string.Empty : runningConversationStatus;
+    public bool ShowsRunningConversationStatus => RunningConversationStatus is { Length: > 0 } status
+        && !string.Equals(status, routineRunningConversationStatus, StringComparison.Ordinal);
 
     /// <summary>The plain chat description of running work; the full receipt stays in <see cref="RunningConversationStatus"/>.</summary>
     public string RunningConversationSummary => !ShowsRunningConversationStatus ? string.Empty
-        : runningConversation is { Phase: ConversationExecutionPhase.Waiting or ConversationExecutionPhase.Running } stale
-            && conversation?.IsExecutionProgressCurrent(stale) != true ? "Still working…"
         : runningConversation?.Phase switch
         {
             ConversationExecutionPhase.Waiting => "Waiting to start…",
@@ -72,9 +69,7 @@ internal sealed partial class SessionsViewModel
     public bool CanCheckConversationWork => CanRefreshRunningConversation && CanRefreshPendingConversation && !checkingConversationWork;
     public bool NeedsConversationWorkCheck => CanRefreshRunningConversation && (conversationHeld || conversationSourceHeld
         || runningConversation?.Phase == ConversationExecutionPhase.Unconfirmed
-        || ShowsRunningConversationStatus && (runningConversation is null
-            || runningConversation.Phase is ConversationExecutionPhase.Waiting or ConversationExecutionPhase.Running
-                && conversation?.IsExecutionProgressCurrent(runningConversation) != true));
+        || runningConversation is null && ShowsRunningConversationStatus);
     public string ConversationWorkCheck => !closed && access.CanInspect && workCheckControl == access.ControlRevision
         ? conversationWorkCheck : string.Empty;
     public bool CanCancelRunningConversation => CanRefreshRunningConversation && access.CanControl

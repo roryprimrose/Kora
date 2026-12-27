@@ -1,6 +1,4 @@
-﻿using System.Text.Json;
-
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
 
 using Kora.Application.Hosting;
 using Kora.Application.Presentation;
@@ -289,8 +287,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.ResponseTitle.Should().Be("Session command observed.");
         await Run("session retention review " + id + " keep");
         fixture.ViewModel.ResponseTitle.Should().Be("Session command review.");
-        using var result = JsonDocument.Parse(fixture.ViewModel.ResponseBody);
-        var reviewId = result.RootElement.GetProperty("retentionReview").GetProperty("id").GetString();
+        var reviewId = DisplayedReviewId(fixture.ViewModel.ResponseBody, "retention", id);
         await fixture.RunAsync("session retention confirm " + id + " " + reviewId);
         fixture.ViewModel.ResponseTitle.Should().Be("Session command native-review.");
         opened!.Origin.Should().Be(voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
@@ -345,8 +342,7 @@ public sealed partial class MainViewModelTests
         var store = BindRetentionCommands(fixture, NeverOpenNativeRetention);
         var id = store.Session.Authority.SessionId.Value.ToString("D");
         await fixture.RunAsync("session retention review " + id + " ordinary");
-        using var result = JsonDocument.Parse(fixture.ViewModel.ResponseBody);
-        var reviewId = result.RootElement.GetProperty("retentionReview").GetProperty("id").GetString();
+        var reviewId = DisplayedReviewId(fixture.ViewModel.ResponseBody, "retention", id);
         if (transition is "name")
         {
             fixture.ViewModel.AssistantNameInput = "Nova";
@@ -386,8 +382,7 @@ public sealed partial class MainViewModelTests
         var store = BindRetentionCommands(fixture, (_, _, _) => { opened = true; return Task.CompletedTask; });
         var id = store.Session.Authority.SessionId.Value.ToString("D");
         await fixture.RaiseActivatedTranscriptAsync("Kora, session retention review " + id + " keep", 1);
-        using var result = JsonDocument.Parse(fixture.ViewModel.ResponseBody);
-        var reviewId = result.RootElement.GetProperty("retentionReview").GetProperty("id").GetString();
+        var reviewId = DisplayedReviewId(fixture.ViewModel.ResponseBody, "retention", id);
         if (scenario is "output-disabled") { fixture.ViewModel.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly; }
         fixture.TextToSpeech.BeforeSpeak = () =>
         {

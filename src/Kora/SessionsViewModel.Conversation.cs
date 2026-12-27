@@ -45,6 +45,7 @@ internal sealed partial class SessionsViewModel
     private long conversationStatusRevision;
     private SettingsFeedbackActions? conversationStatusFeedback;
     private bool conversationStatusFailure;
+    private bool showingDetailStatus;
     private string conversationStatus
     {
         get => conversationStatusValue;
@@ -52,6 +53,7 @@ internal sealed partial class SessionsViewModel
         {
             conversationStatusValue = value;
             conversationStatusFailure = false;
+            showingDetailStatus = false;
             Interlocked.Increment(ref conversationStatusRevision);
             conversationStatusFeedback = null;
             OnPropertyChanged(nameof(IsConversationStatusFailure));
@@ -73,7 +75,7 @@ internal sealed partial class SessionsViewModel
         get => !closed && access.CanInspect && composerControl == access.ControlRevision ? composerBody : string.Empty;
         set
         {
-            if (closed || !access.CanInspect || conversationBusy || protectingComposer) { return; }
+            if (closed || !access.CanInspect || conversationBusy || protectingComposer || selected is { Authority.IsActive: false }) { return; }
             if (selected is null)
             {
                 if (value.Length != 0)
@@ -156,6 +158,12 @@ internal sealed partial class SessionsViewModel
     public bool ShowsConversationStatus => conversationStatus.Length != 0
         && !string.Equals(conversationStatus, routineConversationStatus, StringComparison.Ordinal);
     private void SetRoutineConversationStatus(string routine) => conversationStatus = routineConversationStatus = routine;
+    private void SetConversationDetailStatus(string text)
+    {
+        if (text.Length == 0 && !showingDetailStatus) { return; }
+        conversationStatus = text;
+        showingDetailStatus = text.Length != 0;
+    }
     public string ComposerTarget => selected is { } target
         ? "Conversation: " + (target.Metadata?.Name.Value ?? SessionName.Default)
             + "\nSession: " + target.Authority.SessionId.Value.ToString("D")
@@ -245,9 +253,12 @@ internal sealed partial class SessionsViewModel
             ?? throw new InvalidOperationException("The native conversation detail viewer is unavailable."))(
                 content, DetailLive, Resolve, lifetime.Token);
         if (!DetailLive()) { throw new OperationCanceledException("Search match navigation was revoked."); }
-        conversationStatus = activeConversationPath is { Links.Length: > 0 } && !IsActiveConversationMessage(message)
-            ? "This message is from an earlier path. It is not used in the active chat or model context. " + detailStatus
-            : detailStatus;
+        if (activeConversationPath is { Links.Length: > 0 } && !IsActiveConversationMessage(message))
+        {
+            const string earlierPath = "This message is from an earlier path. It is not used in the active chat or model context.";
+            detailStatus = detailStatus.Length == 0 ? earlierPath : earlierPath + " " + detailStatus;
+        }
+        SetConversationDetailStatus(detailStatus);
         if (captureDetailsFeedback?.Invoke() is { } feedback)
         {
             var revision = Interlocked.Read(ref conversationStatusRevision);
@@ -442,9 +453,7 @@ internal sealed partial class SessionsViewModel
         if (string.Equals(composerBody, body, StringComparison.Ordinal)) { composerBody = string.Empty; }
         RememberUnsent();
         PublishConversationCompletion(receipt.Message);
-        var submitted = receipt.Message.AssistantResponse is null
-            ? $"{AssistantNameDisplay.Current.Name} didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
-            : $"{AssistantNameDisplay.Current.Name} answered your message.";
+        var submitted = TerminalConversationStatus(receipt);
         if (receipt.Message.AssistantResponse is null) { conversationStatus = submitted; }
         else { SetRoutineConversationStatus(submitted); }
     }, submission: true, origin: mcpOrigin);
@@ -648,7 +657,7 @@ internal sealed partial class SessionsViewModel
         foreach (var name in new[] { nameof(ComposerBody), nameof(ComposerDirty), nameof(ComposerTarget),
             nameof(ConversationMessages), nameof(DisplayedConversationMessages), nameof(HasDisplayedConversationContent),
             nameof(HasConversationContent), nameof(ConversationStatus), nameof(ShowsConversationStatus), nameof(CanReadConversation), nameof(CanNextConversation),
-            nameof(CanOpenConversationDetails), nameof(CanExportExactAnswer), nameof(CanReviewOriginalMessageReuse), nameof(CanCompose), nameof(CanSubmitConversation),
+            nameof(CanOpenConversationDetails), nameof(CanExportExactAnswer), nameof(CanCompose), nameof(CanSubmitConversation),
             nameof(CanShowDetails), nameof(DetailsAvailability),
             nameof(HasEvidenceDetails), nameof(EvidenceDetails), nameof(ObservationChoices),
             nameof(DetailsOfferMessage), nameof(HasDetailsOffer),

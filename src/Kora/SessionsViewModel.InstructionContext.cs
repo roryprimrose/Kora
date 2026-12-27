@@ -1,5 +1,3 @@
-using System.Globalization;
-
 using Kora.Application.Hosting;
 using Kora.Core.Artifacts;
 
@@ -27,21 +25,19 @@ internal sealed partial class SessionsViewModel
     public bool CanReviewInstruction => CanRefreshInstructions && instructionChoice is not null && CanSubmitConversation;
     public bool CanSubmitInstruction => CanSubmitConversation && instructionReview?.CanSubmit == true;
     public string InstructionReviewText => instructionReview is { } review && review.IsCurrent()
-        ? "ONE local request in this exact conversation. No tools, hosted transfer, grants or future applicability. "
+        ? "Check the instruction and your message before sending. This review expires after two minutes. Nothing has been sent yet.\n\n"
+            + "ONE local request in this exact conversation. No tools, hosted transfer, grants or future applicability. "
             + "Instruction is lower-trust guidance, not host policy. Submitting retains the original request and any genuine answer; "
             + "the instruction is pinned for this task, not installed as conversation policy.\n\n"
             + "COMPLETE PINNED INSTRUCTION\n" + review.InstructionText
             + "\n\nCOMPLETE ORIGINAL REQUEST\n" + review.Body
-        : "No current instruction-use review. Choose Refresh instructions, select one and review the complete source and request. "
-            + "Ordinary Submit remains unchanged and does not use this selection.";
+        : string.Empty;
 
     public Task RefreshInstructionsAsync() => RunConversationAsync((_, _) =>
     {
         ClearInstructionReview();
         instructionChoice = null;
         instructionChoices = (instructionUse ?? throw new InvalidOperationException("Instruction use is unavailable.")).Choices;
-        conversationStatus = instructionChoices.Count.ToString(CultureInfo.InvariantCulture)
-            + " enabled owned instruction candidates. No source read, activation or submission. Choose one, then review.";
         return Task.CompletedTask;
     });
 
@@ -55,8 +51,6 @@ internal sealed partial class SessionsViewModel
             && string.Equals(composerBody, body, StringComparison.Ordinal) && ReferenceEquals(instructionChoice, choice);
         instructionReview = await (instructionUse ?? throw new InvalidOperationException("Instruction use is unavailable."))
             .ReviewAsync(target, choice, body, Current, lifetime.Token);
-        conversationStatus = "Check the instruction and your message, then confirm to send them. "
-            + "This check expires after two minutes. Nothing has been sent yet.";
     });
 
     internal Func<Task> CaptureInstructionDecision()
@@ -78,7 +72,7 @@ internal sealed partial class SessionsViewModel
             RememberUnsent();
             PublishConversationCompletion(receipt.Message);
             conversationStatus = receipt.Message.AssistantResponse is null
-                ? $"{AssistantNameDisplay.Current.Name} didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + "). The instruction doesn't apply to your next message."
+                ? TerminalConversationStatus(receipt) + " The instruction doesn't apply to your next message."
                 : string.Empty;
         }
         finally { ClearInstructionReview(); }

@@ -236,46 +236,6 @@ public sealed partial class AdaptiveInteractionTests
     }
 
     [Fact]
-    public async Task ReuseOnChatMessageReviewsOnlyThatOriginalWithoutSubmittingTheCurrentDraft()
-    {
-        await HeadlessSession.RunAsync(async () =>
-        {
-            using var f = new Fixture();
-            await f.Initialize();
-            await f.Run("show sessions");
-            f.Admission.AllowUnavailable = true;
-            var view = f.Window!.SessionView;
-            f.Model.ComposerBody = "the original question";
-            view.FindControl<Button>("SubmitMessage")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await view.Operation;
-            Dispatcher.UIThread.RunJobs();
-            f.Window.UpdateLayout();
-            var original = f.Model.ConversationMessages.Single();
-            f.Model.ComposerBody = "not the original";
-            var before = f.Admission.Calls;
-            var reviews = 0;
-            f.Sessions.ReviewOriginalMessageReuse = (source, message, owner, admitted, _) =>
-            {
-                admitted().Should().BeTrue();
-                owner.Should().BeSameAs(f.Window);
-                source.Should().Be(f.Model.SelectedSessionRecord);
-                message.Should().BeSameAs(original);
-                reviews++;
-                return Task.FromResult(string.Empty);
-            };
-            var reuse = view.GetVisualDescendants().OfType<Button>().Single(button =>
-                string.Equals(button.Name, "ReviewOriginalMessageReuse", StringComparison.Ordinal));
-            reuse.Focus(NavigationMethod.Tab).Should().BeTrue();
-            reuse.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await f.Owner!.ReuseOperation;
-            reviews.Should().Be(1);
-            f.Admission.Calls.Should().Be(before);
-            f.Model.ComposerBody.Should().Be("not the original");
-            f.Model.ConversationMessages.Should().ContainSingle();
-        });
-    }
-
-    [Fact]
     public async Task AttachmentMenuEscapeAndChangedSessionRetireTheOriginalGesture()
     {
         await HeadlessSession.RunAsync(async () =>
@@ -286,7 +246,7 @@ public sealed partial class AdaptiveInteractionTests
             var window = f.Window!;
             var view = window.SessionView;
             var catalogue = 0;
-            view.BindChatActions(() => throw new InvalidOperationException("Not a draft action"), () => catalogue++);
+            view.BindAttachmentCatalogue(() => catalogue++);
             var toggle = view.FindControl<ToggleButton>("AttachmentButton")!;
             var browse = view.FindControl<Button>("BrowseAttachments")!;
             HeadlessSession.SetActivation(window, true);
@@ -321,7 +281,7 @@ public sealed partial class AdaptiveInteractionTests
             await f.SelectConversation();
             f.Model.ComposerBody = "kept for the first topic";
             var windows = 0;
-            using var opened = Window.WindowOpenedEvent.AddClassHandler<NewRequestWindow>((_, _) => windows++);
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<Window>((_, _) => windows++);
             var view = f.Window!.SessionView;
             view.FindControl<Button>("NewConversation")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await view.Operation;
@@ -336,10 +296,36 @@ public sealed partial class AdaptiveInteractionTests
             f.Model.ComposerBody.Should().BeEmpty();
             f.Model.CanCompose.Should().BeTrue("the new session is ready to type into");
             f.Window.IsSessionWorkspacePresented.Should().BeTrue();
-            windows.Should().Be(0, "a new session opens in place, not in the New request window");
+            windows.Should().Be(0, "a new session opens in place");
 
             await f.SelectConversation();
             f.Model.ComposerBody.Should().Be("kept for the first topic");
+        });
+    }
+
+    [Fact]
+    public async Task RetiredDraftCommandDoesNotWriteOrSendFromChat()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            await f.Run("show sessions");
+            await f.SelectConversation();
+            var count = f.Model.Sessions.Count;
+            const string input = "open new request private extra text";
+            f.Model.ComposerBody = input;
+
+            await f.Model.SubmitConversationAsync();
+
+            f.Model.ConversationStatus.Should().Contain("no longer available").And.Contain("New session");
+            f.Model.ComposerBody.Should().Be(input);
+            f.Model.KoraEntries.Should().BeEmpty();
+            f.Model.ConversationMessages.Should().BeEmpty();
+            f.Model.Sessions.Should().HaveCount(count);
+            f.Admission.Calls.Should().Be(0);
+            var saved = await f.Native.Interactions.ReadConversationDraftAsync(f.Conversation.Authority.SessionId, f.Native.Token);
+            saved.Draft.Body.Should().BeNull();
         });
     }
 

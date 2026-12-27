@@ -22,6 +22,9 @@ internal sealed partial class SessionsViewModel
     private Task closeSaves = Task.CompletedTask;
     internal string DiscardPrompt { get; private set; } = DiscardThisPrompt;
     internal bool HasUnsentMessages => ComposerDirty || unsent.Values.Any(value => value.Body.Length != 0);
+    private bool HasArchivedInput => selected is { Authority.IsActive: false } target
+        && unsent.TryGetValue(target.Authority.SessionId, out var value) && value.Authority == target.Authority
+        && value.Control == access.ControlRevision && value.Body.Length != 0;
 
     /// <summary>Whether closing needs to save: unsent text, or a saved copy that the cleared composer must now remove.</summary>
     internal bool NeedsUnsentSave => (HasUnsentMessages
@@ -33,11 +36,11 @@ internal sealed partial class SessionsViewModel
         || unsent.Values.Any(value => value.Body.Length != 0 && (value.Held || value.SourceHeld));
 
     private sealed record UnsentMessage(WorkSessionAuthorization Authority, long Control, string Body, bool Held, bool SourceHeld,
-        bool ReplyRequired);
+        bool ReplyRequired, WorkSessionAuthorization? ArchivedFrom = null);
 
     private void RememberUnsent()
     {
-        if (closed || !access.CanInspect || selected is not { } target || composerSession != target.Authority.SessionId
+        if (closed || !access.CanInspect || selected is not { Authority.IsActive: true } target || composerSession != target.Authority.SessionId
             || composerControl != access.ControlRevision) { return; }
         conversationSourceHeld |= composerAuthority != target.Authority;
         var value = new UnsentMessage(target.Authority, access.ControlRevision, composerBody, conversationHeld, conversationSourceHeld, assistantReply);
@@ -74,12 +77,14 @@ internal sealed partial class SessionsViewModel
         composerSession = target.Authority.SessionId;
         composerAuthority = target.Authority;
         composerControl = access.ControlRevision;
+        if (!target.Authority.IsActive) { return; }
         if (!unsent.TryGetValue(target.Authority.SessionId, out var value)) { return; }
         if (value.Control != access.ControlRevision)
         {
             if (unsent.Remove(target.Authority.SessionId)) { unsentRevision++; }
             return;
         }
+        if (value.ArchivedFrom is not null) { return; }
         composerBody = value.Body;
         assistantReply = value.ReplyRequired;
         conversationHeld = value.Held;
@@ -91,6 +96,40 @@ internal sealed partial class SessionsViewModel
     internal void RetireUnsent(HostId<SessionIdentity> session)
     {
         if (unsent.Remove(session)) { unsentRevision++; }
+        if (composerSession == session) { ClearConversation(preserveUnsent: false); }
+    }
+
+    internal Func<bool> CaptureLifecycleInput(WorkSessionAuthorization target)
+    {
+        var revision = Interlocked.Read(ref unsentRevision);
+        var input = SessionLifecycleInputRevision;
+        var control = access.ControlRevision;
+        if (selected?.Authority.SessionId == target.SessionId
+            && (selected.Authority != target || conversationHeld || conversationSourceHeld || assistantReply)
+            || unsent.TryGetValue(target.SessionId, out var value)
+            && (value.Authority != target || value.Control != control || value.Held || value.SourceHeld || value.ReplyRequired))
+        { return static () => false; }
+        return () => !closed && access.CanInspect && access.CanControl && control == access.ControlRevision
+            && revision == Interlocked.Read(ref unsentRevision) && input == SessionLifecycleInputRevision;
+    }
+
+    // Only a committed immediate successor can inherit the text. Never carry the old composer or a reply binding.
+    private void AdvanceUnsent(WorkSessionAuthorization successor)
+    {
+        var session = successor.SessionId;
+        if (unsent.TryGetValue(session, out var value))
+        {
+            if (value.Authority.Generation.Value >= successor.Generation.Value) { return; }
+            if (closed || !access.CanInspect || !access.CanControl || value.Control != access.ControlRevision
+                || value.Authority.Generation.Value != successor.Generation.Value - 1
+                || value.Authority.IsActive == successor.IsActive || value.Held || value.SourceHeld || value.ReplyRequired)
+            {
+                RetireUnsent(session);
+                return;
+            }
+            unsent[session] = value with { Authority = successor, ArchivedFrom = successor.IsActive ? null : value.Authority };
+            unsentRevision++;
+        }
         if (composerSession == session) { ClearConversation(preserveUnsent: false); }
     }
 
@@ -194,7 +233,13 @@ internal sealed partial class SessionsViewModel
             var unsaved = false;
             foreach (var value in pending)
             {
-                if (!await SaveUnsentAsync(value, Current)) { unsaved |= value.Body.Length != 0; }
+                if (await SaveUnsentAsync(value, Current)) { continue; }
+                if (value.Body.Length == 0)
+                {
+                    ReportNavigationStatus("The earlier saved message couldn't be cleared. Check the conversation before closing.");
+                    return false;
+                }
+                unsaved = true;
             }
             if (!Current()) { return false; }
             if (unsaved || HasUnsentMessages && unsent.Values.Any(value => value.Body.Length != 0 && value.Control != control))
@@ -217,8 +262,13 @@ internal sealed partial class SessionsViewModel
             HostActivityLayer.Desktop, HostOperation.Request);
         try
         {
-            await (conversation ?? throw new InvalidOperationException("Conversations are unavailable."))
-                .SaveUnsentAsync(value.Authority, value.Body, admitted, lifetime.Token);
+            if (value.ArchivedFrom is { } previous)
+            { await service.SaveUnsentAsync(value.Authority, value.Body, admitted, lifetime.Token, previous); }
+            else
+            {
+                await (conversation ?? throw new InvalidOperationException("Conversations are unavailable."))
+                    .SaveUnsentAsync(value.Authority, value.Body, admitted, lifetime.Token);
+            }
             if (value.Body.Length == 0) { savedUnsentSessions.Remove(session); }
             else { savedUnsentSessions.Add(session); }
             activity.Complete(HostOperationOutcome.Completed);

@@ -26,7 +26,12 @@ public sealed partial class AdaptiveInteractionTests
             var panes = view.FindControl<Grid>("ReadingPanes")!;
             panes.ColumnDefinitions[0].Width = new(2, GridUnitType.Star);
             panes.ColumnDefinitions[2].Width = new(1, GridUnitType.Star);
+            // Finish the headless window resize before measuring the split, not during the first Find.
+            Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
+            void AssertTwoToOneSplit() => panes.ColumnDefinitions[2].ActualWidth.Should()
+                .BeApproximately((panes.Bounds.Width - panes.ColumnDefinitions[1].ActualWidth) / 3, 1);
+            AssertTwoToOneSplit();
             var originalDetailWidth = panes.ColumnDefinitions[2].ActualWidth;
             var originalWindowWidth = window.Width;
             var originalWindowHeight = window.Height;
@@ -38,6 +43,9 @@ public sealed partial class AdaptiveInteractionTests
             var search = reader.FindControl<TextBox>("SearchInput")!;
             search.Text = "exact";
             reader.FindControl<Button>("FirstMatch")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            AssertTwoToOneSplit();
+            panes.ColumnDefinitions[2].ActualWidth.Should().BeApproximately(originalDetailWidth, 1,
+                "showing Find controls must preserve the original split");
             var findSummary = reader.FindControl<TextBlock>("FindSummary")!.Text;
             var conversationScroll = view.FindControl<ScrollViewer>("ConversationScroll")!;
             var originalOffset = conversationScroll.Offset;
@@ -70,6 +78,7 @@ public sealed partial class AdaptiveInteractionTests
             panes.ColumnDefinitions[0].Width.Should().Be(new GridLength(2, GridUnitType.Star));
             panes.ColumnDefinitions[2].Width.Should().Be(new GridLength(1, GridUnitType.Star));
             panes.ColumnDefinitions[2].ActualWidth.Should().BeApproximately(originalDetailWidth, 1);
+            AssertTwoToOneSplit();
             expand.Content.Should().Be("Expand details");
             ControlAutomationPeer.CreatePeerForElement(expand)!.GetName().Should().Be("Expand details");
             window.Width.Should().Be(originalWindowWidth);

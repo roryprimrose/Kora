@@ -17,7 +17,6 @@
       <Setter Property="Opacity" Value="0.82" />
     </Style>
     <Style Selector="Expander.permission-section /template/ ToggleButton#ExpanderHeader">
-      <Setter Property="Margin" Value="0,0,36,0" />
       <Setter Property="AutomationProperties.Name" Value="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}" />
     </Style>
     <Style Selector="Expander.permission-section.empty:not(.editing):not(.blocked) /template/ ContentPresenter#PART_ContentPresenter">
@@ -34,9 +33,6 @@
     <Style Selector="ListBox.permission-rows ListBoxItem">
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     </Style>
-    <Style Selector="Grid.conversation Expander.permission-section /template/ ToggleButton#ExpanderHeader">
-      <Setter Property="Margin" Value="0" />
-    </Style>
     <Style Selector="Grid.conversation :is(Control).saved-only">
       <Setter Property="IsVisible" Value="False" />
     </Style>
@@ -51,23 +47,6 @@
     </Style>
     <Style Selector="TextBox#UriPermissionPattern.invalid /template/ Border#PART_BorderElement">
       <Setter Property="BorderBrush" Value="{DynamicResource KoraErrorBrush}" />
-    </Style>
-    <Style Selector="Button.section-add">
-      <Setter Property="HorizontalAlignment" Value="Right" />
-      <Setter Property="VerticalAlignment" Value="Top" />
-      <Setter Property="Margin" Value="0,2" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Button.section-add Path">
-      <Setter Property="Data" Value="M 8,2 L 8,14 M 2,8 L 14,8" />
-      <Setter Property="Width" Value="16" />
-      <Setter Property="Height" Value="16" />
-      <Setter Property="Stretch" Value="None" />
-      <Setter Property="Stroke" Value="{Binding $parent[Button].Foreground}" />
-      <Setter Property="StrokeThickness" Value="1.5" />
-      <Setter Property="StrokeLineCap" Value="Round" />
     </Style>
   </UserControl.Styles>
   <UserControl.Resources>
@@ -115,6 +94,7 @@
       <TextBlock x:Name="InventoryScope" Classes.standalone-heading="{Binding !IsConversation}" Text="{Binding InventoryContext}" FontSize="16" FontWeight="SemiBold"
                  TextWrapping="Wrap" AutomationProperties.Name="Permission inventory session boundary" />
       <TextBlock x:Name="ConversationExpiry" Text="These permissions expire when this conversation ends." TextWrapping="Wrap" />
+      <TextBlock x:Name="ConversationApproval" Text="{Binding ApprovalSummary}" IsVisible="{Binding HasApprovalSummary}" TextWrapping="Wrap" />
       <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8" IsEnabled="{Binding !Busy}">
         <TextBox x:Name="PermissionSearch" Classes="saved-only" Text="{Binding PermissionSearch}" PlaceholderText="Search this page by name or scope"
                  PlaceholderForeground="{DynamicResource KoraForegroundBrush}"
@@ -148,6 +128,10 @@
     </StackPanel>
     <StackPanel Grid.Row="1" Classes="saved-only" Spacing="8">
       <WrapPanel>
+      <Button x:Name="NewWebsiteRule" Content="Add website address rule" Click="OnBeginWebsiteRule" MinHeight="32"
+              IsVisible="{Binding CanManageWebsiteRules}" IsEnabled="{Binding CanChangeUriRules}"
+              ToolTip.Tip="{x:Static vm:ExactGrantsViewModel.WebsiteRuleHelp}" AutomationProperties.Name="Add website address rule"
+              AutomationProperties.HelpText="{x:Static vm:ExactGrantsViewModel.WebsiteRuleHelp}" Margin="0,0,8,0" />
       <Button Content="Details" Command="{Binding InspectCommand}" IsVisible="{Binding HasExactSelection}"
               AutomationProperties.Name="Inspect current selected exact grant ID" />
       <Button Content="Review selected permissions…" Command="{Binding PreviewBatchCommand}" IsVisible="{Binding ShowBatchAction}"
@@ -155,6 +139,8 @@
       <Button Content="Review selected file-access rules" Command="{Binding PreviewFileAccessRemovalCommand}" IsVisible="{Binding ShowFileBatchAction}"
               AutomationProperties.Name="Review every selected file-access rule without paths or script names" />
       </WrapPanel>
+      <TextBlock x:Name="WebsiteRuleBlocker" IsVisible="{Binding WebsiteRuleUnavailable}" TextWrapping="Wrap"
+                 Text="{Binding WebsiteRuleBlocker}" AutomationProperties.LiveSetting="Polite" />
       <TextBlock IsVisible="{Binding HasMixedSelection}" TextWrapping="Wrap"
                  Text="Select only active action permissions or only file-access rules. Remove website rules one at a time." />
     </StackPanel>
@@ -179,14 +165,6 @@
                     AttachedToVisualTree="OnSectionAttached" SelectionChanged="OnSelectionChanged" MaxHeight="420"
                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{Binding Label, StringFormat='Saved permissions: {0}'}" />
               </Expander>
-              <Grid Classes="saved-only">
-                <TextBlock Text="{Binding RequestHint}" IsVisible="{Binding HasRequestHint}" Classes="muted"
-                           HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,6,40,0" FontSize="12" IsHitTestVisible="False" />
-                <Button Classes="compact-action section-add" IsVisible="{Binding HasRequestHint}" IsEnabled="False"
-                        AutomationProperties.Name="{Binding Label, StringFormat='Add permission: {0}'}" AutomationProperties.HelpText="{Binding RequestHint}">
-                  <Path />
-                </Button>
-              </Grid>
             </Grid>
           </DataTemplate>
         </StackPanel.Resources>
@@ -199,8 +177,6 @@
                     IsExpanded="{Binding Websites.IsExpanded, Mode=TwoWay}"
                     Collapsed="OnSectionCollapsed" HorizontalAlignment="Stretch">
             <StackPanel Spacing="6">
-              <TextBlock x:Name="WebsiteRuleBlocker" IsVisible="{Binding WebsiteRuleUnavailable}" TextWrapping="Wrap"
-                         Text="{Binding WebsiteRuleBlocker}" AutomationProperties.LiveSetting="Polite" />
               <StackPanel x:Name="WebsiteEditor" IsVisible="{Binding EditingWebsiteRule}" Spacing="4">
                 <TextBlock Text="Website address or pattern · across conversations on this device" TextWrapping="Wrap" />
                 <TextBlock Text="{x:Static vm:ExactGrantsViewModel.WebsiteRuleHelp}" TextWrapping="Wrap" />
@@ -223,12 +199,6 @@
                   MaxHeight="420" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Saved permissions: Websites" />
             </StackPanel>
           </Expander>
-          <Button x:Name="NewWebsiteRule" Classes="compact-action section-add" Click="OnBeginWebsiteRule"
-                  IsVisible="{Binding CanManageWebsiteRules}" IsEnabled="{Binding CanChangeUriRules}"
-                  ToolTip.Tip="Add website rule" AutomationProperties.Name="New website rule"
-                  AutomationProperties.HelpText="Add an address match, not permission to read a page.">
-            <Path />
-          </Button>
         </Grid>
         <ItemsControl ItemsSource="{Binding SectionsAfterWebsites}" ItemTemplate="{StaticResource ActionSectionTemplate}" />
       </StackPanel>

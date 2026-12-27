@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 
+using Kora.Application.Presentation;
 using Kora.Core.Commands;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -38,9 +39,17 @@ public sealed partial class SessionWorkspaceServiceTests
         f.TaskWrites.Should().HaveCount(writes);
         var retired = () => queue.ExecuteCommandAsync(ConfirmCancellation(review), origin, () => true, f.Token);
         await retired.Should().ThrowAsync<InvalidOperationException>();
-        review = (await queue.ExecuteCommandAsync(command, origin, () => true, f.Token)).QueueCancelReview!;
-        var result = await workspace.ExecuteCommandAsync(ConfirmCancellation(review), channel, () => true, f.Token);
+        var reviewed = await queue.ExecuteCommandAsync(command, origin, () => true, f.Token);
+        review = reviewed.QueueCancelReview!;
+        var text = SessionCommandText.Format(command, reviewed);
+        text.Should().Contain($"Discard: queue cancel-selected-discard {snapshot.SessionId.Value:D} {review.Id:D}")
+            .And.NotContain("\"queueCancelReview\":");
+        var confirm = SessionCommand.Parse(text.Split('\n').Single(line => line.StartsWith("Confirm: ", StringComparison.Ordinal))["Confirm: ".Length..], "Kora")!;
+        confirm.QueueSelection.Should().Equal(command.QueueSelection);
+        var result = await workspace.ExecuteCommandAsync(confirm, channel, () => true, f.Token);
         result.Outcome.Should().Be("committed");
+        var reply = SessionCommandText.Format(confirm, result);
+        foreach (var item in snapshot.Entries) { reply.Should().Contain($"Cancelled task {item.Request.TaskId.Value:D}"); }
         result.QueueCancelReceipt!.Entries.Should().Equal(snapshot.Entries);
         result.QueueCancelReceipt.ReviewOrigin.Should().Be(origin);
         result.Queue!.DispatchControl.Should().Be(snapshot.DispatchControl);

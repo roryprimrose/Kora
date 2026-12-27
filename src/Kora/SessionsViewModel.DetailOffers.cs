@@ -97,9 +97,10 @@ internal sealed partial class SessionsViewModel
                 activity.Complete(Kora.Core.Diagnostics.HostOperationOutcome.Completed);
                 return resolved;
             }
-            conversationStatus = await (openConversationDetail
+            var detailStatus = await (openConversationDetail
                 ?? throw new InvalidOperationException("The native exact Details pane is unavailable."))(content, Current, Resolve, lifetime.Token);
             if (!Current()) { throw new OperationCanceledException("The exact offered Details publication was withdrawn."); }
+            SetConversationDetailStatus(detailStatus);
             RememberSelectedDetail(DetailPart.Assistant, request.Receipt.Message.Request.RequestId.Value);
         }, sourceRead: true, detailsOffer: request);
 }

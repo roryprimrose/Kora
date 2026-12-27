@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 
@@ -70,12 +71,22 @@ public sealed partial class SessionsConversationTests
                 window.Should().NotBeNull(model.ConversationStatus);
                 var text = window!.FindControl<TextBox>("ContentReader")!;
                 window.FindControl<CheckBox>("SourceToggle")!.IsChecked = true;
+                text.IsEffectivelyVisible.Should().BeTrue();
+                text.Focus().Should().BeTrue();
                 text.SelectionStart = 0;
                 text.SelectionEnd = 5;
                 var query = window.FindControl<TextBox>("SearchInput")!;
                 query.Text = "marker";
+                text.SelectedText.Should().Be("exact");
                 window.FindControl<Button>("FirstMatch")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 state!.MatchCount.Should().Be(1);
+                state.MatchStart.Should().Be(original.Body.IndexOf("marker", StringComparison.Ordinal));
+                var match = window.FindControl<TextBlock>("FindSpan")!;
+                match.IsFocused.Should().BeTrue();
+                match.Text.Should().Be("marker");
+                text.SelectedText.Should().Be("exact", "moving focus to a separate Find match must preserve a manual selection");
+                var presenter = text.GetVisualDescendants().OfType<TextPresenter>().Single();
+                presenter.ShowSelectionHighlight.Should().BeTrue();
                 var generation = state.Generation;
                 var retention = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
                 var audit = WindowsSqliteConversationTests.AuditText(f);
@@ -84,6 +95,7 @@ public sealed partial class SessionsConversationTests
                 var refresh = model.ReadConversationAsync();
                 await entered.Task.WaitAsync(f.Token);
                 text.Text.Should().Be(original.Body, "an outstanding refresh alone is not source loss");
+                text.SelectedText.Should().Be("exact");
                 release.SetResult();
                 await refresh;
                 if (outcome is "unchanged")
@@ -93,6 +105,7 @@ public sealed partial class SessionsConversationTests
                     query.Text.Should().Be("marker");
                     state.MatchCount.Should().Be(1);
                     text.SelectedText.Should().Be("exact");
+                    presenter.ShowSelectionHighlight.Should().BeTrue();
                     model.ConversationMessages.Should().ContainSingle();
                 }
                 else
@@ -101,6 +114,9 @@ public sealed partial class SessionsConversationTests
                     state.Content.Should().BeNull();
                     text.Text.Should().BeEmpty();
                     text.SelectedText.Should().BeEmpty();
+                    text.SelectionStart.Should().Be(text.SelectionEnd);
+                    match.IsVisible.Should().BeFalse();
+                    match.Text.Should().BeNullOrEmpty();
                     query.Text.Should().BeEmpty();
                     state.MatchCount.Should().BeNull();
                     state.MatchOrdinal.Should().BeNull();
@@ -233,7 +249,7 @@ public sealed partial class SessionsConversationTests
                 (await resolve(token)).IsSameSnapshot(content).Should().BeTrue();
                 opened.Add(content);
                 revalidate = resolve;
-                return "Exact original USER Details opened; separate HOST.";
+                return opened.Count == 1 ? "Showing the original text because formatting is unavailable." : string.Empty;
             });
             var model = composed.Model;
             await model.RefreshAsync();
@@ -271,6 +287,8 @@ public sealed partial class SessionsConversationTests
                     button.IsEffectivelyEnabled.Should().BeTrue("{0} must admit passive Details for a done conversation", window.GetType().Name);
                     button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     await owner.DetailOperation;
+                    model.ShowsConversationStatus.Should().Be(ReferenceEquals(window, sessions),
+                        "a fallback disclosure belongs only to the reader that reported it");
                 }
                 opened.Should().HaveCount(2);
                 (await revalidate!(f.Token)).ConversationMessage.Should().Be(retained,
@@ -282,6 +300,7 @@ public sealed partial class SessionsConversationTests
                 await model.OpenConversationDetailAsync(original);
                 opened.Should().HaveCount(2, "an old row from a different selected generation cannot open");
                 model.ConversationStatus.Should().Contain("couldn't load this conversation");
+                model.ShowsConversationStatus.Should().BeTrue();
             }
             finally { owner.Revoke(); }
         });

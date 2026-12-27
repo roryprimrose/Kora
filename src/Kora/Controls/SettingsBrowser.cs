@@ -397,11 +397,22 @@ public sealed class SettingsBrowser : UserControl, IDisposable
                 || query.Equals("Default model", StringComparison.OrdinalIgnoreCase)
                 || query.Equals("Default service and model", StringComparison.OrdinalIgnoreCase)
                 || query.Equals("For new chats", StringComparison.OrdinalIgnoreCase);
-            var path = providerPath ? "settings.models" : modelPath ? "settings.models.for-new-chats" : query;
+            // Setup now spans Input and Output. Select their common page but match only the old IDs.
+            const string speechSetup = "settings.speech-audio.setup";
+            var speechSetupPath = query.Equals(speechSetup, StringComparison.OrdinalIgnoreCase)
+                || query.Equals("speech-audio.setup", StringComparison.OrdinalIgnoreCase);
+            var path = speechSetupPath ? "settings.speech-audio"
+                : providerPath ? "settings.models" : modelPath ? "settings.models.for-new-chats" : query;
             var (namespaceNode, namespaceScope) = scopes.FirstOrDefault(pair =>
                 path.Length > 0 && (string.Equals(pair.Value.Namespace, path, StringComparison.OrdinalIgnoreCase)
                 || pair.Value.Page is not null && pair.Value.Group.Length == 0
                     && string.Equals(pair.Value.Namespace["settings.".Length..], path, StringComparison.OrdinalIgnoreCase)));
+            // These public paths also find rows that moved to a different visual group.
+            var movedRowsNamespace = namespaceScope?.Namespace is { } searched
+                && (string.Equals(searched, "settings.speech-audio", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(searched, "settings.speech-audio.input", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(searched, "settings.responses.presentation", StringComparison.OrdinalIgnoreCase))
+                ? searched + "." : null;
             var isIdPath = query.Contains('.', StringComparison.Ordinal)
                 && query.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '-');
             if (exact is null && namespaceNode is null && !isIdPath && query.Length > 0)
@@ -430,7 +441,9 @@ public sealed class SettingsBrowser : UserControl, IDisposable
                 var text = entry.Id + " "
                     + entry.Page.Header + " " + entry.Group + " "
                     + string.Join(" ", entry.Text.Select(block => block.Text)) + " " + SettingsSearch.GetValue(entry.Control);
-                var matches = namespaceScope is not null ? namespaceScope.Contains(entry)
+                var movedRow = movedRowsNamespace is not null && entry.Id.StartsWith(movedRowsNamespace, StringComparison.OrdinalIgnoreCase);
+                var matches = speechSetupPath ? entry.Id.StartsWith(speechSetup + ".", StringComparison.OrdinalIgnoreCase)
+                    : namespaceScope is not null ? namespaceScope.Contains(entry) || movedRow
                     : exact is not null ? ReferenceEquals(entry, exact)
                     : !isIdPath && terms.All(term => text.Contains(term, StringComparison.OrdinalIgnoreCase)
                         || entry.Keywords.Contains(term, StringComparer.OrdinalIgnoreCase));
@@ -440,7 +453,7 @@ public sealed class SettingsBrowser : UserControl, IDisposable
                     matchingScopes.Add(new(entry.Page, string.Empty));
                     matchingScopes.Add(new(entry.Page, entry.Group));
                 }
-                entry.Control.IsVisible = matches && scope.Contains(entry)
+                entry.Control.IsVisible = matches && (scope.Contains(entry) || movedRow && scope == namespaceScope)
                     && (!ShowingOverview || SettingsSearch.GetShowInOverview(entry.Control))
                     && (query.Length != 0 && namespaceScope is null || SettingsSearch.GetShowInGroup(entry.Control));
             }

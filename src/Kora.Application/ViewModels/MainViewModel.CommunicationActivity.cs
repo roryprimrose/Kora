@@ -30,23 +30,46 @@ public sealed partial class MainViewModel
         {
             if (communicationActivity is null) { return "Automatic call detection isn't available in this app instance. You can use Manual call mode in Settings > Calls."; }
             var current = communicationActivity;
-            var observed = current.Observation;
             return (!current.IsQualified ? "Automatic call detection isn't available on this PC. You can use Manual call mode in Settings > Calls."
                     : current.Selection == CommunicationActivitySelection.None ? "Call detection is off." : "Call detection is on.")
                 + $" Current status: {current.CurrentState}."
-                + (current.PreferencesAvailable ? "" : $" Your saved choice couldn’t be read, so {AssistantName} stays quiet.")
-                + (current.ResourceReleaseFailed ? $" Call detection couldn't stop cleanly. Close and reopen {AssistantName} before using it again." : "")
-                + (observed is null ? "" : $" Last checked {LocalTimeDisplay.Format(observed.ObservedAt)}.")
+                + DescribeCommunicationActivityEvidence(current)
                 + $" {AssistantName} only notices that a call app is using audio. It never records.";
         }
     }
+
+    public string CallDetectionSettingsStatus
+    {
+        get
+        {
+            var fallback = HasManualCallControl ? " Turn on Manual call mode when you're in a call." : string.Empty;
+            if (communicationActivity is not { } current)
+            { return "Automatic call detection isn't available in this app instance." + fallback; }
+
+            var status = !current.IsQualified ? "Automatic call detection isn't available on this PC." + fallback
+                : current.Selection == CommunicationActivitySelection.None ? "Call detection is off." + fallback
+                : current.CurrentState switch
+                {
+                    CallState.Suspected => "Windows noticed audio from a call app. You might be in a call.",
+                    CallState.Clear => "No call is currently detected.",
+                    _ => $"{AssistantName} can't tell whether you're in a call. Call protections stay on. Use Refresh in the Call detection menu to check again.",
+                };
+            return status + DescribeCommunicationActivityEvidence(current) + " Call detection does not record audio.";
+        }
+    }
+
+    private string DescribeCommunicationActivityEvidence(CommunicationActivityCallStateService current) =>
+        (current.PreferencesAvailable ? "" : $" Your saved choice couldn’t be read, so {AssistantName} stays quiet.")
+        + (current.ResourceReleaseFailed ? $" Call detection couldn't stop cleanly. Close and reopen {AssistantName} before using it again." : "")
+        + (current.Observation is { } observed ? $" Last checked {LocalTimeDisplay.Format(observed.ObservedAt)}." : "");
 
     private void OnCommunicationActivityChanged(object? sender, EventArgs args) =>
         uiDispatcher.Post(() =>
         {
             if (disposed) { return; }
             OnPropertyChanged(nameof(CommunicationActivityStatus));
-        OnPropertyChanged(nameof(IsCommunicationActivityOn));
+            OnPropertyChanged(nameof(CallDetectionSettingsStatus));
+            OnPropertyChanged(nameof(IsCommunicationActivityOn));
             OnPropertyChanged(nameof(CanEnableCommunicationActivity));
             OnPropertyChanged(nameof(CanChangeCommunicationActivity));
         });

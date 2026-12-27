@@ -2,6 +2,7 @@ using Avalonia.Threading;
 using System.Text;
 
 using Kora.Application.Hosting;
+using Kora.Application.Presentation;
 using Kora.Core.Conversation;
 using Kora.Core.Commands;
 using Kora.Core.Dependencies;
@@ -182,16 +183,41 @@ internal sealed partial class SessionsViewModel
         }
     }
 
-    private static string TerminalConversationStatus(ConversationSubmissionReceipt receipt) =>
-        receipt.Message.AssistantResponse is null
-            ? $"{AssistantNameDisplay.Current.Name} didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
-            : $"{AssistantNameDisplay.Current.Name} answered your message.";
+    // Only the host's own recovery sentences are kept, never the message they describe.
+    private string? statusRecoveryShown;
+    private string? statusRecoveryThroughWorkbench;
+    private long statusRecoveryRevision;
+
+    // Every writer assigns the status once, straight after this call, so the recovery sentence belongs only to the next revision.
+    private string TerminalConversationStatus(ConversationSubmissionReceipt receipt)
+    {
+        statusRecoveryShown = null;
+        statusRecoveryThroughWorkbench = null;
+        if (receipt.Message.AssistantResponse is not null) { return $"{AssistantNameDisplay.Current.Name} answered your message."; }
+        var shown = ConversationMessageStatus.Describe(receipt.Message);
+        statusRecoveryShown = shown;
+        statusRecoveryThroughWorkbench = ConversationMessageStatus.Describe(receipt.Message, ConversationActivityRoute.ThroughWorkbench);
+        statusRecoveryRevision = Interlocked.Read(ref conversationStatusRevision) + 1;
+        return shown;
+    }
+
+    /// <summary>
+    /// Shows <paramref name="status"/> for a presenter. Only the recovery sentence written into the current status is reworded;
+    /// an older, newer or different status is shown unchanged.
+    /// </summary>
+    internal string RouteConversationStatus(string status, ConversationActivityRoute route) =>
+        route == ConversationActivityRoute.ThroughWorkbench
+            && Interlocked.Read(ref conversationStatusRevision) == statusRecoveryRevision
+            && string.Equals(status, conversationStatus, StringComparison.Ordinal)
+            ? ConversationMessageStatus.ForRoute(status, statusRecoveryShown, statusRecoveryThroughWorkbench)
+            : status;
 
     /// <summary>Only an answer without additional context or one-message output feedback is routine.</summary>
     private void PresentTerminalConversationStatus(ConversationSubmissionReceipt receipt, string suffix = "")
     {
         var terminal = TerminalConversationStatus(receipt) + suffix;
-        if (receipt.HistoryUsage is { } history && (history.Omitted > 0 || history.Ineligible > 0))
+        if (receipt.Message.Outcome != ModelTurnOutcome.TimedOut
+            && receipt.HistoryUsage is { } history && (history.Omitted > 0 || history.Ineligible > 0))
         {
             conversationStatus = terminal + " Some earlier context was left out: "
                 + history.Omitted.ToString(System.Globalization.CultureInfo.InvariantCulture) + " messages to fit the input limit and "

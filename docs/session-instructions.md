@@ -6,8 +6,8 @@ requests in one conversation. For just one request, use
 Applying guidance does not enable AI: **this build has no approved local model**.
 
 In **Sessions**, select the exact **Active** session by its readable name.
-Choose **Apply or stop an instruction for this Active session**, refresh enabled
-owned instructions and select one. Selection does not read, enable or apply it.
+In the Workbench, choose **More session actions > What Kora uses to answer > Instructions for this conversation...**.
+Choose **Refresh enabled instructions** and select one. Selection does not read, enable or apply it.
 
 The controls open in a supporting tab of the same Workbench, not another window.
 
@@ -30,7 +30,7 @@ and retains its genuine local answer or explicit HOST/task failure. Local runtim
 unavailability is reported honestly; there is no hosted fallback or change to
 your saved provider profile.
 
-Choose **Stop applying**. The next ordinary request has no session instruction
+When an instruction applies, choose **Stop applying**. The next ordinary request has no session instruction
 context. Stop revokes new admission immediately; an already captured answer may
 finish under the existing mandatory privacy and ownership guards. Closing the
 unconfirmed review discards it. Hiding a confirmed scope tab does not stop

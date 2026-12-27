@@ -39,7 +39,7 @@ public sealed class WorkbenchEvidenceNavigationTests
             owner.BindCustomizationNavigation(() => owner.ShowHostedView(WorkbenchActivity.Customizations, new Border()));
             owner.BindEvidenceNavigation(() => owner.ShowHostedView(WorkbenchActivity.Audit, new Border()),
                 () => owner.ShowHostedView(WorkbenchActivity.Logs, new Border()));
-            owner.ShowHostedView(WorkbenchActivity.NewRequest, new Border());
+            owner.ShowHostedView(WorkbenchActivity.Attachments, new Border());
             var rail = owner.FindControl<Border>("WorkbenchActivities")!;
             var buttons = RailButtons.Select(name => owner.FindControl<Button>(name)!).ToArray();
             try

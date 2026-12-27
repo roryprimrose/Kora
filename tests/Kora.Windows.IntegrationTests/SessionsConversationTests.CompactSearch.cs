@@ -29,7 +29,8 @@ public sealed partial class SessionsConversationTests
             await WindowsSqliteConversationTests.FinishInitial(f);
             for (var index = 0; index < 26; index++)
             { await WindowsSqliteConversationTests.Submit(f, f.Request.SessionId, "marker original " + index); }
-            await WindowsSqliteConversationTests.Save(f, await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token), "saved baseline");
+            var saved = await WindowsSqliteConversationTests.Save(f,
+                await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token), "saved baseline");
             await using var composed = new Composition(f);
             if (done)
             {
@@ -46,10 +47,16 @@ public sealed partial class SessionsConversationTests
                 model.SelectedSessionRecord.Should().BeNull();
                 model.ConversationSearchMessages.Should().BeEmpty();
                 await model.RefreshAsync();
-                await model.SelectAsync(model.Sessions.Single());
+                var target = model.Sessions.Single();
+                await model.SelectAsync(target);
                 await model.ReadConversationAsync();
+                target.Authority.IsActive.Should().Be(!done);
+                model.CanCompose.Should().Be(!done);
+                model.ComposerBody.Should().Be(done ? string.Empty : "saved baseline");
                 model.ComposerDirty.Should().Be(!done, "opening an Active conversation restores its saved unsent text; a Done one keeps it until resumed");
                 model.ComposerBody = "dirty independent";
+                var expectedInput = done ? string.Empty : "dirty independent";
+                model.ComposerBody.Should().Be(expectedInput, "Done conversations reject edits");
                 var before = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
                 var audit = WindowsSqliteConversationTests.AuditText(f);
                 var field = compact.FindControl<TextBox>("ConversationQuery")!;
@@ -68,8 +75,8 @@ public sealed partial class SessionsConversationTests
                 model.ConversationSearchMessages.Single().Sequence.Should().Be(26);
                 model.CanNextConversationSearch.Should().BeFalse();
                 model.ConversationSearchStatus.Should().BeEmpty("a search with matches is routine");
-                model.ComposerBody.Should().Be("dirty independent");
-                model.ComposerDirty.Should().BeTrue();
+                model.ComposerBody.Should().Be(expectedInput);
+                model.ComposerDirty.Should().Be(!done);
                 model.CanSubmitConversation.Should().Be(!done);
                 field.Focus();
                 var escape = new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape };
@@ -97,13 +104,28 @@ public sealed partial class SessionsConversationTests
                 model.ContentQuery.Should().BeEmpty();
                 if (compactFirst) { model.ClearConversationSearch(); }
                 else { Click(compact, "ClearConversationSearch"); }
-                model.ComposerBody = "saved baseline";
-                model.ComposerDirty.Should().BeTrue("nonempty unsent text is never treated as saved");
-                (await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token)).Draft.Body.Should().Be("saved baseline");
+                model.SelectedSessionRecord.Should().Be(target);
+                model.ComposerBody.Should().Be(expectedInput);
+                model.CanCompose.Should().Be(!done);
+                if (!done)
+                {
+                    model.ComposerBody = "saved baseline";
+                    model.ComposerDirty.Should().BeTrue("nonempty unsent text is never treated as saved");
+                }
+                (await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token))
+                    .Should().Be(saved with { Session = target.Authority });
                 (await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token)).Should().Be(before);
                 WindowsSqliteConversationTests.AuditText(f).Should().Be(audit);
                 f.Count("host_questions").Should().Be(0);
                 f.Count("scoped_grants").Should().Be(0);
+                if (done)
+                {
+                    await model.ChangeNativeLifecycleAsync(target, true, static () => true);
+                    model.SelectedSessionRecord!.Authority.SessionId.Should().Be(target.Authority.SessionId);
+                    model.CanCompose.Should().BeTrue(model.Status);
+                    model.ComposerBody.Should().Be("saved baseline");
+                    model.ComposerDirty.Should().BeTrue();
+                }
             }
             finally { owner.Revoke(); }
         });

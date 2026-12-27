@@ -79,9 +79,12 @@ public sealed partial class ExactGrantsViewModel
     {
         var filtered = !string.IsNullOrWhiteSpace(PermissionSearch) || PermissionType != PermissionTypes[0];
         IsVerifiedEmpty = verifiedEmpty && !filtered;
-        if (managementView && !IsConversation && PermissionRows.IsEmpty) { Message = string.Empty; }
-        else if (IsVerifiedEmpty) { Message = "No permissions for this conversation"; }
-        else { Message = pageStatus; }
+        Message = IsVerifiedEmpty
+            ? IsConversation ? "No permissions saved for this conversation."
+                : "No saved permissions on this device. Choose Always when Kora asks about an action to save one here."
+            : filtered && PermissionRows.IsEmpty && !permissionRecords.IsEmpty
+                ? "Nothing on this page matches your search. Clear the search to see every permission on this page."
+            : pageStatus;
     }
 
     public bool IsVerifiedEmpty
@@ -147,6 +150,7 @@ public sealed partial class ExactGrantsViewModel
     {
         if (!CanChangeUriRules || HostActivity.HasScope)
         { throw new InvalidOperationException("Website rules require this private Permissions view."); }
+        Websites.ShowSection = true;
         Websites.IsExpanded = true;
         EditingWebsiteRule = true;
     }
@@ -155,6 +159,7 @@ public sealed partial class ExactGrantsViewModel
     {
         EditingWebsiteRule = false;
         UriPatternInput = string.Empty;
+        Websites.ShowSection = Websites.IsSelectable || permissionType == Websites;
     }
 
     private string ValidateWebsiteRule(string value)
@@ -286,7 +291,7 @@ public sealed partial class ExactGrantsViewModel
         foreach (var section in PermissionTypes.Skip(1))
         {
             var show = permissionType == PermissionTypes[0]
-                ? !IsConversation && (terms.Length == 0 || permissionRows.IsEmpty) || section.IsSelectable : permissionType == section;
+                ? section.IsSelectable || ReferenceEquals(section, Websites) && EditingWebsiteRule : permissionType == section;
             section.SetRows([.. byType[section.Label]], show, preferred is not null || InventoryPage != 0);
         }
         OnPropertyChanged(nameof(PermissionRows));

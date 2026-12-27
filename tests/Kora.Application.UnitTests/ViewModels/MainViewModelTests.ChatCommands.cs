@@ -56,6 +56,23 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.ResponseTitle.Should().Be(title);
     }
 
+    [Fact]
+    public async Task Retired_draft_command_in_locked_chat_does_not_publish_guidance_or_become_a_message()
+    {
+        var fixture = new Fixture();
+        await using var model = fixture.ViewModel;
+        fixture.Session.IsUnlocked = false;
+        var transcript = model.Transcript;
+        var response = (model.ResponseTitle, model.ResponseBody);
+
+        var result = await model.RunChatCommandAsync("open new request with private text");
+
+        result.Should().Be(new ChatCommandResult(true, KoraEntryRetention.Marker, KoraEntryOutcome.Information, "", ""));
+        model.Transcript.Should().Be(transcript);
+        (model.ResponseTitle, model.ResponseBody).Should().Be(response);
+        fixture.HostStore.Records.Should().BeEmpty();
+    }
+
     [Theory]
     [InlineData("open activity history", WorkspaceSurfaceTarget.ActivityHistory)]
     [InlineData("show today's denied actions", WorkspaceSurfaceTarget.TodaysDeniedActions)]

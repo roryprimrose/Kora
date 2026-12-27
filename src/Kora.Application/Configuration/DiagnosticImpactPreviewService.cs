@@ -15,7 +15,7 @@ public sealed class DiagnosticImpactPreviewService : IDisposable
     private readonly DiagnosticRetentionConfigurationService configuration;
     private readonly TimeProvider time;
     private readonly Lock gate = new();
-    private DiagnosticImpactPreviewState state = new("Choose a shorter proposed diagnostic-record retention period, then request a preview with preview settings.logging.diagnostics.sqlite-diagnostic-retention-days <integer 1-365>. Nothing is saved or removed.");
+    private DiagnosticImpactPreviewState state = new(string.Empty);
     private Admission? admitted;
     private CancellationTokenSource? scan;
     private ITimer? expiry;
@@ -184,9 +184,11 @@ public sealed class DiagnosticImpactPreviewService : IDisposable
         }
     }
 
-    public void Retire(string reason)
+    public void Retire(string reason) => Retire(reason, reportWhenIdle: false);
+
+    internal void Retire(string reason, bool reportWhenIdle)
     {
-        lock (gate) { RetireLocked(reason); }
+        lock (gate) { RetireLocked(admitted is null && !reportWhenIdle ? state.Status : reason); }
         Notify();
     }
 

@@ -449,6 +449,7 @@ public sealed partial class MainViewModel
         audioPlaybackSettings.Changed -= OnAudioPlaybackSettingsChanged;
         audioPlaybackSettings.Dispose();
         if (diagnosticRetentionConfiguration is not null) { diagnosticRetentionConfiguration.Changed -= OnDiagnosticRetentionChanged; }
+        if (sessionRetentionConfiguration is not null) { sessionRetentionConfiguration.Changed -= OnSessionRetentionConfigurationChanged; }
         if (auditRetentionConfiguration is not null) { auditRetentionConfiguration.Changed -= OnAuditRetentionChanged; }
         if (responseModeConfiguration is not null) { responseModeConfiguration.Changed -= OnResponseModeConfigurationChanged; }
         if (conversationExecution is not null) { conversationExecution.Changed -= OnConversationExecutionChanged; }

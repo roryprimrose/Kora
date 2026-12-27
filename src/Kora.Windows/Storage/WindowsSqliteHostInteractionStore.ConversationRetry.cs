@@ -95,20 +95,25 @@ public sealed partial class WindowsSqliteHostInteractionStore
         return settlement;
     }, token));
 
-    private static ConversationAttemptSettlement? ReadAttemptSettlement(SqliteConnection connection, HostId<RequestIdentity> request)
+    private static ConversationAttemptSettlement? ReadAttemptSettlement(SqliteConnection connection, HostId<RequestIdentity> request) =>
+        ReadAttemptSettlement(connection, request, out _);
+
+    private static ConversationAttemptSettlement? ReadAttemptSettlement(SqliteConnection connection, HostId<RequestIdentity> request,
+        out ConversationMessage? message)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT payload,audit_sequence FROM conversation_attempt_settlements WHERE request_id=$id;";
+        command.CommandText = "SELECT payload,audit_sequence,session_id FROM conversation_attempt_settlements WHERE request_id=$id;";
         command.Parameters.AddWithValue("$id", Id(request));
         using var row = command.ExecuteReader();
-        if (!row.Read()) { return null; }
+        if (!row.Read()) { message = null; return null; }
         var payload = row.GetString(0);
         var value = HostInteractionCodec.Decode<ConversationAttemptSettlement>(payload);
         value.Validate();
         ValidateRowAuthority(connection, row.GetInt64(1), Change("attempt-settlement", Id(request), 1, payload));
-        var message = ReadConversationMessage(connection, request);
+        message = ReadConversationMessage(connection, request);
         var task = message is null ? null : ReadTask(connection, message.Request.TaskId);
         if (!Same(payload, HostInteractionCodec.Encode(value)) || message?.Execution != value.Execution
+            || value.Execution.Request.RequestId != request || !Same(row.GetString(2), Id(value.Execution.Request.SessionId))
             || message.Generation != value.Generation || message.Revision != value.TerminalRevision.Value
             || task?.Request != value.Execution.Request || task.Revision != value.TerminalRevision
             || ReadRun(connection, task.Request.TaskId) != value.Run)
@@ -146,13 +151,18 @@ public sealed partial class WindowsSqliteHostInteractionStore
     }
 
     private static bool ConversationTaskBlocks(SqliteConnection connection, HostTaskRecord task,
-        IReadOnlySet<HostRequest>? retiring = null)
+        IReadOnlySet<HostRequest>? retiring = null, bool explicitLifecycle = false)
     {
         if (task.State is not (HostTaskState.IntentRecorded or HostTaskState.DispatchRecorded or HostTaskState.Unknown)) { return false; }
         if (task.State != HostTaskState.Unknown) { return true; }
-        var settlement = ReadAttemptSettlement(connection, task.Request.RequestId);
-        return settlement?.Effects != ConversationAttemptEffects.NoConsequentialDispatch
-            || !(retiring?.Contains(task.Request) == true || ReadConversationPath(connection, task.Request.SessionId).Retired(task.Request));
+        var settlement = ReadAttemptSettlement(connection, task.Request.RequestId, out var message);
+        if (settlement?.Effects != ConversationAttemptEffects.NoConsequentialDispatch
+            || settlement.Execution.Request != task.Request || settlement.TerminalRevision != task.Revision) { return true; }
+        if (retiring?.Contains(task.Request) == true) { return false; }
+        var path = ReadConversationPath(connection, task.Request.SessionId);
+        // Restore advances the session generation, not the original message's audited execution generation.
+        if (explicitLifecycle && message is { Outcome: ModelTurnOutcome.TimedOut } && path.IsActive(message)) { return false; }
+        return !path.Retired(task.Request);
     }
 
     private static void ValidateConversationRecovery(SqliteConnection connection)

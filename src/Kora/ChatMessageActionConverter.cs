@@ -3,6 +3,7 @@ using System.Globalization;
 using Avalonia.Data.Converters;
 
 using Kora.Application.Configuration.RegisteredSettings;
+using Kora.Application.Presentation;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
@@ -11,6 +12,30 @@ namespace Kora;
 
 internal sealed class ChatMessageActionConverter : IValueConverter
 {
+    /// <summary>Describes a message's outcome for its presenter: the message, then whether that view hides Activity.</summary>
+    public static IMultiValueConverter Status { get; } = new FuncMultiValueConverter<object?, string>(values =>
+    {
+        var bound = values.ToArray();
+        return bound is [ConversationMessage message, ..]
+            ? ConversationMessageStatus.Describe(message, Route(bound))
+            : string.Empty;
+    });
+
+    /// <summary>Routes the conversation status for its presenter: the status, whether that view hides Activity, then the sessions model.</summary>
+    public static IMultiValueConverter StatusRoute { get; } = new FuncMultiValueConverter<object?, string>(values =>
+    {
+        var bound = values.ToArray();
+        return bound switch
+        {
+            [string status, _, SessionsViewModel model] => model.RouteConversationStatus(status, Route(bound)),
+            [string status, ..] => status,
+            _ => string.Empty,
+        };
+    });
+
+    private static ConversationActivityRoute Route(object?[] bound) =>
+        bound is [_, true, ..] ? ConversationActivityRoute.ThroughWorkbench : ConversationActivityRoute.Shown;
+
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         value is ConversationMessage message && parameter switch
         {

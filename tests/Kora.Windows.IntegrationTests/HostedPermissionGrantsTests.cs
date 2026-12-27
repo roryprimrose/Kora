@@ -12,6 +12,8 @@ using Kora.Application.Hosting;
 using Kora.Application.Interaction;
 using Kora.Controls;
 using Kora.Core.Auditing;
+using Kora.Core.Authorization.SessionPermission;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Network;
 using Kora.NativeUxFixture;
@@ -146,7 +148,7 @@ public sealed class HostedPermissionGrantsTests
             await fixture.InitializeAsync();
             using var response = new ResponseWindowController(fixture.Main, NullLogger<ResponseWindowController>.Instance);
             await using var conversation = new SessionConversationService(fixture.Interactions, fixture.Interactions,
-                fixture.Sessions, fixture.Access, new NewRequestFindNoAdmission(), TimeProvider.System,
+                fixture.Sessions, fixture.Access, new UnavailableModelAdmission(), TimeProvider.System,
                 NullLogger<SessionConversationService>.Instance);
             await using var sessions = new SessionsWindowController(fixture.Main, fixture.Sessions, fixture.Evidence,
                 fixture.Access, NullLogger<SessionsViewModel>.Instance, conversation: conversation);
@@ -176,8 +178,7 @@ public sealed class HostedPermissionGrantsTests
             view.FindControl<Button>("ManageSavedPermissions")!.IsEffectivelyVisible.Should().BeTrue();
             view.GetVisualDescendants().OfType<ScrollableListBox>()
                 .Single(list => list.IsEffectivelyVisible).SelectionMode.Should().Be(SelectionMode.Single);
-            view.GetVisualDescendants().OfType<Button>().Where(button => button.Classes.Contains("section-add"))
-                .Should().OnlyContain(button => !button.IsEffectivelyVisible);
+            view.FindControl<Button>("NewWebsiteRule")!.IsEffectivelyVisible.Should().BeFalse();
             var state = (ExactGrantsViewModel)view.DataContext!;
             var row = state.PermissionRows[0];
             state.SelectedPermission = row;
@@ -201,6 +202,84 @@ public sealed class HostedPermissionGrantsTests
             state.PermissionRows.Should().BeEmpty();
         });
 
+    [Fact]
+    public Task Conversation_approval_level_refreshes_only_for_its_own_committed_level_change() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new NativeUxFixtureSession(Path.GetFullPath("."), exactGrants: true);
+            await fixture.InitializeAsync();
+            fixture.Main.BindSessionCommands(fixture.Sessions);
+            using var response = new ResponseWindowController(fixture.Main, NullLogger<ResponseWindowController>.Instance);
+            await using var conversation = new SessionConversationService(fixture.Interactions, fixture.Interactions,
+                fixture.Sessions, fixture.Access, new UnavailableModelAdmission(), TimeProvider.System,
+                NullLogger<SessionConversationService>.Instance);
+            await using var sessions = new SessionsWindowController(fixture.Main, fixture.Sessions, fixture.Evidence,
+                fixture.Access, NullLogger<SessionsViewModel>.Instance, conversation: conversation);
+            sessions.CreateInteraction = (model, owner) => response.PrepareSessions(model, owner);
+            sessions.Bind();
+            using var permissions = new ExactGrantsWindowController(fixture.Main, fixture.Interactions,
+                fixture.ExactGrantControl!, fixture.Access, () => true, NullLogger<ExactGrantsViewModel>.Instance,
+                new PermissionGrantManagementService(fixture.Interactions));
+            permissions.BindWorkbench(response.PrepareWorkbenchOwner, view => response.ShowHostedView(WorkbenchActivity.Permissions, view));
+            await sessions.ShowInteractionAsync(expanded: true, static () => true);
+            var window = response.PrepareWorkbenchOwner();
+            window.Activate();
+            await window.SessionView.AutomaticSelection;
+            var chat = (SessionsViewModel)window.SessionView.DataContext!;
+            await chat.SelectExactAsync(fixture.ExactSession, static () => true, fixture.Token);
+            var initial = await fixture.Interactions.ReadSessionPermissionAsync(fixture.ExactSession, fixture.Token);
+            var other = await fixture.Interactions.ReadSessionPermissionAsync(fixture.ExactLifecycleSession, fixture.Token);
+            permissions.Open(fixture.ExactSession, static () => true, NativeUxFixtureSession.ExactSessionName);
+            await permissions.InventoryOperation;
+            var view = window.SessionView.FindControl<ContentControl>("DetailsContent")!.Content.Should().BeOfType<ExactGrantsView>().Which;
+            var state = (ExactGrantsViewModel)view.DataContext!;
+            var approval = view.FindControl<TextBlock>("ConversationApproval")!;
+            window.UpdateLayout();
+            static string Label(SessionPermissionLevel level) => level switch
+            {
+                SessionPermissionLevel.ReviewAll => "Approval level: Review all.",
+                SessionPermissionLevel.ModelReview => "Approval level: Model review.",
+                _ => "Approval level: Approve all.",
+            };
+            approval.IsEffectivelyVisible.Should().BeTrue();
+            approval.Text.Should().StartWith(Label(initial.Level));
+            var rows = state.PermissionRows.Select(row => row.Name).ToArray();
+            rows.Should().NotBeEmpty();
+            var refreshes = 0;
+            state.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName is nameof(ExactGrantsViewModel.Busy) && state.Busy) { refreshes++; }
+            };
+            var desired = initial.Level == SessionPermissionLevel.ApproveAll ? SessionPermissionLevel.ReviewAll : SessionPermissionLevel.ApproveAll;
+            async Task SetAsync(SessionPermissionPolicy policy)
+            {
+                using var source = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+                    HostActivityLayer.Application, HostOperation.Request);
+                await fixture.Sessions.SetSessionPermissionAsync(policy, desired, static () => true, fixture.Token);
+            }
+
+            await SetAsync(other);
+            Dispatcher.UIThread.RunJobs();
+            refreshes.Should().Be(0, "another conversation's level change must not refresh this list");
+            approval.Text.Should().StartWith(Label(initial.Level));
+
+            var updated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            state.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName is nameof(ExactGrantsViewModel.ApprovalSummary)
+                    && state.ApprovalSummary.StartsWith(Label(desired), StringComparison.Ordinal)) { updated.TrySetResult(); }
+            };
+            await SetAsync(initial);
+            await updated.Task.WaitAsync(TimeSpan.FromSeconds(10), fixture.Token);
+            await permissions.InventoryOperation;
+            window.UpdateLayout();
+            refreshes.Should().Be(1);
+            approval.IsEffectivelyVisible.Should().BeTrue();
+            approval.Text.Should().StartWith(Label(desired));
+            state.PermissionRows.Select(row => row.Name).Should().BeEquivalentTo(rows, "a level change is not a grant change");
+            (await fixture.Interactions.ReadSessionPermissionAsync(fixture.ExactLifecycleSession, fixture.Token)).Level.Should().Be(desired);
+        });
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -211,7 +290,7 @@ public sealed class HostedPermissionGrantsTests
             await fixture.InitializeAsync();
             using var response = new ResponseWindowController(fixture.Main, NullLogger<ResponseWindowController>.Instance);
             await using var conversation = new SessionConversationService(fixture.Interactions, fixture.Interactions,
-                fixture.Sessions, fixture.Access, new NewRequestFindNoAdmission(), TimeProvider.System,
+                fixture.Sessions, fixture.Access, new UnavailableModelAdmission(), TimeProvider.System,
                 NullLogger<SessionConversationService>.Instance);
             await using var sessions = new SessionsWindowController(fixture.Main, fixture.Sessions, fixture.Evidence,
                 fixture.Access, NullLogger<SessionsViewModel>.Instance,

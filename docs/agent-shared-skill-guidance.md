@@ -1,85 +1,34 @@
 # Give a shared skill to an agent
 
-Use a [shared skill](customizations.md) to guide an agent on one task. Kora doesn't run the skill as a program or start another agent. Reviewing it doesn't turn on an unavailable model.
+A format 3 agent can use one [shared skill](customizations.md) as guidance for one task on this PC. It can't run the skill as a program, use tools, start another agent or send the task to an online model. Use `review agent`, not **Independent local agent runs**.
 
-An existing user-owned agent profile in format 3 can reference one exact skill
-from an already registered shared source. Kora runs **one tool-free local agent
-turn**, not the skill's executable artifacts or another agent. An unavailable
-local model remains unavailable; there is no hosted fallback.
+## Review the skill and run the agent
 
-## Complete operation
+1. Type `review agent` or say it after your assistant's name. Enter the full path to your local `.agent.md` file and your task.
+2. Choose **Refresh existing Active conversations** and select the conversation that should keep your task and answer.
+3. Choose **Refresh registered shared skill sources** and select the source. Choose **Read selected source catalogue** and select the name and version listed in the profile. If the source isn't registered, use **Customizations** first.
+4. Choose **Read source and review exact invocation**, then **Review selected shared skill declaration**. Check the profile, skill and list of extra files. Kora hasn't read those extra files yet.
+5. Choose **Consent to read declared skill Markdown** only if you want Kora to read those files. Check every file, the task, the conversation and the limits shown.
+6. Choose **Enable this complete skill review once** to allow this version of the skill for this task. This doesn't start the agent.
+7. Choose **Consent to this exact bounded invocation** to start the agent. Check the [answer or status](agent-results.md) in the selected conversation.
 
-1. Open **review agent** by typing it or speaking it with the current activation
-   name. The native window uses the same original-input host admission.
-2. Refresh existing Active conversations and explicitly select your destination.
-   No conversation is created or resumed. Supply your existing agent file and
-   original task. The task and genuine result or truthful terminal are retained
-   only in that selected conversation.
-3. **Refresh registered shared skill sources**, select a source, then **Read
-   selected source catalogue** and select the declared skill by name and version.
-   This window cannot register sources, write definitions, or resolve a name to a
-   different source. An ambiguous or changed item is unavailable.
-4. **Read source and review exact invocation**, then **Review selected shared
-   skill declaration**. Review the complete profile, primary skill and declared
-   file list. No referenced Markdown has been read at this stage.
-5. **Consent to read declared skill Markdown**. This distinct consent permits
-   only the finite, pinned local Markdown closure. Review the complete primary
-   and every reference, exact original task, destination, locality and host-clamped
-   budgets. Nothing is truncated or silently omitted.
-6. **Enable this complete skill review once**. Registration, discovery and
-   reference-read consent are not enablement. This independently owned review
-   cannot adopt an earlier skill window's approval.
-7. **Consent to this exact bounded invocation**. This is separate agent invocation
-   confirmation, not reuse of skill enablement. Kora consumes the review once as
-   inert local evidence and returns a genuine answer or truthful terminal in the
-   selected conversation. It never invokes a nested skill executor.
+## Use commands
 
-Typed/current-name voice commands for the same controls are `agent targets`,
-`agent skill sources`, `agent skill source <displayed source>`,
-`agent skill catalogue`, `agent skill select <displayed name and version>`,
-`agent conversation <unambiguous displayed conversation name>` (or `Active`
-for one unnamed Active conversation), `agent review invocation`,
-`agent skill review declaration`, `agent skill consent references`,
-`agent skill enable`, `agent confirm invocation`, and `agent stop`.
-Source registration and catalogue inspection retain their native local-input
-requirement: use those native controls before continuing by voice. Native lists
-support explicit selection when names are ambiguous. Kora tracks which source and version you reviewed; you do not need to speak
-internal identifiers or checksums.
+Type these commands or say them after your assistant's name. Register sources and inspect the catalogue on screen. If names match, select the item on screen.
 
-## Supported profile and skill
+- List conversations with `agent targets`. Use `agent conversation <unambiguous displayed conversation name>` or `agent conversation Active` for a single unnamed Active conversation.
+- Use `agent skill sources`, `agent skill source <displayed source>`, `agent skill catalogue` and `agent skill select <displayed name and version>` to find and select the skill.
+- Use `agent review invocation` and `agent skill review declaration` to check the files, then `agent skill consent references` to allow the extra reads.
+- Use `agent skill enable` to enable the skill once and `agent confirm invocation` to start the run. Use `agent stop` to stop it.
 
-The existing profile fields and host budget clamps still apply. Format 3 requires
-`kora-agent-format: 3`, `runtime: local`, `input: text`, `output: text`,
-`tools: none`, `maximum-calls: 0`, and exactly one canonical
-`shared-profile:<registered-source-id>:<skill-name>@<version>` in `references`.
-This is a declaration in the existing file, not a command to register that source.
-No mixed owned-instruction references, unknown metadata, arbitrary paths or URLs,
-latest-version substitution, scripts, nested agents, MCP or tool execution are
-supported. Format 1 and format 2 retain their existing semantics.
+## Check the profile and skill
 
-The skill must use the compatible `skill-md-instructions-v2` finite declared
-Markdown format. You must review the exact registered version before use.
-The complete profile and skill files together must fit 64 KiB;
-the stricter complete serialized model input and profile budgets also apply,
-including metadata. All profile, primary and reference evidence is separate,
-inert and LocalOnly. Retained text is not new authority.
+The profile must specify `kora-agent-format: 3`, `runtime: local`, `input: text`, `output: text`, `tools: none` and `maximum-calls: 0`. In `references`, list exactly one skill as `shared-profile:<registered-source-id>:<skill-name>@<version>`. This doesn't register the source. Don't add other instructions, paths, URLs or scripts.
 
-The agent session receives only this already-consented evidence through the
-existing bounded local transport. It does not discover more skill files,
-execute scripts or grant additional tools.
+Use a `skill-md-instructions-v2` skill that lists all its Markdown files. The profile and skill files together must fit within 64 KiB. The complete request, including the task and file information, must also fit the limits shown in the review.
 
-## Retirement and unavailable states
+## If the review expires or the run stops
 
-Each review expires after at most two minutes. **Stop / revoke and join owned
-execution**, source/profile/input/target changes, source withdrawal or replacement,
-privacy/call/ownership loss, expiry or changed bytes retire the operation.
-Freshness is checked again through model admission and continuation without
-substituting a new source. Old approval cannot be revived by re-registering a root.
-Cancellation closes authority immediately, but the host retains actual read and
-provider ownership until completion joins. A late answer cannot publish to another
-conversation. Inspect Sessions after an unconfirmed terminal; there is no automatic
-replay or claimed rollback.
+Reviews last at most two minutes. If the files, task or conversation change, check the current version and start a new review. Kora won't substitute a newer skill or reuse an earlier approval.
 
-Hosts without the shared-skill resolver explicitly refuse format 3. In particular,
-independent run-set factories remain format 1/2 only. This operation adds no hosted
-or concurrent agent capability and does not qualify an unavailable runtime.
+If a call or privacy restriction interrupts the review, wait until you can view the files privately again. If the model isn't available, check [Ollama](setting:settings.models.ollama.models) in **Settings > Models**. If the outcome is unconfirmed, check **Sessions** before starting another run. Stopping can't undo work already done. Kora doesn't retry automatically.

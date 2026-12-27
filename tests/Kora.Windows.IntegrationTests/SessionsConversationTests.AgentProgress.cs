@@ -56,6 +56,8 @@ public sealed partial class SessionsConversationTests
                 dispatcher.DrainNewestFirst();
                 displayed.Text.Should().BeEmpty("retired progress must still invalidate already-bound provisional output");
                 model.RunningConversationStatus.Should().NotContain("Cancel stops only this message");
+                model.ShowsRunningConversationStatus.Should().BeFalse("retired progress is not a live running signal");
+                model.RunningConversationSummary.Should().BeEmpty();
                 model.CanCancelRunningConversation.Should().BeFalse();
                 composed.Access.CanControl = true;
                 model.ProvisionalAnswer.Should().BeEmpty("restored control cannot revive retired output");

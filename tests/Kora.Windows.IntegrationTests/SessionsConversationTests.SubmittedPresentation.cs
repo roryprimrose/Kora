@@ -208,7 +208,7 @@ public sealed partial class SessionsConversationTests
                     model.ConversationMessages.Should().ContainSingle().Which.Should().Be(submission.Message);
                     if (detailMode is null)
                     {
-                        model.ConversationStatus.Should().Contain("Kora didn't answer this message (Unavailable, UnregisteredModel)");
+                        model.ConversationStatus.Should().Be(ModelUnavailableStatus);
                         model.ShowsConversationStatus.Should().BeTrue();
                     }
                     else

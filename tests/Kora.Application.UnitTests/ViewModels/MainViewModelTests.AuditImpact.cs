@@ -17,12 +17,14 @@ public sealed partial class MainViewModelTests
         await using var admission = fixture.AuditAdmission;
         await fixture.ViewModel.InitializeAsync();
         fixture.ViewModel.BindAuditRetentionNativeLifetime(static () => true);
+        fixture.ViewModel.AuditImpactPreviewStatus.Should().BeEmpty();
         fixture.ViewModel.ProposedAuditImpactDays.Should().BeNull();
         fixture.ViewModel.CanPreviewAuditImpact.Should().BeFalse();
         fixture.ViewModel.ProposedAuditImpactDays = 90;
         fixture.ViewModel.CanPreviewAuditImpact.Should().BeFalse();
         fixture.ViewModel.ProposedAuditImpactDays = 30;
         fixture.ViewModel.ProposedAuditImpactDays = 30;
+        fixture.ViewModel.AuditImpactPreviewStatus.Should().BeEmpty();
         fixture.ViewModel.CanPreviewAuditImpact.Should().BeTrue();
         await fixture.ViewModel.PreviewAuditImpactCommand.ExecuteAsync();
         fixture.ViewModel.AuditImpactPreviewStatus.Should().Contain("1 newly due").And.Contain("0 newly due")

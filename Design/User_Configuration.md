@@ -69,7 +69,9 @@ No format/limit override, folder attachment, managed source, extra version, mode
 ### Conversation Enter key
 
 The native **Enter sends the message** toggle is
-`settings.speech-audio.input.enter-submits`, in **Speech & audio > Input**.
+`settings.speech-audio.input.enter-submits`, in **Sessions > Sending** beside
+the separate Send button and voice defaults. Moving these controls does not
+change their setting IDs, saved values or original search paths.
 It defaults to on and applies immediately to every conversation composer:
 plain Enter invokes the existing enabled Send button action; Shift+Enter remains a newline.
 Off preserves native plain-Enter newline editing. Exact Ctrl+Enter continues to send in either mode;

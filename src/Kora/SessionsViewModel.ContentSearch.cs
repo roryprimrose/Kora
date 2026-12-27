@@ -554,6 +554,8 @@ internal sealed partial class SessionsViewModel
             contentQuery = string.Empty;
             if (hadSearch && !closed)
             { contentSearchStatus = "Private access changed, so the search was cleared. Enter your search again when sessions are available."; }
+            // The cleared search now belongs to the current access, so later notifications don't retire it again.
+            if (!closed && access.CanInspect) { contentControl = access.ControlRevision; }
         }
         var previous = notifying;
         notifying = true;
@@ -562,7 +564,7 @@ internal sealed partial class SessionsViewModel
             foreach (var name in new[] { nameof(ContentQuery), nameof(ContentQueryInvalid), nameof(HasContentSearch),
                 nameof(CanEditContentQuery), nameof(CanFilterContentSessions), nameof(ContentSearchStatus), nameof(CanCancelContentSearch), nameof(Sessions),
                 nameof(SelectedContentOccurrence), nameof(SelectedListSession), nameof(ContentMatchPosition), nameof(CanPreviousContentMatch), nameof(CanNextContentMatch),
-                nameof(CanNext), nameof(DisplayedConversationMessages), nameof(HasDisplayedConversationContent), nameof(LeadingKoraEntries) })
+                nameof(HasNextSessionsPage), nameof(CanNext), nameof(DisplayedConversationMessages), nameof(HasDisplayedConversationContent), nameof(LeadingKoraEntries) })
             { OnPropertyChanged(name); }
         }
         finally { notifying = previous; }

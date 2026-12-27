@@ -66,7 +66,7 @@ public sealed partial class AdaptiveInteractionTests
             view.IsConversationPresented.Should().BeTrue(f.Model.Status);
             question.IsEffectivelyVisible.Should().BeTrue(f.Model.Status);
             f.Model.SessionDeletePrompt.Should().Contain(target.Metadata!.Name.Value);
-            f.Model.SessionDeleteReviewText.Should().Contain("haven't sent");
+            f.Model.SessionDeleteReviewText.Should().Be("You can't undo this.", "the ordinary question omits the unsent-message warning");
             f.Model.HasSessionDeleteReview.Should().BeTrue();
             var cancel = question.FindControl<Button>("CancelSessionDelete")!;
             cancel.IsFocused.Should().BeTrue();

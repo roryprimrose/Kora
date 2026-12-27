@@ -55,7 +55,7 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
     private int checkIntervalHours = MaintenanceSettings.DefaultIntervalHours;
     private MaintenanceSettings? savedSettings;
     private string? preferenceError;
-    private string message = "Updates have not been checked. Release checks are off by default; enable public GitHub release checks in Maintenance to check for updates.";
+    private string message = "Kora hasn't checked for updates yet.";
     private IMaintenanceCommands? cachedCommands;
     private Func<bool> nativeCachedAdmission = static () => true;
 
@@ -362,6 +362,29 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
     public ReleaseAvailability Availability => result?.Status ?? ReleaseAvailability.Unknown;
     public ReleaseCheck? LastVerified => lastVerified;
     public DateTimeOffset? NextCheck => nextCheck;
+
+    public string NextCheckText
+    {
+        get
+        {
+            if (!networkEnabled)
+            {
+                return "Update checks are off, so none are scheduled. To check for updates, turn on Check for updates on GitHub at startup and regularly.";
+            }
+            if (busy) { return "Checking for updates now."; }
+            if (preferencesSaving) { return "Update checks wait until your update settings finish saving."; }
+            if (disposed || !admitted())
+            {
+                return "Update checks are on hold during a protected call, while private content is hidden or while this copy of Kora isn't the active one. You can check once that ends.";
+            }
+            var earliest = nextCheck.GetValueOrDefault();
+            if (earliest <= time.GetUtcNow()) { return "You can check for updates now."; }
+            return automaticChecksSuspended
+                ? "Automatic checks are paused because privacy or a call held one back. The earliest you can check is "
+                    + LocalTimeDisplay.Format(earliest) + "."
+                : "Next automatic check: " + LocalTimeDisplay.Format(earliest) + ". You can't check sooner.";
+        }
+    }
     public bool IsStale => lastVerified is null || time.GetUtcNow() - lastVerified.VerifiedAt!.Value >= Freshness
         || result?.VerifiedAt is null;
     public string VerificationStatus => lastVerified is { } verified
@@ -508,8 +531,8 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
             checkIntervalHours = settings.CheckIntervalHours;
             if (networkEnabled) { nextCheck = time.GetUtcNow(); }
             message = networkEnabled
-                ? "Saved metadata checks enabled. Startup check waits for host initialization and current host/privacy/call admission."
-                : "Saved maintenance network access is off. No startup or periodic checks are scheduled.";
+                ? "Kora hasn't checked for updates yet. It checks once it has finished starting, unless privacy or a call holds the check back."
+                : "Kora hasn't checked for updates yet.";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
         {
@@ -967,6 +990,7 @@ public sealed partial class MaintenanceViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(PreferencesStatus));
         OnPropertyChanged(nameof(Availability));
         OnPropertyChanged(nameof(NextCheck));
+        OnPropertyChanged(nameof(NextCheckText));
         OnPropertyChanged(nameof(LastVerified));
         OnPropertyChanged(nameof(IsStale));
         OnPropertyChanged(nameof(VerificationStatus));

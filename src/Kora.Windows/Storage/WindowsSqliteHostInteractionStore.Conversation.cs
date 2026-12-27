@@ -127,7 +127,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
                 RequireFreshMetadataIntent(intent);
                 var session = RequireSession(connection, control.SessionId);
                 var previous = ReadConversationDraft(connection, control.SessionId);
-                if (control.Origin != RequestOrigin.LocalUi || control.InvocationId is not null || session.State != 0
+                if (control.Origin != RequestOrigin.LocalUi || control.InvocationId is not null
+                    || session.State != 0 && (session.State != 1 || !expected.AllowsArchivedClose(body))
                     || session.Authority != expected.Session || previous != expected.Draft
                     || expected.ExpectedTarget is { } target
                         && target != new SessionWorkspaceEntry(session.Authority, ReadMetadata(connection, control.SessionId))

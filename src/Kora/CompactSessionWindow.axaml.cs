@@ -6,7 +6,6 @@ namespace Kora;
 internal sealed partial class CompactSessionWindow : Window
 {
     internal event EventHandler? SessionsRequested;
-    internal event EventHandler? NewRequestRequested;
     internal Task ConversationOperation { get; private set; } = Task.CompletedTask;
     internal Task ConversationCancellationOperation { get; private set; } = Task.CompletedTask;
 
@@ -17,7 +16,6 @@ internal sealed partial class CompactSessionWindow : Window
         _ = new NativeDraftWrapping(this, ConversationComposer, WrapDraftText, model, model.CaptureDraftPresentationEligibility);
         owner.Attach(this);
         Sessions.Click += (_, _) => SessionsRequested?.Invoke(this, EventArgs.Empty);
-        NewRequest.Click += (_, _) => NewRequestRequested?.Invoke(this, EventArgs.Empty);
         ReadConversation.Click += async (_, _) => await (ConversationOperation = model.ReadConversationAsync());
         NewConversationUpdates.Click += async (_, _) =>
         {

@@ -9,6 +9,7 @@ using Avalonia.VisualTree;
 
 using Kora.Application.Presentation;
 using Kora.Application.ViewModels;
+using Kora.Core.Conversation;
 using Kora.Core.Presentation;
 using Kora.Core.Context;
 using Kora.Controls;
@@ -30,6 +31,8 @@ public sealed partial class DetailContentView : UserControl
     private readonly CheckBox disclosure;
     private readonly StackPanel renderedDocument;
     private readonly ScrollViewer renderedViewport;
+    private readonly string renderStatus;
+    private readonly bool messageDetails;
     private bool cleared;
     private DetailReadingPosition? pendingReadingPosition;
     private readonly NamedTextBlock findSpan;
@@ -149,38 +152,51 @@ public sealed partial class DetailContentView : UserControl
         }
         if (typographyHost is not null) { NativeReaderTypography.Bind(reader, typographyHost); }
         if (typographyHost is not null) { NativeReaderTypography.Bind(findSpan, typographyHost); }
+        messageDetails = content.ConversationMessage is not null || content.Origin == DetailContentOrigin.FinalizedResponse;
         Required<TextBlock>("DetailTitle").Text = content.Title;
-        Required<TextBlock>("ProvenanceLabel").Text =
-            $"Origin: {content.Origin} · Sensitivity: {content.Sensitivity} · {content.Provenance}";
-        Required<TextBlock>("ReferenceLabel").Text =
-            $"Item: {content.Reference.ItemId.Value:D} · Revision: {content.Reference.Revision} · Not session authority"
-            + (content.HistorySession is { } session ? $" · Retained session: {session.Value:D}" : string.Empty);
-        Required<TextBlock>("DigestLabel").Text = $"SHA-256: {content.Digest} · UTF-8 bytes: {content.Utf8Bytes}";
+        var provenance = Required<TextBlock>("ProvenanceLabel");
+        provenance.Text = messageDetails ? content.Provenance
+            : $"Origin: {content.Origin} · Sensitivity: {content.Sensitivity} · {content.Provenance}";
         if (content.ConversationMessage is { } message)
         {
-            Required<TextBlock>("ReferenceLabel").Text +=
-                $" · Retained session: {message.Request.SessionId.Value:D} · Original request: {message.Request.RequestId.Value:D}"
-                + $" · Original task: {message.Request.TaskId.Value:D} · Sequence: {message.Sequence}"
-                + $" · Submitted: {LocalTimeDisplay.Format(message.SubmittedAt)} · Original generation: {message.Generation.Value}";
+            var submitted = LocalTimeDisplay.Format(message.SubmittedAt);
+            Required<TextBlock>("DetailTitle").Text += content.Origin == DetailContentOrigin.RetainedConversation
+                ? $" · {submitted}" : $" · Requested {submitted}";
+            if (content.Origin is DetailContentOrigin.RetainedConversation or DetailContentOrigin.RetainedAssistant)
+            {
+                provenance.IsVisible = content.Origin == DetailContentOrigin.RetainedAssistant && message.IsOnDeviceAnswer;
+                provenance.Text = provenance.IsVisible ? ConversationResponse.OnDeviceAnswerNotice : null;
+            }
             var host = Required<TextBlock>("ConversationHostLabel");
             host.IsVisible = true;
             host.Text = state.HostText;
             var assistant = Required<TextBlock>("ConversationAssistantLabel");
             assistant.IsVisible = content.Origin is not (DetailContentOrigin.RetainedAssistant or DetailContentOrigin.RetainedAnswerContext)
                 && message.AssistantResponse is not null;
-            assistant.Text = !assistant.IsVisible || message.AssistantResponse is not { } answer ? string.Empty
-                : $"ASSISTANT - finalized local answer | host turn {answer.Provenance.Turn.Value:D}\n" + state.AssistantText;
+            assistant.Text = !assistant.IsVisible ? string.Empty
+                : "Saved assistant answer\n" + (message.IsOnDeviceAnswer ? ConversationResponse.OnDeviceAnswerNotice + "\n" : "")
+                    + state.AssistantText;
             Required<CheckBox>("FindHostToggle").IsVisible = true;
-            Required<TextBlock>("CopyPolicyLabel").Text = "Passive retained conversation Details grant no clipboard/export disclosure authority. Exact-source and selection copy are blocked.";
+        }
+        if (messageDetails)
+        {
+            Required<StackPanel>("CopyActions").IsVisible = false;
             Required<Button>("CopySource").IsEnabled = false;
             Required<Button>("CopyAll").IsEnabled = false;
             Required<Button>("CopySelection").IsEnabled = false;
         }
-        Required<TextBlock>("RendererStatus").Text = state.Status;
-        disclosure.IsVisible = content.ConversationMessage is null && content.Sensitivity == DetailSensitivity.DisclosureConfirmationRequired;
+        renderStatus = result.Status;
+        var displayInfo = Required<NamedTextBlock>("RendererStatus");
+        displayInfo.IsVisible = result.IsFallback || !messageDetails;
+        displayInfo.Text = displayInfo.IsVisible ? renderStatus : null;
+        disclosure.IsVisible = !messageDetails && content.Sensitivity == DetailSensitivity.DisclosureConfirmationRequired;
+        var singleView = messageDetails && (result.IsFallback || content.Kind == DetailContentKind.PlainText
+            && string.Equals(content.Source, result.SemanticText, StringComparison.Ordinal));
+        source.IsVisible = readingText.IsVisible = !singleView;
         source.IsCheckedChanged += (_, _) =>
         {
             pendingReadingPosition = null;
+            reader.ClearSelection();
             state.SetSource(source.IsChecked == true);
         };
         readingText.IsCheckedChanged += (_, _) => { pendingReadingPosition = null; Refresh(); };
@@ -258,7 +274,11 @@ public sealed partial class DetailContentView : UserControl
         Refresh();
     }
 
-    internal void FocusReader() => source.Focus();
+    internal void FocusReader()
+    {
+        if (reader.IsVisible) { reader.Focus(); }
+        else { source.Focus(); }
+    }
 
     internal void BindDetailCopyVoice(MainViewModel host,
         Func<int?, int, DetailCopyRepresentation, DetailCopyMetadata?> inspect,
@@ -393,16 +413,30 @@ public sealed partial class DetailContentView : UserControl
         if (!string.Equals(search.Text ?? string.Empty, state.SearchQuery, StringComparison.Ordinal)) { search.Text = state.SearchQuery; }
         findSpan.Text = state.MatchStart < 0 ? null : state.FindText.Substring(state.MatchStart, state.MatchLength);
         findSpan.IsVisible = state.MatchStart >= 0;
-        Required<NamedTextBlock>("FindSummary").Text = state.FindSummary;
+        var hasQuery = state.SearchQuery.Length > 0;
+        Required<WrapPanel>("FindActions").IsVisible = hasQuery;
+        Required<TextBlock>("FindHint").IsVisible = hasQuery && state.MatchCount is null;
+        var summary = Required<NamedTextBlock>("FindSummary");
+        summary.Text = state.FindSummary;
+        summary.IsVisible = state.MatchCount is not null;
         Required<Button>("NextMatch").IsEnabled = state.CanNavigateFind;
         Required<Button>("PreviousMatch").IsEnabled = state.CanNavigateFind;
-        Required<Button>("RevealMatch").IsEnabled = state.FindAvailable && !state.FindHost && state.MatchStart >= 0;
-        var structured = !state.IsSource && readingText.IsChecked != true
+        var reveal = Required<Button>("RevealMatch");
+        reveal.IsEnabled = state.FindAvailable && !state.FindHost && state.MatchStart >= 0;
+        Required<Button>("CancelFind").IsVisible = state.MatchCount is not null;
+        var structured = source.IsVisible && !state.IsSource && readingText.IsChecked != true
             && state.RenderState == DetailRenderState.Rendered;
+        if (structured && reader.IsVisible)
+        {
+            revealedMatch = null;
+            reader.ClearSelection();
+        }
         renderedViewport.IsVisible = structured;
         reader.IsVisible = !structured;
         wrapText.IsVisible = !structured;
-        Required<TextBlock>("RenderStatus").Text = state.Status;
+        var feedback = Required<NamedTextBlock>("RenderStatus");
+        feedback.IsVisible = !string.Equals(state.Status, renderStatus, StringComparison.Ordinal);
+        feedback.Text = feedback.IsVisible ? state.Status : null;
     }
 
     private void CancelLiteralFind(bool clearQuery)
@@ -436,7 +470,7 @@ public sealed partial class DetailContentView : UserControl
         if (cleared || !state.FindAvailable) { RequestClose(); return; }
         if (state.FindHost || state.MatchStart < 0)
         {
-            state.ReportStatus("Reader reveal unavailable: choose a current body match with Find first, Next or Previous. Separate HOST matches stay in their own observation.");
+            state.ReportStatus("Choose a match in the message to show it in the reader. Request status matches stay in the status note.");
             return;
         }
         var generation = state.Generation;
@@ -565,7 +599,8 @@ public sealed partial class DetailContentView : UserControl
                 else { state.ReportStatus("Focus the continuous content reader and select text before copying."); }
                 break;
             case DetailKeyboardNavigation.Action.BlockCut:
-                state.ReportStatus("This passive reader cannot cut content; use Copy selection.");
+                state.ReportStatus(messageDetails ? "You can’t cut or copy text from message details."
+                    : "This passive reader cannot cut content; use Copy selection.");
                 break;
             case DetailKeyboardNavigation.Action.BlockPaste: BlockClipboardRead(sender, eventArgs); break;
             case DetailKeyboardNavigation.Action.SelectContent:
@@ -577,7 +612,10 @@ public sealed partial class DetailContentView : UserControl
                 if (state.FindAvailable) { search.Focus(); }
                 else { RequestClose(); }
                 break;
-            case DetailKeyboardNavigation.Action.ToggleSource: source.IsChecked = source.IsChecked != true; break;
+            // Single-view Details have no source switch, so the shortcut leaves Find and the selection alone.
+            case DetailKeyboardNavigation.Action.ToggleSource:
+                if (source.IsVisible) { source.IsChecked = source.IsChecked != true; }
+                break;
             case DetailKeyboardNavigation.Action.PreviousMatch: Find(SnapshotFindDirection.Previous); break;
             case DetailKeyboardNavigation.Action.NextMatch: Find(SnapshotFindDirection.Next); break;
             case DetailKeyboardNavigation.Action.Close: RequestClose(); break;
@@ -587,7 +625,8 @@ public sealed partial class DetailContentView : UserControl
     private void BlockAutomaticCopy(object? sender, RoutedEventArgs eventArgs)
     {
         eventArgs.Handled = true;
-        state.ReportStatus("Automatic copy is disabled. Use native Copy all, Copy selection or Copy original text with the disclosure gate.");
+        state.ReportStatus(messageDetails ? "You can’t copy text from message details."
+            : "Automatic copy is disabled. Use native Copy all, Copy selection or Copy original text with the disclosure gate.");
     }
 
     private void BlockClipboardRead(object? sender, RoutedEventArgs eventArgs)
@@ -623,7 +662,7 @@ public sealed partial class DetailContentView : UserControl
         findSpan.IsVisible = false;
         Required<Button>("RevealMatch").IsEnabled = false;
         disclosure.IsChecked = false;
-        foreach (var name in new[] { "DetailTitle", "ProvenanceLabel", "ReferenceLabel", "DigestLabel", "ConversationHostLabel", "ConversationAssistantLabel", "RendererStatus", "RenderStatus", "FindSummary" })
+        foreach (var name in new[] { "DetailTitle", "ProvenanceLabel", "ConversationHostLabel", "ConversationAssistantLabel", "RendererStatus", "RenderStatus", "FindSummary" })
         {
             Required<TextBlock>(name).Text = string.Empty;
         }

@@ -620,7 +620,7 @@ confirmation step is removed, and only for this native route.
   and each response keeps its own provenance.
 - **Exclusions.** Voice, typed exact commands and model tool proposals keep
   readback or review and separate confirmation. Composers without an exact
-  session, such as New request or Auto-route, show no picker.
+  session, such as Auto-route, show no picker.
 - **Uncertainty.** An unknown audit, save or readback outcome uses the existing
   durable hold and inspection recovery; the chip shows the held state, not
   either value as current.

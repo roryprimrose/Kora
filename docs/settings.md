@@ -43,8 +43,8 @@ Open Settings by:
 - saying **"Kora, open settings"**; or
 - entering **open settings** as a typed command.
 
-Search by words or a setting ID. IDs start with `settings.` and follow the
-sections on the left, for example `settings.appearance.startup.autostart`.
+Search by words or a setting ID, for example `settings.appearance.startup.autostart`.
+An ID stays the same if its setting moves to a different section.
 Enter a whole leading path such as `settings.appearance.presence` to show that
 section only. `settings.readiness` opens Readiness. Old IDs no longer work;
 your saved preferences are unchanged. Use **Copy Setting ID** in a setting's
@@ -67,7 +67,7 @@ focus has a distinct accent outline. The larger click target, setting-specific
 tooltip and menu behavior are unchanged. When inspection is allowed but changes
 are unavailable, Refresh remains accessible while Reset stays disabled.
 
-**Automatic voice replies**, under **Speech and audio**, is one device-local
+**Automatic voice replies**, under **Speech & audio > Voice requests**, is one device-local
 setting, default **On**, for eligible clarification replies and spoken send or
 cancel after destination readback. An explicit saved **Off** in either former
 setting is preserved as **Off**; never-set preferences become **On**. It never
@@ -76,13 +76,13 @@ Native controls remain available; this setting grants neither microphone
 consent nor hosted disclosure approval.
 See [the complete review interaction](session-routing.md#optional-spoken-send-or-cancel).
 
-**Sending while an answer is running**, under **Speech and audio**, sets separate
+**Sending while an answer is running**, under **Sessions > Sending**, sets separate
 device-local defaults for the **Send** button and for voice, both **Queue** by
 default. **Stop and send** stops the running answer and sends the new message
 next. The arrow beside Send, or a leading spoken "stop and …" or "queue this …",
 chooses for one message. See [sending while an answer is running](#sending-while-an-answer-is-running).
 
-**Suggest where voice requests go**, under **Speech and audio**, is a separate
+**Suggest where voice requests go**, under **Speech & audio > Voice requests**, is a separate
 device-local opt-in, default **Off**. When Kora has no foreground session, On permits
 the unchanged voice request and one bounded permitted Active-session metadata page
 to reach a qualified LOCAL model without tools, history or memory. The last
@@ -98,7 +98,7 @@ unconfirmed saved values leave advice unavailable. This preference grants no
 microphone, hosted-provider, conversation-history or submission authority.
 See [destination review](session-routing.md#choose-acknowledge-correct-submit).
 
-**Where voice requests go**, under **Speech and audio**, balances continuing a
+**When voice requests continue a session**, under **Speech & audio > Voice requests**, balances continuing a
 stale session against creating many small sessions. It applies only to voice requests
 when no Kora session is foreground:
 
@@ -129,7 +129,9 @@ the row wraps rather than clipping at narrower widths. List-management actions
 use compact toolbars. These styles apply only to Settings, not approval or
 recovery dialogs.
 
-Seconds fields share a number-only input with visible up/down buttons. Their nearby help and accessible names identify seconds; units are not placed inside the editable number.
+Under **Speech & audio > Capture timing**, the four fields show **seconds**
+beside the number. Press Enter or leave a field to apply a valid value to future
+voice input. Each field keeps its own range and reset action.
 
 Waiting/running task limits, volume, Windows voice speed and record-retention
 periods use whole-number fields with the existing domain limits. Up and Down
@@ -262,7 +264,7 @@ This feature does not enable ambient name listening, capture during speech playb
 
 ## Enter sends the message
 
-In **Settings > Speech & audio > Input**, **Enter sends the message** is on by default.
+In **Settings > Sessions > Sending**, **Enter sends the message** is on by default.
 Press **Enter** to use the same **Send** action as the button. **Shift+Enter** adds a new line without sending.
 Turn the setting off to make plain **Enter** add a new line instead. The change applies immediately
 to Chat in the workbench, the Chat window and the separate Compact conversation composer, and is saved for the next launch.
@@ -274,7 +276,7 @@ Pasting multiline text remains an edit, not a send. Existing send availability, 
 
 ## Sending while an answer is running
 
-When you send a message while the same conversation is still answering, Kora either **queues** it or **stops the running answer and sends** it. In **Settings > Speech & audio**, the **Sending while an answer is running** card sets two device-local defaults, both **Queue** until you change them:
+When you send a message while the same conversation is still answering, Kora either **queues** it or **stops the running answer and sends** it. In **Settings > Sessions > Sending**, the **Sending while an answer is running** card sets two device-local defaults, both **Queue** until you change them:
 
 - **Send button** - used by **Send**, **Ctrl+Enter** and plain **Enter** when Enter-to-send is on.
 - **Voice** - used by push-to-talk dictation into a conversation and by spoken requests routed to a conversation.
@@ -445,10 +447,9 @@ Voice-consent persistence runs on a worker. Withdrawal invalidates capture and s
 
 ## Read-only audit shortening preview
 
-In **Settings > Logging**, explicitly select **Proposed security record storage
-days**, then **Preview affected security records**. The value
-must be 30–365 days and shorter than the current confirmed saved/default value.
-Selecting or previewing does not Save or change existing records.
+In **Settings > Logging**, enter a shorter period in **Keep security records**
+to preview the effect. Choose 30–365 days. Pressing Enter or leaving the field
+saves a valid change for new records. The preview doesn't change existing records.
 
 The result separately reports required-authority audit and diagnostic-audit
 projection status, newly-due count and affected committed/proposed-due UTC
@@ -459,7 +460,7 @@ zero; no truncated count is shown. No event content or identities are displayed.
 
 Edits, Refresh, saved preference/store changes, private/lock/owner/desktop/call
 changes, cancellation, failure and closing Settings retire the preview. It also
-expires after 30 seconds; explicitly Preview again. There is no automatic scan.
+expires after 30 seconds. Opening Settings alone doesn't start a preview.
 **Apply-now, audit deletion and pruning remain unavailable.** Existing future-only
 Save/Reset controls are separate and unchanged.
 
@@ -475,6 +476,11 @@ This does not change speech/listening/captions, call/privacy policy, approval au
 ## Per-session retention status and hold
 
 ### Read-only hypothetical policy preview
+
+**Settings > Sessions** identifies the current limits as defaults or saved
+on this device. If the limits aren't confirmed, don't rely on the numbers
+shown. Choose **Refresh** from the **Archive and delete inactive sessions**
+gear menu before editing.
 
 In **Settings > Sessions**, change the archive or deletion days. The sessions the new limits would affect are previewed under the fields, and the change is saved when you press Enter or leave the field. The proposal must have archive before deletion, within the existing 1-365 day policy bounds.
 
@@ -547,8 +553,8 @@ is delivered; [single-conversation apply-now](#exact-existing-session-controls) 
 
 ## SQLite diagnostic retention
 
-**Settings > Logging** provides **Refresh diagnostic settings** and **Save
-diagnostic storage limit**; the card's top-right cog offers **Reset diagnostic
+In **Settings > Logging**, the **Keep diagnostic records** gear menu offers
+**Refresh** and **Reset diagnostic
 storage to 30 days**. The single `settings.logging.diagnostics.sqlite-diagnostic-retention-days` option accepts
 an exact integer **1–365**, default/reset **30**. Discovery/status shows saved or
 default provenance, desired/effective days, fresh revisions and explicit recovery.
@@ -575,13 +581,13 @@ explicitly repair and refresh. No silent default or automatic marker clearing.
 Ordinary SQLite delivery reports an explicit gap while independent file and
 required audit paths remain separate.
 
-The separate **Preview a shorter diagnostic storage period** section lets you
-choose fewer days and select **Preview affected diagnostic records**. Choosing
-days alone does not scan or save. The preview separately counts diagnostic
+Enter fewer days in **Keep diagnostic records** to preview the effect. Pressing
+Enter or leaving the field saves a valid change for new records.
+The preview separately counts diagnostic
 records, activity records and activity connections that would become due at the
 preview time. Security records and sessions are excluded. Incomplete or
 unavailable checks show no count for that source; the preview expires after
-30 seconds and can be cancelled or cleared. It never saves settings or deletes
+30 seconds. The preview itself never saves settings or deletes
 records, and does not guarantee complete conversations or permanent removal
 from storage. Save and Reset still affect new records only.
 
@@ -593,8 +599,7 @@ explicit action.
 
 ## Future-only audit retention
 
-**Settings > Logging** also provides **Refresh security record settings** and
-**Save security record storage limit**; the card's top-right cog offers
+In **Settings > Logging**, the **Keep security records** gear menu offers **Refresh** and
 **Reset security record storage to 90 days**. `settings.logging.security-audit.audit-retention-days` admits
 canonical integers **30–365**, default/reset **90**; typed/current-name
 ACTIVATED get/status/set/reset use this same workflow. `list logging settings`
@@ -805,9 +810,9 @@ Exact operation grants and session permission levels remain separate and unchang
 
 ## Permission grants
 
-Open **Permissions** in the sidebar for decisions that apply across conversations on this device: **Always**, **Never**, persistent file access and website rules. The number beside each type counts matching entries on the current page. Expand a type to see its entries.
+Open **Permissions** in the sidebar for decisions that apply across conversations on this device: **Always**, **Never**, persistent file access and website rules. Kora lists only the types that have entries on the current page; the number beside each type counts them. Expand a type to see its entries. If nothing is saved, Kora says so once and explains that choosing **Always** when Kora asks about an action saves it here. If the list can't be read, Kora says that instead of showing an empty list.
 
-For one active conversation, choose the **Conversation permissions** shield in Chat or **Permissions...** from its menu. Chat expands to show a **Permissions** tab in Details. It shows only that conversation's current permissions and updates as they change. **View script** opens another tab. Closing a tab doesn't remove a permission. Choose **Manage saved permissions** to switch to device-wide decisions.
+For one active conversation, choose the **Conversation permissions** shield in Chat or right-click the conversation in the session list and choose **Permissions...**. Chat expands to show a **Permissions** tab in Details. It shows only that conversation's current permissions and updates as they change. It also says what the conversation's permission level does: with **Review all** or **Model review**, these permissions are used before Kora asks; with **Approve all**, eligible actions run without asking, each is recorded, and Kora still asks before running a script it wrote. **View script** opens another tab. Closing a tab doesn't remove a permission. Choose **Manage saved permissions** to switch to device-wide decisions.
 
 Permissions shows current saved decisions, including refusals. It doesn't list one-time, expired or removed permissions. **Always** and **Never** stay saved when you delete the conversation. [Remove the permission](#exact-operation-grants) to end that choice. Conversation-only permissions end with their conversation.
 
@@ -833,15 +838,15 @@ website or script they cover, under **Programs**, **Websites** or
 **Scripts**. Scripts can't use files or folders yet, so they never ask about them;
 file access rules are described under
 [Script file-access rules](#script-file-access-rules). A **Never** choice shows the stored
-scope **Never**. Choices for this session appear when you open
-**Permissions...** from that session. Revoke a record to have Kora ask
+scope **Never**. To see choices for the current session, select the
+**Conversation permissions** shield in Chat. Revoke a record to have Kora ask
 again next time; revoking doesn't undo anything a script already did. In a
 session set to **Approve all**, scripts aren't asked about, but **Never** choices
 still refuse.
 
 ### URI permission rules
 
-Choose **+** beside **Websites**, even if the section is collapsed. A rule matches an address; it doesn't give Kora permission to read the page. Enter an HTTP or HTTPS pattern such as `https://*.example.com/*` and choose **Add** or **Cancel**. Use `*` for a whole part of the host name. Don't include credentials or fragments. A dimmed **+** on another type means Kora needs a specific request before you can decide.
+Choose **Add website address rule** above the list. A rule matches an address; it doesn't give Kora permission to read the page. Enter an HTTP or HTTPS pattern such as `https://*.example.com/*` and choose **Add** or **Cancel**. Use `*` for a whole part of the host name. Don't include credentials or fragments. Other permission types are saved only when you answer a specific request, so they have no add button.
 
 To remove one rule, choose **Remove…** on its row, review the address and choose **Remove website rule** or **Cancel**. **Clear all website rules** in the editor affects only address patterns on this device. It doesn't remove other permissions, stop running work or undo past actions.
 

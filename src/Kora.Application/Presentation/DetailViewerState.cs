@@ -56,9 +56,7 @@ public sealed class DetailViewerState : ObservableObject
     public bool FindAvailable => CanFind();
     public bool CanNavigateFind => FindAvailable && selected is not null;
     public string HostText => !CanRead() || content!.ConversationMessage is not { } message ? string.Empty
-        : $"Separate HOST observation: {message.Outcome?.ToString() ?? "Pending / inspect task recovery"}"
-            + $" · Reason: {message.Reason?.ToString() ?? "None recorded"} · Task status: {message.ExpectedTaskState}"
-            + " · Not an assistant answer or execution permission.";
+        : "Status: " + ConversationMessageStatus.Describe(message);
     public string FindText => findHost ? HostText : ActiveText;
     public string AssistantText => !CanRead() || content!.Origin == DetailContentOrigin.RetainedAnswerContext
         ? string.Empty : content.ConversationMessage?.AssistantResponse?.Body ?? string.Empty;
@@ -139,7 +137,7 @@ public sealed class DetailViewerState : ObservableObject
         if (host && content!.ConversationMessage is null)
         {
             CancelFind();
-            ReportStatus("Separate typed HOST Details are unavailable for this admitted snapshot.");
+            ReportStatus("This item has no request status. Use Find to search the text instead.");
             return;
         }
         findHost = host;

@@ -130,10 +130,8 @@ internal sealed partial class SessionsViewModel
             memoryContextRequest = string.Empty;
             memoryContextOutcome = receipt.Message.AssistantResponse is { } answer
                 ? $"{AssistantNameDisplay.Current.Name}\n" + answer.Body
-                : $"{AssistantNameDisplay.Current.Name} didn't answer (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ").";
-            conversationStatus = receipt.Message.AssistantResponse is null
-                ? $"{AssistantNameDisplay.Current.Name} didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
-                : string.Empty;
+                : TerminalConversationStatus(receipt);
+            conversationStatus = receipt.Message.AssistantResponse is null ? memoryContextOutcome : string.Empty;
         }
         finally { RetireMemoryContext(clearOutcome: false); }
     }, submission: true, requireOriginalInput: deviceProfileMemory);

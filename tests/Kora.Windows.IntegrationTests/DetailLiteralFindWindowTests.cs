@@ -21,6 +21,13 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class DetailLiteralFindWindowTests
 {
+    private static readonly string[] HiddenOnOpeningMessage =
+    [
+        "RenderStatus", "SourceToggle", "ReadingTextToggle", "CopySelection", "CopyAll", "CopySource",
+        "DisclosureConfirmation", "FirstMatch", "NextMatch", "PreviousMatch", "CancelFind", "ClearFind",
+        "RevealMatch", "FindSummary",
+    ];
+
     [Fact]
     public Task ActivatedFindUsesTheNativeOwnedBufferButCannotRetargetActivityHistory() => HeadlessSession.RunAsync(async () =>
     {
@@ -30,6 +37,8 @@ public sealed class DetailLiteralFindWindowTests
         await ClipboardLiteralFindWindowTests.AdmitFindVoice(native);
         var owner = new Window { Width = 900, Height = 1000 };
         using var editor = new CustomizationView(static _ => { }, native.Main, owner);
+        editor.SetSource(new("file.example", Kora.Core.Customizations.CustomizationKind.Instruction,
+            Kora.Core.Customizations.CustomizationScope.Kora, "example", "owned", "example.instructions.md"), recovery: false);
         editor.BindBufferFind(() => static () => true, native.Main);
         owner.Content = editor;
         owner.Show();
@@ -276,6 +285,56 @@ public sealed class DetailLiteralFindWindowTests
         finally { window.ClearAndClose(); }
     });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task MessageOpensOnExactTextWithOnlyRelevantActionsAndPersistentFallback(bool available) =>
+        HeadlessSession.RunAsync(() =>
+        {
+            var content = Content();
+            var state = new DetailViewerState(content);
+            var result = new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance, available: available)
+                .Render(content.Source, content.Kind);
+            state.CompleteRender(state.Generation, result.SemanticText, result.Status, result.IsFallback);
+            var window = new DetailWindow(state, result, (_, _, _, _) => throw new InvalidOperationException("No clipboard authority."))
+            { Width = 640, Height = 500 };
+            window.Show();
+            try
+            {
+                window.UpdateLayout();
+                var reader = Required<TextBox>(window, "ContentReader");
+                reader.IsEffectivelyVisible.Should().BeTrue();
+                reader.Text.Should().Be(content.Source);
+                reader.Bounds.Height.Should().BeGreaterThan(window.Bounds.Height / 2);
+                reader.Bounds.Bottom.Should().BeLessThanOrEqualTo(Required<ScrollViewer>(window, "ActionsViewport").Bounds.Top);
+                var chrome = string.Join("\n", window.GetVisualDescendants().OfType<TextBlock>()
+                    .Where(block => block.IsEffectivelyVisible).Select(block => block.Text));
+                chrome.Should().Contain(content.Title).And.NotContain(content.Provenance).And.NotContain(content.Reference.ItemId.Value.ToString("D"))
+                    .And.NotContain(content.Digest).And.NotContain("Revision:").And.NotContain("UTF-8 bytes:");
+                Required<TextBlock>(window, "ProvenanceLabel").IsEffectivelyVisible.Should().BeFalse();
+                Required<TextBlock>(window, "ConversationHostLabel").GetVisualAncestors().Should()
+                    .Contain(Required<ScrollViewer>(window, "ActionsViewport"));
+                var warning = Required<NamedTextBlock>(window, "RendererStatus");
+                warning.IsEffectivelyVisible.Should().Be(!available);
+                if (!available) { warning.Text.Should().Be(result.Status); }
+                foreach (var name in HiddenOnOpeningMessage)
+                {
+                    Required<Control>(window, name).IsEffectivelyVisible.Should().BeFalse(name);
+                }
+                Required<TextBox>(window, "SearchInput").Text = "alpha";
+                Required<Button>(window, "FirstMatch").IsEffectivelyVisible.Should().BeTrue();
+                Click(window, "FirstMatch");
+                Required<Button>(window, "NextMatch").IsEffectivelyVisible.Should().BeTrue();
+                Required<Button>(window, "RevealMatch").IsEffectivelyVisible.Should().BeTrue();
+                Click(window, "ClearFind");
+                Required<Button>(window, "NextMatch").IsEffectivelyVisible.Should().BeFalse();
+                state.ReportStatus("The clipboard copy failed.");
+                Required<NamedTextBlock>(window, "RenderStatus").Text.Should().Be(state.Status);
+                warning.IsEffectivelyVisible.Should().Be(!available);
+            }
+            finally { window.ClearAndClose(); }
+        });
+
     [Fact]
     public Task ExactUserAndSeparateTypedHostNavigationIsInertNonwrappingAndNeverCopies() => HeadlessSession.RunAsync(() =>
     {
@@ -327,14 +386,17 @@ public sealed class DetailLiteralFindWindowTests
             summaryPeer.GetName().Should().Contain("0 matches");
             Required<CheckBox>(window, "FindHostToggle").IsChecked = true;
             summary.Text.Should().Contain("Count unavailable");
-            query.Text = "HOST";
+            query.Text = "Check work";
             Click(window, "FirstMatch");
-            span.Text.Should().Be("HOST");
+            span.Text.Should().Be("Check work");
             summaryPeer.GetName().Should().Contain("Match 1 of 1");
             Required<TextBox>(window, "ContentReader").Text.Should().Be(admitted.Source);
-            Required<TextBlock>(window, "ConversationHostLabel").Text.Should().Be(state.HostText);
+            var displayed = Required<TextBlock>(window, "ConversationHostLabel").Text!;
+            displayed.Should().Be(state.HostText).And.NotContain("HOST").And.NotContain("IntentRecorded");
+            state.MatchStart.Should().Be(displayed.IndexOf("Check work", StringComparison.Ordinal));
+            displayed.Substring(state.MatchStart, state.MatchLength).Should().Be(span.Text);
             Click(window, "CancelFind");
-            query.Text.Should().Be("HOST");
+            query.Text.Should().Be("Check work");
             query.IsFocused.Should().BeTrue();
             span.Text.Should().BeNull();
             summary.Text.Should().Contain("Count unavailable");
@@ -397,8 +459,13 @@ public sealed class DetailLiteralFindWindowTests
         var result = new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance).Render(content.Source, content.Kind);
         var window = new DetailWindow(state, result, (_, _, _, _) => throw new InvalidOperationException("No clipboard authority."));
         window.Show();
+        var reader = Required<TextBox>(window, "ContentReader");
+        reader.Focus().Should().BeTrue();
+        reader.SelectionStart = 0;
+        reader.SelectionEnd = 5;
         Required<TextBox>(window, "SearchInput").Text = "alpha";
         Click(window, "FirstMatch");
+        reader.SelectedText.Should().Be("ALPHA");
         if (string.Equals(reason, "close", StringComparison.Ordinal)) { window.Close(); }
         else
         {
@@ -416,7 +483,8 @@ public sealed class DetailLiteralFindWindowTests
         window.IsVisible.Should().BeFalse();
         state.Content.Should().BeNull();
         state.SearchQuery.Should().BeEmpty();
-        Required<TextBox>(window, "ContentReader").Text.Should().BeEmpty();
+        reader.Text.Should().BeEmpty();
+        reader.SelectedText.Should().BeEmpty();
         Required<TextBlock>(window, "ConversationHostLabel").Text.Should().BeEmpty();
         Required<NamedTextBlock>(window, "FindSpan").Text.Should().BeNull();
         Required<NamedTextBlock>(window, "FindSummary").Text.Should().BeEmpty();
@@ -455,7 +523,7 @@ public sealed class DetailLiteralFindWindowTests
             DateTimeOffset.UnixEpoch, body, null, null);
         return new(new(new(message.Request.RequestId.Value), 1), DetailContentKind.PlainText,
             DetailContentOrigin.RetainedConversation, DetailSensitivity.DisclosureConfirmationRequired,
-            "Original USER", "Private retained original", message.Body, conversationMessage: message);
+            "Your original message", "Private retained original", message.Body, conversationMessage: message);
     }
 
     private static T Required<T>(Control window, string name) where T : Control =>

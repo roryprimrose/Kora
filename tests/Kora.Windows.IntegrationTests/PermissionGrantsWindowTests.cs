@@ -203,6 +203,7 @@ public sealed class PermissionGrantsWindowTests
             window.Resources["KoraHeaderBorderBrush"] = Brushes.Gray;
             window.Resources["KoraMutedForegroundBrush"] = Brushes.Silver;
             window.Resources["KoraAccentBrush"] = Brushes.Gold;
+            uris.Add("https://quiet.example/*", SecurityAuditInitiator.LocalUser);
             window.Show();
             try
             {
@@ -211,22 +212,23 @@ public sealed class PermissionGrantsWindowTests
                 window.UpdateLayout();
                 var body = window.FindControl<NamedTextBlock>("PermissionFeedback")!;
                 VerifySection("WebsiteRules");
-                preferences.Saves.Should().Be(0);
+                preferences.Saves.Should().Be(1, "only the synthetic setup writes a rule");
 
                 void VerifySection(string name)
                 {
                     var section = window.FindControl<Expander>(name)!;
                     var header = section.GetVisualDescendants().OfType<ToggleButton>().Single(button => button.Name is "ExpanderHeader");
-                    VerifyCount(section, "Websites", 0);
+                    VerifyCount(section, "Websites", 1);
                     const string help = "Website rules match addresses. Reading a page requires separate permission.";
                     ToolTip.GetTip(header).Should().Be(help);
                     AutomationProperties.GetHelpText(header).Should().Be(help);
-                    var collapsedHeight = section.Bounds.Height;
                     header.FontSize.Should().Be(11).And.BeLessThan(body.FontSize);
                     header.FontWeight.Should().Be(FontWeight.Medium);
                     header.Foreground.Should().BeSameAs(Brushes.Silver);
-                    Toggle(expanded: false);
                     Toggle(expanded: true);
+                    var collapsedHeight = section.Bounds.Height;
+                    Toggle(expanded: false);
+                    section.Bounds.Height.Should().BeGreaterThan(collapsedHeight);
 
                     void Toggle(bool expanded)
                     {
@@ -235,8 +237,7 @@ public sealed class PermissionGrantsWindowTests
                         header.IsPointerOver.Should().BeTrue();
                         ((ISolidColorBrush)header.Background!).Color.A.Should().Be(0);
                         section.IsExpanded.Should().Be(expanded);
-                        VerifyCount(section, "Websites", 0);
-                        section.Bounds.Height.Should().Be(collapsedHeight);
+                        VerifyCount(section, "Websites", 1);
                         section.GetVisualDescendants().OfType<TextBlock>().Where(text => text.IsEffectivelyVisible)
                             .Should().NotContain(text => string.Equals(text.Text, help, StringComparison.Ordinal)
                                 || string.Equals(text.Text, "No matches on this page.", StringComparison.Ordinal));
@@ -255,7 +256,7 @@ public sealed class PermissionGrantsWindowTests
     }
 
     [WindowsFact]
-    public async Task VerifiedEmptyCountsFollowTheToolbarWithoutAnEmptyStatusRow()
+    public async Task AnEmptyDeviceShowsOneMessageAndAKeyboardReachableWebsiteRuleAction()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -289,69 +290,62 @@ public sealed class PermissionGrantsWindowTests
                 AutomationProperties.GetName(refresh).Should().Be("Refresh permissions");
                 ToolTip.GetTip(refresh).Should().Be("Refresh permissions");
                 window.FindControl<Button>("NextInventoryPage")!.IsEffectivelyVisible.Should().BeFalse();
-                var sections = window.FindControl<StackPanel>("PermissionSections")!.GetVisualDescendants()
-                    .OfType<Expander>().Where(section => section.IsEffectivelyVisible).ToArray();
-                sections.OrderBy(section => Top(section)).Select(section => section.Header)
-                    .Should().Equal(model.PermissionTypes.Skip(1));
-                foreach (var section in sections) { VerifyCount(section, ((PermissionTypeChoice)section.Header!).Label, 0); }
-                sections.Should().OnlyContain(section => !section.IsExpanded);
-                var buttons = window.FindControl<StackPanel>("PermissionSections")!.GetVisualDescendants()
-                    .OfType<Button>().Where(button => button.IsEffectivelyVisible && button.Classes.Contains("section-add")).ToArray();
-                buttons.Should().HaveCount(7);
-                buttons.Where(button => button.IsEffectivelyEnabled).Should().ContainSingle().Which.Name.Should().Be("NewWebsiteRule");
-                foreach (var button in buttons)
-                {
-                    var header = button.GetVisualAncestors().OfType<Grid>().First(grid => grid.Children.OfType<Expander>().Any())
-                        .Children.OfType<Expander>().Single()
-                        .GetVisualDescendants().OfType<ToggleButton>().Single(toggle => toggle.Name is "ExpanderHeader");
-                    var plus = button.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().Single();
-                    var mark = plus.TranslatePoint(plus.RenderedGeometry!.Bounds.Center, button)!.Value;
-                    var center = new Rect(button.Bounds.Size).Center;
-                    mark.X.Should().BeApproximately(center.X, 0.5);
-                    mark.Y.Should().BeApproximately(center.Y, 0.5);
-                    button.TranslatePoint(center, header)!.Value.Y.Should().BeApproximately(header.Bounds.Height / 2, 0.5);
-                }
-                foreach (var disabled in buttons.Where(button => !button.IsEffectivelyEnabled))
-                {
-                    var guidance = AutomationProperties.GetHelpText(disabled);
-                    guidance.Should().NotBeNullOrWhiteSpace();
-                    disabled.FindAncestorOfType<Grid>()!.Children.OfType<TextBlock>()
-                        .Should().Contain(text => text.IsEffectivelyVisible && string.Equals(text.Text, guidance, StringComparison.Ordinal));
-                }
+                var sectionsPanel = window.FindControl<StackPanel>("PermissionSections")!;
+                Expander[] VisibleSections() => [.. sectionsPanel.GetVisualDescendants().OfType<Expander>()
+                    .Where(section => section.IsEffectivelyVisible)];
+                VisibleSections().Should().BeEmpty("an empty device shows one message instead of a group for every type");
+                sectionsPanel.GetVisualDescendants().OfType<Button>().Where(button => button.IsEffectivelyVisible)
+                    .Should().BeEmpty("no disabled add buttons for types that are saved only by answering a request");
                 window.FindControl<Expander>("InventoryTroubleshooting").Should().BeNull();
                 var feedback = window.FindControl<NamedTextBlock>("PermissionFeedback")!;
                 window.FindControl<TextBlock>("ConversationHint").Should().BeNull();
+                window.FindControl<TextBlock>("ConversationApproval")!.IsEffectivelyVisible.Should().BeFalse();
                 var websites = window.FindControl<Expander>("WebsiteRules")!;
                 double Top(Control control) => control.TranslatePoint(default, window)!.Value.Y;
                 double Bottom(Control control) => Top(control) + control.Bounds.Height;
-                feedback.IsEffectivelyVisible.Should().BeFalse();
+                feedback.IsEffectivelyVisible.Should().BeTrue();
+                feedback.Text.Should().Be("No saved permissions on this device. Choose Always when Kora asks about an action to save one here.");
                 scope.Text.Should().Be("Across conversations on this device");
                 scope.IsEffectivelyVisible.Should().BeTrue();
-                websites.IsEffectivelyVisible.Should().BeTrue();
+                websites.IsEffectivelyVisible.Should().BeFalse();
                 Bottom(scope).Should().BeLessThan(Top(search));
                 Top(refresh).Should().BeApproximately(Top(search), 2);
-                (Top(sections[0]) - Bottom(refresh)).Should().BeInRange(4, 12);
-                Bottom(websites).Should().BeLessThan(window.ClientSize.Height);
+                var add = window.FindControl<Button>("NewWebsiteRule")!;
+                add.IsEffectivelyVisible.Should().BeTrue();
+                add.IsEffectivelyEnabled.Should().BeTrue();
+                add.Content.Should().Be("Add website address rule");
+                AutomationProperties.GetName(add).Should().Be("Add website address rule");
+                AutomationProperties.GetHelpText(add).Should().Be(ExactGrantsViewModel.WebsiteRuleHelp);
+                Top(add).Should().BeGreaterThan(Bottom(search));
+                Bottom(add).Should().BeLessThan(Top(feedback) + 1);
+                window.Width = 420;
+                window.UpdateLayout();
+                TabTo(window, add);
+                Press(window, Key.Space);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                model.EditingWebsiteRule.Should().BeTrue();
+                websites.IsEffectivelyVisible.Should().BeTrue();
+                websites.IsExpanded.Should().BeTrue();
+                window.FindControl<TextBox>("UriPermissionPattern")!.IsEffectivelyVisible.Should().BeTrue();
+                model.CancelWebsiteRule();
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                websites.IsEffectivelyVisible.Should().BeFalse();
+                window.Width = 750;
                 search.Text = "not present";
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
-                feedback.IsEffectivelyVisible.Should().BeFalse();
-                foreach (var section in sections)
-                {
-                    section.IsEffectivelyVisible.Should().BeTrue();
-                    var collapsedHeight = section.Bounds.Height;
-                    section.IsExpanded = true;
-                    window.UpdateLayout();
-                    section.Bounds.Height.Should().Be(collapsedHeight, "empty sections must not reserve space for an empty body");
-                    VerifyCount(section, ((PermissionTypeChoice)section.Header!).Label, 0);
-                    section.IsExpanded = false;
-                }
+                feedback.IsEffectivelyVisible.Should().BeTrue();
+                feedback.Text.Should().Be("No saved permissions match this view.");
+                VisibleSections().Should().BeEmpty();
                 preferences.Saves.Should().Be(0);
                 for (var index = 0; index < 12; index++)
                 { uris.Add($"https://site{index}.example/*", SecurityAuditInitiator.LocalUser); }
                 search.Text = string.Empty;
                 await model.RefreshAsync(f.Token);
                 window.UpdateLayout();
+                VisibleSections().Should().ContainSingle().Which.Should().BeSameAs(websites);
                 websites.IsExpanded.Should().BeTrue();
                 VerifyCount(websites, "Websites", 12);
                 websites.IsExpanded = false;
@@ -360,6 +354,11 @@ public sealed class PermissionGrantsWindowTests
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 VerifyCount(websites, "Websites", 1);
+                search.Text = "not present";
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                VisibleSections().Should().BeEmpty();
+                feedback.Text.Should().Be("Nothing on this page matches your search. Clear the search to see every permission on this page.");
                 preferences.Saves.Should().Be(12, "only the synthetic setup writes rules");
             }
             finally { window.Close(); }
@@ -695,11 +694,9 @@ public sealed class PermissionGrantsWindowTests
                 list.ItemCount.Should().Be(0);
                 var websites = window.FindControl<Expander>("WebsiteRules")!;
                 var editor = window.FindControl<StackPanel>("WebsiteEditor")!;
-                websites.IsExpanded = true;
                 window.UpdateLayout();
-                VerifyCount(websites, "Websites", 0);
+                websites.IsEffectivelyVisible.Should().BeFalse("a type with no entries is not listed");
                 editor.IsEffectivelyVisible.Should().BeFalse();
-                websites.IsExpanded = false;
                 var start = window.FindControl<Button>("NewWebsiteRule")!;
                 start.Focus(NavigationMethod.Tab).Should().BeTrue();
                 Press(window, Key.Space);
@@ -720,6 +717,8 @@ public sealed class PermissionGrantsWindowTests
                 add.IsEffectivelyEnabled.Should().BeFalse();
                 window.FindControl<Button>("CancelWebsiteRule")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 editor.IsEffectivelyVisible.Should().BeFalse();
+                websites.IsEffectivelyVisible.Should().BeFalse();
+                start.IsFocused.Should().BeTrue();
                 input.Text.Should().BeEmpty();
                 preferences.Saves.Should().Be(1);
                 start.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

@@ -9,6 +9,9 @@ using AwesomeAssertions;
 
 using Kora.Core.Conversation;
 using Kora.Windows.IntegrationTests.Storage;
+using Kora.Windows.Storage;
+
+using Microsoft.Data.Sqlite;
 
 namespace Kora.Windows.IntegrationTests;
 
@@ -242,7 +245,7 @@ public sealed partial class SessionsConversationTests
             using var f = new InteractionStorageFixture();
             await f.InitializeAsync();
             await WindowsSqliteConversationTests.FinishInitial(f);
-            var checkpoint = new NewRequestCheckpoint { Action = "conversation.submit" };
+            var checkpoint = new ConversationSubmitCheckpoint();
             f.Reopen(checkpoint);
             await f.Store.InitializeAsync(f.Token);
             var adapter = new OriginalRequestAdapter();
@@ -295,6 +298,23 @@ public sealed partial class SessionsConversationTests
             }
             finally { checkpoint.Commit = null; owner.Revoke(); }
         });
+    }
+
+    private sealed class ConversationSubmitCheckpoint : IHostInteractionTransactionCheckpoint
+    {
+        internal Action? Commit { get; set; }
+        internal int Calls { get; private set; }
+        public void BeforeAudit(SqliteConnection connection, SqliteTransaction transaction) { }
+        public void BeforeCommit(SqliteConnection connection, SqliteTransaction transaction)
+        {
+            if (Commit is null) { return; }
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "SELECT json_extract(envelope,'$.Audit.ActionId') FROM security_audit_events ORDER BY sequence DESC LIMIT 1;";
+            if (!string.Equals((string?)command.ExecuteScalar(), "conversation.submit", StringComparison.Ordinal)) { return; }
+            Calls++;
+            Commit();
+        }
     }
 
     [Theory]

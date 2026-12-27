@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Kora.Application.Configuration;
 using Kora.Application.Interaction;
 using Kora.Application.ViewModels;
+using Kora.Core.Authorization.SessionPermission;
 using Kora.Core.Storage;
 using Kora.Core.Hosting;
 using Kora.Windows.Storage;
@@ -208,13 +209,13 @@ internal sealed partial class ExactGrantsWindowController : IDisposable
         bool Active() => !token.IsCancellationRequested && ReferenceEquals(state, current) && WindowAdmitted();
         try
         {
-            var change = source.WaitForPermissionChangeAsync(subject, token);
+            var change = WaitForChangeAsync(source, subject, token);
             while (Active())
             {
                 await change;
                 if (!Active()) { return; }
                 // Arm first: changes during the read cause a fresh pass, not a lost notification.
-                change = source.WaitForPermissionChangeAsync(subject, token);
+                change = WaitForChangeAsync(source, subject, token);
                 view!.CloseDocuments();
                 if (current.Busy)
                 {
@@ -237,6 +238,37 @@ internal sealed partial class ExactGrantsWindowController : IDisposable
         {
             if (Active()) { current.ReportInventoryFailure(exception); }
         }
+    }
+
+    // A committed grant change or a new approval level both change what this conversation's list means.
+    private async Task WaitForChangeAsync(WindowsSqliteHostInteractionStore source, HostId<SessionIdentity> subject,
+        CancellationToken token)
+    {
+        using var pass = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var grants = source.WaitForPermissionChangeAsync(subject, pass.Token);
+        if (main.SessionControlWorkspace is not { } workspace)
+        {
+            await grants;
+            return;
+        }
+        var level = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Changed(SessionPermissionPolicy policy)
+        {
+            if (policy.SessionId == subject) { level.TrySetResult(); }
+        }
+        workspace.SessionPermissionChanged += Changed;
+        var policyChange = level.Task.WaitAsync(pass.Token);
+        try
+        {
+            await await Task.WhenAny(grants, policyChange);
+        }
+        finally
+        {
+            workspace.SessionPermissionChanged -= Changed;
+            await pass.CancelAsync();
+        }
+        try { await Task.WhenAll(grants, policyChange); }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
     }
 
     private static async Task ReadInventoryAsync(ExactGrantsViewModel created, CancellationToken change = default)

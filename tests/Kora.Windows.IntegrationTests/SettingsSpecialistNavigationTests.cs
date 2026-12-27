@@ -83,7 +83,7 @@ public sealed class SettingsSpecialistNavigationTests
         controller.Open();
         opens.Should().Be(0);
         var chat = window!.SessionView;
-        chat.BindChatActions(() => throw new InvalidOperationException("Draft navigation is independent."), () =>
+        chat.BindAttachmentCatalogue(() =>
         {
             HostActivity.RequireCurrent().Request.Origin.Should().Be(RequestOrigin.LocalUi);
             opens++;

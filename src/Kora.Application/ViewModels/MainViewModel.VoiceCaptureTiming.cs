@@ -32,7 +32,6 @@ public sealed partial class MainViewModel
     private const string UnreadableTiming = "The saved capture timings couldn't be read, so voice capture is off. Check the timing settings under Speech & audio before changing them.";
     private string SpeechInputIssue => speechInputConfiguration?.Get().Effective is not null ? string.Empty
         : "Speech input isn't ready yet. Check the speech input profile and components in Settings > Speech & audio.";
-    public string VoiceTimingIssue => captureTiming?.Get().Timing is null ? UnreadableTiming : SpeechInputIssue;
     public string VoiceTimingStatus
     {
         get
@@ -140,7 +139,6 @@ public sealed partial class MainViewModel
     private void NotifyVoiceTiming()
     {
         OnPropertyChanged(nameof(VoiceTimingStatus));
-        OnPropertyChanged(nameof(VoiceTimingIssue));
         OnPropertyChanged(nameof(VoiceTimingReviewStatus));
         OnPropertyChanged(nameof(CanReviewVoiceTiming));
         OnPropertyChanged(nameof(CanConfirmVoiceTiming));

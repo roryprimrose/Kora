@@ -59,6 +59,10 @@ public sealed class MaintenanceMcpInstallerTests
             var checkbox = review.GetLogicalDescendants().OfType<CheckBox>().Single();
             var start = review.GetLogicalDescendants().OfType<Button>().Single(button =>
                 string.Equals(button.Content as string, "Download and run reviewed installer", StringComparison.Ordinal));
+            review.Content.Should().BeOfType<ScrollViewer>("the shared disclosure must not push approval controls out of reach");
+            review.GetLogicalDescendants().OfType<TextBlock>().Should().Contain(block => block.Text != null
+                && block.Text.Contains("unsigned", StringComparison.Ordinal)
+                && block.Text.Contains("can't confirm whether it was approved for protected deployment", StringComparison.Ordinal));
             checkbox.IsChecked.Should().BeFalse();
             start.IsEnabled.Should().BeFalse();
             downloader.Calls.Should().Be(0);

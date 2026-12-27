@@ -163,7 +163,9 @@ public sealed class MarkdownStrikethroughTests
             foreach (var code in codeBlocks)
             {
                 await code.Pending;
-                code.Status.Should().Contain(viewLimit ? "ViewLimit" : "Highlighted");
+                code.HighlightOutcome.Should().Be(viewLimit ? CodeHighlightOutcome.ViewLimit : CodeHighlightOutcome.Highlighted);
+                code.Status.Should().BeEmpty();
+                code.PlainToggle.IsVisible.Should().Be(!viewLimit);
                 code.Reader.Should().NotBeOfType<SelectableTextBlock>();
                 code.Reader.Inlines!.OfType<Run>()
                     .Should().OnlyContain(run => run.TextDecorations != TextDecorations.Strikethrough);

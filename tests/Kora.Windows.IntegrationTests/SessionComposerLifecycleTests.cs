@@ -25,6 +25,29 @@ public sealed class SessionComposerLifecycleTests
     private const string TargetBody = "  target input e\u0301\r\n  ";
     private const string OtherBody = "  unrelated input \u03a9 e\u0301\r\nexact trailing space  ";
 
+    [Fact]
+    public async Task LateLifecycleCallbacksCannotReattachDiscardedTextOrRetireNewerInput()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new Fixture();
+            await f.Initialize(resume: true);
+            var done = f.Target.Authority;
+            await f.ChangeNativeLifecycleAsync(resume: true);
+            var active = f.Model.SelectedSessionRecord!;
+            f.Model.ComposerBody.Should().Be(TargetBody);
+            f.Model.DecideComposerDraft = () => Task.FromResult(ComposerDraftDecision.Discard);
+            await f.Model.DiscardComposerBufferAsync();
+            f.Model.RevokeSessionPresentation(done.SessionId, done);
+            f.Model.ComposerBody.Should().BeEmpty();
+            f.Model.ComposerBody = "newer text";
+            f.Model.RevokeSessionPresentation(active.Authority.SessionId, active.Authority);
+            f.Model.SelectedSessionRecord.Should().Be(active);
+            f.Model.ComposerBody.Should().Be("newer text");
+            f.Admission.Calls.Should().Be(0);
+        });
+    }
+
     [Theory]
     [InlineData("native", false)]
     [InlineData("native", true)]
@@ -32,11 +55,11 @@ public sealed class SessionComposerLifecycleTests
     [InlineData("typed", true)]
     [InlineData("voice", false)]
     [InlineData("voice", true)]
-    public async Task DoneAndResumeRetireOnlyTargetInputAndRestoreExactUnrelatedBody(string route, bool resume)
+    public async Task DoneAndResumeKeepExactUnsentTextWithItsOwnSession(string route, bool resume)
     {
         await HeadlessSession.RunAsync(async () =>
         {
-            using var f = new Fixture();
+            await using var f = new Fixture();
             await f.Initialize(resume);
             var model = f.Model;
             var otherAuthority = f.Other.Authority;
@@ -49,11 +72,6 @@ public sealed class SessionComposerLifecycleTests
 
             if (route is "native")
             {
-                await f.ChangeNativeLifecycleAsync(resume);
-                model.ComposerBody.Should().Be(TargetBody, "native lifecycle changes cannot discard an unsent message");
-                model.SelectedSessionRecord.Should().Be(f.Target);
-                model.DecideComposerDraft = () => { decisions++; return Task.FromResult(ComposerDraftDecision.Discard); };
-                await model.DiscardComposerBufferAsync();
                 await f.ChangeNativeLifecycleAsync(resume);
             }
             else
@@ -80,7 +98,7 @@ public sealed class SessionComposerLifecycleTests
             changed.Authority.IsActive.Should().Be(resume);
             changed.Authority.Generation.Value.Should().Be(f.Target.Authority.Generation.Value + 1);
             stale().Should().BeFalse();
-            decisions.Should().Be(route is "native" ? 1 : 0, "only the explicit discard asks for a decision");
+            decisions.Should().Be(0);
             // Check the selected chat's body, not a transient state while its fallback selection loads.
             await f.Interaction.SessionView.AutomaticSelection.WaitAsync(f.Native.Token);
             if (model.SelectedSessionRecord is { } selected && selected.Authority.SessionId != changed.Authority.SessionId)
@@ -88,9 +106,9 @@ public sealed class SessionComposerLifecycleTests
                 selected.Authority.Should().Be(otherAuthority);
                 model.ComposerBody.Should().Be(OtherBody);
             }
-            else
+            else if (model.SelectedSessionRecord is not null)
             {
-                model.ComposerBody.Should().BeEmpty("the retired target's input must not remain visible");
+                model.ComposerBody.Should().Be(resume ? TargetBody : string.Empty);
             }
             var originalModel = model;
             f.Controller.Open();
@@ -115,9 +133,16 @@ public sealed class SessionComposerLifecycleTests
             (await f.Native.Interactions.ReadRetentionObservationAsync(otherAuthority.SessionId, f.Native.Token))
                 .MatchesRecordedState(otherRetention).Should().BeTrue();
             await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == changed.Authority.SessionId));
-            model.ComposerBody.Should().BeEmpty("retired target input must not return after Refresh or Resume");
+            model.ComposerBody.Should().Be(resume ? TargetBody : string.Empty);
+            model.CanCompose.Should().Be(resume);
             (await f.Native.Interactions.ReadConversationDraftAsync(changed.Authority.SessionId, f.Native.Token))
                 .Should().Be(targetDraft with { Session = changed.Authority });
+            if (!resume)
+            {
+                await f.ChangeNativeLifecycleAsync(resume: true);
+                model.ComposerBody.Should().Be(TargetBody);
+                model.CanCompose.Should().BeTrue();
+            }
             (await f.Native.Interactions.ReadConversationDraftAsync(otherAuthority.SessionId, f.Native.Token)).Should().Be(otherDraft);
             (await f.Native.Interactions.ReadConversationPageAsync(changed.Authority.SessionId, null, 25, f.Native.Token))
                 .Messages.Should().BeEmpty();
@@ -134,7 +159,7 @@ public sealed class SessionComposerLifecycleTests
     {
         await HeadlessSession.RunAsync(async () =>
         {
-            using var f = new Fixture();
+            await using var f = new Fixture();
             await f.Initialize();
             var model = f.Model;
             if (!targetSelected) { await model.SelectAsync(f.Other); }
@@ -148,7 +173,7 @@ public sealed class SessionComposerLifecycleTests
                 model.CanSubmitConversation.Should().BeFalse();
                 model.ConversationMessages.Should().BeEmpty();
                 f.Interaction.SessionView.FindControl<Button>("ChatMarkSessionDone")!.IsEnabled.Should().BeFalse();
-                f.Interaction.SessionView.FindControl<Button>("ChatResumeSession")!.IsEnabled.Should().BeFalse();
+                f.Interaction.SessionView.FindControl<Button>("ResumeDoneConversation")!.IsEnabled.Should().BeFalse();
                 f.Interaction.SessionView.FindControl<Button>("SubmitMessage")!.IsEnabled.Should().BeFalse();
                 f.Compact.FindControl<TextBox>("ConversationComposer")!.Text.Should().BeNullOrEmpty();
                 f.Interaction.SessionView.FindControl<TextBox>("SessionComposer")!.Text.Should().BeNullOrEmpty();
@@ -172,7 +197,7 @@ public sealed class SessionComposerLifecycleTests
     {
         await HeadlessSession.RunAsync(async () =>
         {
-            using var f = new Fixture();
+            await using var f = new Fixture();
             await f.Initialize();
             var decision = new TaskCompletionSource<ComposerDraftDecision>(TaskCreationOptions.RunContinuationsAsynchronously);
             var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -206,7 +231,7 @@ public sealed class SessionComposerLifecycleTests
     {
         await HeadlessSession.RunAsync(async () =>
         {
-            using var f = new Fixture();
+            await using var f = new Fixture();
             await f.Initialize();
             var current = true;
             var command = new SessionCommand(SessionCommandOperation.Done, f.Target.Authority.SessionId.Value,
@@ -231,7 +256,7 @@ public sealed class SessionComposerLifecycleTests
     {
         await HeadlessSession.RunAsync(async () =>
         {
-            using var f = new Fixture();
+            await using var f = new Fixture();
             await f.Initialize();
             f.Native.Access.SetOpen(false);
             if (privacyClosure)
@@ -261,7 +286,7 @@ public sealed class SessionComposerLifecycleTests
     {
         await HeadlessSession.RunAsync(async () =>
         {
-            using var f = new Fixture();
+            await using var f = new Fixture();
             await f.Initialize();
             f.Model.NameDraft = "Renamed exact target";
             f.Checkpoint.BeforeCommitAction = () => f.Controller.RevokeSession(f.Target.Authority.SessionId);
@@ -278,7 +303,7 @@ public sealed class SessionComposerLifecycleTests
         });
     }
 
-    private sealed class Fixture : IDisposable
+    private sealed class Fixture : IAsyncDisposable
     {
         internal NativeUxFixtureSession Native { get; }
         internal NoAdmission Admission { get; } = new();
@@ -305,12 +330,6 @@ public sealed class SessionComposerLifecycleTests
             await Native.InitializeAsync();
             Target = await Native.Sessions.CreateAsync(new("Target conversation"), RequestOrigin.LocalUi, Native.Token);
             Other = await Native.Sessions.CreateAsync(new("Other conversation"), RequestOrigin.LocalUi, Native.Token);
-            if (resume)
-            {
-                var done = await Native.Sessions.ChangeLifecycleAsync(Target.Authority.SessionId,
-                    Target.Authority.Generation, false, RequestOrigin.LocalUi, Native.Token);
-                Target = new(done, Target.Metadata);
-            }
             var conversation = new SessionConversationService(Native.Interactions, Native.Interactions, Native.Sessions,
                 Native.Access, Admission, TimeProvider.System, NullLogger<SessionConversationService>.Instance);
             Controller = new(Native.Main, Native.Sessions, Native.Evidence, Native.Access,
@@ -329,6 +348,14 @@ public sealed class SessionComposerLifecycleTests
             Model.ComposerBody = OtherBody;
             await Model.SelectAsync(Model.Sessions.Single(row => row.Authority.SessionId == Target.Authority.SessionId));
             Model.ComposerBody = TargetBody;
+            if (resume)
+            {
+                await ChangeNativeLifecycleAsync(resume: false);
+                await WhenSettledAsync();
+                Target = await Native.Interactions.ReadMetadataAsync(Target.Authority.SessionId, Native.Token);
+                Target.Authority.IsActive.Should().BeFalse(Model.Status);
+                Model.CanCompose.Should().BeFalse();
+            }
         }
 
         /// <summary>Joins reads started by other surfaces and any chat the workbench then opens automatically.</summary>
@@ -352,18 +379,18 @@ public sealed class SessionComposerLifecycleTests
 
         internal async Task ChangeNativeLifecycleAsync(bool resume)
         {
-            var button = Interaction.SessionView.FindControl<Button>(resume ? "ChatResumeSession" : "ChatMarkSessionDone")!;
+            var button = Interaction.SessionView.FindControl<Button>(resume ? "ResumeDoneConversation" : "ChatMarkSessionDone")!;
             button.IsEnabled.Should().BeTrue();
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Interaction.SessionView.Operation.WaitAsync(Native.Token);
         }
 
-        public void Dispose()
+        public async ValueTask DisposeAsync()
         {
-            Controller?.Dispose();
+            if (Controller is not null) { await Controller.DisposeAsync(); }
             responses?.Dispose();
             compactOpened.Dispose();
-            Native.Dispose();
+            await Native.DisposeAsync();
         }
     }
 

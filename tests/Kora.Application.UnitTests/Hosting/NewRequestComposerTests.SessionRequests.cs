@@ -24,7 +24,7 @@ public sealed partial class NewRequestComposerTests
     public async Task SpokenNameRouteRejectsConflictingOrUnaddressedSelectorBeforeInventoryAndRetention(string fault)
     {
         using var f = new Fixture();
-        await f.Composer.Create();
+        await f.CreateSession();
         var service = new SessionRequestCommandService(f.Workspace, f.Conversation, f.Access, new RequestTime());
         var command = SessionCommand.Parse("Kora, in topic, original", "Kora")!;
         command = fault switch
@@ -51,7 +51,7 @@ public sealed partial class NewRequestComposerTests
         RequestOrigin source, RequestOrigin confirmation)
     {
         using var f = new Fixture();
-        await f.Composer.Create();
+        await f.CreateSession();
         var time = new RequestTime();
         var service = new SessionRequestCommandService(f.Workspace, f.Conversation, f.Access, time);
         const string body = "  OrIgInAl e\u0301🙂\r\n\tend  ";
@@ -92,7 +92,7 @@ public sealed partial class NewRequestComposerTests
     public async Task ConfirmationConsumesReviewBeforeRevalidatingOriginalAuthorityAndExactTarget(string fault)
     {
         using var f = new Fixture();
-        await f.Composer.Create();
+        await f.CreateSession();
         var time = new RequestTime();
         var service = new SessionRequestCommandService(f.Workspace, f.Conversation, f.Access, time);
         var source = true;
@@ -140,7 +140,7 @@ public sealed partial class NewRequestComposerTests
     public async Task ReviewRejectsInvalidOrRacedAuthorityWithoutRetainingOrDispatching(string fault)
     {
         using var f = new Fixture();
-        await f.Composer.Create();
+        await f.CreateSession();
         var service = new SessionRequestCommandService(f.Workspace, f.Conversation, f.Access, new RequestTime());
         var command = ReviewCommand(f.Entry!, "original");
         if (fault is "missing-body") { command = command with { RequestBody = null }; }
@@ -168,7 +168,7 @@ public sealed partial class NewRequestComposerTests
     public async Task CancellationOrUnsupportedOperationConsumesOnlyExactReviewWithoutSubmission(SessionCommandOperation operation)
     {
         using var f = new Fixture();
-        await f.Composer.Create();
+        await f.CreateSession();
         var service = new SessionRequestCommandService(f.Workspace, f.Conversation, f.Access, new RequestTime());
         var review = await Review(service, f.Entry!, RequestOrigin.LocalUi, "original");
         var operationTask = service.ExecuteAsync(Confirm(review) with { Operation = operation }, RequestOrigin.LocalUi,
@@ -190,7 +190,7 @@ public sealed partial class NewRequestComposerTests
     public async Task CanonicalActionRejectsInheritedAuthorityThatCannotEstablishFreshOriginalInput(string fault)
     {
         using var f = new Fixture();
-        await f.Composer.Create();
+        await f.CreateSession();
         var request = HostRequest.Create(fault is "provider" ? RequestOrigin.HostSystem : RequestOrigin.ActivatedVoice);
         if (fault is "invocation") { request = new(request.RequestId, request.SessionId, request.TaskId, request.Origin, new(Guid.NewGuid())); }
         using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
@@ -207,7 +207,7 @@ public sealed partial class NewRequestComposerTests
     public async Task PostRetentionMetadataChangeIsRevalidatedBeforeModelAdmissionWithoutReplayingIntent()
     {
         using var f = new Fixture();
-        await f.Composer.Create();
+        await f.CreateSession();
         var service = new SessionRequestCommandService(f.Workspace, f.Conversation, f.Access, new RequestTime());
         var review = await Review(service, f.Entry!, RequestOrigin.ActivatedVoice, "original");
         f.BeforeRetain = () => f.Entry = f.Entry! with { Metadata = f.Entry!.Metadata! with { Revision = new(2) } };
@@ -224,7 +224,7 @@ public sealed partial class NewRequestComposerTests
     public async Task CanonicalSubmissionRechecksAdmissionAfterAsynchronousOriginalSourceValidation()
     {
         using var f = new Fixture();
-        await f.Composer.Create();
+        await f.CreateSession();
         var validations = 0;
         var live = true;
         Task Revalidate(CancellationToken token)
@@ -244,7 +244,7 @@ public sealed partial class NewRequestComposerTests
     public async Task StoppedSourceLosesHostContextAndCannotBeUsedForSubmission()
     {
         using var f = new Fixture();
-        await f.Composer.Create();
+        await f.CreateSession();
         using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.ActivatedVoice),
             HostActivityLayer.Application, HostOperation.Request);
         root.Activity!.Stop();
@@ -268,7 +268,7 @@ public sealed partial class NewRequestComposerTests
     public async Task FailedCanonicalRetentionEndsBothActivitiesAndCannotReplayConsumedReview()
     {
         using var f = new Fixture();
-        await f.Composer.Create();
+        await f.CreateSession();
         var service = new SessionRequestCommandService(f.Workspace, f.Conversation, f.Access, new RequestTime());
         var review = await Review(service, f.Entry!, RequestOrigin.ActivatedVoice, "original");
         f.BeforeRetain = () => throw new IOException("required storage/audit unavailable");
@@ -292,7 +292,7 @@ public sealed partial class NewRequestComposerTests
         };
         ActivitySource.AddActivityListener(tracing);
         using var f = new Fixture();
-        await f.Composer.Create();
+        await f.CreateSession();
         var service = new SessionRequestCommandService(f.Workspace, f.Conversation, f.Access, new RequestTime());
         const string marker = "PRIVATE_VOICE_REQUEST_TRACE_MARKER";
         var review = await Review(service, f.Entry!, RequestOrigin.ActivatedVoice, marker);

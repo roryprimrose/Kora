@@ -27,6 +27,10 @@ task and required audit. No second control session/task or approval is invented.
 Cancellation/timeout after dispatch conservatively retains Unknown certainty;
 source/commit uncertainty cannot publish an answer and dispatched restart is
 Unknown without replay. No runtime is newly qualified or effect dispatch enabled.
+An [explicit Done or Restore](Decision_Register.md#explicit-done-and-restore-after-verified-timeouts---2026-12-27)
+may proceed without retry for a timed-out attempt with exact, verified physical
+join and no consequential dispatch. This does not change the task outcome,
+authorize new work or allow automatic archive or deletion.
 
 Unsent conversation text is input, not pending execution or a saved document.
 It is saved when its conversation closes or Kora exits and restored when next

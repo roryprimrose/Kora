@@ -269,9 +269,9 @@ public sealed class SettingsResetMenuTests
 
     [Theory]
     [InlineData("Appearance", 19, 19, 0)]
-    [InlineData("Speech & audio", 25, 24, 5)]
+    [InlineData("Speech & audio", 23, 22, 5)]
     [InlineData("Responses", 10, 9, 5)]
-    [InlineData("Sessions", 3, 3, 2)]
+    [InlineData("Sessions", 5, 5, 2)]
     [InlineData("Logging", 2, 2, 2)]
     [InlineData("Calls", 6, 5, 3)]
     [InlineData("Models", 3, 1, 2)]
@@ -316,6 +316,8 @@ public sealed class SettingsResetMenuTests
                     ("Responses", "settings.responses.presentation.speech-text-placement", "Caption position", fixture.Main.ResetCaptionPlacementCommand),
                     ("Responses", "settings.responses.presentation.speech-text-dismissal-delay", "Keep captions after speech", fixture.Main.ResetCaptionDelayCommand),
                     ("Responses", "settings.responses.presentation.speech-text-screen", "Caption screen", null),
+                    ("Sessions", "settings.speech-audio.input.enter-submits", "Enter sends the message", fixture.Main.ResetEnterSubmitsCommand),
+                    ("Sessions", "settings.speech-audio.input.submission-defaults", "Sending while an answer is running", fixture.Main.ResetPromptSubmissionCommand),
                     ("Sessions", "settings.sessions.retention.inactive-sessions", "Session inactivity retention", fixture.Main.ResetSessionRetentionCommand),
                     ("Models", "settings.providers.default-mode", "AI service preferences", null),
                     ("Models", "settings.providers.profile", "For new chats", null),

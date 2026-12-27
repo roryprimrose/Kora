@@ -54,6 +54,12 @@ existing Off action, without changing permission, the assistant name or download
 data. No setting, name, geometry or visibility change replays a request
 or grants new authority.
 
+**Speech & audio > Output** places **Speech downloads** beside **Speech voice**.
+**Compare speech recognition setups** appears in **Input** only when comparison
+profiles are available. The former Setup group has no tree node. Searches for
+`settings.speech-audio.setup` and `speech-audio.setup` still find its available
+rows under their current groups. Setting IDs and command syntax are unchanged.
+
 Providers contains account and model workflows rather than ordinary setting
 rows. Its mode and profile cogs retain Refresh and Copy Setting ID, but no Reset.
 The underlying command-owned reset operations are unchanged.
@@ -391,7 +397,7 @@ primary window, not another top-level window:
   requires explicit Open. No unrelated item is relabelled as the new session's result.
 - The session renders questions and complete assistant answers through the native
   Markdown renderer with links and code actions inactive ([W7](Decision_Register.md#simplified-session-chat-workbench---2026-11-27)).
-  **Preview** toggles a live, local rendering beside the editable Markdown source.
+  **Preview** toggles a live, local rendering below the editable Markdown source.
   Only answers omit the brief/detail markers. Drafts, submission, search matches
   and reviews keep the original source. Provisional output remains plain text.
   **+** commits one empty Active "New session" session through the ordinary audited
@@ -479,7 +485,7 @@ review or confirmation. Its narrow layout stacks the bounded reading panes.
 
 **Sessions** opens [Chat](../src/Kora/SessionInteractionView.axaml). There is no separate management pane. The session list owns creation, naming and lifecycle actions. **More session actions** owns retention, memory, instructions and contextual reviews. **Activity** presents requests, notices, answer reviews and recorded activity. Leaving a review retires its authority without moving the unsent message.
 
-**Attachments** opens the file picker, one-use question review, inspection/removal or cross-session search. The list menu and compact title switcher offer an isolated **Draft a request without saving**. **How to reply to this message...** shows draft size alongside [one-message reply choices](../src/Kora/TaskResponseOutputPanel.cs); reviewing is not submitting. The separate Compact surface shows size and output controls inline. The Chat microphone is push-to-talk, not the Compact dictation button or New request's literal capture.
+**Attachments** opens the file picker, one-use question review, inspection/removal or cross-session search. **How to reply to this message...** shows draft size alongside [one-message reply choices](../src/Kora/TaskResponseOutputPanel.cs); reviewing is not submitting. The separate Compact surface shows size and output controls inline. The Chat microphone is push-to-talk, not the Compact dictation button.
 
 Collapse retains the selected [Chat window](../src/Kora/ResponseWindow.Sessions.cs), not an independent Chat window. The separate current-interaction surface and the legacy model-action review controls are retired ([window](../src/Kora/ResponseWindow.axaml)).
 
@@ -496,8 +502,6 @@ The [production controller regression](../tests/Kora.Windows.IntegrationTests/Pe
 The supporting pane has at most eight native review entries and rejects another without eviction. **Return to main view** hides the pane; the **Pending reviews** activity rail icon reveals only its headers until an exact review is re-admitted. Narrow layouts use the main reading area with an explicit return path; wide layouts have a native divider ([review regressions](../tests/Kora.Windows.IntegrationTests/NativeReviewTabsTests.cs)).
 
 [Earlier-message selection](../src/Kora/ConversationHistoryView.axaml), [model-history advisory](../src/Kora/ModelHistoryContext/ModelHistoryContextView.axaml) and [mixed-context review](../src/Kora/ReviewedContext/ReviewedContextView.cs) use supporting views from Chat. Native source selection and separate confirmation remain authoritative. Leaving the review clears its private selection and consent without altering independently unsent input or retained messages.
-
-The [isolated New request view](../src/Kora/NewRequestView.axaml) is hosted in the same shell. Hide/leave retires the review and dictation arm but keeps unsent memory; Close requires explicit Discard/Cancel for nonempty input. The [original-message reuse review](../src/Kora/OriginalMessageReuseView.cs) also uses supporting tabs, with no copy, new target or submission before separate confirmation ([hosted operation tests](../tests/Kora.Windows.IntegrationTests/NewRequestControllerTests.Workbench.cs)).
 
 The [bundled package inspector](../src/Kora/CustomizationView.Item.cs) and [shared-profile source inspector](../src/Kora/SharedSkillSourcesView.axaml) now use hosted controls. Their exact source snapshots, bounded metadata navigation and identity Find remain separate from enablement/invocation authority. Hide/minimize clears source bodies and selected targets; shared source reads are cancelled and physically joined, not restored on return ([shared source regressions](../tests/Kora.Windows.IntegrationTests/SkillReviewNavigationTests.SharedWorkbench.cs)).
 
@@ -712,11 +716,11 @@ Retained USER, optional ASSISTANT and typed HOST outcomes remain distinct inert 
 
 The [conversation owner](Interaction_And_Sessions.md#delivered-exact-session-conversationcomposer-foundation--2026-10-12) uses one in-memory unsent buffer per conversation, shared by Workbench and Chat window. Switching topics preserves the independent buffers without Save/Discard prompts.
 
-Done/Resume and exact-session retirement clear only the target's unsent input and invalidate its content/controls, not the shared native views or unrelated buffers. Returning to another conversation restores its exact unsent text in both views; the integrated interaction uses that same owner. Privacy/ownership closure still closes the shared presentation and clears all buffers.
+Done retires the old controls and keeps ordinary unsent input hidden with that exact conversation. Restore makes it editable again in both views. Neither action sends the text, replaces unrelated buffers or restores approvals. Deletion and privacy/ownership retirement remain separate from [Done and Restore](Decision_Register.md#keep-unsent-text-through-done-and-restore---2026-12-27).
 
 Worker-thread lifecycle notifications complete exact-source retirement on the native dispatcher before the mutation call returns. The shared window remains available for fresh admitted inspection; stale selected controls cannot execute ([native regression](../tests/Kora.Windows.IntegrationTests/SessionsWorkWindowTests.cs)).
 
-Explicit discard or voluntary last-view/application close protects unsent content with Discard/Cancel. Ordinary Save/Reload/Clear, catalogue, comparison and rebase/recovery windows are gone; only legacy exact-session read-only recovery into empty input remains ([buffers](../src/Kora/SessionsViewModel.Unsent.cs), [shutdown guard](../src/Kora/ConversationShutdownGuard.cs)).
+Explicit discard requires confirmation. Voluntary last-view/application close saves unsent text privately, including text carried into Done, and asks to discard only text it cannot save. There is no separate draft-management surface ([buffers](../src/Kora/SessionsViewModel.Unsent.cs), [shutdown guard](../src/Kora/ConversationShutdownGuard.cs)).
 
 Submission is a new admitted original-user turn, not a draft save, replay or grant. History reads do not implicitly read legacy saved text or start providers. Mandatory privacy/ownership/OS retirement and resource-quiescence rules remain independent.
 
@@ -738,7 +742,7 @@ Every session/task/question/artifact control names its actual target; ambient an
 
 The shared local-file inspection window provides [current-source literal Find](File_And_Folder_Ingestion.md#delivered-native-current-source-literal-find---2026-10-12). First/Next/Previous focus one inert exact match in that private window, never activate another window or retarget session/work/question/voice authority.
 
-The [activated Literal Find grammar](../src/Kora.Core/Context/LiteralFindVoiceCommand.cs) uses one focused, visible, current native target: clipboard, displayed file, Details, New request draft, owned buffer or comparison pane. Activity history is not a Find target. The same native host owns reveal; no cross-host registry or hidden-source search is added. Content-free readback precedes application; missing/ambiguous targets refuse, with no literal or match in history, transcript, audit payloads, diagnostics, model input or speech ([host route](../src/Kora.Application/ViewModels/MainViewModel.LiteralFindVoice.cs)).
+The [activated Literal Find grammar](../src/Kora.Core/Context/LiteralFindVoiceCommand.cs) uses one focused, visible, current native target: clipboard, displayed file, Details, owned buffer or comparison pane. Activity history is not a Find target. The same native host owns reveal; no cross-host registry or hidden-source search is added. Content-free readback precedes application; missing/ambiguous targets refuse, with no literal or match in history, transcript, audit payloads, diagnostics, model input or speech ([host route](../src/Kora.Application/ViewModels/MainViewModel.LiteralFindVoice.cs)).
 
 Captured-folder selection and citation navigation clear the old Find subject/query. Retained Done files stay historical and passively revalidated.
 
@@ -773,7 +777,7 @@ shared by Sessions and the compact surface. Its label is
 size appears in the tooltip and detail view. Starting values are marked
 "saved for this chat" in the tooltip. An unavailable effective profile shows a
 warning glyph and **Unavailable**, and the accessible name includes the reason.
-New request and Auto-route composers show no chip.
+Auto-route shows no chip.
 
 **Popup.** Opening the chip shows:
 
@@ -906,7 +910,7 @@ review, authentication, spoken readback and input-channel restrictions.
 
 When due-content inspection is held, the existing canonical exact-ID field and **Read exact ID retention** provide metadata-only status/review without reading names/history/work or creating implicit conversation/resume authority. Removed/purged observations are nonmutable.
 
-The selected-session **Retention: status and exact review** panel now shows actual UTC activity/due dates and kept/purged state. **Refresh retention status** is passive. **Keep this session** / **Use ordinary retention** first stage an exact ID/generation/state/audit-revision preview; **Confirm exact retention review** is a separate native action. Cancel, selection changes and close discard it.
+**How long to keep this conversation** shows the check time, last use, archive date and deletion date in local time. It explains active holds and distinguishes removal with unconfirmed content deletion from completed deletion. Reading these dates is passive. **Keep this conversation** / **Use normal retention** first stage an exact ID/generation/state/audit-revision preview; **Confirm change** is a separate native action. Selection changes and close discard the preview.
 
 Ordinary policy uses the displayed original due dates, never resets inactivity, and warns about soon/already-due background archive/delete. The session hold is explicitly not an operation grant, consent, memory, recall or execution. Observed work holds and unobserved copy/maintenance availability are distinguished. Stale/removed/purged, ownership/privacy/call changes and uncertain audit/commit/readback require fresh durable inspection, not blind checkbox-save or false rollback.
 
@@ -937,6 +941,8 @@ owns admission, digest, bounds and passive-only semantics; deterministic headles
 checks do not claim installed-native accessibility qualification.
 
 The [passive lexical increment](Interaction_And_Sessions.md#delivered-passive-exact-session-lexical-history-search---2026-10-09) originally exposed search beside a history ID. The [current Activity controls](../src/Kora/SessionInteractionView.axaml) use **Read activity**, **Find in activity**, **More activity** and **Selected activity details**. Searching does not retarget selected work or pending questions. Complete 64 KiB results and explicit scanned/gap/omitted counts distinguish an empty bounded page from an exhausted snapshot.
+
+[Activity rows](../src/Kora/ActivityRowText.cs) present each recorded entry as a plain-English title (for example **Request failed**, **Question answered** or **Missing activity**) and its stable entry number. The title and any missing-text note come only from the entry's recorded kind, outcome and availability; history entries have no timestamp, so rows show none. Requests and decisions never record text, so their metadata-only state needs no note; gap, removed, too-large and earlier-unavailable states always say so and never imply success or fill in content. Each row's accessible name is that title, note and entry number only, never retained question/answer text or object dumps. Routine reading actions sit together; **Stop all work...** (every conversation) and **Stop work and delete this conversation...** sit in a separate group below them, each naming its scope and that a review comes first. Single-item actions stay with the selected activity or request.
 
 The [selected-session receipt increment](Information_Display.md#delivered-immutable-selected-session-receipt-details---2026-10-09)
 now composes this same viewer with the Sessions history page. Select a listed
@@ -1062,7 +1068,7 @@ The explicit [native compact surface](../src/Kora/CompactSessionWindow.axaml) sh
 No target is chosen on open. Explicit Read/Next uses admitted conversation pages; stored USER text and typed HOST outcomes never become assistant output. Metadata catalogue navigation still imports no body.
 
 The [shared presentation owner](../src/Kora/SessionsPresentationOwner.cs) preserves the surviving view, serializes dirty decisions, and releases timers/events only when the presentation is revoked or its last view closes.
-Switching sessions preserves each independent buffer without a discard prompt. Closing the last conversation view or exiting normally saves unsent conversation text privately; the isolated New request draft is separate. Private/source retirement releases both views' volatile text and fences callbacks ([shared input](../src/Kora/SessionsViewModel.Unsent.cs)).
+Switching sessions preserves each independent buffer without a discard prompt. Closing the last conversation view or exiting normally saves unsent conversation text privately. Private/source retirement releases both views' volatile text and fences callbacks ([shared input](../src/Kora/SessionsViewModel.Unsent.cs)).
 
 The [shared controller](../src/Kora/SessionsWindowController.cs) keeps single-instance activation and exact navigation. Workspace provider/routine-quiet visibility remains workspace-owned.
 Standalone question/approval/voice and legacy response presenters are unchanged. No per-task automatic popup, generation, relatedness, global/voice auto-routing, model context or new storage representation is added.
@@ -1120,28 +1126,6 @@ No presented approval or edited question disappears under the ordinary feedback 
 Unanswered/unseen items remain accessible through the workspace/attention entry even if the user explicitly hides the Chat window.
 The composer always names its session; New session is separate from sending to the selected session.
 Tray **New session** opens one fresh Chat. **Show Kora** still restores the existing presentation.
-**Draft a request without saving** in the Sessions list menu or compact title switcher
-and `open new request` open the [isolated composer](Interaction_And_Sessions.md#delivered-native-new-request-fresh-session-fallback--2026-10-13).
-**Reuse message...** requires review; neither opening a draft nor reusing text submits,
-transfers prior approvals or changes another conversation's unsent text.
-Its [native draft Find](../src/Kora/NewRequestView.Find.cs) searches only the current
-editable in-memory draft, even if dirty or invalid, using the authoritative
-`SnapshotLiteralFind.FindCounted` bounded ordinal one-line grammar and full
-nonoverlapping count/ordinal/no-wrap sequence. Explicit Ctrl+F/first/next/previous/clear
-never searches frozen reviewed bodies, assistant answers, saved text or other composers.
-Exact native editable-source selection/focus is fenced before and after reentrant
-callbacks by buffer, composer, view/control, host input and control/privacy/ownership
-lifetimes; stale operations cannot publish results. Composer/host notifications retire
-volatile query/navigation/count; a disposable native observer also checks the captured
-host lease for authority changes without notifications. Closing/detaching releases
-observers and private query state, without restoring/collapsing user-owned selection.
-Find has no I/O, composer mutation, review approval, transcript/speech/logging, capture,
-model, navigation or new clipboard authority. Existing editing/copy/paste is unchanged;
-missing focus is explicit. Deterministic headless tests are implementation evidence,
-not installed accessibility/hardware/provider qualification.
-Audited empty-target creation is acknowledged with its exact ID/name/generation/metadata revision before separately reviewing/submitting the frozen original body; these are not an atomic transaction.
-Ordinary saved-draft Save/Reload/Clear and comparison/rebase/catalogue operations are removed. New request remains an isolated memory buffer; explicit review and Submit are separate from target creation. Native close/voluntary shutdown uses Discard/Cancel without writing a saved document.
-Explicit exact-session navigation preserves the other conversations' unsent buffers without transferring this input. Privacy/ownership retirement releases volatile content; uncertain submissions retain their exact inspection holds without automatic retry ([New request owner](../src/Kora.Application/Hosting/NewRequestComposer.cs)).
 Explicit New session bypasses relatedness matching; a named-session composer never silently auto-routes elsewhere.
 Unsent text and answer drafts belong to their session/question, not one global text box; switching away preserves them and switching back restores them.
 Clear the composer only after the host has durably accepted the input; persistence/admission failure leaves the draft recoverable with an error.

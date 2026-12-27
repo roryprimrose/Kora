@@ -61,8 +61,7 @@ public sealed partial class AttachmentCatalogueWindowTests
                 var picker = window.FindControl<ComboBox>("AttachmentMediaType")!;
                 model.MediaType.Should().Be("All");
                 model.MediaTypes.Should().Equal("All", "text/plain", "text/markdown");
-                ControlAutomationPeer.CreatePeerForElement(picker)!.GetName().Should().Contain("Exact retained media type")
-                    .And.Contain("removed tombstones match only All");
+                ControlAutomationPeer.CreatePeerForElement(picker)!.GetName().Should().Be("File type");
                 picker.Focus();
                 picker.IsFocused.Should().BeTrue();
                 seen.Should().BeEmpty();
@@ -91,8 +90,7 @@ public sealed partial class AttachmentCatalogueWindowTests
                     await model.Refresh(next: true);
                     if (string.Equals(type, "text/markdown", StringComparison.Ordinal))
                     {
-                        model.Status.Should().Contain("No saved metadata matches these filters on this page")
-                            .And.Contain("not a total for all attachments");
+                        model.Status.Should().Be("No more matches. This is the last page. Choose Search to start again from the first page.");
                     }
                     model.ClearQuery();
                     model.MediaType.Should().Be(type);
@@ -102,10 +100,8 @@ public sealed partial class AttachmentCatalogueWindowTests
                     var calls = seen.Count;
                     model.MediaType = invalid;
                     model.CanSearch.Should().BeFalse();
-                    model.MediaTypeHint.Should().Contain("Invalid");
                     await model.Refresh();
-                    model.Status.Should().Contain("The attachment list could not be read. No empty result is confirmed.")
-                        .And.NotContain("InvalidDataException");
+                    model.Status.Should().Be("Choose a file type from the list before searching.");
                     seen.Count.Should().Be(calls);
                 }
             }
@@ -166,11 +162,9 @@ public sealed partial class AttachmentCatalogueWindowTests
                 }
                 model.Filter = (SessionAttachmentFilter)99;
                 model.CanSearch.Should().BeFalse();
-                model.QueryHint.Should().Contain("Invalid stored session lifecycle");
                 var before = seen.Count;
                 await model.Refresh();
-                model.Status.Should().Contain("The attachment list could not be read. No empty result is confirmed.")
-                    .And.NotContain("InvalidDataException");
+                model.Status.Should().Be("Choose a session state from the list before searching.");
                 seen.Count.Should().Be(before);
             }
             finally { window.Close(); }
@@ -220,14 +214,14 @@ public sealed partial class AttachmentCatalogueWindowTests
                     field.Text = invalid;
                     model.QueryText.Should().Be(invalid);
                     search.IsEnabled.Should().BeFalse();
-                    model.QueryHint.Should().Contain("Invalid exact session ID");
+                    model.Status.Should().StartWith(invalid.Length == 0 ? "Enter a session ID" : "That session ID isn't valid.");
+                    field.Classes.Contains("invalid").Should().Be(invalid.Length > 0);
                     field.Focus();
                     field.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
                     calls.Should().Be(0);
                 }
                 await model.Refresh();
-                model.Status.Should().Contain("The attachment list could not be read. No empty result is confirmed.")
-                    .And.Contain("Check the exact ID or text query").And.NotContain("InvalidDataException");
+                model.Status.Should().Contain("That session ID isn't valid.").And.Contain("set Search by to All conversations");
                 calls.Should().Be(0);
                 field.Text = summary.Session.Value.ToString("D");
                 field.Focus();
@@ -256,8 +250,7 @@ public sealed partial class AttachmentCatalogueWindowTests
                 model.Records.Should().BeEmpty();
                 search.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await window.Operation;
-                model.Status.Should().Contain("That attachment ID was not found under this filter in this read.")
-                    .And.Contain("Browse was not substituted.");
+                model.Status.Should().Be("No attachments were found for that session ID with these filters. Check the ID and filters, then choose Search.");
                 window.FindControl<Button>("ClearQuery")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 model.Mode.Should().Be(AttachmentCatalogueMode.Browse);
                 model.QueryText.Should().BeEmpty();
@@ -341,7 +334,7 @@ public sealed partial class AttachmentCatalogueWindowTests
                 slot.SessionState.Should().Be(AttachmentSessionState.Done);
                 var list = window.GetVisualDescendants().OfType<ScrollableListBox>().Single();
                 list.SelectedItem = slot;
-                ControlAutomationPeer.CreatePeerForElement(list)!.GetName().Should().Contain("no filenames");
+                ControlAutomationPeer.CreatePeerForElement(list)!.GetName().Should().Contain("File names and contents aren't shown");
                 var visible = Text(window);
                 visible.Should().NotContain("PRIVATE_NATIVE_BODY").And.NotContain("Synthetic")
                     .And.Contain(slot.File.Digest).And.Contain(slot.Session.Value.ToString("D"));
@@ -428,7 +421,7 @@ public sealed partial class AttachmentCatalogueWindowTests
                     controller.Prepare(owner.SessionId.Value, () => true);
                     controller.View.Should().BeSameAs(originalWindow);
                     model.Records.Should().BeEmpty();
-                    model.Status.Should().Contain("Query prepared; review needed. Nothing was read, counted or searched.");
+                    model.Status.Should().StartWith("Session ID added to the search. Nothing has been searched yet.");
                     model.QueryText.Should().Be(owner.SessionId.Value.ToString("D"));
                     fixture.Main.CommandText = "prepare attachment catalogue " + owner.SessionId.Value.ToString("D");
                     await fixture.Main.RunTypedCommand.ExecuteAsync();
@@ -439,7 +432,7 @@ public sealed partial class AttachmentCatalogueWindowTests
                     model.Mode = AttachmentCatalogueMode.ExactId;
                     model.QueryText = owner.SessionId.Value.ToString("D");
                     await model.Refresh();
-                    model.Status.Should().NotContain("unavailable");
+                    model.Status.Should().Be("Showing 1 attachment. There are no more pages.");
                     model.Records.Should().ContainSingle();
                     await Task.Run(fixture.AdvanceLifecycleTargetAsync);
                     await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);

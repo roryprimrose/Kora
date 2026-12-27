@@ -41,6 +41,11 @@ public sealed class SessionRetentionConfigurationService(
     public bool Available { get { lock (gate) { return available; } } }
     public SessionRetentionSettings Settings => policy.Settings;
 
+    internal (bool Checked, SessionRetentionSettings? Effective, bool UsingDefaults) GetDisplayState()
+    {
+        lock (gate) { return (revision != 0, available ? policy.Settings : null, available && observed is null); }
+    }
+
     public void Observe()
     {
         try

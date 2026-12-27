@@ -87,7 +87,8 @@ public sealed partial record SessionCommand
         if (words.Length < 2 || !words[0].Equals("session", StringComparison.OrdinalIgnoreCase)
             || !words[1].Equals("request", StringComparison.OrdinalIgnoreCase))
         { return null; }
-        static SessionCommand Invalid() => new(SessionCommandOperation.Invalid, Error: RequestSyntax + " " + ReadableRequestSyntax);
+        static SessionCommand Invalid() => new(SessionCommandOperation.Invalid,
+            Error: "Use session request review active -- followed by your message. Leave out credentials. Use session request help for an example.");
         static bool Provider(string value, out SessionRequestReview.ProviderChoice provider, out ImmutableArray<string> tools)
         {
             tools = [];
@@ -149,7 +150,8 @@ public sealed partial record SessionCommand
             catch (InvalidDataException) { return Invalid(); }
         }
         if (parts.Length == 3 && parts[2].Equals("help", StringComparison.OrdinalIgnoreCase) && separator < 0)
-        { return new(SessionCommandOperation.Help); }
+        { return new(SessionCommandOperation.Help) { HelpText = "With one active conversation, use session request review active -- Make a list. "
+            + "Check the destination and message, then use session request confirm or session request cancel within 60 seconds." }; }
         if (parts.Length == 3 && separator < 0
             && parts[2].ToLowerInvariant() is "confirm" or "cancel")
         {

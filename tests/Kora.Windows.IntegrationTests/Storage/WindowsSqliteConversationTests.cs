@@ -280,6 +280,9 @@ public sealed partial class WindowsSqliteConversationTests
         (await f.Store.ReadConversationDraftAsync(session, f.Token)).Draft.Body.Should().Be("saved data only");
         (await f.Store.ReadRetentionAsync(session, f.Token)).LastMeaningfulActivity.Should().Be(activity.LastMeaningfulActivity);
         await this.Invoking(_ => Save(f, originalDraft, "must not overwrite")).Should().ThrowAsync<InvalidOperationException>();
+        var observedDone = await f.Store.ReadConversationDraftAsync(session, f.Token);
+        await this.Invoking(_ => Save(f, observedDone, "not a preserved Active message")).Should().ThrowAsync<ConversationDraftConflictException>();
+        (await f.Store.ReadConversationDraftAsync(session, f.Token)).Should().Be(observedDone);
         var denied = Fresh(session);
         using (var root = HostActivity.BeginRoot(denied, HostActivityLayer.Application, HostOperation.Request))
         {

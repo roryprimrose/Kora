@@ -45,7 +45,7 @@ internal sealed partial class SessionsWindowController : ISessionKnowledgeSource
         if (origin == RequestOrigin.ActivatedVoice)
         {
             if (readback is null) { throw new InvalidOperationException("Voice opening requires the complete navigation readback."); }
-            await readback("Open the documentation source window for conversation: "
+            await readback("Open the knowledge source window for conversation: "
                 + (target!.Metadata?.Name.Value ?? SessionName.Default)
                 + ". This only opens the window. No source will be linked or read, and no question will be asked.", Exact, token);
         }
@@ -53,7 +53,7 @@ internal sealed partial class SessionsWindowController : ISessionKnowledgeSource
         if (!Exact() || current != target)
         { throw new InvalidOperationException("The conversation changed during opening. Choose it again in Sessions."); }
         var presented = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        KnowledgeSourceOperation = state.OpenKnowledgeSourceAsync(Exact, origin, () => presented.TrySetResult());
+        KnowledgeSourceOperation = state.OpenKnowledgeSourceAsync(Exact, surface, origin, () => presented.TrySetResult());
         await Task.WhenAny(presented.Task, KnowledgeSourceOperation);
         if (!presented.Task.IsCompletedSuccessfully || !Exact())
         { throw new InvalidOperationException("The source window couldn't open. Check Sessions and choose the conversation again."); }

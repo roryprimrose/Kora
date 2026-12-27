@@ -36,7 +36,7 @@ public sealed class EvidenceRequestNavigationUiTests
     [InlineData(true, 490)]
     [InlineData(false, 310)]
     [InlineData(true, 310)]
-    public async Task Activity_filters_align_wrap_and_keep_a_compact_clear_target_only_for_populated_text(bool dark, int width)
+    public async Task Activity_filters_align_wrap_and_keep_refresh_reset_and_clear_distinct(bool dark, int width)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -46,7 +46,8 @@ public sealed class EvidenceRequestNavigationUiTests
                 EvidenceSegmentStatus.Present, host, null, null, null, "Information", "Test", 1, "Test record",
                 new Dictionary<string, EvidenceValue>(StringComparer.Ordinal), null, null, []);
             var reader = new Reader(log, log);
-            var model = new EvidenceViewModel(Storage.WindowsDailyEvidenceReaderTests.Service(reader), () => true,
+            var canInspect = true;
+            var model = new EvidenceViewModel(Storage.WindowsDailyEvidenceReaderTests.Service(reader), () => canInspect,
                 NullLogger<EvidenceViewModel>.Instance, initialSource: EvidenceSource.Log);
             var window = new EvidenceWindow(model) { Width = width, Height = 900,
                 RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light };
@@ -61,6 +62,8 @@ public sealed class EvidenceRequestNavigationUiTests
                 var root = window.FindControl<Grid>("EvidenceLayoutRoot")!;
                 var search = window.FindControl<TextBox>("SearchText")!;
                 var clear = window.FindControl<Button>("ResetFilters")!;
+                var refresh = window.FindControl<Button>("Search")!;
+                var reset = window.FindControl<Button>("RestoreFilters")!;
                 clear.IsVisible.Should().BeFalse();
                 var fields = new Control[]
                 {
@@ -88,8 +91,27 @@ public sealed class EvidenceRequestNavigationUiTests
                     window.FindControl<Button>("RestoreFilters")!.TranslatePoint(default, root)!.Value.Y.Should().Be(scope.Y);
                 }
                 else { message.Y.Should().BeGreaterThan(scope.Y); }
+                var searchRow = window.FindControl<Grid>("SearchRow")!;
+                foreach (var (button, label) in new[] { (refresh, "Refresh saved activity"), (reset, "Reset filters") })
+                {
+                    ControlAutomationPeer.CreatePeerForElement(button)!.GetName().Should().Be(label);
+                    ToolTip.GetTip(button).Should().Be(label);
+                    button.Bounds.Width.Should().BeGreaterThanOrEqualTo(32);
+                    button.Bounds.Height.Should().BeGreaterThanOrEqualTo(32);
+                    var origin = button.TranslatePoint(default, searchRow)!.Value;
+                    origin.X.Should().BeGreaterThanOrEqualTo(0);
+                    origin.Y.Should().BeGreaterThanOrEqualTo(0);
+                    (origin.X + button.Bounds.Width).Should().BeLessThanOrEqualTo(searchRow.Bounds.Width);
+                    (origin.Y + button.Bounds.Height).Should().BeLessThanOrEqualTo(searchRow.Bounds.Height);
+                    button.Content.Should().BeOfType<Avalonia.Controls.Shapes.Path>().Which.Bounds.Size.Should().Be(new Size(16, 16));
+                }
+                var refreshEnd = refresh.TranslatePoint(new Point(refresh.Bounds.Width, 0), searchRow)!.Value;
+                var resetStart = reset.TranslatePoint(default, searchRow)!.Value;
+                (resetStart.X - refreshEnd.X).Should().BeGreaterThanOrEqualTo(8);
                 (TopLevel.GetTopLevel(window.FindControl<TextBox>("ScopeSearch")!)?.IsVisible).Should().NotBeTrue();
                 AutomationProperties.GetName(search).Should().Be("Search logs");
+                model.Period = "Last 24 hours";
+                model.Severity = EvidenceSeverity.Warning;
                 model.SafeText = "Exact filter";
                 window.UpdateLayout();
                 using (window.CaptureRenderedFrame()) { }
@@ -98,17 +120,57 @@ public sealed class EvidenceRequestNavigationUiTests
                 var glyph = clear.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().Single();
                 glyph.Bounds.Size.Should().Be(new Size(12, 12));
                 ControlAutomationPeer.CreatePeerForElement(clear)!.GetName().Should().Be("Clear search text");
+                ToolTip.GetTip(clear).Should().Be("Clear search text");
                 var before = reader.Queries.Count;
+                refresh.Focus(NavigationMethod.Tab).Should().BeTrue();
+                PressEnter();
+                reader.Queries.Should().HaveCount(++before);
+                reader.Queries[^1].Text.Should().Be("Exact filter");
+                reader.Queries[^1].Severity.Should().Be(EvidenceSeverity.Warning);
+                model.Period.Should().Be("Last 24 hours");
                 clear.Focus(NavigationMethod.Tab).Should().BeTrue();
-                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                PressEnter();
                 model.SafeText.Should().BeEmpty();
                 reader.Queries.Should().HaveCount(before, "clearing an input is not a new read");
+                model.Period.Should().Be("Last 24 hours");
+                model.Severity.Should().Be(EvidenceSeverity.Warning);
                 search.IsFocused.Should().BeTrue();
                 clear.IsVisible.Should().BeFalse();
+                refresh.Focus(NavigationMethod.Tab).Should().BeTrue();
+                window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                window.KeyRelease(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                reset.IsFocused.Should().BeTrue();
+                PressEnter();
+                model.Period.Should().Be("Last hour");
+                model.Severity.Should().Be(EvidenceSeverity.Information);
+                reader.Queries.Should().HaveCount(before, "reset does not immediately start a read");
+                search.IsFocused.Should().BeTrue();
+
                 model.ResetSearch(EvidenceSource.AuthorityAudit);
                 window.UpdateLayout();
                 AutomationProperties.GetName(search).Should().Be("Search audit");
                 window.FindControl<ComboBox>("AuditResult")!.Bounds.Height.Should().Be(32);
+                model.Period = "Last hour";
+                model.AuditOutcome = SecurityAuditOutcome.Denied;
+                reset.Focus(NavigationMethod.Tab).Should().BeTrue();
+                PressEnter();
+                model.Source.Should().Be(EvidenceSource.AuthorityAudit);
+                model.Period.Should().Be("Last 24 hours");
+                model.AuditOutcome.Should().BeNull();
+
+                canInspect = false;
+                model.RefreshPresentationAdmission();
+                refresh.IsEffectivelyEnabled.Should().BeFalse();
+                reset.IsEffectivelyEnabled.Should().BeFalse();
+                refresh.Focus(NavigationMethod.Tab).Should().BeFalse();
+                reset.Focus(NavigationMethod.Tab).Should().BeFalse();
+                reader.Queries.Should().HaveCount(before);
+
+                void PressEnter()
+                {
+                    window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                    window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                }
             }
             finally { window.Close(); }
         });

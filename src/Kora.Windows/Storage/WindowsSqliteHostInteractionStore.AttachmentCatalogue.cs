@@ -50,9 +50,11 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionAttachme
             activity.Complete(HostOperationOutcome.Completed);
             return result;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException exception)
         {
             activity.Complete(HostOperationOutcome.Cancelled);
+            if (deadline.IsCancellationRequested && !token.IsCancellationRequested)
+            { throw new AttachmentCatalogueTimeoutException(exception, deadline.Token); }
             throw;
         }
         catch
@@ -143,26 +145,33 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionAttachme
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(SessionAttachmentPage.RequestSeconds));
-        await Task.Run(() =>
+        try
         {
-            RequireCatalogueAdmission(admitted, deadline.Token);
-            using var lease = database.AcquireReadLease(deadline.Token);
-            var identity = RequireInspectionIdentity();
-            using var connection = database.OpenReadOnly(deadline.Token);
-            using var transaction = connection.BeginTransaction(deferred: true);
-            _ = RequireCatalogueProfile(connection);
-            _ = ValidateCatalogueAuthority(connection, identity, deadline.Token);
-            using var command = AttachmentMetadataCommand(connection, null, exact.Session.Value);
-            checkpoint?.BeforeAttachmentMetadataRead(command);
-            using var row = command.ExecuteReader();
-            if (!row.Read() || DecodeCatalogueRow(connection, row, admitted, deadline.Token) != exact
-                || exact.CopyStatus != AttachmentCopyStatus.Confirmed)
+            await Task.Run(() =>
             {
-                throw new InvalidOperationException("The selected exact attachment is stale, removed or held. Refresh; no newer source was opened.");
-            }
-            VerifyCatalogueSource(identity, admitted, deadline.Token);
-        }, deadline.Token).ConfigureAwait(false);
-        RequireCatalogueAdmission(admitted, deadline.Token);
+                RequireCatalogueAdmission(admitted, deadline.Token);
+                using var lease = database.AcquireReadLease(deadline.Token);
+                var identity = RequireInspectionIdentity();
+                using var connection = database.OpenReadOnly(deadline.Token);
+                using var transaction = connection.BeginTransaction(deferred: true);
+                _ = RequireCatalogueProfile(connection);
+                _ = ValidateCatalogueAuthority(connection, identity, deadline.Token);
+                using var command = AttachmentMetadataCommand(connection, null, exact.Session.Value);
+                checkpoint?.BeforeAttachmentMetadataRead(command);
+                using var row = command.ExecuteReader();
+                if (!row.Read() || DecodeCatalogueRow(connection, row, admitted, deadline.Token) != exact
+                    || exact.CopyStatus != AttachmentCopyStatus.Confirmed)
+                {
+                    throw new InvalidOperationException("The selected exact attachment is stale, removed or held. Refresh; no newer source was opened.");
+                }
+                VerifyCatalogueSource(identity, admitted, deadline.Token);
+            }, deadline.Token).ConfigureAwait(false);
+            RequireCatalogueAdmission(admitted, deadline.Token);
+        }
+        catch (OperationCanceledException exception) when (deadline.IsCancellationRequested && !token.IsCancellationRequested)
+        {
+            throw new AttachmentCatalogueTimeoutException(exception, deadline.Token);
+        }
     }
 
     private static SqliteCommand AttachmentMetadataCommand(SqliteConnection connection, Guid? after, Guid? exact)

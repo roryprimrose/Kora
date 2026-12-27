@@ -134,17 +134,33 @@ internal sealed partial class SessionInteractionView
         return async action =>
         {
             bool Presented() => ReferenceEquals(model, observedModel) && presentation?.Invoke() == true;
-            if (model is not { CanRead: true } || target is null || !Presented() || !IsSessionSidebarPresented || !row.IsEffectivelyVisible
-                || revision != ConversationPresentationRevision || source?.Invoke() != true || input != model.SessionLifecycleInputRevision
-                || !ReferenceEquals(row.DataContext, target) || !model.Sessions.Any(entry => ReferenceEquals(entry, target))
-                || !model.CanControlSessionRows || action == RowAction.Permissions && !target.Authority.IsActive)
-            { model?.ReportSessionLifecycleStale(); return; }
+            if (model is null) { return; }
+            var readable = model.CanRead;
+            if (!readable || target is null)
+            {
+                model.ReportSessionLifecycleStale(readable ? SessionLifecycleStaleCheck.RowTargetMissing
+                    : SessionLifecycleStaleCheck.RowSessionsUnavailable);
+                return;
+            }
+            SessionLifecycleStaleCheck? rowStale =
+                !Presented() ? SessionLifecycleStaleCheck.RowPresentationChanged
+                : !IsSessionSidebarPresented ? SessionLifecycleStaleCheck.RowSidebarHidden
+                : !row.IsEffectivelyVisible ? SessionLifecycleStaleCheck.RowHidden
+                : revision != ConversationPresentationRevision ? SessionLifecycleStaleCheck.RowConversationPresentationChanged
+                : source?.Invoke() != true ? SessionLifecycleStaleCheck.RowListSourceChanged
+                : input != model.SessionLifecycleInputRevision ? SessionLifecycleStaleCheck.RowComposerInputChanged
+                : !ReferenceEquals(row.DataContext, target) ? SessionLifecycleStaleCheck.RowContainerReused
+                : !model.Sessions.Any(entry => ReferenceEquals(entry, target)) ? SessionLifecycleStaleCheck.RowTargetNotListed
+                : !model.CanControlSessionRows ? SessionLifecycleStaleCheck.RowSessionControlUnavailable
+                : action == RowAction.Permissions && !target.Authority.IsActive ? SessionLifecycleStaleCheck.RowPermissionsUnavailable
+                : null;
+            if (rowStale is { } rowCheck) { model.ReportSessionLifecycleStale(rowCheck); return; }
 
             if (action is RowAction.Done or RowAction.Resume)
             {
                 CloseSessionRename();
                 await model.ChangeNativeLifecycleAsync(target, action == RowAction.Resume,
-                    () => Presented() && revision == ConversationPresentationRevision && source());
+                    () => Presented() && revision == ConversationPresentationRevision && source?.Invoke() == true);
                 return;
             }
 
@@ -155,8 +171,10 @@ internal sealed partial class SessionInteractionView
                 else if (action == RowAction.Delete) { await model.SelectAsync(target, Presented); }
                 else { await model.OpenAsync(target); }
             }
-            if (!Presented() || revision != ConversationPresentationRevision || !reached())
-            { model.ReportSessionLifecycleStale(); return; }
+            if ((!Presented() ? SessionLifecycleStaleCheck.NavigationPresentationChanged
+                : revision != ConversationPresentationRevision ? SessionLifecycleStaleCheck.NavigationConversationPresentationChanged
+                : reached()) is { } navigationCheck)
+            { model.ReportSessionLifecycleStale(navigationCheck); return; }
 
             if (action == RowAction.Permissions) { await OpenConversationPermissionsAsync(model, Presented); return; }
             if (IsNarrow && narrowSidebarRequested) { OnToggleSessionSidebar(this, new RoutedEventArgs()); }
@@ -164,7 +182,13 @@ internal sealed partial class SessionInteractionView
             var selected = model.CaptureDraftPresentationEligibility();
             var conversation = ConversationPresentationRevision;
             bool Current() => Presented() && selected() && conversation == ConversationPresentationRevision;
-            if (!IsConversationPresented || !Current() || !model.CanControlSessionRows) { model.ReportSessionLifecycleStale(); return; }
+            if ((!IsConversationPresented ? SessionLifecycleStaleCheck.ReviewConversationNotPresented
+                : !Presented() ? SessionLifecycleStaleCheck.ReviewPresentationChanged
+                : !selected() ? SessionLifecycleStaleCheck.ReviewDraftEligibilityChanged
+                : conversation != ConversationPresentationRevision ? SessionLifecycleStaleCheck.ReviewConversationPresentationChanged
+                : !model.CanControlSessionRows ? SessionLifecycleStaleCheck.ReviewSessionControlUnavailable
+                : (SessionLifecycleStaleCheck?)null) is { } reviewCheck)
+            { model.ReportSessionLifecycleStale(reviewCheck); return; }
             CloseSessionRename();
             switch (action)
             {

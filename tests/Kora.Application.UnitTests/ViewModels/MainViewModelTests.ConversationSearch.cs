@@ -1,5 +1,4 @@
 ﻿using System.Collections.Immutable;
-using System.Text.Json;
 
 using AwesomeAssertions;
 
@@ -30,8 +29,7 @@ public sealed partial class MainViewModelTests
         if (voice) { await fixture.RaiseActivatedTranscriptAsync("Kora, " + command, 1); }
         else { await fixture.RunAsync(command); }
         fixture.ViewModel.ResponseTitle.Should().Be("Exact conversation search.");
-        using var page = JsonDocument.Parse(fixture.ViewModel.ResponseBody);
-        page.RootElement.GetProperty("Messages")[0].GetProperty("Body").GetString().Should().Be("original MiXeD e\u0301");
+        fixture.ViewModel.ResponseBody.Should().Contain("Original message:\noriginal MiXeD e\u0301").And.NotContain("\"Messages\":");
         fixture.ViewModel.IsSpeechResponseEnabled.Should().BeFalse();
         fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();
         fixture.TextToSpeech.SpokenText.Should().BeNull();

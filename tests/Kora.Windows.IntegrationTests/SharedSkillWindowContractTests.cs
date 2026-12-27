@@ -15,6 +15,32 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class SharedSkillWindowContractTests
 {
+    [Fact]
+    public Task OpeningSharedSkillsBeforePresentationKeepsRefreshGuidanceLocalToTheInspector() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent());
+            await fixture.InitializeAsync();
+            using var controller = new SharedSkillSourcesWindowController(fixture.Main, fixture.SharedSkills, static () => true,
+                NullLogger<SharedSkillSourcesWindowController>.Instance);
+            var owner = new Window();
+            owner.Show();
+            try
+            {
+                controller.BindWorkbench(() => owner, static _ => { });
+                fixture.Main.ReportHostInteractionFailure("Check the original conversation before sending again.");
+                controller.Open();
+                var view = controller.View!;
+                view.IsNativePresented.Should().BeFalse();
+                owner.Content = view;
+                owner.UpdateLayout();
+                view.FindControl<TextBlock>("SharedStatus")!.Text.Should().Contain("Choose Refresh");
+                view.Close();
+                fixture.Main.ResponseBody.Should().Be("Check the original conversation before sending again.");
+            }
+            finally { owner.Close(); }
+        });
+
     [Theory]
     [InlineData("cancel")]
     [InlineData("stale")]

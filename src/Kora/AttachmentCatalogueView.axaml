@@ -2,74 +2,133 @@
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Kora.Controls"
+    xmlns:local="using:Kora"
     Background="{DynamicResource KoraWindowBackgroundBrush}"
     Foreground="{DynamicResource KoraForegroundBrush}">
+  <UserControl.Styles>
+    <Style Selector="TextBox.invalid /template/ Border#PART_BorderElement, TextBox.invalid:pointerover /template/ Border#PART_BorderElement, TextBox.invalid:focus /template/ Border#PART_BorderElement">
+      <Setter Property="BorderBrush" Value="{DynamicResource KoraErrorBrush}" />
+    </Style>
+    <Style Selector="StackPanel.field">
+      <Setter Property="Margin" Value="0,0,16,8" />
+      <Setter Property="Spacing" Value="4" />
+    </Style>
+  </UserControl.Styles>
   <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
   <Grid Margin="24" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="12">
     <WrapPanel>
-      <Button x:Name="RefreshPage" Content="_Search" IsEnabled="{Binding CanSearch}" />
+      <Button x:Name="RefreshPage" Content="_Search" IsEnabled="{Binding CanSearch}"
+              AutomationProperties.Name="Search saved attachments" />
       <Button x:Name="NextPage" Content="_Next page" IsEnabled="{Binding CanNext}" />
       <Button x:Name="CancelRead" Content="_Stop loading" IsEnabled="{Binding CanCancel}" />
-      <ComboBox x:Name="AttachmentSessionFilter" ItemsSource="{Binding Filters}" SelectedItem="{Binding Filter, Mode=TwoWay}"
-                IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Stored session lifecycle: All, Active, Done or Removed; independent of removed attachment slots" />
+      <StackPanel Classes="field" Orientation="Horizontal" VerticalAlignment="Center">
+        <TextBlock Text="Session state" VerticalAlignment="Center" />
+        <ComboBox x:Name="AttachmentSessionFilter" ItemsSource="{Binding Filters}" SelectedItem="{Binding Filter, Mode=TwoWay}"
+                  IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Session state" />
+      </StackPanel>
       <CheckBox Content="Include _removed attachments" IsChecked="{Binding IncludeRemoved, Mode=TwoWay}"
                 IsEnabled="{Binding CanEdit}" />
       <ToggleButton x:Name="ShowAttachmentFilters" Content="More filters and sorting" IsChecked="False" />
-      <Button x:Name="ClearQuery" Content="Clear _search" IsEnabled="{Binding CanEdit}" />
+      <Button x:Name="ClearQuery" Content="Clear _search" IsEnabled="{Binding CanEdit}"
+              AutomationProperties.Name="Clear search: reset Search by, session ID and sorting" />
     </WrapPanel>
     <ScrollViewer Grid.Row="1" MaxHeight="380" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
     <StackPanel Spacing="6" IsVisible="{Binding #ShowAttachmentFilters.IsChecked, FallbackValue=False}">
-      <TextBlock Text="These filters still apply when hidden. Clear search resets the session ID and sorting only." TextWrapping="Wrap" />
+      <TextBlock Text="These filters still apply when this section is hidden. Clear search resets Search by, the session ID and sorting." TextWrapping="Wrap" />
       <WrapPanel>
-        <ComboBox x:Name="AttachmentPageOrder" ItemsSource="{Binding PageOrders}" SelectedItem="{Binding PageOrder, Mode=TwoWay}"
-                  IsEnabled="{Binding CanOrderPage}" AutomationProperties.Name="Order this loaded page: Source order, retained byte count ascending or descending (unknown last); metadata only; no read" />
-        <Button x:Name="ClearAttachmentPageOrder" Content="Clear s_orting" IsEnabled="{Binding CanOrderPage}"
-                AutomationProperties.Name="Clear loaded-page order to Source order without a read; retires selection, details, Find and open readiness" />
+        <StackPanel Classes="field">
+          <TextBlock Text="Search by" />
+          <ComboBox x:Name="AttachmentQueryMode" ItemsSource="{Binding Modes}" SelectedItem="{Binding Mode, Mode=TwoWay}"
+                    IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Search by">
+            <ComboBox.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding Converter={x:Static local:AttachmentCatalogueModeLabel.Converter}}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </StackPanel>
+        <StackPanel Classes="field">
+          <TextBlock Text="Session ID" />
+          <TextBox x:Name="AttachmentQueryText" Text="{Binding QueryText, Mode=TwoWay}" MinWidth="160" MaxWidth="540"
+                   IsEnabled="{Binding CanEditId}" Classes.invalid="{Binding HasInvalidQueryText}"
+                   AutomationProperties.Name="Session ID" />
+        </StackPanel>
+      </WrapPanel>
+      <WrapPanel>
+        <StackPanel Classes="field">
+          <TextBlock Text="File type" />
+          <ComboBox x:Name="AttachmentMediaType" ItemsSource="{Binding MediaTypes}" SelectedItem="{Binding MediaType, Mode=TwoWay}"
+                    IsEnabled="{Binding CanEdit}" AutomationProperties.Name="File type" />
+        </StackPanel>
+        <StackPanel Classes="field">
+          <TextBlock Text="Copy status" />
+          <ComboBox x:Name="AttachmentCopyStatus" ItemsSource="{Binding CopyStatuses}" SelectedItem="{Binding CopyStatus, Mode=TwoWay}"
+                    IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Copy status" />
+        </StackPanel>
+        <StackPanel Classes="field">
+          <TextBlock x:Name="AttachmentMinimumBytesLabel" Text="Smallest size" />
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBox x:Name="AttachmentMinimumBytes" Text="{Binding MinimumBytesText, Mode=TwoWay}" Width="120"
+                     IsEnabled="{Binding CanEdit}" Classes.invalid="{Binding HasInvalidMinimumBytes}"
+                     AutomationProperties.Name="Smallest size in bytes, optional" />
+            <TextBlock x:Name="AttachmentMinimumBytesUnit" Text="bytes" VerticalAlignment="Center" />
+          </StackPanel>
+        </StackPanel>
+        <StackPanel Classes="field">
+          <TextBlock x:Name="AttachmentMaximumBytesLabel" Text="Largest size" />
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBox x:Name="AttachmentMaximumBytes" Text="{Binding MaximumBytesText, Mode=TwoWay}" Width="120"
+                     IsEnabled="{Binding CanEdit}" Classes.invalid="{Binding HasInvalidMaximumBytes}"
+                     AutomationProperties.Name="Largest size in bytes, optional" />
+            <TextBlock x:Name="AttachmentMaximumBytesUnit" Text="bytes" VerticalAlignment="Center" />
+          </StackPanel>
+        </StackPanel>
+      </WrapPanel>
+      <WrapPanel>
+        <StackPanel Classes="field">
+          <TextBlock Text="Sort this page" />
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <ComboBox x:Name="AttachmentPageOrder" ItemsSource="{Binding PageOrders}" SelectedItem="{Binding PageOrder, Mode=TwoWay}"
+                      IsEnabled="{Binding CanOrderPage}" AutomationProperties.Name="Sort this page by size" />
+            <Button x:Name="ClearAttachmentPageOrder" Content="Clear s_orting" IsEnabled="{Binding CanOrderPage}"
+                    AutomationProperties.Name="Clear sorting" />
+          </StackPanel>
+        </StackPanel>
       </WrapPanel>
       <controls:NamedTextBlock x:Name="AttachmentPageOrderDisclosure" Text="{Binding PageOrderHint}" TextWrapping="Wrap" />
-      <WrapPanel>
-        <ComboBox x:Name="AttachmentMediaType" ItemsSource="{Binding MediaTypes}" SelectedItem="{Binding MediaType, Mode=TwoWay}"
-                  IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Exact retained media type: All, text/plain or text/markdown; removed tombstones match only All; changing performs no read" />
-        <ComboBox x:Name="AttachmentQueryMode" ItemsSource="{Binding Modes}" SelectedItem="{Binding Mode, Mode=TwoWay}"
-                  IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Attachment metadata query mode: Browse or ExactId" />
-        <TextBox x:Name="AttachmentQueryText" Text="{Binding QueryText, Mode=TwoWay}" MinWidth="160" MaxWidth="540"
-                 IsEnabled="{Binding CanEditId}" AutomationProperties.Name="Private volatile exact session ID query; typing performs no read" />
-      </WrapPanel>
-      <controls:NamedTextBlock Text="{Binding QueryHint}" TextWrapping="Wrap" />
-      <controls:NamedTextBlock Text="{Binding MediaTypeHint}" TextWrapping="Wrap" />
-      <WrapPanel>
-        <ComboBox x:Name="AttachmentCopyStatus" ItemsSource="{Binding CopyStatuses}" SelectedItem="{Binding CopyStatus, Mode=TwoWay}"
-                  IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Exact copy status: Any, Confirmed, Held or Unavailable; changing performs no read" />
-        <TextBox x:Name="AttachmentMinimumBytes" Text="{Binding MinimumBytesText, Mode=TwoWay}" Width="200"
-                 PlaceholderText="Smallest size in bytes (optional)" IsEnabled="{Binding CanEdit}"
-                 AutomationProperties.Name="Inclusive minimum retained stored bytes; empty means Any; unsigned invariant digits only; typing performs no read" />
-        <TextBox x:Name="AttachmentMaximumBytes" Text="{Binding MaximumBytesText, Mode=TwoWay}" Width="200"
-                 PlaceholderText="Largest size in bytes (optional)" IsEnabled="{Binding CanEdit}"
-                 AutomationProperties.Name="Inclusive maximum retained stored bytes; empty means Any; unsigned invariant digits only; typing performs no read" />
-      </WrapPanel>
-      <controls:NamedTextBlock Text="{Binding CopyAndBytesHint}" TextWrapping="Wrap" />
     </StackPanel>
     </ScrollViewer>
-    <controls:NamedTextBlock Grid.Row="2" Text="{Binding Status}" TextWrapping="Wrap"
-                            AutomationProperties.Name="Content-free metadata scope and finite scan limitations; not full body verification" />
-    <Grid x:Name="CataloguePanes" Grid.Row="3" ColumnDefinitions="430,*" ColumnSpacing="12" RowSpacing="12" MinHeight="300">
-      <controls:ScrollableListBox x:Name="SlotRecords" ItemsSource="{Binding Records}"
+    <StackPanel Grid.Row="2" Spacing="6">
+      <controls:NamedTextBlock x:Name="AttachmentFilterSummary" Text="{Binding FilterSummary}" TextWrapping="Wrap" />
+      <controls:NamedTextBlock x:Name="AttachmentStatus" Text="{Binding Status}" TextWrapping="Wrap" />
+    </StackPanel>
+    <Grid x:Name="CataloguePanes" Grid.Row="3" ColumnDefinitions="430,*" ColumnSpacing="12" RowSpacing="12" Height="0">
+      <controls:ScrollableListBox x:Name="SlotRecords" ItemsSource="{Binding Records}" IsVisible="{Binding HasRecords}"
           SelectedItem="{Binding SelectedRecord, Mode=OneWay}"
-          AutomationProperties.Name="Exact retained private session slots; no filenames, original paths or source body">
+          AutomationProperties.Name="Attachments on this page. File names and contents aren't shown.">
         <ListBox.ItemTemplate>
           <DataTemplate>
             <StackPanel Spacing="4">
               <TextBlock Text="{Binding Session.Value, StringFormat='Session: {0}'}" TextWrapping="Wrap" />
-              <TextBlock Text="{Binding SessionState, StringFormat='Stored session: {0}'}" />
-              <TextBlock Text="{Binding CopyStatus, StringFormat='Copy certification: {0}'}" />
-              <TextBlock Text="{Binding RetainedStoredBytes, StringFormat='Stored original bytes: {0}', TargetNullValue='Stored original bytes: unavailable (removed provenance; no size claim)'}" />
-              <TextBlock Text="{Binding MediaType}" />
-              <TextBlock Text="{Binding RetainedCapturedAt, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat='Captured: {0}', TargetNullValue='Captured: unavailable (removed provenance)'}" />
+              <TextBlock Text="{Binding SessionState, StringFormat='Session state: {0}'}" />
+              <TextBlock Text="{Binding CopyStatus, StringFormat='Copy status: {0}'}" />
+              <TextBlock Text="{Binding RetainedStoredBytes, StringFormat='Size: {0} bytes', TargetNullValue='Size: not available (attachment removed)'}" />
+              <TextBlock Text="{Binding MediaType, StringFormat='File type: {0}'}" />
+              <TextBlock Text="{Binding RetainedCapturedAt, Converter={x:Static controls:LocalTimeConverter.Instance}, StringFormat='Added: {0}', TargetNullValue='Added: not available (attachment removed)'}" />
             </StackPanel>
           </DataTemplate>
         </ListBox.ItemTemplate>
       </controls:ScrollableListBox>
       <ScrollViewer x:Name="MetadataDetailsPane" Grid.Column="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <StackPanel Spacing="6">
+      <controls:NamedTextBlock x:Name="AttachmentSelectHint" Text="Select an attachment to see its details." TextWrapping="Wrap">
+        <controls:NamedTextBlock.IsVisible>
+          <MultiBinding Converter="{x:Static BoolConverters.And}">
+            <Binding Path="HasRecords" />
+            <Binding Path="SelectedRecord" Converter="{x:Static ObjectConverters.IsNull}" />
+          </MultiBinding>
+        </controls:NamedTextBlock.IsVisible>
+      </controls:NamedTextBlock>
       <StackPanel x:Name="MetadataFindPanel" Spacing="6" IsVisible="{Binding CanFindMetadata}">
         <controls:NamedTextBlock Text="Find text in the selected details, matching capitals and spaces exactly. Enter: first match. F3: next. Shift+F3: previous. Escape: clear. Find doesn't open or copy files." TextWrapping="Wrap" />
         <controls:NamedTextBlock x:Name="MetadataFindSpan" Text="{Binding MetadataFindMatch}" TextWrapping="Wrap"
@@ -94,11 +153,12 @@
         <controls:NamedTextBlock x:Name="MetadataDetails" Text="{Binding SelectedDetails}" TextWrapping="Wrap"
           AutomationProperties.Name="Selected exact session generation, storage revision, source, revision, item and digest headers; no body integrity claim" />
       </StackPanel>
+      </StackPanel>
       </ScrollViewer>
     </Grid>
     <WrapPanel Grid.Row="4">
       <Button x:Name="OpenExact" Content="Open _attachment in its session" IsEnabled="{Binding CanNavigate}"
-              AutomationProperties.Name="Re-resolve original exact session and attachment; no resume, replacement retarget or new consent" />
+              AutomationProperties.Name="Open the attachment in its conversation without resuming the conversation" />
       <Button x:Name="CloseView" Content="_Close" />
     </WrapPanel>
   </Grid>

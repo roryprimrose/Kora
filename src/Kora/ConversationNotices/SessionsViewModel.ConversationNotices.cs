@@ -91,7 +91,7 @@ internal sealed partial class SessionsViewModel
             var final = await Read(lifetime.Token);
             if (!Current() || !content.IsSameSnapshot(final))
             { throw new OperationCanceledException("The exact notice reader origin was retired; no late result was published."); }
-            status = result;
+            if (result.Length != 0) { status = result; }
     }
 
     internal MainViewModel.NoticeVoiceCommandTarget? CaptureNoticeVoiceCommand(

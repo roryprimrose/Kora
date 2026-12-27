@@ -257,9 +257,9 @@ public sealed partial class MainViewModelTests
         f.ViewModel.BindVoiceOwnershipGate(() => true);
         f.Voice.IsLiteralDictationAvailable = true;
         await f.ViewModel.InitializeAsync();
-        using var composer = DictationComposer(f);
+        using var composer = new DictationTestBuffer();
         await using var service = f.ViewModel.BindComposerDictation(NullLogger<ComposerDictationService>.Instance);
-        await service.BeginAsync(composer, () => true, TestContext.Current.CancellationToken);
+        await service.BeginAsync(composer.Capture(), () => true, TestContext.Current.CancellationToken);
         service.IsActive.Should().BeTrue();
         await f.RunAsync("read selected answer");
         service.IsActive.Should().BeTrue();
@@ -377,10 +377,10 @@ public sealed partial class MainViewModelTests
         f.ViewModel.BindVoiceOwnershipGate(() => true);
         f.Voice.IsLiteralDictationAvailable = true;
         await f.ViewModel.InitializeAsync();
-        using var composer = DictationComposer(f);
+        using var composer = new DictationTestBuffer();
         await using var service = f.ViewModel.BindComposerDictation(NullLogger<ComposerDictationService>.Instance);
         f.ViewModel.RefuseSelectedAnswerReadForRetiredDecisionInput();
-        await service.BeginAsync(composer, () => true, TestContext.Current.CancellationToken);
+        await service.BeginAsync(composer.Capture(), () => true, TestContext.Current.CancellationToken);
         await f.Voice.RaiseTranscriptAsync("Kora, read selected answer", 1);
         await service.EndAsync();
         await service.Quiescence;

@@ -15,14 +15,10 @@ internal sealed partial class SessionInteractionView
     {
         BindSessionRowActions();
         BindLifecycleButton(ConversationPermissions, OpenConversationPermissionsAsync);
-        BindLifecycleButton(SelectedSessionPermissions, OpenConversationPermissionsAsync);
-        foreach (var button in new[] { MarkSessionDone, ChatMarkSessionDone, ResumeSession, ChatResumeSession, ResumeDoneConversation })
-        {
-            var active = button != MarkSessionDone && button != ChatMarkSessionDone;
-            BindLifecycleButton(button, (model, current) =>
-                model.ChangeNativeLifecycleAsync(model.SelectedSessionRecord!, active, current));
-        }
-        BindLifecycleButton(DeleteSession, ShowDeleteQuestionAsync);
+        BindLifecycleButton(ChatMarkSessionDone, (model, current) =>
+            model.ChangeNativeLifecycleAsync(model.SelectedSessionRecord!, active: false, current));
+        BindLifecycleButton(ResumeDoneConversation, (model, current) =>
+            model.ChangeNativeLifecycleAsync(model.SelectedSessionRecord!, active: true, current));
         BindLifecycleButton(ChatDeleteSession, ShowDeleteQuestionAsync);
         DeleteQuestion.TrackOperation = operation => Operation = operation;
         DeleteQuestion.ReturnFocus = ConversationScroll;

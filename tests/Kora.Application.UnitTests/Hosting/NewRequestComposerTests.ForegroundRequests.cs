@@ -15,7 +15,7 @@ public sealed partial class NewRequestComposerTests
     public async Task ForegroundReviewUsesExactHostSnapshotAndSingleUseLocalSubmission(RequestOrigin origin)
     {
         using var f = new Fixture();
-        await f.Composer.Create();
+        await f.CreateSession();
         var service = new SessionRequestCommandService(f.Workspace, f.Conversation, f.Access, new RequestTime());
         var target = new ForegroundConversationTarget(f.Entry!, () => true);
         const string body = "  shutdown e\u0301\r\n\tunchanged  ";
@@ -47,7 +47,7 @@ public sealed partial class NewRequestComposerTests
     public async Task ForegroundCommandNeverUsesCachedIdsOrInventoryFallback(string fault)
     {
         using var f = new Fixture();
-        await f.Composer.Create();
+        await f.CreateSession();
         var service = new SessionRequestCommandService(f.Workspace, f.Conversation, f.Access, new RequestTime());
         var target = new ForegroundConversationTarget(f.Entry!, () => fault is not "ineligible");
         var command = SessionCommand.Parse("ask this conversation original", "Nova")!;
@@ -72,7 +72,7 @@ public sealed partial class NewRequestComposerTests
     public async Task ForegroundReviewCannotReviveAfterRetirementExpiryOrCancel(string loss)
     {
         using var f = new Fixture();
-        await f.Composer.Create();
+        await f.CreateSession();
         var time = new RequestTime();
         var service = new SessionRequestCommandService(f.Workspace, f.Conversation, f.Access, time);
         var current = true;

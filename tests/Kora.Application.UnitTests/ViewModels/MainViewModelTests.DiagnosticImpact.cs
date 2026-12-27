@@ -48,6 +48,7 @@ public sealed partial class MainViewModelTests
         await using var admission = fixture.DiagnosticAdmission;
         await fixture.ViewModel.InitializeAsync();
         fixture.ViewModel.BindDiagnosticRetentionNativeLifetime(static () => true);
+        fixture.ViewModel.DiagnosticImpactPreviewStatus.Should().BeEmpty();
         fixture.ViewModel.CanClearDiagnosticImpact.Should().BeTrue();
         fixture.ViewModel.CanCancelDiagnosticImpact.Should().BeFalse();
         var title = fixture.ViewModel.ResponseTitle;
@@ -61,6 +62,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.ProposedDiagnosticImpactDays = 1;
         fixture.ViewModel.CanPreviewDiagnosticImpact.Should().BeTrue();
         fixture.DiagnosticImpactReader.Requests.Should().BeEmpty();
+        fixture.ViewModel.DiagnosticImpactPreviewStatus.Should().BeEmpty();
         await fixture.ViewModel.PreviewDiagnosticImpactCommand.ExecuteAsync();
         fixture.ViewModel.DiagnosticImpactPreviewStatus.Should().Contain("Diagnostic records: Complete; 1 newly due")
             .And.Contain("Activity records: Complete; 1 newly due").And.Contain("Activity connections: Complete; 0 newly due")
@@ -82,10 +84,14 @@ public sealed partial class MainViewModelTests
         {
             if (args.PropertyName is nameof(fixture.ViewModel.ProposedDiagnosticImpactDays))
             {
-                fixture.ViewModel.DiagnosticImpactPreviewStatus.Should().Contain("retired");
+                fixture.ViewModel.DiagnosticImpactPreviewStatus.Should().Contain(
+                    fixture.ViewModel.ProposedDiagnosticImpactDays == 1 ? "cleared" : "retired");
             }
         };
         fixture.ViewModel.ProposedDiagnosticImpactDays = 2;
+        fixture.ViewModel.DiagnosticImpactPreviewStatus.Should().Contain("draft edited", "no second preview was invalidated");
+        await fixture.ViewModel.PreviewDiagnosticImpactCommand.ExecuteAsync();
+        fixture.ViewModel.ProposedDiagnosticImpactDays = 3;
         fixture.ViewModel.DiagnosticImpactPreviewStatus.Should().Contain("Proposal edited");
         fixture.DiagnosticImpactReader.LogStatus = DiagnosticImpactStatus.Incomplete;
         await fixture.ViewModel.PreviewDiagnosticImpactCommand.ExecuteAsync();
@@ -159,6 +165,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.ProposedDiagnosticImpactDays = 1;
         fixture.DiagnosticImpactReader.Current = false;
         await fixture.ViewModel.PreviewDiagnosticImpactCommand.ExecuteAsync();
+        fixture.ViewModel.BindDiagnosticRetentionNativeLifetime(static () => false);
         fixture.ViewModel.DiagnosticImpactPreviewStatus.Should().Contain("failed");
         fixture.DiagnosticPolicy.Effective.Should().Be(DiagnosticRetentionDays.Default);
         fixture.DiagnosticConfiguration!.Get().Available.Should().BeTrue();

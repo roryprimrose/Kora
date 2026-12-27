@@ -223,6 +223,15 @@ public sealed partial class WindowsSqliteHostInteractionStore
     private static void RequireDispositionIdle(SqliteConnection connection, HostId<SessionIdentity> session,
         HostId<TaskIdentity>? control, HostId<TaskIdentity>? reviewedReplacementIntent = null)
     {
+        if (HasWorkHold(connection, session, control, reviewedReplacementIntent, explicitLifecycle: false))
+        {
+            throw new InvalidOperationException("Disposition is blocked by live, unresolved or Unknown work/questions. No work was abandoned.");
+        }
+    }
+
+    private static bool HasWorkHold(SqliteConnection connection, HostId<SessionIdentity> session,
+        HostId<TaskIdentity>? control, HostId<TaskIdentity>? reviewedReplacementIntent, bool explicitLifecycle)
+    {
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT task_id FROM host_tasks WHERE session_id=$id AND state IN (0,1,7) AND task_id<>$control
@@ -237,11 +246,8 @@ public sealed partial class WindowsSqliteHostInteractionStore
         {
             while (rows.Read()) { blockers.Add(new(ParseId(rows.GetString(0)))); }
         }
-        if (blockers.Any(id => ConversationTaskBlocks(connection, ReadTask(connection, id)!))
-            || ReadQuestions(connection, session).Any(q => q.Status == QuestionStatus.Pending))
-        {
-            throw new InvalidOperationException("Disposition is blocked by live, unresolved or Unknown work/questions. No work was abandoned.");
-        }
+        return blockers.Any(id => ConversationTaskBlocks(connection, ReadTask(connection, id)!, explicitLifecycle: explicitLifecycle))
+            || ReadQuestions(connection, session).Any(q => q.Status == QuestionStatus.Pending);
     }
 
     private static long CountDispositionRows(SqliteConnection connection, string table, HostId<SessionIdentity> session)

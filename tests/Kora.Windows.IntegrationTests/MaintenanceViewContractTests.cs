@@ -12,9 +12,9 @@ public sealed class MaintenanceViewContractTests
         var document = XDocument.Parse(Read("MaintenanceView.axaml"));
         foreach (var binding in new[]
         {
-            "CurrentVersion", "Disclosure", "NetworkEnabled", "IncludePrereleases", "CheckIntervalHours",
+            "CurrentVersion", "NetworkEnabled", "IncludePrereleases", "CheckIntervalHours",
             "PreferencesStatus", "CheckCommand", "Status",
-            "VerificationStatus", "NextCheck", "ReleaseDetails", "ReleasePage", "ReviewCommand",
+            "VerificationStatus", "NextCheckText", "ReleaseDetails", "ReleasePage", "ReviewCommand",
             "OpenCommand", "SnoozeCommand", "RequestedVersionText", "CheckSelectedVersionCommand",
             "UpgradeDisclosure", "UpgradeApproved", "UpgradeCommand",
         })
@@ -43,6 +43,38 @@ public sealed class MaintenanceViewContractTests
             .And.Contain("Download and run reviewed installer")
             .And.Contain("IsEnabled=\"{Binding CanUpgrade}\"");
     }
+
+    [Fact]
+    public void MaintenanceLeadsWithRunningVersionAndKeepsDistinctCheckRoutesWithoutEmptyMetadata()
+    {
+        var text = Read("MaintenanceView.axaml");
+        var document = XDocument.Parse(text);
+        var texts = document.Descendants().Select(element => element.Attribute("Text")?.Value).OfType<string>().ToList();
+        texts.Should().HaveElementAt(1, "{Binding CurrentVersion, StringFormat='Running version: {0}'}")
+            .And.HaveElementAt(2, "{Binding Status}");
+        document.Descendants().Single(element => string.Equals(element.Attribute("Text")?.Value,
+                "{Binding CurrentVersion, StringFormat='Running version: {0}'}", StringComparison.Ordinal))
+            .Attribute("AutomationProperties.Name")!.Value.Should().Be("Running Kora version");
+        text.Should().NotContain("Installed version").And.NotContain("Installed application version");
+        text.Should().NotContain("Next eligible check").And.NotContain("{Binding Disclosure}")
+            .And.NotContain("{Binding NextCheck,").And.NotContain("Check selected version");
+        Buttons(document, "{Binding CheckCommand}").Should().ContainSingle()
+            .Which.Attribute("Content")!.Value.Should().Be("Check for updates now");
+        var exact = Buttons(document, "{Binding CheckSelectedVersionCommand}").Should().ContainSingle().Subject;
+        exact.Attribute("Content")!.Value.Should().Be("Check this version");
+        exact.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanCheckRequestedVersion}");
+        document.Descendants().Single(element => string.Equals(element.Attribute("Text")?.Value, "{Binding ReleasePage}", StringComparison.Ordinal))
+            .Attribute("IsVisible")!.Value.Should().Contain("IsNotNullOrEmpty");
+        texts.Should().Contain("{Binding UpgradeDisclosure}");
+        document.Descendants().Select(element => element.Attribute("IsChecked")?.Value).OfType<string>()
+            .Should().Contain("{Binding UpgradeApproved}");
+        text.IndexOf("{Binding UpgradeDisclosure}", StringComparison.Ordinal)
+            .Should().BeLessThan(text.IndexOf("{Binding UpgradeApproved}", StringComparison.Ordinal));
+    }
+
+    private static IEnumerable<XElement> Buttons(XDocument document, string command) =>
+        document.Descendants().Where(element => string.Equals(element.Name.LocalName, "Button", StringComparison.Ordinal)
+            && string.Equals(element.Attribute("Command")?.Value, command, StringComparison.Ordinal));
 
     private static string Read(string name)
     {

@@ -308,7 +308,7 @@ Assert ($collection.Contains('[CollectionDefinition(nameof(HeadlessUiTestGroup),
 $tracingCollection = Get-Content -Raw -LiteralPath (Join-Path $root 'tests\Kora.Windows.IntegrationTests\HostTracingTestGroup.cs')
 Assert ($tracingCollection.Contains('[CollectionDefinition("Host tracing", DisableParallelization = true)]',
     [StringComparison]::Ordinal)) 'Process-wide tracing listeners must remain isolated within each process.'
-$redistributedClasses = @('ForegroundPttUiContractTests', 'PreparedLocalSearchWindowTests', 'LocalFileTextMeasurementWindowTests', 'AdaptiveSessionNameSearchTests')
+$redistributedClasses = @('ForegroundPttUiContractTests', 'PreparedLocalSearchWindowTests', 'AdaptiveSessionNameSearchTests')
 foreach ($class in $redistributedClasses) {
     $source = Get-Content -Raw -LiteralPath (Join-Path $root "tests\Kora.Windows.IntegrationTests\$class.cs")
     Assert ($source.Contains('[Collection(nameof(HeadlessUiTestGroup))]', [StringComparison]::Ordinal)) 'Whole-class redistribution must preserve the serial dispatcher collection.'

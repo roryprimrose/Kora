@@ -1,6 +1,6 @@
 # Conversation notices
 
-In the already-open conversation, choose **More session actions > Activity**. Choose **Refresh requests** to check work. Notices show when a request finishes, fails, has an unknown outcome or needs an answer.
+In the Workbench, open the conversation and choose **More session actions > Activity**. Choose **Check work** to see the requests, then **Refresh requests** to update the list. Notices show when a request finishes, fails, has an unknown outcome or needs an answer.
 
 Hiding Sessions retires a pending notice refresh, including while its independent work snapshot is being published. Reopening does not revive that refresh or spend an unseen completion's delivery budget. Deliberately refresh again to observe the still-current original source; its expiry is unchanged.
 

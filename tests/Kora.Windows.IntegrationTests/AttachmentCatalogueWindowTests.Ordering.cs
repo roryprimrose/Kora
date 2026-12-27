@@ -43,12 +43,11 @@ public sealed partial class AttachmentCatalogueWindowTests
                 model.PageOrders.Select(choice => choice.Value).Should().Equal(SessionAttachmentPageOrder.Source,
                     SessionAttachmentPageOrder.RetainedBytesAscending, SessionAttachmentPageOrder.RetainedBytesDescending);
                 ControlAutomationPeer.CreatePeerForElement(picker)!.GetName()
-                    .Should().Contain("Order this loaded page").And.Contain("metadata only").And.Contain("no read")
-                    .And.NotContain("display name");
-                ControlAutomationPeer.CreatePeerForElement(clear)!.GetName().Should().Contain("Source order");
+                    .Should().Be("Sort this page by size");
+                ControlAutomationPeer.CreatePeerForElement(clear)!.GetName().Should().Be("Clear sorting");
                 var disclosure = window.FindControl<TextBlock>("AttachmentPageOrderDisclosure")!;
-                ControlAutomationPeer.CreatePeerForElement(disclosure)!.GetName().Should().Contain("Next keeps the original");
-                model.PageOrderHint.Should().Contain("Display names are not available").And.Contain("no display-name ordering");
+                ControlAutomationPeer.CreatePeerForElement(disclosure)!.GetName().Should().Contain("without searching again");
+                model.PageOrderHint.Should().Contain("Attachments without a size stay last").And.Contain("Sorting clears your selection");
                 await model.Refresh();
                 picker.Focus();
                 picker.IsFocused.Should().BeTrue();
@@ -88,7 +87,7 @@ public sealed partial class AttachmentCatalogueWindowTests
                 model.PageOrder = null;
                 model.Records.Should().BeEmpty();
                 model.CanSearch.Should().BeFalse();
-                model.Status.Should().Contain("Invalid loaded-page order");
+                model.Status.Should().Be("The page order isn't valid. Choose Clear sorting, then choose Search.");
                 clear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 model.Records.Should().Equal(row, other);
                 model.CanSearch.Should().BeTrue();
@@ -122,7 +121,7 @@ public sealed partial class AttachmentCatalogueWindowTests
             await navigation;
             model.Records.Should().ContainSingle();
             model.CanNavigate.Should().BeFalse();
-            model.Status.Should().Contain("without a read");
+            model.Status.Should().Contain("without a new search");
             model.Select(model.Records[0]);
             model.MetadataFindQuery = "Session";
             admitted = false;
@@ -148,7 +147,7 @@ public sealed partial class AttachmentCatalogueWindowTests
                 (_, _, _) => throw new InvalidOperationException("No navigation."),
                 new WindowsSqliteSessionWorkspaceTests.Access(), () => true, NullLogger<AttachmentCatalogueViewModel>.Instance);
             await model.Refresh();
-            model.Status.Should().Contain("The attachment list could not be read. No empty result is confirmed.")
+            model.Status.Should().StartWith("Kora couldn't read the saved attachment list, so nothing is shown.")
                 .And.NotContain("InvalidDataException");
             model.CanOrderPage.Should().BeFalse();
             model.PageOrder = model.PageOrders[1];

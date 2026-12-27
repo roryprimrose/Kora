@@ -329,6 +329,7 @@ public sealed partial class MainViewModelTests
         var f = CreateVoicePrivacyFixture(false);
         await using var main = f.ViewModel;
         await main.InitializeAsync();
+        await main.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
         var presenter = new SettingsNavigationFake();
         main.BindSettingsSectionNavigation(presenter);
         var feedback = main.TrayInputStatusFeedback!;

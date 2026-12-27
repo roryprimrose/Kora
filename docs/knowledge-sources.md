@@ -7,11 +7,12 @@ The optional Markdown search by meaning below uses a separately selected AI mode
 Adding a folder doesn't give AI access to it; AI only uses a source when you ask a question about it.
 
 The knowledge sources manager fills the Customizations page while that type is selected. A knowledge source command opens the same page.
+It doesn't read your sources until you choose **Reload list**. Actions for a source appear when you select it, and search appears when you open one.
 Choosing another type, leaving, hiding or minimizing Kora clears what's shown and cancels anything you were checking. Saved copies aren't removed.
 
 ## Add a folder
 
-1. Enter a short name for the source. Kora copies only the files directly inside the folder unless you select **Include subfolders**. Then choose **Choose folder** and pick the folder.
+1. Enter a short name for the source. Kora copies only the files directly inside the folder unless you select **Include subfolders**. Then select the **Choose folder** button and pick the folder.
 2. Check the list of folders and files, their sizes and when they last changed. Kora hasn't read the files yet. Choose **Read these files** to continue.
 3. Check the contents of each file in the file selector. Choose **Save copy** within two minutes to keep it.
    Kora keeps the copy until you remove it. Deleting a conversation doesn't remove it.
@@ -117,34 +118,35 @@ cloud fallback. A changed model or source invalidates the operation. If semantic
 search cannot finish, use **Find excerpts** for model-free word matching.
 The separate conversation-linked and voice **Find excerpts** routes remain word-based.
 
-## Keep one documentation revision with a conversation
+## Keep one knowledge source with a conversation
 
-In the conversation workbench, select the conversation and choose **Review this conversation's documentation source** to open its source window. Opening the window doesn't link a source, read files or ask a question.
+In the Workbench, select an Active conversation and choose **More session actions > What Kora uses to answer > Knowledge source...**. Opening the window doesn't link a source, read files or ask a question.
 
 With Sessions visible, you can also type `session source open <session-id>`, or say `Kora, session source open <session-id>` using your current assistant name and the conversation's complete lowercase ID.
 Alternatively, select one conversation there and use `session source open selected`
 with the current assistant-name prefix for voice. Kora reads its name before
 using the same source-window route; missing or changed selection refuses.
 Names are labels, never selectors.
-Kora selects that exact Active conversation and opens **Documentation source for this conversation**. Voice reads back the conversation and the navigation-only effect without speaking source content or taking focus.
-Unknown, Done or other-instance conversations, hidden Sessions, privacy closure and protected calls refuse opening. Show Sessions and choose an Active conversation first; if the readback can't be spoken, use **Review this conversation's documentation source**.
+Kora selects that exact Active conversation and opens **Knowledge source for this conversation**. Voice reads back the conversation and the navigation-only effect without speaking source content or taking focus.
+Unknown, Done or other-instance conversations, hidden Sessions, privacy closure and protected calls refuse opening. Show Sessions and choose an Active conversation first; if the readback can't be spoken, use **More session actions > What Kora uses to answer > Knowledge source...**.
 
-Choose a knowledge source, then choose **Review link**. Check the source's folder and files, then choose **Link source** within two minutes.
+The window starts by saying whether a source is linked and what you can do next; it shows only the buttons that apply. If no source is linked, choose a knowledge source, then choose **Review link**. Check the source's folder and files, then choose **Link source** within two minutes.
 
-With **Documentation source for this conversation** open, you can say `Kora, review source link Team notes`, using the exact name of one enabled source.
+With **Knowledge source for this conversation** open, you can say `Kora, review source link Team notes`, using the exact name of one enabled source.
 Kora reads back the conversation, source, folder, file count and exact registered version and revision. Nothing is copied into the conversation, and the link stops working if the source changes.
 Then say `Kora, confirm source link` in a separate utterance, or choose **Link source**, within two minutes. Say `Kora, cancel source link` to cancel the review.
 If the readback can't be spoken, voice confirmation is refused. Use **Review link** and **Link source** instead. Voice review is also refused during a protected call.
 
 When you come back to the conversation later, Kora shows that a source is linked but doesn't open it. Choose **Open linked source** to open it.
-If the source has been refreshed, turned off or removed, or can't be reached, the link stops working; Kora doesn't switch to a newer copy.
+If the source has been refreshed, turned off or removed, or can't be reached, the link stops working; Kora doesn't switch to a newer copy. The window says why, and you can choose **Review unlink** and then **Unlink source** before linking it again.
 
 Type a question, then choose **Find excerpts**. Check the question and excerpts, then choose **Get answer**. The answer comes from the AI model on this PC, with no tools or online services.
 
 The question and answer are saved in this conversation, not a new **Local context** conversation. Choose **Show source** to see an excerpt highlighted.
 If the AI's answer can't be checked against the source, it isn't shown as an answer.
+Editing the question keeps the opened source on screen. If excerpts, an answer or an error replace it, choose **Open linked source** to see the same linked version again.
 
-To remove the link, choose **Review unlink**, then **Unlink source**. The source and the conversation aren't changed.
+To remove the link, choose **Review unlink**, then **Unlink source** within two minutes. The source and the conversation aren't changed. To keep the link, choose **Cancel unlink**. If the two minutes pass, nothing is unlinked; choose **Review unlink** to check again.
 In the same open window, you can say `Kora, review source unlink`, then separately `Kora, confirm source unlink` within two minutes. Kora reads back that only the link is removed. **Unlink source** confirms the same review; `Kora, cancel source link` cancels it.
 You can also ask questions by voice in this window, or in the answer view opened by `answer using source`:
 

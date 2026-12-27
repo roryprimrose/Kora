@@ -671,6 +671,35 @@ public sealed partial class SessionLifecycleSidebarTests
         });
     }
 
+    [Fact]
+    public Task GroupedRowsOnlyAddASecondLineWhenAttentionIsNeeded() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new Fixture();
+            await f.Initialize();
+            await f.Select(f.Other);
+            var active = f.Row(f.Target);
+            var done = f.Row(f.Done);
+            static string?[] VisibleText(ListBoxItem row) => row.GetVisualDescendants().OfType<TextBlock>()
+                .Where(block => block.IsEffectivelyVisible).Select(block => block.Text).ToArray();
+
+            VisibleText(active).Should().Equal("Target conversation");
+            VisibleText(done).Should().Equal("Done conversation");
+            AutomationProperties.GetName(active).Should().Be("Target conversation");
+            AutomationProperties.GetName(done).Should().Be("Done conversation");
+            var singleLineHeight = active.Bounds.Height;
+
+            f.Model.MarkAttention(f.Target.Authority.SessionId, SessionAttentionReason.Question);
+            f.Window.UpdateLayout();
+            VisibleText(active).Should().Equal("Target conversation", "Needs your attention");
+            active.Bounds.Height.Should().BeGreaterThan(singleLineHeight);
+
+            f.Model.ClearAttention(f.Target.Authority.SessionId, SessionAttentionReason.Question);
+            f.Window.UpdateLayout();
+            VisibleText(active).Should().Equal("Target conversation");
+            active.Bounds.Height.Should().Be(singleLineHeight);
+        });
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

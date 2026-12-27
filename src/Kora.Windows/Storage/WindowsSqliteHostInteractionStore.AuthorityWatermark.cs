@@ -84,6 +84,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             RestrictedSqliteDatabase.ValidateDeferredIntegrity(connection, cancellationToken);
         }
         Interlocked.Increment(ref authorityValidations);
+        checkpoint?.BeforeAuthorityValidation();
         ValidateAuthority(connection);
     }
 

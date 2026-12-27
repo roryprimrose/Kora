@@ -54,13 +54,13 @@ public sealed partial class SessionsConversationTests
                 workspaceFeedback.IsEffectivelyVisible.Should().BeTrue();
                 AssertShared("9 UTF-8 bytes; 5 Unicode scalars", 6);
                 source.Text = new string('x', 4097);
-                AssertShared("Input shape: over limit", 4097);
+                AssertShared("Draft over limit", 4097);
                 model.ComposerBody.Should().HaveLength(4097);
                 source.Text = "\ud800";
                 AssertShared("Malformed Unicode", 1);
                 model.ComposerBody.Should().Be("\ud800");
                 other.Text = " \t\r\n";
-                AssertShared("Submit shape: empty/whitespace", 4);
+                AssertShared("Enter a message that isn't blank.", 4);
                 var changes = 0;
                 model.PropertyChanged += (_, _) => changes++;
                 var dirty = model.ComposerDirty;

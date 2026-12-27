@@ -6,7 +6,9 @@ public sealed record SpeechInputConfigurationState(
     SpeechInputSelection? Saved, SpeechInputSelection? Desired, SpeechInputGeneration? Effective,
     long Revision, string? UnavailableReason, bool SavedStateKnown = true)
 {
-    public string Describe()
+    public string Describe() => Describe(includeSource: true);
+
+    internal string Describe(bool includeSource)
     {
         var effective = Effective?.Selection;
         var profile = effective is null ? null
@@ -15,8 +17,9 @@ public sealed record SpeechInputConfigurationState(
         var lines = new List<string>
         {
             profile is null ? "Speech input is unavailable." : $"Using {profile}.",
-            !SavedStateKnown ? "Your saved choice couldn't be read." : Saved is null ? "Using the default." : "Saved on this device.",
         };
+        if (!SavedStateKnown) { lines.Add("Your saved choice couldn't be read."); }
+        else if (includeSource) { lines.Add(Saved is null ? "Using the default." : "Saved on this device."); }
         if (Desired is null) { lines.Add("The requested choice is unknown."); }
         else if (Desired != effective) { lines.Add("Your latest choice isn't in use."); }
         lines.Add(UnavailableReason ?? (effective?.ProfileId is SpeechInputProfileCatalogue.NativeWakeProfileId

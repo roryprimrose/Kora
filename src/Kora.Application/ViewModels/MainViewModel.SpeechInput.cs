@@ -109,7 +109,7 @@ public sealed partial class MainViewModel
             }
         }
     }
-    public string SpeechInputStatus => speechInputConfiguration?.Get().Describe()
+    public string SpeechInputStatus => speechInputConfiguration?.Get().Describe(includeSource: false)
         ?? "Speech input selection isn't available in this app instance. Current voice capture is unchanged; there is no available setup action here.";
     public IReadOnlyList<SettingChoice<SpeechInputResource>> SpeechInputResourceChoices =>
         [.. SpeechInputResources.Select(resource => new SettingChoice<SpeechInputResource>(resource, Presentation.SettingsText.SpeechInputResource(resource)))];

@@ -158,7 +158,8 @@ public sealed partial class MainViewModelTests
         settings.Service.Capture().Should().Be(new OrdinaryTurnDeadline(1));
         model.SavedOrdinaryDeadlineMinutes.Should().Be(1);
         model.IsOrdinaryDeadlineDraftChanged.Should().BeFalse();
-        model.OrdinaryDeadlineStatus.Should().Contain("(saved)").And.Contain("Running turns are unchanged");
+        model.OrdinaryDeadlineStatus.Should().Contain("Running turns are unchanged").And.NotContain("(saved)");
+        model.Transcript.Should().Contain("(saved)").And.Contain("Running turns are unchanged");
         await model.ResetOrdinaryDeadlineCommand.ExecuteAsync();
         settings.Preferences.Load().Should().BeNull();
         model.SavedOrdinaryDeadlineMinutes.Should().Be(5);

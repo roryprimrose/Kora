@@ -237,7 +237,7 @@
             </StackPanel>
             <StackPanel Margin="0,0,12,0">
               <TextBlock Text="Reason code (optional)" />
-              <TextBox Text="{Binding HistoryReasonCodeFilter}" PlaceholderText="Reason code, or leave empty"
+              <TextBox Text="{Binding HistoryReasonCodeFilter}"
                        AutomationProperties.Name="Exact grant history canonical ReasonCode filter, typing performs no read" MinWidth="220" />
             </StackPanel>
             <Button Content="Clear history filters" Command="{Binding ClearHistoryFiltersCommand}"
@@ -269,7 +269,7 @@
             </StackPanel>
             <StackPanel Margin="0,0,12,0">
               <TextBlock Text="Audit correlation ID (optional)" />
-              <TextBox Text="{Binding HistoryAuditCorrelationId}" PlaceholderText="ID, or leave empty"
+              <TextBox Text="{Binding HistoryAuditCorrelationId}"
                        AutomationProperties.Name="Exact grant history committed audit correlation ID, typing performs no read" MinWidth="300" />
             </StackPanel>
             <StackPanel Margin="0,0,12,0">
@@ -279,22 +279,22 @@
             </StackPanel>
             <StackPanel Margin="0,0,12,0">
               <TextBlock Text="Approval ID (only for Exact)" />
-              <TextBox Text="{Binding HistoryApprovalId}" PlaceholderText="Approval ID, only when Exact is chosen"
+              <TextBox Text="{Binding HistoryApprovalId}"
                        AutomationProperties.Name="Exact grant history committed approval ID, required only for Exact metadata choice" MinWidth="300" />
             </StackPanel>
             <StackPanel Margin="0,0,12,0">
               <TextBlock Text="Request session ID (optional)" />
-              <TextBox Text="{Binding HistorySessionId}" PlaceholderText="ID, or leave empty"
+              <TextBox Text="{Binding HistorySessionId}"
                        AutomationProperties.Name="Exact grant history committed request session ID, passive correlation only, typing performs no read" MinWidth="300" />
             </StackPanel>
             <StackPanel Margin="0,0,12,0">
               <TextBlock Text="Request ID (optional)" />
-              <TextBox Text="{Binding HistoryRequestId}" PlaceholderText="ID, or leave empty"
+              <TextBox Text="{Binding HistoryRequestId}"
                        AutomationProperties.Name="Exact grant history committed request ID, passive correlation only, typing performs no read" MinWidth="300" />
             </StackPanel>
             <StackPanel Margin="0,0,12,0">
               <TextBlock Text="Request task ID (optional)" />
-              <TextBox Text="{Binding HistoryTaskId}" PlaceholderText="ID, or leave empty"
+              <TextBox Text="{Binding HistoryTaskId}"
                        AutomationProperties.Name="Exact grant history committed request task ID, passive correlation only, typing performs no read" MinWidth="300" />
             </StackPanel>
             <StackPanel Margin="0,0,12,0">

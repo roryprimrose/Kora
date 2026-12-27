@@ -212,7 +212,7 @@ internal sealed partial class SessionsViewModel
             ? ConversationMessageStatus.ForRoute(status, statusRecoveryShown, statusRecoveryThroughWorkbench)
             : status;
 
-    /// <summary>A turn that produced its answer is routine; one without an answer stays visible in the chat.</summary>
+    /// <summary>Only an answer without additional context or one-message output feedback is routine.</summary>
     private void PresentTerminalConversationStatus(ConversationSubmissionReceipt receipt, string suffix = "")
     {
         var terminal = TerminalConversationStatus(receipt) + suffix;
@@ -225,7 +225,7 @@ internal sealed partial class SessionsViewModel
                 + "Use Review earlier messages for a follow-up to choose the context explicitly.";
             return;
         }
-        if (receipt.Message.AssistantResponse is null) { conversationStatus = terminal; }
+        if (receipt.Message.AssistantResponse is null || suffix.Length != 0) { conversationStatus = terminal; }
         else { SetRoutineConversationStatus(terminal); }
     }
 

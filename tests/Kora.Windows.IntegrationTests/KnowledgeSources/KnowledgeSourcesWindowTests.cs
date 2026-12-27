@@ -273,6 +273,9 @@ public sealed class KnowledgeSourcesWindowTests
                 window.UpdateLayout();
                 try
                 {
+                    await Press(window, "Reload list");
+                    window.GetVisualDescendants().OfType<TextBlock>().Should().Contain(item =>
+                        item.Text != null && item.Text.Contains("You don't have any knowledge sources yet", StringComparison.Ordinal));
                     var name = window.GetVisualDescendants().OfType<TextBox>().Single(item =>
                         string.Equals(AutomationProperties.GetName(item), "Source name", StringComparison.Ordinal));
                     name.Text = "Nested";
@@ -396,6 +399,9 @@ public sealed class KnowledgeSourcesWindowTests
                     await Press(window, "Reload list");
                     list.IsVisible.Should().BeTrue();
                     IsShown(window, "Open selected source").Should().BeFalse();
+                    window.GetVisualDescendants().OfType<TextBlock>().Single(item =>
+                        string.Equals(AutomationProperties.GetName(item), "Knowledge sources status", StringComparison.Ordinal))
+                        .Text.Should().BeNull("a loaded list needs no confirmation banner");
                     list.SelectedIndex = 0;
                     IsShown(window, "Open selected source").Should().BeTrue();
                     IsShown(window, "Search").Should().BeFalse();

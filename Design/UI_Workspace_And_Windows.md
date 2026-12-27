@@ -75,8 +75,11 @@ setting does for the user. Leave out internal identifiers, command syntax,
 review/confirm mechanics, registry, audit and storage details; keep those in
 contributor documentation. Prefer a single toggle or dropdown that shows the
 current value and applies when changed, and keep any host review, audit and
-readback behind that one control. Show a short plain reason when a setting is
-unavailable or a change could not be confirmed. The Appearance startup
+readback behind that one control. Do not repeat a value shown by the control
+or add a routine save confirmation. Keep consequences, active restrictions,
+unavailable choices and recovery visible, including when a change could not
+be confirmed. Explicit command readbacks still report the value and outcome.
+The Appearance startup
 checkbox and Start menu dropdown are the reference examples.
 
 Playback volume, reading text size, response and presence timeouts, caption
@@ -1199,7 +1202,7 @@ the prior lifecycle filter, the selected conversation and its per-session
 unsent message.
 
 Show stable identity through accessible title/ID references; titles are editable and may collide without merging sessions.
-Rows show Active/Done separately from queued/running/waiting/blocked/failed/interrupted/unknown work.
+The [sidebar group headings](../src/Kora/SessionInteractionView.axaml) identify Active and Done sessions. Rows do not repeat those labels under the title. Keep **Needs your attention** and other work states distinct from the session's lifecycle.
 Include unread/needs-answer counts, last meaningful activity, and archive/deletion due dates in accessible row details.
 Filters distinguish Active, Done, Needs attention, and work states; searches cover permitted metadata/history with evidence links.
 Search/browsing/selection never refresh inactivity or resume Done sessions.

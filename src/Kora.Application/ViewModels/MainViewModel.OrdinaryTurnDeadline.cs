@@ -87,11 +87,11 @@ public sealed partial class MainViewModel
             if (!Eligible()) { throw new InvalidOperationException("Deadline readback admission changed."); }
             ordinaryDeadlineObservation = observation;
             SelectedOrdinaryDeadlineMinutes = observation.Effective.Minutes;
-            OrdinaryDeadlineStatus = $"Ordinary turn check-in interval: {observation.Effective.Minutes} minutes "
+            OrdinaryDeadlineStatus = "Running turns are unchanged. Clarification turns keep their fixed limits.";
+            Transcript = $"Ordinary turn check-in interval: {observation.Effective.Minutes} minutes "
                 + (observation.Saved is null ? "(default). " : "(saved). ")
                 + "Running turns are unchanged. Ordinary turns keep running and check in after each interval of active time. "
                 + "Clarification turns retain their existing fixed limits.";
-            Transcript = OrdinaryDeadlineStatus;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
             or InvalidOperationException or ArgumentOutOfRangeException or OperationCanceledException)

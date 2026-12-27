@@ -658,7 +658,13 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 transaction.Commit();
             }
             tasks.RequireRetiredAuthority(time, cancellationToken);
-            RequireValidatedAuthority(connection, integrityDeferred: true, cancellationToken);
+            try { RequireValidatedAuthority(connection, integrityDeferred: true, cancellationToken); }
+            catch (SqliteException exception) when (exception.SqliteErrorCode == SQLitePCL.raw.SQLITE_INTERRUPT)
+            {
+                // The connection's progress handler stops validation when the caller cancels or the read budget expires.
+                cancellationToken.ThrowIfCancellationRequested();
+                throw new IOException("The private interaction store validation was interrupted before completion.", exception);
+            }
             tasks.BindAuthority(database, RequireDeferredValidatedAuthority, runId, ObserveTaskActivity);
             return connection;
         }

@@ -247,8 +247,6 @@
         <StackPanel Spacing="2">
           <TextBlock Text="{Binding Metadata.Name.Value, TargetNullValue={x:Static hosting:SessionName.Default}, FallbackValue={x:Static hosting:SessionName.Default}}"
               TextTrimming="CharacterEllipsis" />
-          <TextBlock Text="Done" IsVisible="{Binding !Authority.IsActive}" Classes="muted" FontSize="11" />
-          <TextBlock Text="Active" IsVisible="{Binding Authority.IsActive}" Classes="muted" FontSize="11" />
           <TextBlock Text="Needs your attention" Classes="muted" FontSize="11">
             <TextBlock.IsVisible>
               <MultiBinding Converter="{StaticResource SessionAttention}">

@@ -11,10 +11,11 @@ public sealed partial class MainViewModel
     private Func<bool> conversationalReplyNativeLifetime = static () => false;
     private bool conversationalReplySettingActive;
     public bool AreConversationalRepliesEnabled => conversationalReplies?.Get()?.Enabled == true;
+    public bool IsConversationalReplySettingAvailable => conversationalReplies?.Get() is not null;
     public string ConversationalReplyStatus => conversationalReplies?.Get() is { } state
         ? state.Enabled ? "On." : "Off."
         : "This setting couldn’t be read. You can still answer with the buttons.";
-    public bool CanChangeConversationalReplies => conversationalReplies?.Get() is not null && !conversationalReplySettingActive
+    public bool CanChangeConversationalReplies => IsConversationalReplySettingAvailable && !conversationalReplySettingActive
         && conversationalReplyNativeLifetime() && IsCallMutationHostEligible && !IsResponseInteractionPending;
     public AsyncCommand EnableConversationalRepliesCommand { get; private set; } = null!;
     public AsyncCommand DisableConversationalRepliesCommand { get; private set; } = null!;
@@ -46,6 +47,7 @@ public sealed partial class MainViewModel
         uiDispatcher.Post(() =>
         {
             OnPropertyChanged(nameof(AreConversationalRepliesEnabled));
+            OnPropertyChanged(nameof(IsConversationalReplySettingAvailable));
             OnPropertyChanged(nameof(ConversationalReplyStatus));
             OnPropertyChanged(nameof(CanChangeConversationalReplies));
             NotifySpokenSendReplyChanged();

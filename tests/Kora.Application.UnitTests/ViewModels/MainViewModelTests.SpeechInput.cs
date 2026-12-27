@@ -170,7 +170,8 @@ public sealed partial class MainViewModelTests
         await fixture.RunAsync("set settings.speech-audio.input.components to windows-activated-v1 Gpu KeepLoaded");
         fixture.InputPreferences.Value.Should().BeNull();
         fixture.ViewModel.ResponseTitle.Should().Contain("not confirmed");
-        fixture.ViewModel.SpeechInputStatus.Should().Contain("Using Windows activated commands.").And.NotContain("SpeechInputSelection");
+        fixture.ViewModel.SpeechInputStatus.Should().Contain("Using Windows activated commands.").And.NotContain("SpeechInputSelection")
+            .And.NotContain("Using the default.").And.NotContain("Saved on this device.");
         fixture.ViewModel.SelectedSpeechInputResource = SpeechInputResource.WindowsManaged;
         fixture.ViewModel.SelectedSpeechInputResidency = SpeechInputResidency.CaptureLifetime;
         var native = await BeginSpeechInputReview(fixture, fixture.ViewModel.SaveSpeechInputCommand.ExecuteAsync);

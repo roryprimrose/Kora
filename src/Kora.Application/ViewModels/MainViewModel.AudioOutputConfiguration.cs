@@ -34,9 +34,12 @@ public sealed partial class MainViewModel
         get => selectedOutputChoice;
         set => SetProperty(ref selectedOutputChoice, value);
     }
-    public string AudioOutputConfigurationStatus => outputConfiguration is null
-        ? "Speaker settings are unavailable. Your saved speaker choice is unchanged."
-        : SettingsText.Describe(outputConfiguration.Get(CallPolicyRevision));
+    public string AudioOutputConfigurationStatus => outputConfiguration?.Get(CallPolicyRevision) switch
+    {
+        null => "Speaker settings are unavailable. Your saved speaker choice is unchanged. " + OutputDeviceAvailabilityMessage,
+        { Available: false } state => SettingsText.Describe(state),
+        _ => OutputDeviceAvailabilityMessage,
+    };
 
     private void OnOutputConfigurationChanged(object? sender, EventArgs args)
     {

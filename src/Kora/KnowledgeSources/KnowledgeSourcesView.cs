@@ -198,7 +198,7 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         sources.ItemsSource = await manager.ListAsync(Eligible, lifetime.Token);
         status.Text = sources.ItemCount == 0
             ? "You don't have any knowledge sources yet. To add one, enter a name under Add a knowledge source, then select the Choose folder button."
-            : "List loaded. Select one source to manage it, or one or two sources to ask a question.";
+            : null;
         UpdateActions();
     }
 

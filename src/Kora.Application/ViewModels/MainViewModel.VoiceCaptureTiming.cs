@@ -29,15 +29,18 @@ public sealed partial class MainViewModel
         get => voiceTimingSeconds;
         set { if (SetProperty(ref voiceTimingSeconds, value)) { timingReview = null; NotifyVoiceTiming(); } }
     }
+    private const string UnreadableTiming = "The saved capture timings couldn't be read, so voice capture is off. Check the timing settings under Speech & audio before changing them.";
+    private string SpeechInputIssue => speechInputConfiguration?.Get().Effective is not null ? string.Empty
+        : "Speech input isn't ready yet. Check the speech input profile and components in Settings > Speech & audio.";
     public string VoiceTimingStatus
     {
         get
         {
             var snapshot = captureTiming?.Get();
-            if (snapshot?.Timing is null)
-            { return "The saved capture timings couldn't be read, so voice capture is off. Check the timing settings under Speech & audio before changing them."; }
-            return (snapshot.Value.IsSaved ? "Changes apply the next time you speak." : "Using the default timings.")
-                + (speechInputConfiguration?.Get().Effective is not null ? string.Empty : " Speech input isn't ready yet. Check the speech input profile and components in Settings > Speech & audio.");
+            if (snapshot?.Timing is null) { return UnreadableTiming; }
+            var status = snapshot.Value.IsSaved ? "Changes apply the next time you speak." : "Using the default timings.";
+            var issue = SpeechInputIssue;
+            return issue.Length > 0 ? status + " " + issue : status;
         }
     }
     public string VoiceTimingReviewStatus => timingReview is { } review

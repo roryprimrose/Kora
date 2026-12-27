@@ -2324,7 +2324,8 @@ public sealed partial class MainViewModelTests : IDisposable
         await fixture.ViewModel.ApplyAssistantNameCommand.ExecuteAsync();
 
         fixture.ViewModel.CommandText.Should().Be("help");
-        fixture.ViewModel.AssistantNameSettingStatus.Should().Be("The current name is Nova.");
+        fixture.ViewModel.AssistantNameInput.Should().Be("Nova");
+        fixture.ViewModel.AssistantNameSettingStatus.Should().BeEmpty();
         fixture.ViewModel.ApplyAssistantNameCommand.CanExecute(null).Should().BeFalse();
 
         fixture.ViewModel.AssistantNameInput = "Atlas";

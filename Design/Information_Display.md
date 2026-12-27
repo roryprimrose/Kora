@@ -197,6 +197,8 @@ Only decoded assistant-content snapshots from the bounded native Ollama NDJSON d
 
 Snapshots remain volatile, inert plain text, without Markdown detail routing, automatic speech, persistence or content logging. Publication awaits the receiving view and revalidates exact host turn, source, session/task generation, private control and native view lifetime. Stop targets that conversation's displayed running task independently of the busy composer; cancellation retires provisional text but does not claim rollback or resource termination ([host fences](../src/Kora.Application/Dependencies/ModelTurnHost.Questions.cs), [native lifetime](../src/Kora/SessionsViewModel.ConversationCancellation.cs), [native regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.Streaming.cs)).
 
+The [receiving view model](../src/Kora/SessionsViewModel.ConversationCancellation.cs) shows the first admitted snapshot without a batching delay. Within the same visible answer, only changed text notifies bindings; repeated snapshots still pass admission. [Headless Submit tests](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.Streaming.cs) check the bound text before completion and after Stop.
+
 An earlier request's deferred execution notifications cannot clear a subsequent
 request's current provisional pane or replace its displayed Stop target in the
 same session. Retirement remains bound to the exact host request and lease;

@@ -104,11 +104,14 @@ internal sealed partial class SessionsViewModel
             if (closed || !access.CanInspect || access.ControlRevision != revision || selectionEpoch != epoch
                 || answer.Target.Request.SessionId != selected?.Authority.SessionId
                 || answer.Target.Generation != selected.Authority.Generation || !answer.IsCurrent()) { return; }
+            var previous = provisionalAnswer?.Target.LeaseId == answer.Target.LeaseId
+                ? ProvisionalAnswer : string.Empty;
             provisionalAnswer = answer;
             provisionalEpoch = epoch;
             provisionalControl = revision;
+            if (string.Equals(previous, answer.Update.Answer, StringComparison.Ordinal)) { return; }
             OnPropertyChanged(nameof(ProvisionalAnswer));
-            OnPropertyChanged(nameof(HasProvisionalAnswer));
+            if (previous.Length == 0) { OnPropertyChanged(nameof(HasProvisionalAnswer)); }
         });
     }
 

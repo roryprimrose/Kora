@@ -759,9 +759,14 @@ public sealed class SettingsBrowserTests
                 f.Main.SpeechCaptionPlacement.Should().BeNull();
             }
             var status = f.Main.SpeechTextConfigurationStatus;
-            status.Should().StartWith(captionsAvailable
-                ? "Show the words I speak."
-                : "Caption settings aren't available in this app instance, so captions remain off.");
+            if (captionsAvailable)
+            {
+                status.Should().BeEmpty();
+            }
+            else
+            {
+                status.Should().StartWith("Caption settings aren't available in this app instance, so captions remain off.");
+            }
             var window = new SettingsWindow(f.Main);
             try
             {
@@ -787,9 +792,21 @@ public sealed class SettingsBrowserTests
                     Dispatcher.UIThread.RunJobs();
                     window.UpdateLayout();
                     f.Main.SpeechTextConfigurationStatus.Should().Be(status);
-                    window.GetVisualDescendants().OfType<TextBlock>()
-                        .Where(block => block.IsEffectivelyVisible && string.Equals(block.Text, status, StringComparison.Ordinal))
-                        .Should().ContainSingle();
+                    var captionStatus = window.GetVisualDescendants().OfType<NamedTextBlock>()
+                        .Where(block => block.Parent is StackPanel panel
+                            && panel.Children.OfType<TextBlock>().Any(header => string.Equals(header.Text, "Captions", StringComparison.Ordinal)))
+                        .Should().ContainSingle().Which;
+                    captionStatus.Text.Should().Be(status);
+                    if (captionsAvailable)
+                    {
+                        captionStatus.IsEffectivelyVisible.Should().BeFalse();
+                    }
+                    else
+                    {
+                        window.GetVisualDescendants().OfType<TextBlock>()
+                            .Where(block => block.IsEffectivelyVisible && string.Equals(block.Text, status, StringComparison.Ordinal))
+                            .Should().ContainSingle().Which.Should().BeSameAs(captionStatus);
+                    }
                 }
             }
             finally { window.Close(); }

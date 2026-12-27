@@ -1238,6 +1238,7 @@
             <StackPanel controls:SettingsSearch.Group="Captions" Spacing="5" Margin="0,8,0,0">
               <TextBlock Text="Captions" FontSize="18" FontWeight="SemiBold" />
               <controls:NamedTextBlock Text="{Binding SpeechTextConfigurationStatus}" AutomationProperties.LiveSetting="Polite"
+                                       IsVisible="{Binding SpeechTextConfigurationStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                        Classes="settings-description" TextWrapping="Wrap" />
               <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding SpeechTextConfigurationStatusFeedback}" />
             </StackPanel>

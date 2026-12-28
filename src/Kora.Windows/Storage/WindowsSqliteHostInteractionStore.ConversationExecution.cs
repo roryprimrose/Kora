@@ -146,6 +146,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
                     ("$payload", HostInteractionCodec.Encode(settlement)), ("$audit", sequence));
             }
             TouchActivity(connection, transaction, request.SessionId);
+            if (message.HasAssistantResponse || request.Origin == RequestOrigin.Scheduled) { MarkSessionListChanged(); }
             return new ConversationSubmissionReceipt(message, completed);
         }, token, () =>
         {

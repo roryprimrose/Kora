@@ -691,7 +691,7 @@ public sealed partial class SessionLifecycleSidebarTests
 
             f.Model.MarkAttention(f.Target.Authority.SessionId, SessionAttentionReason.Question);
             f.Window.UpdateLayout();
-            VisibleText(active).Should().Equal("Target conversation", "Needs your attention");
+            VisibleText(active).Should().Equal("Target conversation", "Needs an answer");
             active.Bounds.Height.Should().BeGreaterThan(singleLineHeight);
 
             f.Model.ClearAttention(f.Target.Authority.SessionId, SessionAttentionReason.Question);

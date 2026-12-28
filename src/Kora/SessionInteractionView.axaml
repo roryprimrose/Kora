@@ -10,7 +10,38 @@
     <StyleInclude Source="/Controls/ActivityWorkspaceStyles.axaml" />
     <StyleInclude Source="/Controls/ContentGroupStyles.axaml" />
     <Style Selector="ListBox.session-rows ListBoxItem">
-      <Setter Property="AutomationProperties.Name" Value="{Binding Metadata.Name.Value, TargetNullValue={x:Static hosting:SessionName.Default}, FallbackValue={x:Static hosting:SessionName.Default}}" />
+      <Setter Property="Padding" Value="6,4" />
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="Tag">
+        <MultiBinding ConverterParameter="Row">
+          <MultiBinding.Converter><local:SessionAttentionConverter /></MultiBinding.Converter>
+          <Binding />
+          <Binding Path="$parent[UserControl].DataContext" />
+          <Binding Path="$parent[UserControl].DataContext.AttentionRevision" />
+        </MultiBinding>
+      </Setter>
+      <Setter Property="AutomationProperties.Name" Value="{Binding $self.Tag.AccessibleName}" />
+    </Style>
+    <Style Selector="TextBlock.session-title">
+      <Setter Property="FontWeight" Value="Normal" />
+    </Style>
+    <Style Selector="TextBlock.session-title.unseen">
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+    <Style Selector="Panel.session-indicator Path">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="StrokeThickness" Value="1.5" />
+      <Setter Property="StrokeLineCap" Value="Round" />
+      <Setter Property="StrokeJoin" Value="Round" />
+    </Style>
+    <Style Selector="Grid#SessionSidebar.row-motion Expander.session-group[IsExpanded=True] Path.row-spinner[IsVisible=True]">
+      <Style.Animations>
+        <Animation Duration="0:0:1" IterationCount="INFINITE">
+          <KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="0" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="RotateTransform.Angle" Value="360" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
     </Style>
     <Style Selector="ListBox.session-rows Button.row-done, ListBox.session-rows Button.row-restore, ListBox.session-rows Button.row-delete">
       <Setter Property="IsVisible" Value="False" />
@@ -243,30 +274,36 @@
   </UserControl.Styles>
   <UserControl.Resources>
     <DataTemplate x:Key="SessionSidebarRow">
-      <Grid ColumnDefinitions="*,Auto,Auto" Background="Transparent">
-        <StackPanel Spacing="2">
-          <TextBlock Text="{Binding Metadata.Name.Value, TargetNullValue={x:Static hosting:SessionName.Default}, FallbackValue={x:Static hosting:SessionName.Default}}"
-              TextTrimming="CharacterEllipsis" />
-          <TextBlock Text="Needs your attention" Classes="muted" FontSize="11">
-            <TextBlock.IsVisible>
-              <MultiBinding Converter="{StaticResource SessionAttention}">
-                <Binding />
-                <Binding Path="$parent[UserControl].DataContext" />
-                <Binding Path="$parent[UserControl].DataContext.AttentionRevision" />
-              </MultiBinding>
-            </TextBlock.IsVisible>
-          </TextBlock>
+      <Grid ColumnDefinitions="22,*,Auto" Background="Transparent">
+        <Panel Classes="session-indicator" Width="16" Height="22" VerticalAlignment="Top" HorizontalAlignment="Left"
+            IsHitTestVisible="False" DataContext="{Binding $parent[ListBoxItem].Tag}">
+          <Path Classes="row-permission" Stroke="{DynamicResource KoraWarningBrush}"
+              Data="M 8,1 L 14,3.5 V 7 C 14,11 11,13.5 8,15 C 5,13.5 2,11 2,7 V 3.5 Z M 8,5 V 8 M 8,10.5 V 10.7"
+              IsVisible="{Binding Kind, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static local:SessionRowKind.Permission}}" />
+          <Path Classes="row-answer" Stroke="{DynamicResource KoraWarningBrush}"
+              Data="M 3,2 H 13 Q 15,2 15,4 V 10 Q 15,12 13,12 H 8 L 4,15 V 12 H 3 Q 1,12 1,10 V 4 Q 1,2 3,2 Z M 6.4,5.5 A 1.7,1.7 0 1 1 9,7 Q 8,7.5 8,8 M 8,10 V 10.1"
+              IsVisible="{Binding Kind, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static local:SessionRowKind.Answer}}" />
+          <Path Classes="row-failure" Stroke="{DynamicResource KoraErrorBrush}"
+              Data="M 8,1.5 L 15,14 H 1 Z M 8,6 V 9 M 8,11.5 V 11.7"
+              IsVisible="{Binding Kind, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static local:SessionRowKind.Failure}}" />
+          <Path Classes="row-spinner" Stroke="{DynamicResource KoraSessionUpdateBrush}" Data="M 14,8 A 6,6 0 1 1 8,2" StrokeThickness="2"
+              IsVisible="{Binding Kind, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static local:SessionRowKind.Working}}" />
+          <Path Classes="row-missed" Stroke="{DynamicResource KoraSessionUpdateBrush}" Data="M 1.5,3 H 14.5 V 13 H 1.5 Z M 2,4 L 8,9 L 14,4"
+              IsVisible="{Binding Kind, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static local:SessionRowKind.Missed}}" />
+          <Path Classes="row-notification" Stroke="{DynamicResource KoraSessionUpdateBrush}" Data="M 8,1 V 2 M 2,12 Q 3.5,10 3.5,7 V 6.5 A 4.5,4.5 0 1 1 12.5,6.5 V 7 Q 12.5,10 14,12 Z M 6.5,14 Q 8,15.5 9.5,14"
+              IsVisible="{Binding Kind, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static local:SessionRowKind.Notification}}" />
+          <Ellipse Classes="row-unseen" Width="8" Height="8" Fill="{DynamicResource KoraSessionUpdateBrush}"
+              IsVisible="{Binding Kind, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static local:SessionRowKind.Unseen}}" />
+          <Ellipse Classes="row-quiet" Width="4" Height="4" Fill="{DynamicResource KoraMutedForegroundBrush}"
+              IsVisible="{Binding Kind, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static local:SessionRowKind.Quiet}}" />
+        </Panel>
+        <StackPanel Grid.Column="1" Spacing="1">
+          <TextBlock Classes="session-title" Classes.unseen="{Binding $parent[ListBoxItem].Tag.HasUnseenOutput, FallbackValue=False}"
+              Text="{Binding Metadata.Name.Value, TargetNullValue={x:Static hosting:SessionName.Default}, FallbackValue={x:Static hosting:SessionName.Default}}"
+              MinHeight="22" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          <TextBlock Classes="muted session-reason" FontSize="11" TextWrapping="Wrap" Text="{Binding $parent[ListBoxItem].Tag.Reason}"
+              IsVisible="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
         </StackPanel>
-        <Ellipse Grid.Column="1" Width="8" Height="8" Margin="6,0,2,0" VerticalAlignment="Center"
-            Fill="{DynamicResource KoraAccentBrush}" ToolTip.Tip="Needs your attention">
-          <Ellipse.IsVisible>
-            <MultiBinding Converter="{StaticResource SessionAttention}">
-              <Binding />
-              <Binding Path="$parent[UserControl].DataContext" />
-              <Binding Path="$parent[UserControl].DataContext.AttentionRevision" />
-            </MultiBinding>
-          </Ellipse.IsVisible>
-        </Ellipse>
         <Panel Grid.Column="2" Width="26" Height="22" VerticalAlignment="Top" IsVisible="{Binding Authority.IsActive}">
         <Button Classes="icon row-done" Classes.active="{Binding Authority.IsActive}"
             Width="22" Height="22" MinWidth="22" MinHeight="22" HorizontalAlignment="Right" VerticalAlignment="Top"
@@ -461,6 +498,8 @@
           </ToggleButton>
         </StackPanel>
       </Grid>
+      <CheckBox Content="Needs attention" IsChecked="{Binding AttentionOnly, Mode=TwoWay}"
+          IsVisible="{Binding !#ToggleSessionSearch.IsChecked}" />
       <StackPanel Spacing="6" IsVisible="{Binding #ToggleSessionSearch.IsChecked}">
         <CheckBox x:Name="SearchSessionNames" Content="Search by name or ID" />
         <StackPanel Spacing="4" IsVisible="{Binding !#SearchSessionNames.IsChecked}">
@@ -684,6 +723,26 @@
         <controls:NamedTextBlock Text="{Binding Status}" Classes="muted status" TextWrapping="Wrap"
             IsVisible="{Binding !#SessionSidebar.IsVisible}" AutomationProperties.LiveSetting="Polite"
             AutomationProperties.Name="Session navigation outcome or failure" />
+        <TextBlock Text="{Binding AttentionDigestText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+            IsVisible="{Binding AttentionDigestText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <StackPanel IsVisible="{Binding HasSelectedAttention}" Spacing="4">
+          <ComboBox ItemsSource="{Binding SelectedAttentionItems}" SelectedItem="{Binding SelectedAttention, Mode=TwoWay}"
+              PlaceholderText="Choose a notification" AutomationProperties.Name="Conversation notifications">
+            <ComboBox.ItemTemplate>
+              <DataTemplate><TextBlock Text="{Binding Summary}" /></DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <WrapPanel>
+            <Button x:Name="OpenSessionItem" Content="Read" IsEnabled="{Binding CanListenAttention}" />
+            <Button x:Name="ListenSessionItem" Content="Listen" IsEnabled="{Binding CanListenAttention}" />
+            <Button x:Name="ReviewSessionItem" Content="Mark reviewed" IsVisible="{Binding CanReviewAttention}" />
+            <Button x:Name="DismissSessionItem" Content="Dismiss" IsVisible="{Binding CanDismissAttention}" />
+            <Button x:Name="SnoozeSessionItem" Content="Snooze 15 minutes" IsVisible="{Binding CanDismissAttention}" />
+          </WrapPanel>
+          <ScrollViewer MaxHeight="140">
+            <SelectableTextBlock Text="{Binding AttentionText}" TextWrapping="Wrap" />
+          </ScrollViewer>
+        </StackPanel>
         <Button x:Name="OpenAttentionSession" Classes="link" HorizontalAlignment="Left"
             Click="OnOpenAttention"
             AutomationProperties.Name="Open the next conversation that needs you">
@@ -925,9 +984,12 @@
           <local:SessionDeleteQuestion x:Name="DeleteQuestion" IsVisible="{Binding HasSessionDeleteReview, FallbackValue=False}" />
           <StackPanel x:Name="CompletionNotices" IsVisible="False" Spacing="4">
             <TextBlock Text="{Binding CompletionNoticeDisclosure}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding SessionNoticeDisclosure}" TextWrapping="Wrap" />
             <TextBlock Text="{Binding CompletionNoticeStatus}" TextWrapping="Wrap" />
             <WrapPanel>
               <Button x:Name="EnableCompletionNotices" Content="Speak when work finishes until exit" IsEnabled="{Binding CanEnableCompletionNotices}" />
+              <Button x:Name="EnableNotificationSpeech" Content="Speak completions and new AI notifications until exit"
+                  IsEnabled="{Binding CanEnableCompletionNotices}" />
               <Button x:Name="DisableCompletionNotices" Content="Stop spoken notices" IsEnabled="{Binding CanDisableCompletionNotices}" />
               <Button x:Name="CloseCompletionNotices" Content="Close" />
             </WrapPanel>

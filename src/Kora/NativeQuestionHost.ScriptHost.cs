@@ -21,7 +21,7 @@ internal sealed partial class NativeQuestionHost
     {
         var request = review.Proposal.Request;
         if (disposed || !canInteract() || !admitted() || HostActivity.RequireCurrent().Request != request
-            || request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice) || callObservation is null
+            || request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice or RequestOrigin.Scheduled) || callObservation is null
             || Interlocked.CompareExchange(ref waiting, 1, 0) != 0)
         { throw new InvalidOperationException($"{AssistantNameDisplay.Current.Name} can't ask about this script right now."); }
         var ownership = admissionRevision?.Invoke();

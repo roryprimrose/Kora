@@ -24,7 +24,7 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class WorkbenchEvidenceNavigationTests
 {
     private static readonly string[] RailButtons =
-        ["SessionsActivity", "CustomizationsActivity", "PermissionsActivity", "AuditActivity",
+        ["SessionsActivity", "AutomationsActivity", "CustomizationsActivity", "PermissionsActivity", "AuditActivity",
             "SettingsActivity", "LogsActivity", "HelpActivity"];
 
     [Fact]
@@ -36,6 +36,7 @@ public sealed class WorkbenchEvidenceNavigationTests
             using var responses = new ResponseWindowController(native.Main, NullLogger<ResponseWindowController>.Instance);
             var owner = responses.PrepareWorkbenchOwner();
             owner.BindPermissionNavigation(() => owner.ShowHostedView(WorkbenchActivity.Permissions, new Border()));
+            owner.BindAutomationNavigation(() => owner.ShowHostedView(WorkbenchActivity.Automations, new Border()));
             owner.BindCustomizationNavigation(() => owner.ShowHostedView(WorkbenchActivity.Customizations, new Border()));
             owner.BindEvidenceNavigation(() => owner.ShowHostedView(WorkbenchActivity.Audit, new Border()),
                 () => owner.ShowHostedView(WorkbenchActivity.Logs, new Border()));
@@ -61,7 +62,7 @@ public sealed class WorkbenchEvidenceNavigationTests
                 }
                 Press(Key.Tab, RawInputModifiers.None);
                 Press(Key.Space, RawInputModifiers.None);
-                owner.ActiveActivity.Should().Be(WorkbenchActivity.Customizations);
+                owner.ActiveActivity.Should().Be(WorkbenchActivity.Automations);
                 buttons[1].Classes.Should().Contain("active");
             }
             finally { owner.Close(); }
@@ -86,9 +87,9 @@ public sealed class WorkbenchEvidenceNavigationTests
                 Bottom(buttons[^1]).Should().BeApproximately(rail.Bounds.Height - 4, 1);
                 for (var index = 1; index < buttons.Length; index++)
                 {
-                    if (index != 4) { Top(buttons[index]).Should().BeApproximately(Bottom(buttons[index - 1]), 1); }
+                    if (index != 5) { Top(buttons[index]).Should().BeApproximately(Bottom(buttons[index - 1]), 1); }
                 }
-                var space = Top(buttons[4]) - Bottom(buttons[3]);
+                var space = Top(buttons[5]) - Bottom(buttons[4]);
                 space.Should().BePositive();
                 return space;
             }
@@ -159,6 +160,7 @@ public sealed class WorkbenchEvidenceNavigationTests
                 foreach (var pair in new[]
                 {
                     (WorkbenchActivity.Sessions, "SessionsActivity"),
+                    (WorkbenchActivity.Automations, "AutomationsActivity"),
                     (WorkbenchActivity.Settings, "SettingsActivity"),
                     (WorkbenchActivity.Help, "HelpActivity"),
                     (WorkbenchActivity.Permissions, "PermissionsActivity"),

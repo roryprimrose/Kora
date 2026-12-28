@@ -3711,6 +3711,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
 
     private async Task ExecuteTypedTextAsync(string text)
     {
+        var foreground = Volatile.Read(ref foregroundConversationTarget);
+        if (CaptureAutomation(text, foreground?.Entry, RequestOrigin.LocalUi) is { } input)
+        {
+            await PresentAutomation(input, CaptureManualCallInput(RequestOrigin.LocalUi, CallPolicyRevision), foreground);
+            return;
+        }
+        automationConversation?.Retire();
         if (retainedAnswerSpeech is not null && IsSpeechInterruptionCommand(text))
         {
             await InterruptSessionSpeechAsync(CaptureSpeechInterruptionInput(), SpeechInterruptionChannel.Typed);
@@ -3767,6 +3774,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             var questionTarget = CapturePendingQuestion(eventArgs.Transcript, beforeRouting: true);
             var editorTarget = Volatile.Read(ref capturedCustomizationVoiceTarget);
             var foregroundTarget = Volatile.Read(ref foregroundConversationTarget);
+            var management = CaptureAutomation(eventArgs.Transcript, foregroundTarget?.Entry, RequestOrigin.ActivatedVoice);
             var speechInput = Volatile.Read(ref capturedSpeechInterruption);
             var detailCopyInput = CaptureDetailCopyVoiceInput(eventArgs.Transcript, SecurityAuditInitiator.VoiceCommand);
             await uiDispatcher.InvokeAsync(() =>
@@ -3784,14 +3792,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                         RoutingWakeContinuation = () => wakeOwner.CaptureRoutingContinuation(eventArgs, wakeRequest),
                     };
                 }
-                if (DetailCopyVoiceCommand.Parse(eventArgs.Transcript, AssistantName) is not null
+                if (management is not null || DetailCopyVoiceCommand.Parse(eventArgs.Transcript, AssistantName) is not null
                     || LiteralFindVoiceCommand.Parse(eventArgs.Transcript, AssistantName) is not null
                     || SessionMetadataSearchVoiceCommand.Parse(eventArgs.Transcript, AssistantName) is not null
                     || IsRetiredNewRequestCommand(eventArgs.Transcript)
                     || PickerOpenerCommand.Parse(commandRouter.Match(eventArgs.Transcript, AssistantName).NormalizedTranscript) is not null)
                 {
                     return HandleRecognizedVoiceTranscriptCoreAsync(eventArgs, manualInput, responseReadInput, reviewEligibility,
-                        currentResponseInput, questionTarget, editorTarget, foregroundTarget, speechInput, detailCopyInput);
+                        currentResponseInput, questionTarget, editorTarget, foregroundTarget, speechInput, detailCopyInput, management);
                 }
                 return HandleRecognizedVoiceTranscriptAsync(eventArgs, manualInput, responseReadInput, reviewEligibility,
                     currentResponseInput, questionTarget, editorTarget, foregroundTarget, speechInput);
@@ -3841,7 +3849,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         VoiceTranscriptEventArgs eventArgs, ManualCallInput manualInput, ResponseReadInput responseReadInput,
         Func<bool> reviewEligibility, CurrentResponseInput currentResponseInput,
         PendingQuestionCapture questionTarget, Kora.Application.Definitions.CustomizationVoiceTarget? editorTarget,
-        ForegroundConversationTarget? foregroundTarget, SpeechInterruptionInput? speechInput, DetailCopyVoiceInput? detailCopyInput = null)
+        ForegroundConversationTarget? foregroundTarget, SpeechInterruptionInput? speechInput, DetailCopyVoiceInput? detailCopyInput = null,
+        AutomationConversationService.Input? management = null)
     {
         if (!IsCurrentPushToTalkCall(manualInput.PushToTalkCall)
             || eventArgs.Generation != voiceRecognition.Generation || lifecycleAdmissionClosed
@@ -3868,6 +3877,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         }
         Interlocked.CompareExchange(ref pushToTalkCall, null, manualInput.PushToTalkCall);
         ApplicationLog.VoiceDispatchGate(logger, eventArgs.Generation, "Admitted");
+        if (management is null) { automationConversation?.Retire(); }
         if (IsRetiredNewRequestCommand(eventArgs.Transcript))
         {
             IsListening = voiceRecognition.IsListening;
@@ -3960,6 +3970,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         {
             ApplicationLog.Debug(logger, "Discarded voice input retired while waiting for output shutdown");
             ReportRetiredSkillReview(eventArgs.Transcript);
+            return;
+        }
+        if (management is not null)
+        {
+            if (!HasCurrentNameActivation(eventArgs.Transcript) && manualInput.WakeActivationCurrent is null)
+            {
+                ShowInformation("Activate me first.", "Say my name before the request. Nothing was submitted.");
+                return;
+            }
+            await PresentAutomation(management, manualInput, foregroundTarget);
             return;
         }
         await HandleTranscriptAsync(

@@ -132,9 +132,7 @@ and readable severity name. Both show local time and source underneath.
 Known reasons and limits are visible; technical references expand in the row.
 Selection does not open a repeating details pane. Related record actions
 appear on hover, selection or keyboard focus.
-Session lists show names and Active/Done state, plus attention text when recorded;
-internal session and work identities/revisions are available in details rather
-than dominating the list. List presentation never infers runtime progress.
+Session lists show names and [independent selection, visibility and work indicators](#session-row-indicators). Keep internal identities and revisions in details. List presentation never infers runtime progress.
 
 The shared Chat/Workbench composer footer uses flat action
 buttons and permission/model chips with 28px-high targets, with at least 28px of
@@ -1201,9 +1199,18 @@ Match N of M locate the original text without tail snapping. Clear preserves
 the prior lifecycle filter, the selected conversation and its per-session
 unsent message.
 
+### Session row indicators
+
+Show **Active** and **Done** once as [group headings](../src/Kora/SessionInteractionView.axaml), not as row subtitles. Tint the selected row independently of title weight and status.
+
+The [leading icon and short reason](../src/Kora/SessionsViewModel.SessionAttention.cs) prioritize permission, answer, intervention, working, missed reply, notification or scheduled result, then unseen output and finally quiet. The last two use dots without a second line.
+
+Bold means the newest assistant output has not been displayed. Only the [active foreground viewport](../src/Kora/ConversationViewport.cs) following the live tail with the exact rendered answer in view can [record display under current private access](../src/Kora/SessionsViewModel.VisibleOutput.cs). Selection, listening and explicit review are not display. Display never acknowledges an answer or decision.
+
+The Workbench **Sessions** count and **Needs attention** filter identify distinct conversations with [outstanding items](Proactive_Interaction.md#session-owned-attention) or required intervention. Working or unseen alone does not qualify. Expose unseen output alongside any higher-priority reason in the accessible name.
+
 Show stable identity through accessible title/ID references; titles are editable and may collide without merging sessions.
-The [sidebar group headings](../src/Kora/SessionInteractionView.axaml) identify Active and Done sessions. Rows do not repeat those labels under the title. Keep **Needs your attention** and other work states distinct from the session's lifecycle.
-Include unread/needs-answer counts, last meaningful activity, and archive/deletion due dates in accessible row details.
+Include last meaningful activity and archive/deletion due dates in accessible row details.
 Filters distinguish Active, Done, Needs attention, and work states; searches cover permitted metadata/history with evidence links.
 Search/browsing/selection never refresh inactivity or resume Done sessions.
 Sort/filter must not reorder authoritative per-session task queues or make row position an action target.
@@ -1623,7 +1630,7 @@ Explicitly naming another session/question presents and revalidates it before ac
 Independent sessions continue running while the user reads history, answers another session, changes selection, or closes a window.
 The proposed initial two-slot limit and one-task-per-session ordering are visible, configurable within verified capability, and never confused with the number of open windows.
 Conflicting/dependent work shows Waiting for resource/dependency/outcome with the named reason; unrelated sessions remain eligible.
-Background completion adds retained events and unread/attention status; notifications are session-labeled and follow configured output/call/proactive policy.
+Background completion updates retained events and [session row indicators](#session-row-indicators); notifications are session-labeled and follow configured output/call/proactive policy.
 Shared speech is serialized and labeled by session; there is no interleaved TTS from independent tasks.
 New session creation and related-session continuation both acknowledge the destination and provide a correction/switch route.
 Typed input in a named session composer always targets it; a global/tray/untargeted voice request follows canonical relatedness routing instead of borrowing UI selection.

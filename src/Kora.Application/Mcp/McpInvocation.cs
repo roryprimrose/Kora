@@ -214,7 +214,8 @@ internal sealed partial class McpInvocation(
         await ValidateAsync(token).ConfigureAwait(false);
         var requested = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.ProtectedOperation,
             "mcp.exchange", SecurityAuditOutcome.Requested,
-            original.Origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.TypedCommand,
+            original.Origin == RequestOrigin.Scheduled ? SecurityAuditInitiator.System
+                : original.Origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.TypedCommand,
             original.SessionId.Value.ToString("D"));
         audit.Write(requested);
         try

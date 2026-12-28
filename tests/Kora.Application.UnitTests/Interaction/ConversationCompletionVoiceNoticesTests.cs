@@ -9,6 +9,7 @@ using Kora.Core.Communication;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
+using Kora.Core.Storage;
 using Kora.Core.Voice;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -18,6 +19,148 @@ namespace Kora.Application.UnitTests.Interaction;
 [Collection("Host tracing")]
 public sealed class ConversationCompletionVoiceNoticesTests
 {
+    [Theory]
+    [InlineData("scheduled")]
+    [InlineData("current-chat")]
+    [InlineData("completion-only")]
+    [InlineData("other-chat")]
+    [InlineData("before-consent")]
+    [InlineData("too-long")]
+    [InlineData("call")]
+    [InlineData("quiet")]
+    [InlineData("expired")]
+    [InlineData("source-retired")]
+    [InlineData("output-changed")]
+    public async Task NotificationRequiresSeparateConsentAndExactSourceAtBothSpeechBoundaries(string scenario)
+    {
+        await using var f = new Fixture(scheduled: true);
+        await f.Enable(readNotifications: !string.Equals(scenario, "completion-only", StringComparison.Ordinal));
+        if (string.Equals(scenario, "quiet", StringComparison.Ordinal)) { await f.SetSchedule(); }
+        var request = string.Equals(scenario, "current-chat"
+, StringComparison.Ordinal) ? new HostRequest(new(Guid.NewGuid()), f.Source.Session, new(Guid.NewGuid()), RequestOrigin.LocalUi)
+            : HostRequest.Create(string.Equals(scenario, "other-chat", StringComparison.Ordinal) ? RequestOrigin.LocalUi : RequestOrigin.Scheduled);
+        var notice = new FreshSessionNotice(request, new(1), string.Equals(scenario, "before-consent"
+, StringComparison.Ordinal) ? f.Source.Time.Now.AddTicks(-1) : f.Source.Time.Now, "Private reminder.");
+        var checks = 0;
+        f.Speech.SplitBoundaries = true;
+        f.Speech.BeforePlayback = () =>
+        {
+            if (string.Equals(scenario, "output-changed", StringComparison.Ordinal)) { f.HostCurrent = false; }
+            if (string.Equals(scenario, "quiet", StringComparison.Ordinal)) { f.Source.Time.Now = f.Source.Time.Now.AddMinutes(1); }
+            if (string.Equals(scenario, "expired", StringComparison.Ordinal)) { f.Source.Time.Now = f.Source.Time.Now.AddSeconds(30); }
+        };
+        if (string.Equals(scenario, "call", StringComparison.Ordinal)) { f.Automatic.Set(CallState.Unknown); }
+        Task Start(FreshSessionNotice exact, Func<bool> current, Action start, CancellationToken token)
+        {
+            checks++;
+            if (exact != notice || !current() || string.Equals(scenario, "source-retired", StringComparison.Ordinal) && checks == 2)
+            { throw new OperationCanceledException(token); }
+            start();
+            return Task.CompletedTask;
+        }
+        await f.Notices.DeliverNewNoticeAsync(notice, new(1, string.Equals(scenario, "too-long", StringComparison.Ordinal) ? 3 : 4),
+            f.Source.Session, new(1), () => f.HostCurrent, f.Voice, f.Output, Start, f.Token);
+        if (scenario is "current-chat" or "scheduled")
+        {
+            checks.Should().Be(2);
+            f.Speech.Played.Should().Equal("AI notification: Private reminder.");
+            f.Source.Audits.Where(item => string.Equals(item.Event.ActionId, "session-notice.voice", StringComparison.Ordinal))
+                .Select(item => item.Event.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+        }
+        else
+        {
+            f.Speech.Played.Should().BeEmpty();
+            f.Source.Audits.Should().NotContain(item => item.Event.ActionId == "session-notice.voice"
+                && item.Event.Outcome == SecurityAuditOutcome.Succeeded);
+            f.Speech.Syntheses.Should().Be(scenario is "quiet" or "expired" or "source-retired" or "output-changed" ? 1 : 0);
+        }
+    }
+
+    [Theory]
+    [InlineData("generation")]
+    [InlineData("invocation")]
+    [InlineData("origin")]
+    [InlineData("future")]
+    [InlineData("invalid")]
+    [InlineData("voice")]
+    [InlineData("long")]
+    [InlineData("session")]
+    [InlineData("scheduled")]
+    public async Task NotificationSpeechNeedsItsExactEnvelopeAndAPastRecordingTime(string scenario)
+    {
+        await using var f = new Fixture();
+        await f.Enable(readNotifications: true);
+        var request = new HostRequest(new(Guid.NewGuid()),
+            string.Equals(scenario, "session", StringComparison.Ordinal) ? new(Guid.NewGuid()) : f.Source.Session, new(Guid.NewGuid()),
+            scenario switch
+            {
+                "origin" => RequestOrigin.HostSystem,
+                "voice" => RequestOrigin.ActivatedVoice,
+                "scheduled" => RequestOrigin.Scheduled,
+                _ => RequestOrigin.LocalUi,
+            },
+            string.Equals(scenario, "invocation", StringComparison.Ordinal) ? new HostId<InvocationIdentity>(Guid.NewGuid()) : null);
+        var notice = new FreshSessionNotice(request, new(string.Equals(scenario, "generation", StringComparison.Ordinal) ? 2 : 1),
+            string.Equals(scenario, "future", StringComparison.Ordinal) ? f.Source.Time.Now.AddSeconds(1) : f.Source.Time.Now,
+            string.Equals(scenario, "invalid", StringComparison.Ordinal) ? "Private\treminder." : "Private reminder.");
+        var starts = 0;
+        await f.Notices.DeliverNewNoticeAsync(notice,
+            string.Equals(scenario, "long", StringComparison.Ordinal) ? new(1, 1) : SpokenSummaryLimits.Default, f.Source.Session, new(1),
+            () => f.HostCurrent, f.Voice, f.Output, (_, _, start, _) => { starts++; start(); return Task.CompletedTask; }, f.Token);
+        if (scenario is "voice" or "scheduled")
+        {
+            starts.Should().Be(1);
+            f.Speech.Played.Should().Equal("AI notification: Private reminder.");
+            return;
+        }
+        starts.Should().Be(0);
+        f.Speech.Requests.Should().Be(0);
+        f.Speech.Played.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AttentionDigestSpeaksOnlyItsCountsUnderTheCompletionConsentAndSkipsWhenItCannotFit()
+    {
+        await using var f = new Fixture();
+        await f.Enable();
+        var digest = SessionAttentionDigest.Create([new(new(new(f.Source.Session, new(1), true), null), Guid.NewGuid(), 1,
+            SessionAttentionKind.Notice)])!;
+        await f.Notices.DeliverDigestAsync(digest, new(1, 1), f.Source.Session, new(1), () => f.HostCurrent,
+            f.Voice, f.Output, f.Token);
+        f.Speech.Requests.Should().Be(0, "a digest that cannot fit the spoken limit is not shortened");
+        await f.Notices.DeliverDigestAsync(digest, SpokenSummaryLimits.Default, f.Source.Session, new(1), () => f.HostCurrent,
+            f.Voice, f.Output, f.Token);
+        f.Speech.Played.Should().Equal(digest.Speech(SpokenSummaryLimits.Default));
+        f.Source.Audits.Where(item => string.Equals(item.Event.ActionId, "completion-notice.voice", StringComparison.Ordinal))
+            .Select(item => item.Event.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+    }
+
+    [Fact]
+    public async Task RetiringPrivateNotificationSpeechJoinsPhysicalOutputAndDoesNotReplayOnReturn()
+    {
+        await using var f = new Fixture();
+        await f.Enable(readNotifications: true);
+        f.Speech.HoldPhysical = true;
+        var notice = new FreshSessionNotice(HostRequest.Create(RequestOrigin.Scheduled), new(1), f.Source.Time.Now, "Stand up.");
+        var delivery = f.Notices.DeliverNewNoticeAsync(notice, SpokenSummaryLimits.Default, f.Source.Session, new(1),
+            () => f.HostCurrent, f.Voice, f.Output,
+            (_, _, start, _) => { start(); return Task.CompletedTask; }, f.Token);
+        await f.Speech.Started.Task.WaitAsync(f.Token);
+        f.HostCurrent = false;
+        f.Notices.Revalidate();
+        f.Speech.Invalidations.Should().BeGreaterThan(0);
+        var join = f.Notices.RetireAndJoinAsync();
+        join.IsCompleted.Should().BeFalse();
+        f.Speech.Release.SetResult();
+        await Task.WhenAll(join, delivery);
+        f.Notices.Outcome.Should().Be(ConversationCompletionVoiceNotices.DeliveryOutcome.CancelledJoined);
+        f.Source.Audits.Should().NotContain(item => item.Event.ActionId == "session-notice.voice"
+            && item.Event.Outcome == SecurityAuditOutcome.Succeeded);
+        f.HostCurrent = true;
+        await f.Enable(readNotifications: true);
+        f.Speech.Played.Should().Equal("AI notification: Stand up.");
+    }
+
     [Fact]
     public async Task ExactOriginalVoiceConsentPreservesVoiceAuditAndNoReplay()
     {
@@ -669,10 +812,18 @@ public sealed class ConversationCompletionVoiceNoticesTests
         }
         internal HostActivity Native() => HostActivity.BeginRoot(new(new(Guid.NewGuid()), Source.Session,
             new(Guid.NewGuid()), RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Policy);
-        internal async Task Enable()
+        internal async Task Enable(bool readNotifications = false)
         {
             using var root = Native();
-            await Notices.ChangeNativeAsync(Source.Session, new(1), true, Notices.Revision, () => VoiceCurrent, () => true, Token);
+            if (readNotifications)
+            {
+                await Notices.ChangeAsync(Source.Session, new(1), true, Notices.Revision, RequestOrigin.LocalUi,
+                    () => VoiceCurrent, () => true, Token, readNotifications: true);
+            }
+            else
+            {
+                await Notices.ChangeNativeAsync(Source.Session, new(1), true, Notices.Revision, () => VoiceCurrent, () => true, Token);
+            }
             Source.Events = [Completion()];
         }
         internal async Task Disable()

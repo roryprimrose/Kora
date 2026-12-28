@@ -18,7 +18,7 @@ public sealed record ConversationResourceLineage(int Version, ModelTurnProvenanc
     public void Validate()
     {
         if (Version != 1 || Provenance?.Request is not { InvocationId: null } original
-            || original.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+            || original.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice or RequestOrigin.Scheduled)
             || Sources.IsDefaultOrEmpty || Sources.Length > MaximumSources
             || Sources.Any(source => source is null
                 || !string.Equals(source.CapabilityId, LocalWebPageTool.Descriptor.Id, StringComparison.Ordinal)

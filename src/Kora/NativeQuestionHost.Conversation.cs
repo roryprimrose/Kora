@@ -28,6 +28,9 @@ internal sealed partial class NativeQuestionHost
     {
         if (disposed || !canInteract() || !admitted() || HostActivity.RequireCurrent().Request != request
             || request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+                && !(request.Origin == RequestOrigin.Scheduled && request.InvocationId is not null
+                    && (metadataReview is not null || pageReview is not null || mcpReview is not null
+                        || string.Equals(spec.SourceId, "mcp-source-selection", StringComparison.Ordinal)))
             || Interlocked.CompareExchange(ref waiting, 1, 0) != 0)
         { throw new InvalidOperationException("A single exact private question presenter is required. No competing question was opened."); }
         var ownership = admissionRevision?.Invoke();
@@ -55,9 +58,7 @@ internal sealed partial class NativeQuestionHost
             var preparingMcp = mcpSelection || mcpReview?.Stage is Kora.Application.Mcp.McpReviewStage.Connection
                 or Kora.Application.Mcp.McpReviewStage.ToolSelection;
             var freshMcp = mcpReview?.Conversation is { } fresh && webProposal is not null
-                && fresh.Execution.Request == task?.Task.Request && mcpReview.IsBoundTo(webProposal)
-                && fresh.Execution.Selection.Provider is Kora.Core.Dependencies.ModelProviderIdentity.Ollama
-                    or Kora.Core.Dependencies.ModelProviderIdentity.Claude;
+                && fresh.Execution.Request == task?.Task.Request && mcpReview.IsBoundTo(webProposal);
             if (!Eligible() || task is not { CurrentSource: true }
                 || (preparingMcp
                     ? !(task.Task.State == HostTaskState.IntentRecorded && task.Task.Revision.Value == 1

@@ -18,4 +18,5 @@ public enum CapabilityInputShape
     McpOperation = 13,
     SessionModelProposal = 14,
     ScriptRun = 15,
+    Notification = 16,
 }

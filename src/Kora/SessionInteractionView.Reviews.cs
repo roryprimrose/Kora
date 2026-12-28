@@ -84,6 +84,7 @@ internal sealed partial class SessionInteractionView
             observedModel?.SetChatNoticeSurfaceOpen(false);
         };
         EnableCompletionNotices.Click += async (_, _) => await Run(model => model.EnableCompletionNoticesAsync());
+        EnableNotificationSpeech.Click += async (_, _) => await Run(model => model.EnableNotificationSpeechAsync());
         DisableCompletionNotices.Click += async (_, _) => await Run(model => model.DisableCompletionNoticesAsync());
         FindActivity.IsCheckedChanged += (_, _) =>
         {

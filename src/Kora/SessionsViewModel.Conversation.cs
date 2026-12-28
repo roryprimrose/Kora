@@ -336,9 +336,22 @@ internal sealed partial class SessionsViewModel
     public Task SubmitConversationAsync() => SubmitConversationAsync(null);
 
     /// <summary>Submits the composer; a null mode uses the Settings Send default, or the Voice default for dictation.</summary>
-    public async Task SubmitConversationAsync(PromptSubmissionMode? mode, bool voice = false)
+    public async Task SubmitConversationAsync(PromptSubmissionMode? mode, bool voice = false, Func<bool>? presented = null)
     {
         if (assistantReply) { await ReviewAssistantReplyAsync(); return; }
+        if (SettingsFeedbackModel is { } main
+            && main.CaptureAutomation(composerBody, selected, RequestOrigin.LocalUi, dictated: voice) is { } management)
+        {
+            if (voice || !CanSubmitConversation || presented?.Invoke() != true)
+            {
+                SetConversationFailure("Use Send in the active chat or say my name before a voice command. Nothing was submitted.");
+                NotifyConversation();
+                return;
+            }
+            await SubmitAutomation(main, management, presented);
+            return;
+        }
+        SettingsFeedbackModel?.RetireAutomation();
         var feedbackSource = CaptureConversationFeedbackSource();
         var defaults = promptSubmissionDefaults();
         if ((mode ?? (voice ? defaults?.Voice : defaults?.Send)) is not { } resolved)

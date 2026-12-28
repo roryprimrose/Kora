@@ -351,6 +351,7 @@ public sealed partial class MainViewModel
             disposed = true;
         }
         dependencyCheckCancellation.Cancel();
+        automationConversation?.Retire();
         RetireSessionRoutingVoice();
         RetireDetailsOffer();
         UnbindPresenceActivity();
@@ -368,6 +369,7 @@ public sealed partial class MainViewModel
         }
         completionNotices?.Retire();
         PropertyChanged -= CompletionNoticeHostChanged;
+        if (sessionCommands is not null) { sessionCommands.NoticeRecorded -= OnFreshSessionNotice; }
         settingsUndo.Changed -= OnSettingsUndoChanged;
         settingsUndo.Dispose();
         if (auditImpactPreview is not null)
@@ -537,6 +539,7 @@ public sealed partial class MainViewModel
     internal void CloseForObservedPrivacyEvent(string reason, bool hidePresentation,
         WindowsSessionState? sessionState = null, bool restoreOnUnlock = false)
     {
+        automationConversation?.Retire();
         var presentationRevision = hidePresentation ? BeginPrivatePresentationRetirement() : -1;
         RetireCurrentResponseSpeech();
         speechPreparation?.Request(null);

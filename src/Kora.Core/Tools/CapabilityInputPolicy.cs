@@ -27,6 +27,13 @@ public static class CapabilityInputPolicy
             if (duplicates) { return new("duplicate-input-field"); }
             if (document.RootElement.ValueKind != JsonValueKind.Object) { return new("invalid-input"); }
             var fields = document.RootElement.EnumerateObject().ToArray();
+            if (descriptor.Input == CapabilityInputShape.Notification)
+            {
+                return fields.Length == 1 && fields[0].NameEquals("message")
+                    && fields[0].Value.ValueKind == JsonValueKind.String
+                    && NotifyUserTool.IsValid(fields[0].Value.GetString())
+                    ? new(null, Notification: fields[0].Value.GetString()) : new("invalid-notification");
+            }
             if (descriptor.Input == CapabilityInputShape.SettingsQuery)
             {
                 return fields.Length == 1 && string.Equals(fields[0].Name, "query", StringComparison.Ordinal)

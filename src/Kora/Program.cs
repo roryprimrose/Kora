@@ -345,6 +345,7 @@ internal static class Program
         using var shutdown = HostActivity.BeginOperation(HostActivityLayer.Desktop, HostOperation.Recovery);
         try
         {
+            await provider.GetRequiredService<AutomationScheduler>().StopAsync().ConfigureAwait(false);
             await provider.GetRequiredService<ProviderCatalogueRefreshService>().StopAsync(CancellationToken.None).ConfigureAwait(false);
             // Retention uses services owned by the provider, so cancel and join it before disposing them.
             if (App.StartupRetention is { } startupRetention) { await startupRetention.DisposeAsync().ConfigureAwait(false); }
@@ -651,6 +652,7 @@ internal static class Program
             provider.GetRequiredService<ILogger<SessionQueueService>>(),
             configuration: provider.GetRequiredService<SessionQueueConfigurationService>()));
         services.AddSingleton(TimeProvider.System);
+        services.AddAutomationScheduling();
         services.AddKeyedSingleton("release-metadata", (_, _) => new HttpClient(new HttpClientHandler
         {
             AllowAutoRedirect = false,

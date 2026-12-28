@@ -16,7 +16,7 @@ public sealed partial class SessionConversationService
         Func<ModelTurnResult, ModelTurnResult>? resolveResponse = null, Action<ModelTurnProvenance>? onAdmitted = null,
         Action? terminalCommitted = null, bool joinCancelledResources = false,
         LocalUnavailableContinuation? localHandoff = null, bool ordinaryActiveDeadline = false,
-        ConversationAttemptResources? attemptResources = null)
+        ConversationAttemptResources? attemptResources = null, TaskResponseOutputReview? output = null)
     {
         var executor = execution
             ?? throw new InvalidOperationException("The admitted model host execution port is not composed.");
@@ -39,6 +39,7 @@ public sealed partial class SessionConversationService
         turn.PublishResourceStatus = running.PresentResources;
         turn.PublishAnswer = async (update, publicationToken) =>
         {
+            if (turn.Scheduled is not null) { return; }
             bool PresentCurrent() => Current()
                 && running.CanContinue && turn.IsRunning
                 && !running.Token.IsCancellationRequested;
@@ -105,6 +106,7 @@ public sealed partial class SessionConversationService
                 onAdmitted?.Invoke(turn.Provenance);
                 token.ThrowIfCancellationRequested();
                 if (!Current()) { throw new InvalidOperationException("Original source admission changed during host capture."); }
+                if (turn.Scheduled is { } scheduled) { scheduled.DispatchAttempted = true; }
                 dispatched = await conversations.BeginConversationExecutionAsync(request, turn.Provenance,
                     target.Metadata?.Revision.Value ?? 0,
                     () => Current() && running.CanContinue && (runtime is null || runtime.ConversationResourcesCurrent(turn)), token).ConfigureAwait(false);
@@ -247,6 +249,25 @@ public sealed partial class SessionConversationService
                 || completed.Message.Revision != 3 || completed.Task.Revision.Value != 3)
             { throw new IOException("Assistant completion is unconfirmed; inspect the exact original request without retry."); }
             terminalCommitted?.Invoke();
+            if (completed.Message.HasAssistantResponse && store is ISessionAttentionStore delivery)
+            {
+                if (turn.RecordedNotice is { } notice
+                    && completed.Message.AssistantResponse!.Body.Contains(notice, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (output is not null) { output.RepeatsNotice = true; }
+                }
+                else if (output is { Configured: not Kora.Core.Voice.ResponseOutputMode.VisualOnly })
+                {
+                    await RecordReplyDeliveryAsync(delivery, completed.Message, ReplyDelivery.Uncertain, output)
+                        .ConfigureAwait(false);
+                }
+                else if (output is null && request.Origin == RequestOrigin.ActivatedVoice && voiceReplyExpected?.Invoke() == true)
+                {
+                    // The ordinary routed conversation shows a result, but has no automatic answer speaker.
+                    await RecordReplyDeliveryAsync(delivery, completed.Message, ReplyDelivery.Suppressed, null)
+                        .ConfigureAwait(false);
+                }
+            }
             if (metadataInvocations.TryGetValue(turn, out var completedMetadata))
             { await completedMetadata.AdmitCallerCommitAsync(completed, token).ConfigureAwait(false); }
             await RequireSubmissionReadbackAsync(completed, target, request, retained.Message.Body, live, validateSource, token).ConfigureAwait(false);

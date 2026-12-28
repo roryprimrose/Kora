@@ -1,6 +1,7 @@
 using Kora.Core.Conversation;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
+using Kora.Core.Storage;
 using Kora.Core.Voice;
 
 namespace Kora.Application.Hosting;
@@ -9,8 +10,29 @@ public sealed partial class SessionConversationService
 {
     private Func<TaskResponseMode, RequestOrigin, TaskResponseOutputReview>? reviewTaskResponseOutput;
 
-    internal void BindTaskResponseOutput(Func<TaskResponseMode, RequestOrigin, TaskResponseOutputReview> review) =>
+    private Func<bool>? voiceReplyExpected;
+
+    internal void BindTaskResponseOutput(Func<TaskResponseMode, RequestOrigin, TaskResponseOutputReview> review,
+        Func<bool>? voiceExpected = null)
+    {
         reviewTaskResponseOutput = review;
+        voiceReplyExpected = voiceExpected;
+    }
+
+    private async Task RecordReplyDeliveryAsync(ISessionAttentionStore delivery, ConversationMessage message,
+        ReplyDelivery outcome, TaskResponseOutputReview? output)
+    {
+        try
+        {
+            await delivery.RecordDeliveryAsync(message, outcome, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException
+            or InvalidDataException or UnauthorizedAccessException)
+        {
+            Failure(logger, exception.GetType().Name);
+            if (output is not null) { output.Status = "Playback couldn't be confirmed. Check the answer in Sessions."; }
+        }
+    }
 
     internal TaskResponseOutputReview ReviewTaskResponseOutput(TaskResponseMode mode, RequestOrigin origin) =>
         (reviewTaskResponseOutput ?? throw new InvalidOperationException(
@@ -23,6 +45,8 @@ public sealed partial class SessionConversationService
         if (output is null) { return; }
         using var activity = HostActivity.BeginRoot(receipt.Message.Request,
             HostActivityLayer.Application, HostOperation.Presentation, [pending.Cause]);
+        var delivery = receipt.Message.HasAssistantResponse && !output.RepeatsNotice && output.Configured != ResponseOutputMode.VisualOnly
+            ? store as ISessionAttentionStore : null;
         bool Current() => admitted() && access.CanControl && !pending.CancelRequested
             && access.ControlRevision == pending.OutputControlRevision
             && time.GetUtcNow() >= pending.OutputCreatedAt
@@ -43,5 +67,10 @@ public sealed partial class SessionConversationService
             activity.Complete(HostOperationOutcome.Completed);
         }
         catch { activity.Complete(HostOperationOutcome.Failed); throw; }
+        finally
+        {
+            if (delivery is not null)
+            { await RecordReplyDeliveryAsync(delivery, receipt.Message, output.Delivery, output).ConfigureAwait(false); }
+        }
     }
 }

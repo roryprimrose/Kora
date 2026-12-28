@@ -45,6 +45,14 @@ public static class CapabilityInputSchema
             writer.WriteNumber("maxLength", Scripts.ConversationScriptRequest.MaximumPurposeLength);
             writer.WriteEndObject();
         }
+        else if (descriptor.Input == CapabilityInputShape.Notification)
+        {
+            writer.WriteStartObject("message");
+            writer.WriteString("type", "string");
+            writer.WriteNumber("minLength", 1);
+            writer.WriteNumber("maxLength", NotifyUserTool.MaximumLength);
+            writer.WriteEndObject();
+        }
         else if (descriptor.Input == CapabilityInputShape.SettingsQuery)
         {
             writer.WriteStartObject("query");
@@ -221,6 +229,7 @@ public static class CapabilityInputSchema
             CapabilityInputShape.MetadataReference => "ref",
             CapabilityInputShape.ProviderSettings => "service",
             CapabilityInputShape.SettingsQuery => "query",
+            CapabilityInputShape.Notification => "message",
             CapabilityInputShape.McpOperation => "kind",
             CapabilityInputShape.ScriptRun => "script",
             _ => null,

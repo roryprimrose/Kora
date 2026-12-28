@@ -14,7 +14,8 @@ public sealed partial class WindowsSqliteHostInteractionStore
     private ConversationNoticeAuthority? ObserveConversationNotice(SqliteConnection connection,
         HostTaskRecord task, ConversationMessage message, WorkSessionAuthorization session)
     {
-        if (!session.IsActive || message.Generation != session.Generation || message.Version != 2
+        // Scheduled results have session attention, never an interactive completion or speech offer.
+        if (task.Request.Origin == RequestOrigin.Scheduled || !session.IsActive || message.Generation != session.Generation || message.Version != 2
             || message.Execution is null || task.Revision.Value != message.Revision
             || task.State != message.ExpectedTaskState || ReadRun(connection, task.Request.TaskId) != runId
             || (ReadMetadata(connection, task.Request.SessionId)?.Revision.Value ?? 0) != message.ExecutionMetadataRevision

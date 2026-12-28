@@ -1854,6 +1854,18 @@ Kora validates task targets and ledger revisions, and revalidates policy/context
 Queued tasks do not inherit another task's approval token.
 Queue confirmations and clarification prompts have distinct IDs from action approvals.
 
+### Scheduled session authority
+
+A [schedule](Work_Management.md#scheduled-sessions) authorizes starting the reviewed prompt, not its requested effects. Bind the user decision to the local owner and exact definition. Identify scheduled dispatch as such, never as fresh voice or UI input. Block dispatch on unknown ownership, disconnected or unknown Windows state, invalid saved data or missing required audit.
+
+Each new run follows the [ordinary session decision order](Session_Permission_Levels.md#levels-and-decision-order) for local and hosted models alike. Recheck current restrictions and [exact grants](Session_Permission_Levels.md#grant-and-consent-semantics) at each operation. An applicable Always grant can cover a skill or MCP call; a previous Once or another session's grant cannot.
+
+Model choice is not action permission. Disclose the online destination and unattended processing when choosing a hosted model. Revalidate account, provider, source permissions, consent and the [actual outgoing request](Decision_Register.md#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27) at send time. A tool grant cannot authorize a new disclosure.
+
+On a locked, awake machine only admitted unattended work may proceed. Never simulate user presence or bypass authentication. Hold the affected step for the user where a valid wait is possible; otherwise report the blocker. Preserve [microphone closure](#locked-session-microphone-policy) and [output privacy](Proactive_Interaction.md#delivery-policy).
+
+Keep the definition in private device-local storage until deleted, independently of its creating chat. Remove its prompt on deletion; retain run history and attention only under their owning session's [retention policy](#retention-defaults). Keep required duplicate-prevention and reconciliation evidence content-free. Neither audit nor diagnostics is a copy of the prompt or reply.
+
 ### Management Power Proposal Authority
 
 `computer.propose_shutdown` and `computer.propose_restart` admit M/E only to

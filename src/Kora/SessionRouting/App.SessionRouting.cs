@@ -14,6 +14,7 @@ public partial class App
 
     private void BindSessionRouting(Kora.Application.ViewModels.MainViewModel main)
     {
+        main.BindAutomationConversation(Services.GetRequiredService<AutomationConversationService>());
         main.BindSpokenSendReplyConfiguration(Services.GetRequiredService<SpokenSendReplyConfigurationService>());
         main.BindPromptSubmissionConfiguration(Services.GetRequiredService<PromptSubmissionConfigurationService>());
         main.BindRoutingAdviceConfiguration(Services.GetRequiredService<RoutingAdviceConfigurationService>());

@@ -95,6 +95,7 @@ internal sealed partial class SessionsViewModel
         }
         ApplyWork(snapshot, observedAdmission);
         await RefreshLocalEventsAsync(target.Authority.SessionId, epoch, choiceEpoch);
+        if (concurrent) { await RefreshAttentionAsync(); }
     }
 
     private void ApplyWork(SessionWorkSnapshot? snapshot, long observedAdmission)

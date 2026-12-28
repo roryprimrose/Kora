@@ -45,12 +45,30 @@ public sealed class HostedTransmissionReviewService(ISecurityAuditLog audit, Tim
         return new(this, current, context, profile, streamAnswer, selection, sourceCurrent);
     }
 
-    private HostActivity ValidatePreparation(ModelContextEnvelope context, ProviderProfileTuple profile, ProviderService service)
+    internal HostedTurnAuthorization PrepareScheduled(ModelContextEnvelope context, ProviderProfileTuple profile,
+        Hosting.ScheduledConversation scheduled, Func<CancellationToken, ValueTask<bool>> sourceCurrent)
+    {
+        var issuer = ValidatePreparation(context, profile, scheduled.Model.Service, scheduled);
+        if (!context.Evidence.IsEmpty || !ProviderProfileRules.SameChoice(scheduled.Model, profile))
+        { throw new InvalidOperationException("Scheduled disclosure requires the reviewed model and a fresh request."); }
+        return profile.Service switch
+        {
+            ProviderService.Copilot => new CopilotTurnAuthorization(this, issuer, context, profile, sourceCurrent: sourceCurrent)
+                { Scheduled = scheduled, Used = 1 },
+            ProviderService.Claude when ClaudeObservationTools.Supports(context) =>
+                new ClaudeTurnAuthorization(this, issuer, context, profile, sourceCurrent: sourceCurrent)
+                    { Scheduled = scheduled, Used = 1 },
+            _ => throw new InvalidOperationException("This service cannot submit the scheduled context."),
+        };
+    }
+
+    private HostActivity ValidatePreparation(ModelContextEnvelope context, ProviderProfileTuple profile, ProviderService service,
+        Hosting.ScheduledConversation? scheduled = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(profile);
         var current = HostActivity.RequireCurrent();
-        if (!Live(current, context) || profile.Service != service || profile.CatalogueRevision.Value <= 0
+        if (!Live(current, context, scheduled) || profile.Service != service || profile.CatalogueRevision.Value <= 0
             || context.ToolMode == ModelToolMode.HostedClarification && service != ProviderService.Claude
             || context.Evidence.Any(item => item.Disclosure != ModelEvidenceDisclosure.HostedEligible))
         {
@@ -61,20 +79,21 @@ public sealed class HostedTransmissionReviewService(ISecurityAuditLog audit, Tim
     }
 
     internal bool Current(HostedTurnAuthorization authorization) =>
-        ReferenceEquals(authorization.Owner, this) && IssuerLive(authorization.Issuer, authorization.Context)
+        ReferenceEquals(authorization.Owner, this) && IssuerLive(authorization.Issuer, authorization.Context, authorization.Scheduled)
         && authorization.ContextCurrent(time);
 
     internal async ValueTask<bool> PermissionCurrentAsync(HostedTurnAuthorization authorization, CancellationToken token) =>
         authorization.AutomaticPermission is not { } expected
             || await expected.Store.ReadSessionPermissionAsync(authorization.Context.Request.SessionId, token).ConfigureAwait(false) == expected.Policy;
 
-    private bool Live(HostActivity issuer, ModelContextEnvelope context) =>
-        IssuerLive(issuer, context) && context.CreatedAt <= time.GetUtcNow() && context.ExpiresAt > time.GetUtcNow();
+    private bool Live(HostActivity issuer, ModelContextEnvelope context, Hosting.ScheduledConversation? scheduled) =>
+        IssuerLive(issuer, context, scheduled) && context.CreatedAt <= time.GetUtcNow() && context.ExpiresAt > time.GetUtcNow();
 
-    private static bool IssuerLive(HostActivity issuer, ModelContextEnvelope context) =>
+    private static bool IssuerLive(HostActivity issuer, ModelContextEnvelope context, Hosting.ScheduledConversation? scheduled) =>
         !issuer.Activity!.IsStopped && issuer.Outcome == HostOperationOutcome.Unknown
         && ReferenceEquals(issuer.Request, context.Request)
-        && issuer.Request.Origin is RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice;
+        && (scheduled is null ? issuer.Request.Origin is RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice
+            : issuer.Request.Origin == RequestOrigin.Scheduled && ReferenceEquals(issuer.Request, scheduled.Request) && scheduled.Current());
 
     internal ValueTask<bool> ReviewAsync(ClaudeTurnAuthorization authorization, ClaudeTransmission transmission,
         Func<CancellationToken, ValueTask<bool>> current, CancellationToken token) =>

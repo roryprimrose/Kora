@@ -100,6 +100,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionAnswerRe
                     """, ("$request", Id(next.RequestId)), ("$session", Id(next.SessionId)),
                     ("$revision", next.Revision), ("$payload", HostInteractionCodec.Encode(next)), ("$audit", sequence));
                 WindowsSqliteHostTaskStore.WriteTask(connection, transaction, terminal);
+                MarkSessionListChanged();
                 return ReviewRow(message, next);
             }, token, admitted, requireIdle: false).ConfigureAwait(false);
         var readback = await ReadAnswerReviewMessageStateAsync(page, row.RequestId, token).ConfigureAwait(false);

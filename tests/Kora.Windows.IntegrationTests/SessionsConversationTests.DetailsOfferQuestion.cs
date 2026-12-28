@@ -125,6 +125,7 @@ public sealed partial class SessionsConversationTests
                 question.Key.Request.TaskId.Should().NotBe(original.Request.TaskId);
                 question.Key.Request.Origin.Should().Be(RequestOrigin.HostSystem);
                 question.DetailsOffer!.OriginalRequest.Should().Be(original.Request);
+                await SettleVisibleOutputAsync(window, composition.Model, f, original.Request.SessionId);
                 var retention = await f.Store.ReadRetentionAsync(original.Request.SessionId, f.Token);
                 var immutable = await f.Store.ReadConversationMessageAsync(original.Request.SessionId, original.Request.RequestId, f.Token);
                 var originalAudit = ReadDetailsOriginalAudit(f, original.Request.TaskId);

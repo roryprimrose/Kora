@@ -3,6 +3,7 @@ using System.Globalization;
 using Avalonia.Data.Converters;
 
 using Kora.Application.Configuration.RegisteredSettings;
+using Kora.Application.Hosting;
 using Kora.Application.Presentation;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
@@ -17,7 +18,7 @@ internal sealed class ChatMessageActionConverter : IValueConverter
     {
         var bound = values.ToArray();
         return bound is [ConversationMessage message, ..]
-            ? ConversationMessageStatus.Describe(message, Route(bound))
+            ? AutomationDispatcher.DescribeIssue(message) ?? ConversationMessageStatus.Describe(message, Route(bound))
             : string.Empty;
     });
 
@@ -44,7 +45,7 @@ internal sealed class ChatMessageActionConverter : IValueConverter
                 or ModelTurnOutcome.AuthenticationRequired or ModelTurnOutcome.QuotaExceeded
                 or ModelTurnOutcome.DeniedEgress or ModelTurnOutcome.Denied,
             "expired" => IsExpired(message),
-            "branch" => message.Outcome is not null && !IsExpired(message),
+            "branch" => message.Request.Origin != RequestOrigin.Scheduled && message.Outcome is not null && !IsExpired(message),
             "history" => message.AssistantResponse is { } answer && ModelHistoryContextProposal.IsAdvisory(answer.Body),
             "setting" => message.AssistantResponse is { } suggestion && IsSettingSuggestion(suggestion.Body),
             _ => throw new ArgumentException("Unknown conversation action.", nameof(parameter)),

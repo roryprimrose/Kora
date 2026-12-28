@@ -32,6 +32,8 @@ public sealed class TaskResponseOutputReview
 
     public TaskResponseMode Declared { get; }
     public ResponseOutputMode Configured { get; }
+    internal ReplyDelivery Delivery { get; set; } = ReplyDelivery.Suppressed;
+    internal bool RepeatsNotice { get; set; }
     public string Status { get; internal set; } = "Task output pending; no presentation or speech is claimed.";
     internal bool IsCurrent => admitted() && Volatile.Read(ref consumed) == 0;
 

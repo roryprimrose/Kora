@@ -182,7 +182,8 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                         var imageAdmission = requestHandler;
                         var functions = toolContext.Tools.Select(descriptor =>
                         {
-                            var name = "kora_" + descriptor.Id.Replace('.', '_');
+                            var isNotification = string.Equals(descriptor.Id, NotifyUserTool.Id, StringComparison.Ordinal);
+                            var name = isNotification ? descriptor.Id : "kora_" + descriptor.Id.Replace('.', '_');
                             return CopilotTool.DefineTool(async Task<object> (string input, ToolInvocation invocation, CancellationToken token) =>
                             {
                                 using var lease = drain.Enter();
@@ -217,7 +218,8 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                             }, new() { SkipPermission = true }, new()
                             {
                                 Name = name, MarshalResult = MarshalToolResult,
-                                Description = ScreenTools.FindExact(descriptor.Id) is not null ? ScreenTools.Description(descriptor.Id) : null,
+                                Description = isNotification ? NotifyUserTool.Policy
+                                    : ScreenTools.FindExact(descriptor.Id) is not null ? ScreenTools.Description(descriptor.Id) : null,
                             });
                         }).ToArray();
                         var configuration = CreateSessionConfiguration(account, sessionId, files, functions, contextOption);

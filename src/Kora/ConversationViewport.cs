@@ -1,5 +1,7 @@
 ﻿using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 using Kora.Core.Conversation;
 using Kora.Core.Hosting;
@@ -30,6 +32,9 @@ internal sealed class ConversationViewport
     private Control? contentAnchor;
     private Func<Rect?>? contentRectangle;
     private Func<bool>? contentAnchorCurrent;
+    private long visibleEpoch;
+    private bool visibilityPosted;
+    private HostId<RequestIdentity>? visibleRequest;
 
     internal void RevealContentMatch(Control text, Func<Rect?> rectangle, Func<bool> current)
     {
@@ -63,6 +68,7 @@ internal sealed class ConversationViewport
         this.status = status;
         scroll.ScrollChanged += (_, args) =>
         {
+            InvalidateVisibility();
             Refresh();
             if (applying || !view.IsConversationPresented) { return; }
             if (args.ExtentDelta != default || args.ViewportDelta != default) { pending = true; return; }
@@ -70,7 +76,11 @@ internal sealed class ConversationViewport
             restoredOffset = null;
             if (!pending) { anchorUnavailable = false; Capture(); }
         };
-        scroll.LayoutUpdated += (_, _) => Restore();
+        scroll.LayoutUpdated += (_, _) =>
+        {
+            Restore();
+            ScheduleVisibility();
+        };
         view.AttachedToVisualTree += (_, _) =>
         {
             host = TopLevel.GetTopLevel(view);
@@ -101,6 +111,7 @@ internal sealed class ConversationViewport
 
     internal void Suspend()
     {
+        InvalidateVisibility();
         presentation++;
         pending = true;
     }
@@ -118,6 +129,7 @@ internal sealed class ConversationViewport
 
     internal void Refresh()
     {
+        ScheduleVisibility();
         if (model is not null && controlRevision != model.ConversationReaderControl)
         {
             positions.Clear();
@@ -140,6 +152,7 @@ internal sealed class ConversationViewport
         var next = model.ObservedConversationMessages.Select(MessageAnchor.From).ToArray();
         if (session != nextSession || !source.SequenceEqual(next) || tailRevision != model.ConversationTailRevision)
         {
+            InvalidateVisibility();
             var deliberateTail = session == nextSession && tailRevision != model.ConversationTailRevision;
             session = nextSession;
             source = next;
@@ -172,7 +185,73 @@ internal sealed class ConversationViewport
 
     private void HostChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
     {
-        if (args.Property == Visual.IsVisibleProperty) { Suspend(); }
+        if (args.Property == Visual.IsVisibleProperty || args.Property == Window.WindowStateProperty) { Suspend(); }
+        if (args.Property == Window.IsActiveProperty || args.Property == Visual.IsVisibleProperty
+            || args.Property == Window.WindowStateProperty)
+        {
+            InvalidateVisibility();
+            ScheduleVisibility();
+        }
+    }
+
+    private void InvalidateVisibility()
+    {
+        visibleRequest = null;
+        Interlocked.Increment(ref visibleEpoch);
+    }
+
+    private void ScheduleVisibility()
+    {
+        if (visibilityPosted || host is not Window { IsActive: true } || model?.UnseenOutput is null) { return; }
+        visibilityPosted = true;
+        Dispatcher.UIThread.Post(ObserveViewport, DispatcherPriority.Background);
+    }
+
+    private void ObserveViewport()
+    {
+        visibilityPosted = false;
+        if (host is not Window { IsActive: true } window || model is not { UnseenOutput: { } request } current
+            || !view.IsConversationPresented || pending || applying || !IsFollowing || !scroll.IsArrangeValid
+            || scroll.Extent.Height - scroll.Viewport.Height - scroll.Offset.Y > TailThreshold
+            || scroll.TranslatePoint(default, window) is not { } origin)
+        { InvalidateVisibility(); return; }
+        var viewport = new Rect(origin, scroll.Viewport).Intersect(new Rect(window.ClientSize));
+        foreach (var container in Containers())
+        {
+            if (container.DataContext is not ConversationMessage { AssistantResponse: { } response } message
+                || message.Request.RequestId != request) { continue; }
+            foreach (var block in container.GetVisualDescendants().OfType<ChatMarkdownBlock>())
+            {
+                if (block.Kind != ChatMarkdownKind.Answer || !block.IsEffectivelyVisible || !block.IsArrangeValid
+                    || block.Children.Count == 0 || !string.Equals(block.Markdown, response.Body, StringComparison.Ordinal)
+                    || block.TranslatePoint(default, window) is not { } location
+                    || new Rect(location, block.Bounds.Size).Intersect(viewport) is not { Width: > 0, Height: > 0 }) { continue; }
+                if (visibleRequest == request) { return; }
+                if (!current.OutputVisibilityOperation.IsCompleted)
+                {
+                    _ = RecheckAfterSaveAsync(current);
+                    return;
+                }
+                visibleRequest = request;
+                var epoch = Interlocked.Read(ref visibleEpoch);
+                var revision = view.ConversationPresentationRevision;
+                // Only event-observed state crosses to the storage thread, never Avalonia properties.
+                current.ObserveVisibleOutput(message, () => epoch == Interlocked.Read(ref visibleEpoch)
+                    && revision == view.ConversationPresentationRevision);
+                return;
+            }
+        }
+        InvalidateVisibility();
+    }
+
+    private async Task RecheckAfterSaveAsync(SessionsViewModel current)
+    {
+        visibilityPosted = true;
+#pragma warning disable VSTHRD003 // Join the current session's owned visibility write before observing a newer viewport.
+        try { await current.OutputVisibilityOperation; }
+#pragma warning restore VSTHRD003
+        finally { visibilityPosted = false; }
+        ScheduleVisibility();
     }
 
     private IEnumerable<Control> Containers()

@@ -16,6 +16,8 @@ public sealed class ModelTurn : IAsyncDisposable
     private Task? toolIoClosure;
     private int ioDisposed;
     internal bool ConsequentialToolDispatched { get; set; }
+    internal string? RecordedNotice { get; set; }
+    internal Hosting.ScheduledConversation? Scheduled { get; init; }
     internal CancellationToken ToolIoToken => toolIoCancellation.Token;
     internal IDisposable? EnterToolIo()
     {

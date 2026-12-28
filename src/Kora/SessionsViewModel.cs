@@ -140,7 +140,8 @@ internal sealed partial class SessionsViewModel(
         : sessions is null ? []
         : [.. sessions.Records.Where(record => EffectiveSessionFilter == SessionListFilter.All
             || record.Authority.IsActive == (EffectiveSessionFilter == SessionListFilter.Active))];
-    public IReadOnlyList<SessionWorkspaceEntry> Sessions => HasContentSearch ? ContentSessionRecords : EffectiveSessionFilter == SessionListFilter.All
+    public IReadOnlyList<SessionWorkspaceEntry> Sessions => attentionOnly && !HasContentSearch && !listSearchMode ? AttentionRows
+        : HasContentSearch ? ContentSessionRecords : EffectiveSessionFilter == SessionListFilter.All
         ? [.. FilteredSessions.OrderByDescending(record => record.Authority.IsActive)] : FilteredSessions;
     public SessionWorkspaceEntry? SelectedSessionRecord => selected;
 
@@ -326,6 +327,7 @@ internal sealed partial class SessionsViewModel(
 
     internal void RevokeSessionList()
     {
+        RetireOutputVisibility();
         ClearLocalEvents();
         InvalidateListSearch();
         sessions = null;
@@ -487,7 +489,7 @@ internal sealed partial class SessionsViewModel(
         status = history.Disposed ? "This session was deleted, so its content isn't shown." : string.Empty;
     }, passive: true);
     public bool CanRead => !busy && !protectingComposer && !closed && access.CanInspect;
-    public bool HasNextSessionsPage => !HasContentSearch && !listSearchMode && sessions?.Next is not null;
+    public bool HasNextSessionsPage => !attentionOnly && !HasContentSearch && !listSearchMode && sessions?.Next is not null;
     public bool CanNext => CanRead && HasNextSessionsPage;
     public bool CanNextQuestions => CanRead && questions?.Next is not null;
     public bool CanNextTasks => CanRead && tasks?.Next is not null;
@@ -680,6 +682,7 @@ internal sealed partial class SessionsViewModel(
         ObserveListChanges();
         var retained = selected?.Authority.SessionId;
         var page = await service.ReadListAsync(null, 25, lifetime.Token);
+        await RefreshAttentionAsync();
         if (closed || !access.CanInspect) { throw new OperationCanceledException("Private presentation closed."); }
         sessions = page;
         listPageAfter = null;
@@ -1114,6 +1117,8 @@ internal sealed partial class SessionsViewModel(
 
     private void ClearSelection()
     {
+        selectedAttention = null;
+        attentionText = string.Empty;
         ClearMetrics();
         ClearRemainingWork();
         CancelStopAndDeleteReview();
@@ -1172,6 +1177,9 @@ internal sealed partial class SessionsViewModel(
         if (!busy && !protectingComposer && !refreshingWork && !changingRoutineQuiet && !changingQueueControl && !changingConversationNotice) { lifetime.Dispose(); }
         sessions = null;
         attention.Clear();
+        RetireOutputVisibility();
+        attentionItems = [];
+        digestText = string.Empty;
         ClearSelection();
         status = "Sessions closed. Anything already in progress may still have finished.";
         Notify();

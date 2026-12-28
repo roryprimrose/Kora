@@ -204,6 +204,7 @@ public sealed class AppearanceUiContractTests
     {
         var document = XDocument.Load(Path.Combine(FindRepositoryRoot(), "src", "Kora", "SettingsView.axaml"));
         XNamespace controls = "using:Kora.Controls";
+        var movedIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var page in document.Descendants(controls + nameof(SettingsPage)))
         {
             var pagePath = "settings." + Segment(page.Attribute("Header")!.Value);
@@ -216,17 +217,10 @@ public sealed class AppearanceUiContractTests
                     id.Should().MatchRegex("^settings\\.[a-z0-9]+(?:-[a-z0-9]+)*(?:\\.[a-z0-9]+(?:-[a-z0-9]+)*)*$");
                     if (page.Attribute("ShowsSettingCount")?.Value is "False")
                     { id.Should().Be(pagePath, "status pages have page-only navigation paths"); }
-                    else if (pagePath is "settings.models" && id is "settings.providers.profile" or "settings.providers.default-mode"
-                        or "settings.models.hosted-enabled" or "settings.models.claude-reply-size" or "settings.models.local-enabled"
-                        or "settings.models.on-device-reply-size")
+                    else if (MovedSettingLocations.TryGetValue(id, out var location))
                     {
-                        group.Should().Be(id switch
-                        {
-                            "settings.models.claude-reply-size" => "Claude",
-                            "settings.models.hosted-enabled" => "All chats",
-                            "settings.models.local-enabled" or "settings.models.on-device-reply-size" => "Ollama",
-                            _ => "For new chats",
-                        }, "moving an existing setting must preserve its command ID");
+                        movedIds.Add(id).Should().BeTrue("the preserved setting ID must have one destination");
+                        (pagePath, group).Should().Be(location, "moving an existing setting must preserve its command ID");
                     }
                     else
                     {
@@ -236,10 +230,37 @@ public sealed class AppearanceUiContractTests
                 }
             }
         }
+        movedIds.Should().BeEquivalentTo(MovedSettingLocations.Keys, "moving a setting must not replace its command ID");
         document.Descendants().Should().NotContain(element => element.Attribute(controls + "SettingsSearch.Aliases") != null);
 
         static string Segment(string title) => string.Join("-", title.ToLowerInvariant().Split([' ', '&'], StringSplitOptions.RemoveEmptyEntries));
     }
+
+    private static readonly Dictionary<string, (string Page, string? Group)> MovedSettingLocations = new(StringComparer.Ordinal)
+    {
+        ["settings.models.hosted-enabled"] = ("settings.models", "All chats"),
+        ["settings.providers.profile"] = ("settings.models", "For new chats"),
+        ["settings.providers.default-mode"] = ("settings.models", "For new chats"),
+        ["settings.models.claude-reply-size"] = ("settings.models", "Claude"),
+        ["settings.models.local-enabled"] = ("settings.models", "Ollama"),
+        ["settings.models.on-device-reply-size"] = ("settings.models", "Ollama"),
+        ["settings.speech-audio.setup.setup-comparison"] = ("settings.speech-audio", "Input"),
+        ["settings.speech-audio.setup.provider"] = ("settings.speech-audio", "Output"),
+        ["settings.speech-audio.input.conversational-replies"] = ("settings.speech-audio", "Voice requests"),
+        ["settings.speech-audio.input.routing-advice"] = ("settings.speech-audio", "Voice requests"),
+        ["settings.speech-audio.input.voice-routing-times"] = ("settings.speech-audio", "Voice requests"),
+        ["settings.speech-audio.input.one-off"] = ("settings.speech-audio", "Voice requests"),
+        ["settings.speech-audio.input.command-start-wait"] = ("settings.speech-audio", "Capture timing"),
+        ["settings.speech-audio.input.reply-start-wait"] = ("settings.speech-audio", "Capture timing"),
+        ["settings.speech-audio.input.trailing-silence"] = ("settings.speech-audio", "Capture timing"),
+        ["settings.speech-audio.input.maximum-capture"] = ("settings.speech-audio", "Capture timing"),
+        ["settings.responses.presentation.speech-text"] = ("settings.responses", "Captions"),
+        ["settings.responses.presentation.speech-text-placement"] = ("settings.responses", "Captions"),
+        ["settings.responses.presentation.speech-text-dismissal-delay"] = ("settings.responses", "Captions"),
+        ["settings.responses.presentation.speech-text-screen"] = ("settings.responses", "Captions"),
+        ["settings.speech-audio.input.enter-submits"] = ("settings.sessions", "Sending"),
+        ["settings.speech-audio.input.submission-defaults"] = ("settings.sessions", "Sending"),
+    };
 
     [Fact]
     public void HostAuthoredSettingsFeedbackTargetsUseDeclaredTreeDestinations()

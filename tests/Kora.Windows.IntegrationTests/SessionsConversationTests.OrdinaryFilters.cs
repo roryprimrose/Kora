@@ -46,6 +46,8 @@ public sealed partial class SessionsConversationTests
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
                 model.ComposerBody = "independent unsent input";
+                var expectedInput = done ? string.Empty : "independent unsent input";
+                model.ComposerBody.Should().Be(expectedInput, "Done conversations reject edits");
                 var retention = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
                 var audit = WindowsSqliteConversationTests.AuditText(f);
                 compact.FindControl<TextBox>("ConversationQuery")!.Text = "marker";
@@ -94,7 +96,7 @@ public sealed partial class SessionsConversationTests
                 model.ConversationSubmittedThrough.Should().BeEmpty();
                 model.ConversationTaskStateChoice.Value.Should().BeNull();
                 model.ConversationSearchMessages.Should().BeEmpty();
-                model.ComposerBody.Should().Be("independent unsent input");
+                model.ComposerBody.Should().Be(expectedInput);
                 (await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token)).Should().Be(retention);
                 WindowsSqliteConversationTests.AuditText(f).Should().Be(audit);
                 (await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token)).Draft.Revision.Should().Be(0);

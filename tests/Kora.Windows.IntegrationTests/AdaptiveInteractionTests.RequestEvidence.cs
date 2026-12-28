@@ -238,6 +238,8 @@ public sealed partial class AdaptiveInteractionTests
             var retained = await f.Native.Interactions.ReadRetentionAsync(message.Request.SessionId, f.Native.Token);
             var calls = f.Admission.Calls;
             f.Model.ComposerBody = "unchanged unsent input";
+            var expectedInput = done ? string.Empty : "unchanged unsent input";
+            f.Model.ComposerBody.Should().Be(expectedInput, "Done conversations reject edits");
             f.Window!.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
             var button = f.Window.SessionView.GetVisualDescendants().OfType<Button>().SingleOrDefault(control =>
@@ -256,7 +258,7 @@ public sealed partial class AdaptiveInteractionTests
             detail.Page.Records.Should().NotContain(record => record.Host!.RequestId == other.Request.RequestId);
             f.Window.SessionView.DetailsVisible.Should().BeTrue();
             f.Window.SessionView.FindControl<TextBlock>("DetailsHeading")!.Text.Should().Contain("request");
-            f.Model.ComposerBody.Should().Be("unchanged unsent input");
+            f.Model.ComposerBody.Should().Be(expectedInput);
             f.Admission.Calls.Should().Be(calls);
             f.Model.SelectedSessionRecord!.Authority.IsActive.Should().Be(!done);
             (await f.Native.Interactions.ReadRetentionAsync(message.Request.SessionId, f.Native.Token)).Should().Be(retained);

@@ -648,6 +648,8 @@ The maintained [publisher](../eng/Publish-GitHubRelease.ps1) follows this order:
    and retain the known ID for subsequent readbacks and ID-addressed binary
    uploads. Missing/unreadable/changed IDs or bodies, unexpected HTTP errors
    and uncertain writes fail closed, with no blind delay or in-place retry.
+   Read the draft's paginated asset endpoint by release ID: the release record's
+   embedded assets can omit incomplete uploads. An unreadable inventory blocks.
    Verify every existing asset's name, completed
    state, size and SHA-256 against staging; upload only missing names, without
    clobber or deletion. Re-read the same release ID and verify the complete
@@ -665,8 +667,14 @@ Unexpected write failures are not swallowed or retried blindly. A subsequent
 invocation observes whether a create, individual upload, disclosure update,
 tag creation or publication actually completed, retains matching bytes and
 finishes only missing transitions. An already matching publication is a
-read-only no-op. A GitHub `starter`/incomplete upload or immutable mismatch
-blocks for scoped maintainer reconciliation rather than automatic deletion.
+read-only no-op. A GitHub `starter`/incomplete upload blocks for scoped
+maintainer reconciliation: verify the exact draft source, asset ID and `starter`
+state through the asset endpoint, confirm the publisher is no longer running,
+and obtain approval to remove only that incomplete asset. Keep the draft and
+all completed assets. An immutable mismatch also blocks rather than being
+deleted or overwritten. After asset cleanup, use the authorized
+[fresh main qualification route](../eng/merge-queue/README.md#retrying-failed-completed-tip-qualification)
+if main is still at the exact source.
 Per-version Actions concurrency is retained; external mutation/API conflicts
 remain visible failures, not overwrite authority. No token scope, protected
 workflow boundary, version policy or unsigned/non-production claim is widened.

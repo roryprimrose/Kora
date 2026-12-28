@@ -13,6 +13,7 @@ using Kora.Application;
 using Kora.Application.Maintenance;
 using Kora.Core.Configuration;
 using Kora.Core.Hosting;
+using Kora.Core.Platform;
 using Kora.Core.Diagnostics;
 using Kora.Application.Hosting;
 using Kora.Application.Configuration;
@@ -72,6 +73,8 @@ public sealed partial class App : Avalonia.Application
     // Ownership gates run from background timers until shutdown completes, after the service container is disposed,
     // so they keep the bridge instance instead of resolving it on every call.
     private DesktopInstanceOwnershipBridge? ownershipBridge;
+    private AutomationScheduler? automations;
+    private IWindowsPrivacyObservationService? automationPrivacy;
     private DesktopInstanceOwnershipBridge OwnershipBridge =>
         ownershipBridge ??= Services.GetRequiredService<DesktopInstanceOwnershipBridge>();
 
@@ -153,6 +156,20 @@ public sealed partial class App : Avalonia.Application
                 viewModel,
                 Services.GetRequiredService<ILogger<ResponseWindowController>>(), detailWindow,
                 Services.GetRequiredService<Kora.Core.Configuration.IWorkbenchPlacementPreferences>());
+            responseWindow.OpenAutomations = () =>
+            {
+                var access = Services.GetRequiredService<Kora.Core.Storage.ISessionWorkspaceAccess>();
+                if (!access.CanInspect || sessionsWindow is not { } sessions)
+                { hostViewModel.ReportPrivateWindowUnavailable("Automations", OwnershipBridge.IsReady); return; }
+                var owner = responseWindow.PrepareWorkbenchOwner();
+                var modes = Services.GetRequiredService<ProviderModeConfigurationService>();
+                owner.ShowHostedView(WorkbenchActivity.Automations, new AutomationsView(owner, hostViewModel,
+                    Services.GetRequiredService<Kora.Core.Automations.IAutomationService>(), access,
+                    Services.GetRequiredService<Kora.Core.Providers.IProviderProfilePreferences>(),
+                    Services.GetRequiredService<Kora.Core.Providers.IProviderCapabilityCatalogue>(),
+                    () => modes.WithInitialMode((mode, _) => mode),
+                    Services.GetRequiredService<TimeProvider>(), sessions.OpenAutomationRun));
+            };
             settingsWindow.BindWorkbench(responseWindow.PrepareWorkbenchOwner,
                 view => responseWindow.ShowHostedView(WorkbenchActivity.Settings, view));
             Services.GetRequiredService<Kora.Application.Dependencies.ModelTurnHost>()
@@ -367,6 +384,7 @@ public sealed partial class App : Avalonia.Application
             {
                 var primary = responseWindow.PrepareSessions(state, owner);
                 primary.SessionView.BindAttachmentCatalogue(attachmentCatalogue.Open);
+                primary.SessionView.BindSidebarMotion(primary, hostViewModel, Services.GetRequiredService<Func<Kora.Core.Presentation.IMotionPreferenceSource>>()());
                 conversationQuestionWorkbench = primary;
                 questionWindow.BindSessionWorkbench(primary);
                 return primary;
@@ -525,6 +543,11 @@ public sealed partial class App : Avalonia.Application
                 });
             // Device changes seen before desktop ownership was ready are checked now.
             StartProviderCatalogue(host);
+            automations = Services.GetRequiredService<AutomationScheduler>();
+            automationPrivacy = Services.GetRequiredService<IWindowsPrivacyObservationService>();
+            automationPrivacy.Changed += OnAutomationPrivacyChanged;
+            OwnershipBridge.AdmissionChanged += OnAutomationAdmissionChanged;
+            automations.Start();
             host.RetryDeferredMicrophoneRefresh();
             desktopLifetime = new(viewModel, () => desktop.Shutdown(),
                 Services.GetRequiredService<ILogger<DesktopLifetimeController>>());
@@ -568,12 +591,28 @@ public sealed partial class App : Avalonia.Application
         Services.GetRequiredService<MaintenanceViewModel>().InitializeConfiguredChecks();
     }
 
+    private void OnAutomationPrivacyChanged(object? sender, WindowsPrivacyChangedEventArgs args)
+    {
+        if (args.Previous.SessionState != args.Current.SessionState || args.Reason.HasFlag(WindowsPrivacyChangeReason.Power))
+        { automations?.RequestCheck(); }
+    }
+
+    private void OnAutomationAdmissionChanged(object? sender, EventArgs args) => automations?.RequestCheck();
+
     private void OnDesktopExit(object? sender, ControlledApplicationLifetimeExitEventArgs eventArgs)
         => HostRequestRunner.Run(RequestOrigin.HostSystem, DisposeDesktopControllers,
             HostActivityLayer.Desktop, HostOperation.Recovery);
 
     internal void DisposeDesktopControllers()
     {
+        if (automationPrivacy is not null)
+        {
+            automationPrivacy.Changed -= OnAutomationPrivacyChanged;
+            automationPrivacy = null;
+            OwnershipBridge.AdmissionChanged -= OnAutomationAdmissionChanged;
+        }
+        // Program joins this same shutdown task before disposing the provider or releasing ownership.
+        if (automations is not null) { _ = automations.StopAsync(); automations = null; }
         UnbindProviderCatalogue();
         globalPushToTalk?.Dispose();
         GlobalPttQuiescence = globalPushToTalk?.Quiescence ?? GlobalPttQuiescence;

@@ -334,6 +334,7 @@ internal sealed partial class SessionsViewModel
             OnPropertyChanged(nameof(RoutineQuietStatus));
             OnPropertyChanged(nameof(CanChangeRoutineQuiet));
             OnPropertyChanged(nameof(CompletionNoticeDisclosure));
+            OnPropertyChanged(nameof(SessionNoticeDisclosure));
             OnPropertyChanged(nameof(CompletionNoticeStatus));
             OnPropertyChanged(nameof(CanEnableCompletionNotices));
             OnPropertyChanged(nameof(CanDisableCompletionNotices));

@@ -14,4 +14,5 @@ internal enum WorkbenchActivity
     Permissions,
     Customizations,
     Help,
+    Automations,
 }

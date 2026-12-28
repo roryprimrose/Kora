@@ -1,7 +1,6 @@
 # Proactive Voice Interaction
 
-Status: bounded trusted local visual broker and run-consented ordinary success speech delivered; broader proactive
-conversation, reminder and speech capability remains proposed.
+Status: bounded trusted local visual broker, run-consented completion and catch-up speech, and separately opted-in new AI notification speech. These paths do not establish general proactive conversation or live audio qualification.
 
 R17/R18's delivered release foundation is a **passive native notify-only
 status**, not this general proactive broker or voice capability. Settings/
@@ -58,7 +57,7 @@ Fixed fatigue budgets are Work 3, Failure 2, Attention 2 and Maintenance 1 per
 UTC hour, with a one-minute per-category spacing. Presented, dismissed,
 deferred, expired and category-limited rows are truthful **status**, not new
 notifications. Ordinary VoiceOnly output alone never requests speech; the separate
-[run-consented completion operation](#run-consented-conversation-completion-speech) is the only bounded extension.
+[run-consented completion operation](#run-consented-conversation-completion-speech) and [new notification consent](#new-ai-notification-speech) govern distinct disclosures.
 
 First visual delivery calculates spacing and hourly budget rollover using fresh
 UTC under the authoritative source lease, not the time before waiting for it.
@@ -160,23 +159,33 @@ Fresh receipt/source/private/control/channel/expiry validation surrounds every b
 
 The approved outcome is one content-free success statement during an explicitly active voice conversation, without changing its target, opening capture or answering a prompt ([delivery policy](#delivery-policy)). This is host-owned because only the host can join durable task authority, native consent, source revalidation and the exclusive speech lifecycle.
 
-The already-open native Sessions surface discloses a separate **Enable completion voice notices for this run** choice and immediate **Off**. Exact typed/current-name voice routes review the selected session and complete effect before separate same-channel confirmation; forbidden readback or protected calls refuse. It is not inferred from VoiceOnly, model text, listening consent or saved preferences ([voice choice](../src/Kora.Application/ViewModels/MainViewModel.NoticeVoiceCommands.cs)). Enabling burns already-current completion sources under their owning lease before applying consent; it cannot expose an Off backlog ([native choice](../src/Kora/SessionsViewModel.CompletionNotices.cs)). No opt-in is serialized.
+Under **Spoken notices...**, **Speak when work finishes until exit** permits only content-free completion and [catch-up](#catch-up-without-replay) speech. **Stop spoken notices** turns off both choices. VoiceOnly, model text, listening consent and saved preferences never confer this consent. Enabling excludes earlier completions; neither choice persists across runs.
+
+Exact [typed and activated voice choices](../src/Kora.Application/ViewModels/MainViewModel.NoticeVoiceCommands.cs) review the selected session and effect before separate same-channel confirmation. Forbidden readback or protected calls refuse. They cannot opt into reading notification content.
 
 Eligibility projects the existing successful explicit native Enable listening operation for this run, not startup or unlock-restored readiness. A foreground active conversation must match the consented session/generation. If only restored readiness exists, explicitly disable then enable listening before reviewing the separate notice choice; unavailable voice/runtime remains honestly unavailable ([host projection](../src/Kora.Application/ViewModels/MainViewModel.CompletionNotices.cs)).
 
 Only a first visual delivery of `ConversationTask/Completed` from `AuthorityLocalEventSource` is considered. Its existing durable Presented receipt and Work fatigue charge remain visual truth; no speech delivery is inferred from enqueue. All observed success IDs are burned for speech during this run, including Off, unavailable, deferred or overlapping observations. Capacity holds closed; there is no speech backlog or additional fatigue budget ([operation owner](../src/Kora.Application/Interaction/ConversationCompletionVoiceNotices.cs)).
 
-The only spoken text is **Your conversation task is complete.** No task title, private body, answer summary, model wording, failure, clarification, maintenance or reminder is spoken. The source/session/task/generation/revisions/original expiry and native/private epochs are re-read under broker-before-source locks after the platform output queue and immediately before the normal central call gate starts synthesis ([start admission](../src/Kora.Application/Interaction/LocalEventBroker.CompletionSpeech.cs)).
+The completion statement is always **Your conversation task is complete.** It includes no private content. The host rechecks the source, session, task, generation, revisions, expiry and private presentation under broker-before-source locks after the output queue and before synthesis ([start admission](../src/Kora.Application/Interaction/LocalEventBroker.CompletionSpeech.cs)).
 
 Protected Active/Suspected/Unknown call state always suppresses this routine path, even if ordinary requested speech settings permit speech. A pending or confirmed [exact requested call-speech exception](Call_Aware_Speech.md) is never used or consumed by a completion notice. Call revision changes remove the run choice, including calls between passive observations. Quiet revokes queued/active output before its commit wait. Input, prompt, source, selection, privacy, ownership and endpoint drift suppress without replay ([host fences](../src/Kora.Application/ViewModels/MainViewModel.CompletionNotices.cs)).
 
 Requested/terminal configuration and execution audits carry only host correlation and fixed identifiers. Completed speech requires the owned platform task to join and report no active output; cancellation alone is not physical-stop evidence. Unconfirmed release remains unavailable. Disposal/private shutdown joins the exact operation ([terminal owner](../src/Kora.Application/Interaction/ConversationCompletionVoiceNotices.cs), [serialized output](../src/Kora.Windows/Audio/WindowsTextToSpeechService.cs)).
 
-This adds no scheduler, detector enablement, microphone acquisition, foreground switch, automatic question/listening or protected-call one-shot token. Other proactive speech remains unavailable; deterministic regressions do not qualify live providers, devices, acoustics or an enabled production profile ([I/E/Q policy](Implementation_Roadmap.md#delivery-and-qualification-dependency-policy)).
+This adds no scheduler, detector enablement, microphone acquisition, foreground switch, automatic question/listening or protected-call one-shot token. Deterministic regressions do not qualify live providers, devices, acoustics or an enabled production profile ([I/E/Q policy](Implementation_Roadmap.md#delivery-and-qualification-dependency-policy)).
+
+### New AI notification speech
+
+Only the separate [native choice](../src/Kora/SessionsViewModel.CompletionNotices.cs) **Speak completions and new AI notifications until exit** permits private notification text. Warn that others may hear it. Keep the consented conversation active, private and in front. Require a key or pointer press there less than 30 seconds before the notice and recheck freshness at delivery.
+
+Only a [newly committed notice](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.Attention.cs) from that conversation or a scheduled session after opt-in is eligible. Revalidate its exact live source, generation, content and disposition before playback. A scheduled reminder neither changes the foreground target nor grants access to other conversations' replies.
+
+Speak the complete `AI notification: ` prefix and message only if together they fit both speech limits. Apply the same call, quiet, privacy and output gates as completion speech. [Suppression or interruption](../src/Kora.Application/Interaction/ConversationCompletionVoiceNotices.cs) never queues a replay. Neither speaking nor withholding the message changes its review state.
 
 ## Scheduled proactive speech quiet hours
 
-One device-local Off-or-weekly schedule completes the documented quiet-hours operation for otherwise-consented completion speech. The host owns explicit zone interpretation, reviewed persistence and final output admission; no model timer, skill scheduler or external presence service is involved ([configuration owner](../src/Kora.Application/Configuration/QuietHoursConfigurationService.cs)).
+One device-local Off-or-weekly schedule gates otherwise-consented completion, catch-up and new AI notification speech. The host owns explicit zone interpretation, reviewed persistence and final output admission; no model timer, skill scheduler or external presence service is involved ([configuration owner](../src/Kora.Application/Configuration/QuietHoursConfigurationService.cs)).
 
 Native Settings and exact typed/current-name activated-voice requests share get, set, reset, review and separate same-channel confirmation. Days, start, end and installed zone are shown before confirmation. Reviews bind original host/session/control, call policy, assistant name, consent and native visibility where applicable; stale or expired reviews cannot commit ([interaction](../src/Kora.Application/ViewModels/MainViewModel.QuietHours.cs), [operation tests](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.QuietHours.cs)).
 
@@ -223,8 +232,29 @@ Snapshots carry quiet and control generations; old render callbacks cannot publi
 An admitted quiet request revokes in-flight observations and exact actions before waiting for the broker/source lease, preventing late routine presentation or fatigue consumption by those callbacks.
 Status separately counts all omitted rows, routine rows hidden by quiet and current sources suppressed without presentation. Other sessions are not ambiently observed; this remains the bounded already-open native surface, not a reminder scheduler.
 
-Multi-session reminders, proactive speech beyond [run-consented conversation completion](#run-consented-conversation-completion-speech), broad model quiet settings and installed accessibility/full R18/RC acceptance remain unavailable. The independent [scheduled speech-only quiet-hours operation](#scheduled-proactive-speech-quiet-hours) does not change this run-only visual quiet mode.
+This visual quiet mode does not authorize [new AI notification speech](#new-ai-notification-speech). The independent [scheduled speech-only quiet-hours operation](#scheduled-proactive-speech-quiet-hours) does not change this mode. Broad model quiet settings and installed accessibility/full R18/RC acceptance remain unavailable.
 Existing exact event commands remain unchanged for Failure/Attention; exact routine defer cannot revive a quiet-suppressed source. All R02 runtime/native/containment/speech/evidence procedures remain unique historical evidence and are retained, not rerun or promoted by deterministic quiet tests.
+
+## Session-owned attention
+
+For ordinary and [scheduled sessions](Decision_Register.md#scheduled-sessions-and-missed-replies---2026-12-27), separate task outcome, presentation and explicit review. The **Sessions** icon signals outstanding sessions; the list identifies each session and reason. Build this view from session-owned items, not a separate inbox, transcript copy or replay queue.
+
+### Tell or ask
+
+- `notify_user` requests a nonblocking notice in the calling session. Report whether it was recorded, not whether anyone heard it. Do not open capture, wait for an answer or speak the same notification again as the final answer.
+- [`ask_user`](../src/Kora.Core/Dependencies/ModelToolProtocol.Questions.cs) requests input and waits for an actual answer. Only the exact still-valid question can continue its task. Expiry, cancellation or loss of authority must not manufacture a reply or recreate a retired wait. An answer is not action approval.
+
+Kora controls visual and voice presentation, not the prompt. Respect [focus and question ownership](UI_Workspace_And_Windows.md#selection-voice-focus-notifications-and-concurrency). On lock or privacy loss, stop speech and capture, hide private content and withhold lock-screen notifications. Record interrupted playback separately from task cancellation.
+
+### Catch up without replay
+
+Distinguish live decisions, scheduled results and outstanding notices from ordinary replies whose delivery was suppressed, interrupted or uncertain. A successfully played reply can still be **unreviewed**; do not label it missed just because nobody marked it reviewed. Being unlocked, opening a conversation and finishing playback prove neither presence nor receipt.
+
+On the next private interaction, highlight new outstanding items once without taking focus. Unlock alone never triggers speech. Where [proactive delivery](#delivery-policy) is separately enabled and safe, offer one short host-composed summary, not a sequence of messages. For none stay silent; for one say "You have a reminder"; for many say "You have twelve notifications. Two need an answer."
+
+On request, [resolve the relevant session](Interaction_And_Sessions.md#transient-management-interactions) and revalidate the exact item before reading it. Observe [speech limits and full visual recovery](Information_Display.md#detail-routing-and-offer-interaction). Do not shorten mandatory readbacks or replay private content after a call, unlock or output failure.
+
+Use [explicit review](Interaction_And_Sessions.md#explicit-retained-answer-review-acknowledgement) for answers, dismiss or snooze a notice, and answer a question separately. Snoozing changes presentation only. Silence never escalates, reruns work, extends retention or implies approval. Disposition of the source removes its attention; stale links cannot restore deleted content.
 
 ## Product Behaviour
 

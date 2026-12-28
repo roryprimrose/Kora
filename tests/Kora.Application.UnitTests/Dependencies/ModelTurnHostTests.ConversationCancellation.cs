@@ -313,6 +313,37 @@ public sealed partial class ModelTurnHostTests
         f.CancelAudit.Events.Should().BeEmpty("the completion gate rejected cancellation before acceptance audit");
     }
 
+    [Fact]
+    public async Task WorkingIndicatorFollowsOnlyTheExactActiveRunningGenerationWhileInspectable()
+    {
+        using var f = new Fixture();
+        var host = ConfigureCancellation(f);
+        var service = f.ConversationService(host, execution: host);
+        var pending = new TaskCompletionSource<ModelProviderReply>(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.Adapter.Pending = pending.Task;
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        var terminal = new List<bool>();
+        service.RunningConversationChanged += status =>
+        {
+            if (status.Phase == ConversationExecutionPhase.Terminal) { terminal.Add(service.IsConversationWorking(target)); }
+        };
+        service.IsConversationWorking(target).Should().BeFalse("nothing is running yet");
+        var submission = service.SubmitAsync(target, "original request", static () => true, Token);
+        (await service.ReadRunningConversationAsync(target, static () => true, Token))!.Phase
+            .Should().Be(ConversationExecutionPhase.Running);
+        service.IsConversationWorking(target).Should().BeTrue();
+        service.IsConversationWorking(new(f.Session with { Generation = new(2) }, null)).Should().BeFalse("another generation");
+        service.IsConversationWorking(new(f.Session with { IsActive = false }, null)).Should().BeFalse("an inactive session");
+        f.InspectOverride = false;
+        service.IsConversationWorking(target).Should().BeFalse("private inspection is closed");
+        f.InspectOverride = null;
+        pending.SetResult(LateAnswer());
+        await submission;
+        terminal.Should().Equal(false);
+        service.IsConversationWorking(target).Should().BeFalse();
+        await host.DisposeAsync();
+    }
+
     private static Kora.Application.Dependencies.ModelTurnHost ConfigureCancellation(Fixture f)
     {
         f.ProfileCatalogue.Status = Kora.Core.Providers.ProviderCatalogueStatus.Current;

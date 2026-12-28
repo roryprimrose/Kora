@@ -10,7 +10,7 @@ public sealed record ConversationMessageReference(HostRequest Request, HostRevis
     public void Validate()
     {
         if (Request is null || Request.InvocationId is not null
-            || Request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+            || Request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice or RequestOrigin.Scheduled)
             || Generation.Value <= 0 || Sequence is <= 0 or > ConversationText.MaximumSessionMessages
             || Revision is < 1 or > 3)
         { throw new InvalidDataException("The exact conversation reference is invalid."); }

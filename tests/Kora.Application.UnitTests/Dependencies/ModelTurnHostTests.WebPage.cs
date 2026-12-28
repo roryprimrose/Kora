@@ -369,6 +369,23 @@ public sealed partial class ModelTurnHostTests
     }
 
     [Fact]
+    public async Task Scheduled_original_is_audited_as_system_and_oversized_provenance_never_becomes_success()
+    {
+        using var f = new Fixture();
+        f.Request = new(f.Request.RequestId, f.Request.SessionId, f.Request.TaskId, RequestOrigin.Scheduled);
+        using var root = f.Root();
+        var destination = new Uri("https://example.com/" + new string('a', 1500));
+        var store = new PageApprovalStore(f);
+        var use = new LocalWebPageInvocation(new(new PageNetwork(), new PageAudit(f)), store, store.Present, f.Request,
+            f.Session.Generation, destination, f.Time.Now.AddSeconds(15), static () => true, f.Time);
+        var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), f.Request, ModelProviderSelection.OllamaCandidate);
+        var input = System.Text.Json.JsonSerializer.Serialize(new { address = destination.AbsoluteUri });
+        (await use.InvokeAsync(provenance, WebPageCapability.Id, input, Token)).Outcome.Should().Be(CapabilityOutcome.Failed);
+        f.Audits.Where(audit => string.Equals(audit.ActionId, "network.get-web-page", StringComparison.Ordinal))
+            .Should().NotBeEmpty().And.OnlyContain(audit => audit.Initiator == SecurityAuditInitiator.System);
+    }
+
+    [Fact]
     public async Task Approval_storage_failure_is_explicit_and_no_network_success_is_fabricated()
     {
         using var f = new Fixture();

@@ -173,7 +173,8 @@ internal static class OllamaChatMessages
             using (var writer = new Utf8JsonWriter(memory)) { CapabilityInputSchema.Write(writer, descriptor); }
             using var schema = JsonDocument.Parse(memory.ToArray());
             // Only screen tools and the reviewed script tool carry a description, preserving the exact declarations of every other tool.
-            var description = ScreenTools.FindExact(descriptor.Id) is not null ? ScreenTools.Description(descriptor.Id)
+            var description = string.Equals(descriptor.Id, NotifyUserTool.Id, StringComparison.Ordinal) ? NotifyUserTool.Policy
+                : ScreenTools.FindExact(descriptor.Id) is not null ? ScreenTools.Description(descriptor.Id)
                 : descriptor.Effect == CapabilityEffect.ReviewedScriptRun ? Kora.Core.Scripts.ConversationScriptTool.Describe(descriptor) : null;
             tools.Add(description is not null
                 ? (object)new { type = "function", function = new { name = descriptor.Id, description,

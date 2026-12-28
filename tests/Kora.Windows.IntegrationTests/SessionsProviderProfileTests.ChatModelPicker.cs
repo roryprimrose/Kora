@@ -334,7 +334,7 @@ public sealed partial class SessionsProviderProfileTests
         viewer.Close();
     }
 
-    internal sealed class CopilotChatCatalogue(TimeProvider time) : IProviderCapabilityCatalogue
+    internal sealed class CopilotChatCatalogue(TimeProvider time, string? notice = null) : IProviderCapabilityCatalogue
     {
         internal int Observations { get; private set; }
         public async Task<ProviderCatalogueObservation> ObserveAsync(CancellationToken cancellationToken)
@@ -346,7 +346,7 @@ public sealed partial class SessionsProviderProfileTests
                     new(1), time.GetUtcNow().AddMinutes(-1), time.GetUtcNow().AddHours(1),
                     [new(new("copilot-model"), "Synthetic Copilot model", Kora.Core.Dependencies.ModelProviderSelection.CopilotCandidate,
                         [new(new("effort"), "Provider default", true)], [new(new("window"), "Provider default", true)],
-                        Kora.Testing.TestModelBindings.For("copilot-model"))])).ToArray());
+                        Kora.Testing.TestModelBindings.For("copilot-model"), notice)])).ToArray());
         }
     }
 

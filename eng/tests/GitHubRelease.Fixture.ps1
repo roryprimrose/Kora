@@ -3,7 +3,7 @@ Set-StrictMode -Version Latest
 function New-ReleaseFixtureState {
     return @{
         ReleaseStatus = 404; TagStatus = 404; ListStatus = 200; ReadStatus = 200
-        DownloadStatus = 200; ContentStatus = 200
+        DownloadStatus = 200; ContentStatus = 200; DraftAssetListStatus = 200
         Releases = @(); Tag = $null; Content = @{}; Calls = @(); Writes = @()
         Fail = ''; FailAfter = $false; DownloadCorrupt = $false; DriftOnTag = $false
         Pages = @{}; UseNativeExit = $false; Annotated = @{}; HardStop = ''; ResultPath = ''
@@ -179,6 +179,10 @@ function gh {
             $status = if ($state.ReadStatus -ne 200) { $state.ReadStatus }
                 elseif ($record.Count -eq 1) { 200 } else { 404 }
             if ($record.Count -eq 1) { $record = $record[0] } else { $record = $null }
+            if ($null -ne $record -and $record.draft) {
+                $record = $record | ConvertTo-Json -Depth 12 | ConvertFrom-Json
+                $record.assets = @($record.assets | Where-Object state -NE 'starter')
+            }
             if ($null -ne $record -and $state.DirectReadChange) {
                 $record = $record | ConvertTo-Json -Depth 12 | ConvertFrom-Json
                 switch ($state.DirectReadChange) {
@@ -207,6 +211,17 @@ function gh {
             elseif ($page -eq '1') { $state.Releases } else { @() }
         if ($state.HideCreatedDrafts) { $records = @($records | Where-Object { -not $_.draft }) }
         return ConvertTo-Json -InputObject @($records) -Depth 12
+    }
+    if ($path -match '/releases/(\d+)/assets\?per_page=100&page=(\d+)$') {
+        $id = $Matches[1]
+        $page = [int] $Matches[2]
+        if ($state.DraftAssetListStatus -ne 200) {
+            $global:LASTEXITCODE = 1
+            return "Synthetic draft asset list HTTP $($state.DraftAssetListStatus)"
+        }
+        $release = @($state.Releases | Where-Object id -eq $id)[0]
+        $records = @($release.assets | Select-Object -Skip (($page - 1) * 100) -First 100)
+        return ConvertTo-Json -InputObject $records -Depth 12
     }
     if ($path -like '*/releases/generate-notes') {
         return '{"body":"## Changes\n* Customer-visible fixture improvement (#1)"}'

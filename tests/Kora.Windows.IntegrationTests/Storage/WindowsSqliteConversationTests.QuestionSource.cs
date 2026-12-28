@@ -113,6 +113,12 @@ public sealed partial class WindowsSqliteConversationTests
         observation.Task.State.Should().Be(HostTaskState.DispatchRecorded);
         observation.Question.Should().BeNull("this is not authority to answer through the task observation");
         observation.CurrentSource.Should().Be(current);
+        if (scenario is "exact" or "expired" or "answered" or "restart")
+        {
+            var outstanding = await f.Store.ReadAttentionAsync(f.Token);
+            outstanding.Any(item => item.Kind == Kora.Core.Storage.SessionAttentionKind.Question)
+                .Should().Be(string.Equals(scenario, "exact", StringComparison.Ordinal));
+        }
     }
 
     [Theory]

@@ -19,7 +19,7 @@ public sealed partial class SessionConversationService
     private Task<ConversationSubmissionReceipt> SubmitHostedHistoryAsync(SessionWorkspaceEntry target, string body,
         Func<bool> admitted, Func<CancellationToken, Task>? beforeRetain, IEnumerable<ActivityLink>? links,
         RequestOrigin origin, ConversationProviderRoute route, PendingConversation? pending, CancellationToken token,
-        bool includeHistory = true)
+        bool includeHistory = true, ScheduledConversation? scheduled = null)
     {
         HostedConversationHistoryContext? history = null;
         ClaudeHistoryInputBudget? claudeBudget = null;
@@ -27,7 +27,8 @@ public sealed partial class SessionConversationService
         ModelTurn? admittedTurn = null;
         ModelToolContext? capturedToolContext = null;
         var control = access.ControlRevision;
-        bool Live() => access.CanInspect && access.CanControl && access.ControlRevision == control && admitted();
+        bool Live() => (scheduled is not null || access.CanInspect && access.CanControl && access.ControlRevision == control)
+            && admitted();
 
         HostedConversationHistoryContext Create(HostRequest request, DateTimeOffset now)
         {
@@ -79,7 +80,7 @@ public sealed partial class SessionConversationService
             {
                 if (turns is not ModelTurnHost host)
                 { throw new InvalidOperationException("The Settings-routed Claude tool history host is unavailable."); }
-                claudeBudget = await host.PrepareClaudeHistoryInputBudgetAsync(history.Context, () => admittedTurn, cancellation).ConfigureAwait(false);
+                claudeBudget = await host.PrepareClaudeHistoryInputBudgetAsync(history.Context, () => admittedTurn, cancellation, scheduled).ConfigureAwait(false);
                 // Later rounds are reserved by the separate cumulative tool-loop budget, not by the first round.
                 if (await claudeBudget.Measure(history.Context, cancellation).ConfigureAwait(false)
                     > ClaudeToolHistoryInputUtf8Bytes)
@@ -172,7 +173,8 @@ public sealed partial class SessionConversationService
         return SubmitCoreAsync(target, body, Live, beforeRetain, links, origin,
             (request, now) => Create(request, now).Context,
             ModelTurnChoice.Hosted, token, copilot: route == ConversationProviderRoute.Copilot,
-            claude: route == ConversationProviderRoute.Claude, pending: pending, ordinaryActiveDeadline: true,
+            claude: route == ConversationProviderRoute.Claude, pending: pending, ordinaryActiveDeadline: scheduled is null,
+            scheduled: scheduled,
             prepareContext: Prepare, hostedSourceCurrent: Current,
             prepareAdmitted: (turn, _, _) =>
             {

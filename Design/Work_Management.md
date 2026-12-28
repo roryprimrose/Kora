@@ -16,6 +16,40 @@ Preserve its internal lifecycle/authority checks and inspect/cancel existing wor
 Normal work surfaces should answer what is running, waiting, blocked or pending and let users manage admitted work through shared voice/UI operations. Internal IDs/revisions remain host bindings rather than the required ordinary spoken vocabulary.
 Public fixed-read scheduling is removed. The retained internal boundary below does not qualify full task execution or authorize expansions.
 
+## Scheduled sessions
+
+[Accepted design](Decision_Register.md#scheduled-sessions-and-missed-replies---2026-12-27). An automation is one self-contained prompt and a schedule, with its own saved model selection. A reminder is a prompt, not another kind of job. "Remind me in 30 minutes to call John" stores the intent to **notify** the user, not to place a call.
+
+### Create and manage
+
+Use **Workbench > Automations**, voice or session text to list, create, edit, pause, resume, skip, run now or delete. Show state and links to retained runs. Clarify ambiguous targets, dates and references. Review the exact typed or generated prompt, schedule, time zone, next run, model and any online processing before confirming. Saving does not submit the prompt.
+
+- "In 30 minutes" means elapsed time. "At 2:30 pm today" means one instant, not tomorrow if already past. "Weekdays at 9 am" means Monday to Friday; "daily at 3 am" includes weekends.
+- Keep recurring wall time in the confirmed zone across travel and offset changes. Skip a nonexistent clock time and use the earlier occurrence of a repeated time. Record instants in UTC and show local times with the schedule zone.
+- Start from the originating chat's selection or, for direct creation, the confirmed new-chat default. Save the [service, account binding, model, effort and context](../src/Kora.Core/Providers/ProviderProfileTuple.cs), not credentials or a reference to changing defaults. This selection is independent of [picker favourites](Model_Providers_Memory_And_Knowledge.md#pinned-models).
+- Edits affect future runs, not already-created sessions. Revalidate the saved revision before claiming work. Pause or delete prevents new starts, not cancellation or deletion of existing work. Resume schedules future occurrences without backfilling the pause. Skipping consumes just the addressed occurrence.
+
+### Due and missed occurrences
+
+Only the owning running Kora instance evaluates due times. No wake, unlock or separate service is implied. Reconcile on startup and resume as well as while running. For each automation consider the latest unclaimed due occurrence in the missed group, record earlier ones as skipped and never drain a backlog.
+
+| Situation | Required result |
+|---|---|
+| PC asleep, off or Kora closed at 3 am; available by 3:30 am inclusive | Automatically start only the latest eligible occurrence, at most once. |
+| Available at 3:31 am | Offer **Run now** or **Skip** for the latest missed occurrence. No automatic submission. |
+| Another run of this automation is still active | Do not overlap it. Recheck the original due time and eligibility when free; do not restart the 30-minute clock. |
+| Already claimed, interrupted or outcome uncertain | Reconcile the original claim and receipts. Never treat it as missed or repeat a possible effect. |
+
+Claim each occurrence once across concurrent checks, clock rollback and restart. Persist the claim and bind a fresh session **before** model submission. Copy only the reviewed prompt and model configuration, not the creating chat's history, unsent text, attachments or grants. Apply [scheduled session authority](Security_Data_Flows.md#scheduled-session-authority).
+
+### Blocked runs
+
+A blocked start is **not missed**. Keep the selection visible. Follow [model recovery](Model_Providers_Memory_And_Knowledge.md#unavailable-selected-or-default-models): warn about a still-usable retiring model; never substitute a service, account, model or option. Explain the verified reason and offer the relevant sign-in, availability check or model change.
+
+The original run session owns the issue; Automations links to it. Group subsequent due times blocked by that same unresolved problem without creating daily failure sessions or notices. Once eligible again, resume at the next scheduled time. Fixing a 3 am refusal at 3:10 am does not submit it. **Run now** is a separate deliberate request with fresh checks, never a side effect of repair.
+
+Keep failed, cancelled and unknown outcomes distinct from confirmed non-submission. Follow [restart and reconciliation](Interaction_And_Sessions.md#persistence-and-restart). Unreviewed output alone neither blocks the next run nor causes a retry.
+
 ## Passive selected-conversation search - 2026-10-13
 
 The [exact-conversation search](Interaction_And_Sessions.md#delivered-passive-exact-conversation-lexical-search--2026-10-13) reads admitted retained conversation fields under its own role/source contract. Work/AllWork/task/question summaries remain body-free authoritative projections; old receipt history is not retroactively populated with composer messages.

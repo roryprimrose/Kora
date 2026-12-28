@@ -245,6 +245,20 @@ try {
     Assert (-not $uploadState.Releases[0].draft -and
         @($uploadState.Writes | Where-Object { $_ -eq 'upload' }).Count -eq 9) 'A later invocation did not reconcile the accepted upload.'
 
+    $global:KoraReleaseTestState = New-ReleaseFixtureState
+    $uploadState = $global:KoraReleaseTestState
+    $uploadState.TimedOutAsset = "Kora-$version-win-x64.zip"
+    Reject { Invoke-Release Publish } 'Upload timed out'
+    $uploadState.TimedOutAsset = ''
+    $uploadState.Releases[0].assets[0].state = 'starter'
+    $uploadState.Releases[0].assets[0].digest = $null
+    Reject { Invoke-Release } 'incomplete assets'
+    Reject { Invoke-Release Publish } 'incomplete assets'
+    Assert (($uploadState.Writes -join ',') -eq 'create,upload') 'A starter asset hidden by release metadata caused another write.'
+    $uploadState.DraftAssetListStatus = 503
+    Reject { Invoke-Release Publish } 'draft asset list HTTP 503'
+    Assert (($uploadState.Writes -join ',') -eq 'create,upload') 'An unreadable asset inventory caused another write.'
+
     foreach ($visibility in @('hidden', 'stale')) {
         $global:KoraReleaseTestState = New-ReleaseFixtureState
         if ($visibility -eq 'hidden') { $global:KoraReleaseTestState.HideCreatedDrafts = $true }

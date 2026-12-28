@@ -323,11 +323,22 @@
       <Grid RowDefinitions="Auto,*,Auto" Margin="0,4">
         <StackPanel>
           <Button x:Name="SessionsActivity" Classes="activity" Click="OnSessionsActivity"
-              AutomationProperties.Name="Sessions workbench view" ToolTip.Tip="Sessions">
+              AutomationProperties.Name="{Binding #SessionWorkspace.DataContext.AttentionSessionSummary, FallbackValue='Sessions workbench view'}"
+              ToolTip.Tip="{Binding #SessionWorkspace.DataContext.AttentionSessionSummary, FallbackValue=Sessions}">
             <Grid>
               <Path x:Name="SessionsIcon" Data="M 3,4 L 15,4 L 15,12 L 8,12 L 5,15 L 5,12 L 3,12 Z M 18,8 L 21,8 L 21,16 L 19,16 L 19,19 L 16,16 L 10,16 L 10,14.5" />
               <Ellipse x:Name="SessionsAttentionBadge" Classes="badge" IsVisible="{Binding IsResponseInteractionPending}" />
+              <Border x:Name="SessionsAttentionCount" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                  IsVisible="{Binding #SessionWorkspace.DataContext.HasSessionAttention, FallbackValue=False}"
+                  Margin="0,0,-9,-9" Padding="4,0" CornerRadius="8" Background="{DynamicResource KoraPrimaryBrush}">
+                <TextBlock Text="{Binding #SessionWorkspace.DataContext.AttentionSessionCount}" FontSize="11"
+                    FontWeight="SemiBold" Foreground="{DynamicResource KoraAccentForegroundBrush}" />
+              </Border>
             </Grid>
+          </Button>
+          <Button x:Name="AutomationsActivity" Classes="activity" Click="OnAutomationsActivity"
+              AutomationProperties.Name="Automations workbench view" ToolTip.Tip="Automations">
+            <Path x:Name="AutomationsIcon" Data="M 12,3 A 9,9 0 1 0 21,12 A 9,9 0 0 0 12,3 Z M 12,7 L 12,12 L 16,14" />
           </Button>
           <Button x:Name="CustomizationsActivity" Classes="activity" Click="OnCustomizationsActivity"
               AutomationProperties.Name="Customizations workbench view" ToolTip.Tip="Customizations">

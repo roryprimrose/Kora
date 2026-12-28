@@ -45,11 +45,16 @@ public sealed partial class MainViewModel
         sessionRequests?.Retire();
         sessionPermissionCommands?.Retire();
         SetForegroundRequestReview(null);
+        if (sessionCommands is not null) { sessionCommands.NoticeRecorded -= OnFreshSessionNotice; }
         sessionCommands = service;
+        service.NoticeRecorded += OnFreshSessionNotice;
+        service.BindAttentionPlayback(ReadAttentionOnceAsync);
         sessionRequests = requests;
         BindDetailsOfferRequestAdmission();
         sessionPermissionCommands = permissions;
-        requests?.BindTaskResponseOutput(ReviewTaskResponseOutput);
+        requests?.BindTaskResponseOutput(ReviewTaskResponseOutput,
+            () => Kora.Core.Voice.ResponseOutputModeResolver.Resolve(DefaultResponseMode, QueueResponseMode, TaskResponseMode)
+                != Kora.Core.Voice.ResponseOutputMode.VisualOnly);
         conversationSearchCommands = searches;
         PrivacyClosureRequested -= OnSessionRequestPrivacyClosure;
         PrivacyClosureRequested += OnSessionRequestPrivacyClosure;

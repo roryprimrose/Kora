@@ -7,6 +7,22 @@ public sealed partial class LocalEventBroker
 {
     internal TimeProvider CompletionSpeechClock => time;
 
+    internal async Task StartNewNoticeSpeechAsync(Func<Task> startUnderSourceLease, Func<bool> eligible, CancellationToken token)
+    {
+        await serial.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            if (!IsAvailable || !access.CanControl || routineQuiet.Enabled || !eligible())
+            { throw new OperationCanceledException("Notification speech was suppressed.", token); }
+            state ??= store.Load() ?? LocalEventBrokerState.Empty(time.GetUtcNow());
+            state.Validate();
+            if (time.GetUtcNow() < state.HighWatermark)
+            { throw new OperationCanceledException("The clock changed before notification playback.", token); }
+            await startUnderSourceLease().ConfigureAwait(false);
+        }
+        finally { serial.Release(); }
+    }
+
     internal async Task WithCompletionConsentSourcesAsync(HostId<SessionIdentity> session,
         Action<IReadOnlyList<LocalEvent>> commit, Func<bool> eligible, CancellationToken token)
     {

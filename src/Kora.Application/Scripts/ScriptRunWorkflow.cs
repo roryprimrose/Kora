@@ -24,6 +24,8 @@ public sealed partial class ScriptRunWorkflow(IScriptHost host, HostAuthorizatio
         ArgumentNullException.ThrowIfNull(run);
         var request = run.Request;
         if (request.InvocationId is null || request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+                && !(request.Origin == RequestOrigin.Scheduled && HostActivity.Current is { } parent
+                    && request.IsWithinIntent(parent.Request))
             || cancellationToken.IsCancellationRequested || !run.Admitted()
             || !string.Equals(ScriptIdentity.ForReviewedText(run.Script.Name, run.Script.Text).ContentDigest,
                 run.Identity.ContentDigest, StringComparison.Ordinal))
@@ -32,7 +34,8 @@ public sealed partial class ScriptRunWorkflow(IScriptHost host, HostAuthorizatio
         using var activity = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Tool,
             cause is null ? [] : [new ActivityLink(cause.Activity!.Context)]);
         var requested = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.ScriptExecution, "script.run",
-            SecurityAuditOutcome.Requested, request.Origin == RequestOrigin.ActivatedVoice
+            SecurityAuditOutcome.Requested, request.Origin == RequestOrigin.Scheduled ? SecurityAuditInitiator.System
+                : request.Origin == RequestOrigin.ActivatedVoice
                 ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser,
             request.TaskId.Value.ToString("D"));
         audit.Write(requested);

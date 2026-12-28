@@ -58,7 +58,8 @@ internal sealed partial class QuestionWindowController
                 owned.AskConversationAsync(request, generation, spec, expiresAt, admitted, present, token,
                     webProposal, webAddress, mcpReview, mcpSelection, mcpInput, metadataReview, pageReview));
         }
-        if (disposed || IsOwnerInUse || !main.CanRevealPrivatePresentation || !admitted() || owner is { IsVisible: false })
+        if (request.Origin == RequestOrigin.Scheduled || disposed || IsOwnerInUse
+            || !main.CanRevealPrivatePresentation || !admitted() || owner is { IsVisible: false })
         { throw new InvalidOperationException("The exact native question owner is unavailable or occupied. No reply target was followed."); }
         main.RetireCurrentResponseSpeech();
         running = true;

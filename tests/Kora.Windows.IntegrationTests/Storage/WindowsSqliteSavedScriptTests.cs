@@ -117,6 +117,7 @@ public sealed class WindowsSqliteSavedScriptTests
         using var f = new InteractionStorageFixture();
         await f.InitializeAsync();
         var grant = (await DecideAsync(f, "never")).Grant!;
+        f.RestoreVersion27Schema();
         f.Mutate("DROP TABLE saved_scripts; PRAGMA user_version=26;");
         f.Reopen();
         await f.Store.InitializeAsync(f.Token);

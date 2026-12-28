@@ -606,15 +606,17 @@ public sealed class ProviderProfileConfigurationService(
     // The turn consumer observes again; settings snapshots are never dispatch or account authority.
     internal Task<(ProviderProfileTuple? Tuple, ModelProviderSelection? Selection, Func<bool> Current, ProviderModelBinding? Binding)> ResolveTurnAsync(
         Func<bool> eligible, SessionProviderProfile profile, CancellationToken token,
-        ProviderService? reviewedService = null, ProviderProfileTuple? localRequest = null) =>
-        ResolveTurnAsync(eligible, profile.Desired, token, reviewedService, localRequest, profile.Baseline);
+        ProviderService? reviewedService = null, ProviderProfileTuple? localRequest = null,
+        Hosting.ScheduledConversation? scheduled = null) =>
+        ResolveTurnAsync(eligible, profile.Desired, token, reviewedService, localRequest, profile.Baseline, scheduled);
 
     internal async Task<(ProviderProfileTuple? Tuple, ModelProviderSelection? Selection, Func<bool> Current, ProviderModelBinding? Binding)> ResolveTurnAsync(
         Func<bool> eligible, SessionProviderOverrides overrides, CancellationToken token,
-        ProviderService? reviewedService = null, ProviderProfileTuple? localRequest = null, SessionProviderBaseline? baseline = null)
+        ProviderService? reviewedService = null, ProviderProfileTuple? localRequest = null, SessionProviderBaseline? baseline = null,
+        Hosting.ScheduledConversation? scheduled = null)
     {
         if (!eligible()) { throw new InvalidOperationException("Provider profile host admission is closed."); }
-        var current = await catalogue.ObserveAsync(token).ConfigureAwait(false);
+        var current = scheduled?.PrivateMetadata?.Observation ?? await catalogue.ObserveAsync(token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         lock (gate)
         {
@@ -646,9 +648,11 @@ public sealed class ProviderProfileConfigurationService(
             applying = true;
         }
     }
-    internal async Task<bool> ValidateTurnAsync(ProviderProfileTuple tuple, CancellationToken token, ProviderModelBinding? capturedBinding = null)
+    internal async Task<bool> ValidateTurnAsync(ProviderProfileTuple tuple, CancellationToken token,
+        ProviderModelBinding? capturedBinding = null, Hosting.ScheduledConversation? scheduled = null)
     {
-        var current = await catalogue.ObserveAsync(token).ConfigureAwait(false);
+        if (scheduled is not null && !scheduled.ModelCurrent()) { return false; }
+        var current = scheduled?.PrivateMetadata?.Observation ?? await catalogue.ObserveAsync(token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         // Only an already admitted turn supplies this immutable model binding; saved legacy tuples still require their catalogue revision.
         return (tuple.Service != ProviderService.Local || current.Installation == LocalProviderInstallation.Installed)

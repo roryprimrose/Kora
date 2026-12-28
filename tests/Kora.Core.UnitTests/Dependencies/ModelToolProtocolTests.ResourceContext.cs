@@ -33,6 +33,9 @@ public sealed partial class ModelToolProtocolTests
         else
         {
             ((ModelAssistantToolCalls)ModelToolProtocol.ParseAssistant(wire)).Calls.Should().ContainSingle();
+            var unconstrained = new ModelToolContext(context.Provenance, context.SystemPolicy, context.UserRequest,
+                context.Evidence, context.ToolMode, context.Wire);
+            ((ModelAssistantToolCalls)ModelToolProtocol.ParseAssistant(wire, context: unconstrained)).Calls.Should().ContainSingle();
         }
     }
 

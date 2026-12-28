@@ -33,9 +33,14 @@ public sealed partial class SessionLifecycleSidebarTests
                     string.Equals(block.Text, "Sessions", StringComparison.Ordinal));
                 var header = heading.GetVisualAncestors().OfType<Grid>().First();
                 var viewport = f.View.FindControl<ScrollViewer>("SessionGroupViewport")!;
-                (viewport.TranslatePoint(default, sidebar)!.Value.Y
+                var attention = sidebar.GetVisualDescendants().OfType<CheckBox>().Single(box =>
+                    box.IsEffectivelyVisible && string.Equals(box.Content as string, "Needs attention", StringComparison.Ordinal));
+                (attention.TranslatePoint(default, sidebar)!.Value.Y
                     - header.TranslatePoint(new(0, header.Bounds.Height), sidebar)!.Value.Y).Should()
-                    .Be(8, "the list follows the action header without an empty filter row");
+                    .Be(8, "the Needs attention filter follows the action header without an empty filter row");
+                (viewport.TranslatePoint(default, sidebar)!.Value.Y
+                    - attention.TranslatePoint(new(0, attention.Bounds.Height), sidebar)!.Value.Y).Should()
+                    .Be(8, "the list follows the Needs attention filter without an empty filter row");
                 f.Model.SessionFilter = SessionListFilter.Active;
                 await f.Settle();
                 f.Model.Sessions.Should().Contain(row => row.Authority.IsActive).And.Contain(row => !row.Authority.IsActive);

@@ -69,7 +69,7 @@ public sealed partial class ModelTurnHost : ICopilotTurnAdmission
         return !saved.Held && saved.Session.IsActive && saved.Session.SessionId == turn.Provenance.Request.SessionId
             && saved.Session.Generation == turn.SessionGeneration
             && await providerProfileConfiguration!.ValidateTurnAsync(profile, token,
-                turn.CapturedModelBinding).ConfigureAwait(false)
+                turn.CapturedModelBinding, turn.Scheduled).ConfigureAwait(false)
             && await RevalidateContinuationAsync(turn, token).ConfigureAwait(false) == ModelTurnReason.None;
     }
 }

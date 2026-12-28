@@ -314,6 +314,8 @@ public sealed partial class WindowsSqliteHostInteractionStore
             "SELECT * FROM session_provider_baseline WHERE session_id=$id ORDER BY session_id;",
             "SELECT * FROM conversation_drafts WHERE session_id=$id ORDER BY session_id;",
             "SELECT * FROM conversation_answer_reviews WHERE session_id=$id ORDER BY request_id;",
+            "SELECT * FROM conversation_presentation WHERE session_id=$id ORDER BY request_id;",
+            "SELECT * FROM session_visible_output WHERE session_id=$id;",
             "SELECT * FROM session_model_usage WHERE session_id=$id AND turn_id<>$terminalUsageTurn ORDER BY turn_id;",
             // Digest-bound metadata only; the running reviewed turn's own screenshots are removed with it.
             """

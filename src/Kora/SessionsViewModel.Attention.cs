@@ -40,7 +40,8 @@ internal sealed partial class SessionsViewModel
             }))));
 
     internal bool NeedsAttention(HostId<SessionIdentity> session) =>
-        session != selected?.Authority.SessionId && attention.ContainsKey(session);
+        !closed && access.CanInspect && (AttentionSessions.Contains(session)
+            || session != selected?.Authority.SessionId && attention.ContainsKey(session));
 
     internal Func<bool> CaptureQuestionSession(HostRequest request)
     {
@@ -162,5 +163,13 @@ internal sealed partial class SessionsViewModel
         OnPropertyChanged(nameof(HasOtherSessionsNeedingAttention));
         OnPropertyChanged(nameof(HasBlockingQuestion));
         OnPropertyChanged(nameof(AttentionSummary));
+        OnPropertyChanged(nameof(AttentionSessionCount));
+        OnPropertyChanged(nameof(HasSessionAttention));
+        OnPropertyChanged(nameof(AttentionSessionSummary));
+        OnPropertyChanged(nameof(AttentionOnly));
+        OnPropertyChanged(nameof(AttentionDigestText));
+        OnPropertyChanged(nameof(SelectedAttentionItems));
+        OnPropertyChanged(nameof(HasSelectedAttention));
+        NotifySelectedAttention();
     }
 }

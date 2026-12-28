@@ -55,6 +55,8 @@ public static partial class ModelToolProtocol
                 continue;
             }
             var descriptor = ReadOnlyCapabilityCatalog.FindExact(capabilityId)
+                ?? (string.Equals(capabilityId, NotifyUserTool.Id, StringComparison.Ordinal)
+                    ? NotifyUserTool.Descriptor : null)
                 ?? (string.Equals(capabilityId, SettingsNavigationTool.Id, StringComparison.Ordinal)
                     ? SettingsNavigationTool.Descriptor : null)
                 ?? ProviderSettingsTools.FindExact(capabilityId)

@@ -34,14 +34,20 @@ public sealed partial class App
             var current = new ModelExecutionSettings(host.LocalModelsEnabled, host.HostedModelsEnabled);
             return host.CanObserveChatModelExecution ? current : null;
         }
+        ProviderCapabilityCatalogue? ReadSource(ProviderService service) => service switch
+        {
+            ProviderService.Copilot => catalogueCopilot.ReadCurrent(),
+            ProviderService.Claude => catalogueClaude.ReadCurrent(),
+            ProviderService.Local => catalogueLocal.ReadCurrent()?.Catalogue,
+            _ => null,
+        };
         modelCatalogue.BindAdmission(() => new(access.CanInspect, ReadExecution()), current => current.Service switch
             {
-                ProviderService.Copilot => catalogueCopilot.ReadCurrent() is { } live && live.Account == current.Account,
-                ProviderService.Claude => catalogueClaude.ReadCurrent() is { } live && live.Account == current.Account,
-                ProviderService.Local => catalogueLocal.ReadCurrent() is { } live
-                    ? ReferenceEquals(live.Catalogue, current) : current.Status != ProviderCatalogueStatus.Current,
+                ProviderService.Copilot or ProviderService.Claude => ReadSource(current.Service) is { } live && live.Account == current.Account,
+                ProviderService.Local => ReadSource(current.Service) is { } live
+                    ? ReferenceEquals(live, current) : current.Status != ProviderCatalogueStatus.Current,
                 _ => true,
-            });
+            }, ReadSource);
         host.BindProviderCatalogueLifecycle(modelCatalogue);
         host.PropertyChanged += OnCatalogueHostChanged;
         host.PrivacyClosureRequested += OnCatalogueAdmissionChanged;

@@ -3,6 +3,7 @@ using Kora.Core;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
+using Kora.Core.Storage;
 using Kora.Core.Voice;
 
 namespace Kora.Application.ViewModels;
@@ -59,9 +60,16 @@ public sealed partial class MainViewModel
             var effective = EffectiveResponseMode;
             var spoke = false;
             if (IsVisualResponseVisible && CanRevealPrivatePresentation) { WindowActionRequested?.Invoke(this, WindowAction.Show); }
-            if (succeeded)
+            if (succeeded && !output.RepeatsNotice)
             {
-                spoke = await TrySpeakCurrentResponseAsync(additionalEligibility: Current, cancellationToken: token);
+                spoke = await TrySpeakCurrentResponseAsync(additionalEligibility: Current, cancellationToken: token,
+                    readOutcome: outcome => output.Delivery = outcome switch
+                    {
+                        SpeechReadOutcome.Played => ReplyDelivery.Played,
+                        SpeechReadOutcome.Denied => ReplyDelivery.Suppressed,
+                        SpeechReadOutcome.Cancelled => ReplyDelivery.Interrupted,
+                        _ => ReplyDelivery.Uncertain,
+                    });
             }
             output.Status = "This task only - declared: " + output.Declared + "; configured: " + output.Configured
                 + "; effective at output: " + effective + "; speech completed: " + spoke

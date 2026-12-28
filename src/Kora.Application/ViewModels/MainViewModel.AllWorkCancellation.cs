@@ -68,6 +68,7 @@ public sealed partial class MainViewModel
             ShowInformation("Stop all work isn't available.", LastAllWorkStop.Summary);
             return LastAllWorkStop;
         }
+        automationConversation?.Retire();
         allWorkStopRunning = true;
         try
         {

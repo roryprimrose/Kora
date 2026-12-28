@@ -176,6 +176,7 @@ public sealed partial class ModelTurnHostTests
             context.ToolMode.Should().Be(ModelToolMode.InteractiveConversation);
             context.Tools.Select(tool => tool.Id).Should().Equal(
                 ReadOnlyCapabilityCatalog.Descriptors.Select(tool => tool.Id).Append(SettingsNavigationTool.Id)
+                    .Append(NotifyUserTool.Id)
                     .Concat(ScreenTools.Descriptors.Select(tool => tool.Id)));
             context.Evidence.Should().BeEmpty();
             transport.Requests[0].Budget.InputUtf8Bytes.Should().Be(ModelToolProtocol.CopilotConversationInputUtf8Bytes);

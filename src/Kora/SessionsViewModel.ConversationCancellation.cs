@@ -117,6 +117,9 @@ internal sealed partial class SessionsViewModel
         var target = selected;
         void Present()
         {
+            if (!closed && access.CanInspect && access.ControlRevision == revision
+                && observation.Target.Request.SessionId != selected?.Authority.SessionId)
+            { NotifyOutputVisibility(); }
             if (closed || !access.CanInspect || access.ControlRevision != revision
                 || selectionEpoch != epoch || selected != target
                 || observation.Target.Request.SessionId != selected?.Authority.SessionId
@@ -157,6 +160,7 @@ internal sealed partial class SessionsViewModel
                 : string.Empty) + SlowOnDeviceSuggestion(observation);
             // The conversation status reports a terminal turn that produced no answer.
             if (observation.Phase == ConversationExecutionPhase.Terminal) { routineRunningConversationStatus = runningConversationStatus; }
+            NotifyOutputVisibility();
             NotifyConversationCancellation();
         }
         if (Dispatcher.UIThread.CheckAccess()) { Present(); }

@@ -54,7 +54,23 @@ function Get-ReleaseState {
     if ($matches.Count -eq 0) { return $null }
     $release = if ($null -ne $known) { $known } else { Get-GitHubRecord "repos/$repository/releases/$($matches[0].id)" }
     if ($null -eq $release -or $release.id -ne $matches[0].id) { throw 'Release disappeared or changed during lookup; retry from a fresh state.' }
+    if ($release.draft) {
+        Assert-ReleaseIdentity $release
+        # The release record can omit starter assets from an interrupted upload.
+        $release.assets = @(Get-DraftReleaseAssets $release.id)
+    }
     return $release
+}
+
+function Get-DraftReleaseAssets {
+    param([long] $ReleaseId)
+    for ($page = 1; ; $page++) {
+        $path = "repos/$repository/releases/$ReleaseId/assets?per_page=100&page=$page"
+        $batch = ((Invoke-Gh -Arguments @('api', $path)) -join "`n") | ConvertFrom-Json -NoEnumerate
+        if ($batch -isnot [array]) { throw 'Draft release asset inventory is not a JSON array.' }
+        $batch
+        if ($batch.Count -lt 100) { break }
+    }
 }
 
 function Assert-ReleaseIdentity {

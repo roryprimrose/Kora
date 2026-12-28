@@ -137,13 +137,14 @@ public sealed partial class SessionsConversationTests
             model.ComposerBody.Should().BeEmpty();
             await model.ReadConversationAsync();
             var clock = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
-            var audit = WindowsSqliteConversationTests.AuditText(f);
             var tasks = await f.Store.ReadTaskPageAsync(f.Request.SessionId, null, 25, f.Token);
             var owner = new SessionsPresentationOwner(model);
             var sessions = new ChatTestWindow(model, owner);
             sessions.Show();
             try
             {
+                await SettleVisibleOutputAsync(sessions, model, f, retained.Request.SessionId);
+                var audit = WindowsSqliteConversationTests.AuditText(f);
                 async Task OpenObservationAsync()
                 {
                     sessions.UpdateLayout();

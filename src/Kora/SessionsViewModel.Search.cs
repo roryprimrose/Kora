@@ -112,7 +112,13 @@ internal sealed partial class SessionsViewModel
 
     public void CancelHistorySearch() => historySearchCancellation?.Cancel();
 
-    public Task SearchHistoryAsync(bool next = false) => RunAsync(async () =>
+    public Task SearchHistoryAsync(bool next = false)
+    {
+        if (!access.CanInspect) { NotifyHistorySearch(); }
+        return RunAsync(() => SearchHistoryCoreAsync(next), passive: true);
+    }
+
+    private async Task SearchHistoryCoreAsync(bool next)
     {
         var epoch = selectionEpoch;
         var subjectText = historySessionId;
@@ -137,7 +143,7 @@ internal sealed partial class SessionsViewModel
         {
             var result = await service.SearchHistoryAsync(new(id), query, continuation, 25, cancellation.Token, metadata);
             cancellation.Token.ThrowIfCancellationRequested();
-            if (closed || selectionEpoch != epoch || !string.Equals(historySessionId, subjectText, StringComparison.Ordinal)
+            if (closed || !access.CanInspect || selectionEpoch != epoch || !string.Equals(historySessionId, subjectText, StringComparison.Ordinal)
                 || !string.Equals(historyQuery, query, StringComparison.Ordinal)
                 || historyMetadata != metadata
                 || access.ControlRevision != revision)
@@ -154,7 +160,7 @@ internal sealed partial class SessionsViewModel
                     : result.Next is not null ? "No matches yet. Choose Next to keep searching." : "No matches found.");
         }
         finally { historySearchCancellation = null; }
-    }, passive: true);
+    }
 
     private void ClearHistorySearch()
     {

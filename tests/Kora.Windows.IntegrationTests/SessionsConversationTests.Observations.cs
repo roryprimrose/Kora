@@ -169,12 +169,13 @@ public sealed partial class SessionsConversationTests
             await state.SelectAsync(state.Sessions.Single());
             await state.ReadConversationAsync();
             var clock = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
-            var audit = WindowsSqliteConversationTests.AuditText(f);
             var owner = new SessionsPresentationOwner(state);
             var window = new ChatTestWindow(state, owner);
             window.Show();
             try
             {
+                await SettleVisibleOutputAsync(window, state, f, retained.Request.SessionId);
+                var audit = WindowsSqliteConversationTests.AuditText(f);
                 var button = window.GetVisualDescendants().OfType<Button>().Single(control =>
                     string.Equals(control.Name, "OpenObservedResult", StringComparison.Ordinal));
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

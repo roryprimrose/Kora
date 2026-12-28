@@ -256,6 +256,7 @@ public sealed partial class SessionsConversationTests
                 window.KeyRelease(key, RawInputModifiers.None, physical, symbol);
                 await interaction.Operation;
                 ReadingLayout(window);
+                await SettleVisibleOutputAsync(window, model, f, originalSession);
                 reader.Reads.Should().Be(reads + 2);
                 sources.Should().OnlyContain(session => session == originalSession);
                 model.ConversationMessages.Select(message => message.Sequence).Should().Equal(26, 27);
@@ -269,7 +270,7 @@ public sealed partial class SessionsConversationTests
                 window.FocusManager!.GetFocusedElement().Should().BeSameAs(interaction.FindControl<ScrollViewer>("ConversationScroll"),
                     "keyboard focus moves to the conversation the link revealed");
                 (scroll.Extent.Height - scroll.Viewport.Height - scroll.Offset.Y).Should().BeLessThan(1);
-                WindowsSqliteConversationTests.AuditText(f).Should().Be(audit);
+                AssertOnlyOutputVisibilityAdded(f, audit, model.ConversationMessages[^1]);
                 (await f.Store.ReadRetentionAsync(originalSession, f.Token)).Should().Be(retention);
                 reader.DraftReads.Should().Be(0);
                 adapter.Calls.Should().Be(1);
@@ -504,6 +505,10 @@ public sealed partial class SessionsConversationTests
                 ReadingLayout(window);
                 model.ConversationUpdates.Should().ContainSingle().Which.Should().BeSameAs(completion);
                 completion.Should().BeSameAs(result.Message);
+                if (surface is not "compact")
+                {
+                    await SettleVisibleOutputAsync(window, model, f, completion.Request.SessionId);
+                }
                 var audit = WindowsSqliteConversationTests.AuditText(f);
                 var tasks = f.Count("host_task_events");
                 var history = f.Count("session_history");

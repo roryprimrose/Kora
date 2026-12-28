@@ -188,7 +188,7 @@ internal sealed partial class SessionsViewModel
             if (all) { ClearUnsent(); composerBody = string.Empty; }
             return true;
         }
-        finally { protectingComposer = false; Notify(); }
+        finally { FinishProtectingComposer(); }
     }
 
     /// <summary>Saves every session's unsent text before its conversation closes. Asks to discard only text that couldn't be saved.</summary>
@@ -253,7 +253,14 @@ internal sealed partial class SessionsViewModel
             savedComposerRevision = Interlocked.Read(ref composerBufferRevision);
             return true;
         }
-        finally { DiscardPrompt = DiscardThisPrompt; protectingComposer = false; Notify(); }
+        finally { DiscardPrompt = DiscardThisPrompt; FinishProtectingComposer(); }
+    }
+
+    private void FinishProtectingComposer()
+    {
+        protectingComposer = false;
+        Notify();
+        if (listReloadPending && !closed) { Avalonia.Threading.Dispatcher.UIThread.Post(StartListReload); }
     }
 
     private async Task<bool> SaveUnsentAsync(UnsentMessage value, Func<bool> admitted)

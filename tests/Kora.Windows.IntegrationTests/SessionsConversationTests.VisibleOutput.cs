@@ -1,8 +1,11 @@
+using System.Text.Json;
+
 using Avalonia.Controls;
 
 using AwesomeAssertions;
 
 using Kora.Application.Dependencies;
+using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -41,14 +44,15 @@ public sealed partial class SessionsConversationTests
             var scrolledAway = string.Equals(boundary, "scrolled-away", StringComparison.Ordinal);
             try
             {
-                window.Show();
-                window.Activate();
                 if (background)
                 {
                     other.Show();
                     other.Activate();
-                    window.IsActive.Should().BeFalse();
+                    window.ShowActivated = false;
                 }
+                window.Show();
+                if (background) { window.IsActive.Should().BeFalse(); }
+                else { window.Activate(); }
                 if (privateAccessLost) { composed.Access.CanInspect = false; }
                 var scroll = interaction.FindControl<ScrollViewer>("ConversationScroll")!;
                 if (scrolledAway)
@@ -93,6 +97,22 @@ public sealed partial class SessionsConversationTests
         ReadingLayout(window);
         await model.OutputVisibilityOperation;
         (await fixture.Store.ReadUnseenOutputsAsync(fixture.Token)).Should().NotContainKey(session);
+    }
+
+    private static void AssertOnlyOutputVisibilityAdded(InteractionStorageFixture fixture, string before,
+        ConversationMessage answer)
+    {
+        var after = WindowsSqliteConversationTests.AuditText(fixture);
+        after.Should().StartWith(before);
+        using var receipt = JsonDocument.Parse(after[before.Length..]);
+        var row = receipt.RootElement;
+        row.GetProperty("Audit").GetProperty("ActionId").GetString().Should().Be("session.output.visible");
+        var changes = row.GetProperty("Changes").EnumerateArray().Should().ContainSingle().Subject;
+        changes.GetProperty("Kind").GetString().Should().Be("output-visible");
+        changes.GetProperty("Id").GetString().Should().Be(answer.Request.SessionId.Value.ToString("D"));
+        changes.GetProperty("Revision").GetInt64().Should().Be(answer.Sequence);
+        row.GetProperty("Request").GetProperty("RequestId").GetProperty("Value").GetGuid()
+            .Should().Be(answer.Request.RequestId.Value);
     }
 
     [Fact]

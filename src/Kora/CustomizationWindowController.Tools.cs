@@ -25,9 +25,13 @@ internal sealed partial class CustomizationWindowController
         { Dispatcher.UIThread.Post(() => ObserveMcpCapabilities(inventory)); return; }
         if (!Eligible() || mcpConfiguration is null) { return; }
         externalInventories[inventory.ServerId] = inventory;
-        displayedServers[inventory.ServerId] = McpDisplayedServer.FromInventory(inventory,
-            mcpConfiguration.IsServerSelected(inventory.ServerId), true);
+        displayedServers.TryGetValue(inventory.ServerId, out var previous);
+        var observed = McpDisplayedServer.FromInventory(inventory,
+            mcpConfiguration.IsServerSelected(inventory.ServerId), previous?.IsEffective ?? true);
+        displayedServers[inventory.ServerId] = previous is not null && previous.SourceRevision == observed.SourceRevision
+            ? observed with { AccessStatus = previous.AccessStatus, UnavailableReason = previous.UnavailableReason } : observed;
         Interlocked.Increment(ref capabilityPresentationRevision);
+        CancelMcpAccess();
         RenderSources();
     }
 
@@ -39,6 +43,7 @@ internal sealed partial class CustomizationWindowController
         displayedServers.Clear();
         foreach (var server in servers)
         {
+            var access = server.IsHttps ? mcpConversation?.ReadMcpAccess(server.Id) : null;
             if (server.IsBuiltIn)
             {
                 displayedServers.Add(server.Id, new(new(server.Id, server.Name,
@@ -50,7 +55,7 @@ internal sealed partial class CustomizationWindowController
                 && inventory.Consumed == 0 && inventory.ExpiresAt > TimeProvider.System.GetUtcNow())
             {
                 displayedServers.Add(server.Id, McpDisplayedServer.FromInventory(inventory,
-                    mcpConfiguration.IsServerSelected(server.Id), server.IsIncluded));
+                    mcpConfiguration.IsServerSelected(server.Id), server.IsIncluded) with { AccessStatus = access });
             }
             else
             {
@@ -61,7 +66,7 @@ internal sealed partial class CustomizationWindowController
                     [], selection, new(false, false, false), mcpConfiguration.IsServerSelected(server.Id), HasInventory: false),
                     server.Source, "External", server.IsIncluded,
                     ambiguous ? "Two servers have this name and file name. Give them distinct names and refresh." : null)
-                    { SourceRevision = mcpConfiguration.SourceControlRevision(server.Id) });
+                    { SourceRevision = mcpConfiguration.SourceControlRevision(server.Id), AccessStatus = access });
             }
         }
         foreach (var id in externalInventories.Keys.Where(id => !displayedServers.ContainsKey(id)).ToArray())
@@ -147,6 +152,7 @@ internal sealed partial class CustomizationWindowController
 
     private void ClearCapabilityMetadata()
     {
+        CancelMcpAccess();
         externalInventories.Clear();
         displayedServers.Clear();
         RenderSources();

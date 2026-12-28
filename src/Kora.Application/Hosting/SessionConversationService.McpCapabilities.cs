@@ -78,6 +78,7 @@ public sealed partial class SessionConversationService
             && time.GetUtcNow() < inventory.ExpiresAt;
         if (!Current()) { throw new InvalidOperationException("The private MCP inventory is no longer current."); }
         await mcpConfiguration!.ValidateCurrentAsync(inventory.Source, token).ConfigureAwait(false);
+        await ValidateMcpAccessAsync(inventory.Source.Identity, token).ConfigureAwait(false);
         var target = await store.ReadMetadataAsync(inventory.Request.SessionId, token).ConfigureAwait(false);
         var task = await store.ReadTaskAsync(inventory.Request.SessionId, inventory.Request.TaskId, token).ConfigureAwait(false);
         if (!Current() || target != inventory.Target || !target.Authority.IsActive

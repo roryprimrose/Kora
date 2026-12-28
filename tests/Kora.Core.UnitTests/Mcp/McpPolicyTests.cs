@@ -51,6 +51,23 @@ public sealed class McpPolicyTests
         account.ToString().Should().Be("McpAccountReference");
     }
 
+    [Fact]
+    public void PublicAccessRejectsAMissingDestination()
+    {
+        var serverId = new string('a', 64);
+        FluentActions.Invoking(() => McpAccountReference.Public(serverId, null!))
+            .Should().Throw<ArgumentNullException>().WithParameterName("destination");
+    }
+
+    [Fact]
+    public void NativeAccessReviewDoesNotDisclosePrivateDetailsWhenFormatted()
+    {
+        var review = new McpAccessReview(new(new("https://example.com/private")),
+            new("https://issuer.example.com/tenant"), "private:scope");
+
+        review.ToString().Should().Be(nameof(McpAccessReview));
+    }
+
     [Theory]
     [InlineData("/relative")]
     [InlineData("http://example.com/mcp")]

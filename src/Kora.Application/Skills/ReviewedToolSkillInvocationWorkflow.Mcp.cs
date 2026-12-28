@@ -15,8 +15,8 @@ namespace Kora.Application.Skills;
 public sealed partial class ReviewedToolSkillInvocationWorkflow
 {
     public IReadOnlyList<Configuration.McpServerConfigurationSummary> ReadMcpServers() => conversation.ReadMcpServers();
-    public Task<IReadOnlyList<McpAccountChoice>> ReadMcpAccountsAsync(CancellationToken token) =>
-        conversation.ReadMcpAccountsAsync(token);
+    public async Task<IReadOnlyList<McpAccountChoice>> ReadMcpAccountsAsync(CancellationToken token) =>
+        (await conversation.ReadMcpAccountsAsync(token).ConfigureAwait(false)).Where(choice => !choice.Reference.IsPublic).ToArray();
 
     internal McpResultFollowUpWorkflow CreateMcpResultFollowUpWorkflow() =>
         conversation.CreateMcpResultFollowUpWorkflow(Context.LocalSourceUsePolicy.Instance);

@@ -13,5 +13,6 @@ public abstract class McpAccountLease : IDisposable
     public abstract string AccessToken { get; }
     public abstract CancellationToken AdmissionWithdrawn { get; }
     public abstract Task<bool> IsCurrentAsync(CancellationToken token);
+    internal virtual void AccessRejected(McpAccessStatus status, string? challenge) { }
     public abstract void Dispose();
 }

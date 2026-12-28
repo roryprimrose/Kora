@@ -8,5 +8,6 @@ public sealed record McpServerConfigurationSummary(
     bool IsIncluded,
     bool IsBuiltIn = false)
 {
+    public bool IsHttps { get; init; }
     public string Display => $"{Name} | {Transport} | {Source} | {(IsIncluded ? "included" : "excluded")}";
 }

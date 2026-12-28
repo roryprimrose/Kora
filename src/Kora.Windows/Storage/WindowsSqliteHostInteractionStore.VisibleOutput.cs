@@ -88,8 +88,9 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionOutputVi
 
     private static void ValidateVisibleOutputAudit(AuthorityAudit audit)
     {
-        if (audit.Audit.ActionId != "session.output.visible" && !audit.Changes.Any(row => row.Kind == "output-visible")) { return; }
-        if (audit.Audit.ActionId != "session.output.visible" || audit.Audit.Initiator != SecurityAuditInitiator.System
+        var visible = Same(audit.Audit.ActionId, "session.output.visible");
+        if (!visible && !audit.Changes.Any(row => Same(row.Kind, "output-visible"))) { return; }
+        if (!visible || audit.Audit.Initiator != SecurityAuditInitiator.System
             || audit.Audit.Outcome != SecurityAuditOutcome.Succeeded || audit.RequestedAudit is null
             || audit.Outcome is not null || audit.ApprovalId is not null || audit.QuestionId is not null
             || audit.RequestedGrantRevision is not null || audit.RequestedGrants is not null || audit.Request.InvocationId is not null

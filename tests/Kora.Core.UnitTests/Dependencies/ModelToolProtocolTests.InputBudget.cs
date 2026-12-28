@@ -49,7 +49,7 @@ public sealed partial class ModelToolProtocolTests
     public void Exchange_allowance_covers_every_conversation_tool_input_and_result_bound()
     {
         var tools = ModelToolProtocol.GetTools(ModelToolMode.InteractiveConversation);
-        var exchange = tools.Max(tool => tool.Limits.MaximumInputUtf8Bytes) + tools.Max(tool => tool.Limits.MaximumOutputUtf8Bytes);
+        var exchange = tools.Max(tool => tool.Limits.MaximumInputUtf8Bytes + tool.Limits.MaximumOutputUtf8Bytes);
         // Two physical copies (Messages and count_tokens), each allowing doubled JSON re-escaping.
         (2 * 2 * exchange).Should().BeLessThanOrEqualTo(ModelToolProtocol.ClaudeConversationToolExchangeUtf8Bytes);
     }

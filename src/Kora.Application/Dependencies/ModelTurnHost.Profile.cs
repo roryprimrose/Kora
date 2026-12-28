@@ -85,7 +85,7 @@ public sealed partial class ModelTurnHost
         {
             var control = access.ControlRevision;
             bool Live() => Eligible(control, scheduled) && !current.Activity!.IsStopped && current.Outcome == HostOperationOutcome.Unknown;
-            var initialized = await InitializePolicyAsync(token, scheduled).ConfigureAwait(false);
+            var initialized = await InitializePolicyAsync(scheduled, token).ConfigureAwait(false);
             if (initialized.Policy is not { } policy)
             {
                 CompleteAudit(auditEvent, initialized.Result);

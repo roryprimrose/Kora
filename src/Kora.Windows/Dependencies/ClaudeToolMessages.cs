@@ -11,7 +11,7 @@ namespace Kora.Windows.Dependencies;
 /// <summary>Maps validated MEAI content to inert Claude names/results and declarations, never tool execution.</summary>
 internal static class ClaudeToolMessages
 {
-    internal static string Name(string id) => id == NotifyUserTool.Id ? id : "kora_" + id.Replace('.', '_');
+    internal static string Name(string id) => string.Equals(id, NotifyUserTool.Id, StringComparison.Ordinal) ? id : "kora_" + id.Replace('.', '_');
 
     internal static List<ChatMessage> CreateMessages(ModelToolRequest request)
     {
@@ -135,7 +135,7 @@ internal static class ClaudeToolMessages
             using (var writer = new Utf8JsonWriter(memory))
             { CapabilityInputSchema.Write(writer, descriptor, includeEmptyRequired: true, boundedOffset: true); }
             using var schema = JsonDocument.Parse(memory.ToArray());
-            tools.Add(Declaration(Name(descriptor.Id), descriptor.Id == NotifyUserTool.Id ? NotifyUserTool.Policy
+            tools.Add(Declaration(Name(descriptor.Id), string.Equals(descriptor.Id, NotifyUserTool.Id, StringComparison.Ordinal) ? NotifyUserTool.Policy
                 : descriptor.Effect == CapabilityEffect.NativePresentation
                 ? SettingsNavigationTool.ModelPolicy
                 : ScreenTools.FindExact(descriptor.Id) is not null ? ScreenTools.Description(descriptor.Id)

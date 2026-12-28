@@ -41,17 +41,17 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionAttentio
 
     private static void ValidatePresentationAudit(AuthorityAudit audit)
     {
-        var change = audit.Audit.ActionId == "session.notice.change";
+        var change = Same(audit.Audit.ActionId, "session.notice.change");
         var presentation = change || audit.Audit.ActionId is "session.notice.record" or "session.reply.delivery";
-        if (!presentation && !audit.Changes.Any(row => row.Kind == "presentation")) { return; }
+        if (!presentation && !audit.Changes.Any(row => Same(row.Kind, "presentation"))) { return; }
         if (!presentation || audit.RequestedAudit is null || audit.Request.InvocationId is not null
             || audit.Outcome is not null || audit.ApprovalId is not null || audit.QuestionId is not null
             || audit.RequestedGrantRevision is not null || audit.RequestedGrants is not null
             || audit.Audit.Outcome != SecurityAuditOutcome.Succeeded
-            || audit.Changes.Length != (change ? 2 : 1) || audit.Changes[0].Kind != "presentation"
+            || audit.Changes.Length != (change ? 2 : 1) || !Same(audit.Changes[0].Kind, "presentation")
             || !change && !Same(audit.Changes[0].Id, Id(audit.Request.RequestId))
             || change && (audit.Request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
-                || audit.Changes[1].Kind != "task" || !Same(audit.Changes[1].Id, Id(audit.Request.TaskId))
+                || !Same(audit.Changes[1].Kind, "task") || !Same(audit.Changes[1].Id, Id(audit.Request.TaskId))
                 || audit.Changes[1].Revision != audit.IntentRevision.Value + 1))
         { throw new InvalidDataException("Message presentation cannot change task authority or grant permission."); }
     }
@@ -116,7 +116,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionAttentio
                 var observed = Observe(connection, task, session);
                 // Scheduled conversation waits deliberately have no interactive completion-notice authority.
                 if (observed.CurrentSource && (observed.Question?.Key == key || observed.ConversationNotice?.Question == key
-                    || observed.Source == Kora.Core.Interaction.ConversationNotices.ConversationNoticeAuthority.Source
+                    || Same(observed.Source, Kora.Core.Interaction.ConversationNotices.ConversationNoticeAuthority.Source)
                         && key.Request.IsWithinIntent(task.Request)))
                 {
                     result.Add(new(new(session, ReadMetadata(connection, session.SessionId)),

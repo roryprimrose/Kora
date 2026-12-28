@@ -406,7 +406,7 @@ public sealed class AutomationSchedulerTests : IDisposable
             write.ExpectedRevision.Should().Be(Record?.Entry.Revision ?? 0);
             request.SessionId.Should().Be(expected.SessionId);
             Record = write.Replacement;
-            if (write.Action == "automation.finish") { Finished.TrySetResult(); }
+            if (string.Equals(write.Action, "automation.finish", StringComparison.Ordinal)) { Finished.TrySetResult(); }
             return ValueTask.CompletedTask;
         }
 

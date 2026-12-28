@@ -96,13 +96,13 @@ public sealed partial class SessionRoutingTests
         var f = new Fixture();
         var scheduler = new Scheduler();
         await using var service = scheduler.Bind(f);
-        await Turn(service, "Do XYZ at 9am on weekdays", f.Entries[0], present: reason != "not presented");
-        if (reason == "expiry") { scheduler.Time.Advance(TimeSpan.FromMinutes(2)); }
-        if (reason == "owner") { f.ControlRevision++; }
-        if (reason == "retire") { service.Retire(); }
-        if (reason == "cancel") { await Turn(service, "Cancel automation", f.Entries[0]); }
-        var reply = await Turn(service, "Confirm automation", f.Entries[reason == "source" ? 1 : 0],
-            reason == "channel" ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
+        await Turn(service, "Do XYZ at 9am on weekdays", f.Entries[0], present: !string.Equals(reason, "not presented", StringComparison.Ordinal));
+        if (string.Equals(reason, "expiry", StringComparison.Ordinal)) { scheduler.Time.Advance(TimeSpan.FromMinutes(2)); }
+        if (string.Equals(reason, "owner", StringComparison.Ordinal)) { f.ControlRevision++; }
+        if (string.Equals(reason, "retire", StringComparison.Ordinal)) { service.Retire(); }
+        if (string.Equals(reason, "cancel", StringComparison.Ordinal)) { await Turn(service, "Cancel automation", f.Entries[0]); }
+        var reply = await Turn(service, "Confirm automation", f.Entries[string.Equals(reason, "source", StringComparison.Ordinal) ? 1 : 0],
+string.Equals(reason, "channel", StringComparison.Ordinal) ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
         reply.Success.Should().BeFalse();
         scheduler.Applied.Should().BeEmpty();
         f.Messages.Should().BeEmpty();
@@ -144,13 +144,13 @@ public sealed partial class SessionRoutingTests
         var scheduler = new Scheduler();
         await using var service = scheduler.Bind(f);
         var target = f.Entries[1];
-        if (reason == "done") { target = target with { Authority = target.Authority with { IsActive = false } }; }
+        if (string.Equals(reason, "done", StringComparison.Ordinal)) { target = target with { Authority = target.Authority with { IsActive = false } }; }
         var report = new SessionAttentionItem(target, Guid.NewGuid(), 1,
-            reason == "question" ? SessionAttentionKind.Question : SessionAttentionKind.ScheduledResult);
-        f.Attention = reason == "ambiguous" ? [report, report with { Target = f.Entries[0] }] : [report];
+string.Equals(reason, "question", StringComparison.Ordinal) ? SessionAttentionKind.Question : SessionAttentionKind.ScheduledResult);
+        f.Attention = string.Equals(reason, "ambiguous", StringComparison.Ordinal) ? [report, report with { Target = f.Entries[0] }] : [report];
         await Turn(service, "What did I miss?", f.Entries[0]);
-        if (reason == "changed") { f.Attention = [report with { Revision = 2 }]; }
-        if (reason == "replaced") { f.Attention = [report with { ItemId = Guid.NewGuid(), Target = f.Entries[0] }]; }
+        if (string.Equals(reason, "changed", StringComparison.Ordinal)) { f.Attention = [report with { Revision = 2 }]; }
+        if (string.Equals(reason, "replaced", StringComparison.Ordinal)) { f.Attention = [report with { ItemId = Guid.NewGuid(), Target = f.Entries[0] }]; }
         var response = await Turn(service, "Why did they fail?", f.Entries[0]);
         response.Text.Should().NotContain("Follow-up submitted");
         f.Messages.Should().BeEmpty();
@@ -171,7 +171,7 @@ public sealed partial class SessionRoutingTests
     {
         var f = new Fixture();
         var scheduler = new Scheduler();
-        await using var service = scheduler.Bind(f, boundary == "delayed timer" ? f.Time : scheduler.Time);
+        await using var service = scheduler.Bind(f, string.Equals(boundary, "delayed timer", StringComparison.Ordinal) ? f.Time : scheduler.Time);
         f.Attention = [new(f.Entries[1], Guid.NewGuid(), 1, SessionAttentionKind.ScheduledResult)];
         var current = true;
         await Turn(service, "What did I miss?", f.Entries[0], sourceCurrent: () => current);
@@ -181,15 +181,15 @@ public sealed partial class SessionRoutingTests
             "no chat" => null,
             _ => f.Entries[0],
         };
-        var origin = boundary == "different channel" ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi;
-        if (boundary == "expired") { scheduler.Time.Advance(TimeSpan.FromMinutes(3)); }
-        if (boundary == "delayed timer") { f.Time.Now = f.Time.Now.AddMinutes(2); }
-        if (boundary == "revoked") { f.ControlRevision++; }
-        if (boundary == "retired selection") { current = false; }
+        var origin = string.Equals(boundary, "different channel", StringComparison.Ordinal) ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi;
+        if (string.Equals(boundary, "expired", StringComparison.Ordinal)) { scheduler.Time.Advance(TimeSpan.FromMinutes(3)); }
+        if (string.Equals(boundary, "delayed timer", StringComparison.Ordinal)) { f.Time.Now = f.Time.Now.AddMinutes(2); }
+        if (string.Equals(boundary, "revoked", StringComparison.Ordinal)) { f.ControlRevision++; }
+        if (string.Equals(boundary, "retired selection", StringComparison.Ordinal)) { current = false; }
 
         foreach (var text in new[] { "yes", "no", "retry", "What does that mean?", "Why did they fail?" })
         {
-            service.Capture(text, source, origin, dictated: boundary == "dictation").Should().BeNull();
+            service.Capture(text, source, origin, dictated: string.Equals(boundary, "dictation", StringComparison.Ordinal)).Should().BeNull();
         }
         f.Messages.Should().BeEmpty();
         f.Admissions.Should().Be(0);

@@ -40,17 +40,17 @@ public sealed partial class MainViewModelTests
             HostActivityLayer.Desktop, HostOperation.Policy))
         {
             await f.ViewModel.ChangeCompletionNoticesNativeAsync(source.Session, target.Authority.Generation,
-                true, () => true, source.Token, readNotifications: scenario != "completion-only");
+                true, () => true, source.Token, readNotifications: !string.Equals(scenario, "completion-only", StringComparison.Ordinal));
         }
         var foreground = true;
-        if (scenario != "no-input") { f.ViewModel.ObservePrivateSessionInput(() => foreground); }
-        if (scenario == "away") { source.Time.Now = source.Time.Now.AddSeconds(30); }
-        if (scenario == "lost-foreground") { f.Dispatcher.BeforeInvoke = () => foreground = false; }
-        if (scenario == "pending-question") { f.ViewModel.BindResponseReadDecisionGate(static () => false); }
-        if (scenario == "output-change")
+        if (!string.Equals(scenario, "no-input", StringComparison.Ordinal)) { f.ViewModel.ObservePrivateSessionInput(() => foreground); }
+        if (string.Equals(scenario, "away", StringComparison.Ordinal)) { source.Time.Now = source.Time.Now.AddSeconds(30); }
+        if (string.Equals(scenario, "lost-foreground", StringComparison.Ordinal)) { f.Dispatcher.BeforeInvoke = () => foreground = false; }
+        if (string.Equals(scenario, "pending-question", StringComparison.Ordinal)) { f.ViewModel.BindResponseReadDecisionGate(static () => false); }
+        if (string.Equals(scenario, "output-change", StringComparison.Ordinal))
         { f.Dispatcher.BeforeInvoke = () => f.ViewModel.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly; }
-        if (scenario == "visual-only") { f.ViewModel.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly; }
-        if (scenario == "locked")
+        if (string.Equals(scenario, "visual-only", StringComparison.Ordinal)) { f.ViewModel.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly; }
+        if (string.Equals(scenario, "locked", StringComparison.Ordinal))
         {
             PublishVoiceSession(f, Kora.Core.Platform.WindowsSessionState.Locked);
             await f.ViewModel.PrivacyClosureTask;
@@ -66,8 +66,8 @@ public sealed partial class MainViewModelTests
         }
         foreground = true;
         f.ViewModel.ObservePrivateSessionInput(() => foreground);
-        f.TextToSpeech.SpeakCalls.Should().Be(before + (scenario == "active" ? 1 : 0));
-        if (scenario == "active") { f.TextToSpeech.SpokenText.Should().Be("AI notification: Leave for the train."); }
+        f.TextToSpeech.SpeakCalls.Should().Be(before + (string.Equals(scenario, "active", StringComparison.Ordinal) ? 1 : 0));
+        if (string.Equals(scenario, "active", StringComparison.Ordinal)) { f.TextToSpeech.SpokenText.Should().Be("AI notification: Leave for the train."); }
         f.Voice.StartCalls.Should().Be(capture);
         f.WindowActions.Should().BeEmpty();
         await f.ViewModel.DisposeAsync();

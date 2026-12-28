@@ -141,7 +141,7 @@ public sealed partial class AutomationConversationService : IAsyncDisposable
                 || await workspace.ReadExactMetadataAsync(source.Authority.SessionId, cancellation).ConfigureAwait(false) != source
                 || !current()))
             { throw new InvalidOperationException("The original conversation changed."); }
-            var result = await Handle(input.Command, source, origin, previous, current, cancellation, focus).ConfigureAwait(false);
+            var result = await Handle(input.Command, source, origin, previous, current, focus, cancellation).ConfigureAwait(false);
             Handled(logger, result.Success);
             return result;
         }, token).ConfigureAwait(false);
@@ -206,7 +206,7 @@ public sealed partial class AutomationConversationService : IAsyncDisposable
     }
 
     private async Task<Reply> Handle(Command command, SessionWorkspaceEntry? source, RequestOrigin origin,
-        Interaction? previous, Func<bool> eligible, CancellationToken token, FocusQuestion? focus)
+        Interaction? previous, Func<bool> eligible, FocusQuestion? focus, CancellationToken token)
     {
         switch (command)
         {
@@ -238,7 +238,7 @@ public sealed partial class AutomationConversationService : IAsyncDisposable
                     + (shown.Length < items.Count ? "\nOpen Sessions for the remaining items." : string.Empty)
                     + "\nUse the item number with 'Listen to item' or 'Open question'. Answer in the original session.", Items: shown);
             case Command.FollowUp follow:
-                return await FollowUp(follow, previous, origin, eligible, token, focus).ConfigureAwait(false);
+                return await FollowUp(follow, previous, origin, eligible, focus, token).ConfigureAwait(false);
             default: throw new InvalidOperationException("Unsupported management request.");
         }
     }
@@ -289,7 +289,7 @@ public sealed partial class AutomationConversationService : IAsyncDisposable
     }
 
     private async Task<Reply> FollowUp(Command.FollowUp follow, Interaction? previous, RequestOrigin origin,
-        Func<bool> eligible, CancellationToken token, FocusQuestion? focus)
+        Func<bool> eligible, FocusQuestion? focus, CancellationToken token)
     {
         if (previous?.Items is not { Length: > 0 } items)
         { return new("Ask 'What did I miss?' for a current list before referring to a report.", false); }

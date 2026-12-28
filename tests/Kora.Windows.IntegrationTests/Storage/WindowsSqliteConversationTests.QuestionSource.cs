@@ -117,7 +117,7 @@ public sealed partial class WindowsSqliteConversationTests
         {
             var outstanding = await f.Store.ReadAttentionAsync(f.Token);
             outstanding.Any(item => item.Kind == Kora.Core.Storage.SessionAttentionKind.Question)
-                .Should().Be(scenario == "exact");
+                .Should().Be(string.Equals(scenario, "exact", StringComparison.Ordinal));
         }
     }
 

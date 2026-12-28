@@ -54,7 +54,7 @@ public sealed partial class MainViewModel : ISessionAnswerPlayback
         if (source.AssistantResponse is null)
         { return "Retained answer read refused: select an exact ASSISTANT answer with unchanged private input admission. No replay was queued."; }
         return await ReadRetainedOnceAsync(new(source.Request, source.AssistantResponse.Body), source.Revision,
-            admitted, validateSource, token, attention: false);
+            admitted, validateSource, attention: false, token);
     }
 
     private async Task<string> ReadAttentionOnceAsync(SessionAttentionItem item, SessionAttentionContent content,
@@ -63,13 +63,13 @@ public sealed partial class MainViewModel : ISessionAnswerPlayback
         string? outcome = null;
         await uiDispatcher.InvokeAsync(async () =>
         {
-            outcome = await ReadRetainedOnceAsync(content, item.Revision, admitted, validate, token, attention: true);
+            outcome = await ReadRetainedOnceAsync(content, item.Revision, admitted, validate, attention: true, token);
         });
         return outcome ?? throw new InvalidOperationException("The playback window closed.");
     }
 
     private async Task<string> ReadRetainedOnceAsync(SessionAttentionContent source, long revision, Func<bool> admitted,
-        Func<CancellationToken, Task> validateSource, CancellationToken token, bool attention)
+        Func<CancellationToken, Task> validateSource, bool attention, CancellationToken token)
     {
         var request = HostActivity.RequireCurrent().Request;
         if (source.Request.SessionId != request.SessionId

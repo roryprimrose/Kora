@@ -139,14 +139,17 @@ internal sealed partial class SessionsPresentationOwner
 
     private void Activated(object? sender, EventArgs args) => active = sender as Window;
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
-        Justification = "Avalonia input events require void; the model reports failures.")]
-    private async void OnDeliberateReturn(object? sender, RoutedEventArgs args)
+    private void OnDeliberateReturn(object? sender, RoutedEventArgs args)
     {
         if (revoked || closing || !ReferenceEquals(sender, active)) { return; }
-        var current = CaptureForegroundSourceEligibility();
+        _ = ObserveDeliberateReturnAsync();
+    }
+
+    private async Task ObserveDeliberateReturnAsync()
+    {
         try
         {
+            var current = CaptureForegroundSourceEligibility();
             if (!current()) { return; }
             requestCommands?.ObservePrivateSessionInput(current);
             if (model.CanRead && model.HasNewAttention) { await model.HighlightAttentionAsync(current); }

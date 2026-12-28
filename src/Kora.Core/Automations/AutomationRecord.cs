@@ -15,7 +15,8 @@ public sealed record AutomationRecord(AutomationEntry Entry, DateTimeOffset? Con
             || Entry.NextUtc is { Offset.Ticks: not 0 } || Entry.MissedUtc is { Offset.Ticks: not 0 }
             || ConsumedUtc is { Offset.Ticks: not 0 } || Entry.NextUtc <= ConsumedUtc
             || Entry.MissedUtc is not null && Entry.MissedUtc != ConsumedUtc
-            || ClaimId == Guid.Empty || (ClaimId is not null) != (Entry.History.FirstOrDefault()?.Status == AutomationRunStatus.Running))
+            || ClaimId == Guid.Empty
+            || (ClaimId is not null) != (Entry.History.Count > 0 && Entry.History[0]?.Status == AutomationRunStatus.Running))
         { throw new InvalidDataException("The saved automation or occurrence cursor is invalid."); }
         Entry.Draft.Validate();
         BlockedSessionId?.Validate();

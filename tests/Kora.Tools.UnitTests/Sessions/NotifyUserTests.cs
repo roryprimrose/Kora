@@ -21,14 +21,16 @@ public sealed class NotifyUserTests
     {
         var source = new ModelTurnProvenance(new(Guid.NewGuid()), HostRequest.Create(RequestOrigin.LocalUi),
             ModelProviderSelection.OllamaCandidate);
-        var store = new NoticeStore(source, scenario == "recorded");
+        var recorded = string.Equals(scenario, "recorded", StringComparison.Ordinal);
+        var store = new NoticeStore(source, recorded);
         var result = await NotifyUser.ExecuteAsync(store, source, new(3),
-            scenario == "invalid" ? """{"message":"Ready","approval":true}""" : """{"message":"Ready"}""",
-            () => scenario != "retired", TestContext.Current.CancellationToken);
+            string.Equals(scenario, "invalid", StringComparison.Ordinal) ? """{"message":"Ready","approval":true}""" : """{"message":"Ready"}""",
+            () => !string.Equals(scenario, "retired", StringComparison.Ordinal), TestContext.Current.CancellationToken);
         store.Calls.Should().Be(calls);
         result.Outcome.Should().Be(expected);
         result.Reason.Should().NotContain("Ready");
-        if (scenario == "recorded")
+        CapabilityReplyWire.GetSerializedSize(result).Should().BeLessThanOrEqualTo(NotifyUserTool.Descriptor.Limits.MaximumOutputUtf8Bytes);
+        if (recorded)
         {
             result.Reason.Should().Be("notice-recorded-not-acknowledged");
             result.Descriptor.Should().Be(NotifyUserTool.Descriptor);

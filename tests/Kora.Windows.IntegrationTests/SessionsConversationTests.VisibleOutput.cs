@@ -35,19 +35,22 @@ public sealed partial class SessionsConversationTests
             var interaction = new SessionInteractionView { DataContext = model };
             var window = ReadingWindow(interaction);
             var other = new Window();
+            var background = string.Equals(boundary, "background", StringComparison.Ordinal);
+            var privateAccessLost = string.Equals(boundary, "private-access-lost", StringComparison.Ordinal);
+            var scrolledAway = string.Equals(boundary, "scrolled-away", StringComparison.Ordinal);
             try
             {
                 window.Show();
                 window.Activate();
-                if (boundary == "background")
+                if (background)
                 {
                     other.Show();
                     other.Activate();
                     window.IsActive.Should().BeFalse();
                 }
-                if (boundary == "private-access-lost") { composed.Access.CanInspect = false; }
+                if (privateAccessLost) { composed.Access.CanInspect = false; }
                 var scroll = interaction.FindControl<ScrollViewer>("ConversationScroll")!;
-                if (boundary == "scrolled-away")
+                if (scrolledAway)
                 {
                     window.UpdateLayout();
                     scroll.Offset = new(0, 250);
@@ -55,14 +58,14 @@ public sealed partial class SessionsConversationTests
                 ReadingLayout(window);
                 await model.OutputVisibilityOperation;
                 (await f.Store.ReadUnseenOutputsAsync(f.Token))[session].Should().Be(answer.Request.RequestId);
-                if (boundary == "private-access-lost")
+                if (privateAccessLost)
                 {
                     model.ProjectSessionRow(entry).AccessibleName.Should().BeEmpty();
                     composed.Access.CanInspect = true;
                     await model.ReadLatestConversationAsync();
                 }
-                if (boundary == "background") { other.Close(); window.Activate(); }
-                if (boundary == "scrolled-away") { scroll.ScrollToEnd(); }
+                if (background) { other.Close(); window.Activate(); }
+                if (scrolledAway) { scroll.ScrollToEnd(); }
                 ReadingLayout(window);
                 await model.OutputVisibilityOperation;
                 (await f.Store.ReadUnseenOutputsAsync(f.Token)).Should().BeEmpty();

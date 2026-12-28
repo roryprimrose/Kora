@@ -109,7 +109,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : IAutomationStore
             var id = write.Id.ToString("D");
             if (write.Replacement is { } record)
             {
-                if (write.Action == "automation.bind" && (record.Entry.History.FirstOrDefault()?.SessionId is not { } bound
+                if (Same(write.Action, "automation.bind") && (record.Entry.History.Count == 0
+                    || record.Entry.History[0]?.SessionId is not { } bound
                     || ReadSession(connection, bound) is not null))
                 { throw new InvalidOperationException("The scheduled session identity is not fresh."); }
                 WriteAutomation(connection, transaction, intent, session, expected, audit, record, write.ExpectedRevision, token);
@@ -257,7 +258,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IAutomationStore
 
     // Model-bound choices omit the default catalogue revision. Keep their canonical schema with the profile owner.
     private sealed record AutomationPayload(Guid Id, long Revision, string Name, string Prompt, AutomationSchedule Schedule,
-        string Profile, bool Paused, DateTimeOffset? NextUtc, DateTimeOffset? MissedUtc, IReadOnlyList<AutomationRun> History,
+        string Profile, bool Paused, DateTimeOffset? NextUtc, DateTimeOffset? MissedUtc, List<AutomationRun> History,
         DateTimeOffset? ConsumedUtc, Guid? ClaimId, HostId<SessionIdentity>? BlockedSessionId, int RunCount)
     {
         internal static AutomationPayload From(AutomationRecord record)
@@ -266,7 +267,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IAutomationStore
             var draft = entry.Draft;
             return new(entry.Id, entry.Revision, draft.Name, draft.Prompt, draft.Schedule,
                 new ProviderProfilePreferences(draft.Model.Service, [draft.Model]).Serialize(),
-                entry.Paused, entry.NextUtc, entry.MissedUtc, entry.History.Take(AutomationRunsPerPage).ToArray(),
+                entry.Paused, entry.NextUtc, entry.MissedUtc, entry.History.Take(AutomationRunsPerPage).ToList(),
                 record.ConsumedUtc, record.ClaimId, record.BlockedSessionId, entry.History.Count);
         }
 

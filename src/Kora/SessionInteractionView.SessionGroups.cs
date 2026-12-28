@@ -36,29 +36,53 @@ internal sealed partial class SessionInteractionView
             error => main.ReportHostInteractionFailure(error, "Session animation is off",
                 "Kora couldn't read the Windows animation setting. Working sessions still show their status."));
         motion.SetReducedMotion(main.IsReducedMotionEnabled);
+        Visual[] visibilitySources = [];
         main.PropertyChanged += OnPreferenceChanged;
-        SessionSidebar.IsEffectivelyVisibleChanged += OnVisibilityChanged;
+        SessionSidebar.AttachedToVisualTree += OnSidebarAttached;
+        SessionSidebar.DetachedFromVisualTree += OnSidebarDetached;
         owner.PropertyChanged += OnWindowChanged;
         owner.Closed += OnClosed;
-        UpdateMotion();
+        if (SessionSidebar.IsAttachedToVisualTree()) { ObserveVisibility(); }
 
-        void UpdateMotion() => motion.SetEligible(SessionSidebar.IsEffectivelyVisible && owner.IsVisible
+        void UpdateMotion() => motion.SetEligible(visibilitySources.Length > 0 && visibilitySources.All(visual => visual.IsVisible)
             && owner.WindowState != WindowState.Minimized && ReferenceEquals(TopLevel.GetTopLevel(SessionSidebar), owner));
-        void OnVisibilityChanged(object? sender, EventArgs args) => UpdateMotion();
+        void ObserveVisibility()
+        {
+            visibilitySources = [SessionSidebar, .. SessionSidebar.GetVisualAncestors()];
+            foreach (var visual in visibilitySources) { visual.PropertyChanged += OnVisibilityChanged; }
+            UpdateMotion();
+        }
+        void StopObservingVisibility()
+        {
+            foreach (var visual in visibilitySources) { visual.PropertyChanged -= OnVisibilityChanged; }
+            visibilitySources = [];
+        }
+        void OnSidebarAttached(object? sender, VisualTreeAttachmentEventArgs args) => ObserveVisibility();
+        void OnSidebarDetached(object? sender, VisualTreeAttachmentEventArgs args)
+        {
+            StopObservingVisibility();
+            UpdateMotion();
+        }
+        void OnVisibilityChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
+        {
+            if (args.Property == IsVisibleProperty) { UpdateMotion(); }
+        }
         void OnWindowChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
         {
-            if (args.Property == IsVisibleProperty || args.Property == Window.WindowStateProperty) { UpdateMotion(); }
+            if (args.Property == Window.WindowStateProperty) { UpdateMotion(); }
         }
         void OnPreferenceChanged(object? sender, PropertyChangedEventArgs args)
         {
-            if (args.PropertyName == nameof(MainViewModel.IsReducedMotionEnabled))
+            if (string.Equals(args.PropertyName, nameof(MainViewModel.IsReducedMotionEnabled), StringComparison.Ordinal))
             { motion.SetReducedMotion(main.IsReducedMotionEnabled); }
         }
         void OnClosed(object? sender, EventArgs args)
         {
             owner.Closed -= OnClosed;
             owner.PropertyChanged -= OnWindowChanged;
-            SessionSidebar.IsEffectivelyVisibleChanged -= OnVisibilityChanged;
+            SessionSidebar.AttachedToVisualTree -= OnSidebarAttached;
+            SessionSidebar.DetachedFromVisualTree -= OnSidebarDetached;
+            StopObservingVisibility();
             main.PropertyChanged -= OnPreferenceChanged;
             motion.Dispose();
         }

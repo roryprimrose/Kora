@@ -15,8 +15,8 @@ public sealed record AutomationWrite(Guid Id, long ExpectedRevision, AutomationR
     public void Validate()
     {
         if (Id == Guid.Empty || ExpectedRevision < 0 || !IsSystemAction(Action) && !IsManagementAction(Action)
-            || (ExpectedRevision == 0) != (Action == "automation.create")
-            || (Replacement is null) != (Action == "automation.delete"))
+            || (ExpectedRevision == 0) != string.Equals(Action, "automation.create", StringComparison.Ordinal)
+            || (Replacement is null) != string.Equals(Action, "automation.delete", StringComparison.Ordinal))
         { throw new InvalidDataException("The automation action does not match the inspected revision."); }
         if (Replacement is not null)
         {

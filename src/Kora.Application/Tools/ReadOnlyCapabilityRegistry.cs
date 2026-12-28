@@ -42,14 +42,14 @@ public sealed class ReadOnlyCapabilityRegistry(
 
     public CapabilityReply Invoke(
         CapabilityCaller caller, string id, string input, CancellationToken cancellationToken) =>
-        InvokeCore(caller, id, input, cancellationToken, null);
+        InvokeCore(caller, id, input, null, cancellationToken);
 
     internal CapabilityReply InvokeScheduled(Hosting.ScheduledConversation scheduled, string id, string input,
         CancellationToken token) =>
-        InvokeCore(new(registryId, HostActivity.RequireCurrent(), CapabilityLane.Execution), id, input, token, scheduled);
+        InvokeCore(new(registryId, HostActivity.RequireCurrent(), CapabilityLane.Execution), id, input, scheduled, token);
 
     private CapabilityReply InvokeCore(CapabilityCaller caller, string id, string input,
-        CancellationToken cancellationToken, Hosting.ScheduledConversation? scheduled)
+        Hosting.ScheduledConversation? scheduled, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(caller);
         ArgumentNullException.ThrowIfNull(input);

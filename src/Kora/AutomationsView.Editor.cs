@@ -72,8 +72,8 @@ internal sealed partial class AutomationsView
     {
         var zone = schedule is null ? time.LocalTimeZone : TimeZoneInfo.FindSystemTimeZoneById(schedule.TimeZoneId);
         var zones = TimeZoneInfo.GetSystemTimeZones();
-        Zone.ItemsSource = zones.Any(item => item.Id == zone.Id) ? zones : zones.Prepend(zone).ToArray();
-        Zone.SelectedItem = zones.FirstOrDefault(item => item.Id == zone.Id) ?? zone;
+        Zone.ItemsSource = zones.Any(item => string.Equals(item.Id, zone.Id, StringComparison.Ordinal)) ? zones : zones.Prepend(zone).ToArray();
+        Zone.SelectedItem = zones.FirstOrDefault(item => string.Equals(item.Id, zone.Id, StringComparison.Ordinal)) ?? zone;
         Frequency.SelectedItem = schedule?.Frequency switch
         {
             null => Elapsed,
@@ -105,7 +105,7 @@ internal sealed partial class AutomationsView
         if (Frequency.SelectedItem != Absolute || RunDate.SelectedDate is not { } date)
         { Notify("Choose a date for this run."); return null; }
         // A delay or an earlier review may include seconds or the second occurrence of a repeated hour.
-        if (editing?.Draft.Schedule is { OnceUtc: { } instant } saved && saved.TimeZoneId == zone.Id)
+        if (editing?.Draft.Schedule is { OnceUtc: { } instant } saved && string.Equals(saved.TimeZoneId, zone.Id, StringComparison.Ordinal))
         {
             var previous = TimeZoneInfo.ConvertTime(instant, zone);
             if (previous.Date == date.Date && previous.Hour == local.Hour && previous.Minute == local.Minute)

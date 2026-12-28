@@ -230,8 +230,8 @@ internal sealed partial class ConversationCompletionVoiceNotices : IAsyncDisposa
     internal Task DeliverDigestAsync(SessionAttentionDigest digest, Kora.Core.Configuration.SpokenSummaryLimits limits,
         HostId<SessionIdentity> session, HostRevision generation, Func<bool> current,
         SpeechVoice voice, AudioOutputDevice output, CancellationToken token) =>
-        DeliverSessionSpeechAsync(digest.Speech(limits), session, generation, current, voice, output, token, null,
-            (eligible, start, startToken) => broker.WithCompletionConsentSourcesAsync(session, _ => start(), eligible, startToken));
+        DeliverSessionSpeechAsync(digest.Speech(limits), session, generation, current, voice, output, null,
+            (eligible, start, startToken) => broker.WithCompletionConsentSourcesAsync(session, _ => start(), eligible, startToken), token);
 
     internal Task DeliverNewNoticeAsync(FreshSessionNotice notice, Kora.Core.Configuration.SpokenSummaryLimits limits,
         HostId<SessionIdentity> session, HostRevision generation, Func<bool> current,
@@ -245,14 +245,14 @@ internal sealed partial class ConversationCompletionVoiceNotices : IAsyncDisposa
             || notice.Request.Origin != RequestOrigin.Scheduled
                 && (notice.Request.SessionId != session || notice.Generation != generation))
         { return Task.CompletedTask; }
-        return DeliverSessionSpeechAsync(statement, session, generation, current, voice, output, token, notice,
+        return DeliverSessionSpeechAsync(statement, session, generation, current, voice, output, notice,
             (eligible, start, startToken) => broker.StartNewNoticeSpeechAsync(
-                () => startNotice(notice, eligible, start, startToken), eligible, startToken));
+                () => startNotice(notice, eligible, start, startToken), eligible, startToken), token);
     }
 
     private Task DeliverSessionSpeechAsync(string? text, HostId<SessionIdentity> session, HostRevision generation,
-        Func<bool> current, SpeechVoice voice, AudioOutputDevice output, CancellationToken token, FreshSessionNotice? notice,
-        Func<Func<bool>, Action, CancellationToken, Task> startAdmitted)
+        Func<bool> current, SpeechVoice voice, AudioOutputDevice output, FreshSessionNotice? notice,
+        Func<Func<bool>, Action, CancellationToken, Task> startAdmitted, CancellationToken token)
     {
         var schedule = quietHours?.SpeechRevision ?? 0;
         CancellationTokenSource cancellation;

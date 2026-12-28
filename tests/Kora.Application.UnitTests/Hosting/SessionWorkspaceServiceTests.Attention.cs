@@ -43,20 +43,20 @@ public sealed partial class SessionWorkspaceServiceTests
         var played = false;
         f.Service.BindAttentionPlayback(async (_, content, _, validate, token) =>
         {
-            if (boundary == "revoked") { f.CanInspect = false; }
-            if (boundary == "changed") { f.Item = f.Item with { Revision = 3 }; }
+            if (string.Equals(boundary, "revoked", StringComparison.Ordinal)) { f.CanInspect = false; }
+            if (string.Equals(boundary, "changed", StringComparison.Ordinal)) { f.Item = f.Item with { Revision = 3 }; }
             await validate(token);
             content.Text.Should().Be("Private reminder");
             played = true;
             return "Finished.";
         });
-        if (boundary == "foreign") { f.Foreign = true; }
-        if (boundary == "question") { f.Item = f.Item with { Kind = SessionAttentionKind.Question }; }
+        if (string.Equals(boundary, "foreign", StringComparison.Ordinal)) { f.Foreign = true; }
+        if (string.Equals(boundary, "question", StringComparison.Ordinal)) { f.Item = f.Item with { Kind = SessionAttentionKind.Question }; }
         var action = () => f.Service.ActOnAttentionAsync(f.Item, SessionAttentionAction.Listen,
-            boundary == "wrong-channel" ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi, static () => true, f.Token);
-        if (boundary == "current") { (await action()).Should().Be("Finished."); }
+string.Equals(boundary, "wrong-channel", StringComparison.Ordinal) ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi, static () => true, f.Token);
+        if (string.Equals(boundary, "current", StringComparison.Ordinal)) { (await action()).Should().Be("Finished."); }
         else { await action.Should().ThrowAsync<InvalidOperationException>(); }
-        played.Should().Be(boundary == "current");
+        played.Should().Be(string.Equals(boundary, "current", StringComparison.Ordinal));
         f.TaskWrites.Should().BeEmpty();
     }
 

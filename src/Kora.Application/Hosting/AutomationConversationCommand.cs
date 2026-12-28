@@ -76,14 +76,14 @@ internal abstract partial record AutomationConversationCommand
         {
             var name = management.Groups["name"].Value.Trim();
             var verb = management.Groups["verb"].Value.ToLowerInvariant();
-            if (verb == "edit")
+            if (string.Equals(verb, "edit", StringComparison.Ordinal))
             {
                 var separator = name.IndexOf(" to ", StringComparison.OrdinalIgnoreCase);
                 return separator > 0 && ParseSchedule(name[(separator + 4)..], time) is Change edit
                     ? edit with { Name = name[..separator].Trim(), Action = AutomationAction.Edit }
                     : new Clarify("Use 'Edit automation <name> to <prompt> at <time> every day'. " + TimingHelp);
             }
-            if (verb == "run")
+            if (string.Equals(verb, "run", StringComparison.Ordinal))
             {
                 if (!name.EndsWith(" now", StringComparison.OrdinalIgnoreCase))
                 { return new Clarify("Use 'Run automation <name> now' to request a separate run."); }
@@ -129,7 +129,7 @@ internal abstract partial record AutomationConversationCommand
         { return new Clarify(TimingHelp); }
         var body = scheduled.Groups["body"].Value.Trim();
         var period = scheduled.Groups["period"].Value.ToLowerInvariant();
-        if (period == "today")
+        if (string.Equals(period, "today", StringComparison.Ordinal))
         {
             var date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
             var instant = AutomationSchedule.ResolveLocal(date, clock, zone.Id);

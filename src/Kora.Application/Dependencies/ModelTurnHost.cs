@@ -439,9 +439,10 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
             ToolDenied(logger);
             return new(CapabilityOutcome.Denied, "mcp-capability-disabled");
         }
-        if (turn.Scheduled is { } scheduled && (id == SessionMetadataTool.Id
-            || id == Kora.Core.Network.LocalWebPageTool.Descriptor.Id || id == Kora.Core.Mcp.ConversationMcpTool.Id
-            || id == Kora.Core.Scripts.ConversationScriptTool.Id))
+        if (turn.Scheduled is { } scheduled && (string.Equals(id, SessionMetadataTool.Id, StringComparison.Ordinal)
+            || string.Equals(id, Kora.Core.Network.LocalWebPageTool.Descriptor.Id, StringComparison.Ordinal)
+            || string.Equals(id, Kora.Core.Mcp.ConversationMcpTool.Id, StringComparison.Ordinal)
+            || string.Equals(id, Kora.Core.Scripts.ConversationScriptTool.Id, StringComparison.Ordinal)))
         {
             // A new session has no MCP server/account selection. An Always grant cannot select that source
             // or replace private access for the metadata, page or script review workflows.
@@ -455,11 +456,12 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
             { return new(CapabilityOutcome.Denied, "scheduled-review-retired"); }
         }
         var useRevision = capabilities?.Revision;
-        if (id == NotifyUserTool.Id || MaintenanceTools.FindExact(id) is not null || ProviderSettingsTools.FindExact(id) is not null)
+        var isNotification = string.Equals(id, NotifyUserTool.Id, StringComparison.Ordinal);
+        if (isNotification || MaintenanceTools.FindExact(id) is not null || ProviderSettingsTools.FindExact(id) is not null)
         { turn.ConsequentialToolDispatched = true; }
         turn.PublishExecutionStep?.Invoke(Kora.Core.Conversation.ConversationExecutionStep.ReadingObservation);
         async ValueTask<CapabilityReply> Invoke(CancellationToken toolToken) =>
-            id == NotifyUserTool.Id
+            isNotification
             ? workspace is ISessionAttentionStore attention && turn.Context.ToolMode == ModelToolMode.InteractiveConversation
                 ? await Kora.Tools.Sessions.NotifyUser.ExecuteAsync(attention, turn.Provenance, turn.SessionGeneration, input,
                     () => Eligible(turn.ControlRevision, turn.Scheduled) && turn.IsRunning && ConsumerAdmissionCurrent(turn)
@@ -555,7 +557,7 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
             ToolDenied(logger);
             return new(CapabilityOutcome.Denied, "model-turn-admission-changed");
         }
-        if (id == NotifyUserTool.Id && reply.Outcome == CapabilityOutcome.Succeeded)
+        if (isNotification && reply.Outcome == CapabilityOutcome.Succeeded)
         { turn.RecordedNotice = CapabilityInputPolicy.Read(NotifyUserTool.Descriptor, input).Notification; }
         if (reply is { Outcome: CapabilityOutcome.Succeeded, ResourceUse: { } resourceUse })
         {
@@ -565,7 +567,7 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         }
         // Fresh resources, scripts and screen tools have their own retention; old observations cannot promote their results.
         if (turn.RetainsLocalObservations && !string.Equals(id, SettingsNavigationTool.Id, StringComparison.Ordinal)
-            && id != NotifyUserTool.Id
+            && !isNotification
             && !string.Equals(id, SessionMetadataTool.Id, StringComparison.Ordinal)
             && !string.Equals(id, Kora.Core.Scripts.ConversationScriptTool.Id, StringComparison.Ordinal)
             && reply.ResourceUse is null

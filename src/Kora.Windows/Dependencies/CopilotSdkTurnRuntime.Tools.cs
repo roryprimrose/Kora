@@ -165,7 +165,7 @@ public sealed partial class CopilotSdkTurnRuntime
                 return CopilotTool.DefineTool((string input, ToolInvocation invocation, CancellationToken token) =>
                     HoldAsync(descriptor.Id, input, invocation, token),
                     new() { SkipPermission = true }, new() { Name = name, MarshalResult = MarshalToolResult,
-                        Description = descriptor.Id == NotifyUserTool.Id ? NotifyUserTool.Policy
+                        Description = string.Equals(descriptor.Id, NotifyUserTool.Id, StringComparison.Ordinal) ? NotifyUserTool.Policy
                             : ScreenTools.FindExact(descriptor.Id) is not null ? ScreenTools.Description(descriptor.Id) : null });
             }).Append(CopilotTool.DefineTool((string input, ToolInvocation invocation, CancellationToken token) =>
                 HoldAsync(ModelToolProtocol.AskUserToolName, input, invocation, token),

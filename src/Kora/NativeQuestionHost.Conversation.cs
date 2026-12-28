@@ -30,7 +30,7 @@ internal sealed partial class NativeQuestionHost
             || request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
                 && !(request.Origin == RequestOrigin.Scheduled && request.InvocationId is not null
                     && (metadataReview is not null || pageReview is not null || mcpReview is not null
-                        || spec.SourceId == "mcp-source-selection"))
+                        || string.Equals(spec.SourceId, "mcp-source-selection", StringComparison.Ordinal)))
             || Interlocked.CompareExchange(ref waiting, 1, 0) != 0)
         { throw new InvalidOperationException("A single exact private question presenter is required. No competing question was opened."); }
         var ownership = admissionRevision?.Invoke();

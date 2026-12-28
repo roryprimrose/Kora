@@ -81,7 +81,7 @@ public sealed partial class ModelTurnHostTests
         await using var service = f.ConversationService(host, execution: host);
         var dispatcher = new AutomationDispatcher(service, new ScheduleOwner(), f.ProfileCatalogue, host, f.Time);
         f.ProfileCatalogue.Status = ProviderCatalogueStatus.Current;
-        var run = ScheduledRequest(fault == "policy" ? ProviderService.Copilot : ProviderService.Local);
+        var run = ScheduledRequest(string.Equals(fault, "policy", StringComparison.Ordinal) ? ProviderService.Copilot : ProviderService.Local);
         switch (fault)
         {
             case "account": f.ProfileCatalogue.Account = "different"; break;
@@ -123,8 +123,8 @@ public sealed partial class ModelTurnHostTests
         var original = f.Retained!;
         original.Reason.Should().Be(ModelTurnReason.ProviderCatalogueUnavailable);
 
-        f.ProfileCatalogue.Status = change == "sign-in" ? ProviderCatalogueStatus.AuthenticationRequired : ProviderCatalogueStatus.Current;
-        if (change == "option") { f.ProfileCatalogue.Context = "replacement"; }
+        f.ProfileCatalogue.Status = string.Equals(change, "sign-in", StringComparison.Ordinal) ? ProviderCatalogueStatus.AuthenticationRequired : ProviderCatalogueStatus.Current;
+        if (string.Equals(change, "option", StringComparison.Ordinal)) { f.ProfileCatalogue.Context = "replacement"; }
         var next = run with { ClaimId = Guid.NewGuid(), BlockedSessionId = original.Request.SessionId };
         (await dispatcher.DispatchAsync(next, Bound, Token)).Status.Should().Be(AutomationRunStatus.Blocked);
         var issue = f.Retained!;
@@ -134,7 +134,7 @@ public sealed partial class ModelTurnHostTests
             (_, _) => throw new InvalidOperationException("Duplicate issue."), Token)).Status.Should().Be(AutomationRunStatus.Blocked);
         f.RetainCalls.Should().Be(2);
         f.Adapter.Calls.Should().Be(0);
-        source.Calls.Should().Be(change == "registration" ? 2 : 0);
+        source.Calls.Should().Be(string.Equals(change, "registration", StringComparison.Ordinal) ? 2 : 0);
     }
 
     [Theory]
@@ -153,11 +153,11 @@ public sealed partial class ModelTurnHostTests
             Resolve = (selection, profile, _) =>
             {
                 profile.Should().Be(Profile());
-                if (!available && fault == "offline") { throw new IOException("Service unavailable."); }
-                return Task.FromResult<ModelProviderRegistration?>(!available && fault == "missing" ? null : new(
-                    !available && fault == "mismatch" ? ModelProviderSelection.CopilotCandidate : selection,
-                    !available && fault == "unqualified" ? ModelQualificationGate.None : Fixture.Gates(selection),
-                    !available && fault == "expired" ? f.Time.Now : f.Time.Now.AddMinutes(1), f.Adapter));
+                if (!available && string.Equals(fault, "offline", StringComparison.Ordinal)) { throw new IOException("Service unavailable."); }
+                return Task.FromResult<ModelProviderRegistration?>(!available && string.Equals(fault, "missing", StringComparison.Ordinal) ? null : new(
+                    !available && string.Equals(fault, "mismatch", global::System.StringComparison.Ordinal) ? ModelProviderSelection.CopilotCandidate : selection,
+                    !available && string.Equals(fault, "unqualified", global::System.StringComparison.Ordinal) ? ModelQualificationGate.None : Fixture.Gates(selection),
+                    !available && string.Equals(fault, "expired", global::System.StringComparison.Ordinal) ? f.Time.Now : f.Time.Now.AddMinutes(1), f.Adapter));
             },
         };
         var host = f.ConfiguredProfiles(registrationSource: source);
@@ -250,8 +250,8 @@ public sealed partial class ModelTurnHostTests
         var sent = copilot.Sends.Concat(claude.Sends).Single();
         sent.Origin.Should().Be(RequestOrigin.Scheduled);
         sent.Profile.Should().Be(run.Model);
-        f.Audits.Where(item => item.ActionId == (provider == ProviderService.Claude
-            ? "model.claude.transmission" : "model.copilot.transmission")).Select(item => item.Outcome)
+        f.Audits.Where(item => string.Equals(item.ActionId, provider == ProviderService.Claude
+            ? "model.claude.transmission" : "model.copilot.transmission", StringComparison.Ordinal)).Select(item => item.Outcome)
             .Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
         f.HistoryReads.Should().Be(0);
         host.IsQuiescent.Should().BeTrue();
@@ -270,26 +270,26 @@ public sealed partial class ModelTurnHostTests
     public async Task ScheduledAuthorityLossNeverRetriesOrSubstitutes(string change, AutomationRunStatus status)
     {
         using var f = new Fixture();
-        var owner = new ScheduleOwner { CanDispatch = change != "unknown" };
+        var owner = new ScheduleOwner { CanDispatch = !string.Equals(change, "unknown", StringComparison.Ordinal) };
         var runtime = new HostedRuntime();
         var host = f.CopilotProfiles(runtime, new(f, f.Time));
         await using var service = f.ConversationService(host, execution: host);
         var dispatcher = new AutomationDispatcher(service, owner, f.ProfileCatalogue, host, f.Time);
-        if (change == "lost-at-dispatch") { f.AfterExecutionStart = () => owner.CanDispatch = false; }
-        if (change == "audit") { f.AuditFailure = true; }
-        if (change == "owner-changed-after-retain") { f.AfterRetain = () => owner.OwnerRevision++; }
-        if (change == "changed-profile") { f.AfterRetain = () => f.SessionProfileRevision++; }
-        if (change == "changed-account") { runtime.BeforeTransmission = () => f.ProfileCatalogue.Account = "other"; }
-        if (change == "terminal-readback") { f.BadExecutionReadback = true; }
+        if (string.Equals(change, "lost-at-dispatch", StringComparison.Ordinal)) { f.AfterExecutionStart = () => owner.CanDispatch = false; }
+        if (string.Equals(change, "audit", StringComparison.Ordinal)) { f.AuditFailure = true; }
+        if (string.Equals(change, "owner-changed-after-retain", StringComparison.Ordinal)) { f.AfterRetain = () => owner.OwnerRevision++; }
+        if (string.Equals(change, "changed-profile", StringComparison.Ordinal)) { f.AfterRetain = () => f.SessionProfileRevision++; }
+        if (string.Equals(change, "changed-account", StringComparison.Ordinal)) { runtime.BeforeTransmission = () => f.ProfileCatalogue.Account = "other"; }
+        if (string.Equals(change, "terminal-readback", StringComparison.Ordinal)) { f.BadExecutionReadback = true; }
         var result = await dispatcher.DispatchAsync(ScheduledRequest(ProviderService.Copilot), (_, _) =>
         {
-            if (change == "lost-during-bind") { owner.CanDispatch = false; }
-            if (change == "owner-changed") { owner.OwnerRevision++; }
+            if (string.Equals(change, "lost-during-bind", StringComparison.Ordinal)) { owner.CanDispatch = false; }
+            if (string.Equals(change, "owner-changed", StringComparison.Ordinal)) { owner.OwnerRevision++; }
             return Task.CompletedTask;
         }, Token);
         result.Status.Should().Be(status);
         f.RetainCalls.Should().Be(change is "unknown" or "lost-during-bind" or "owner-changed" ? 0 : 1);
-        runtime.Transmissions.Should().Be(change == "terminal-readback" ? 1 : 0);
+        runtime.Transmissions.Should().Be(string.Equals(change, "terminal-readback", StringComparison.Ordinal) ? 1 : 0);
         f.Adapter.Calls.Should().Be(0);
         host.IsQuiescent.Should().BeTrue();
     }
@@ -343,13 +343,13 @@ public sealed partial class ModelTurnHostTests
         void ClosePresentation()
         {
             f.ControlRevision++;
-            if (change != "microphone") { owner.CanManage = f.Current = f.CanControl = false; }
+            if (!string.Equals(change, "microphone", StringComparison.Ordinal)) { owner.CanManage = f.Current = f.CanControl = false; }
             refresh.RevalidateAdmission();
         }
-        if (change != "lock-before-retain") { f.Adapter.OnRun = ClosePresentation; }
+        if (!string.Equals(change, "lock-before-retain", StringComparison.Ordinal)) { f.Adapter.OnRun = ClosePresentation; }
         var result = await dispatcher.DispatchAsync(ScheduledRequest(), (_, _) =>
         {
-            if (change == "lock-before-retain") { ClosePresentation(); }
+            if (string.Equals(change, "lock-before-retain", StringComparison.Ordinal)) { ClosePresentation(); }
             return Task.CompletedTask;
         }, Token);
         result.Status.Should().Be(AutomationRunStatus.Completed);
@@ -491,8 +491,8 @@ public sealed partial class ModelTurnHostTests
         var approvals = new McpApprovals(f) { Choice = "perpetual" };
         var broker = new CapabilityBroker(source.Account)
         {
-            ReplyResult = (method, _) => method == "tools/call"
-                ? """{"content":[{"type":"text","text":"observed reference"}]}""" : null,
+            ReplyResult = (method, _) => string.Equals(method, "tools/call"
+, StringComparison.Ordinal) ? """{"content":[{"type":"text","text":"observed reference"}]}""" : null,
         };
         var tool = new Kora.Application.Mcp.ConversationMcpTool(source.Configuration, broker, policy,
             approvals, f, f, f.CancelAudit, f.Time);
@@ -533,7 +533,7 @@ public sealed partial class ModelTurnHostTests
         f.Session.SessionId.Should().NotBe(firstSession);
         sources.Should().Be(2);
         approvals.Questions.Should().Be(5, "only fresh result disclosure needs another approval");
-        broker.Methods.Count(method => method == "tools/call").Should().Be(2);
+        broker.Methods.Count(method => string.Equals(method, "tools/call", StringComparison.Ordinal)).Should().Be(2);
         host.IsQuiescent.Should().BeTrue();
     }
 

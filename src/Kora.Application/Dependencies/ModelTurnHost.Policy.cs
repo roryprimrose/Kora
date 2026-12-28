@@ -13,10 +13,10 @@ public sealed partial class ModelTurnHost
 
     /// <summary>Seeds a session once from confirmed device state; subsequent preference edits do not replace its policy.</summary>
     public Task<(ModelTurnResult Result, ModelProviderPolicy? Policy)> InitializePolicyAsync(CancellationToken token) =>
-        InitializePolicyAsync(token, null);
+        InitializePolicyAsync(null, token);
 
-    private async Task<(ModelTurnResult Result, ModelProviderPolicy? Policy)> InitializePolicyAsync(CancellationToken token,
-        Hosting.ScheduledConversation? scheduled)
+    private async Task<(ModelTurnResult Result, ModelProviderPolicy? Policy)> InitializePolicyAsync(
+        Hosting.ScheduledConversation? scheduled, CancellationToken token)
     {
         var current = HostActivity.Current;
         if (current is null || current.Activity!.IsStopped || current.Outcome != HostOperationOutcome.Unknown)

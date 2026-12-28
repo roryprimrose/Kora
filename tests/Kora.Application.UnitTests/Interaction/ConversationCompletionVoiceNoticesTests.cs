@@ -34,37 +34,37 @@ public sealed class ConversationCompletionVoiceNoticesTests
     public async Task NotificationRequiresSeparateConsentAndExactSourceAtBothSpeechBoundaries(string scenario)
     {
         await using var f = new Fixture(scheduled: true);
-        await f.Enable(readNotifications: scenario != "completion-only");
-        if (scenario == "quiet") { await f.SetSchedule(); }
-        var request = scenario == "current-chat"
-            ? new HostRequest(new(Guid.NewGuid()), f.Source.Session, new(Guid.NewGuid()), RequestOrigin.LocalUi)
-            : HostRequest.Create(scenario == "other-chat" ? RequestOrigin.LocalUi : RequestOrigin.Scheduled);
-        var notice = new FreshSessionNotice(request, new(1), scenario == "before-consent"
-            ? f.Source.Time.Now.AddTicks(-1) : f.Source.Time.Now, "Private reminder.");
+        await f.Enable(readNotifications: !string.Equals(scenario, "completion-only", StringComparison.Ordinal));
+        if (string.Equals(scenario, "quiet", StringComparison.Ordinal)) { await f.SetSchedule(); }
+        var request = string.Equals(scenario, "current-chat"
+, StringComparison.Ordinal) ? new HostRequest(new(Guid.NewGuid()), f.Source.Session, new(Guid.NewGuid()), RequestOrigin.LocalUi)
+            : HostRequest.Create(string.Equals(scenario, "other-chat", StringComparison.Ordinal) ? RequestOrigin.LocalUi : RequestOrigin.Scheduled);
+        var notice = new FreshSessionNotice(request, new(1), string.Equals(scenario, "before-consent"
+, StringComparison.Ordinal) ? f.Source.Time.Now.AddTicks(-1) : f.Source.Time.Now, "Private reminder.");
         var checks = 0;
         f.Speech.SplitBoundaries = true;
         f.Speech.BeforePlayback = () =>
         {
-            if (scenario == "output-changed") { f.HostCurrent = false; }
-            if (scenario == "quiet") { f.Source.Time.Now = f.Source.Time.Now.AddMinutes(1); }
-            if (scenario == "expired") { f.Source.Time.Now = f.Source.Time.Now.AddSeconds(30); }
+            if (string.Equals(scenario, "output-changed", StringComparison.Ordinal)) { f.HostCurrent = false; }
+            if (string.Equals(scenario, "quiet", StringComparison.Ordinal)) { f.Source.Time.Now = f.Source.Time.Now.AddMinutes(1); }
+            if (string.Equals(scenario, "expired", StringComparison.Ordinal)) { f.Source.Time.Now = f.Source.Time.Now.AddSeconds(30); }
         };
-        if (scenario == "call") { f.Automatic.Set(CallState.Unknown); }
+        if (string.Equals(scenario, "call", StringComparison.Ordinal)) { f.Automatic.Set(CallState.Unknown); }
         Task Start(FreshSessionNotice exact, Func<bool> current, Action start, CancellationToken token)
         {
             checks++;
-            if (exact != notice || !current() || scenario == "source-retired" && checks == 2)
+            if (exact != notice || !current() || string.Equals(scenario, "source-retired", StringComparison.Ordinal) && checks == 2)
             { throw new OperationCanceledException(token); }
             start();
             return Task.CompletedTask;
         }
-        await f.Notices.DeliverNewNoticeAsync(notice, new(1, scenario == "too-long" ? 3 : 4),
+        await f.Notices.DeliverNewNoticeAsync(notice, new(1, string.Equals(scenario, "too-long", StringComparison.Ordinal) ? 3 : 4),
             f.Source.Session, new(1), () => f.HostCurrent, f.Voice, f.Output, Start, f.Token);
         if (scenario is "current-chat" or "scheduled")
         {
             checks.Should().Be(2);
             f.Speech.Played.Should().Equal("AI notification: Private reminder.");
-            f.Source.Audits.Where(item => item.Event.ActionId == "session-notice.voice")
+            f.Source.Audits.Where(item => string.Equals(item.Event.ActionId, "session-notice.voice", StringComparison.Ordinal))
                 .Select(item => item.Event.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
         }
         else

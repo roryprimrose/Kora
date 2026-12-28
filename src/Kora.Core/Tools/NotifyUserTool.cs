@@ -11,7 +11,7 @@ public static class NotifyUserTool
 
     public static CapabilityDescriptor Descriptor { get; } = new(Id, 1, CapabilityInputShape.Notification,
         CapabilityOutputShape.Descriptor, CapabilityEffect.NativePresentation, CapabilityAvailability.Available,
-        Array.AsReadOnly<CapabilityLane>([CapabilityLane.Execution]), new(4096, 1, 4096));
+        Array.AsReadOnly<CapabilityLane>([CapabilityLane.Execution]), new(4096, 1, 2048));
 
     public static bool IsValid(string? message) => !string.IsNullOrWhiteSpace(message)
         && message.Length <= MaximumLength && !message.Any(char.IsControl)

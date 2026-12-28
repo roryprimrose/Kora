@@ -566,7 +566,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
         guide.Title.Should().Be("Ask about an MCP tool result");
         guide.Markdown.Should().Contain("**Answering is unavailable in this build.**")
             .And.Contain("Kora doesn't have any external MCP tools it can verify as read-only for this feature.")
-            .And.Contain("[HTTPS account access](mcp-transport.md#availability) is also unavailable.")
+            .And.Contain("[Checking access or signing in](mcp-transport.md#availability) doesn't change which tools Kora can verify.")
             .And.Contain("uses that result without calling the tool again.")
             .And.Contain("in its original **Active** conversation qualifies.")
             .And.Contain("**With Approve all, choosing Review complete observation and question can send an eligible request to the on-device model immediately.**")

@@ -1,6 +1,6 @@
 # Ask about an MCP tool result
 
-**Answering is unavailable in this build.** Kora doesn't have any external MCP tools it can verify as read-only for this feature. [HTTPS account access](mcp-transport.md#availability) is also unavailable. Adding a server or choosing a model doesn't remove these restrictions.
+**Answering is unavailable in this build.** Kora doesn't have any external MCP tools it can verify as read-only for this feature. [Checking access or signing in](mcp-transport.md#availability) doesn't change which tools Kora can verify.
 
 An **observation** is what a tool reported at the time it ran. A follow-up uses that result without calling the tool again. It's not a reply to an assistant message. A [new request to an MCP tool](mcp-transport.md#mcp-through-ordinary-submit) would need fresh data and its own permissions.
 

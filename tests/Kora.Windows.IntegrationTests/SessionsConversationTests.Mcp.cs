@@ -93,8 +93,8 @@ public sealed partial class SessionsConversationTests
                 PressToolButton(chat, "LoadMcpAccounts");
                 await chat.Operation;
                 broker.AccountReads.Should().Be(1);
-                model.McpOptionsHint.Should().Contain("Couldn't load accounts");
-                model.ConversationStatus.Should().NotContain("Couldn't load accounts");
+                model.McpOptionsHint.Should().Contain("Couldn't read saved HTTPS access");
+                model.ConversationStatus.Should().NotContain("Couldn't read saved HTTPS access");
                 model.CanSubmitConversation.Should().BeTrue();
                 picker.SelectedItem = model.McpServers.Single(server => server.Transport is "stdio");
                 chat.FindControl<Button>("LoadMcpAccounts")!.IsEffectivelyVisible.Should().BeFalse();

@@ -14,8 +14,11 @@ public sealed partial class SessionConversationService
     public IReadOnlyList<Configuration.McpServerConfigurationSummary> ReadMcpServers() =>
         (mcpConfiguration ?? throw new McpUnavailableException()).Load().Where(server => server.IsIncluded).ToArray();
 
-    public Task<IReadOnlyList<McpAccountChoice>> ReadMcpAccountsAsync(CancellationToken token) =>
-        (mcpBroker ?? throw new McpUnavailableException()).ReadAccountsAsync(token);
+    public Task<IReadOnlyList<McpAccountChoice>> ReadMcpAccountsAsync(CancellationToken token, string? serverId = null)
+    {
+        var broker = mcpBroker ?? throw new McpUnavailableException();
+        return serverId is null ? broker.ReadAccountsAsync(token) : broker.ReadServerAccountsAsync(serverId, token);
+    }
 
     public async Task<McpConnectionIdentity> ResolveMcpIdentityAsync(string serverId,
         McpAccountReference? account, CancellationToken token) =>

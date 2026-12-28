@@ -254,13 +254,15 @@ The declarative MCP skill bridge remains HTTPS/account-specific.
 
 #### First HTTPS read-only execution profile
 
-The first admitted execution profile is user-configured HTTPS with an explicit
-endpoint, delegated account, and exact tool/schema review. It does not select a
-default server, inherit credentials, start stdio processes, or expose
-provider-native MCP. Account references identify host-protected credentials;
-they are not secrets, connection grants, or authority supplied by server JSON.
-The actual account broker and connector remain unavailable until separately
-qualified. Anonymous fallback is not supported.
+The host owns optional [MCP authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) because server configuration, tools and models cannot authorize a network destination or hold user credentials. For example, an included public reference server can offer resource discovery without an account, while a private server requires a separate browser sign-in.
+
+- [Check access](../src/Kora.Application/Hosting/SessionConversationService.McpAccess.cs) is native-only on an included HTTPS row. After exact destination review, one [credential-free initialize](../src/Kora.Windows/Mcp/McpHttpConnection.cs) checks the bounded stateless JSON profile. Listing, editing, enabling and refreshing configuration never send it. This is not approval for subsequent discovery, reads or tools.
+- Only a valid initialization offers explicit public access for this source revision. A Bearer challenge or bare 401 offers **Sign in**; other unsupported challenges do not establish public access. A later challenge stops the operation without retry. Never switch a failed signed-in request to anonymous access.
+- [Sign in](../src/Kora.Windows/Mcp/McpOAuthClient.cs) resolves same-origin protected-resource metadata for the exact resource. Native review names the resource, issuer and requested scopes before issuer traffic. Accept an optional pre-registered public client ID or request dynamic public registration. Require HTTPS issuer metadata, same-origin authorization/token/registration endpoints and S256 PKCE.
+- Use the system browser and a bounded, state-checked [loopback callback](../src/Kora.Windows/Mcp/McpOAuthLoopback.cs). Bind the resource in authorization, exchange and refresh. Neither the model nor the MCP SDK can start interactive sign-in, receive credentials, retry sends or choose another destination.
+- [Windows access management](../src/Kora.Windows/Mcp/WindowsMcpAccounts.cs) binds the source ID and destination to one protected credential. A new sign-in gets a new identity. Only a reviewed connection may renew an expiring token; refresh does not replay an operation. **Sign out** withdraws leases and deletes local credentials even when disabled, expired or unreadable. It does not end the browser session or revoke the provider grant.
+
+The [interaction guide](../docs/mcp-transport.md#external-read-only-https-servers) describes the complete setup and recovery flow. Public and delegated selections have distinct approval identities. Neither establishes a trusted tool mapping. The separate local process and delegated-only skill profiles are unchanged.
 
 The host-private source resolver pins the complete configuration-file bytes,
 requires current app inclusion, and accepts only `url` and optional
@@ -343,7 +345,7 @@ unchanged. Task/audit outcomes remain durable; the tool result is a volatile
 original-session presentation. Cancellation or an uncertain dispatched outcome
 does not claim remote rollback and never retries automatically.
 
-The shared invocation owner revalidates the exact delegated account reference
+The shared invocation owner revalidates the exact public or delegated access reference
 after physical transport join, before any result-bearing native review or local
 continuation, and at terminal readback before publishing either route's result.
 Account removal or changes to its identity, revision, credential reference or
@@ -374,13 +376,9 @@ reuses this route for one closed exact tool/source/schema dependency and the ori
 The skill is local-only untrusted guidance, not a new model-tool catalogue, effect mapping or connector approval.
 Current discovery, source inclusion, session capabilities, permission, native consent and physical-send checks remain independent.
 
-Implementation is exercised with deterministic delegated-account, transport and
-model fakes, not live servers. The shipped broker remains explicitly
-**unavailable**, with no qualified accounts or effect mappings installed. This
-does not advertise an enabled connector, and remote model disclosure is not
-approved. The first profile remains local-model-only.
+The [shipped broker](../src/Kora/Program.cs) has no preinstalled account or trusted external tool mapping. [Deterministic access tests](../tests/Kora.Windows.IntegrationTests/WindowsMcpAccountsTests.cs) exercise the implementation without qualifying a live connector or granting remote model disclosure.
 
-The [official SDK connection](../src/Kora.Windows/Mcp/McpHttpConnection.Sdk.cs) is the sole external production request constructor. Host-owned strict response parsers and physical policy remain authoritative. [SDK transport regressions](../tests/Kora.Windows.IntegrationTests/McpSdkTransportTests.cs) and [private dispatcher consumers](../tests/Kora.Windows.IntegrationTests/KoraMcpSdkConsumerTests.cs) exercise the maintained routes without a live endpoint.
+The [official SDK connection](../src/Kora.Windows/Mcp/McpHttpConnection.Sdk.cs) constructs execution requests. The separate access check shares its [initialization parameters](../src/Kora.Windows/Mcp/McpSdkConnection.cs) and strict response validation without starting an execution session. [SDK transport regressions](../tests/Kora.Windows.IntegrationTests/McpSdkTransportTests.cs) exercise the route without a live endpoint.
 
 ## Responsibility and Terminology
 

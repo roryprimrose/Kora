@@ -35,10 +35,10 @@ internal sealed class ConversationMcpPresenter(QuestionWindowController question
         McpAccountReference? account = null;
         if (!string.Equals(server.Transport, "stdio", StringComparison.Ordinal))
         {
-            var accounts = await broker.ReadAccountsAsync(token);
+            var accounts = await broker.ReadServerAccountsAsync(server.Id, token);
             if (!current()) { throw new OperationCanceledException("The original MCP account chooser was retired.", token); }
             if (accounts.Count == 0) { throw new McpUnavailableException(); }
-            var accountIndex = await SelectAsync("Choose the exact delegated MCP account. No ambient or model account is inherited.",
+            var accountIndex = await SelectAsync("Choose how to access this server. Kora won't use another account.",
                 accounts.Select(choice => choice.DisplayName).ToArray(), review, generation, current, token);
             if (accountIndex is null) { return null; }
             account = accounts[accountIndex.Value].Reference;

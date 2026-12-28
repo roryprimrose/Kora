@@ -8,6 +8,7 @@ configured one. Kora does not run its own synchronisation service.
 
 - Conversations, submitted requests, answers, attachments, screenshots and reviewed memories - Usual location: `%LOCALAPPDATA%\Kora`. What to expect: Local databases and managed copies. They do not appear on another computer through Kora. Device-profile memory means this device's Kora profile, not all your computers.
 - Settings, permissions, source registrations and approvals - Usual location: `%LOCALAPPDATA%\Kora`. What to expect: Small settings files and local databases. Each computer has its own choices and permissions.
+- [MCP sign-ins](mcp-transport.md#external-read-only-https-servers) - Windows protects each server's saved sign-in under `%LOCALAPPDATA%\Kora\Mcp\Credentials` for your Windows account. Other programs running as you may still access it. Choose **Sign out** for that server before removing it.
 - Kora instructions, prompts, skills and agents - Usual location: `%APPDATA%\Kora`. What to expect: Markdown files and declarative packages. Windows profile management may roam these files.
 - User definitions shared with other applications - Usual location: Their existing personal profile folders. What to expect: Their location and your organisation's policies determine whether they roam. Kora does not move the originals.
 - Diagnostics, logs and downloaded speech assets - Usual location: `%LOCALAPPDATA%\Kora`. What to expect: Local operational data, separate from conversations and definitions.

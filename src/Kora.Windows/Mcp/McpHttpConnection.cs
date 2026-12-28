@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Text.Json;
 using Kora.Core.Mcp;
 
 namespace Kora.Windows.Mcp;
@@ -57,21 +58,14 @@ internal sealed partial class McpHttpConnection : IMcpConnection
         if (wire.IsDefaultOrEmpty || wire.Length > McpProtocol.MaximumDiscoveryUtf8Bytes)
         { throw new InvalidDataException("The MCP request is empty or exceeds the transport byte bound."); }
         await WindowsMcpConnectionBroker.RequireCurrentAsync(lease, Account, token).ConfigureAwait(false);
-        var credential = lease.AccessToken;
-        if (credential.Length is < 1 or > 8192 || credential.Any(character =>
-            !char.IsAsciiLetterOrDigit(character) && character is not ('-' or '.' or '_' or '~' or '+' or '/' or '=')))
-        { throw new InvalidOperationException("The qualified MCP delegated credential is unavailable or malformed."); }
-        using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint.Address)
+        using var request = CreateRequest(Endpoint, wire.ToArray());
+        if (!Account.IsPublic)
         {
-            Version = HttpVersion.Version11,
-            VersionPolicy = HttpVersionPolicy.RequestVersionExact,
-            Content = new ByteArrayContent(wire.ToArray()),
-        };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential);
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
-        request.Headers.Add("MCP-Protocol-Version", McpProtocol.Version);
-        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            var credential = lease.AccessToken;
+            if (!McpOAuthValidation.IsBearerCredential(credential))
+            { throw new InvalidOperationException("The qualified MCP delegated credential is unavailable or malformed."); }
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential);
+        }
         if (automaticDisclosureAuthorization is { } authorize)
         {
             await authorize(wire, token).ConfigureAwait(false);
@@ -80,11 +74,75 @@ internal sealed partial class McpHttpConnection : IMcpConnection
         token.ThrowIfCancellationRequested();
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
         await WindowsMcpConnectionBroker.RequireCurrentAsync(lease, Account, token).ConfigureAwait(false);
-        if (response.StatusCode != (notification ? HttpStatusCode.Accepted : HttpStatusCode.OK)
-            || response.Headers.Location is not null || response.Headers.Contains("Mcp-Session-Id")
+        ValidateResponse(response, Endpoint);
+        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
+            var (status, challenge) = Challenge(response);
+            lease.AccessRejected(status, challenge);
+            throw new InvalidDataException("MCP access was refused. Check access or sign out in Customizations > MCP Servers.");
+        }
+        var bytes = await ReadBodyAsync(response, limit, notification, token).ConfigureAwait(false);
+        await WindowsMcpConnectionBroker.RequireCurrentAsync(lease, Account, token).ConfigureAwait(false);
+        return bytes;
+    }
+
+    internal static async Task<(McpAccessStatus Status, string? Challenge)> CheckAsync(McpEndpoint endpoint,
+        HttpMessageHandler handler, Func<CancellationToken, Task> validate, CancellationToken token)
+    {
+        using var http = new HttpClient(handler, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan };
+        using var request = CreateRequest(endpoint, JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            jsonrpc = "2.0", id = 1, method = "initialize", @params = McpSdkConnection.InitializationParameters(),
+        }));
+        await validate(token).ConfigureAwait(false);
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+        ValidateResponse(response, endpoint);
+        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        { return Challenge(response); }
+        var bytes = await ReadBodyAsync(response, McpProtocol.MaximumDiscoveryUtf8Bytes, false, token).ConfigureAwait(false);
+        _ = McpCapabilityProtocol.ReadInitialization(bytes.AsSpan());
+        return (McpAccessStatus.Public, null);
+    }
+
+    private static (McpAccessStatus, string?) Challenge(HttpResponseMessage response)
+    {
+        var challenges = response.Headers.WwwAuthenticate;
+        if (challenges.Count == 0 && !response.Headers.Contains("WWW-Authenticate")
+            && response.StatusCode == HttpStatusCode.Unauthorized)
+        { return (McpAccessStatus.SignInRequired, null); }
+        return challenges.Count == 1 && string.Equals(challenges.First().Scheme, "Bearer", StringComparison.OrdinalIgnoreCase)
+            ? (McpAccessStatus.SignInRequired, challenges.First().ToString())
+            : (McpAccessStatus.Unsupported, null);
+    }
+
+    private static HttpRequestMessage CreateRequest(McpEndpoint endpoint, byte[] bytes)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, endpoint.Address)
+        {
+            Version = HttpVersion.Version11,
+            VersionPolicy = HttpVersionPolicy.RequestVersionExact,
+            Content = new ByteArrayContent(bytes),
+        };
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+        request.Headers.Add("MCP-Protocol-Version", McpProtocol.Version);
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        return request;
+    }
+
+    private static void ValidateResponse(HttpResponseMessage response, McpEndpoint endpoint)
+    {
+        if (response.Headers.Location is not null || response.Headers.Contains("Mcp-Session-Id")
             || response.Content.Headers.ContentEncoding.Count != 0
-            || response.RequestMessage?.RequestUri is { } observed && observed != Endpoint.Address)
+            || response.RequestMessage?.RequestUri is { } observed && observed != endpoint.Address)
         { throw new InvalidDataException("The MCP response requires an unsupported status, redirect, session or encoding."); }
+    }
+
+    private static async Task<ImmutableArray<byte>> ReadBodyAsync(HttpResponseMessage response, int limit,
+        bool notification, CancellationToken token)
+    {
+        if (response.StatusCode != (notification ? HttpStatusCode.Accepted : HttpStatusCode.OK))
+        { throw new InvalidDataException("The MCP response status is unsupported."); }
         if (!notification && !IsUtf8Json(response.Content.Headers.ContentType))
         { throw new InvalidDataException("The MCP transport requires a bounded UTF-8 JSON response."); }
         if (response.Content.Headers.ContentLength is { } length && (length > limit || length < 0))
@@ -101,11 +159,10 @@ internal sealed partial class McpHttpConnection : IMcpConnection
         }
         if (count > limit || !notification && count == 0)
         { throw new InvalidDataException("The complete MCP response is empty or exceeds its byte bound."); }
-        await WindowsMcpConnectionBroker.RequireCurrentAsync(lease, Account, token).ConfigureAwait(false);
         return ImmutableArray.CreateRange(bytes.AsSpan(0, count).ToArray());
     }
 
-    private static bool IsUtf8Json(MediaTypeHeaderValue? type)
+    internal static bool IsUtf8Json(MediaTypeHeaderValue? type)
     {
         if (type is null || !string.Equals(type.MediaType, "application/json", StringComparison.OrdinalIgnoreCase))
         { return false; }

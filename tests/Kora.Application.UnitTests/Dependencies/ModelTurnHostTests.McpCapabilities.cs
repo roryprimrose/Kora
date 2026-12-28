@@ -482,6 +482,8 @@ public sealed partial class ModelTurnHostTests
 
     private sealed class CapabilityBroker(McpAccountReference account) : McpWireTestConnection, IMcpConnectionBroker, IMcpConnection
     {
+        public IMcpAccessBroker? Access { get; init; }
+        internal bool SignedOut { get; set; }
         private Func<ImmutableArray<byte>, CancellationToken, ValueTask>? authorizeDisclosure;
         public void BindAutomaticDisclosureAuthorization(Func<ImmutableArray<byte>, CancellationToken, ValueTask> authorize) =>
             authorizeDisclosure = authorize;
@@ -498,7 +500,8 @@ public sealed partial class ModelTurnHostTests
         public override McpEndpoint Endpoint => account.Destination;
         public override IReadOnlyList<IPAddress> RemoteAddresses => [IPAddress.Parse("8.8.8.8")];
         public Task<IReadOnlyList<McpAccountChoice>> ReadAccountsAsync(CancellationToken token) =>
-            Task.FromResult<IReadOnlyList<McpAccountChoice>>([new(account, "Test delegated user")]);
+            Task.FromResult<IReadOnlyList<McpAccountChoice>>(SignedOut ? [] :
+                [new(account, account.IsPublic ? "Public access" : "Test delegated user")]);
         public Task<IMcpConnection> ConnectAsync(McpAccountReference selected, CancellationToken token) =>
             Task.FromResult<IMcpConnection>(this);
         public override Task<bool> IsCurrentAsync(CancellationToken token) => Task.FromResult(true);

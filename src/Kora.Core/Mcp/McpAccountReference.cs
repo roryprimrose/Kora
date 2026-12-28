@@ -21,8 +21,9 @@ public sealed record McpAccountReference
     private McpAccountReference(string serverId, McpEndpoint destination)
     {
         McpCapabilitySelection.ValidateServer(serverId);
+        ArgumentNullException.ThrowIfNull(destination);
         ServerId = serverId;
-        Destination = destination ?? throw new ArgumentNullException(nameof(destination));
+        Destination = destination;
         IsPublic = true;
     }
 

@@ -123,6 +123,7 @@ public sealed partial class SessionsConversationTests
             window.Show();
             try
             {
+                await SettleVisibleOutputAsync(window, state, f, retained.Request.SessionId);
                 var clock = await f.Store.ReadRetentionAsync(retained.Request.SessionId, f.Token);
                 var audit = WindowsSqliteConversationTests.AuditText(f);
                 var tasks = f.Count("host_tasks");
@@ -249,10 +250,11 @@ public sealed partial class SessionsConversationTests
             var state = (SessionsViewModel)window!.SessionView.DataContext!;
             await state.SelectAsync(state.Sessions.Single(entry => entry.Authority.SessionId == f.Request.SessionId));
             await state.ReadConversationAsync();
+            window.ShowSessions(true);
+            await SettleVisibleOutputAsync(window, state, f, f.Request.SessionId);
             var clock = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
             var audit = WindowsSqliteConversationTests.AuditText(f);
             var tasks = f.Count("host_tasks");
-            window.ShowSessions(true);
             window.UpdateLayout();
             var original = state.ConversationMessages.Single(message => message.Request == retained.Request);
             state.ComposerBody = "independent unsent input";
@@ -345,11 +347,12 @@ public sealed partial class SessionsConversationTests
             await state.RefreshAsync();
             await state.SelectAsync(state.Sessions.Single());
             await state.ReadConversationAsync();
-            var clock = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
-            var audit = WindowsSqliteConversationTests.AuditText(f);
             var owner = new SessionsPresentationOwner(state);
             var parent = new ChatTestWindow(state, owner);
             parent.Show();
+            await SettleVisibleOutputAsync(parent, state, f, f.Request.SessionId);
+            var clock = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
+            var audit = WindowsSqliteConversationTests.AuditText(f);
             try
             {
                 var displayed = state.ConversationMessages.Single(message => message.Request == retained.Request);

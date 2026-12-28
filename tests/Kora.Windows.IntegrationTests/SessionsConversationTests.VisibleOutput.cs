@@ -5,6 +5,7 @@ using AwesomeAssertions;
 using Kora.Application.Dependencies;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
+using Kora.Core.Hosting;
 using Kora.Core.Storage;
 using Kora.Windows.IntegrationTests.Storage;
 
@@ -80,6 +81,19 @@ public sealed partial class SessionsConversationTests
                 window.Close();
             }
         });
+
+    // A shown answer is recorded asynchronously; settle it so later baselines see no unrelated visibility audit.
+    private static async Task SettleVisibleOutputAsync(Window window, SessionsViewModel model,
+        InteractionStorageFixture fixture, HostId<SessionIdentity> session)
+    {
+        await model.ListReloadOperation;
+        await model.RefreshAsync();
+        ReadingLayout(window);
+        await model.OutputVisibilityOperation;
+        ReadingLayout(window);
+        await model.OutputVisibilityOperation;
+        (await fixture.Store.ReadUnseenOutputsAsync(fixture.Token)).Should().NotContainKey(session);
+    }
 
     [Fact]
     public Task ProjectSessionRowKeepsUnseenSeparateFromDecisionsFailuresWorkAndMissedPlayback() =>

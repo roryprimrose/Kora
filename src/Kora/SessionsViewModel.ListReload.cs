@@ -75,7 +75,7 @@ internal sealed partial class SessionsViewModel
     // A reload waits while another operation is running; that operation requests it again when it finishes.
     internal async Task ReloadListAsync()
     {
-        if (!listReloadPending || listReloading || busy || closed || !access.CanInspect) { return; }
+        if (!listReloadPending || listReloading || busy || protectingComposer || closed || !access.CanInspect) { return; }
         var trigger = pendingListReloadTrigger ?? ListReloadTrigger.Native;
         pendingListReloadTrigger = null;
         listReloadPending = false;
@@ -96,7 +96,7 @@ internal sealed partial class SessionsViewModel
             var page = await service.ReadListAsync(listPageAfter, 25, lifetime.Token);
             await RefreshAttentionAsync();
             if (closed || !access.CanInspect || listSearchMode || HasContentSearch) { activity.Complete(HostOperationOutcome.Cancelled); return; }
-            if (busy || !ReferenceEquals(source, sessions))
+            if (busy || protectingComposer || !ReferenceEquals(source, sessions))
             {
                 pendingListReloadTrigger ??= trigger;
                 listReloadPending = true;

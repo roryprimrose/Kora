@@ -152,7 +152,10 @@ internal sealed partial class SessionsPresentationOwner
             var current = CaptureForegroundSourceEligibility();
             if (!current()) { return; }
             requestCommands?.ObservePrivateSessionInput(current);
-            if (model.CanRead && model.HasNewAttention) { await model.HighlightAttentionAsync(current); }
+            if (!model.HasNewAttention) { return; }
+            // Let the input that revealed the conversation reach its own action before starting an attention refresh.
+            await Dispatcher.Yield(DispatcherPriority.Background);
+            if (current() && model.CanRead && model.HasNewAttention) { await model.HighlightAttentionAsync(current); }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         { model.ReportDetailPresentationFailure(exception); }

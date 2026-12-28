@@ -106,11 +106,12 @@ public sealed partial class SessionsConversationTests
                 }
             }
             var clock = await f.Store.ReadRetentionAsync(answer.Request.SessionId, f.Token);
-            var audit = WindowsSqliteConversationTests.AuditText(f);
             var tasks = f.Count("host_tasks");
             model.ComposerBody = "independent unsent input";
             await using var hostedDetails = new HostedMemoryFixture();
             await hostedDetails.OpenMemoryChatAsync(model);
+            await SettleVisibleOutputAsync(hostedDetails.Shell, model, f, answer.Request.SessionId);
+            var audit = WindowsSqliteConversationTests.AuditText(f);
             await ClickMessageAction(hostedDetails.Chat, "OpenSubmittedAnswerContext", answer);
             var detail = opened.Should().ContainSingle().Subject;
             detail.ConversationMessage.Should().Be(answer);

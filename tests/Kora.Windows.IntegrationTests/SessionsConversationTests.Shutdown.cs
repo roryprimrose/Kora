@@ -328,6 +328,44 @@ public sealed partial class SessionsConversationTests
     }
 
     [Fact]
+    public async Task SessionListReloadDoesNotInterruptSavingUnsentTextOnClose()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var reader = new SearchReader(f.Store.ReadConversationPageAsync);
+            await using var composed = new Composition(f, conversationReader: reader);
+            var model = composed.Model;
+            var owner = new SessionsPresentationOwner(model);
+            var window = new ChatTestWindow(model, owner);
+            window.Show();
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            try
+            {
+                await model.RefreshAsync();
+                await model.SelectAsync(model.Sessions.Single());
+                const string text = "unsent while the session list changes";
+                model.ComposerBody = text;
+                reader.AfterDraftRead = async () => { entered.TrySetResult(); await release.Task; };
+                window.Close();
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), f.Token);
+
+                model.RequestListReload();
+                await model.ReloadListAsync();
+                release.TrySetResult();
+
+                await owner.CloseOperation.WaitAsync(TimeSpan.FromSeconds(5), f.Token);
+                window.IsVisible.Should().BeFalse();
+                (await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token)).Draft.Body.Should().Be(text);
+            }
+            finally { release.TrySetResult(); owner.Revoke(); window.Close(); }
+        });
+    }
+
+    [Fact]
     public async Task HeldConversationSourceStillSavesItsUnsentTextOnShutdown()
     {
         using var f = new InteractionStorageFixture();

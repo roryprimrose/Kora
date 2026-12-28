@@ -1255,10 +1255,12 @@ grants through the same authoritative consume/admission/dispatch path, without
 fabricating a new question. Fresh consent offers Once/This session/Always;
 automatic session permission modes cannot supply this external disclosure
 consent. Page bindings retain the exact destination but not an original request
-identity. MCP bindings retain stage/tool, source revision, delegated account,
+identity. MCP bindings retain stage/tool, source revision, public or delegated access identity,
 schema and exact arguments. Connection consent still requires local UI when
 fresh consent is needed. Runtime authentication, source/currentness, privacy,
 revocation and mandatory gates remain independent of saved consent.
+
+The [HTTPS access workflow](Commands_Tools_And_Skills.md#first-https-read-only-execution-profile) requires separate native review before a credential-free access check or provider authorization. [Access actions](../src/Kora.Application/Hosting/SessionConversationService.McpAccess.cs) and [refresh](../src/Kora.Windows/Mcp/WindowsMcpAccounts.cs) audit the host-derived server ID and outcome, not endpoints, codes or tokens.
 
 For the local MCP stdio profile, launch and cleanup are separately bound native
 LocalUi/Once operations, not reusable HTTPS disclosure grants. The authoritative
@@ -2066,6 +2068,7 @@ and the [staged roadmap](Implementation_Roadmap.md#r02-windows-containment-follo
 - Use supported OAuth/delegated authentication with least privilege.
 - Never ask the model to handle raw sign-in secrets.
 - Store credentials in an OS-protected facility, not SQLite or extension manifests. Hosted model provider sign-in uses Windows Credential Manager generic credentials persisted for the current user on this computer and protected by per-user DPAPI ([owner](../src/Kora.Windows/Credentials/WindowsCredentialManagerStore.cs), [decision](Decision_Register.md#persistent-provider-sign-in---2026-12-03)). One strictly validated, versioned record per provider is the only persisted copy; malformed records require sign-in again rather than a default. Other processes running as the same Windows user can read these entries.
+- [MCP credential storage](../src/Kora.Windows/Mcp/WindowsMcpCredentialStore.cs) atomically replaces a local record per source-qualified server under `Mcp\Credentials`. [Current-user DPAPI](../src/Kora.Windows/Mcp/WindowsMcpCredentialStore.Protection.cs) binds the protected bytes to that slot. Same-user processes are not isolated. Deleting conversations, grants or a declaration is not sign-out; sign out before removing the server.
 - Credentials are entered only in original native UI. Sign-in, automatic use, refresh, rejection and sign-out are audited without credential content. A definitive provider rejection deletes the saved credential and requires sign-in again; transient failures keep it. For [Copilot renewal refusal](Runtime_Provider_Feasibility.md), only the original native **Sign in with GitHub** action authorizes retiring the exact refused credential before starting a new device flow. The refusal alone does not revoke the user account.
 - Pass a credential only to the approved destination-specific component.
 - Sign-out and account switching invalidate live sessions, cached content, and grant applicability to the changed identity; they do not remove perpetual grant records.

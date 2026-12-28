@@ -15,17 +15,19 @@ internal sealed class McpSdkConnection(
     private bool sdkFaulted;
     private bool started;
 
+    internal static JsonElement InitializationParameters() => JsonSerializer.SerializeToElement(new
+        {
+            protocolVersion = McpProtocol.Version,
+            capabilities = new Dictionary<string, string>(StringComparer.Ordinal),
+            clientInfo = new { name = "Kora", version = "1" },
+        });
+
     public async Task<McpConnectionReply<McpServerCapabilities>> InitializeAsync(CancellationToken current)
     {
         if (started) { throw new InvalidOperationException("MCP initialization is single-use."); }
         started = true;
         McpServerCapabilities? admitted = null;
-        sdkHandler.Expect("initialize", JsonSerializer.SerializeToElement(new
-        {
-            protocolVersion = McpProtocol.Version,
-            capabilities = new Dictionary<string, string>(StringComparer.Ordinal),
-            clientInfo = new { name = "Kora", version = "1" },
-        }), McpProtocol.MaximumDiscoveryUtf8Bytes, (bytes, id) =>
+        sdkHandler.Expect("initialize", InitializationParameters(), McpProtocol.MaximumDiscoveryUtf8Bytes, (bytes, id) =>
         {
             if (id != 1) { throw new InvalidDataException("The SDK initialization correlation is unsupported."); }
             admitted = McpCapabilityProtocol.ReadInitialization(bytes);

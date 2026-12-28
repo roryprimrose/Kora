@@ -31,18 +31,24 @@ internal sealed partial class McpInvocation
         descriptor = await configuration.ResolveAsync(serverId, identity, token).ConfigureAwait(false);
         if (category is { } selectedCategory && !configuration.MayConsiderCategory(serverId, selectedCategory))
         { throw new InvalidOperationException("This MCP capability category is disabled."); }
-        if (skill is { } binding && (!string.Equals(binding.Reference.ServerId, descriptor.ServerId, StringComparison.Ordinal)
+        if (skill is { } binding && (identity.Account is not { IsPublic: false }
+            || !string.Equals(binding.Reference.ServerId, descriptor.ServerId, StringComparison.Ordinal)
             || !string.Equals(binding.Reference.SourceRevision, descriptor.SourceRevision, StringComparison.Ordinal)))
         { throw new InvalidOperationException("The selected MCP source does not match the skill's exact declared dependency."); }
         if (identity.Account is { } account)
         {
-            var accounts = await broker.ReadAccountsAsync(token).ConfigureAwait(false);
+            var accounts = await broker.ReadServerAccountsAsync(serverId, token).ConfigureAwait(false);
             accountChoice = accounts.SingleOrDefault(choice => choice.Reference == account)
-                ?? throw new InvalidOperationException("The explicitly selected delegated MCP account is not available.");
+                ?? throw new InvalidOperationException("The selected MCP access is no longer available.");
         }
         await ValidateAsync(token).ConfigureAwait(false);
         await ApproveAsync(McpReviewStage.Connection, null, token).ConfigureAwait(false);
         await ValidateAsync(token).ConfigureAwait(false);
+        if (identity.Account is { IsPublic: false } delegated && broker.Access is { } credentials)
+        {
+            await credentials.RefreshAsync(delegated, ValidateAsync, token).ConfigureAwait(false);
+            await ValidateAsync(token).ConfigureAwait(false);
+        }
         if (identity.Stdio is not null)
         {
             preparedProcess = await broker.PrepareStdioAsync(identity, token).ConfigureAwait(false);

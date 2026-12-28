@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
+using Kora.Core.Auditing;
+using Kora.Core.Dependencies;
 using Kora.Core.Mcp;
 using Kora.Core.Network;
 using IMcpProcessPreparation = Kora.Core.Mcp.IMcpConnectionBroker.IMcpProcessPreparation;
@@ -18,6 +20,17 @@ public sealed class WindowsMcpConnectionBroker : IMcpConnectionBroker
     public WindowsMcpConnectionBroker() : this(new UnavailableAccounts()) { }
     public WindowsMcpConnectionBroker(WindowsMcpLaunchAuthority launch) : this(new UnavailableAccounts())
     { this.launch = launch; }
+
+    public WindowsMcpConnectionBroker(WindowsMcpLaunchAuthority launch, IApplicationDataPaths paths, ISecurityAuditLog audit,
+        Func<IEnumerable<(string Id, long Revision)>> servers)
+        : this(new WindowsMcpAccounts(new WindowsMcpCredentialStore(paths), new McpOAuthClient(),
+            servers, CreatePinnedHandlerAsync, audit, TimeProvider.System))
+    { this.launch = launch; }
+
+    public IMcpAccessBroker? Access => accounts as IMcpAccessBroker;
+
+    public Task<IReadOnlyList<McpAccountChoice>> ReadServerAccountsAsync(string serverId, CancellationToken token) =>
+        accounts is WindowsMcpAccounts managed ? managed.ReadServerAccountsAsync(serverId, token) : ReadAccountsAsync(token);
 
     public Task<IMcpProcessPreparation> PrepareStdioAsync(McpConnectionIdentity identity, CancellationToken token) =>
         launch?.PrepareAsync(identity, time, token)
@@ -60,9 +73,7 @@ public sealed class WindowsMcpConnectionBroker : IMcpConnectionBroker
             admission.Token.ThrowIfCancellationRequested();
             var addresses = await resolve(account.Destination.Address.IdnHost, admission.Token).ConfigureAwait(false);
             admission.Token.ThrowIfCancellationRequested();
-            if (addresses.Length == 0 || addresses.Any(address => !WebPageNetworkPolicy.IsPublic(address)))
-            { throw new InvalidOperationException("The MCP destination has no exclusively public DNS binding."); }
-            var pinned = addresses.Distinct().Select(CloneAddress).ToArray();
+            var pinned = Pin(addresses);
             await RequireCurrentAsync(lease, account, admission.Token).ConfigureAwait(false);
             admission.Token.ThrowIfCancellationRequested();
             handler = createHandler(account.Destination, pinned);
@@ -94,6 +105,22 @@ public sealed class WindowsMcpConnectionBroker : IMcpConnectionBroker
 
     internal static IPAddress CloneAddress(IPAddress address) => address.AddressFamily == AddressFamily.InterNetworkV6
         ? new(address.GetAddressBytes(), address.ScopeId) : new(address.GetAddressBytes());
+
+    private static IPAddress[] Pin(IPAddress[] addresses)
+    {
+        if (addresses.Length == 0 || addresses.Any(address => !WebPageNetworkPolicy.IsPublic(address)))
+        { throw new InvalidOperationException("The MCP destination has no exclusively public DNS binding."); }
+        return addresses.Distinct().Select(CloneAddress).ToArray();
+    }
+
+    internal static async Task<HttpMessageHandler> CreatePinnedHandlerAsync(McpEndpoint endpoint, CancellationToken token)
+    {
+        IPAddress[] addresses;
+        try { addresses = await Dns.GetHostAddressesAsync(endpoint.Address.IdnHost, token).ConfigureAwait(false); }
+        catch (SocketException error) { throw new IOException("The MCP destination could not be resolved.", error); }
+        token.ThrowIfCancellationRequested();
+        return CreateHandler(endpoint, Pin(addresses));
+    }
 
     internal static SocketsHttpHandler CreateHandler(McpEndpoint endpoint, IReadOnlyList<IPAddress> addresses) => new()
     {

@@ -3,7 +3,7 @@ using System.Collections.Immutable;
 
 namespace Kora.Core.Mcp;
 
-/// <summary>A single owned authenticated transport. Identity reports are observations, not grants.</summary>
+/// <summary>A single owned transport. Identity reports are observations, not grants.</summary>
 public interface IMcpConnection : IAsyncDisposable
 {
     McpConnectionIdentity Identity => new(Account);

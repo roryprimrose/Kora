@@ -333,9 +333,10 @@ public sealed partial class McpServerConfigurationService : IDisposable
                 var hasCommand = server.Value.TryGetProperty("command", out var command)
                     && command.ValueKind == JsonValueKind.String
                     && !string.IsNullOrWhiteSpace(command.GetString());
+                Uri? parsed = null;
                 var hasUrl = server.Value.TryGetProperty("url", out var url)
                     && url.ValueKind == JsonValueKind.String
-                    && Uri.TryCreate(url.GetString(), UriKind.Absolute, out var parsed)
+                    && Uri.TryCreate(url.GetString(), UriKind.Absolute, out parsed)
                     && parsed.Scheme is "http" or "https";
                 if (hasCommand == hasUrl)
                 {
@@ -352,7 +353,7 @@ public sealed partial class McpServerConfigurationService : IDisposable
                     server.Name,
                     hasCommand ? "stdio" : "http",
                     Path.GetFileName(path),
-                    includedServerIds.Contains(id, StringComparer.Ordinal)));
+                    includedServerIds.Contains(id, StringComparer.Ordinal)) { IsHttps = parsed?.Scheme is "https" });
             }
         }
         catch (JsonException exception)

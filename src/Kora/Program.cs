@@ -437,8 +437,15 @@ internal static class Program
         services.AddSingleton<Kora.Application.Definitions.CustomizationAuthoringService>();
         services.AddSingleton<McpServerConfigurationService>();
         services.AddSingleton<Kora.Windows.Mcp.WindowsMcpLaunchAuthority>();
-        services.AddSingleton<Kora.Core.Mcp.IMcpConnectionBroker>(provider => new Kora.Windows.Mcp.WindowsMcpConnectionBroker(
-            provider.GetRequiredService<Kora.Windows.Mcp.WindowsMcpLaunchAuthority>()));
+        services.AddSingleton<Kora.Core.Mcp.IMcpConnectionBroker>(provider =>
+        {
+            var configuration = provider.GetRequiredService<McpServerConfigurationService>();
+            return new Kora.Windows.Mcp.WindowsMcpConnectionBroker(
+                provider.GetRequiredService<Kora.Windows.Mcp.WindowsMcpLaunchAuthority>(), paths,
+                provider.GetRequiredService<ISecurityAuditLog>(), () => configuration.Load()
+                    .Where(server => server.IsIncluded && server.IsHttps)
+                    .Select(server => (server.Id, configuration.SourceControlRevision(server.Id))));
+        });
         services.AddSingleton(new Kora.Application.Mcp.McpReadOnlyPolicy([]));
         services.AddSingleton<Kora.Application.Definitions.InstructionRevisionCatalogue>();
         services.AddKeyedSingleton<Kora.Application.Definitions.InstructionRevisionCatalogue>(ArtifactKind.Prompt,

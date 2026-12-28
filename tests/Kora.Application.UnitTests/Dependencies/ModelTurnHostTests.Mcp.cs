@@ -1142,7 +1142,12 @@ public sealed partial class ModelTurnHostTests
                 InvocationReview = review;
             }
             if (Fault is "io") { throw new IOException("synthetic approval storage unavailable"); }
-            if (review.Identity.Stdio is null)
+            if (review.Identity.Account is { IsPublic: true })
+            {
+                review.NativeText.Should().Contain("Credential-free profile: Public access")
+                    .And.Contain("https://example.com/mcp").And.NotContain("Delegated account:");
+            }
+            else if (review.Identity.Stdio is null)
             { review.NativeText.Should().Contain("Test delegated user").And.Contain("https://example.com/mcp"); }
             else
             { review.NativeText.Should().Contain("Local stdio").And.Contain("server.exe"); }

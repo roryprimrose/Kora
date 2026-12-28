@@ -39,8 +39,9 @@ internal sealed partial class AutomationScheduler(AutomationLedger ledger, IAuto
         await using var timer = time.CreateTimer(_ => RequestCheck(), null, TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15));
         try
         {
-            await foreach (var _ in checks.Reader.ReadAllAsync(token).ConfigureAwait(false))
+            while (true)
             {
+                await checks.Reader.ReadAsync(token).ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
                 try { await ReconcileAsync(token).ConfigureAwait(false); }
                 catch (Exception error) when (IsOperational(error)) { SchedulingFailed(error.GetType().Name); }

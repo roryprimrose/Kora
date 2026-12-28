@@ -5,10 +5,10 @@ namespace Kora.Core.Storage;
 /// <summary>Content-free, one category per affected session, with live decisions first.</summary>
 public sealed class SessionAttentionDigest
 {
-    private SessionAttentionDigest(string text, string? compact = null)
+    private SessionAttentionDigest(string text, string compact)
     {
         Text = text;
-        Compact = compact ?? text;
+        Compact = compact;
     }
 
     public string Text { get; }

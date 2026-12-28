@@ -250,9 +250,11 @@ public sealed partial class ModelTurnHostTests
         var sent = copilot.Sends.Concat(claude.Sends).Single();
         sent.Origin.Should().Be(RequestOrigin.Scheduled);
         sent.Profile.Should().Be(run.Model);
+        // Each Claude tool round makes two physical requests (count_tokens, then messages); each is audited.
+        SecurityAuditOutcome[] transmission = [SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded];
         f.Audits.Where(item => string.Equals(item.ActionId, provider == ProviderService.Claude
             ? "model.claude.transmission" : "model.copilot.transmission", StringComparison.Ordinal)).Select(item => item.Outcome)
-            .Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+            .Should().Equal(provider == ProviderService.Claude ? [.. transmission, .. transmission] : transmission);
         f.HistoryReads.Should().Be(0);
         host.IsQuiescent.Should().BeTrue();
     }
@@ -581,11 +583,16 @@ public sealed partial class ModelTurnHostTests
 
     private sealed partial class Fixture : IScheduledConversationStore
     {
+        internal Action? DuringScheduledMatch { get; set; }
+
         public ValueTask<bool> MatchesScheduledIssueAsync(HostId<SessionIdentity> session, ProviderProfileTuple model,
-            ModelTurnReason reason, CancellationToken token) =>
-            ValueTask.FromResult(Retained is { Request.Origin: RequestOrigin.Scheduled, Execution: null,
+            ModelTurnReason reason, CancellationToken token)
+        {
+            DuringScheduledMatch?.Invoke();
+            return ValueTask.FromResult(Retained is { Request.Origin: RequestOrigin.Scheduled, Execution: null,
                     Outcome: ModelTurnOutcome.Unavailable } issue && issue.Request.SessionId == session && issue.Reason == reason
                 && SessionBaseline?.Read().For(model.Service) is { } original && AutomationDraft.SamePinnedModel(original, model));
+        }
 
         public ValueTask<ConversationSubmissionReceipt> RetainScheduledConversationAsync(HostRequest request,
             ProviderProfileTuple model, string body, Func<bool> admitted, CancellationToken token)

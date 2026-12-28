@@ -25,15 +25,13 @@ public sealed partial class ModelTurnHost
             : await registrationSource.ResolveAsync(model.Selection, profile, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         if (disposed || !scheduled.Current()) { return ModelTurnReason.HostAdmissionClosed; }
+        // Resolve admitted only an active service, so a hosted profile here is Copilot or Claude and needs its own adapter.
         return scheduled.ModelCurrent() && catalogue.IsCurrent(time.GetUtcNow())
             && registration is not null && registration.Selection == model.Selection
-            && registration.IsQualified(time.GetUtcNow()) && (profile.Service switch
-            {
-                ProviderService.Local => true,
-                ProviderService.Copilot => hostedReviews is not null && registration.Adapter is CopilotModelTurnAdapter,
-                ProviderService.Claude => hostedReviews is not null && registration.Adapter is ClaudeModelTurnAdapter,
-                _ => false,
-            }) ? ModelTurnReason.None : ModelTurnReason.QualificationPending;
+            && registration.IsQualified(time.GetUtcNow()) && (profile.Service == ProviderService.Local
+                || hostedReviews is not null && (profile.Service == ProviderService.Copilot
+                    ? registration.Adapter is CopilotModelTurnAdapter : registration.Adapter is ClaudeModelTurnAdapter))
+            ? ModelTurnReason.None : ModelTurnReason.QualificationPending;
     }
 
     internal async Task<ModelTurnAdmission> AdmitScheduled(Hosting.ScheduledConversation scheduled,

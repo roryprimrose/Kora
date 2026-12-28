@@ -60,12 +60,11 @@ public sealed partial class MainViewModel : ISessionAnswerPlayback
     private async Task<string> ReadAttentionOnceAsync(SessionAttentionItem item, SessionAttentionContent content,
         Func<bool> admitted, Func<CancellationToken, Task> validate, CancellationToken token)
     {
-        string? outcome = null;
-        await uiDispatcher.InvokeAsync(async () =>
-        {
-            outcome = await ReadRetainedOnceAsync(content, item.Revision, admitted, validate, attention: true, token);
-        });
-        return outcome ?? throw new InvalidOperationException("The playback window closed.");
+        Task<string>? read = null;
+        // IUiDispatcher completes only after the delegate and its returned task complete.
+        await uiDispatcher.InvokeAsync(() => read = ReadRetainedOnceAsync(content, item.Revision, admitted, validate,
+            attention: true, token));
+        return await read!;
     }
 
     private async Task<string> ReadRetainedOnceAsync(SessionAttentionContent source, long revision, Func<bool> admitted,

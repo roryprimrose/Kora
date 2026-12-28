@@ -37,7 +37,8 @@ public sealed partial class AutomationConversationService : IAsyncDisposable
     private DateTimeOffset expires;
     private bool disposed;
 
-    internal delegate Task<ProviderProfileTuple?> ResolveModel(SessionWorkspaceEntry? source, RequestOrigin origin,
+    /// <summary>Resolves the bound model a new automation would use: the chat's model, or the default for new chats.</summary>
+    public delegate Task<ProviderProfileTuple?> ResolveModel(SessionWorkspaceEntry? source, RequestOrigin origin,
         Func<bool> eligible, CancellationToken token);
     internal delegate Task<bool> FocusQuestion(HostQuestionKey key, Func<bool> eligible,
         Func<Task<bool>> validate, CancellationToken token);
@@ -52,31 +53,26 @@ public sealed partial class AutomationConversationService : IAsyncDisposable
             Source == source && Origin == origin && ControlRevision == controlRevision && SourceCurrent?.Invoke() != false;
     }
 
-    public AutomationConversationService(IAutomationService automations, ISessionWorkspaceStore store,
-        ISessionRoutingControlStore sessions, HostTaskCoordinator tasks, ISessionWorkspaceAccess access,
-        SessionWorkspaceService workspace, SessionConversationService conversation, ISecurityAuditLog audit,
-        TimeProvider time, ILogger<AutomationConversationService> logger,
-        SessionProviderProfileConfigurationService profiles, ProviderProfileConfigurationService defaults)
-        : this(automations, store, sessions, tasks, access, workspace, conversation, audit, time, logger,
-            async (source, origin, eligible, token) =>
+    public static ResolveModel ResolveFrom(SessionProviderProfileConfigurationService profiles,
+        ProviderProfileConfigurationService defaults, TimeProvider time) =>
+        async (source, origin, eligible, token) =>
+        {
+            if (source is null)
             {
-                if (source is null)
-                {
-                    var model = defaults.Get().Effective;
-                    return model is not null && defaults.CachedDisplay is { } snapshot
-                        ? ProviderProfileRules.Bind(model, snapshot.Observation.For(model.Service), time.GetUtcNow()) : null;
-                }
-                var draft = await profiles.Inspect(source.Authority.SessionId, origin, eligible, token).ConfigureAwait(false);
-                try
-                {
-                    return draft.Saved.Session == source.Authority && draft.Catalogue is { } catalogue
-                        ? ProviderProfileRules.Bind(draft.Effective, catalogue, time.GetUtcNow()) : null;
-                }
-                finally { profiles.Discard(draft); }
-            })
-    { }
+                var model = defaults.Get().Effective;
+                return model is not null && defaults.CachedDisplay is { } snapshot
+                    ? ProviderProfileRules.Bind(model, snapshot.Observation.For(model.Service), time.GetUtcNow()) : null;
+            }
+            var draft = await profiles.Inspect(source.Authority.SessionId, origin, eligible, token).ConfigureAwait(false);
+            try
+            {
+                return draft.Saved.Session == source.Authority && draft.Catalogue is { } catalogue
+                    ? ProviderProfileRules.Bind(draft.Effective, catalogue, time.GetUtcNow()) : null;
+            }
+            finally { profiles.Discard(draft); }
+        };
 
-    internal AutomationConversationService(IAutomationService automations, ISessionWorkspaceStore store,
+    public AutomationConversationService(IAutomationService automations, ISessionWorkspaceStore store,
         ISessionRoutingControlStore sessions, HostTaskCoordinator tasks, ISessionWorkspaceAccess access,
         SessionWorkspaceService workspace, SessionConversationService conversation, ISecurityAuditLog audit,
         TimeProvider time, ILogger<AutomationConversationService> logger, ResolveModel resolve)
@@ -265,7 +261,7 @@ public sealed partial class AutomationConversationService : IAsyncDisposable
         catch (Exception exception) when (exception is InvalidDataException or ConversationCredentialException)
         { return new("I couldn't validate the automation. Check its name, prompt, time and model in Automations. Leave out credentials.", false); }
         var future = proposal.Action is AutomationAction.Create or AutomationAction.Edit or AutomationAction.Resume;
-        var next = future ? draft.Schedule.NextAfter(time.GetUtcNow()) : existing?.NextUtc;
+        var next = future ? draft.Schedule.NextAfter(time.GetUtcNow()) : existing!.NextUtc;
         if (future && next is null)
         { return new("That time has passed. Choose a future time in Automations or ask again with a later time.", false); }
         if (proposal.Action == AutomationAction.Skip && (existing!.Paused || existing.MissedUtc is null && next is null))

@@ -51,8 +51,6 @@ public sealed class AutomationDispatcher(SessionConversationService conversation
             // Until the execution transaction starts, this request cannot have reached the provider.
             return new(scheduled.DispatchAttempted ? AutomationRunStatus.Uncertain : AutomationRunStatus.NotSubmitted);
         }
-        catch (OperationCanceledException) when (!scheduled.DispatchAttempted && cancellationToken.IsCancellationRequested)
-        { return new(AutomationRunStatus.NotSubmitted); }
         catch (InvalidOperationException) when (!scheduled.DispatchAttempted && (!scheduled.Current() || !conversations.ScheduledHostOpen))
         { return new(AutomationRunStatus.NotSubmitted); }
     }

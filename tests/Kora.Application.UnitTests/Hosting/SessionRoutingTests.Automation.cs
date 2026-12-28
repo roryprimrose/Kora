@@ -265,10 +265,10 @@ string.Equals(reason, "question", StringComparison.Ordinal) ? SessionAttentionKi
     }
 
     internal static (AutomationConversationService Service, SessionWorkspaceEntry Source, HostQuestionKey Question,
-        Action Replace, List<ConversationMessage> Messages) CreateAutomationQuestion()
+        Action Replace, List<ConversationMessage> Messages) CreateAutomationQuestion(Action<SecurityAuditEvent>? audited = null)
     {
         var f = new Fixture();
-        var scheduler = new Scheduler();
+        var scheduler = new Scheduler { Audited = audited };
         var target = f.Entries[1];
         var key = new HostQuestionKey(new(new(Guid.NewGuid()), target.Authority.SessionId, new(Guid.NewGuid()),
             RequestOrigin.LocalUi), new(Guid.NewGuid()), new(1));
@@ -324,14 +324,22 @@ string.Equals(reason, "question", StringComparison.Ordinal) ? SessionAttentionKi
         public event EventHandler? Changed { add { } remove { } }
         internal AutomationConversationService Bind(Fixture f, TimeProvider? clock = null) =>
             new(this, f, f, new(f), f, f.Workspace, f.Conversation, this, clock ?? Time,
-                NullLogger<AutomationConversationService>.Instance, static (_, _, _, _) => Task.FromResult<ProviderProfileTuple?>(Model));
+                NullLogger<AutomationConversationService>.Instance, (_, _, _, _) => Task.FromResult(Resolved));
+        internal ProviderProfileTuple? Resolved { get; set; } = Model;
+        internal IReadOnlyList<AutomationEntry>? Entries { get; set; }
+        internal Action? BeforeList { get; set; }
         public void Write(SecurityAuditEvent auditEvent)
         {
             if (FailTerminal && auditEvent.Outcome != SecurityAuditOutcome.Requested) { throw new IOException("No audit."); }
             Events.Add(auditEvent);
+            Audited?.Invoke(auditEvent);
         }
-        public Task<IReadOnlyList<AutomationEntry>> ListAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<AutomationEntry>>([Entry]);
+        internal Action<SecurityAuditEvent>? Audited { get; init; }
+        public Task<IReadOnlyList<AutomationEntry>> ListAsync(CancellationToken cancellationToken)
+        {
+            BeforeList?.Invoke();
+            return Task.FromResult(Entries ?? [Entry]);
+        }
         public Task<AutomationResult> ApplyAsync(AutomationChange change, CancellationToken cancellationToken)
         {
             change.Eligible!().Should().BeTrue();
@@ -357,13 +365,19 @@ string.Equals(reason, "question", StringComparison.Ordinal) ? SessionAttentionKi
             ValueTask.FromResult<IReadOnlySet<Guid>>(Messages.Select(message => message.Request.SessionId.Value).ToHashSet());
         public ValueTask<IReadOnlyList<SessionAttentionItem>> ReadAttentionAsync(CancellationToken token) =>
             ValueTask.FromResult<IReadOnlyList<SessionAttentionItem>>(Attention);
+        internal List<SessionAttentionAction> Changes { get; } = [];
         public ValueTask<SessionAttentionContent> ReadAttentionContentAsync(SessionAttentionItem item, CancellationToken token) =>
-            throw new NotSupportedException();
+            ValueTask.FromResult(new SessionAttentionContent(new(new(item.ItemId), item.Target.Authority.SessionId,
+                new(Guid.NewGuid()), RequestOrigin.LocalUi), "Report text"));
         public ValueTask<bool> RecordNoticeAsync(ModelTurnProvenance execution, HostRevision generation, string message,
             Func<bool> admitted, CancellationToken token) => throw new NotSupportedException();
         public ValueTask RecordDeliveryAsync(ConversationMessage message, ReplyDelivery delivery, CancellationToken token) =>
             throw new NotSupportedException();
         public ValueTask<bool> ChangeAttentionAsync(HostRequest control, SessionAttentionItem item,
-            SessionAttentionAction action, Func<bool> admitted, CancellationToken token) => throw new NotSupportedException();
+            SessionAttentionAction action, Func<bool> admitted, CancellationToken token)
+        {
+            Changes.Add(action);
+            return ValueTask.FromResult(admitted());
+        }
     }
 }

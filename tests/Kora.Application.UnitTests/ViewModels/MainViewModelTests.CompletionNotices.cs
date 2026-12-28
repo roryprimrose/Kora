@@ -4,11 +4,14 @@ using Kora.Application.Configuration.RegisteredSettings;
 using Kora.Application.Hosting;
 using Kora.Application.Interaction;
 using Kora.Application.UnitTests.Interaction;
+using Kora.Application.UnitTests.Configuration;
 using Kora.Core.Auditing;
+using Kora.Core.Configuration;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
 using Kora.Core.Storage;
+using Kora.Core.Voice;
 
 namespace Kora.Application.UnitTests.ViewModels;
 
@@ -24,14 +27,22 @@ public sealed partial class MainViewModelTests
     [InlineData("output-change")]
     [InlineData("visual-only")]
     [InlineData("locked")]
+    [InlineData("configured")]
+    [InlineData("dispatcher-fault")]
     public async Task FreshScheduledNotificationNeedsPrivateActivityAndCannotOpenCaptureOrReplay(string scenario)
     {
-        var f = await Fixture.CreateInitializedAsync();
+        await using var quiet = new QuietHoursConfigurationServiceTests.Fixture();
+        quiet.Preferences.Value = QuietHoursSchedule.Off;
+        var f = string.Equals(scenario, "configured", StringComparison.Ordinal)
+            ? await InitializeAsync(new Fixture(quietHoursConfiguration: quiet.Service, enablePlaybackVolume: true,
+                enableWindowsSpeechRate: true))
+            : await Fixture.CreateInitializedAsync();
         using var source = new LocalEventBrokerTests.Fixture();
         await using var broker = source.Create();
         var store = BindSessions(f);
         var target = store.Session;
         source.Session = target.Authority.SessionId;
+        f.ViewModel.ObservePrivateSessionInput(static () => true);
         f.ViewModel.BindLocalEvents(broker);
         if (f.ViewModel.IsVoiceEnabled) { await f.ViewModel.ToggleListeningCommand.ExecuteAsync(); }
         await f.ViewModel.ToggleListeningCommand.ExecuteAsync();
@@ -48,8 +59,18 @@ public sealed partial class MainViewModelTests
         if (string.Equals(scenario, "lost-foreground", StringComparison.Ordinal)) { f.Dispatcher.BeforeInvoke = () => foreground = false; }
         if (string.Equals(scenario, "pending-question", StringComparison.Ordinal)) { f.ViewModel.BindResponseReadDecisionGate(static () => false); }
         if (string.Equals(scenario, "output-change", StringComparison.Ordinal))
-        { f.Dispatcher.BeforeInvoke = () => f.ViewModel.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly; }
+        {
+            f.Dispatcher.BeforeInvoke = () =>
+            {
+                // The user changes output while the notice is queued; a scheduled origin may not make this change.
+                using var user = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Policy);
+                f.ViewModel.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly;
+                f.ViewModel.DefaultResponseMode.Should().Be(Kora.Core.Voice.ResponseOutputMode.VisualOnly);
+            };
+        }
         if (string.Equals(scenario, "visual-only", StringComparison.Ordinal)) { f.ViewModel.DefaultResponseMode = Kora.Core.Voice.ResponseOutputMode.VisualOnly; }
+        if (string.Equals(scenario, "dispatcher-fault", StringComparison.Ordinal))
+        { f.Dispatcher.BeforeInvoke = static () => throw new InvalidOperationException("The presentation dispatcher stopped."); }
         if (string.Equals(scenario, "locked", StringComparison.Ordinal))
         {
             PublishVoiceSession(f, Kora.Core.Platform.WindowsSessionState.Locked);
@@ -66,9 +87,64 @@ public sealed partial class MainViewModelTests
         }
         foreground = true;
         f.ViewModel.ObservePrivateSessionInput(() => foreground);
-        f.TextToSpeech.SpeakCalls.Should().Be(before + (string.Equals(scenario, "active", StringComparison.Ordinal) ? 1 : 0));
-        if (string.Equals(scenario, "active", StringComparison.Ordinal)) { f.TextToSpeech.SpokenText.Should().Be("AI notification: Leave for the train."); }
+        var spoken = scenario is "active" or "configured";
+        f.TextToSpeech.SpeakCalls.Should().Be(before + (spoken ? 1 : 0));
+        if (spoken)
+        {
+            f.TextToSpeech.SpokenText.Should().Be("AI notification: Leave for the train.");
+            f.ViewModel.CompletionNoticeStatus.Should().Contain("Read new AI notifications aloud: On");
+            f.ViewModel.SessionNoticeDisclosure.Should().Be(ConversationCompletionVoiceNotices.NoticeDisclosure);
+        }
         f.Voice.StartCalls.Should().Be(capture);
+        f.WindowActions.Should().BeEmpty();
+        f.Dispatcher.BeforeInvoke = null;
+        await f.ViewModel.DisposeAsync();
+    }
+
+    private static async Task<Fixture> InitializeAsync(Fixture fixture)
+    {
+        fixture.Voice.Microphones = [new MicrophoneDevice("0", "Headset")];
+        fixture.Voice.DefaultMicrophoneId = "0";
+        await fixture.ViewModel.InitializeAsync();
+        await fixture.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
+        await fixture.ViewModel.ToggleListeningCommand.ExecuteAsync();
+        await fixture.ViewModel.RefreshCommand.ExecuteAsync();
+        fixture.Voice.ResetInteractionState();
+        fixture.WindowActions.Clear();
+        return fixture;
+    }
+
+    [Theory]
+    [InlineData("spoken")]
+    [InlineData("off")]
+    public async Task AttentionDigestIsSpokenOnlyWhileNoticesAreOnForTheForegroundConversation(string scenario)
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        using var source = new LocalEventBrokerTests.Fixture();
+        await using var broker = source.Create();
+        var target = BindSessions(f).Session;
+        source.Session = target.Authority.SessionId;
+        f.ViewModel.BindLocalEvents(broker);
+        if (f.ViewModel.IsVoiceEnabled) { await f.ViewModel.ToggleListeningCommand.ExecuteAsync(); }
+        await f.ViewModel.ToggleListeningCommand.ExecuteAsync();
+        f.ViewModel.PublishForegroundConversationTarget(new(target, () => true));
+        if (string.Equals(scenario, "spoken", StringComparison.Ordinal))
+        {
+            using var root = HostActivity.BeginRoot(new(new(Guid.NewGuid()), source.Session, new(Guid.NewGuid()), RequestOrigin.LocalUi),
+                HostActivityLayer.Desktop, HostOperation.Policy);
+            await f.ViewModel.ChangeCompletionNoticesNativeAsync(source.Session, target.Authority.Generation, true, () => true, source.Token);
+        }
+        var digest = SessionAttentionDigest.Create([new(target, Guid.NewGuid(), 1, SessionAttentionKind.Notice)])!;
+        var before = f.TextToSpeech.SpeakCalls;
+        f.WindowActions.Clear();
+        await f.ViewModel.DeliverAttentionDigestAsync(digest, () => true, source.Token);
+        if (string.Equals(scenario, "spoken", StringComparison.Ordinal))
+        {
+            f.TextToSpeech.SpeakCalls.Should().Be(before + 1);
+            f.TextToSpeech.SpokenText.Should().Be(digest.Speech(Kora.Core.Configuration.SpokenSummaryLimits.Default));
+        }
+        else { f.TextToSpeech.SpeakCalls.Should().Be(before); }
+        f.Voice.StartCalls.Should().Be(0);
         f.WindowActions.Should().BeEmpty();
         await f.ViewModel.DisposeAsync();
     }

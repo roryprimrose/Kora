@@ -23,6 +23,9 @@ internal static class AutomationSchedulingComposition
         services.AddSingleton<AutomationLedger>();
         services.AddSingleton<AutomationScheduler>();
         services.AddSingleton<IAutomationService>(provider => provider.GetRequiredService<AutomationScheduler>());
+        services.AddSingleton(provider => AutomationConversationService.ResolveFrom(
+            provider.GetRequiredService<SessionProviderProfileConfigurationService>(),
+            provider.GetRequiredService<ProviderProfileConfigurationService>(), provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<AutomationConversationService>();
         return services;
     }

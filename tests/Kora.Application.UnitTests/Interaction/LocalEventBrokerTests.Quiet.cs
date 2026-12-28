@@ -29,6 +29,43 @@ public sealed partial class LocalEventBrokerTests
         broker.RoutineQuiet.Revision.Should().Be(1);
     }
 
+    [Theory]
+    [InlineData("unavailable")]
+    [InlineData("control")]
+    [InlineData("quiet")]
+    [InlineData("ineligible")]
+    [InlineData("rollback")]
+    [InlineData("current")]
+    public async Task NotificationSpeechStartsOnlyWhileTheBrokerAndItsClockStillAdmitIt(string scenario)
+    {
+        using var f = new Fixture();
+        await using var broker = f.Create();
+        switch (scenario)
+        {
+            case "unavailable":
+                f.OnSave = static () => throw new IOException("save failed");
+                await FluentActions.Awaiting(() => ChangeQuiet(f, broker, true)).Should().ThrowAsync<IOException>();
+                broker.IsAvailable.Should().BeFalse();
+                break;
+            case "control": f.CanControl = false; break;
+            case "quiet": await ChangeQuiet(f, broker, true); break;
+            case "rollback": f.Saved = LocalEventBrokerState.Empty(f.Time.Now.AddTicks(1)); break;
+        }
+        var starts = 0;
+        var attempt = () => broker.StartNewNoticeSpeechAsync(() => { starts++; return Task.CompletedTask; },
+            () => !string.Equals(scenario, "ineligible", StringComparison.Ordinal), f.Token);
+        if (string.Equals(scenario, "current", StringComparison.Ordinal))
+        {
+            await attempt();
+            starts.Should().Be(1);
+        }
+        else
+        {
+            await attempt.Should().ThrowAsync<OperationCanceledException>();
+            starts.Should().Be(0);
+        }
+    }
+
     private static async Task<RoutineNoticeQuietState> ChangeQuiet(Fixture f, LocalEventBroker broker,
         bool enabled, Func<bool>? native = null, long? revision = null, CancellationToken? token = null)
     {

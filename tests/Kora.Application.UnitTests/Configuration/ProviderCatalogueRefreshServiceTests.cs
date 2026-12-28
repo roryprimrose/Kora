@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Kora.Application.UnitTests.Configuration;
 
 [Collection("Host tracing")]
-public sealed class ProviderCatalogueRefreshServiceTests : IDisposable
+public sealed partial class ProviderCatalogueRefreshServiceTests : IDisposable
 {
     private readonly ActivityListener listener = new()
     {

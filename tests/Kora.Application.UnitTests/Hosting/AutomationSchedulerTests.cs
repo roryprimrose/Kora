@@ -15,12 +15,10 @@ using Kora.Core.Providers;
 using Kora.Core.Storage;
 using Kora.Testing;
 
-using Microsoft.Extensions.Logging.Abstractions;
-
 namespace Kora.Application.UnitTests.Hosting;
 
 [Collection("Host tracing")]
-public sealed class AutomationSchedulerTests : IDisposable
+public sealed partial class AutomationSchedulerTests : IDisposable
 {
     private static readonly DateTimeOffset Start = new(2026, 12, 27, 2, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset Due = Start.AddHours(1);
@@ -384,13 +382,23 @@ public sealed class AutomationSchedulerTests : IDisposable
                 [new(Choice.Model, "Model", ModelProviderSelection.OllamaCandidate,
                     [new(Choice.Reasoning, "Reasoning", true)], [new(Choice.Context, "Context", true)],
                     TestModelBindings.For("model", BindingVariant), Notice)]),
-            Clock, NullLogger<AutomationScheduler>.Instance);
+            Clock, Log);
+
+        internal SchedulerLog Log { get; } = new();
 
         public ValueTask<WorkSessionAuthorization> CreateAutomationControlAsync(HostRequest request, Func<bool> admitted,
             CancellationToken token) => CreateAudioControlSessionAsync(request, admitted, token);
 
-        public Task<IReadOnlyList<AutomationRecord>> ReadAutomationsAsync(CancellationToken token) =>
-            Task.FromResult<IReadOnlyList<AutomationRecord>>(Record is null ? [] : [Record]);
+        internal Func<Exception?>? ReadFailure { get; set; }
+        internal Func<AutomationWrite, Exception?>? CommitFailure { get; set; }
+        internal Func<Exception?>? DispatchFailure { get; set; }
+        internal Func<Exception?>? AuditFailure { get; set; }
+
+        public Task<IReadOnlyList<AutomationRecord>> ReadAutomationsAsync(CancellationToken token)
+        {
+            if (ReadFailure?.Invoke() is { } failure) { throw failure; }
+            return Task.FromResult<IReadOnlyList<AutomationRecord>>(Record is null ? [] : [Record]);
+        }
 
         public Task<AutomationRunStatus> RecoverAutomationRunAsync(HostId<SessionIdentity> session, CancellationToken token)
         {
@@ -402,6 +410,7 @@ public sealed class AutomationSchedulerTests : IDisposable
             Func<bool> admitted, CancellationToken token)
         {
             BeforeOperation?.Invoke();
+            if (CommitFailure?.Invoke(write) is { } failure) { throw failure; }
             if (!admitted()) { throw new InvalidOperationException("Revoked."); }
             write.ExpectedRevision.Should().Be(Record?.Entry.Revision ?? 0);
             request.SessionId.Should().Be(expected.SessionId);
@@ -418,6 +427,7 @@ public sealed class AutomationSchedulerTests : IDisposable
         public void Write(SecurityAuditEvent auditEvent)
         {
             if (FailRequestedAudit) { throw new IOException("Audit unavailable."); }
+            if (AuditFailure?.Invoke() is { } failure) { throw failure; }
             Audits.Add(auditEvent);
         }
 
@@ -426,6 +436,7 @@ public sealed class AutomationSchedulerTests : IDisposable
         {
             Record!.ClaimId.Should().Be(request.ClaimId);
             Dispatches.Add(request);
+            if (DispatchFailure?.Invoke() is { } failure) { throw failure; }
             using var registration = cancellationToken.Register(() => Cancelled.TrySetResult());
             Entered.TrySetResult();
             await BeforeBind.WaitAsync(cancellationToken);

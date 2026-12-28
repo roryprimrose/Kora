@@ -482,8 +482,32 @@ public sealed class ReadOnlyCapabilityRegistryTests : IDisposable
         ReadOnlyCapabilityRegistry.Serialize(reply).Length.Should().BeLessThanOrEqualTo(4096);
     }
 
+    [Theory]
+    [InlineData("current", CapabilityOutcome.Succeeded)]
+    [InlineData("owner-lost", CapabilityOutcome.Denied)]
+    [InlineData("other-request", CapabilityOutcome.Denied)]
+    public void ScheduledInvocationRequiresTheCurrentOwnerAndExactScheduledRequest(string change, CapabilityOutcome expected)
+    {
+        using var fixture = new Fixture();
+        var request = HostRequest.Create(RequestOrigin.Scheduled);
+        using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
+        var owner = new ScheduleOwner { CanDispatch = !string.Equals(change, "owner-lost", StringComparison.Ordinal) };
+        var scheduled = new Kora.Application.Hosting.ScheduledConversation(
+            string.Equals(change, "other-request", StringComparison.Ordinal) ? HostRequest.Create(RequestOrigin.Scheduled) : request,
+            new(Kora.Core.Providers.ProviderService.Local, new("local"), new(1), new("model"), new("low"), new("standard")), owner);
+
+        fixture.Registry.InvokeScheduled(scheduled, ReadOnlyCapabilityCatalog.Version, "{}", TestContext.Current.CancellationToken)
+            .Outcome.Should().Be(expected);
+    }
+
     private static HostActivity Root() =>
         HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Application, HostOperation.Request);
+
+    private sealed class ScheduleOwner : Kora.Core.Automations.IAutomationAdmission
+    {
+        public bool CanDispatch { get; init; }
+        public bool CanManage => false;
+    }
 
     private sealed class Fixture : IDisposable
     {

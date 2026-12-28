@@ -46,18 +46,14 @@ internal sealed class AutomationLedger(IAutomationStore store, ISessionWorkspace
             recorded = true;
             await store.CommitAutomationAsync(request, policy, write, eligible, token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (Exception exception)
         {
-            activity.Complete(HostOperationOutcome.Cancelled);
-            await tasks.RecordOutcomeAsync(intent, HostTaskState.Cancelled, CancellationToken.None).ConfigureAwait(false);
-            if (recorded) { audit.Write(requested.WithOutcome(SecurityAuditOutcome.Cancelled)); }
-            throw;
-        }
-        catch
-        {
-            activity.Complete(HostOperationOutcome.Unknown);
-            await tasks.RecordOutcomeAsync(intent, HostTaskState.Unknown, CancellationToken.None).ConfigureAwait(false);
-            if (recorded) { audit.Write(requested.WithOutcome(SecurityAuditOutcome.Unknown)); }
+            var cancelled = exception is OperationCanceledException;
+            activity.Complete(cancelled ? HostOperationOutcome.Cancelled : HostOperationOutcome.Unknown);
+            await tasks.RecordOutcomeAsync(intent, cancelled ? HostTaskState.Cancelled : HostTaskState.Unknown,
+                CancellationToken.None).ConfigureAwait(false);
+            if (recorded)
+            { audit.Write(requested.WithOutcome(cancelled ? SecurityAuditOutcome.Cancelled : SecurityAuditOutcome.Unknown)); }
             throw;
         }
         await tasks.RecordOutcomeAsync(intent, HostTaskState.Succeeded, CancellationToken.None).ConfigureAwait(false);

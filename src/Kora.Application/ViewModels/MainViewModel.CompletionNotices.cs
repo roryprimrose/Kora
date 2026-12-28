@@ -71,7 +71,7 @@ public sealed partial class MainViewModel
     {
         if (localEvents is not { } broker || !CanRevealPrivatePresentation || !foreground()) { return; }
         Volatile.Write(ref noticePresence, new(broker.CompletionSpeechClock.GetUtcNow(), foreground));
-        completionNotices?.Revalidate();
+        completionNotices!.Revalidate();
     }
 
     private void OnFreshSessionNotice(FreshSessionNotice notice)
@@ -90,9 +90,10 @@ public sealed partial class MainViewModel
     {
         var interaction = Volatile.Read(ref noticePresence);
         var target = Volatile.Read(ref foregroundConversationTarget);
-        var workspace = sessionCommands;
+        // The notice handler subscribes only after its store becomes the bound session command owner.
+        var workspace = sessionCommands!;
         if (disposed || completionNotices is not { ReadsNotifications: true } notices || localEvents is not { } broker
-            || interaction is null || target is null || workspace?.NoticeAdmission is not { } admission
+            || interaction is null || target is null || workspace.NoticeAdmission is not { } admission
             || notice.RecordedAt < interaction.At || notice.RecordedAt - interaction.At >= TimeSpan.FromSeconds(30))
         { return; }
         var revision = notices.Revision;

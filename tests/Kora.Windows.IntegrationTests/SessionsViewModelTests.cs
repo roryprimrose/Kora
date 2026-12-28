@@ -240,7 +240,7 @@ public sealed partial class SessionsViewModelTests
         source.Should().Contain("selection is passive").And.Contain("CanReadMemories").And.Contain("ReviewModelMemoryProposal")
             .And.Contain("NewConversation").And.Contain("ConfirmSessionRename").And.Contain("CancelSessionRename");
         source.Should().Contain("HistoryQuery").And.Contain("CanHistory").And.Contain("CanNextHistory")
-            .And.Contain("Past records are read-only");
+            .And.Contain("They're read-only; you can't answer or approve anything here");
         var code = Read("SessionInteractionView.Reviews.cs");
         code.Should().Contain("SelectWorkRecord").And.Contain("Key.Escape").And.NotContain("SubmitAsync")
             .And.NotContain("ApproveAsync").And.NotContain("Clipboard").And.NotContain("Reasoner");

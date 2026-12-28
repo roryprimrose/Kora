@@ -316,7 +316,7 @@ public sealed partial class AdaptiveInteractionTests
 
     private sealed class Fixture(bool voice = false, bool screenshots = false) : IDisposable
     {
-        internal NativeUxFixtureSession Native { get; } = new(Path.GetTempPath(), silentCaption: !voice, syntheticVoice: voice);
+        internal NativeUxFixtureSession Native { get; } = new(ScratchParent(), silentCaption: !voice, syntheticVoice: voice);
         internal NoAdmission Admission { get; } = new();
         internal SessionsWindowController Sessions { get; private set; } = null!;
         private ResponseWindowController? responses;
@@ -442,6 +442,13 @@ public sealed partial class AdaptiveInteractionTests
             responses?.Dispose();
             details?.Dispose();
             Native.Dispose();
+        }
+
+        private static string ScratchParent()
+        {
+            var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
+            Directory.CreateDirectory(parent);
+            return parent;
         }
 
         // The controller drops presented models without closing them, so their list reloads and close saves can

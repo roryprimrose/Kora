@@ -24,7 +24,7 @@ internal sealed class AgentRunSetView : UserControl, IDisposable
     internal sealed class RunPanel
     {
         internal TextBox Source { get; } = new() { PlaceholderText = "Existing user-owned .agent.md path", IsUndoEnabled = false };
-        internal TextBox Input { get; } = new() { AcceptsReturn = true, Height = 80, IsUndoEnabled = false };
+        internal TextBox Input { get; } = new() { AcceptsReturn = true, MinHeight = 44, MaxHeight = 80, IsUndoEnabled = false };
         internal ComboBox Targets { get; } = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
         internal TextBox Review { get; } = new() { IsReadOnly = true, AcceptsReturn = true, Height = 210, IsUndoEnabled = false };
         internal TextBox Result { get; } = new() { IsReadOnly = true, AcceptsReturn = true, Height = 120, IsUndoEnabled = false };

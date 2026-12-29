@@ -3,7 +3,6 @@ using Kora.Application.Configuration;
 using Kora.Application.Diagnostics;
 using Kora.Application.Infrastructure;
 using Kora.Application.Presentation;
-using Kora.Core;
 using Kora.Core.Auditing;
 using Kora.Core.Configuration;
 using Kora.Core.Hosting;
@@ -104,18 +103,22 @@ public sealed partial class MainViewModel
             var result = AuditRetentionState.Serialize(auditRetentionConfiguration.Get(), CallPolicyRevision,
                 command.Operation is AppearanceCommandOperation.Set or AppearanceCommandOperation.Reset ? saved ? "saved" : "denied" : "observed");
             if (IsSpeaking) { Transcript = result; }
-            else { PresentResponse(AssistantState.Information, "Future-only audit retention.", result, refreshOutput: false); }
+            else
+            {
+                PresentSettingResult(initiator, AuditRetentionCommand.OptionId, command.Operation, saved,
+                    "Future-only audit retention.", result);
+            }
         }
         catch (ArgumentOutOfRangeException)
         {
-            PresentAuditRetentionFailure("Choose exact integer audit days from 30 through 365.", "Enter a whole-number security record storage period from 30 through 365 days. Check the saved period before making another change.");
+            PresentAuditRetentionFailure(initiator, "Choose exact integer audit days from 30 through 365.", "Enter a whole-number security record storage period from 30 through 365 days. Check the saved period before making another change.");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException
             or OperationCanceledException or TimeoutException)
         {
             auditRetentionConfiguration!.HoldUnavailable();
             ApplicationLog.Error(logger, exception, "Configuring future-only audit retention");
-            PresentAuditRetentionFailure("Security record storage period not confirmed.",
+            PresentAuditRetentionFailure(initiator, "Security record storage period not confirmed.",
                 "In Settings > Logging, choose Refresh from the Keep security records menu before making another change.");
         }
         finally
@@ -125,11 +128,11 @@ public sealed partial class MainViewModel
         }
     }
 
-    private void PresentAuditRetentionFailure(string title, string error)
+    private void PresentAuditRetentionFailure(SecurityAuditInitiator initiator, string title, string error)
     {
         if (disposed) { return; }
         if (IsResponseInteractionPending || IsSpeaking) { Transcript = title + " " + error; }
-        else { ShowFailure(title, error); }
+        else { ShowSettingFailure(initiator, AuditRetentionCommand.OptionId, title, error); }
     }
 
     private async Task ExecuteAuditImpactPreviewAsync(AuditRetentionDays days, bool activationPrefixed,

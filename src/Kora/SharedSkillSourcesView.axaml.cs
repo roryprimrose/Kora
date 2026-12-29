@@ -85,19 +85,19 @@ internal sealed partial class SharedSkillSourcesView : UserControl, IDisposable
         order.ItemsSource = new[] { "Source order", "Name ascending (ordinal)", "Name descending (ordinal)" };
         order.SelectedIndex = 0;
         this.FindControl<Button>("SearchSharedPackages")!.Click += (_, _) => Search();
-        this.FindControl<Button>("ClearSharedSearch")!.Click += (_, _) =>
+        var query = this.FindControl<TextBox>("SharedQuery")!;
+        void ClearSearch()
         {
             RetireSearch();
-            this.FindControl<TextBox>("SharedQuery")!.Text = string.Empty;
+            query.Text = string.Empty;
             filter.SelectedIndex = 0;
             order.SelectedIndex = 0;
             Search();
-        };
-        foreach (var name in new[] { "SharedQuery" })
-        {
-            this.FindControl<TextBox>(name)!.PropertyChanged += (_, change) =>
-            { if (change.Property == TextBox.TextProperty) { RetireSearch(); } };
         }
+        this.FindControl<Button>("ClearSharedSearch")!.Click += (_, _) => ClearSearch();
+        SearchClear.Attach(query, "Clear shared search and restore All and source order", ClearSearch);
+        query.PropertyChanged += (_, change) =>
+        { if (change.Property == TextBox.TextProperty) { RetireSearch(); } };
         filter.SelectionChanged += (_, _) => RetireSearch();
         order.SelectionChanged += (_, _) => RetireSearch();
         KeyDown += (_, args) => { if (args.Key == Key.Escape && !args.Handled) { CloseRequested?.Invoke(this, EventArgs.Empty); args.Handled = true; } };

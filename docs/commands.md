@@ -46,6 +46,11 @@ existing commands. Commands with effects keep their existing reviews and
 confirmations; type ordinary messages carefully. `/` and assistant-name commands
 still work. Kora keeps ordinary command replies in that session. [Automation reviews](#manage-automations) are temporary.
 
+You can ask **What can you do?** in a new session without choosing a model.
+If Kora can't confirm the help reply, reopen the session and check for it
+before asking again. For commands that can change something, also check the
+affected item before repeating the command.
+
 Only the complete phrase or alias matches; words inside a longer message do not
 become commands. Other text is sent to the session's model. If no model is on or
 available for that session, Kora keeps your unsent text and offers
@@ -122,7 +127,7 @@ In a session's message box, start with your assistant name, for example `Kora, s
 - `show setting settings.speech-audio.output.windows-rate`
 - `show settings.appearance.presence.show`
 - `show settings for Reduced motion`
-- `view setting reading text size`
+- `view setting app text size` (also `view setting reading text size`)
 - `open setting playback volume`
 
 For activated voice, use the same command after your current assistant name.

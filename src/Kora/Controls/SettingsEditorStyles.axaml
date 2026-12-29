@@ -4,29 +4,30 @@
     <Setter Property="HorizontalAlignment" Value="Left" />
   </Style>
   <StyleInclude Source="/Controls/ButtonStyles.axaml" />
+  <!-- Keep the full hit target and let larger text grow beyond it. -->
   <Style Selector="ComboBox, TextBox, NumericUpDown">
-    <Setter Property="MinHeight" Value="30" />
-    <Setter Property="FontSize" Value="13" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Padding" Value="4,0" />
+    <Setter Property="FontSize" Value="{DynamicResource KoraSize12}" />
     <Setter Property="CornerRadius" Value="3" />
     <Setter Property="HorizontalAlignment" Value="Left" />
   </Style>
   <Style Selector="ComboBox">
     <Setter Property="MinWidth" Value="112" />
     <Setter Property="MaxWidth" Value="360" />
-    <Setter Property="Padding" Value="8,3" />
+    <Setter Property="Padding" Value="8,0,4,0" />
   </Style>
   <Style Selector="TextBox">
-    <Setter Property="MinWidth" Value="200" />
+    <Setter Property="MinWidth" Value="112" />
     <Setter Property="MaxWidth" Value="360" />
-    <Setter Property="Padding" Value="8,3" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
   <Style Selector="NumericUpDown">
-    <Setter Property="Padding" Value="8,3" />
+    <Setter Property="Padding" Value="0" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
   <Style Selector="NumericUpDown.seconds">
-    <Setter Property="Width" Value="120" />
+    <Setter Property="Width" Value="88" />
     <Setter Property="FormatString" Value="0.############################" />
     <Setter Property="ParsingNumberStyle" Value="Integer" />
     <Setter Property="ShowButtonSpinner" Value="True" />
@@ -45,6 +46,25 @@
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="MaxWidth" Value="Infinity" />
   </Style>
+  <!-- Choices start at the cog edge of the control column and grow to fit a longer label.
+       Device, voice and provider pickers set Stretch locally to use the whole column; stacked cards use the full row. -->
+  <Style Selector="Border.settings-card > Grid > ComboBox, Border.settings-card > Grid > StackPanel[(Grid.Column)=1] > ComboBox">
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="MaxWidth" Value="Infinity" />
+  </Style>
+  <!-- Short text entries sit at the cog edge like choices instead of filling the column. -->
+  <Style Selector="Border.settings-card > Grid > TextBox.short-entry">
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="Width" Value="144" />
+  </Style>
+  <Style Selector="Border.settings-card > Grid.narrow-settings-card > TextBox.short-entry">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="Width" Value="NaN" />
+    <Setter Property="MaxWidth" Value="Infinity" />
+  </Style>
+  <Style Selector="Border.settings-card > Grid.narrow-settings-card > ComboBox, Border.settings-card > Grid.narrow-settings-card > StackPanel > ComboBox">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+  </Style>
   <!-- Every settings slider shows its step markers, so the available stops are visible before dragging. -->
   <Style Selector="Border.settings-card Slider">
     <Setter Property="TickPlacement" Value="Outside" />
@@ -55,22 +75,23 @@
     <Setter Property="BorderBrush" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="CornerRadius" Value="4" />
-    <Setter Property="Margin" Value="-12,0" />
-    <Setter Property="Padding" Value="12,10,12,14" />
+    <!-- With the page spacing of 16, rows sit about 20 apart while the hover highlight keeps a little room. -->
+    <Setter Property="Margin" Value="-12,-2" />
+    <Setter Property="Padding" Value="12,4,12,6" />
   </Style>
   <Style Selector="Border.settings-card:pointerover">
     <Setter Property="Background" Value="{DynamicResource KoraSurfaceAltBrush}" />
   </Style>
   <Style Selector=":is(TextBlock).settings-description">
-    <Setter Property="FontSize" Value="12" />
-    <Setter Property="LineHeight" Value="17" />
+    <Setter Property="FontSize" Value="{DynamicResource KoraSize12}" />
+    <Setter Property="LineHeight" Value="{DynamicResource KoraSize17}" />
     <Setter Property="Foreground" Value="{DynamicResource KoraMutedForegroundBrush}" />
   </Style>
   <Style Selector="TextBlock.settings-title">
-    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontSize" Value="{DynamicResource KoraSize14}" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
-  <Style Selector="Border.settings-card > Grid.narrow-settings-card > TextBlock.settings-title">
+  <Style Selector="Border.settings-card > Grid > TextBlock.settings-title">
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
   <!-- An entry that cannot be saved stays red while hovered or focused. -->
@@ -109,8 +130,12 @@
     <Setter Property="StrokeLineCap" Value="Round" />
     <Setter Property="StrokeJoin" Value="Round" />
   </Style>
-  <Style Selector="ListBoxItem, ComboBoxItem">
+  <Style Selector="ListBoxItem">
     <Setter Property="MinHeight" Value="28" />
     <Setter Property="Padding" Value="8,4" />
+  </Style>
+  <Style Selector="ComboBoxItem">
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Padding" Value="8,2,6,2" />
   </Style>
 </Styles>

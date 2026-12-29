@@ -482,7 +482,8 @@ public sealed partial class ModelTurnHostTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task NativeRetryUsesTheActivePrefixAndPreservesEveryPhysicalOriginal(bool timedOut)
+    [InlineData(false, "  changed prompt\r\nsecond line  ")]
+    public async Task NativeRetryUsesTheActivePrefixAndPreservesEveryPhysicalOriginal(bool timedOut, string? edit = null)
     {
         using var f = NativeRetryFixture();
         var host = f.ConfiguredProfiles();
@@ -495,7 +496,8 @@ public sealed partial class ModelTurnHostTests
         var later = timedOut ? null : await service.SubmitAsync(target, "later excluded prompt", static () => true, Token);
         using var root = f.Root();
 
-        var review = await service.ReviewNativeRetryAsync(target, original.Message, static () => true, Token);
+        var review = await service.ReviewNativeRetryAsync(target, original.Message, static () => true, Token, edit);
+        review.Body.Should().Be(edit ?? original.Message.Body);
         review.Included.Should().Be(2);
         review.Omitted.Should().Be(0);
         review.Ineligible.Should().Be(0);
@@ -504,7 +506,9 @@ public sealed partial class ModelTurnHostTests
         review.Model.Should().Contain("exact-model");
         var retried = await service.ConfirmNativeRetryAsync(review, Token);
 
-        retried.Message.Body.Should().Be(original.Message.Body);
+        retried.Message.Body.Should().Be(review.Body);
+        using var sent = System.Text.Json.JsonDocument.Parse(f.Adapter.Wire!);
+        sent.RootElement.GetProperty("UserRequest").GetString().Should().Be(review.Body);
         retried.Message.Request.Should().NotBe(original.Message.Request);
         retried.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
         Encoding.UTF8.GetString(f.Adapter.Wire!).Should().Contain(prefix.Message.Body).And.NotContain("later excluded prompt");
@@ -516,6 +520,7 @@ public sealed partial class ModelTurnHostTests
         await service.Invoking(value => value.ConfirmNativeRetryAsync(review, Token)).Should().ThrowAsync<InvalidOperationException>();
         await service.SubmitAsync(target, "ordinary next prompt", static () => true, Token);
         Encoding.UTF8.GetString(f.Adapter.Wire!).Should().Contain(prefix.Message.Body).And.NotContain("later excluded prompt");
+        if (edit is not null) { Encoding.UTF8.GetString(f.Adapter.Wire!).Should().Contain("changed prompt").And.NotContain(original.Message.Body); }
         f.PendingRecords.Should().HaveCount(timedOut ? 4 : 5);
     }
 
@@ -547,6 +552,9 @@ public sealed partial class ModelTurnHostTests
     [InlineData("later-task-missing")]
     [InlineData("later-task-nonterminal")]
     [InlineData("manual-hold")]
+    [InlineData("scheduled")]
+    [InlineData("unknown")]
+    [InlineData("later-unknown")]
     public async Task NativeRetryRefusesUnconfirmedOrChangedOriginalAndSuffixWithoutDispatch(string fault)
     {
         using var f = NativeRetryFixture();
@@ -556,6 +564,19 @@ public sealed partial class ModelTurnHostTests
         var source = await service.SubmitAsync(target, "original prompt", static () => true, Token);
         var later = await service.SubmitAsync(target, "later prompt", static () => true, Token);
         var selected = source.Message;
+        if (fault is "scheduled")
+        {
+            var scheduled = new HostRequest(selected.Request.RequestId, selected.Request.SessionId, selected.Request.TaskId, RequestOrigin.Scheduled);
+            selected = selected with { Request = scheduled };
+            f.PendingRecords[scheduled.RequestId] = source with { Message = selected };
+        }
+        if (fault is "unknown" or "later-unknown")
+        {
+            var affected = fault is "unknown" ? source : later;
+            var unknown = affected.Message with { Outcome = ModelTurnOutcome.Unknown, Reason = ModelTurnReason.ProviderOutcome, AssistantResponse = null };
+            f.PendingRecords[unknown.Request.RequestId] = new(unknown, new(unknown.Request, affected.Task.Revision, HostTaskState.Unknown));
+            if (fault is "unknown") { selected = unknown; }
+        }
         if (fault is "inactive") { selected = selected with { Revision = 2 }; }
         if (fault is "unsupported") { f.NativeRetrySupported = false; }
         if (fault is "done") { target = target with { Authority = target.Authority with { IsActive = false } }; }
@@ -946,7 +967,7 @@ public sealed partial class ModelTurnHostTests
 
         public async ValueTask<ConversationRetryRetention> RetainConversationRetryAsync(HostRequest request,
             SessionWorkspaceEntry target, ConversationPathHead expected, ConversationMessageReference source,
-            Func<bool> admitted, CancellationToken token)
+            Func<bool> admitted, CancellationToken token, string? editedBody = null)
         {
             if (PendingRecords.TryGetValue(request.RequestId, out var existing)) { return new(existing, false); }
             var path = await ReadConversationPathAsync(target.Authority.SessionId, token);
@@ -955,7 +976,7 @@ public sealed partial class ModelTurnHostTests
             { throw new InvalidOperationException("The fake store's exact active path changed before retention."); }
             var original = PendingRecords[source.Request.RequestId].Message;
             var receipt = await RetainConversationMessageAsync(request, target.Authority.Generation,
-                target.Metadata?.Revision.Value ?? 0, original.Body, admitted, token);
+                target.Metadata?.Revision.Value ?? 0, editedBody ?? original.Body, admitted, token);
             NativeLinks.Add(new(request, target.Authority.Generation, receipt.Message.Sequence, source,
                 index == 0 ? null : path.Active[index - 1], path.Head));
             return new(receipt, !NativeRetryAlreadyCommitted);

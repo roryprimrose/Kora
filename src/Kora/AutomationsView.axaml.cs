@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -46,6 +47,7 @@ internal sealed partial class AutomationsView : UserControl, IDisposable
         this.time = time;
         this.navigate = navigate;
         InitializeComponent();
+        Viewport.SizeChanged += (_, args) => BodyFrame.Margin = BodyGutter(args.NewSize.Width);
         presentation = new(this, owner, () => access.CanInspect && host.CanRevealPrivatePresentation);
         presentation.PresentationChanged += OnPresentationChanged;
         DetachedFromVisualTree += (_, _) => Dispose();
@@ -76,6 +78,15 @@ internal sealed partial class AutomationsView : UserControl, IDisposable
 
     internal Task Operation { get; private set; } = Task.CompletedTask;
     private AutomationEntry? Selected => (Schedules.SelectedItem as ScheduleRow)?.Entry;
+
+    // Matches WorkbenchPaneHeader so the body starts under the heading icon.
+    private const double MaxBodyWidth = 800;
+
+    private static Thickness BodyGutter(double width)
+    {
+        var gutter = width < 460 ? 12 : 30;
+        return new(gutter, 8, Math.Max(gutter, width - gutter - MaxBodyWidth), 16);
+    }
 
     private void OnPresentationChanged(object? sender, EventArgs args)
     {

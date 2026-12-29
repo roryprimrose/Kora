@@ -116,10 +116,11 @@ public sealed partial class MainViewModelTests
             fixture.ViewModel.EnsureReaderTypographyAvailable();
             notified = true;
         };
-        fixture.ViewModel.ReaderTextScalePercent = 75;
+        fixture.ViewModel.ReaderTextScalePercentInput = 75;
         await fixture.ViewModel.AppearanceUpdate;
         notified.Should().BeTrue();
         fixture.ViewModel.ReaderTextScalePercent.Should().Be(75);
+        fixture.ViewModel.ReaderTextScalePercentInput.Should().Be(75);
     }
 
     [Fact]

@@ -38,7 +38,7 @@ public sealed partial class SessionsConversationTests
                 const string body = "  unchanged original failed input e\u0301\r\n  ";
                 model.ComposerBody = body;
                 await window.OpenRequestModelAsync();
-                model.LocalRequestModel = model.LocalRequestModels[0];
+                model.LocalRequestModel = model.LocalRequestModels.Single(item => item.Id.Value is "model");
                 model.LocalRequestReasoning = model.LocalRequestReasonings[0];
                 model.LocalRequestContext = model.LocalRequestContexts[0];
                 await model.ReviewLocalRequestProfileAsync();
@@ -48,7 +48,7 @@ public sealed partial class SessionsConversationTests
                 original.Outcome.Should().Be(ModelTurnOutcome.QuotaExceeded);
                 var policy = await f.Store.ReadProviderProfile(f.Request.SessionId, f.Token);
                 await ClickMessageAction(window.Chat, "TryOnDevice", original);
-                model.LocalRequestModel = model.LocalRequestModels[0];
+                model.LocalRequestModel = model.LocalRequestModels.Single(item => item.Id.Value is "model");
                 model.LocalRequestReasoning = model.LocalRequestReasonings[^1];
                 model.LocalRequestContext = model.LocalRequestContexts[^1];
                 model.ComposerBody = body;

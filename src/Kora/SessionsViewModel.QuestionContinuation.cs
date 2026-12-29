@@ -102,7 +102,8 @@ internal sealed partial class SessionsViewModel
             }
             if (PresentLive())
             {
-                conversationStatus = "This message's send could not be confirmed. Check its original conversation before sending it again.";
+                if (exception is ConversationSubmissionUnconfirmedException unconfirmed) { HoldUnconfirmedConversation(unconfirmed); }
+                else { SetConversationFailure("Kora couldn't confirm the request. Check this chat before sending again."); }
             }
             activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
         }

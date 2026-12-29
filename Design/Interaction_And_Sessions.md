@@ -15,14 +15,20 @@ Windows login sessions, voice capture generations, provider/SDK conversations, a
 
 ## Native retry from the active conversation
 
-An eligible, currently visible USER prompt offers **Retry**. Its inline review
-shows the unchanged prompt, current model/settings, included/omitted/ineligible
-history counts and the later messages leaving the active chat. **Cancel** changes
-nothing. **Retry message** consumes that review once, preserving independent
+An eligible, currently visible USER prompt offers **Retry** and **Edit**.
+Edit uses a separate volatile input; **Review changes** prepares the same
+native review as Retry with the exact edited text. Changing it retires that
+review. Commands use the normal composer, not this model-message route.
+The review shows the exact outgoing prompt, current model/settings, included/omitted/ineligible
+history counts and the old answer and later messages leaving the active chat.
+**Cancel** changes nothing. **Retry message** or **Send edited message**
+consumes that review once, preserving independent
 unsent text and obtaining fresh normal session, privacy, provider and permission
 admission.
 
 An accepted attempt has a new request/task/turn and audited backward-only lineage.
+The accepted path remains current even if the answer fails. A preflight refusal
+does not change it. An unconfirmed send requires inspection, not automatic replay.
 One bounded path fold supplies the native timeline and subsequent local/hosted
 model context. The model receives eligible history before the chosen prompt,
 never later messages as earlier context. All physical messages, original outcomes
@@ -68,9 +74,10 @@ mean an instruction is active.
 The consolidated store adds bounded retry-link and complete-attempt settlement
 tables after schema 24. The existing **100 total physical messages** includes
 inactive attempts; no pruning or capacity increase is introduced. Retention and
-disposition inventory the auxiliary rows. Their idle guards use the same exact
-settled/retired occupancy classification as pending admission and dispatch, without
-changing original Unknown task/audit bytes or the standalone legacy task guard.
+disposition inventory the auxiliary rows. Explicit session management and a
+distinct new native prompt have [separate eligibility checks](Security_Data_Flows.md#native-history-retry-boundaries)
+for an unconfirmed reply. Neither changes original Unknown task/audit bytes,
+automatic retention or the standalone legacy task guard.
 
 Only the actual owner may issue complete-I/O proof after provider termination,
 accepted callback drain and physical tool-binding closure. Read-only validation
@@ -190,18 +197,23 @@ Shared Details marks retained sources as historical, not current execution autho
 
 The [native content search owner](../src/Kora/SessionsViewModel.ContentSearch.cs)
 completes as-typed query -> matching accessible retained sessions -> deliberate
-selection -> exact occurrence count and previous/next matched-field scroll/focus.
+selection -> ordinary conversation for a title-only match or exact occurrence
+count and previous/next matched-field scroll/focus for a content match.
 This supports the approved independent-conversation/readable-result
 outcomes; storage permission, source validation and native presentation belong to
 the host, not a model, tool or semantic-search extension.
 
 Typing coalesces for 150 ms, then scans every retained metadata continuation
 across Active and Done sessions, regardless of the previous lifecycle filter.
-It searches retained USER messages, ASSISTANT answer bodies, and Kora command
-text/reply titles/reply bodies. Whole lexical words use shared OR matching, NFC
-normalization and invariant case; original UTF-16 offsets remain authoritative.
-Unsent composer text, permission decisions, audit, diagnostics and session names
-are not search fields. No eight-read, 25-match or current-list-page limit can
+One field searches saved session titles, retained USER messages, ASSISTANT answer bodies, and Kora command
+text/reply titles/reply bodies. The [live matcher](../src/Kora.Core/Conversation/SessionContentSearch.cs)
+keeps the shared query bounds but finds the complete literal anywhere, including
+inside words, using NFC and invariant case. Spaces and punctuation are literal.
+Candidate reads and nonoverlapping highlights use the same matcher and original
+UTF-16 offsets. Addressed conversation commands and activity search remain lexical.
+Each session appears once, even if title and content both match. Titles are not
+message occurrences. Unsent composer text, permission decisions, audit, diagnostics
+and session IDs are not search fields. No eight-read, 25-match or current-list-page limit can
 truncate the filtered set or selected session's occurrence count.
 
 Only one physical content reader runs at a time. An edited query cancels the
@@ -219,10 +231,11 @@ without substituting a newer record. Leading and command-only entries have
 their own anchors. The located field displays complete inert original text,
 including assistant source whose ordinary Markdown presentation transforms it.
 Highlight and focus target that original span, not transformed display offsets;
-viewport restoration cannot snap it to the latest message.
+viewport restoration cannot snap it to the latest message. A located search
+page is not the live tail and cannot clear an unseen answer indicator.
 
 Typing, cancelling and clearing never select, create, resume or switch a session.
-Clear restores the previous lifecycle filter without automatic chat selection.
+Emptying the field, **Clear search**, Escape or collapsing search restores the previous filter without automatic chat selection.
 Deliberate selection preserves each session's unsent composer. Existing message
 actions retain their original permissions; filtering or selecting never sends
 text, activates voice/model activity or approves a pending request.
@@ -373,7 +386,7 @@ conversations' unsent input intact; voluntary all-input discard retains its exis
 explicit scope ([discard/recovery regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.UnsentDiscard.cs)).
 
 The explicit native **Review unsent message once** action freezes the complete current composer input and exact Active conversation for a separate one-use Confirm or Cancel through the [existing request service](../src/Kora.Application/Hosting/SessionRequestCommandService.cs).
-It is available in Sessions, compact and the primary conversation; direct Send is unchanged. Review alone retains nothing, and Cancel keeps the unsent input.
+It is offered as an entry in compact Chat only; the expanded conversation's **More session actions** menu no longer lists it, and the same review remains the route for request-only model choices and permitted voice reviews. Direct Send is unchanged. Review alone retains nothing, and Cancel keeps the unsent input.
 Confirm clears only the unchanged original buffer after a real submission receipt and presents the original retained answer or truthful HOST failure.
 
 Input edits, selection changes, private/control retirement and replacement reviews cannot retarget or renew a captured decision. Cancellation during awaited review preparation fences late results without claiming a submission or resource cancellation.
@@ -766,7 +779,7 @@ Selection changes, closure, privacy loss, purged/removed/unknown or corrupt stat
 Inspection no longer runs maintenance. The replacement passive pre/post admission preserves confirmed retention-policy, ownership/privacy/call and verified copy-inventory checks.
 Due ordinary candidates without existing live/Unknown/question/control holds deny content inspection pending authoritative background maintenance; source authority revision changes suppress late results. Exact retention-status readback is non-content observation, not a cleanup bypass.
 This hold/status increment adds no apply-now, archive/delete, global default, direct typed/voice hold mutation or model descriptor. The later [single-conversation apply-now](User_Configuration.md#explicit-single-conversation-apply-now) is a distinct original-native operation.
-The existing exact-ID field also supports native **Read exact ID retention**, using canonical immutable-ID validation. It keeps retention status/review available when due-content inspection is held, without reading names/history/work or fabricating active/resume authority; removed/purged status remains nonmutable.
+The session search field no longer accepts IDs for retention. Selected-session retention and the separate exact-address retention commands remain independent of search; removed/purged status remains nonmutable.
 
 Maintained [actual SQLite controls](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteSessionRetentionControlTests.cs), [portable admission](../tests/Kora.Application.UnitTests/Hosting/SessionWorkspaceServiceTests.Retention.cs) and [headless native review](../tests/Kora.Windows.IntegrationTests/SessionsRetentionViewModelTests.cs) cover this subset.
 This does not qualify installed native/accessibility, forensic/full-copy deletion, general execution or full R12/RC acceptance.
@@ -862,9 +875,9 @@ claimed replaced by this increment.
 
 ### Delivered Passive Session-List Name and Exact-ID Search - 2026-10-10
 
-The [session list workflow](../src/Kora.Application/Hosting/SessionWorkspaceService.ListSearch.cs) supports bounded Browse, literal name substring, whole exact name and immutable exact session ID. Lifecycle and observed name availability remain ordinary filters; duplicate names do not confer identity or choose action/voice authority.
+The [metadata service](../src/Kora.Application/Hosting/SessionWorkspaceService.ListSearch.cs) supports bounded Browse, literal name substring, whole exact name and immutable exact session ID for internal callers. These are not modes of the [live search field](#cross-conversation-content-search-and-exact-match-navigation). Duplicate names do not confer identity or choose action/voice authority.
 
-Native generation, name-revision and Unicode-name-length query ranges are removed. Original metadata/name validation, full-row validation, optimistic source identity and private host admission remain authoritative. Explicit Search/Next reads; edits/Clear retire stale pages and selection without reading.
+Original metadata/name validation, full-row validation, optimistic source identity and private host admission remain authoritative. Metadata-only voice actions require their original focused target and cannot act on a live title/content query.
 
 Pages are bounded mutable keysets, not a historical or exhaustive inventory. Zero matches may have Next; omissions and changed/unavailable sources stay truthful. Names cannot retarget a session action or infer permission, and switching topics retains independent unsent input ([presentation](../src/Kora/SessionsViewModel.ListSearch.cs)).
 
@@ -923,9 +936,11 @@ admitted deletion routes in this increment.
 The Windows writer revalidates authoritative task/question state and a framed
 digest of all addressed live authority records and task revisions, not a
 bounded UI page. Unknown IDs, stale generations/metadata, any intervening
-addressed work (even if completed), pending questions including expired ones,
-nonterminal or Unknown work, lost ownership/privacy/call admission, missing or
-corrupt storage fail closed. It never cancels, reconciles or abandons work to
+addressed work (even if completed), questions owned by live tasks,
+nonterminal or unresolved Unknown work, lost ownership/privacy/call admission, missing or
+corrupt storage fail closed. Reviewed deletion of Active and Done sessions accepts
+the [same historical attempts](Security_Data_Flows.md#native-history-retry-boundaries)
+as explicit Done. It never cancels, reconciles or abandons work to
 make disposition eligible. Resolve supported pre-dispatch waits explicitly;
 general uncertain-effect disposition is unavailable.
 The desktop control gate consumes the existing `IsProtected` call policy,
@@ -1053,16 +1068,17 @@ ownership, unlocked privacy admission and unprotected known call policy,
 including its revision, must still hold at the authoritative commit.
 The consolidated authority lease/connection stays held through the single
 COMMIT; no second nested interaction lease is acquired. Apart from the fresh
-revision-1 control intent, nonterminal tasks and unresolved Unknowns block.
+revision-1 control intent and the host's own pending Details offer, nonterminal tasks and unresolved Unknowns block.
 The existing verified retry-cut rule still applies. Explicit Done and Restore
-also accept an [exact verified timeout](Decision_Register.md#explicit-done-and-restore-after-verified-timeouts---2026-12-27)
+also accept [verified historical attempts](Security_Data_Flows.md#native-history-retry-boundaries)
 without a retry. The [store](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ConversationRetry.cs)
 checks the original settlement and active history independently of the
 current lifecycle generation. A recovered dispatch with no complete settlement
-remains blocked. This changes neither pending admission nor deletion, automatic
-retention or reviewed apply-now. Pending questions
-also block, even when their deadline passed. Nothing is auto-abandoned or
-synthetically resolved to permit Done/resume. Unsupported work state or
+remains blocked. This changes neither pending admission, automatic
+retention nor reviewed apply-now. Explicit Done withdraws the host's Details
+prompt and cancels remaining questions of finished work in the same audited
+transaction. A question still waiting on a live task blocks even after expiry.
+No answer, approval or task success is inferred. Unsupported work state or
 corrupt/overflowed authority is refusal, not an empty idle result.
 
 The existing lifecycle transaction commits generation advancement, scoped
@@ -2128,13 +2144,23 @@ name validation and metadata operation for both Active and Done sessions.
 Eligible Active rows reserve space on the right for a **Mark done** tick shown
 on pointer hover or keyboard focus. Mark done and Restore session use one
 deliberate native gesture from the row, its menu or the selected conversation.
+Only **Mark done** requests an audited stop of the exact running answer and
+cancellation of the captured waiting messages without another confirmation.
+Keep the session Active during the physical join, revalidate the exact set and
+require terminal receipts before advancing generation. Keep all submitted text
+and cancellation history. A newer request never inherits the gesture.
 The original row acts by identity, not by switching selection. Ordinary unsent
 input stays with that row without a discard question. Held or uncertain input
 and pending reply bindings still block the change. Other sessions' input and
 group choices are unchanged. Neither
 action answers questions or replays work or permissions. A Done conversation
-remains readable with its composer disabled and a visible explicit Restore
-action. Expanded Done-only browsing selects the most
+remains readable. Its message box, Markdown preview, Tools, Send and send
+options are hidden so history gets the space, and its private unsent input is
+never shown. The footer keeps the existing permission, model, attachment and
+admitted push-to-talk controls without duplicates, and **Restore session**
+stays visible above the history. Restore shows the saved unsent input in an
+editable message box without sending it. Focus that would return to the hidden
+message box goes to **Restore session**, then the conversation. Expanded Done-only browsing selects the most
 recently used Done row without creating an Active replacement; an empty Done
 page stays empty. Active and compact automatic-selection behavior is unchanged.
 

@@ -47,7 +47,8 @@ internal static class ProviderProfileComposition
         services.AddSingleton<CopilotProviderCatalogue>();
         services.AddSingleton<HostedProviderCatalogue>();
         services.AddSingleton(provider => new ProviderCatalogueRefreshService(provider.GetRequiredService<HostedProviderCatalogue>(),
-            provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<ProviderCatalogueRefreshService>>()));
+            provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<ProviderCatalogueRefreshService>>())
+        { Discovery = new(provider.GetRequiredService<IPreferenceStore>()) });
         services.AddSingleton<IProviderCapabilityCatalogue>(provider => provider.GetRequiredService<ProviderCatalogueRefreshService>());
         services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(provider => provider.GetRequiredService<ProviderCatalogueRefreshService>());
         services.AddSingleton<CopilotModelProviderFactory>();

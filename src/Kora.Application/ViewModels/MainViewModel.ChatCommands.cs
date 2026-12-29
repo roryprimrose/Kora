@@ -69,6 +69,11 @@ public sealed partial class MainViewModel
 
     internal bool IsRetiredNewRequestCommand(string text) => RetiredNewRequestCommand.Matches(text, AssistantName);
 
+    internal bool IsBuiltInHelp(string text) => commandRouter.Match(text, AssistantName).Command?.Action == BuiltInAction.ShowHelp;
+
+    internal sealed class ChatCommandBusyException(string name)
+        : InvalidOperationException($"{name} is busy. The command was not run.");
+
     private void ReportRetiredNewRequestCommand()
     {
         if (!IsHostInputEligible) { return; }
@@ -112,7 +117,7 @@ public sealed partial class MainViewModel
         ArgumentNullException.ThrowIfNull(sourceCurrent);
         if (!IsChatCommand(text)) { return ChatCommandResult.NotACommand; }
         if (!sourceCurrent()) { throw new OperationCanceledException("The original chat command was retired."); }
-        if (!CanRunTypedText(text)) { throw new InvalidOperationException($"{AssistantName} is busy. The command was not run."); }
+        if (!CanRunTypedText(text)) { throw new ChatCommandBusyException(AssistantName); }
         var capture = new ChatCommandCapture(releaseUnmatched: true, keptInChat: true)
         { SourceCurrent = sourceCurrent, TypedActivityOpening = opening };
         chatCommandCapture.Value = capture;

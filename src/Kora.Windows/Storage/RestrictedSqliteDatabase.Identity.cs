@@ -41,7 +41,7 @@ internal sealed partial class RestrictedSqliteDatabase
             Convert.ToHexString(SHA256.HashData(database)), Convert.ToHexString(SHA256.HashData(journal)));
     }
 
-    internal byte[] ComputeDatabaseDigest()
+    internal byte[] ComputeDatabaseDigest(CancellationToken token = default)
     {
         VerifyFiles();
         using var stream = new FileStream(
@@ -51,8 +51,22 @@ internal sealed partial class RestrictedSqliteDatabase
             FileShare.ReadWrite,
             bufferSize: 1024 * 1024,
             FileOptions.SequentialScan);
-        var digest = SHA256.HashData(stream);
+        var digest = HashStream(stream, token);
         VerifyFiles();
         return digest;
+    }
+
+    internal static byte[] HashStream(FileStream stream, CancellationToken token)
+    {
+        if (!token.CanBeCanceled) { return SHA256.HashData(stream); }
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        Span<byte> buffer = stackalloc byte[8192];
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            var count = stream.Read(buffer);
+            if (count == 0) { return hash.GetHashAndReset(); }
+            hash.AppendData(buffer[..count]);
+        }
     }
 }

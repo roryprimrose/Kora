@@ -165,21 +165,44 @@ public sealed class WindowsSqliteSessionWorkspaceTests
     }
 
     [WindowsFact]
-    public async Task Unresolved_question_and_stale_generation_are_rejected_without_closing_records()
+    public async Task Done_cancels_only_a_finished_tasks_question_at_the_authorized_commit()
     {
         using var fixture = new InteractionStorageFixture();
         await fixture.InitializeAsync();
         var pending = await fixture.PresentAsync();
-        await FinishAsync(fixture, HostTaskState.Succeeded);
-        var service = Service(fixture, new());
+        var access = new Access();
+        var service = Service(fixture, access);
         var act = () => service.ChangeLifecycleAsync(fixture.Request.SessionId, new(1), false, RequestOrigin.LocalUi, fixture.Token);
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*unresolved*");
         (await fixture.Store.ReadQuestionsAsync(fixture.Request.SessionId, fixture.Token)).Single().Key.Should().Be(pending.Key);
-        // The original task cannot answer after terminal completion. No automatic abandonment
-        // or synthetic replacement question is introduced to make this session eligible.
+        await FinishAsync(fixture, HostTaskState.Succeeded);
+        var checkpoint = new InteractionTransactionCheckpoint { Commit = (_, _) => access.ControlRevision++ };
+        fixture.Reopen(checkpoint);
+        service = Service(fixture, access);
+        var audits = fixture.Count("security_audit_events");
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*commit boundary*");
+        checkpoint.Commit = null;
+        await service.Invoking(s => s.ChangeLifecycleAsync(fixture.Request.SessionId, new(2), false, RequestOrigin.LocalUi, fixture.Token))
+            .Should().ThrowAsync<InvalidOperationException>();
+        fixture.Count("security_audit_events").Should().Be(audits);
+        (await fixture.Store.ReadQuestionsAsync(fixture.Request.SessionId, fixture.Token)).Should().ContainSingle()
+            .Which.Should().BeEquivalentTo(pending);
         fixture.Time.Now = fixture.Time.Now.AddDays(1);
-        await act.Should().ThrowAsync<InvalidOperationException>();
-        (await fixture.Store.ReadQuestionsAsync(fixture.Request.SessionId, fixture.Token)).Single().Status.Should().Be(QuestionStatus.Pending);
+        var done = await act();
+        done.IsActive.Should().BeFalse();
+        fixture.Count("security_audit_events").Should().Be(audits + 1);
+        fixture.Reopen();
+        await fixture.Store.InitializeAsync(fixture.Token);
+        var closed = pending with { Key = pending.Key.Next(), Status = QuestionStatus.Cancelled };
+        (await fixture.Store.ReadQuestionsAsync(done.SessionId, fixture.Token)).Should().ContainSingle()
+            .Which.Should().BeEquivalentTo(closed);
+        (await fixture.Store.ReadGrantsAsync(fixture.Token)).Should().BeEmpty();
+        (await fixture.Tasks.ReadTaskAsync(pending.Key.Request.TaskId, fixture.Token))!.State.Should().Be(HostTaskState.Succeeded);
+        var restored = await Service(fixture, access).ChangeLifecycleAsync(done.SessionId, done.Generation, true,
+            RequestOrigin.LocalUi, fixture.Token);
+        restored.IsActive.Should().BeTrue();
+        (await fixture.Store.ReadQuestionsAsync(done.SessionId, fixture.Token)).Should().ContainSingle()
+            .Which.Should().BeEquivalentTo(closed);
     }
 
     [WindowsFact]

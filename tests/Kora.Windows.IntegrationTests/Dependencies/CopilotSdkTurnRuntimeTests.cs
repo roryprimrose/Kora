@@ -4,10 +4,12 @@ using System.Text.Json;
 using AwesomeAssertions;
 using Microsoft.Copilot;
 using Microsoft.Copilot.Rpc;
+using Kora.Core.Authorization.SessionPermission;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
+using Kora.Core.Storage;
 using Kora.Core.Tools;
 using Kora.Windows.Dependencies;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -426,7 +428,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests : IDisposable
         fixture.Runtime.IsQuiescent.Should().BeTrue();
     }
 
-    internal sealed class Fixture : ICopilotExecutionAccountSource
+    internal sealed class Fixture : ICopilotExecutionAccountSource, ISessionPermissionStore
     {
         internal HostRequest Request { get; }
         internal ModelTurnProvenance Provenance { get; }
@@ -442,6 +444,8 @@ public sealed partial class CopilotSdkTurnRuntimeTests : IDisposable
         internal bool ApproveTransmission { get; set; } = true;
         internal bool BypassTransmission { get; set; }
         internal Func<CancellationToken, ValueTask<bool>>? Review { get; set; }
+        internal Func<CancellationToken, ValueTask<bool>> Current { get; set; } = _ => ValueTask.FromResult(true);
+        internal HostRevision PermissionRevision { get; set; } = new(1);
         internal FakeNetwork Network { get; } = new();
         internal Func<string, string, CancellationToken, ValueTask<CapabilityReply>> Tool { get; set; } =
             (_, _, _) => ValueTask.FromResult(new CapabilityReply(CapabilityOutcome.Denied, "test-denied"));
@@ -456,7 +460,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests : IDisposable
             Provenance = new(new(Guid.NewGuid()), Request, ModelProviderSelection.CopilotCandidate);
             account = new(Profile, "selected-user", "synthetic-not-a-secret", @"Q:\owned\copilot-runtime.exe",
                 @"Q:\owned\working", @"Q:\owned\state", new Dictionary<string, string>(StringComparer.Ordinal), time.GetUtcNow().AddMinutes(10));
-            Runtime = new(this, time, NullLogger<CopilotSdkTurnRuntime>.Instance, options =>
+            Runtime = new(this, this, time, NullLogger<CopilotSdkTurnRuntime>.Instance, options =>
             { Options = options; return Client; }, () => Network);
             Client.BeforeSend = async token =>
             {
@@ -475,9 +479,18 @@ public sealed partial class CopilotSdkTurnRuntimeTests : IDisposable
 
         public ValueTask<CopilotExecutionAccount?> ResolveAsync(ProviderProfileTuple profile, CancellationToken cancellationToken) =>
             ValueTask.FromResult(AccountAvailable ? account : null);
+        public ValueTask<SessionPermissionPolicy> ReadSessionPermissionAsync(HostId<SessionIdentity> session, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            session.Should().Be(Request.SessionId);
+            return ValueTask.FromResult(new SessionPermissionPolicy(session, new(1), PermissionRevision, SessionPermissionLevel.ReviewAll));
+        }
+        public ValueTask<SessionPermissionPolicy> SetSessionPermissionAsync(HostRequest request, SessionPermissionPolicy expected,
+            SessionPermissionLevel desired, Func<bool> admitted, CancellationToken token) => throw new NotSupportedException();
         internal HostActivity Root() => HostActivity.BeginRoot(Request, HostActivityLayer.Windows, HostOperation.Request);
         internal Task<CopilotTurnReply> Run(CancellationToken token) => Runtime.RunAsync(Provenance, Profile,
             Context,
+            Current,
             Tool,
             (_, reviewToken) => Review?.Invoke(reviewToken) ?? ValueTask.FromResult(ApproveTransmission), token);
     }
@@ -489,6 +502,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests : IDisposable
         internal IList<Model> Models { get; set; } = [new() { Id = "model-1", Policy = new() { State = ModelPolicyState.Enabled },
             Capabilities = new() { Limits = new() { MaxContextWindowTokens = 8192 } } }];
         internal CreateSessionOptions? Configuration { get; private set; }
+        internal RemoteRpcException? CreateFailure { get; set; }
         internal string? Prompt { get; private set; }
         internal bool ForeignSession { get; set; }
         internal bool Sent { get; private set; }
@@ -501,15 +515,22 @@ public sealed partial class CopilotSdkTurnRuntimeTests : IDisposable
             _ => Task.FromResult<string?>("genuine-sdk-boundary-answer");
         internal Func<Func<int, string, CancellationToken, ValueTask>, CancellationToken, Task<string?>>? Stream { get; set; }
         internal Func<Task> Stop { get; set; } = () => Task.CompletedTask;
+        internal Func<CancellationToken, Task> BeforeAuthenticate { get; set; } = _ => Task.CompletedTask;
+        internal Func<CancellationToken, Task> BeforeModels { get; set; } = _ => Task.CompletedTask;
         internal Func<CancellationToken, Task> BeforeSend { get; set; } = _ => Task.CompletedTask;
         internal TimeProvider? WaitClock { get; set; }
         internal TimeSpan? WaitTimeout { get; private set; }
         public string SessionId => ForeignSession ? "foreign-session" : Configuration!.SessionId!;
-        public Task<GetAuthStatusResponse> AuthenticateAsync(CancellationToken token) => Task.FromResult(Auth);
-        public Task<IList<Model>> ModelsAsync(CancellationToken token)
-        { ModelReads++; return Task.FromResult(Models); }
+        public async Task<GetAuthStatusResponse> AuthenticateAsync(CancellationToken token)
+        { await BeforeAuthenticate(token); return Auth; }
+        public async Task<IList<Model>> ModelsAsync(CancellationToken token)
+        { ModelReads++; await BeforeModels(token); return Models; }
         public Task<ICopilotSdkSession> CreateAsync(CreateSessionOptions configuration, CancellationToken token)
-        { Configuration = configuration; return Task.FromResult<ICopilotSdkSession>(this); }
+        {
+            Configuration = configuration;
+            return CreateFailure is null ? Task.FromResult<ICopilotSdkSession>(this)
+                : Task.FromException<ICopilotSdkSession>(CreateFailure);
+        }
         public async Task<string?> SendAsync(string prompt, TimeSpan timeout, CancellationToken token)
         {
             WaitTimeout = timeout;
@@ -542,11 +563,13 @@ public sealed partial class CopilotSdkTurnRuntimeTests : IDisposable
     internal sealed class FakeNetwork : HttpMessageHandler
     {
         internal int Sends { get; private set; }
+        internal Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>>? Respond { get; set; }
         internal string Body { get; set; } = "synthetic-http-answer";
         internal string MediaType { get; set; } = "application/json";
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Sends++;
+            if (Respond is not null) { return Respond(request, cancellationToken); }
             return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
             { Content = new StringContent(Body, Encoding.UTF8, MediaType) });
         }

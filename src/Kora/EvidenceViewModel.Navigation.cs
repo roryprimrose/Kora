@@ -12,14 +12,18 @@ internal sealed partial class EvidenceViewModel
     private Results? pendingResults;
     private bool firstPage;
     private LinkedView? linkedView;
-    private string relationship = string.Empty;
+    // Back keeps the first page. A later link can start from a different row.
+    private EvidenceRecord? linkOrigin;
     private long? pageAccessRevision;
     private Func<bool>? sessionCurrent;
 
     public bool IsLinked => results is not null;
     public bool CanBackToResults => !closed && IsLinked;
     public bool CanCancelSearch => !closed && busy;
-    public string Relationship => relationship;
+    private EvidenceRecord? CurrentOrigin => !closed && linkOrigin is not null && canInspect() && ScopeCurrent()
+        ? linkOrigin : null;
+    public string Relationship => linkedView is { } link && CurrentOrigin is { } origin
+        ? ActivityDisplay.Relationship(link, origin) : string.Empty;
     public bool ShowSearch => !IsLinked;
 
     internal bool OffersRequest(EvidenceRecord record) => inspectedRequest is null && IsTypedRequest(record);
@@ -159,11 +163,15 @@ internal sealed partial class EvidenceViewModel
         if (linkedView != LinkedView.Diagnostics || page is null || currentQuery is null) { return null; }
         if (page.DailyReport is { IngestionGaps: > 0 })
         { return "Application log coverage is incomplete. Saved activity has recorded gaps. Choose Back to results."; }
+        if (firstPage && page is { Status: EvidencePageStatus.Available, Cursor: null, Records: [var step] }
+            && !HasUnavailableSource(page, currentQuery.Source)
+            && StartingAudit is { } audit && ActivityDisplay.HasOnlyStepTiming(step, audit))
+        { return "No additional details for the selected audit."; }
         if (page.Records.Count != 0 || page.Cursor is not null || currentQuery.Record is not null
             || page.Status is not (EvidencePageStatus.Available or EvidencePageStatus.MissingOrRemoved)
             || HasUnavailableSource(page, currentQuery.Source))
         { return null; }
-        return results?.Selection?.Audit is not null
+        return StartingAudit?.Audit is not null
             ? "No application logs were found for this audit record."
             : "No application logs were found for this record.";
     }
@@ -173,7 +181,7 @@ internal sealed partial class EvidenceViewModel
         results = null;
         pendingResults = null;
         linkedView = null;
-        relationship = string.Empty;
+        linkOrigin = null;
     }
 
     private void NotifyNavigation()

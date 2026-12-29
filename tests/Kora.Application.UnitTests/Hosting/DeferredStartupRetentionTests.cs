@@ -84,6 +84,20 @@ public sealed class DeferredStartupRetentionTests : IDisposable
     }
 
     [Fact]
+    public async Task Preparation_failure_does_not_log_the_rejected_record_or_exception()
+    {
+        var logger = new Recorder();
+        await using var retention = new DeferredStartupRetention([
+            (DeferredStartupRetentionStep.EvidencePreparation, _ => Task.FromException(new InvalidDataException("private record"))),
+        ], logger);
+        retention.Start();
+        await retention.Completion.WaitAsync(TestContext.Current.CancellationToken);
+        var entry = logger.Entries.Should().ContainSingle().Which;
+        entry.Exception.Should().BeNull();
+        entry.Message.Should().Contain(nameof(InvalidDataException)).And.NotContain("private record");
+    }
+
+    [Fact]
     public async Task Disposal_cancels_and_joins_the_running_step_and_skips_the_rest()
     {
         var logger = new Recorder();

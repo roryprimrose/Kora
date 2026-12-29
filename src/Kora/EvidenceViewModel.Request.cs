@@ -37,6 +37,6 @@ internal sealed partial class EvidenceViewModel
         {
             return "This shows diagnostic correlation only, not an authoritative audit outcome. Parent and explicit links show only the records checked here. Missing evidence is not success.";
         }
-        return AuditRecordDetails.Create(selected).Summary;
+        return ActivityDisplay.Statement(selected);
     }
 }

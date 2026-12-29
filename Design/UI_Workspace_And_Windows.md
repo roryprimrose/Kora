@@ -66,7 +66,18 @@ The underlying command-owned reset operations are unchanged.
 
 When Settings is narrow, its section list sits above the results and each
 setting's control sits below its title and description, beside its cog. Wider
-layouts retain the side-by-side text, 300-unit control column and cog. Resizing
+layouts retain the side-by-side text, 300-unit control column and cog. Rows are
+compact: about 20 units apart, with 16 between the text, control and cog
+columns. Settings inputs start at 12 units of text at 100%, with a 24-unit
+minimum target height. Text entries have 4 units of horizontal padding;
+dropdown values and their list rows have 8 units of left padding. Checkboxes
+use a 14-unit square in a click target at least 28 units tall. Search allows 300 units
+of width and keeps a 24-unit clear target inside its border. Inputs grow with
+the text; multiline editors wrap and scroll. In the wide layout, dropdowns are at least 112
+units wide at the cog edge of the control column and grow to fit a longer label;
+short text entries such as the assistant name and the seconds fields also end at
+the cog edge instead of filling the column. Device, voice and provider choices use
+the whole column, and a stacked dropdown or entry uses the full row. Resizing
 keeps the same controls, keyboard order, accessible names and actions; it does
 not change a setting or start an action.
 
@@ -82,13 +93,16 @@ be confirmed. Explicit command readbacks still report the value and outcome.
 The Appearance startup
 checkbox and Start menu dropdown are the reference examples.
 
-Playback volume, reading text size, response and presence timeouts, caption
+Playback volume, app text size, response and presence timeouts, caption
 dismissal delay, ordinary turn check-in interval and the spoken summary word
 limit use single-value sliders. Each shows its numeric value and unit, keeps
 the domain's existing range and default, and moves in whole units with the
 keyboard. A drag previews the value; releasing the pointer or adjustment key
-applies one changed value through the existing setting workflow. Refreshing a
-saved value does not apply it again. Each tick rail shows at most eleven
+applies one changed value through the existing setting workflow. While an
+appearance change saves, the thumb and label keep the latest selection.
+Only confirmed values affect the app. If the save fails or cannot be confirmed,
+show the last confirmed value and explain the issue. Refreshing a saved value
+does not apply it again. Each tick rail shows at most eleven
 graduations; short ranges retain unit marks. Display spacing never changes the
 one-unit snapping or keyboard increment. Other settings keep their existing controls.
 
@@ -314,9 +328,10 @@ primary window, not another top-level window:
 
 ```text
 +------------------+---------------------------+---------------------------+
-| Sessions         | Conversation [Show details]| Details: report / diagram|
-| Active/Done/All  | Earlier result [Open] ---->| Rendered | Source         |
-| Selected session | Later result [Open]       | Find | Expand | Hide      |
+| Title bar                             [Hide details] [Collapse] [-][o][x] |
+| Sessions         | Conversation              | Details: report / diagram |
+| Active/Done/All  | Earlier result [Open] --->| Rendered | Source         |
+| Selected session | Later result [Open]       | Find | Back to message    |
 | Other sessions   | Message this session...   | Passive content viewport  |
 +------------------+---------------------------+---------------------------+
 ```
@@ -343,25 +358,24 @@ primary window, not another top-level window:
   The expanded shell permits a 320-by-300 minimum work area. Below the
   1000-unit session-view width, session navigation collapses and Details takes
   the main reading area rather than squeezing two panes into unreadable strips.
-  **Session** hides and releases the private Details reader while preserving the
-  memory-only composer; **Show details** explicitly re-admits the exact source.
+  **Conversation** hides and releases the private Details reader while preserving the
+  unsent composer; `show details` explicitly re-admits the exact source.
   **Sessions** opens the bounded navigation page and its **Session** control returns
   without selecting, reading or submitting. Hiding navigation retires captured
   positional-selection callbacks, including after an away-and-back resize.
-  Native **Expand details** allocates surplus width to Details while keeping the
-  conversation at its existing minimum. **Restore split** restores the prior
-  column lengths; the divider stays usable in either state. Hide, replacement
-  and session/private retirement discard this temporary expansion, preserving
-  the ordinary split. Neither action rereads content, recreates the reader,
-  changes selection/Find or resizes the window. Both remain within those minimums;
-  **Back to conversation** focuses the originating message without hiding either pane.
+  The divider alone adjusts the split without rereading content, recreating the
+  reader, changing selection/Find or resizing the window. Narrow layout preserves
+  the last side-by-side split. Close individual documents from their tabs.
+  Escape in the reader hides Details without removing the tab.
   Below the shell minimum, report the limitation explicitly and retain compact
   recovery controls. Responsive layout does not change session selection,
   source authority, retained data, input buffers or a saved preference.
   The session and item remain named.
-- Provide native **Show details** when hidden and **Hide details** when visible.
-  Hide returns space to the persistent conversation pane and focus to the originating
-  message link or Show control. It does not clear unsent input or delete result links.
+- Show the **Hide details** pane icon in the title bar next to the workbench
+  collapse control only while Details is open. It is a keyboard-accessible action,
+  not a reopen toggle. Hide returns space to the conversation pane and focus to
+  the originating link or conversation control. It does not clear unsent input or
+  delete result links. Use existing exact links or `show details` to reopen.
   Show is disabled when there is no selected session or its currently admitted
   metadata has no available detail references; unknown/stale availability is disabled
   with an explanation and explicit refresh/recovery route, not treated as empty success.
@@ -400,6 +414,15 @@ primary window, not another top-level window:
   and reviews keep the original source. Provisional output remains plain text.
   **+** commits one empty Active "New session" session through the ordinary audited
   create path and opens it in place ([W8](Decision_Register.md#simplified-session-chat-workbench---2026-11-27)).
+  The sidebar **+** immediately focuses an editor private to that gesture.
+  While creation is pending, this text is not bound to a session, persisted,
+  or available to send. After the terminal receipt, the selected row and
+  conversation appear together with the creation transaction's initial policy.
+  Only that exact, still-present session can take the text. Failure or a changed
+  destination leaves it available to copy or discard in the private view;
+  closing the view or losing private access clears it. A later list or work
+  refresh cannot switch the conversation or replace input. The initial
+  permission display does not authorize a send.
   New automatic chats use the first sent prompt's first line, then may use a
   title from the same already-admitted ordinary AI answer. Built-in replies
   require no AI naming call. Manual names and all pre-change sessions remain
@@ -656,14 +679,14 @@ size, and permits explicit re-resolution. Show restores an eligible last choice
 or presents a native chooser. Current-response details name their own original
 source and are explicitly labelled as separate from the selected conversation.
 
-Native **Back to conversation** now completes exact-origin return navigation for
-the currently observed retained USER/ASSISTANT message page. It reveals the
-Conversation tab, scrolls and focuses that exact original/answer link while
-preserving the open reader, Find and split. Explicit native/typed/activated
-**Hide details** shares origin-aware focus recovery, falling back to Show when
-the origin is unavailable. Escape keeps its existing Show recovery. Choosers,
+Explicit native/typed/activated **Hide details** reveals the Conversation tab,
+scrolls and focuses the exact original/answer link on the currently observed
+page, falling back to the conversation when the origin is unavailable.
+Ordinary session documents have no separate return action or footer close
+button. Only the answer-context inspector and terminal-notice result offer
+in-place return to their respective origins when both panes fit. Choosers,
 activity, evidence and unrelated current responses do not invent a message
-origin; return is disabled with an explanation. Source/session/private retirement
+origin. Source/session/private retirement
 fences delayed return without source reads, submission, session selection or
 authority changes. These are deterministic native regressions, not installed
 accessibility or provider qualification.
@@ -906,7 +929,7 @@ review, authentication, spoken readback and input-channel restrictions.
 
 ### Delivered Native Exact-Session Retention Controls - 2026-10-10
 
-When due-content inspection is held, the existing canonical exact-ID field and **Read exact ID retention** provide metadata-only status/review without reading names/history/work or creating implicit conversation/resume authority. Removed/purged observations are nonmutable.
+Session search does not provide an ID-based retention action. The separate exact-address retention commands and selected-conversation review do not create implicit resume authority. Removed/purged observations are nonmutable.
 
 **How long to keep this conversation** shows the check time, last use, archive date and deletion date in local time. It explains active holds and distinguishes removal with unconfirmed content deletion from completed deletion. Reading these dates is passive. **Keep this conversation** / **Use normal retention** first stage an exact ID/generation/state/audit-revision preview; **Confirm change** is a separate native action. Selection changes and close discard the preview.
 
@@ -916,9 +939,9 @@ Browsing no longer invokes cleanup. Confirmed policy, copy inventory, due-candid
 
 ### Delivered Passive Session-List Metadata Navigation - 2026-10-10
 
-The [session list](../src/Kora/SessionsViewModel.ListSearch.cs) supports bounded Browse, literal name substring, whole exact name and exact immutable session ID, with lifecycle and observed named/unnamed choices. Duplicate names remain separate conversations; names never select action or approval authority.
+The [metadata service](../src/Kora.Application/Hosting/SessionWorkspaceService.ListSearch.cs) supports bounded browsing and exact source validation. These are internal operations, not selectable search modes. Duplicate names remain separate conversations; names never select action or approval authority.
 
-Generation, name-revision and Unicode-name-length query ranges are removed. Internal generation, name validation, current selection/source revision and authenticated continuation checks remain unchanged. Explicit Search/Next performs the admitted read; edits/Clear retire stale results without reads or implicit selection.
+Internal generation, name validation, current selection/source revision and authenticated continuation checks remain unchanged. The [live search field](Interaction_And_Sessions.md#cross-conversation-content-search-and-exact-match-navigation) retires stale results on edit without implicit selection.
 
 Finite scanned/nonmatching/omitted counts remain truthful. Every candidate is validated, including excluded rows; zero matches with Next are not an exhaustive absence claim. Exact navigation preserves per-session unsent input and revalidates privacy/ownership/source.
 
@@ -1184,20 +1207,28 @@ requested conversation without changing saved group choices. Automatic
 selection, refresh/search, empty groups and privacy retirement never expand a
 group or rewrite that preference. Retired private access clears group contents
 before they can reappear. The sidebar has no lifecycle dropdown or fallback
-flat list. Name or ID search is distinct from message search. Audit and Logs scope lifecycle headings use
+flat list. Audit and Logs scope lifecycle headings use
 **Active sessions** / **Done sessions** for the same `Authority.IsActive` state;
 this is not a rename of actual archive/retention operations or stored enums.
 
 In expanded Sessions, **Search sessions** filters all accessible Active and Done
-conversations as the user types, after a 150 ms coalescing delay. It matches
+conversations as the user types, after a 150 ms coalescing delay. The single field
+has no mode, ID lookup or submit button. It matches saved session titles,
 retained user messages, model answers, commands and Kora reply titles/bodies
-using shared whole-word OR matching, NFC and invariant case. Search reads every
+using the full literal substring, NFC and invariant case. Search reads every
 metadata/content continuation, never just the visible page. It never
-selects/creates/resumes a session, sends text or activates speech. Selecting a
-matching conversation loads exact retained occurrences; **Previous match** / **Next match** and
-Match N of M locate the original text without tail snapping. Clear preserves
+selects/creates/resumes a session, sends text or activates speech. Each session
+appears once. Selecting a title-only result opens the conversation normally.
+For content matches, **Previous match** / **Next match** and
+Match N of M locate the original text without tail snapping. Emptying the field, Escape or collapsing search preserves
 the prior lifecycle filter, the selected conversation and its per-session
 unsent message.
+
+Search and Find fields use the [shared inline clear button](../src/Kora/Controls/SearchClear.cs)
+on the right when text is present. Its transparent hit target reserves space
+beside the text. The glyph and keyboard focus stay inside the input border,
+including on hover and press. Clearing returns focus to the field. Explicit
+reset commands keep their own filter and source rules.
 
 ### Session row indicators
 
@@ -1380,9 +1411,12 @@ non-sensitive facts; omitted, withheld, structured payload or unsupported fields
 produce an honest unavailable-message explanation, never raw placeholders or
 arbitrary payload interpolation. Known window-update operations and links are
 described separately without interpreting links as completion.
+Linked **Application logs** immediately shows and announces that saved activity
+is being checked, even with reduced motion and before any records are available.
 While a linked search is pending, **Back to results** and **Cancel search**
 request cancellation and immediately restore the previous authorized page,
-filters and selection. Late readers cannot replace restored/new results.
+filters and selection. Late readers cannot replace restored/new results or
+move focus; shutdown still joins the retired reads.
 Revocation clears private results instead. Search-read failures name
 **Refresh**, without attributing an unknown failure to storage access.
 Linked application-log validation interruptions and storage-lease timeouts
@@ -1499,7 +1533,7 @@ Show definition/script-set identity, tracked dependencies and unresolved
 transitive references alongside the approval. Explain best-effort tracking and
 the granting user's responsibility; tab selection/display does not approve code
 or imply that every runtime dependency was discovered.
-A selection change preserves the item's original session binding but hides it from the newly selected session's content area. Returning restores only that session's still-admitted in-memory view or an explicit reopen state; Back to conversation navigates to the exact bound session/event.
+A selection change preserves the item's original session binding but hides it from the newly selected session's content area. Returning restores only that session's still-admitted in-memory view or an explicit reopen state; hiding Details never substitutes another session or event.
 Export is an explicit scoped write with preview; retention/deletion does not claim to remove user exports.
 If a source/session is deleted or access is revoked while open, show unavailable and clear denied content under the store/access contract; no invisible stale copy remains model-readable.
 Missing renderers disclose source fallback/unavailable capability without losing basic text or installing dependencies automatically.
@@ -1641,7 +1675,7 @@ Typed input in a named session composer always targets it; a global/tray/untarge
 |---|---|
 | Hide/close compact or workspace | Change visibility only; retain work, history, drafts, and pending interactions |
 | Switch session | Show that session's draft/history/state; continue other sessions independently |
-| Mark Done | Resolve live work explicitly, archive readable history, end session-grant scope; do not imply task success |
+| Mark Done | Stop and join this session's current answer, cancel the waiting messages captured by the gesture, archive readable history and end session-grant scope; do not imply task success |
 | Read a Done session | Read/search existing evidence without resume or inactivity refresh |
 | Resume | Explicitly reactivate; do not replay tasks or restore consumed/ended grants |
 | Delete | Exact data/work preview and confirmation; purge session evidence under the store contract, preserve independent perpetual grants |

@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 using Kora.Core.Dependencies;
 using Kora.Core.Configuration;
@@ -46,6 +47,17 @@ public sealed partial class WindowsSqliteEvidenceSink : IBatchedEvidenceSink
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         MaxDepth = 16,
     };
+    private static readonly string[] RequiredDiagnosticFields =
+    [
+        "SchemaVersion", "EvidenceId", "ObservedUtc", "EventId", "EventName", "Level", "Category",
+        "MessageTemplate", "Properties", "Scopes", "Trace", "Host", "ExceptionType",
+        "AuditCorrelationId", "ApprovalId",
+    ];
+    private static readonly JsonSerializerOptions DiagnosticReadFormat = new(Serialization)
+    {
+        AllowDuplicateProperties = false,
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { RequireDiagnosticFields } },
+    };
     private readonly RestrictedSqliteDatabase database;
     private readonly EvidenceRetentionPolicy retentionPolicy;
     private readonly DiagnosticRetentionPolicy? diagnosticPolicy;
@@ -56,12 +68,14 @@ public sealed partial class WindowsSqliteEvidenceSink : IBatchedEvidenceSink
     private readonly TimeProvider? integrityTimeProvider;
     private EnvelopeValidationCache validationCache = new();
     private byte[]? validatedDatabaseDigest;
+    private string? validatedReadSeal;
     private long persistedReadOnlyValidationCount;
 
     internal long PersistedEnvelopeDecodeCount => validationCache.DecodeCount;
     internal int PersistedEnvelopeCacheEntryCount => validationCache.EntryCount;
     internal int PersistedEnvelopeCacheEncodedBytes => validationCache.EncodedPayloadBytes;
     internal long PersistedReadOnlyValidationCount => Interlocked.Read(ref persistedReadOnlyValidationCount);
+    internal long PinnedRowValidationCount { get; private set; }
 
     public WindowsSqliteEvidenceSink(IApplicationDataPaths paths,
         EvidenceRetentionPolicy? retentionPolicy = null, TimeProvider? timeProvider = null,
@@ -233,7 +247,7 @@ public sealed partial class WindowsSqliteEvidenceSink : IBatchedEvidenceSink
         try
         {
             if (timeAudit) { PresenceSwitchTiming.Mark(PresenceSwitchPhase.SqliteAuditDigestBeforeStarted); }
-            var observedDigest = database.ComputeDatabaseDigest();
+            var observedDigest = database.ComputeDatabaseDigest(cancellationToken);
             if (timeAudit) { PresenceSwitchTiming.Mark(PresenceSwitchPhase.SqliteAuditDigestBeforeReturned); }
             if (validatedDatabaseDigest is null
                 || !CryptographicOperations.FixedTimeEquals(validatedDatabaseDigest, observedDigest))
@@ -243,7 +257,7 @@ public sealed partial class WindowsSqliteEvidenceSink : IBatchedEvidenceSink
                 if (timeAudit) { PresenceSwitchTiming.Mark(PresenceSwitchPhase.SqliteAuditHistoryStarted); }
                 ValidateDatabase(connection, cache: validationCache, validationTime: timeProvider,
                     cancellationToken: cancellationToken);
-                var validatedDigest = database.ComputeDatabaseDigest();
+                var validatedDigest = database.ComputeDatabaseDigest(cancellationToken);
                 if (!CryptographicOperations.FixedTimeEquals(observedDigest, validatedDigest))
                 {
                     throw new InvalidDataException("The evidence database changed while its persisted envelopes were being validated.");
@@ -289,11 +303,20 @@ public sealed partial class WindowsSqliteEvidenceSink : IBatchedEvidenceSink
         OpenReadOnly(initialAdmission: false, cancellationToken);
 
     internal SqliteConnection OpenReadOnly(bool initialAdmission, CancellationToken cancellationToken,
-        RestrictedSqliteDatabase.ReadIntegrityRetry? retry = null)
+        RestrictedSqliteDatabase.ReadIntegrityRetry.Attempt? retry = null, string? verifiedSeal = null,
+        bool parallelizeRows = true)
     {
         var integrityTimeout = initialAdmission ? InitialIntegrityTimeout : RestrictedSqliteDatabase.DefaultProgressTimeout;
-        var connection = ValidateDatabase(database.OpenReadOnly(integrityTimeout, integrityTimeProvider, cancellationToken, retry),
-            cancellationToken: cancellationToken, validationTime: timeProvider);
+        var connection = database.OpenReadOnly(integrityTimeout, integrityTimeProvider, cancellationToken, retry);
+        // ReadSegments verifies the pinned database and journal under the gate on every read.
+        // A persisted inventory digest alone is never evidence that this process validated the rows.
+        if (verifiedSeal is null || !HasReadProof(verifiedSeal))
+        {
+            ValidateDatabase(connection, cancellationToken: cancellationToken, validationTime: timeProvider,
+                pinnedRead: verifiedSeal is not null && parallelizeRows);
+            if (verifiedSeal is not null) { PinnedRowValidationCount++; }
+            validatedReadSeal = verifiedSeal;
+        }
         Interlocked.Increment(ref persistedReadOnlyValidationCount);
         RestrictedSqliteDatabase.ResetProgressBudget(connection, cancellationToken);
         return connection;
@@ -307,13 +330,20 @@ public sealed partial class WindowsSqliteEvidenceSink : IBatchedEvidenceSink
 
     private static SqliteConnection ValidateDatabase(SqliteConnection connection, bool legacy = false,
         EnvelopeValidationCache? cache = null, TimeProvider? validationTime = null,
-        CancellationToken cancellationToken = default)
+        bool pinnedRead = false, CancellationToken cancellationToken = default)
     {
         try
         {
-            ValidateRows(connection, "application_log_events", cache, legacy, validationTime, cancellationToken);
-            ValidateRows(connection, "security_audit_events", cache, false, validationTime, cancellationToken);
-            ValidateRows(connection, "activity_spans", cache, legacy, validationTime, cancellationToken);
+            if (pinnedRead)
+            {
+                ValidatePinnedRows(connection, validationTime, cancellationToken);
+            }
+            else
+            {
+                ValidateRows(connection, "application_log_events", cache, legacy, validationTime, cancellationToken);
+                ValidateRows(connection, "security_audit_events", cache, false, validationTime, cancellationToken);
+                ValidateRows(connection, "activity_spans", cache, legacy, validationTime, cancellationToken);
+            }
             cancellationToken.ThrowIfCancellationRequested();
             RestrictedSqliteDatabase.ResetProgressBudget(connection, validationTime, cancellationToken);
             ValidateAuditSequence(connection);
@@ -348,30 +378,33 @@ public sealed partial class WindowsSqliteEvidenceSink : IBatchedEvidenceSink
     }
 
     private static void ValidateRows(SqliteConnection connection, string table, EnvelopeValidationCache? cache,
-        bool legacy, TimeProvider? validationTime, CancellationToken cancellationToken)
+        bool legacy, TimeProvider? validationTime, CancellationToken cancellationToken, string range = "")
     {
         cancellationToken.ThrowIfCancellationRequested();
         RestrictedSqliteDatabase.ResetProgressBudget(connection, validationTime, cancellationToken);
         var activities = string.Equals(table, "activity_spans", StringComparison.Ordinal);
         using var command = connection.CreateCommand();
         command.CommandText = activities
-            ? "SELECT * FROM activity_spans ORDER BY evidence_id;"
-            : $"SELECT * FROM {table};";
+            ? $"SELECT * FROM activity_spans {range} ORDER BY evidence_id;"
+            : $"SELECT * FROM {table} {range};";
         using var linkCommand = connection.CreateCommand();
-        linkCommand.CommandText = "SELECT * FROM activity_links ORDER BY evidence_id,ordinal;";
+        linkCommand.CommandText = $"SELECT * FROM activity_links {range} ORDER BY evidence_id,ordinal;";
         using var links = activities ? linkCommand.ExecuteReader() : null;
         var hasLink = links is not null && ReadValidationRow(links, connection, validationTime, cancellationToken);
         RestrictedSqliteDatabase.ResetProgressBudget(connection, validationTime, cancellationToken);
         using var rows = command.ExecuteReader();
+        // Only the uncached scan consumes a projection completely before advancing to the next row.
+        var scratch = cache is null ? new Dictionary<string, object>(StringComparer.Ordinal) : null;
+        var payloadColumn = rows.GetOrdinal("envelope");
         while (ReadValidationRow(rows, connection, validationTime, cancellationToken))
         {
-            var payload = rows.GetString(rows.GetOrdinal("envelope"));
-            var bytes = Encoding.UTF8.GetBytes(payload);
-            if (bytes.Length > MaximumEnvelopeBytes)
+            var payload = rows.GetString(payloadColumn);
+            if (Encoding.UTF8.GetByteCount(payload) > MaximumEnvelopeBytes)
             {
                 throw new InvalidDataException("A persisted evidence envelope exceeds its bound.");
             }
-            var validated = cache?.GetOrValidate(table, payload, bytes) ?? DecodeProjection(table, payload);
+            var validated = cache?.GetOrValidate(table, payload, Encoding.UTF8.GetBytes(payload))
+                ?? DecodeProjection(table, payload, scratch);
             if (string.Equals(table, "security_audit_events", StringComparison.Ordinal))
             {
                 if (rows.GetInt64(rows.GetOrdinal("audit_sequence")) <= 0)
@@ -426,18 +459,18 @@ public sealed partial class WindowsSqliteEvidenceSink : IBatchedEvidenceSink
         return reader.Read();
     }
 
-    private static ValidatedProjection DecodeProjection(string table, string payload)
+    private static ValidatedProjection DecodeProjection(string table, string payload, Dictionary<string, object>? scratch = null)
     {
         if (string.Equals(table, "application_log_events", StringComparison.Ordinal))
         {
-            return new(DiagnosticProjection(DecodeDiagnostic(payload)));
+            return new(DiagnosticProjection(DecodeDiagnostic(payload), scratch));
         }
         if (string.Equals(table, "security_audit_events", StringComparison.Ordinal))
         {
-            return new(AuditProjection(DecodeAudit(payload)));
+            return new(AuditProjection(DecodeAudit(payload), scratch));
         }
         var activity = DecodeActivity(payload);
-        return new(ActivityProjection(activity), activity);
+        return new(ActivityProjection(activity, scratch), activity);
     }
 
     private sealed record ValidatedProjection(
@@ -486,26 +519,42 @@ public sealed partial class WindowsSqliteEvidenceSink : IBatchedEvidenceSink
         {
             throw new InvalidDataException("The serialized diagnostic exceeds its byte bound.");
         }
-        using (var document = JsonDocument.Parse(payload, new() { MaxDepth = 16 }))
+        DiagnosticEnvelope envelope;
+        try
         {
-            RequireUnique(document.RootElement);
-            foreach (var field in new[]
-            {
-                "SchemaVersion", "EvidenceId", "ObservedUtc", "EventId", "EventName", "Level", "Category",
-                "MessageTemplate", "Properties", "Scopes", "Trace", "Host", "ExceptionType",
-                "AuditCorrelationId", "ApprovalId",
-            })
-            {
-                if (!document.RootElement.TryGetProperty(field, out _))
-                {
-                    throw new InvalidDataException("A versioned diagnostic envelope field is missing.");
-                }
-            }
+            envelope = JsonSerializer.Deserialize<DiagnosticEnvelope>(payload, DiagnosticReadFormat)
+                ?? throw new InvalidDataException("A persisted diagnostic envelope is missing.");
         }
-        var envelope = JsonSerializer.Deserialize<DiagnosticEnvelope>(payload, Serialization)
-            ?? throw new InvalidDataException("A persisted diagnostic envelope is missing.");
+        catch (Exception exception) when (exception is JsonException or InvalidDataException or ArgumentException)
+        {
+            // Preserve the distinct duplicate/missing-field failures without parsing every valid record twice.
+            ClassifyDiagnosticShapeFailure(payload);
+            throw;
+        }
         ValidateDiagnostic(envelope);
         return envelope;
+    }
+
+    private static void RequireDiagnosticFields(JsonTypeInfo type)
+    {
+        if (type.Type != typeof(DiagnosticEnvelope)) { return; }
+        foreach (var property in type.Properties)
+        {
+            if (RequiredDiagnosticFields.Contains(property.Name, StringComparer.Ordinal)) { property.IsRequired = true; }
+        }
+    }
+
+    private static void ClassifyDiagnosticShapeFailure(string payload)
+    {
+        using var document = JsonDocument.Parse(payload, new() { MaxDepth = Serialization.MaxDepth });
+        RequireUnique(document.RootElement);
+        foreach (var field in RequiredDiagnosticFields)
+        {
+            if (!document.RootElement.TryGetProperty(field, out _))
+            {
+                throw new InvalidDataException("A versioned diagnostic envelope field is missing.");
+            }
+        }
     }
 
     internal static void RequireUnique(JsonElement element)
@@ -603,10 +652,10 @@ public sealed partial class WindowsSqliteEvidenceSink : IBatchedEvidenceSink
         return new DateTimeOffset(ticks, TimeSpan.Zero);
     }
 
-    private static Dictionary<string, object> DiagnosticProjection(DiagnosticEnvelope envelope)
+    private static Dictionary<string, object> DiagnosticProjection(DiagnosticEnvelope envelope, Dictionary<string, object>? scratch = null)
     {
         var values = CorrelationProjection(envelope.EvidenceId, envelope.Host, envelope.Trace,
-            envelope.AuditCorrelationId, envelope.ApprovalId);
+            envelope.AuditCorrelationId, envelope.ApprovalId, scratch);
         values.Add("schema_version", (long)envelope.SchemaVersion);
         values.Add("observed_utc", envelope.ObservedUtc.UtcTicks);
         values.Add("event_id", (long)envelope.EventId);
@@ -618,9 +667,9 @@ public sealed partial class WindowsSqliteEvidenceSink : IBatchedEvidenceSink
         return values;
     }
 
-    private static Dictionary<string, object> AuditProjection(AuditEnvelope envelope)
+    private static Dictionary<string, object> AuditProjection(AuditEnvelope envelope, Dictionary<string, object>? scratch = null)
     {
-        var values = DiagnosticProjection(envelope.Diagnostic);
+        var values = DiagnosticProjection(envelope.Diagnostic, scratch);
         values.Add("audit_category", (long)envelope.Audit.Category);
         values.Add("action_id", envelope.Audit.ActionId);
         values.Add("audit_outcome", (long)envelope.Audit.Outcome);
@@ -630,10 +679,10 @@ public sealed partial class WindowsSqliteEvidenceSink : IBatchedEvidenceSink
         return values;
     }
 
-    private static Dictionary<string, object> ActivityProjection(CompletedActivityEnvelope envelope)
+    private static Dictionary<string, object> ActivityProjection(CompletedActivityEnvelope envelope, Dictionary<string, object>? scratch = null)
     {
         var values = CorrelationProjection(envelope.EvidenceId, envelope.Host, envelope.Trace,
-            envelope.AuditCorrelationId, envelope.ApprovalId);
+            envelope.AuditCorrelationId, envelope.ApprovalId, scratch);
         values.Add("started_utc", envelope.StartedUtc.UtcTicks);
         values.Add("ended_utc", envelope.EndedUtc.UtcTicks);
         values.Add("outcome", (long)envelope.Outcome);
@@ -659,25 +708,28 @@ public sealed partial class WindowsSqliteEvidenceSink : IBatchedEvidenceSink
     };
 
     private static Dictionary<string, object> CorrelationProjection(HostId<EvidenceIdentity> id, HostRequest? host,
-        TraceSnapshot? trace, Guid? correlation, Guid? approval) => new(StringComparer.Ordinal)
+        TraceSnapshot? trace, Guid? correlation, Guid? approval, Dictionary<string, object>? scratch)
     {
-        ["evidence_id"] = id.Value.ToString("D"),
-        ["request_id"] = Identifier(host?.RequestId.Value),
-        ["session_id"] = Identifier(host?.SessionId.Value),
-        ["task_id"] = Identifier(host?.TaskId.Value),
-        ["origin"] = host is null ? DBNull.Value : (long)host.Origin,
-        ["invocation_id"] = Identifier(host?.InvocationId?.Value),
-        ["trace_id"] = Text(trace?.TraceId),
-        ["span_id"] = Text(trace?.SpanId),
-        ["parent_span_id"] = Text(trace?.ParentSpanId),
-        ["trace_flags"] = trace is null ? DBNull.Value : (long)trace.Flags,
-        ["activity_source"] = Text(trace?.Source),
-        ["activity_version"] = Text(trace?.SourceVersion),
-        ["activity_name"] = Text(trace?.Name),
-        ["activity_kind"] = trace is null ? DBNull.Value : (long)trace.Kind,
-        ["audit_correlation_id"] = Identifier(correlation),
-        ["approval_id"] = Identifier(approval),
-    };
+        var values = scratch ?? new Dictionary<string, object>(StringComparer.Ordinal);
+        values.Clear();
+        values.Add("evidence_id", id.Value.ToString("D"));
+        values.Add("request_id", Identifier(host?.RequestId.Value));
+        values.Add("session_id", Identifier(host?.SessionId.Value));
+        values.Add("task_id", Identifier(host?.TaskId.Value));
+        values.Add("origin", host is null ? DBNull.Value : (long)host.Origin);
+        values.Add("invocation_id", Identifier(host?.InvocationId?.Value));
+        values.Add("trace_id", Text(trace?.TraceId));
+        values.Add("span_id", Text(trace?.SpanId));
+        values.Add("parent_span_id", Text(trace?.ParentSpanId));
+        values.Add("trace_flags", trace is null ? DBNull.Value : (long)trace.Flags);
+        values.Add("activity_source", Text(trace?.Source));
+        values.Add("activity_version", Text(trace?.SourceVersion));
+        values.Add("activity_name", Text(trace?.Name));
+        values.Add("activity_kind", trace is null ? DBNull.Value : (long)trace.Kind);
+        values.Add("audit_correlation_id", Identifier(correlation));
+        values.Add("approval_id", Identifier(approval));
+        return values;
+    }
 
     private static object Identifier(Guid? value) => value is { } id ? id.ToString("D") : DBNull.Value;
     private static object Text(string? value) => value is null ? DBNull.Value : value;

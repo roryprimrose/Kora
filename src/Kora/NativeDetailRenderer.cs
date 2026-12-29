@@ -11,6 +11,7 @@ using Kora.CodeHighlighting;
 
 using Markdig;
 using Markdig.Extensions.AutoIdentifiers;
+using Markdig.Extensions.EmphasisExtras;
 using Markdig.Extensions.Tables;
 using Markdig.Extensions.TaskLists;
 using Markdig.Syntax;
@@ -48,6 +49,16 @@ internal sealed partial class NativeDetailRenderer(
     {
         MaximumNestingDepth = NativeDetailProfile.MaximumNesting,
     }.UseTaskLists().UsePreciseSourceLocation().UseAutoIdentifiers(AutoIdentifierOptions.None).Build();
+    private static readonly MarkdownPipeline ChatPipeline = new MarkdownPipelineBuilder
+    {
+        MaximumNestingDepth = NativeDetailProfile.MaximumNesting,
+    }.UsePipeTables(new PipeTableOptions
+    {
+        // GFM normalization silently discards excess cells. Validate the untrimmed rows instead.
+        RequireHeaderSeparator = true,
+        UseHeaderForColumnCount = false,
+    }).UseTaskLists().UseEmphasisExtras(EmphasisExtraOptions.Strikethrough).UseAutoLinks()
+        .UsePreciseSourceLocation().Build();
     private static readonly HashSet<Type> SupportedTypes =
     [
         typeof(MarkdownDocument), typeof(HeadingBlock), typeof(ParagraphBlock), typeof(ListBlock),
@@ -67,13 +78,14 @@ internal sealed partial class NativeDetailRenderer(
         NativeDetailFormat format = NativeDetailFormat.TextV1,
         IReadOnlyDictionary<string, UserDocumentationImage>? images = null,
         bool guide = false,
-        bool preservePlainText = false)
+        ChatMarkdownKind? chat = null)
     {
-        var tables = kind == DetailContentKind.Markdown
+        var isChat = chat is not null;
+        var tables = isChat || kind == DetailContentKind.Markdown
             && format == NativeDetailFormat.PipeTablesV2 && pipeTablesAvailable;
         var checklists = kind == DetailContentKind.Markdown && format == NativeDetailFormat.MarkdownChecklistsV3;
         var strikethrough = kind == DetailContentKind.Markdown && format == NativeDetailFormat.MarkdownStrikethroughV4;
-        var profile = strikethrough ? NativeMarkdownStrikethroughProfile.Name : checklists ? NativeMarkdownChecklistProfile.Name
+        var profile = isChat ? "native-chat-v1" : strikethrough ? NativeMarkdownStrikethroughProfile.Name : checklists ? NativeMarkdownChecklistProfile.Name
             : tables ? NativeMarkdownTableProfile.Name : NativeDetailProfile.Name;
         NativeDocumentResult Fallback(string text, string reason, string message, DetailContentReference? item,
             int blocks = 0, int nodes = 0, int depth = 0) =>
@@ -104,7 +116,9 @@ internal sealed partial class NativeDetailRenderer(
         {
             return Fallback(source, "Unavailable", "Renderer unavailable; the unchanged source is shown instead.", reference);
         }
-        if (kind is not (DetailContentKind.PlainText or DetailContentKind.Markdown) || !Enum.IsDefined(format))
+        if (kind is not (DetailContentKind.PlainText or DetailContentKind.Markdown) || !Enum.IsDefined(format)
+            || chat is { } mode && (!Enum.IsDefined(mode) || kind != DetailContentKind.Markdown
+                || format != NativeDetailFormat.TextV1 || guide || images is not null || reference is not null))
         {
             return Fallback(source, "UnsupportedKind", "Unsupported content kind; exact source fallback.", reference);
         }
@@ -123,14 +137,14 @@ internal sealed partial class NativeDetailRenderer(
             return Fallback(source, "StrikethroughUnavailable",
                 $"{profile} unavailable pending profile qualification; exact source fallback.", reference);
         }
-        var preflight = Preflight(source, format, tables, checklists, strikethrough);
+        var preflight = Preflight(source, format, tables, checklists, strikethrough, isChat);
         if (preflight is not null)
         {
             return Fallback(source, "SourcePreflight", preflight, reference);
         }
 
         MarkdownDocument document;
-        try { document = Markdown.Parse(source, strikethrough ? StrikethroughPipeline
+        try { document = Markdown.Parse(source, isChat ? ChatPipeline : strikethrough ? StrikethroughPipeline
             : checklists ? ChecklistPipeline : tables ? TablePipeline : guide ? GuidePipeline : Pipeline); }
         catch (InvalidOperationException)
         {
@@ -138,33 +152,44 @@ internal sealed partial class NativeDetailRenderer(
             return Fallback(source, "ParserGuard", "Parser nesting/error guard; exact source fallback.", reference);
         }
 
-        var validation = Validate(document, tables, checklists, strikethrough, images);
+        var validation = Validate(document, tables, checklists || isChat, strikethrough || isChat, images, isChat);
         if (validation.Error is not null)
         {
             return Fallback(source, "Structure", validation.Error, reference,
                 validation.Blocks, validation.Nodes, validation.Depth);
         }
         // Keep ordinary chat lines and spacing as typed unless Markdown actually transforms the text.
-        if (preservePlainText && document.Count > 0 && document.All(block =>
+        if (chat is ChatMarkdownKind.Message or ChatMarkdownKind.Preview && document.Count > 0 && document.All(block =>
             block is ParagraphBlock { Inline: { } paragraph } && paragraph.All(inline =>
                 inline is LiteralInline { IsFirstCharacterEscaped: false } or LineBreakInline { IsBackslash: false })))
         {
             render?.SetStatus(ActivityStatusCode.Ok);
             return Success(source, [new(source, NativeTextStyle.Paragraph)], validation.Blocks, validation.Nodes, validation.Depth);
         }
-        if (tables && ValidateTables(document, source) is { } tableError)
+        if (tables && ValidateTables(document, source, isChat) is { } tableError)
         {
             return Fallback(source, "TableStructure", tableError, reference,
                 validation.Blocks, validation.Nodes, validation.Depth);
         }
-        if (document.Descendants<CodeBlock>().Any(code => !HasContiguousCodeSource(code, source)))
+        if (!isChat && document.Descendants<CodeBlock>().Any(code => !HasContiguousCodeSource(code, source)))
         {
             return Fallback(source, "CodeSource",
                 "Noncontiguous literal code source; exact source fallback (container markers are not code).", reference,
                 validation.Blocks, validation.Nodes, validation.Depth);
         }
         List<NativeTextSection> sections;
-        try { sections = Flatten(document, source, strikethrough, images, guide); }
+        try
+        {
+            if (isChat)
+            {
+                // Keep the literal image syntax, including destination, without creating an image or link.
+                foreach (var image in document.Descendants<LinkInline>().Where(link => link.IsImage).ToArray())
+                {
+                    image.ReplaceBy(new LiteralInline(source.Substring(image.Span.Start, image.Span.Length)), copyChildren: false);
+                }
+            }
+            sections = Flatten(document, source, strikethrough, images, guide, isChat);
+        }
         catch (InvalidDataException)
         {
             return Fallback(source, "SemanticLimit",
@@ -177,7 +202,9 @@ internal sealed partial class NativeDetailRenderer(
                 validation.Blocks, validation.Nodes, validation.Depth);
         }
         // Native controls are one per section, never a recursive control tree.
-        if (sections.Count > NativeDetailProfile.MaximumNodes)
+        if (sections.Count > NativeDetailProfile.MaximumNodes
+            || isChat && sections.Sum(section => section.Table is { IsHeader: true } table
+                ? 2 + table.Data.Headers.Length * (table.Data.Rows.Length + 1) : 1) > NativeDetailProfile.MaximumNodes)
         {
             return Fallback(source, "ControlLimit", "Native control limit exceeded; exact source fallback.", reference);
         }
@@ -194,6 +221,11 @@ internal sealed partial class NativeDetailRenderer(
                 validation.Blocks, validation.Nodes, validation.Depth);
         }
         render?.SetStatus(ActivityStatusCode.Ok);
+        if (isChat)
+        {
+            return new(source, semantic, "Rendered read-only chat Markdown.", false, sections,
+                validation.Blocks, validation.Nodes, validation.Depth);
+        }
         return new(source, semantic,
             $"Rendered the {profile} subset of CommonMark text. External links cannot run actions, and emphasis appears as plain text."
                 + " Heading navigation within this document is available in Details."
@@ -219,7 +251,7 @@ internal sealed partial class NativeDetailRenderer(
         return new(source, source, message, true, [], blocks, nodes, depth);
     }
 
-    private static string? Preflight(string source, NativeDetailFormat format, bool tables, bool checklists, bool strikethrough)
+    private static string? Preflight(string source, NativeDetailFormat format, bool tables, bool checklists, bool strikethrough, bool isChat)
     {
         // Conservative lexical rejection complements Markdig's pre-parse nesting cap.
         // False positives stay readable as exact source rather than being partially rendered.
@@ -259,6 +291,16 @@ internal sealed partial class NativeDetailRenderer(
                     return "Source nesting preflight exceeds depth 32; exact source fallback.";
                 }
             }
+            // Bound padding work before the pipe parser can expand a very wide, ragged row.
+            // Chat checks actual column counts later, after resolving escapes and inline code.
+            if (isChat)
+            {
+                if (line.Count('|') > NativeMarkdownTableProfile.MaximumCellsPerDocument + 1)
+                {
+                    return "Table delimiter limit exceeded; exact source fallback.";
+                }
+                continue;
+            }
             var trimmed = line.Trim();
             if (trimmed.Contains('|') && IsTableSeparator(trimmed) && !tables)
             {
@@ -291,7 +333,7 @@ internal sealed partial class NativeDetailRenderer(
 
     internal static (string? Error, int Blocks, int Nodes, int Depth) Validate(
         MarkdownDocument document, bool tables = false, bool checklists = false, bool strikethrough = false,
-        IReadOnlyDictionary<string, UserDocumentationImage>? images = null)
+        IReadOnlyDictionary<string, UserDocumentationImage>? images = null, bool isChat = false)
     {
         var pending = new Stack<(MarkdownObject Node, int Depth)>();
         pending.Push((document, 0));
@@ -310,7 +352,7 @@ internal sealed partial class NativeDetailRenderer(
                 return ("Structural limit exceeded (512 blocks / 4096 nodes / depth 32); exact source fallback.",
                     blocks, nodes, depth);
             }
-            unsupported ??= Unsupported(entry.Node, tables, checklists, strikethrough, images);
+            unsupported ??= Unsupported(entry.Node, tables, checklists, strikethrough, images, isChat);
             // Advance siblings without recursively constructing or queuing a large visual tree.
             switch (entry.Node)
             {
@@ -345,9 +387,10 @@ internal sealed partial class NativeDetailRenderer(
     }
 
     private static string? Unsupported(MarkdownObject node, bool tables, bool checklists, bool strikethrough,
-        IReadOnlyDictionary<string, UserDocumentationImage>? images) =>
+        IReadOnlyDictionary<string, UserDocumentationImage>? images, bool isChat) =>
         node switch
         {
+            HtmlBlock or HtmlInline or HtmlEntityInline or LinkInline { IsImage: true } or FencedCodeBlock when isChat => null,
             HtmlBlock or HtmlInline => "Unsupported raw HTML; exact source fallback (no HTML/resource loading).",
             LinkInline { IsImage: true } image when FindAdmittedImage(image, images) is not null => null,
             LinkInline { IsImage: true } => "Unsupported image; exact source fallback (no resource loading).",
@@ -398,7 +441,7 @@ internal sealed partial class NativeDetailRenderer(
     }
 
     private static List<NativeTextSection> Flatten(MarkdownDocument document, string source, bool strikethrough,
-        IReadOnlyDictionary<string, UserDocumentationImage>? images, bool guide)
+        IReadOnlyDictionary<string, UserDocumentationImage>? images, bool guide, bool isChat)
     {
         var sections = new List<NativeTextSection>();
         var semanticBudget = new BoundedNativeText();
@@ -454,6 +497,7 @@ internal sealed partial class NativeDetailRenderer(
             List<GuideLink>? guideLinks = guide ? [] : null;
             var text = block switch
             {
+                HtmlBlock html => html.Lines.ToString(),
                 CodeBlock code => code.Lines.ToString(),
                 ThematicBreakBlock => "—",
                 LeafBlock leaf => InlineText(leaf.Inline, strikeProjection, links, externalLinks,
@@ -470,7 +514,8 @@ internal sealed partial class NativeDetailRenderer(
                 _ => NativeTextStyle.Paragraph,
             };
             CodeSource? codeSource = null;
-            if (block is CodeBlock codeBlock && codeBlock.Lines.Count > 0)
+            if (block is CodeBlock codeBlock && codeBlock.Lines.Count > 0
+                && (!isChat || HasContiguousCodeSource(codeBlock, source)))
             {
                 var first = codeBlock.Lines.Lines[0].Slice;
                 var last = codeBlock.Lines.Lines[codeBlock.Lines.Count - 1].Slice;
@@ -534,9 +579,13 @@ internal sealed partial class NativeDetailRenderer(
                 }
                 CaptureExternalLink(link, link.Url, externalLinks);
                 var labelEnd = text.Length;
-                text.Append(" (destination: ");
-                text.Append(link.Url);
-                text.Append(")");
+                if (link.IsAutoLink) { text.Append(" (inert destination)"); }
+                else
+                {
+                    text.Append(" (destination: ");
+                    text.Append(link.Url);
+                    text.Append(")");
+                }
                 guideLinks?.Add(new(prefixLength + start, prefixLength + labelEnd,
                     prefixLength + text.Length, link.Url ?? string.Empty));
                 continue;
@@ -545,6 +594,8 @@ internal sealed partial class NativeDetailRenderer(
             switch (entry.Node)
             {
                 case LiteralInline literal: text.Append(literal.Content.ToString()); break;
+                case HtmlInline html: text.Append(html.Tag); break;
+                case HtmlEntityInline entity: text.Append(entity.Transcoded.ToString()); break;
                 case CodeInline code:
                     var codeStart = text.Length;
                     text.Append(code.Content);

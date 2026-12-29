@@ -90,6 +90,75 @@ public sealed class WindowsSegmentedEvidenceReaderTests(ITestOutputHelper output
         }
         reopened.ReadSegments(set => set.Segments.Select(view => view.Sink.PersistedReadOnlyValidationCount).ToArray(), Token)
             .Should().Equal(6L, 6L);
+        reopened.ReadSegments(set => set.Segments.Select(view => view.Sink.PinnedRowValidationCount).ToArray(), Token)
+            .Should().Equal([1L, 0L], "only the unchanged, pinned history can reuse its full row validation");
+    }
+
+    [WindowsFact]
+    public async Task Pinned_validation_keeps_links_with_their_owner_across_the_full_identity_range()
+    {
+        using var paths = new OwnedStorageFixture();
+        using var listener = WindowsDailyEvidenceReaderTests.Listen();
+        var legacy = new WindowsSqliteEvidenceSink(paths);
+        var request = HostRequest.Create(RequestOrigin.LocalUi);
+        using (var host = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
+        {
+            var parent = TraceSnapshot.Capture(host.Activity)!;
+            var now = DateTimeOffset.UtcNow;
+            foreach (var prefix in "0123456789abcdef")
+            {
+                using var child = HostActivity.BeginChild(HostActivityLayer.Application, HostOperation.Evidence);
+                var id = Guid.ParseExact($"{prefix}0000000-0000-0000-0000-000000000001", "D");
+                legacy.WriteActivity(new(new(id), TraceSnapshot.Capture(child.Activity)!, request, now, now,
+                    HostOperationOutcome.Completed, [new(parent.TraceId, parent.SpanId)]));
+            }
+        }
+        using (var store = new WindowsSegmentedEvidenceSink(paths)) { store.Initialize(); }
+        using var reopened = new WindowsSegmentedEvidenceSink(paths);
+        reopened.Initialize();
+        using var viewer = Root();
+        var reader = new WindowsSegmentedEvidenceReader(reopened);
+        var batch = await reader.ReadAsync(new() { Source = EvidenceSource.Link, SessionId = request.SessionId },
+            null, viewer.Request, DateTimeOffset.UtcNow, Token);
+        batch.Candidates.Select(item => item.Record.Reference.Id.Value.ToString("D")[0])
+            .Should().BeEquivalentTo("0123456789abcdef".ToCharArray());
+        batch.HasMore.Should().BeFalse();
+    }
+
+    [WindowsFact]
+    public async Task Changed_pinned_history_is_fully_validated_even_when_the_requested_trace_excludes_it()
+    {
+        using var paths = new OwnedStorageFixture();
+        using var listener = WindowsDailyEvidenceReaderTests.Listen();
+        var legacy = new WindowsSqliteEvidenceSink(paths);
+        var seed = Seed(legacy, 1)[0];
+        WindowsSqliteEvidenceSinkTests.SeedDiagnosticHistory(paths, seed, 512);
+        using (var store = new WindowsSegmentedEvidenceSink(paths)) { store.Initialize(); }
+        using (var connection = WindowsSqliteEvidenceSinkTests.Open(paths))
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "UPDATE application_log_events SET event_name='changed' WHERE rowid=512;";
+            (await command.ExecuteNonQueryAsync(Token)).Should().Be(1);
+        }
+        // Even a matching inventory digest is not proof of successful validation on a new admission.
+        var manifest = Path.Combine(paths.LocalRoot, WindowsSegmentedEvidenceSink.PartitionName, "inventory.json");
+        var inventory = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(manifest, Token))!;
+        var segment = inventory["Segments"]![0]!;
+        segment["DatabaseDigest"] = Convert.ToHexString(legacy.SegmentDigest());
+        var journal = await File.ReadAllBytesAsync(WindowsSqliteEvidenceSinkTests.DatabasePath(paths) + "-journal", Token);
+        segment["JournalDigest"] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(journal));
+        await File.WriteAllTextAsync(manifest, inventory.ToJsonString(), Token);
+        using var reopened = new WindowsSegmentedEvidenceSink(paths);
+        reopened.Initialize();
+        using var viewer = Root();
+        var reader = new WindowsSegmentedEvidenceReader(reopened);
+        var query = new EvidenceQuery { Source = EvidenceSource.Audit, SessionId = viewer.Request.SessionId,
+            TraceId = viewer.Activity!.TraceId.ToHexString() };
+        var prepare = () => reopened.TryPrepareNext(null, Token);
+        prepare.Should().Throw<InvalidDataException>().WithMessage("*correlation disagrees*");
+        var read = () => reader.ReadAsync(query, null, viewer.Request, DateTimeOffset.UtcNow, Token).AsTask();
+        await read.Should().ThrowAsync<InvalidDataException>().WithMessage("*correlation disagrees*");
+        await read.Should().ThrowAsync<InvalidDataException>().WithMessage("*correlation disagrees*");
     }
 
     [WindowsFact]
@@ -293,6 +362,36 @@ public sealed class WindowsSegmentedEvidenceReaderTests(ITestOutputHelper output
         clock.Reads.Should().Be(cancelAt);
         store.PersistedReadOnlyValidationCount.Should().Be(0);
         using var released = store.AcquireReadLease(Token);
+    }
+
+    [WindowsFact]
+    public async Task Concurrent_segment_checks_share_one_retry_and_release_every_lease_before_failing_the_pivot()
+    {
+        using var first = new OwnedStorageFixture();
+        using var second = new OwnedStorageFixture();
+        using var third = new OwnedStorageFixture();
+        using var listener = WindowsDailyEvidenceReaderTests.Listen();
+        var clocks = new[] { new IntegrityClock(), new IntegrityClock(), new IntegrityClock() };
+        var legacy = LogsStore(first, clocks[0], out var seed);
+        var sealedStore = LogsStore(second, clocks[1]);
+        var active = LogsStore(third, clocks[2]);
+        var log = new QueryLogger();
+        var reader = Reader(new("store", 3,
+            [new("legacy", 0, legacy), new("sealed", 0, sealedStore), new("active", 0, active)]), log);
+        using var inspection = Root();
+        var search = () => reader.ReadAsync(OperationDiagnostics(seed), null, inspection.Request, new Clock().Now, Token).AsTask();
+
+        await search.Should().ThrowAsync<EvidenceValidationInterruptedException>();
+        log.EventIds.Should().Equal(218, 217);
+        log.Events[0]["RetryState"]!.ToString().Should().Be("EarlierSegment");
+        foreach (var store in new[] { legacy, sealedStore, active })
+        {
+            using var released = store.AcquireReadLease(Token);
+        }
+        foreach (var clock in clocks) { clock.InterruptNext = false; }
+        var result = await search();
+        result.Snapshot.Segmented!.Segments.Select(segment => segment.Id).Should().Equal("legacy", "sealed", "active");
+        result.Candidates.Should().NotBeEmpty().And.OnlyContain(candidate => candidate.Record.Host == seed.Host);
     }
 
     [WindowsFact]

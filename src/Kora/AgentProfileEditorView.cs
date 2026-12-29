@@ -26,7 +26,7 @@ internal sealed class AgentProfileEditorView : UserControl, IDisposable
     private bool transferringDecision;
     internal TextBox NameInput { get; } = new() { PlaceholderText = "new-lowercase-owned-id", IsUndoEnabled = false };
     internal TextBox Source { get; } = new() { AcceptsReturn = true, Height = 250, IsUndoEnabled = false };
-    internal TextBox DescriptionRequest { get; } = new() { AcceptsReturn = true, Height = 100, IsUndoEnabled = false };
+    internal TextBox DescriptionRequest { get; } = new() { AcceptsReturn = true, MinHeight = 44, MaxHeight = 100, IsUndoEnabled = false };
     internal ComboBox Inventory { get; } = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     internal TextBox Review { get; } = new() { AcceptsReturn = true, Height = 250, IsReadOnly = true, IsUndoEnabled = false };
     internal TextBlock Status { get; } = new() { TextWrapping = TextWrapping.Wrap };

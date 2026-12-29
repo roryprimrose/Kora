@@ -32,6 +32,13 @@ public sealed class ProviderCatalogueModel
 
     /// <summary>Provider-reported billing multiplier relative to its base rate; display-only.</summary>
     public decimal? CostMultiplier { get; }
+
+    /// <summary>Provider-published release time, when known. Used only to order model choices.</summary>
+    public DateTimeOffset? ReleasedAt { get; init; }
+
+    /// <summary>Listed after active models, but still selectable.</summary>
+    public bool IsDeprecated { get; init; }
+
     /// <summary>Assistive technology reads the selected item's text, so it must be the visible label.</summary>
     public override string ToString() => Label;
 }

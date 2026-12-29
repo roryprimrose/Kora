@@ -63,6 +63,7 @@ public sealed partial class SettingsView : UserControl, IDisposable, IRetainedWo
         model = viewModel;
         this.owner = owner;
         AvaloniaXamlLoader.Load(this);
+        SearchClear.Attach(this.FindControl<TextBox>("ProviderModelSearchBox")!, "Clear model search");
         // Remove before indexing: the browser controls visibility itself, including for exact ID searches.
         if (!model.HasSpeechComparisonProfiles)
         {

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using AwesomeAssertions;
 using Kora.Application.Configuration;
+using Kora.Application.Presentation;
 using Kora.Core.Configuration;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -20,6 +21,141 @@ public sealed partial class ProviderCatalogueRefreshServiceTests : IDisposable
 
     public ProviderCatalogueRefreshServiceTests() => ActivitySource.AddActivityListener(listener);
     public void Dispose() => listener.Dispose();
+
+    [Theory]
+    [InlineData(ProviderService.Copilot)]
+    [InlineData(ProviderService.Local)]
+    public async Task DiscoveryGroupsSurviveRestartAndReorderingButOnlyWhileModelsRemainListed(ProviderService service)
+    {
+        var store = new CommunicationActivityFixture.MemoryStore();
+        var writes = 0;
+        store.AfterWrite = _ => writes++;
+        await using (var first = new Fixture(store))
+        {
+            first.Admission = new(true, new(true, true));
+            first.Source.OnlyService = service;
+            first.Source.ExtraModels = ["old"];
+            await first.Start();
+            var initial = first.Service.Get().Observation;
+            initial.For(service).Models.Select(initial.FirstSeen).Should().Equal(DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch);
+            store.Values.Values.Should().ContainSingle().Which.Should().NotContain("account").And.NotContain("exact-model")
+                .And.NotContain("old").And.NotContain("Advertised");
+        }
+
+        await using var f = new Fixture(store);
+        f.Admission = new(true, new(true, true));
+        f.Source.OnlyService = service;
+        f.Source.ExtraModels = ["zulu", "old", "alpha"];
+        f.Clock.Advance(TimeSpan.FromMinutes(1));
+        var added = f.Clock.GetUtcNow();
+        await f.Start();
+        var observation = f.Service.Get().Observation;
+        var catalogue = observation.For(service);
+        var selected = catalogue.Models[0];
+        var tuple = new ProviderProfileTuple(service, catalogue.Account!, catalogue.Revision, selected.Id,
+            selected.Reasoning[0].Id, selected.Context[0].Id);
+        var snapshot = new ProviderSelectionSnapshot(new(service, [tuple]), observation, added);
+        var group = ChatModelPicker.SettingsGroups(snapshot, null, null, new(), null, new(true, true), service).Single();
+        group.Other.Select(row => row.Model!.Id.Value).Should().Equal("alpha", "zulu", "exact-model", "old");
+        group.Other.Single(row => row.IsCurrent).Model.Should().BeSameAs(selected);
+        catalogue.Models.Select(observation.FirstSeen).Should().Equal(DateTimeOffset.UnixEpoch, added, DateTimeOffset.UnixEpoch, added);
+        snapshot.DefaultModel(service).Should().BeSameAs(selected);
+
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Application, HostOperation.Request);
+        Task<ProviderCatalogueObservation> Refresh() => f.Service.RefreshAsync(service, static () => true, f.Token);
+        f.Clock.Advance(TimeSpan.FromMinutes(1));
+        f.Source.ExtraModels = ["alpha", "zulu", "old"];
+        f.Source.Label = "Renamed";
+        f.Source.BindingVariant = "new-options";
+        var reordered = await Refresh();
+        reordered.For(service).Models.Select(reordered.FirstSeen).Should().Equal(DateTimeOffset.UnixEpoch, added, added, DateTimeOffset.UnixEpoch);
+        f.Source.Status = ProviderCatalogueStatus.Unavailable;
+        await Refresh();
+        writes.Should().Be(2);
+
+        f.Source.Status = ProviderCatalogueStatus.Current;
+        f.Source.ExtraModels = ["alpha", "zulu"];
+        await Refresh();
+        f.Source.ExtraModels = ["old", "alpha", "zulu"];
+        var returned = await Refresh();
+        returned.For(service).Models.Select(returned.FirstSeen).Should().Equal(DateTimeOffset.UnixEpoch, f.Clock.GetUtcNow(), added, added);
+        f.Source.Account = "another-account";
+        var switched = await Refresh();
+        switched.For(service).Models.Select(switched.FirstSeen).Should().OnlyContain(date => date == f.Clock.GetUtcNow());
+        catalogue.Models.Select(observation.FirstSeen).Should().Equal(DateTimeOffset.UnixEpoch, added, DateTimeOffset.UnixEpoch, added);
+    }
+
+    [Fact]
+    public async Task DiscoveryUsesOneBatchTimeForAdmittedSourcesAndNeverDatesDirectClaude()
+    {
+        var store = new CommunicationActivityFixture.MemoryStore();
+        await using var f = new Fixture(store);
+        f.Admission = new(true, new(true, true));
+        f.Source.OnlyService = null;
+        f.Source.AfterObservation = () => f.Clock.Advance(TimeSpan.FromSeconds(1));
+        await f.Start();
+        var result = f.Service.Get().Observation;
+        var local = result.For(ProviderService.Local).Models.Single();
+        result.FirstSeen(local).Should().Be(f.Clock.GetUtcNow());
+        result.FirstSeen(result.For(ProviderService.Copilot).Models.Single()).Should().Be(f.Clock.GetUtcNow());
+        result.FirstSeen(result.For(ProviderService.Claude).Models.Single()).Should().Be(DateTimeOffset.MinValue);
+        store.Values.Should().HaveCount(2);
+        f.Service.Invalidate(ProviderService.Local);
+        f.Service.Get().Observation.FirstSeen(local).Should().Be(DateTimeOffset.MinValue);
+    }
+
+    [Fact]
+    public async Task LosingPrivateAdmissionDuringDiscoveryReadCannotWriteOrPublishDates()
+    {
+        var store = new CommunicationActivityFixture.MemoryStore();
+        await using var f = new Fixture(store);
+        store.BeforeRead = _ => f.Admission = new(false, null);
+        await f.Start();
+        f.Service.Get().Observation.For(ProviderService.Local).Models.Should().BeEmpty();
+        store.Values.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("read")]
+    [InlineData("write")]
+    [InlineData("invalid")]
+    [InlineData("missing-installation")]
+    public async Task MissingDiscoveryMetadataDoesNotInventDatesOrReplaceModels(string boundary)
+    {
+        var store = new CommunicationActivityFixture.MemoryStore();
+        await using var f = new Fixture(store);
+        if (boundary is "read") { store.BeforeRead = _ => throw new UnauthorizedAccessException(); }
+        if (boundary is "write") { store.BeforeWrite = _ => throw new IOException(); }
+        if (boundary is "invalid") { store.BeforeRead = file => store.Values[file] = "{"; }
+        if (boundary is "missing-installation") { f.Source.Installation = LocalProviderInstallation.Unknown; }
+        await f.Start();
+        var result = f.Service.Get().Observation;
+        var model = result.For(ProviderService.Local).Models.Single();
+        result.FirstSeen(model).Should().Be(DateTimeOffset.MinValue);
+        f.Service.Get().For(ProviderService.Local).LastSuccessful!.Models.Single().Should().BeSameAs(model);
+        if (boundary is "invalid") { store.Values.Values.Should().Equal("{"); }
+        else { store.Values.Should().BeEmpty(); }
+    }
+
+    [Fact]
+    public async Task InvalidDiscoveryEntriesAreNeverReinterpretedOrOverwritten()
+    {
+        var store = new CommunicationActivityFixture.MemoryStore();
+        await using var f = new Fixture(store);
+        var catalogue = (await f.Source.ObserveAsync(f.Token)).For(ProviderService.Local);
+        var discovery = new LocalModelDiscovery(store);
+        var digest = new string('a', 64);
+        var oversized = System.Text.Json.JsonSerializer.Serialize(Enumerable.Range(0, 65).ToDictionary(
+            index => index.ToString("x64", System.Globalization.CultureInfo.InvariantCulture), _ => 1, StringComparer.Ordinal));
+        foreach (var text in new[] { "null", oversized, "{\"short\":1}", $"{{\"{new string('x', 64)}\":1}}",
+            $"{{\"{digest}\":0}}", $"{{\"{digest}\":9223372036854775807}}", $"{{\"{digest}\":1,\"{digest}\":2}}" })
+        {
+            store.BeforeRead = file => store.Values[file] = text;
+            discovery.Invoking(value => value.Observe(catalogue, DateTimeOffset.UnixEpoch, static () => true))
+                .Should().Throw<InvalidDataException>();
+            store.Values.Values.Should().Equal(text);
+        }
+    }
 
     [Fact]
     public async Task DiscoveryChecksOnlyActiveServicesAndRetainsAnUnavailableLegacyObservation()
@@ -611,9 +747,10 @@ public sealed partial class ProviderCatalogueRefreshServiceTests : IDisposable
 
     private sealed class Fixture : IAsyncDisposable
     {
-        internal Fixture()
+        internal Fixture(IPreferenceStore? store = null)
         {
-            Service = new(Source, Clock, NullLogger<ProviderCatalogueRefreshService>.Instance);
+            Service = new(Source, Clock, NullLogger<ProviderCatalogueRefreshService>.Instance)
+            { Discovery = store is null ? null : new(store) };
             Service.BindAdmission(() => Admission, _ => Current);
         }
         internal ProviderProfileConfigurationFixture.ProfileCatalogue Source { get; } = new()

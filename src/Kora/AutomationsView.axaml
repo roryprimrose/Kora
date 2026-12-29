@@ -20,7 +20,9 @@
   </UserControl.Styles>
   <ScrollViewer x:Name="Viewport" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
       AutomationProperties.Name="Automations">
-    <StackPanel Spacing="10" Margin="16,8,16,16" MaxWidth="800">
+    <!-- Anchored at the pane header's gutter; code sets the right margin so the body stretches up to 800. -->
+    <Grid x:Name="BodyFrame" Margin="30,8,30,16">
+    <StackPanel x:Name="Body" Spacing="10">
       <TextBlock x:Name="Feedback" AutomationProperties.LiveSetting="Polite" Focusable="True"
           IsVisible="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       <StackPanel x:Name="Overview" Spacing="10">
@@ -71,7 +73,7 @@
         <TextBox x:Name="AutomationName" AutomationProperties.Name="Automation name" />
         <TextBlock Classes="heading" Text="Prompt" />
         <TextBlock Text="Include everything a new session needs. It won't inherit this chat's messages or attachments." />
-        <TextBox x:Name="Prompt" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="104" MaxHeight="300"
+        <TextBox x:Name="Prompt" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" MaxHeight="300"
             ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Prompt for each new session" />
         <TextBlock Classes="heading" Text="Schedule" />
         <ComboBox x:Name="Frequency" AutomationProperties.Name="Schedule">
@@ -132,5 +134,6 @@
         </WrapPanel>
       </StackPanel>
     </StackPanel>
+    </Grid>
   </ScrollViewer>
 </UserControl>

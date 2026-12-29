@@ -57,7 +57,8 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(CanConfirmConversationExecution));
     }
 
-    internal async Task ExecuteConversationExecutionCommandAsync(ConversationExecutionCommand command, SecurityAuditInitiator initiator)
+    internal async Task ExecuteConversationExecutionCommandAsync(ConversationExecutionCommand command, SecurityAuditInitiator initiator,
+        bool inlineEdit = false)
     {
         if (!CanChangeConversationExecution)
         {
@@ -76,6 +77,7 @@ public sealed partial class MainViewModel
         try
         {
             var outcome = "No setting write or dispatch requested.";
+            var saved = false;
             switch (command.Operation)
             {
                 case ConversationExecutionOperation.Get:
@@ -86,7 +88,8 @@ public sealed partial class MainViewModel
                     break;
                 case ConversationExecutionOperation.Confirm:
                     var review = service.Review ?? throw new InvalidOperationException("Review an exact maximum before confirming.");
-                    outcome = await service.ConfirmAsync(review, origin, initiator, communicationPolicy, Eligible, CancellationToken.None)
+                    saved = await service.ConfirmAsync(review, origin, initiator, communicationPolicy, Eligible, CancellationToken.None);
+                    outcome = saved
                         ? "Future conversation execution maximum saved. Existing executing work is unchanged."
                         : "Conversation execution preference denied by current call/channel policy. Nothing was saved.";
                     break;
@@ -95,7 +98,10 @@ public sealed partial class MainViewModel
                     break;
             }
             if (!Eligible()) { throw new InvalidOperationException("Original preference admission changed before presentation."); }
-            PresentResponse(AssistantState.Information, "Conversation execution settings.", outcome + "\n" + ConversationExecutionStatus, refreshOutput: false);
+            if (inlineEdit && (command.Operation == ConversationExecutionOperation.Review
+                || saved && CompleteSettingsEdit(initiator, ConversationExecutionCommand.OptionId))) { return; }
+            PresentResponse(AssistantState.Information, "Conversation execution settings.", outcome + "\n" + ConversationExecutionStatus,
+                refreshOutput: false, sourceAssigned: inlineEdit ? TrackSettingIssue(initiator, ConversationExecutionCommand.OptionId) : null);
             forceVisualResponse = true;
             NotifyOutputPolicyChanged();
         }
@@ -103,7 +109,7 @@ public sealed partial class MainViewModel
             or InvalidOperationException or OperationCanceledException)
         {
             ApplicationLog.Error(logger, exception, "Inspecting or saving ordinary conversation execution maximum");
-            ShowFailure("Conversation execution preference not confirmed.", "The cause is unknown. No safe recovery is currently available from this message.");
+            ShowSettingFailure(initiator, ConversationExecutionCommand.OptionId, "Conversation execution preference not confirmed.", "The cause is unknown. No safe recovery is currently available from this message.");
         }
         finally
         {

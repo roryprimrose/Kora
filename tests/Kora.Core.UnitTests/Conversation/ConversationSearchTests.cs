@@ -12,6 +12,29 @@ namespace Kora.Core.UnitTests.Conversation;
 
 public sealed class ConversationSearchTests
 {
+    [Fact]
+    public void LiveSearchUsesOneLiteralAndOriginalOffsetsWithoutChangingLexicalCommands()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var content = new SessionContentSearch("FÉ *a");
+        var source = "a\u0301 cafe\u0301 *A1 CAFÉ *a2";
+        var matches = content.FindTextMatches(source, token).ToArray();
+        matches.Select(span => source.Substring(span.Start, span.Length)).Should().Equal("fe\u0301 *A", "FÉ *a");
+        content.MatchesText("café A", token).Should().BeFalse();
+        content.MatchesText("café * b", token).Should().BeFalse();
+        var search = new ConversationSearch(ConversationSearchRole.USER, content);
+        search.Matches(Message() with { Body = source }, token).Should().BeTrue();
+        search.Digest.Should().Be(new ConversationSearch(ConversationSearchRole.USER, new SessionContentSearch("fe\u0301 *A")).Digest);
+        search.Digest.Should().NotBe(new ConversationSearch(ConversationSearchRole.USER, new SessionContentSearch("fé a")).Digest);
+        search.Digest.Should().NotBe(new ConversationSearch("fé *a", ConversationSearchRole.USER).Digest);
+        new ConversationSearch("seattl", ConversationSearchRole.USER).Matches(Message() with { Body = "Seattle" }, token)
+            .Should().BeFalse();
+        new SessionContentSearch("aa").FindTextMatches("aaaaa", token).Select(span => span.Start).Should().Equal(0, 2);
+        new Action(() => _ = new SessionContentSearch("!")).Should().Throw<ArgumentException>();
+        new Action(() => _ = new ConversationSearch(ConversationSearchRole.HOST, content)).Should().Throw<ArgumentOutOfRangeException>();
+        new Action(() => content.MatchesText(source, new CancellationToken(canceled: true))).Should().Throw<OperationCanceledException>();
+    }
+
     [Theory]
     [InlineData(ConversationSearchRole.All, "original", true)]
     [InlineData(ConversationSearchRole.USER, "original", true)]

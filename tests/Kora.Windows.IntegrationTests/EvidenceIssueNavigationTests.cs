@@ -404,8 +404,10 @@ public sealed class EvidenceIssueNavigationTests
             using var diagnostics = new EvidenceWindowController(native.Main, query, native.Access,
                 NullLogger<EvidenceViewModel>.Instance, native.Access);
             EvidenceView? shown = null;
+            var presentations = new List<EvidenceSource>();
             diagnostics.BindWorkbench(responses.PrepareWorkbenchOwner, view =>
             {
+                presentations.Add(((EvidenceViewModel)view.DataContext!).Source);
                 shown = view;
                 responses.ShowHostedView(WorkbenchActivity.Audit, view);
             });
@@ -421,6 +423,7 @@ public sealed class EvidenceIssueNavigationTests
                     [ResponseAction.Diagnostics(issue)], () => issue.IsCurrent);
                 opening = ClickResponseLinkAsync(owner, native.Main);
                 await reader.Started.Task.WaitAsync(TimeSpan.FromSeconds(5), native.Token);
+                presentations.Should().Equal(EvidenceSource.Audit);
                 var model = (EvidenceViewModel)shown!.DataContext!;
                 if (boundary is "completed")
                 {

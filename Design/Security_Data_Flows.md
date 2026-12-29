@@ -3,8 +3,9 @@
 ## Native history retry boundaries
 
 Retry is fresh native original-user intent, not historical execution authority.
-The consolidated transaction derives the original body and exact active cutoff,
-compares message/path/Kora-entry heads and retains one new intent plus immutable
+Retry uses the original body; Edit uses the exact separately reviewed replacement.
+Both validate the original record and active cutoff in the consolidated transaction,
+compare message/path/Kora-entry heads and retain one new intent plus immutable
 lineage and typed audit. An existing commit is inspection-only, never a second
 physical dispatch. Accepted failures retain their new path; uncertain readback
 holds the exact attempt without automatic rollback or resubmission.
@@ -13,21 +14,50 @@ Complete settlement is issued only by the exact resource owner after every owned
 provider/callback/binding joins. Read-only source-validation leases survive
 physical I/O closure until the final authority check and terminal retention;
 execution stays closed throughout. The stored fact is historical occupancy evidence,
-not a live token after restart. For new work, deletion and retention, only
+not a live token after restart. For ordinary queue admission and automatic retention, only
 exact verified nonconsequential Unknown attempts retired by an admitted cut
 become nonblocking. Original task states and audit remain truthful. Active-path
 lookup does not hydrate inactive message bodies.
 
-For [explicit Done and Restore only](Decision_Register.md#explicit-done-and-restore-after-verified-timeouts---2026-12-27),
-an active-path TimedOut message with a terminal Unknown task needs no retry
+For [explicit Done, Restore and reviewed deletion](Decision_Register.md#manage-historical-conversations-and-stop-on-mark-done---2026-12-29),
+an active-path terminal conversation message with an Unknown task needs no retry
 cut when its authenticated settlement proves complete join and no consequential
 dispatch. Verify the original request, session, task, execution, run, message
 generation and terminal revision. A later generation must still contain that
 exact message on the same session's active path. The advisory check grants no
 authority: recheck all holds and current admission at the guarded commit.
-Pending questions, live work, unrelated Unknowns, missing or conflicting proof
+For a legacy message without settlement, require a different recorded run and
+the exact original submit and execution changes. Require either the normal
+non-Unknown answer trail or a system recovery audit binding the original
+dispatched native Copilot message and task to Unknown / ProviderOutcome.
+Recovery establishes no local owner, not a provider result. Reject tool
+invocations, grants, missing previously audited settlements and unexpected
+activity. This classification is not a join, retry or retention receipt.
+
+For a **different native message** following an unconfirmed Copilot reply,
+automatically inspect the exact private Active session, lane and host resource
+ownership. Require an empty lane and no manual hold. Check all durable peers
+and questions, not just the visible page. Each blocking peer must be that
+verified recovered reply or an exact joined, nonconsequential unconfirmed
+Copilot reply. Reject matching prompts (including case and whitespace changes)
+and recheck the durable set at acceptance and before dispatch. A previously
+queued message cannot inherit that decision. Only an explicit new submission
+may release the empty lane's own failure pause. Keep the old prompt out of
+automatic context, preserve its Unknown audit and retain the normal model,
+permission and transmission checks. No retry, replay or background cleanup.
+
+Explicit lifecycle changes may close questions from finished tasks and withdraw
+a pending host Details offer. Recheck that no pending question survives at commit.
+Reviewed deletion inventories leftover questions without answering them.
+Live work, unrelated Unknowns, missing or conflicting proof
 and uncertain effects still block. Neither elapsed time nor an empty running
 list is evidence of settlement.
+
+Native Mark done pins the session, control revision, running lease and waiting
+set before acting. Hold dispatch, use the audited cancellation paths and join
+the actual running work before cancelling the captured waiting originals.
+Every cancellation requires its own terminal readback. Changed sources or
+partial failure do not authorize Done or imply rollback.
 
 Fresh repeat-effect review derives from the trusted database retry root and its
 invocation descendants, not a model field or caller-settable proposal flag.
@@ -2086,6 +2116,29 @@ and the [staged roadmap](Implementation_Roadmap.md#r02-windows-containment-follo
 - Sign-out and account switching invalidate live sessions, cached content, and grant applicability to the changed identity; they do not remove perpetual grant records.
 - A server using user identity is still an external data processor.
 
+### Copilot turn startup
+
+Under the [turn startup decision](Decision_Register.md#copilot-turn-startup-reads---2026-12-29),
+only an original local UI or activated voice turn may use the verified, single-account
+SDK client's [startup handler](../src/Kora.Windows/Dependencies/CopilotFinalRequestHandler.Startup.cs).
+Scheduled, host-system, invocation, foreign-session and subagent requests have no
+such permission. A sessionless catalogue read is expected before session creation;
+an SDK session ID, if present, must match the exact turn. Neither the SDK nor
+its headers establish host authority. Recheck the live host turn, session, device,
+permissions, sources and exact account lease before dispatch and on response.
+Keep the same session permission generation, revision and level across these
+checks, independently of any automatic approval for a later model request.
+
+Only the [setup allowlist](../src/Kora.Windows/Dependencies/CopilotSetupRequestHandler.cs)
+applies: bodyless authenticated HTTPS GET for `/meta` or the supported `/models`
+routes on approved Copilot API hosts. Rebuild the request using the owned
+client's service bearer, without arbitrary SDK headers, cookies, query, user
+content, redirects, proxy or sockets. Bound the response to the setup limit.
+Close admission and join outstanding reads before inference or releasing ownership.
+These checks remain within the audited model turn. They never count as a model
+call, answer, tool result or approval. Each physical model POST retains independent
+exact destination, account, content and permission checks and transmission audit.
+
 ## Retention Defaults
 
 The [explicit Details presentation decision](Decision_Register.md#exact-opted-in-details-presentation-question---2026-11-06) is non-substantive even when answered.
@@ -2278,7 +2331,7 @@ The deletion contract must remove or rewrite owned recoverable content without d
 The delivered [native exact-ID logical disposition](Interaction_And_Sessions.md#delivered-bounded-exact-id-logical-disposition---2026-10-08)
 completes owned SQLite content removal, not general backup or forensic erasure. It requires a host-held single-use
 preview and fresh LocalUi confirmation, unchanged admission, exact generation/
-metadata/live-record revision and no live/Unknown work or pending questions.
+metadata/live-record revision and no live work, [unresolved Unknowns](#native-history-retry-boundaries) or pending questions.
 Addressed live name/question (including drafts/answers)/observation/wait/scoped-grant rows are
 removed; history and session-owned reviewed-memory bodies are redacted atomically.
 Secure deletion is enabled before every disposition's addressed-content mutation,

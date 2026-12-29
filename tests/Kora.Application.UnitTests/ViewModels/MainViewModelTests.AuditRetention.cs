@@ -216,7 +216,7 @@ public sealed partial class MainViewModelTests
         fixture.Session.LockCalls.Should().Be(0);
         typeof(Kora.Application.ViewModels.MainViewModel).GetMethod("PresentAuditRetentionFailure",
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
-            .Invoke(fixture.ViewModel, ["Audit retention not confirmed.", "owned late failure"]);
+            .Invoke(fixture.ViewModel, [SecurityAuditInitiator.LocalUser, "Audit retention not confirmed.", "owned late failure"]);
         fixture.ViewModel.ResponseBody.Should().Be(preview);
         fixture.ViewModel.Transcript.Should().Contain("owned late failure");
         fixture.ViewModel.Dispose();

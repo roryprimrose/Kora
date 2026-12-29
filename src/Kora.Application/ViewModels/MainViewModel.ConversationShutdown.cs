@@ -32,8 +32,188 @@ public sealed partial class MainViewModel
     }
 
     public void BindSubmittedWorkShutdown(
-        Func<ApplicationLifecycleOperation, RequestOrigin, Func<bool>, Task<ApplicationLifecycleShutdown?>>? prepare) =>
+        Func<ApplicationLifecycleOperation, RequestOrigin, Func<bool>, Task<ApplicationLifecycleShutdown?>>? prepare,
+        TimeProvider? retryTime = null)
+    {
         submittedWorkShutdown = prepare;
+        exitRetryTime = retryTime ?? TimeProvider.System;
+    }
+
+    private static readonly TimeSpan ExitRetryFirstDelay = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan ExitRetryLongestDelay = TimeSpan.FromSeconds(5);
+    // After this long without an accepted stop, Exit closes and host shutdown cancels and joins the remaining work.
+    private static readonly TimeSpan ExitStopFallbackAfter = TimeSpan.FromSeconds(10);
+    private TimeProvider exitRetryTime = TimeProvider.System;
+
+    // Holds Exit's current stop attempt; the admission hold stays until close even after the review window lapses.
+    private sealed class ExitSubmittedWork : IDisposable
+    {
+        internal ApplicationLifecycleShutdown? Attempt { get; set; }
+        internal bool Joined { get; set; }
+        // No stop was accepted; nothing was joined here, so host shutdown owns cancelling and joining the work.
+        internal bool HostShutdownOwnsWork { get; set; }
+        // Monotonic timestamp of Exit's first stop attempt; later attempts and retries never move the limit.
+        internal long? StopStarted { get; set; }
+        internal int Attempts { get; set; }
+        internal bool IsCurrent => Joined || HostShutdownOwnsWork || Attempt?.IsCurrent == true;
+        public void Dispose() => Attempt?.Dispose();
+    }
+
+    // Explicit Exit keeps preparing its stop until requests can be stopped or the time limit passes.
+    // Only loss of the exit request's own authority ends it without closing.
+    private async Task<bool> PrepareExitSubmittedWorkAsync(ExitSubmittedWork work, Func<bool> current, ExitAttemptEvidence evidence)
+    {
+        evidence.Phase = ExitPhase.SubmittedWorkPreparation;
+        var prepare = submittedWorkShutdown;
+        if (prepare is null)
+        {
+            work.Attempt = new(current, () => Task.CompletedTask, () => { });
+            return true;
+        }
+        var origin = HostActivity.Current?.Request.Origin ?? RequestOrigin.LocalUi;
+        var delay = ExitRetryFirstDelay;
+        work.StopStarted ??= exitRetryTime.GetTimestamp();
+        while (true)
+        {
+            if (!ExitAuthorityCurrent(prepare, current, evidence)) { return false; }
+            string? failure = null;
+            try
+            {
+                // Once host shutdown owns the work, a late attempt can no longer accept a stop.
+                var preparing = prepare(ApplicationLifecycleOperation.Exit, origin,
+                    () => !work.HostShutdownOwnsWork && ReferenceEquals(submittedWorkShutdown, prepare) && current());
+                if (!preparing.IsCompleted && !await CompletesBeforeExitStopLimitAsync(work, preparing))
+                {
+                    HandExitStopToHostShutdown(work, ExitPhase.SubmittedWorkPreparation, preparing);
+                    return true;
+                }
+                var prepared = await preparing;
+                if (prepared is not null)
+                {
+                    work.Attempt = prepared;
+                    return true;
+                }
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                failure = exception.GetType().Name;
+            }
+            if (!await RetryExitStopAsync(work, ExitPhase.SubmittedWorkPreparation, failure, delay)) { return true; }
+            delay = Min(delay * 2, ExitRetryLongestDelay);
+        }
+    }
+
+    // Returns false once the time limit has passed and host shutdown takes over the remaining work.
+    private async Task<bool> RetryExitStopAsync(ExitSubmittedWork work, ExitPhase phase, string? failure, TimeSpan delay)
+    {
+        var attempt = ++work.Attempts;
+        var remaining = ExitStopTimeLeft(work);
+        if (remaining > TimeSpan.Zero)
+        {
+            // Retries are logged at attempts 1, 2, 4, 8… so a long wait stays visible without one entry per retry.
+            if ((attempt & (attempt - 1)) == 0) { ExitSubmittedWorkRetrying(logger, phase, attempt, failure); }
+            SetApplicationExitStatus("Closing: waiting for current requests to stop.");
+            await Task.Delay(Min(delay, remaining), exitRetryTime);
+            if (ExitStopTimeLeft(work) > TimeSpan.Zero) { return true; }
+        }
+        work.HostShutdownOwnsWork = true;
+        ExitClosingThroughHostShutdown(logger, phase, attempt, failure);
+        return false;
+    }
+
+    private TimeSpan ExitStopTimeLeft(ExitSubmittedWork work) =>
+        ExitStopFallbackAfter - exitRetryTime.GetElapsedTime(work.StopStarted ?? exitRetryTime.GetTimestamp());
+
+    private async Task<bool> CompletesBeforeExitStopLimitAsync(ExitSubmittedWork work, Task attempt)
+    {
+        var remaining = ExitStopTimeLeft(work);
+        if (remaining <= TimeSpan.Zero) { return false; }
+        using var limit = new CancellationTokenSource();
+        var expired = Task.Delay(remaining, exitRetryTime, limit.Token);
+#pragma warning disable VSTHRD003 // The host-owned stop attempt is only raced against the limit here, never blocked on.
+        var first = await Task.WhenAny(attempt, expired);
+#pragma warning restore VSTHRD003
+        await limit.CancelAsync();
+        return ReferenceEquals(first, attempt);
+    }
+
+    // A stop attempt still running at the limit is left to finish on its own; host shutdown cancels and joins the work.
+    private void HandExitStopToHostShutdown(ExitSubmittedWork work, ExitPhase phase, Task late)
+    {
+        work.HostShutdownOwnsWork = true;
+        ExitStopAttemptOutlastedLimit(logger, phase, work.Attempts + 1);
+        _ = ObserveLateExitStopAsync(late);
+    }
+
+    // A preparation that finishes after the limit only releases what it holds; its failure is recorded, never rethrown.
+    private async Task ObserveLateExitStopAsync(Task late)
+    {
+        try
+        {
+#pragma warning disable VSTHRD003 // The host-owned late attempt is observed asynchronously so its hold is released after close.
+            await late;
+#pragma warning restore VSTHRD003
+            if (late is Task<ApplicationLifecycleShutdown?> { Result: { } prepared }) { prepared.Dispose(); }
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            ExitLateStopAttemptFailed(logger, exception.GetType().Name);
+        }
+    }
+
+    // A failed stop releases its review and prepares again, so whatever is still running is stopped by the next attempt.
+    private async Task<bool> JoinExitSubmittedWorkAsync(ExitSubmittedWork work, Func<bool> current, ExitAttemptEvidence evidence)
+    {
+        var delay = ExitRetryFirstDelay;
+        while (!work.HostShutdownOwnsWork)
+        {
+            evidence.Phase = ExitPhase.SubmittedWorkJoin;
+            string? failure = null;
+            var stopping = work.Attempt!;
+            try
+            {
+                // A review that lapsed before its stop is prepared again instead of being joined.
+                if (stopping.IsCurrent)
+                {
+                    var joining = stopping.StopAndJoinAsync();
+                    // A stop that may already be cancelling work is joined without a limit so its resources are released.
+                    if (!joining.IsCompleted && !stopping.StopAccepted
+                        && !await CompletesBeforeExitStopLimitAsync(work, joining) && !stopping.StopAccepted)
+                    {
+                        HandExitStopToHostShutdown(work, ExitPhase.SubmittedWorkJoin, joining);
+                        return true;
+                    }
+                    await joining;
+                    work.Joined = true;
+                    return true;
+                }
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                failure = exception.GetType().Name;
+            }
+            stopping.Dispose();
+            work.Attempt = null;
+            if (!await RetryExitStopAsync(work, ExitPhase.SubmittedWorkJoin, failure, delay)) { return true; }
+            delay = Min(delay * 2, ExitRetryLongestDelay);
+            if (!await PrepareExitSubmittedWorkAsync(work, current, evidence)) { return false; }
+        }
+        return true;
+    }
+
+    private static TimeSpan Min(TimeSpan left, TimeSpan right) => left < right ? left : right;
+
+    private bool ExitAuthorityCurrent(
+        Func<ApplicationLifecycleOperation, RequestOrigin, Func<bool>, Task<ApplicationLifecycleShutdown?>> prepare,
+        Func<bool> current, ExitAttemptEvidence evidence)
+    {
+        if (!RequireConversationShutdownCurrent(evidence.ConversationCurrent, evidence)) { return false; }
+        if (ReferenceEquals(submittedWorkShutdown, prepare) && current()) { return true; }
+        const string detail = "Closing stopped because the app's request controls were replaced while it was closing. Choose Exit again.";
+        evidence.Reject(ExitReason.SubmittedWorkNotCurrent, detail);
+        ShowFailure($"{AssistantName} didn't close.", detail);
+        return false;
+    }
 
     private async Task<ApplicationLifecycleShutdown?> PrepareSubmittedWorkShutdown(ApplicationLifecycleOperation operation, Func<bool> current,
         ExitAttemptEvidence? evidence = null)
@@ -82,14 +262,31 @@ public sealed partial class MainViewModel
         }
     }
 
+    // Restart and debug handoff report these; explicit Exit retries instead of refusing.
     private void ReportApplicationShutdownFailure(Exception exception, ExitAttemptEvidence? evidence = null)
     {
-        const string detail = "It couldn't confirm that all requests have stopped, so the app stayed open. Check request outcomes in Sessions before closing again.";
+        var detail = exception is ApplicationLifecycleRefusedException refusal
+            ? SubmittedWorkRefusalDetail(refusal.Reason)
+            : "It couldn't stop its current requests and confirm they ended, so it stayed open. Check the requests in Sessions, then try again. Choosing Exit stops current requests and closes.";
         evidence?.Fail(exception, detail, exception is ApplicationLifecycleRefusedException refused
             ? SubmittedWorkRefusals[(int)refused.Reason] : ExitReason.OperationFailed);
         ApplicationLog.Error(logger, exception, "Joining reviewed submitted work before voluntary shutdown");
         ShowFailure($"{AssistantName} didn't close.", detail);
     }
+
+    private static string SubmittedWorkRefusalDetail(ApplicationLifecycleRefusal reason) => reason switch
+    {
+        ApplicationLifecycleRefusal.ReviewActive =>
+            "Another review of running requests is still open, so it stayed open. Finish or cancel that review, then try again.",
+        ApplicationLifecycleRefusal.TitleCommitRunning or ApplicationLifecycleRefusal.ClearHeld
+            or ApplicationLifecycleRefusal.SubmissionNotSettled =>
+            "A request was still starting, finishing or being marked done, so it stayed open. Wait for it to finish, then try again.",
+        ApplicationLifecycleRefusal.PrivateReviewRequired =>
+            "Requests are still running and can't be reviewed while your conversations are hidden, so it stayed open. Show your conversations, then try again.",
+        ApplicationLifecycleRefusal.UnconfirmedEarlierWork =>
+            "An earlier request's outcome is still unconfirmed, so it stayed open. Check that request in Sessions, or choose Exit, which stops current requests and closes.",
+        _ => "Your conversations changed while it was closing, so it stayed open. Try again.",
+    };
 
     public void BindConversationShutdown(Func<Task<bool>>? shutdown, Func<bool>? current = null,
         Func<Func<bool>>? retired = null, Action? released = null)

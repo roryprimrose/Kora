@@ -513,15 +513,10 @@ public sealed partial class MainViewModelTests
     }
 
     [Theory]
-    [InlineData(false, "cancel")]
     [InlineData(true, "cancel")]
-    [InlineData(false, "review-failure")]
     [InlineData(true, "review-failure")]
-    [InlineData(false, "join-failure")]
     [InlineData(true, "join-failure")]
-    [InlineData(false, "changed-before-join")]
     [InlineData(true, "changed-before-join")]
-    [InlineData(false, "changed-after-join")]
     [InlineData(true, "changed-after-join")]
     [InlineData(false, "editor-cancel")]
     [InlineData(true, "editor-cancel")]

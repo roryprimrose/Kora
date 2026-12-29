@@ -214,7 +214,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
         Func<bool> admitted, CancellationToken token, bool ordinaryText = false, ExpiredOrdinaryRequestSource? original = null,
         SessionPermissionPolicy? readbackPermission = null, AutomaticApprovalAudit? automaticApproval = null,
         ConversationPathHead? retryHead = null, ConversationMessageReference? retrySource = null, Action<bool>? commitKind = null,
-        SessionProviderBaseline? scheduled = null)
+        SessionProviderBaseline? scheduled = null, ConversationMessage? retryOriginal = null,
+        ConversationContinuation? continuation = null)
     {
         try { ConversationText.Validate(body, submission: true); }
         catch (ConversationCredentialException)
@@ -283,7 +284,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
                 var originalMessage = ReadConversationMessage(connection, retrySource.Request.RequestId);
                 if (request.Origin != RequestOrigin.LocalUi || request.InvocationId is not null || path.Head != retryHead
                     || index < 0 || originalMessage is null || ConversationMessageReference.From(originalMessage) != retrySource
-                    || !Same(originalMessage.Body, body))
+                    || originalMessage != retryOriginal)
                 { throw new InvalidOperationException("The reviewed active path or exact original prompt changed."); }
                 RequireRetrySource(connection, originalMessage);
                 foreach (var suffix in active.Skip(index + 1))
@@ -296,7 +297,13 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
                 retry = new(request, generation, path.Head.Ceiling + 1, retrySource,
                     index == 0 ? null : active[index - 1], path.Head);
             }
-            if (predecessors is null) { RequireDispositionIdle(connection, request.SessionId, request.TaskId); }
+            if (continuation is not null)
+            {
+                if (request.Origin != RequestOrigin.LocalUi || request.SessionId != continuation.Control.Target.Authority.SessionId
+                    || !IndependentMessageAllowed(connection, request, body, continuation))
+                { throw new InvalidOperationException("Only a different new message in the same idle conversation can continue."); }
+            }
+            else if (predecessors is null) { RequireDispositionIdle(connection, request.SessionId, request.TaskId); }
             else { RequirePendingConversationPredecessors(connection, request, generation, predecessors, retiring); }
             if (ReadTask(connection, request.TaskId) is not null)
             { throw new InvalidOperationException("A fresh host task identity is required for this original submission."); }
@@ -394,8 +401,39 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
             WriteConversationMessage(connection, transaction, message, sequence);
             WindowsSqliteHostTaskStore.WriteTask(connection, transaction, completed);
             TouchActivity(connection, transaction, request.SessionId);
-            return new ConversationSubmissionReceipt(message, completed);
+            return TerminalReceipt(connection, message, completed);
         }, token, admitted, requireIdle: false);
+    }
+
+    private static ConversationSubmissionReceipt TerminalReceipt(SqliteConnection connection, ConversationMessage message,
+        HostTaskRecord completed) => new(message, completed)
+    {
+        Clarifications = ReadClarifications(connection, message.Request.SessionId, message.Sequence, message.Sequence),
+    };
+
+    private static ImmutableArray<Kora.Core.Interaction.HostQuestionKey> ReadClarifications(SqliteConnection connection,
+        HostId<SessionIdentity> session, long first, long last)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT q.question_id,q.request_id,q.session_id,q.revision,q.payload,q.audit_sequence
+            FROM host_questions q JOIN conversation_messages m ON m.request_id=q.request_id AND m.session_id=q.session_id
+            WHERE m.session_id=$session AND m.sequence BETWEEN $first AND $last
+                AND json_extract(q.payload,'$.Purpose') IN ('clarification',$model);
+            """;
+        command.Parameters.AddWithValue("$session", Id(session));
+        command.Parameters.AddWithValue("$first", first);
+        command.Parameters.AddWithValue("$last", last);
+        command.Parameters.AddWithValue("$model", LocalModelQuestionPolicy.Purpose);
+        using var reader = command.ExecuteReader();
+        var keys = ImmutableArray.CreateBuilder<Kora.Core.Interaction.HostQuestionKey>();
+        while (reader.Read())
+        {
+            var question = ReadQuestionRow(connection, reader);
+            if (question is { Proposal: null, DetailsOffer: null, Key.Request.InvocationId: null })
+            { keys.Add(question.Key); }
+        }
+        return keys.ToImmutable();
     }
 
     public ValueTask<ConversationPage> ReadConversationPageAsync(HostId<SessionIdentity> session,
@@ -453,7 +491,10 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
             }
             var last = rows.Count == 0 ? after : rows[^1].Sequence;
             var continuation = last < ceiling ? new ConversationCursor(session, authority.Generation, ceiling, last, headRevision) : null;
-            var page = new ConversationPage(authority, headRevision, ceiling, rows.ToImmutable(), continuation);
+            var page = new ConversationPage(authority, headRevision, ceiling, rows.ToImmutable(), continuation)
+            {
+                Clarifications = rows.Count == 0 ? [] : ReadClarifications(connection, session, after + 1, last),
+            };
             database.VerifyFiles();
             token.ThrowIfCancellationRequested();
             return page;

@@ -32,13 +32,6 @@ internal sealed class ChatTestWindow : Window
         UpdateLayout();
     }
 
-    internal void ShowNameSearch()
-    {
-        Chat.FindControl<CheckBox>("SearchSessionNames")!.IsChecked = true;
-        Chat.FindControl<Avalonia.Controls.Primitives.ToggleButton>("ToggleSessionSearch")!.IsChecked = true;
-        UpdateLayout();
-    }
-
     internal async Task OpenRequestModelAsync()
     {
         Chat.FindControl<Avalonia.Controls.Primitives.ToggleButton>("ModelChip")!.IsChecked = true;

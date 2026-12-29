@@ -152,7 +152,7 @@ internal sealed partial class EvidenceViewModel
     }
     internal string RecordStatement(EvidenceRecord record)
     {
-        var statement = ActivityDisplay.Statement(record);
+        var statement = ActivityDisplay.Statement(record, StartingAudit);
         if (record.Audit?.ActionId is not ("session.retention.archive" or "session.retention.delete")) { return statement; }
         SessionName? name = null;
         if (!closed && canInspect() && ScopeCurrent() && ActivityDisplay.AffectedConversation(record) is { } affected)

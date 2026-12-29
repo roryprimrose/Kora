@@ -318,7 +318,8 @@ cursor, source availability and disclosure. Selective text/property searches
 scan at most 4,096 candidates per page, with explicit continuation/scan-limit
 status and the existing five-second SQLite progress deadline. Segmented reads
 validate and pin every required segment and snapshot ceiling before arming the
-scan budgets together. Waiting for another segment's independent validation
+scan budgets together. The [sealed history checks](#bounded-desktop-evidence-segments)
+apply even to exact issue and linked-operation searches. Waiting for another segment's independent validation
 doesn't consume scan time. The merge, including linked lookups, never renews
 those budgets. Fresh segmented Log reads and exact operation diagnostics
 (`All` with session, trace and span, without a record citation) can repeat one
@@ -928,11 +929,27 @@ window. Each sealed segment is checked only for directory/file protection, then
 pinned and compared with the inventory's recorded database and journal file
 identities; a replaced, missing or exposed file still fails admission closed.
 The active segment, bounded at about 2,048 pages, is fully validated once on its
-writer open, which also supplies its audit count. Sealed digests and row
-validation happen at the point of use: every history reader, audit-impact read
+writer open, which also supplies its audit count. Every history reader, audit-impact read
 and maintenance pass verifies the pinned identity, whole-file digest and
-journal hash before relying on a sealed segment, and each read-only open fully
-validates rows. Damaged sealed history therefore does not stop Kora starting or
+journal hash before relying on a sealed segment. Each history query still checks
+the read lease, schema and SQLite integrity. The first validation of a sealed
+segment checks all rows, including unrelated history, under the write-denying database
+and journal pins. For more than two segments, up to eight workers check seals,
+then open and validate independent segments using one read-only connection per
+segment. Smaller inventories can instead split the sealed rows across up to
+eight query-only connections by row ID for logs and audits and by common
+evidence ID intervals for spans and their links. These parallel checks never
+nest. Each segment must pass audit continuity and foreign key checks. All
+workers join under the store gate before scanning in the original snapshot
+order or releasing leases on failure. The one integrity retry is shared
+atomically across workers.
+The uncached row scan reuses projection storage only within its own reader;
+cached and published records never share that storage. Diagnostic envelopes
+are decoded once with duplicate keys and missing required fields rejected.
+Only a failed decode uses a separate shape check to classify the error.
+Only a successful full check can be reused for the same verified sealed bytes
+within the owning sink's lifetime. Active segments are checked on every read.
+Damaged sealed history therefore does not stop Kora starting or
 writing new evidence; that history is reported unavailable when read, and
 maintenance refuses it before making any file writable. No validation proof is
 cached across lifetimes or inferred from paths, sizes or timestamps.
@@ -956,6 +973,21 @@ with its exception and later independent steps still run; shutdown cancels and
 joins the pass before disposing the services it uses. A damaged
 `interaction.db` still fails startup through durable recovery; there is no
 limited mode.
+
+The final [preparation step](../src/Kora.Windows/Storage/WindowsSegmentedEvidenceSink.Preparation.cs)
+waits one second, then attempts one sealed file at a time on one query-only
+connection. It never waits for the store gate. Between attempts it rests for
+at least 100 ms and twice the last attempt's elapsed time. It stops when no
+work remains, after 256 attempts or on a two-minute cancellation budget.
+Foreground reads, maintenance, writes and audit commits signal cancellation
+before waiting for the gate. Hash chunks, SQLite progress and row advances
+observe cancellation; a synchronous OS call may still need to return. Only
+completed checks with reverified pins, hashes and inventory survive release of
+the gate. Unpinning clears that proof, even when resealing identical bytes.
+Preparation failures log only the exception type and never authorize a read.
+An early search checks all remaining history on demand; even a prepared search
+still checks every retained file and can delay a concurrent writer. No fixed
+lookup time is guaranteed.
 
 An explicit offline `--recover-evidence-cutover` route can complete only a
 never-published first-cutover shell: empty `Artifacts`, an existing zero-byte

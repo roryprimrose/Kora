@@ -123,13 +123,13 @@ public sealed partial class WindowsSqliteHostInteractionStore
 
     public async ValueTask<ConversationRetryRetention> RetainConversationRetryAsync(HostRequest request,
         SessionWorkspaceEntry target, ConversationPathHead expected, ConversationMessageReference source,
-        Func<bool> admitted, CancellationToken token)
+        Func<bool> admitted, CancellationToken token, string? editedBody = null)
     {
         var original = await ReadConversationMessageAsync(target.Authority.SessionId, source.Request.RequestId, token).ConfigureAwait(false);
         var created = false;
         var receipt = await RetainConversationMessageCoreAsync(request, target.Authority.Generation,
-            target.Metadata?.Revision.Value ?? 0, original.Body, [], admitted, token,
-            retryHead: expected, retrySource: source, commitKind: value => created = value).ConfigureAwait(false);
+            target.Metadata?.Revision.Value ?? 0, editedBody ?? original.Body, [], admitted, token,
+            retryHead: expected, retrySource: source, retryOriginal: original, commitKind: value => created = value).ConfigureAwait(false);
         return new(receipt, created);
     }
 
@@ -137,7 +137,8 @@ public sealed partial class WindowsSqliteHostInteractionStore
     {
         var task = ReadTask(connection, original.Request.TaskId)
             ?? throw new InvalidOperationException("UnsupportedProducer: the original task is missing.");
-        if (!task.IsTerminal || task.Revision.Value != original.Revision || task.State != original.ExpectedTaskState)
+        if (original.Outcome == ModelTurnOutcome.Unknown || original.Request.Origin == RequestOrigin.Scheduled
+            || !task.IsTerminal || task.Revision.Value != original.Revision || task.State != original.ExpectedTaskState)
         { throw new InvalidOperationException("MissingCompleteJoin: the original attempt is still active or unconfirmed."); }
         if (original.Execution is null)
         {
@@ -150,20 +151,92 @@ public sealed partial class WindowsSqliteHostInteractionStore
         { throw new InvalidOperationException("MissingOwningEffectReceipts: the prior action outcome is uncertain. Inspect its original Details and Audit."); }
     }
 
-    private static bool ConversationTaskBlocks(SqliteConnection connection, HostTaskRecord task,
-        IReadOnlySet<HostRequest>? retiring = null, bool explicitLifecycle = false)
+    private enum WorkHoldCheck { Ordinary, ExplicitLifecycle, LifecycleCommit, ReviewedDeletion }
+
+    private bool ConversationTaskBlocks(SqliteConnection connection, HostTaskRecord task,
+        IReadOnlySet<HostRequest>? retiring = null, WorkHoldCheck check = WorkHoldCheck.Ordinary)
     {
         if (task.State is not (HostTaskState.IntentRecorded or HostTaskState.DispatchRecorded or HostTaskState.Unknown)) { return false; }
         if (task.State != HostTaskState.Unknown) { return true; }
         var settlement = ReadAttemptSettlement(connection, task.Request.RequestId, out var message);
-        if (settlement?.Effects != ConversationAttemptEffects.NoConsequentialDispatch
+        if (settlement is null)
+        {
+            return check == WorkHoldCheck.Ordinary || !IsHistoricalAnswer(connection, task);
+        }
+        if (settlement.Effects != ConversationAttemptEffects.NoConsequentialDispatch
             || settlement.Execution.Request != task.Request || settlement.TerminalRevision != task.Revision) { return true; }
         if (retiring?.Contains(task.Request) == true) { return false; }
         var path = ReadConversationPath(connection, task.Request.SessionId);
-        // Restore advances the session generation, not the original message's audited execution generation.
-        if (explicitLifecycle && message is { Outcome: ModelTurnOutcome.TimedOut } && path.IsActive(message)) { return false; }
+        // Managing a session does not retry its requests or claim that an answer arrived.
+        if (check != WorkHoldCheck.Ordinary && message?.Outcome is not null && path.IsActive(message)) { return false; }
         return !path.Retired(task.Request);
     }
+
+    // Startup recovery closes local ownership, not the provider outcome. Never infer a join from restart alone.
+    private bool IsHistoricalAnswer(SqliteConnection connection, HostTaskRecord task, ConversationMessage? original = null)
+    {
+        var request = task.Request;
+        if (ReadRun(connection, request.TaskId) is not { } run || run == runId
+            || (original ?? ReadConversationMessage(connection, request.RequestId)) is not { Execution: not null } message
+            || message.Request != request || message.Revision != task.Revision.Value
+            || message.Outcome is null
+            || !ReadConversationPath(connection, request.SessionId).IsActive(message))
+        { return false; }
+
+        var unconfirmed = message.Outcome == ModelTurnOutcome.Unknown;
+        if (unconfirmed && !IsUnconfirmedReply(message)) { return false; }
+        var execution = message with { Revision = 2, Outcome = null, Reason = null };
+        var submission = execution with { Version = 1, Revision = 1, Execution = null, ExecutionMetadataRevision = null };
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT envelope FROM security_audit_events
+            WHERE json_extract(envelope,'$.Request.TaskId.Value')=$task ORDER BY sequence;
+            """;
+        command.Parameters.AddWithValue("$task", Id(request.TaskId));
+        using var rows = command.ExecuteReader();
+        var submitted = false;
+        var dispatched = false;
+        var completed = false;
+        while (rows.Read())
+        {
+            var audit = HostInteractionCodec.Decode<AuthorityAudit>(rows.GetString(0));
+            if (audit.Request != request || audit.SessionGeneration != message.Generation
+                || audit.ApprovalId is not null || audit.PermissionAdmission is not null
+                || audit.Changes.Any(change => change.Kind is "grant" or "session-admission" or "attempt-settlement"))
+            { return false; }
+            switch (audit.Audit.ActionId)
+            {
+                case "conversation.submit" when !submitted && audit.Changes.Contains(MessageChange(submission))
+                    && audit.Changes.Contains(TaskChange(new(request, new(1), HostTaskState.IntentRecorded))):
+                    submitted = true;
+                    break;
+                case "conversation.execution" when submitted && !dispatched && audit.Changes.Contains(MessageChange(execution))
+                    && audit.Changes.Contains(TaskChange(new(request, new(2), HostTaskState.DispatchRecorded))):
+                    dispatched = true;
+                    break;
+                case "conversation.answer" when dispatched && !completed && !unconfirmed:
+                case "conversation.recovery" when dispatched && !completed && unconfirmed
+                    && audit.Audit.Initiator == Core.Auditing.SecurityAuditInitiator.System
+                    && audit.Audit.Outcome == Core.Auditing.SecurityAuditOutcome.Unknown:
+                    if (!audit.Changes.Contains(TaskChange(task)) || !audit.Changes.Contains(MessageChange(message)))
+                    { return false; }
+                    completed = true;
+                    break;
+                case "authority.snapshot" or "question.create" or "question.revise" or "question.draft"
+                    or "question.submit" or "question.cancel" or "question.review" or "question.voice-review"
+                    or "question.voice-submit" when dispatched && !completed:
+                    break;
+                default:
+                    return false;
+            }
+        }
+        return completed;
+    }
+
+    private static bool IsUnconfirmedReply(ConversationMessage message) =>
+        message is { Outcome: ModelTurnOutcome.Unknown, Reason: ModelTurnReason.ProviderOutcome,
+            Execution.Selection.Provider: ModelProviderIdentity.Copilot, Request.Origin: RequestOrigin.LocalUi,
+            Handoff: null, OriginalTextSource: null, Revision: 3 };
 
     private static void ValidateConversationRecovery(SqliteConnection connection)
     {

@@ -1,11 +1,15 @@
 using Kora.Application.Hosting;
 using Kora.Core.Conversation;
+using Kora.Core.Tools;
 
 namespace Kora;
 
 internal sealed partial class SessionsViewModel
 {
     private ConversationRetryReview? nativeRetryReview;
+    private ConversationMessage? editingMessage;
+    private Func<bool>? editSourceCurrent;
+    private string editedBody = string.Empty;
     private ConversationPathSnapshot? activeConversationPath;
     private object? visibleMessageSource;
     private ConversationPathSnapshot? visibleMessagePath;
@@ -48,32 +52,82 @@ internal sealed partial class SessionsViewModel
         return visibleUpdates;
     }
 
-    public bool CanReviewNativeRetry => CanReadConversation && access.CanControl
-        && selected?.Authority.IsActive == true && conversation?.SupportsNativeRetry == true;
+    private bool CanReplaceMessage => CanCompose && !assistantReply && !DispatchBlocked && !mixedOpen && !historyContextOpen
+        && conversation?.SupportsNativeRetry == true;
+    public bool CanReviewNativeRetry => CanReplaceMessage && !HasMessageEdit;
+    public bool HasMessageEdit => editingMessage is not null && editSourceCurrent?.Invoke() == true;
+    public bool CanReviewMessageEdit => CanReplaceMessage && HasMessageEdit;
+    public string EditedMessageBody
+    {
+        get => HasMessageEdit ? editedBody : string.Empty;
+        set
+        {
+            if (!CanReviewMessageEdit || string.Equals(editedBody, value, StringComparison.Ordinal)) { return; }
+            RetireNativeRetryReview();
+            editedBody = value;
+            NotifyNativeRetry();
+        }
+    }
     public bool HasNativeRetryReview => !closed && access.CanInspect && nativeRetryReview?.Current == true;
-    public bool CanConfirmNativeRetry => CanReviewNativeRetry && nativeRetryReview is not null;
+    public bool CanConfirmNativeRetry => CanReplaceMessage && HasNativeRetryReview;
+    public string NativeRetryAction => HasMessageEdit ? "Send edited message" : "Retry message";
     public string NativeRetryReviewText => HasNativeRetryReview && nativeRetryReview is { } review
-        ? "Retry this exact message using " + review.Model + ".\n"
+        ? "Send to " + review.Model + ".\n"
             + "Earlier context: " + review.Included + " included, " + review.Omitted
-            + " omitted to fit the input limit, " + review.Ineligible + " unavailable for this model.\n"
-            + review.LaterMessages + " later messages and " + review.LaterCommandReplies
-            + " command replies will leave the active chat and future context. "
-            + "Their private history and audit stay unchanged.\n"
-            + "Files, time and external actions are not restored. Previous tool calls and approvals are not replayed. "
-            + "Any new repeated action requires its own fresh review. Your unsent text stays unchanged.\n\n"
-            + review.Source.Body : string.Empty;
+            + " omitted to fit, " + review.Ineligible + " unavailable.\n"
+            + "Once accepted, this replaces the message and removes its original answer and all later messages "
+            + "from the active chat and future context, even if the new answer fails.\n"
+            + "Later messages: " + review.LaterMessages + ". Command replies: " + review.LaterCommandReplies
+            + ". Private history and audit stay. Actions aren't undone or replayed. Repeating an action needs a new review.\n\n"
+            + review.Body : string.Empty;
+
+    internal void BeginMessageEdit(ConversationMessage message)
+    {
+        if (!CanReviewNativeRetry || !ObservedConversationMessages.Any(item => ReferenceEquals(item, message))) { return; }
+        CancelNativeRetry();
+        editingMessage = message;
+        editSourceCurrent = CaptureDraftPresentationEligibility();
+        editedBody = message.Body;
+        NotifyNativeRetry();
+    }
+
+    internal Task ReviewMessageEditAsync(Func<bool> native) =>
+        CanReviewMessageEdit && editingMessage is { } message
+            ? ReviewReplacementAsync(message, native, editedBody) : Task.CompletedTask;
 
     public Task ReviewNativeRetryAsync(ConversationMessage message, Func<bool> native) =>
+        ReviewReplacementAsync(message, native, null);
+
+    private Task ReviewReplacementAsync(ConversationMessage message, Func<bool> native, string? edit) =>
         RunConversationAsync(async (target, live) =>
         {
-            CancelNativeRetry();
-            if (!ObservedConversationMessages.Any(item => ReferenceEquals(item, message)))
-            { throw new InvalidOperationException("Select a currently observed USER prompt."); }
+            RetireNativeRetryReview();
+            if (DispatchBlocked || assistantReply || HasCurrentDisposition || !native()
+                || !ObservedConversationMessages.Any(item => ReferenceEquals(item, message)))
+            { throw new ConversationRecoveryException("Nothing was sent. Finish any pending work and select the message again in this chat."); }
+            var body = edit ?? message.Body;
+            if (IsReplacementCommand(body))
+            { throw new ConversationRecoveryException("Nothing was sent. To run a command, enter it as a new message instead."); }
+            var editSource = editSourceCurrent;
             try
             {
-                nativeRetryReview = await conversation!.ReviewNativeRetryAsync(target, message,
-                    () => live() && native(), lifetime.Token);
-                conversationStatus = "Review the original message and the later messages leaving this chat. Nothing has been sent.";
+                var prepared = await conversation!.ReviewNativeRetryAsync(target, message,
+                    () => live() && native(), lifetime.Token, edit);
+                if (!ReferenceEquals(editSourceCurrent, editSource) || !prepared.Current)
+                {
+                    prepared.Retire();
+                    throw new ConversationRecoveryException("Nothing was sent. Review the current message again.");
+                }
+                nativeRetryReview = prepared;
+                SetRoutineConversationStatus(string.Empty);
+            }
+            catch (ConversationCredentialException)
+            {
+                SetConversationFailure("Not sent. Remove possible passwords or keys from the message.");
+            }
+            catch (InvalidDataException) when (edit is not null && !ConversationText.Measure(edit).IsSubmissionShapeValid)
+            {
+                SetConversationFailure("Enter a non-empty message of up to 4,096 characters without unsupported control characters. Nothing was sent.");
             }
             catch (InvalidOperationException exception) when (exception.Message.StartsWith("MissingCompleteJoin:", StringComparison.Ordinal)
                 || exception.Message.StartsWith("MissingOwningEffectReceipts:", StringComparison.Ordinal)
@@ -83,26 +137,96 @@ internal sealed partial class SessionsViewModel
                 Failure(logger, exception.GetType().Name);
                 SetConversationFailure(exception.Message[(exception.Message.IndexOf(':') + 1)..].Trim());
             }
+            catch (InvalidOperationException exception) when (exception is not ConversationRecoveryException)
+            {
+                throw new ConversationRecoveryException("Nothing was sent. Check the current model and finish any pending work before reviewing this message again.", exception);
+            }
             NotifyNativeRetry();
         }, requireOriginalInput: true);
 
+    private bool IsReplacementCommand(string body)
+    {
+        var trimmed = body.TrimStart();
+        return trimmed.StartsWith('/') || trimmed.StartsWith(ProviderSettingsTools.RequestPrefix, StringComparison.OrdinalIgnoreCase)
+            || MaintenanceTools.IsExplicitRequest(trimmed) || isChatCommand?.Invoke(body) == true;
+    }
+
+    internal Func<Task> CaptureNativeRetryDecision()
+    {
+        var expected = nativeRetryReview;
+        return () => ReferenceEquals(expected, nativeRetryReview) && CanConfirmNativeRetry
+            ? ConfirmNativeRetryAsync() : Task.CompletedTask;
+    }
+
     public Task ConfirmNativeRetryAsync() => RunConversationAsync(async (target, live) =>
     {
-        var review = nativeRetryReview ?? throw new InvalidOperationException("Review this exact message before retry.");
+        var review = nativeRetryReview ?? throw new ConversationRecoveryException("Nothing was sent. Review the message again.");
         nativeRetryReview = null;
         NotifyNativeRetry();
-        var receipt = await conversation!.ConfirmNativeRetryAsync(review, lifetime.Token);
-        activeConversationPath = await conversation.ReadActivePathAsync(target, live, lifetime.Token);
+        ConversationQueuedSubmission submitted;
+        try
+        {
+            if (DispatchBlocked || HasCurrentDisposition || mixedOpen || historyContextOpen || IsReplacementCommand(review.Body)
+                || !ObservedConversationMessages.Any(item => ReferenceEquals(item, review.Source)))
+            { throw new InvalidOperationException("The displayed message or submission admission changed."); }
+            submitted = await conversation!.StartNativeRetryAsync(review, lifetime.Token);
+        }
+        catch (ConversationCapacityException exception)
+        {
+            review.Retire();
+            throw new ConversationRecoveryException("Not sent. This conversation has reached its message limit. Start a new chat.", exception);
+        }
+        catch (InvalidOperationException exception) when (!review.Accepted)
+        {
+            review.Retire();
+            throw new ConversationRecoveryException("Not sent. The review is no longer current. Check the conversation and model, then review again.", exception);
+        }
+        catch (ConversationSubmissionUnconfirmedException failure) when (live())
+        {
+            CancelNativeRetry();
+            HoldUnconfirmedConversation(failure);
+            throw new ConversationRecoveryException(UnconfirmedSend, failure);
+        }
+        CancelNativeRetry();
+        ConversationPathSnapshot? path;
+        try { path = await conversation.ReadActivePathAsync(target, live, lifetime.Token); }
+        catch (Exception exception) when (live() && exception is IOException or InvalidOperationException or InvalidDataException)
+        {
+            conversationPage = null;
+            completedConversationMessage = null;
+            conversationSourceHeld = true;
+            throw new ConversationRecoveryException("The replacement was accepted, but this chat couldn't be refreshed. Reload messages before sending again.", exception);
+        }
+        if (!live()) { throw new OperationCanceledException("The selected conversation changed."); }
+        activeConversationPath = path;
+        if (HasContentSearch) { ClearContentSearch(); }
+        SelectedAnswerRecord = null;
+        PublishConversationCompletion(submitted.Receipt.Message);
+        NotifyConversation();
+        var completion = await submitted.Completion.WaitAsync(lifetime.Token);
+        if (!live()) { throw new OperationCanceledException("The selected conversation changed."); }
+        if (completion.Failure is ConversationSubmissionUnconfirmedException failureAfterAcceptance)
+        {
+            HoldUnconfirmedConversation(failureAfterAcceptance);
+            throw new ConversationRecoveryException(UnconfirmedSend, failureAfterAcceptance);
+        }
+        var receipt = completion.RequireReceipt();
         PublishConversationCompletion(receipt.Message);
-        conversationStatus = receipt.Message.AssistantResponse is null
-            ? "The new attempt did not produce an answer. Its original outcome and earlier history are still available."
-            : string.Empty;
+        PresentTerminalConversationStatus(receipt);
     }, submission: true, requireOriginalInput: true);
 
-    public void CancelNativeRetry()
+    private void RetireNativeRetryReview()
     {
         nativeRetryReview?.Retire();
         nativeRetryReview = null;
+    }
+
+    public void CancelNativeRetry()
+    {
+        RetireNativeRetryReview();
+        editingMessage = null;
+        editSourceCurrent = null;
+        editedBody = string.Empty;
         NotifyNativeRetry();
     }
 
@@ -114,6 +238,10 @@ internal sealed partial class SessionsViewModel
     private void NotifyNativeRetry()
     {
         OnPropertyChanged(nameof(CanReviewNativeRetry));
+        OnPropertyChanged(nameof(HasMessageEdit));
+        OnPropertyChanged(nameof(CanReviewMessageEdit));
+        OnPropertyChanged(nameof(EditedMessageBody));
+        OnPropertyChanged(nameof(NativeRetryAction));
         OnPropertyChanged(nameof(HasNativeRetryReview));
         OnPropertyChanged(nameof(CanConfirmNativeRetry));
         OnPropertyChanged(nameof(NativeRetryReviewText));

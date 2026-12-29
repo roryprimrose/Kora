@@ -4,7 +4,7 @@
     <Setter Property="MinHeight" Value="28" />
     <Setter Property="Padding" Value="8,3" />
     <Setter Property="CornerRadius" Value="3" />
-    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontSize" Value="{DynamicResource KoraSize13}" />
     <Setter Property="FontWeight" Value="Normal" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource KoraForegroundBrush}" />

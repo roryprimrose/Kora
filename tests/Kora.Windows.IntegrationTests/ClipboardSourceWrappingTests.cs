@@ -40,7 +40,9 @@ public sealed class ClipboardSourceWrappingTests
         {
             using var fixture = NativeUxTestFixture.Create(Path.GetTempPath());
             await fixture.InitializeAsync();
-            var snapshot = Snapshot("α\t🙂 needle\r\n" + new string('x', 4000) + "\r\nneedle\tend");
+            using var typography = HeadlessTestApp.Typography.Bind(fixture.Main);
+            // Fill even the widest source viewport at 75% now that the disclosure scrolls separately.
+            var snapshot = Snapshot("α\t🙂 needle\r\n" + new string('x', 8000) + "\r\nneedle\tend");
             var originalBytes = snapshot.GetUtf8Bytes();
             var failures = new List<Exception>();
             var window = new ClipboardPreviewWindow(failures.Add, fixture.Main);
@@ -49,6 +51,7 @@ public sealed class ClipboardSourceWrappingTests
             {
                 var source = Source(window);
                 var toggle = Toggle(window);
+                var disclosure = toggle.GetVisualAncestors().OfType<ScrollViewer>().Single();
                 var viewport = source.GetVisualAncestors().OfType<ScrollViewer>().Single();
                 var baseline = source.FontSize;
                 toggle.IsChecked.Should().BeFalse();
@@ -71,6 +74,8 @@ public sealed class ClipboardSourceWrappingTests
                         toggle.IsChecked = wrap;
                         Dispatcher.UIThread.RunJobs();
                         window.UpdateLayout();
+                        toggle.BringIntoView();
+                        window.UpdateLayout();
                         source.FontSize.Should().Be(baseline * percent / 100d);
                         source.TextWrapping.Should().Be(wrap ? TextWrapping.Wrap : TextWrapping.NoWrap);
                         viewport.HorizontalScrollBarVisibility.Should().Be(wrap ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto);
@@ -92,6 +97,9 @@ public sealed class ClipboardSourceWrappingTests
                         var point = toggle.TranslatePoint(default, window)!.Value;
                         point.Y.Should().BeGreaterThanOrEqualTo(0);
                         (point.Y + toggle.Bounds.Height).Should().BeLessThanOrEqualTo(window.ClientSize.Height);
+                        var offset = toggle.TranslatePoint(default, disclosure)!.Value.Y;
+                        offset.Should().BeGreaterThanOrEqualTo(0);
+                        (offset + toggle.Bounds.Height).Should().BeLessThanOrEqualTo(disclosure.Bounds.Height);
                     }
                 }
                 failures.Should().BeEmpty();

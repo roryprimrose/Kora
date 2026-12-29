@@ -24,6 +24,7 @@ public sealed partial class ExactGrantsView : UserControl, IDisposable
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(admitted);
         InitializeComponent();
+        SearchClear.Attach(PermissionSearch, "Clear permission search");
         if (state is { IsConversation: true })
         {
             Workbench.Classes.Add("conversation");

@@ -413,12 +413,13 @@ public sealed partial class MainViewModel : ISpeechCaptionPresentation
         bool Eligible() => admitted() && (nativeCurrent?.Invoke() ?? true);
         var presentationEligible = CapturePreferenceEligibility(initiator);
         var callRevision = CallPolicyRevision;
+        var id = command.CaptionOption is { } caption ? SpeechTextCommand.IdFor(caption) : SpeechTextCommand.OptionId;
         speechTextControlActive = true;
         OnPropertyChanged(nameof(CanChangeSpeechText));
         try
         {
             if (nativeChoice is null) { await service.RefreshAsync(origin, Eligible, cancellationToken); }
-            var outcome = "observed";
+            var saved = false;
             if (command.Operation is AppearanceCommandOperation.Set or AppearanceCommandOperation.Reset)
             {
                 var mode = command.Operation == AppearanceCommandOperation.Reset ? SpeechTextMode.Off : command.Value;
@@ -433,25 +434,24 @@ public sealed partial class MainViewModel : ISpeechCaptionPresentation
                 var choice = nativeChoice ?? (command.CaptionOption is null
                     ? service.Choices.Single(item => item.Mode == mode)
                     : service.CaptionChoices.Single(item => item.CaptionValue == captionValue));
-                outcome = await service.SelectAsync(choice, callRevision, origin, initiator, communicationPolicy, Eligible, cancellationToken)
-                    ? "saved" : "denied";
-                if (string.Equals(outcome, "saved", StringComparison.Ordinal))
+                saved = await service.SelectAsync(choice, callRevision, origin, initiator, communicationPolicy, Eligible, cancellationToken);
+                if (saved)
                 {
                     await service.RefreshAsync(origin, Eligible, cancellationToken);
                     if (command.CaptionOption is { } changedOption) { captionRowDrafts.Remove(changedOption); }
                 }
             }
             if (!Eligible()) { throw new InvalidOperationException("Speech-text presentation admission changed."); }
+            var outcome = command.Operation is AppearanceCommandOperation.Set or AppearanceCommandOperation.Reset
+                ? saved ? "saved" : "denied" : "observed";
             var captionState = service.Get(outcome) with { PinControl = new(IsSpeechCaptionPinned, IsSpeechCaptionVisible) };
             var result = command.CaptionOption is { } option
                 ? SpeechTextState.Serialize(captionState, option) : SpeechTextState.Serialize(captionState);
             if (IsSpeaking) { Transcript = result; }
             else
             {
-                PresentResponse(Kora.Core.AssistantState.Information, "Speech-text configuration.", result, refreshOutput: false);
-                forceVisualResponse = true;
-                NotifyOutputPolicyChanged();
-                if (CanRevealPrivatePresentation) { WindowActionRequested?.Invoke(this, WindowAction.Show); }
+                PresentSettingResult(initiator, id, command.Operation, saved && captionState.Available && captionState.Recovery is null,
+                    "Speech-text configuration.", result, revealWindow: true);
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
@@ -465,7 +465,7 @@ public sealed partial class MainViewModel : ISpeechCaptionPresentation
                 // A requested audit can still be preparing the required panel. Do not wait on or replace that owned preparation.
                 if (!IsSpeaking && !IsResponseInteractionPending && Volatile.Read(ref activeApprovalPreparations) == 0)
                 {
-                    ShowFailure("Speech-text preference not confirmed.", "Captions remain off. Inspect saved state and audit receipts before explicit repair.");
+                    ShowSettingFailure(initiator, id, "Speech-text preference not confirmed.", "Captions remain off. Inspect saved state and audit receipts before explicit repair.");
                 }
             }
         }

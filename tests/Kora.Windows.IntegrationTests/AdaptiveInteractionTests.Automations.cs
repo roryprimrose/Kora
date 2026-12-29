@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -92,10 +93,12 @@ public sealed partial class AdaptiveInteractionTests
             view.FindControl<TextBlock>("ModelIssue")!.Text.Should().Contain("account changed");
             await ClickAutomation(view, "ChangeModel");
             var model = view.FindControl<ComboBox>("Model")!;
+            model.Items.Cast<ProviderCatalogueModel>().Select(item => item.Label).Should()
+                .Equal("Synthetic next model", "Synthetic original model");
             model.SelectedItem.Should().BeNull();
             await ClickAutomation(view, "Review");
             view.FindControl<StackPanel>("Confirmation")!.IsVisible.Should().BeFalse();
-            model.SelectedIndex = 1;
+            model.SelectedIndex = 0;
             view.FindControl<ComboBox>("Effort")!.SelectedIndex = 0;
             view.FindControl<ComboBox>("ContextSize")!.SelectedIndex = 0;
             await ClickAutomation(view, "Review");
@@ -163,6 +166,34 @@ public sealed partial class AdaptiveInteractionTests
             f.Model.SelectedSessionRecord!.Authority.SessionId.Should().Be(target);
             f.Model.SelectedSessionRecord.Authority.IsActive.Should().BeFalse();
             f.Admission.Calls.Should().Be(0);
+        });
+
+    [Theory]
+    [InlineData(1600)]
+    [InlineData(480)]
+    public Task AutomationsBodyStartsUnderTheHeadingIconAndStretchesToItsCap(double width) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            await f.Run("show sessions");
+            var service = new AutomationStore();
+            var view = await OpenAutomations(f, service, new LocalProviderProfilePreferences(f.Native));
+            var window = f.Window!;
+            window.Width = width;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var header = window.FindControl<Kora.Controls.WorkbenchPaneHeader>("PaneHeader")!;
+            var badge = header.GetVisualDescendants().OfType<Border>().Single(border => border.Name is "Badge");
+            var body = view.FindControl<StackPanel>("Body")!;
+            var viewport = view.FindControl<ScrollViewer>("Viewport")!;
+            var narrow = header.Bounds.Width < 460;
+            narrow.Should().Be(width < 1000, "the case must exercise the intended header gutter");
+            body.TranslatePoint(default, window)!.Value.X.Should().BeApproximately(badge.TranslatePoint(default, window)!.Value.X, 0.5);
+            body.Bounds.Width.Should().BeApproximately(Math.Min(800, viewport.Bounds.Width - (narrow ? 24 : 60)), 0.5);
+            body.Bounds.Width.Should().BeLessThanOrEqualTo(800, "the body is capped at 800 DIPs");
+            view.FindControl<Button>("NewAutomation")!.IsEffectivelyVisible.Should().BeTrue();
         });
 
     private static async Task<AutomationsView> OpenAutomations(Fixture f, AutomationStore service,

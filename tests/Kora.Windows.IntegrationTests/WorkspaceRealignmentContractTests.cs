@@ -15,8 +15,9 @@ public sealed class WorkspaceRealignmentContractTests
         if (file is "SessionInteractionView.axaml")
         {
             controls.Should().Contain(["ContentQuery", "PreviousContentMatch", "NextContentMatch", "SubmitMessage",
-                "HistoryQuery", "SearchHistory", "ListQuery"]);
-            controls.Should().NotContain("ManageSessions");
+                "HistoryQuery", "SearchHistory", "ToggleSessionSearch"]);
+            controls.Should().NotContain(["ManageSessions", "ListQuery", "SearchSessionNames", "ListSearchKind",
+                "SearchList", "ClearContentSearch", "CancelContentSearch", "ReadExactRetention"]);
         }
         else
         {

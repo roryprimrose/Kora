@@ -235,7 +235,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         return intent;
     }
 
-    public ValueTask<bool> HasExplicitLifecycleHoldAsync(SessionWorkspaceEntry target, CancellationToken cancellationToken) =>
+    public ValueTask<bool> HasExplicitLifecycleHoldAsync(SessionWorkspaceEntry target, CancellationToken cancellationToken,
+        bool forDeletion = false) =>
         new(Task.Run(() =>
         {
             using var lease = database.AcquireReadLease(cancellationToken);
@@ -244,14 +245,12 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             var session = target.Authority.SessionId;
             if (RequireDispositionTarget(connection, session, target.Authority.Generation, target.Metadata?.Revision.Value ?? 0) != target)
             { throw new InvalidOperationException("The session changed before its lifecycle check."); }
-            var held = HasExplicitLifecycleHold(connection, session, null);
+            var check = forDeletion ? WorkHoldCheck.ReviewedDeletion : WorkHoldCheck.ExplicitLifecycle;
+            var held = HasWorkHold(connection, session, null, null, check);
             cancellationToken.ThrowIfCancellationRequested();
             database.VerifyFiles();
             return held;
         }, cancellationToken));
-
-    private bool HasExplicitLifecycleHold(SqliteConnection connection, HostId<SessionIdentity> session, HostId<TaskIdentity>? control) =>
-        liveControlSessions.Contains(session) || HasWorkHold(connection, session, control, null, explicitLifecycle: true);
 
     public ValueTask<WorkSessionAuthorization> ChangeIdleLifecycleAsync(HostRequest request,
         HostRevision expectedGeneration, bool active, Func<bool> canControl, CancellationToken cancellationToken)
@@ -308,7 +307,10 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         HostRevision expectedGeneration, bool active, bool remove, Func<bool>? canControl, CancellationToken cancellationToken,
         SessionRetentionApplyReview? retentionReview = null, bool explicitLifecycle = false)
     {
-        await WithdrawDetailsOffersAsync(request.SessionId, expectedGeneration, cancellationToken).ConfigureAwait(false);
+        var markingDone = explicitLifecycle && !active;
+        List<Guid> retiredOffers = [];
+        if (!markingDone)
+        { await WithdrawDetailsOffersAsync(request.SessionId, expectedGeneration, cancellationToken).ConfigureAwait(false); }
         return await RunHostMutationAsync(request, remove ? "session.remove" : active ? "session.resume" : "session.done",
             (connection, transaction, intent, audit) =>
             {
@@ -317,7 +319,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 var previous = RequireSession(connection, request.SessionId);
                 if (remove && ReadProviderProfileRow(connection, request.SessionId).Revision != 0)
                 { throw new InvalidOperationException("Use reviewed exact session disposition to inventory and remove durable provider policy copies."); }
-                if (canControl is not null && (!canControl() || ReadQuestions(connection, request.SessionId)
+                if (canControl is not null && (!canControl() || !explicitLifecycle && ReadQuestions(connection, request.SessionId)
                     .Any(q => q.Status == QuestionStatus.Pending)))
                 {
                     throw new InvalidOperationException("Session lifecycle requires current host gates and no unresolved questions.");
@@ -327,11 +329,12 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 {
                     throw new InvalidOperationException("The durable work-session lifecycle conflicts.");
                 }
+                if (markingDone) { RetireDetailsOffers(connection, transaction, request.SessionId, retiredOffers: retiredOffers); }
                 var session = new WorkSessionAuthorization(request.SessionId,
                     new(checked(expectedGeneration.Value + 1)), active);
                 var state = remove ? 2 : active ? 0 : 1;
-                var questions = ReadQuestions(connection).Where(q => q.Key.Request.SessionId == request.SessionId
-                    && q.Status == QuestionStatus.Pending).Select(question => question with
+                var questions = ReadQuestions(connection, request.SessionId).Where(q => q.Status == QuestionStatus.Pending)
+                    .Select(question => question with
                     {
                         Key = question.Key.Next(),
                         Status = QuestionStatus.Cancelled,
@@ -371,7 +374,10 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                         """, ("$id", Id(request.SessionId)));
                 }
                 return session;
-            }, cancellationToken, canControl, explicitLifecycle: explicitLifecycle).ConfigureAwait(false);
+            }, cancellationToken, canControl, committed: session =>
+            {
+                foreach (var id in retiredOffers) { detailsOfferAdmissions.TryRemove(id, out _); }
+            }, check: explicitLifecycle ? WorkHoldCheck.ExplicitLifecycle : WorkHoldCheck.Ordinary).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -514,7 +520,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
     private ValueTask<T> RunHostMutationAsync<T>(HostRequest request, string action,
         Func<SqliteConnection, SqliteTransaction, HostTaskRecord, SecurityAuditEvent, T> mutation,
         CancellationToken cancellationToken, Func<bool>? canControl = null, bool requireIdle = true,
-        Action<T>? committed = null, bool explicitLifecycle = false)
+        Action<T>? committed = null, WorkHoldCheck check = WorkHoldCheck.Ordinary)
     {
         RequireLive(request);
         return new(Task.Run(() =>
@@ -537,8 +543,10 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                     using (var transaction = connection.BeginTransaction())
                     {
                         value = mutation(connection, transaction, intent, audit);
-                        Commit(transaction, request, cancellationToken, explicitLifecycle
-                            ? () => !HasExplicitLifecycleHold(connection, request.SessionId, request.TaskId) && canControl?.Invoke() == true
+                        // Even for Done, all pending questions and presentation tasks must be closed by commit.
+                        Commit(transaction, request, cancellationToken, check == WorkHoldCheck.ExplicitLifecycle
+                            ? () => !HasWorkHold(connection, request.SessionId, request.TaskId, null, WorkHoldCheck.LifecycleCommit)
+                                && canControl?.Invoke() == true
                             : canControl);
                     }
                     committed?.Invoke(value);
@@ -550,9 +558,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                     if (canControl is not null && requireIdle)
                     {
                         RequireFreshMetadataIntent(intent);
-                        if (!explicitLifecycle) { RequireDispositionIdle(connection, request.SessionId, request.TaskId); }
-                        else if (HasExplicitLifecycleHold(connection, request.SessionId, request.TaskId))
-                        { throw new InvalidOperationException("Session lifecycle is blocked by unresolved work or questions."); }
+                        RequireDispositionIdle(connection, request.SessionId, request.TaskId, check: check);
                     }
                     return Mutate(connection, intent);
                 }

@@ -20,11 +20,7 @@
                      VerticalContentAlignment="Center" IsUndoEnabled="False"
                      AutomationProperties.Name="Search documentation by title or content">
               <TextBox.InnerRightContent>
-                <Button x:Name="ClearDocumentationSearch" Content="x" IsEnabled="False"
-                        Width="28" Height="28" MinWidth="0" MinHeight="0" Padding="0" Margin="0,0,2,0"
-                        Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
-                        HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                        ToolTip.Tip="Clear documentation search" AutomationProperties.Name="Clear documentation search" />
+                <Button x:Name="ClearDocumentationSearch" />
               </TextBox.InnerRightContent>
             </TextBox>
             <TextBlock x:Name="NoMatchingPages" IsVisible="False" TextWrapping="Wrap"

@@ -20,6 +20,122 @@ public sealed partial class ModelTurnHostTests
 {
     [Theory]
     [InlineData("success")]
+    [InlineData("arrival")]
+    [InlineData("audit")]
+    [InlineData("commit")]
+    public async Task MarkDoneCancelsThePinnedQueueOnlyAfterJoinAndRequiresEveryReceipt(string change)
+    {
+        await using var p = await PendingClearFixture.Create();
+        var captured = p.Service.CaptureMarkDoneTarget(p.Target)!;
+        if (change is "arrival")
+        {
+            var later = await p.Service.SubmitQueuedAsync(p.Target, "new arrival", static () => true, Token);
+            await p.Service.Invoking(s => s.StopForMarkDoneAsync(p.Target, captured, static () => true, Token))
+                .Should().ThrowAsync<InvalidOperationException>();
+            p.F.CancelAudit.Events.Should().BeEmpty();
+            later.Completion.IsCompleted.Should().BeFalse();
+            p.A.Completion.IsCompleted.Should().BeFalse();
+            return;
+        }
+        if (change is "audit") { p.F.CancelAudit.FailAt = 4; }
+        if (change is "commit")
+        {
+            p.F.BeforePendingTerminal = (request, _) =>
+            {
+                if (request == p.B.Receipt.Message.Request) { throw new IOException("Missing pending receipt"); }
+            };
+        }
+        var stop = p.Service.StopForMarkDoneAsync(p.Target, captured, static () => true, Token);
+        p.B.Completion.IsCompleted.Should().BeFalse();
+        p.C.Completion.IsCompleted.Should().BeFalse();
+        stop.IsCompleted.Should().BeFalse();
+        p.Provider.SetResult(LateAnswer());
+        if (change is "success")
+        {
+            using var hold = await stop;
+            (await p.B.Completion).RequireReceipt().Task.State.Should().Be(HostTaskState.Cancelled);
+            (await p.C.Completion).RequireReceipt().Task.State.Should().Be(HostTaskState.Cancelled);
+        }
+        else
+        {
+            var finish = async () => { using var unexpected = await stop; };
+            if (change is "audit")
+            {
+                await FluentActions.Awaiting(finish).Should().ThrowAsync<IOException>();
+                p.B.Completion.IsCompleted.Should().BeFalse();
+                p.C.Completion.IsCompleted.Should().BeFalse();
+            }
+            else
+            {
+                await FluentActions.Awaiting(finish).Should().ThrowAsync<ConversationSubmissionUnconfirmedException>();
+                p.B.Completion.IsCompleted.Should().BeTrue();
+                (await p.C.Completion).RequireReceipt().Task.State.Should().Be(HostTaskState.Cancelled);
+            }
+        }
+        (await p.A.Completion).RequireReceipt().Message.Outcome.Should().Be(ModelTurnOutcome.Cancelled);
+        p.F.Adapter.Calls.Should().Be(1);
+        p.F.DispositionCommits.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("audit")]
+    [InlineData("superseded")]
+    [InlineData("foreign")]
+    [InlineData("terminal")]
+    [InlineData("join")]
+    [InlineData("revoked")]
+    [InlineData("success")]
+    public async Task MarkDoneStopsOnlyTheCapturedLeaseAndRequiresPhysicalAndTerminalCompletion(string change)
+    {
+        using var f = new Fixture { CompoundStoreEnabled = true };
+        var host = ConfigureCancellation(f);
+        var execution = change is "join" ? new FailedCompoundJoin(host) : (IModelTurnExecution)host;
+        await using var service = f.ConversationService(host, execution: execution);
+        var pending = new TaskCompletionSource<ModelProviderReply>(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.Adapter.Pending = pending.Task;
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        var submission = service.SubmitAsync(target, "original", static () => true, Token);
+        var captured = service.CaptureMarkDoneTarget(target)!;
+        if (change is "audit") { f.CancelAudit.FailAt = 0; }
+        if (change is "superseded") { captured = captured with { Running = captured.Running! with { LeaseId = Guid.NewGuid() } }; }
+        if (change is "foreign") { target = target with { Authority = new(new(Guid.NewGuid()), new(1), true) }; }
+        if (change is "terminal") { f.BeforeExecutionComplete = () => throw new IOException("unconfirmed terminal"); }
+        var current = true;
+        var stopping = service.StopForMarkDoneAsync(target, captured, () => current, Token);
+        if (change is "audit" or "superseded" or "foreign")
+        {
+            var finish = async () => { using var unexpected = await stopping; };
+            if (change is "audit") { await FluentActions.Awaiting(finish).Should().ThrowAsync<IOException>(); }
+            else { await FluentActions.Awaiting(finish).Should().ThrowAsync<InvalidOperationException>(); }
+            f.CancelAudit.Events.Should().BeEmpty();
+            pending.SetResult(LateAnswer());
+            (await submission).Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+            return;
+        }
+        stopping.IsCompleted.Should().BeFalse();
+        f.CancelAudit.Events.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+        if (change is "revoked") { current = false; }
+        pending.SetResult(LateAnswer());
+        try { await submission; }
+        catch (ConversationSubmissionUnconfirmedException) when (change is "terminal" or "join") { }
+        if (change is "success")
+        {
+            using var held = await stopping;
+            await service.Invoking(s => s.SubmitAsync(target, "not accepted", static () => true, Token))
+                .Should().ThrowAsync<InvalidOperationException>();
+        }
+        else
+        {
+            var finish = async () => { using var unexpected = await stopping; };
+            if (change is "join") { await FluentActions.Awaiting(finish).Should().ThrowAsync<IOException>(); }
+            else { await FluentActions.Awaiting(finish).Should().ThrowAsync<InvalidOperationException>(); }
+        }
+        f.DispositionCommits.Should().Be(0);
+        f.Retained!.AssistantResponse.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("success")]
     [InlineData("voice")]
     [InlineData("cancel")]
     [InlineData("expiry")]

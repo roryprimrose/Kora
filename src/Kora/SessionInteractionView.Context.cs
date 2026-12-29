@@ -33,14 +33,8 @@ internal sealed partial class SessionInteractionView
         {
             if (!TaskOutputOptions.IsVisible) { return; }
             TaskOutputOptions.IsVisible = false;
-            if (IsConversationPresented) { SessionComposer.Focus(); }
+            if (IsConversationPresented) { FocusConversationInput(); }
         };
-        NativeSessionGesture.Bind(ReviewUnsent, () =>
-        {
-            var current = CaptureChatSource();
-            var review = observedModel?.CaptureComposerRequestReview(current);
-            return () => current() && review is not null ? Operation = review() : Task.CompletedTask;
-        });
         NativeSessionGesture.Bind(DiscardComposer, () =>
         {
             var model = observedModel;

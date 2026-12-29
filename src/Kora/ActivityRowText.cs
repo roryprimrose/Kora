@@ -33,11 +33,22 @@ internal static class ActivityRowText
             SessionHistoryKind.Task => Request(record.TaskState),
             SessionHistoryKind.Question => Question(record.QuestionStatus),
             SessionHistoryKind.Answer => Answer(record.AnswerChannel),
-            SessionHistoryKind.Decision => "Decision: " + (record.Decision is { } decision ? Decision(decision) : "outcome not recorded"),
+            SessionHistoryKind.Decision => record.Decision switch
+            {
+                null => "Decision: outcome not recorded",
+                HostInteractionOutcome.Presented => "Shown for review",
+                HostInteractionOutcome.Consumed => "Approval used",
+                _ => "Decision: " + Decision(record.Decision.Value),
+            },
             SessionHistoryKind.Gap => "Missing activity",
             _ => throw new ArgumentOutOfRangeException(nameof(record), record.Kind, "Unknown activity kind."),
         };
         return record.Kind != SessionHistoryKind.Decision && record.Decision is { } extra
+            && (record.Kind, record.QuestionStatus, extra) is not
+                ((SessionHistoryKind.Answer, _, HostInteractionOutcome.Answered)
+                or (SessionHistoryKind.Question, QuestionStatus.Answered, HostInteractionOutcome.Answered)
+                or (SessionHistoryKind.Question, QuestionStatus.Cancelled, HostInteractionOutcome.Cancelled)
+                or (SessionHistoryKind.Question, QuestionStatus.Expired, HostInteractionOutcome.Expired))
             ? title + "; decision " + Decision(extra)
             : title;
     }
@@ -46,13 +57,13 @@ internal static class ActivityRowText
     internal static string Note(SessionHistoryEvent record)
     {
         var note = record.Kind == SessionHistoryKind.Gap
-            ? "Some activity here can't be shown. Kora doesn't fill it in."
+            ? string.Empty
             : record.Availability switch
             {
                 SessionHistoryAvailability.Available => string.Empty,
                 SessionHistoryAvailability.MetadataOnly => record.Kind is SessionHistoryKind.Task or SessionHistoryKind.Decision
                     ? string.Empty : "Text wasn't saved for this entry.",
-                SessionHistoryAvailability.Gap => "Part of this entry is missing. Kora doesn't fill it in.",
+                SessionHistoryAvailability.Gap => "Part of this entry is missing.",
                 SessionHistoryAvailability.Redacted => "Text removed. Only the type and outcome are kept.",
                 SessionHistoryAvailability.Unavailable => "Text is too large to show here.",
                 _ => throw new ArgumentOutOfRangeException(nameof(record), record.Availability, "Unknown activity availability."),

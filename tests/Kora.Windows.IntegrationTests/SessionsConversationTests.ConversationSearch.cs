@@ -113,8 +113,9 @@ public sealed partial class SessionsConversationTests
                 model.ContentSearchStatus.Should().NotBeEmpty();
                 model.SelectedContentOccurrence.Should().BeNull();
                 model.ComposerBody.Should().Be("memory-only dirty buffer");
-                await ClickContent(window.Chat, "ClearContentSearch");
+                query.Text = string.Empty;
                 model.ContentQuery.Should().BeEmpty();
+                model.Sessions.Should().ContainSingle().Which.Authority.SessionId.Should().Be(f.Request.SessionId);
                 model.ComposerDirty.Should().BeTrue();
             }
             finally { window.ClosePrivate(); }

@@ -26,7 +26,7 @@ internal sealed partial class MaintenanceWindowController
             Margin = new(24), Spacing = 14,
             Children =
             {
-                new TextBlock { Text = "Review Kora " + target.Release!.Version, FontSize = 22 },
+                new TextBlock { Text = "Review Kora " + target.Release!.Version, [!TextBlock.FontSizeProperty] = DesktopTypography.Size(22) },
                 new TextBlock { Text = state.ReleaseDetails + "\n" + state.UpgradeDisclosure, TextWrapping = TextWrapping.Wrap },
                 unsigned,
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { start, cancel } },

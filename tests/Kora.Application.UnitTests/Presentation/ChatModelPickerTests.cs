@@ -232,9 +232,10 @@ public sealed class ChatModelPickerTests
     }
 
     private static ProviderCatalogueModel Model(ModelProviderIdentity provider, int index, string label, string? notice = null,
-        decimal? cost = null) => new(new("model-" + index), label, new(provider, new(new Guid(index + 1, 0, 0, new byte[8])), new(1)),
+        decimal? cost = null, DateTimeOffset? releasedAt = null, bool deprecated = false) =>
+        new(new("model-" + index), label, new(provider, new(new Guid(index + 1, 0, 0, new byte[8])), new(1)),
         [new(new("high"), "High", false)], [new(new("window"), "200K", false, 200000)],
-        TestModelBindings.For("model-" + index), notice, cost);
+        TestModelBindings.For("model-" + index), notice, cost) { ReleasedAt = releasedAt, IsDeprecated = deprecated };
 
     private static ProviderCatalogueObservation Observation() => new(LocalProviderInstallation.Missing,
     [
@@ -242,7 +243,8 @@ public sealed class ChatModelPickerTests
         new(ProviderService.Copilot, ProviderCatalogueStatus.Current, new("account"), new(1), Now.AddMinutes(-1), Now.AddMinutes(1),
             [Model(ModelProviderIdentity.Copilot, 1, "GPT Five", "Retiring soon", 0.33m)]),
         new(ProviderService.Claude, ProviderCatalogueStatus.Current, new("account"), new(1), Now.AddMinutes(-1), Now.AddMinutes(1),
-            [Model(ModelProviderIdentity.Claude, 1, "Sonnet 5.5", cost: 3m), Model(ModelProviderIdentity.Claude, 2, "Opus 5")]),
+            [Model(ModelProviderIdentity.Claude, 1, "Sonnet 5.5", cost: 3m, releasedAt: Now.AddYears(55)),
+                Model(ModelProviderIdentity.Claude, 2, "Opus 5", releasedAt: Now.AddYears(54))]),
         new(ProviderService.Codex, ProviderCatalogueStatus.Unavailable, null, new(1), Now.AddMinutes(-1), Now.AddMinutes(1), []),
     ]);
 
@@ -427,6 +429,38 @@ public sealed class ChatModelPickerTests
         }
         ChatModelPicker.Build(Draft(SessionProviderOverrides.Inherit), null, null, new(), account: _ => HostedModelAccount.SignedOut)
             .Should().NotContain(group => group.Service == ProviderService.Codex);
+    }
+
+    [Fact]
+    public void UndatedChoicesUseDisplayNamesThenExactIdsWithoutMovingTheSelectionOrReorderingTheCatalogue()
+    {
+        var selected = Model(ModelProviderIdentity.Copilot, 1, "Zulu");
+        var second = Model(ModelProviderIdentity.Copilot, 3, "Alpha");
+        var first = Model(ModelProviderIdentity.Copilot, 2, "alpha");
+        ProviderCatalogueModel[] models = [selected, second, first];
+
+        var group = ChatModelPicker.ServiceGroup(ProviderService.Copilot, models, null, selected.Id, null, null, new());
+
+        group.Other.Select(row => row.Model).Should().Equal(first, second, selected);
+        group.Other.Single(row => row.IsCurrent).Model.Should().BeSameAs(selected);
+        models.Should().Equal(selected, second, first);
+    }
+
+    [Fact]
+    public void PickerOrdersKnownReleasesNewestFirstWithinLifecycleThenUndatedChoicesByName()
+    {
+        var release = DateTimeOffset.UnixEpoch.AddYears(55);
+        var group = ChatModelPicker.ServiceGroup(ProviderService.Claude,
+        [
+            Model(ModelProviderIdentity.Claude, 1, "Retiring", releasedAt: release.AddDays(1), deprecated: true),
+            Model(ModelProviderIdentity.Claude, 2, "Beta"),
+            Model(ModelProviderIdentity.Claude, 3, "Earlier", releasedAt: release.AddDays(-1)),
+            Model(ModelProviderIdentity.Claude, 4, "Zulu", releasedAt: release),
+            Model(ModelProviderIdentity.Claude, 5, "Alpha"),
+            Model(ModelProviderIdentity.Claude, 6, "Latest", releasedAt: release),
+        ], null, null, null, null, new());
+
+        group.Other.Select(row => row.Label).Should().Equal("Latest", "Zulu", "Earlier", "Alpha", "Beta", "Retiring");
     }
 
     [Fact]

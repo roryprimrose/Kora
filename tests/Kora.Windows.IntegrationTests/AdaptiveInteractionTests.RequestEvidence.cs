@@ -144,7 +144,7 @@ public sealed partial class AdaptiveInteractionTests
                 record.Host!.SessionId == message.Request.SessionId
                 && record.Host.RequestId == message.Request.RequestId && record.Host.TaskId == message.Request.TaskId);
             var body = RequestEvidenceText(view);
-            body.Text.Should().Contain("A message submission was recorded as successful.").And.Contain("Committed interaction audit")
+            body.Text.Should().Contain("Kora accepted a message for processing.").And.Contain("Committed interaction audit")
                 .And.NotContain("kora-evidence:").And.NotContain(message.Body);
             await view.RevalidateEvidenceAsync();
             view.DetailsVisible.Should().BeTrue();

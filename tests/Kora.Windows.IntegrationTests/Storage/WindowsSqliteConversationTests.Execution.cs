@@ -154,6 +154,63 @@ public sealed partial class WindowsSqliteConversationTests
     }
 
     [Fact]
+    public async Task RecoveredReplyDoesNotAdmitDuplicatesStaleChecksOrLateAnswers()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await FinishInitial(f);
+        var session = f.Request.SessionId;
+        var target = await f.Store.ReadMetadataAsync(session, f.Token);
+        var original = Fresh(session);
+        var turn = new ModelTurnProvenance(new(Guid.NewGuid()), original, ModelProviderSelection.CopilotCandidate);
+        var control = new ConversationDispatchControl(target, Guid.NewGuid(), 0, 0);
+        using (HostActivity.BeginRoot(original, HostActivityLayer.Application, HostOperation.Request))
+        {
+            await f.Store.RetainConversationMessageAsync(original, new(1), 1, "Unconfirmed prompt", static () => true, f.Token);
+            await f.Store.BeginConversationExecutionAsync(original, turn, 1, static () => true, f.Token);
+        }
+        (await f.Store.InspectContinuationAsync(control, f.Token)).Should().BeNull();
+        (await f.Store.HasExplicitLifecycleHoldAsync(target, f.Token)).Should().BeTrue();
+        f.Reopen();
+        await f.Store.InitializeAsync(f.Token);
+        (await f.Store.InspectContinuationAsync(control, f.Token)).Should().BeNull("a different run alone is not recovery");
+        var recovered = (await new HostTaskCoordinator(f.Tasks).RecoverAsync(100, f.Token)).Single();
+        var observed = await f.Store.InspectContinuationAsync(control, f.Token);
+        observed.Should().NotBeNull();
+        using (HostActivity.BeginRoot(original, HostActivityLayer.Application, HostOperation.Request))
+        {
+            await f.Store.Invoking(store => store.CompleteConversationExecutionAsync(original,
+                new(ModelTurnOutcome.Succeeded, ModelTurnReason.ProviderOutcome, turn, new("late answer", null)),
+                static () => true, f.Token).AsTask()).Should().ThrowAsync<InvalidDataException>()
+                .WithMessage("*nonterminal intent*");
+        }
+        var next = Fresh(session);
+        using (HostActivity.BeginRoot(next, HostActivityLayer.Application, HostOperation.Request))
+        {
+            await f.Store.Invoking(store => store.RetainIndependentMessageAsync(next, observed!,
+                " unconfirmed   PROMPT ", false, static () => true, f.Token).AsTask()).Should().ThrowAsync<InvalidOperationException>();
+            await f.Store.Invoking(store => store.RetainPendingConversationMessageAsync(next, new(1), 1,
+                "new request", [], static () => true, f.Token).AsTask()).Should().ThrowAsync<InvalidOperationException>();
+            await f.Store.Invoking(store => store.RetainIndependentMessageAsync(next, observed!,
+                "new request", false, static () => false, f.Token).AsTask()).Should().ThrowAsync<InvalidOperationException>();
+        }
+        var other = Fresh(session);
+        using (HostActivity.BeginRoot(other, HostActivityLayer.Application, HostOperation.Request))
+        { await f.Store.RecordControlIntentAsync(other, f.Token); }
+        (await f.Store.InspectContinuationAsync(control, f.Token)).Should().BeNull();
+        using (HostActivity.BeginRoot(next, HostActivityLayer.Application, HostOperation.Request))
+        {
+            await f.Store.Invoking(store => store.RetainIndependentMessageAsync(next, observed!,
+                "new request", false, static () => true, f.Token).AsTask()).Should().ThrowAsync<InvalidOperationException>();
+        }
+        (await f.Tasks.ReadTaskAsync(next.TaskId, f.Token)).Should().BeNull();
+        (await f.Tasks.ReadTaskAsync(original.TaskId, f.Token)).Should().Be(recovered);
+        (await f.Store.ReadConversationMessageAsync(session, original.RequestId, f.Token)).AssistantResponse.Should().BeNull();
+        f.Count("conversation_messages").Should().Be(1);
+        f.Count("conversation_attempt_settlements").Should().Be(0);
+    }
+
+    [Fact]
     public async Task RestartAfterDispatchRecoversUnknownWithoutAnAnswerAndNeverReplaysProviderWork()
     {
         using var f = new InteractionStorageFixture();

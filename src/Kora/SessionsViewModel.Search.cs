@@ -114,11 +114,13 @@ internal sealed partial class SessionsViewModel
 
     public Task SearchHistoryAsync(bool next = false)
     {
+        // A held or busy passive reader can decline the operation before its
+        // normal finally notification. Retire denied presentation independently.
         if (!access.CanInspect) { NotifyHistorySearch(); }
-        return RunAsync(() => SearchHistoryCoreAsync(next), passive: true);
+        return RunHistorySearchAsync(next);
     }
 
-    private async Task SearchHistoryCoreAsync(bool next)
+    private Task RunHistorySearchAsync(bool next) => RunAsync(async () =>
     {
         var epoch = selectionEpoch;
         var subjectText = historySessionId;
@@ -160,7 +162,7 @@ internal sealed partial class SessionsViewModel
                     : result.Next is not null ? "No matches yet. Choose Next to keep searching." : "No matches found.");
         }
         finally { historySearchCancellation = null; }
-    }
+    }, passive: true, caller: nameof(SearchHistoryAsync));
 
     private void ClearHistorySearch()
     {

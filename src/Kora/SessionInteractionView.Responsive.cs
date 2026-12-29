@@ -31,6 +31,7 @@ internal sealed partial class SessionInteractionView
     internal void UpdateResponsiveLayout()
     {
         var narrow = IsNarrow;
+        if (narrow && !previouslyNarrow) { RememberSplit(); }
         var sidebar = !compactPresentation && (!narrow || narrowSidebarRequested);
         var sidebarChanged = SessionSidebar.IsVisible != sidebar;
         SessionSidebar.IsVisible = sidebar;
@@ -58,8 +59,10 @@ internal sealed partial class SessionInteractionView
         ConversationPane.IsVisible = !narrow || !DetailsVisible;
         DetailsDivider.IsVisible = DetailsVisible && !narrow;
         ShowChatPane.IsVisible = DetailsVisible && narrow;
-        ExpandSessionDetails.IsVisible = !narrow || !HasConversationPermissions;
+        RefreshReturnNavigation();
         DetailsPane.MinWidth = narrow ? 0 : 400;
+        ReadingPanes.ColumnDefinitions[0].MinWidth = DetailsDivider.IsVisible ? ConversationPane.MinWidth : 0;
+        ReadingPanes.ColumnDefinitions[2].MinWidth = DetailsDivider.IsVisible ? DetailsPane.MinWidth : 0;
         if (narrow || previouslyNarrow)
         {
             ReadingPanes.ColumnDefinitions[0].Width = narrow && DetailsVisible ? new GridLength(0) : conversationWidth;

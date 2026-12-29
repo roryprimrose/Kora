@@ -37,12 +37,14 @@ public sealed partial class MainViewModelTests
         model.IsReplyStartInputInvalid.Should().BeFalse();
         model.IsTrailingSilenceInputInvalid.Should().BeFalse();
         model.IsMaximumCaptureInputInvalid.Should().BeFalse();
+        var original = (model.ResponseTitle, model.ResponseBody);
         await model.ApplyCommandStartCommand.ExecuteAsync();
         await model.ApplyReplyStartCommand.ExecuteAsync();
         await model.ApplyTrailingSilenceCommand.ExecuteAsync();
         await model.ApplyMaximumCaptureCommand.ExecuteAsync();
 
         f.CaptureTimingPreferences.Value.Should().Be(new VoiceCaptureTiming(6, 20, 2, 40));
+        (model.ResponseTitle, model.ResponseBody).Should().Be(original);
         model.HasVoiceTimingReview.Should().BeFalse();
         model.MaximumCaptureSecondsInput.Should().Be("40");
         model.MaximumCaptureSecondsInput = "soon";
@@ -118,10 +120,12 @@ public sealed partial class MainViewModelTests
         await f.ViewModel.InitializeAsync();
         f.ViewModel.SelectedSpeechInputResource = SpeechInputResource.WindowsManaged;
         f.ViewModel.SelectedSpeechInputResidency = SpeechInputResidency.CaptureLifetime;
+        var original = (f.ViewModel.ResponseTitle, f.ViewModel.ResponseBody);
 
         await f.ViewModel.ApplySpeechInputCommand.ExecuteAsync();
 
         f.InputPreferences.Value.Should().Be(SpeechInputSelection.Default);
+        (f.ViewModel.ResponseTitle, f.ViewModel.ResponseBody).Should().Be(original);
         f.ViewModel.HasSpeechInputReview.Should().BeFalse();
         f.ViewModel.BindSpeechInputNativeLifetime(static () => false);
         f.ViewModel.SelectedSpeechInputResource = SpeechInputResource.Cpu;
@@ -266,10 +270,12 @@ public sealed partial class MainViewModelTests
         f.ViewModel.ShowConversationExecutionStatus.Should().BeFalse();
         f.ViewModel.SelectedConversationExecutionLimit = f.ViewModel.ConversationExecutionLimits[0];
         f.ViewModel.ShowConversationExecutionStatus.Should().BeTrue();
+        var original = f.ViewModel.ResponseBody;
 
         await f.ViewModel.ApplyConversationExecutionCommand.ExecuteAsync();
 
         f.ConversationExecutionPreferences.Writes.Should().Be(1);
+        f.ViewModel.ResponseBody.Should().Be(original, "neither automatic review nor save should replace the previous response");
         f.ViewModel.CanConfirmConversationExecution.Should().BeFalse();
         f.ViewModel.ConversationExecutionStatus.Should().NotContain("2 -> 1");
         f.ViewModel.ShowConversationExecutionStatus.Should().BeFalse();

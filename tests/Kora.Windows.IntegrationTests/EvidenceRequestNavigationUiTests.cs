@@ -21,6 +21,7 @@ using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.NativeUxFixture;
 using Kora.Windows.IntegrationTests.Audio;
+using Kora.Windows.Storage;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -29,6 +30,140 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class EvidenceRequestNavigationUiTests
 {
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public Task Application_logs_keep_the_clicked_audit_separate_from_the_step_and_back_page(bool mismatch, bool viaOperation) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var listener = Storage.WindowsDailyEvidenceReaderTests.Listen();
+            var host = HostRequest.Create(RequestOrigin.LocalUi);
+            var trace = new TraceSnapshot(new string('a', 32), new string('b', 16), null,
+                ActivityTraceFlags.Recorded, "Kora.Application", "1", "policy.evaluate", ActivityKind.Internal);
+            var audit = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.SecurityApproval,
+                "conversation.credential-rejected", SecurityAuditOutcome.Denied, SecurityAuditInitiator.TypedCommand,
+                host.TaskId.Value.ToString("D"), reasonCode: "credential-like-content");
+            var origin = new EvidenceRecord(new(EvidenceSource.AuthorityAudit, new(audit.CorrelationId)), DateTimeOffset.UtcNow,
+                null, EvidenceSegmentStatus.Present, host, null, audit.CorrelationId, null, null, audit.Category.ToString(),
+                null, audit.ActionId, new Dictionary<string, EvidenceValue>(StringComparer.Ordinal), audit, null, [],
+                AuditSequence: 2, AuthorityProvenance: new(HostInteractionSchema.Version,
+                    "security_audit_events", 2, new string('c', 64), trace.TraceId, trace.SpanId, new(1), new(1),
+                    null, null, null, null, null, []));
+            var previous = new SecurityAuditEvent(Guid.NewGuid(), audit.Category, "session.rename",
+                SecurityAuditOutcome.Succeeded, audit.Initiator, audit.TargetId);
+            var other = origin with
+            {
+                Reference = new(EvidenceSource.AuthorityAudit, new(previous.CorrelationId)), Audit = previous,
+                CorrelationId = previous.CorrelationId, Text = previous.ActionId, AuditSequence = 1,
+                AuthorityProvenance = origin.AuthorityProvenance! with { Sequence = 1, SpanId = new string('d', 16) },
+            };
+            var step = new EvidenceRecord(new(EvidenceSource.Span, new(Guid.NewGuid())), origin.CommittedUtc, null,
+                EvidenceSegmentStatus.Present, host, trace, mismatch ? previous.CorrelationId : audit.CorrelationId,
+                null, null, trace.Source, null, trace.Name, origin.Properties, null, HostOperationOutcome.Completed, []);
+            var reader = new Reader(origin, step) { First = [other, origin] };
+            var revision = 1L;
+            var model = new EvidenceViewModel(Storage.WindowsDailyEvidenceReaderTests.Service(reader), () => true,
+                NullLogger<EvidenceViewModel>.Instance, initialSource: EvidenceSource.AuthorityAudit, accessRevision: () => revision);
+            var window = new EvidenceWindow(model) { Width = 575, Height = 680 };
+            window.Show();
+            try
+            {
+                await model.SearchAsync();
+                var list = window.FindControl<ListBox>("Records")!;
+                list.SelectedItem = other;
+                if (viaOperation) { await model.ReadTraceAsync(); }
+                RowLink(window, origin, "Application logs").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await window.View.RecordActionOperation;
+                window.UpdateLayout();
+                using (window.CaptureRenderedFrame()) { }
+                reader.Queries[0].Source.Should().Be(EvidenceSource.AuthorityAudit);
+                reader.Queries[^1].Should().BeEquivalentTo(new { Source = EvidenceSource.All, host.SessionId, trace.TraceId, trace.SpanId });
+                model.Records.Should().ContainSingle().Which.Should().BeSameAs(step);
+                window.FindControl<TextBlock>("VisibleRecords")!.Text.Should().Be("Showing 1 of 1 loaded records.");
+                var context = window.FindControl<Controls.NamedTextBlock>("LinkedContext")!;
+                context.IsEffectivelyVisible.Should().BeTrue();
+                context.Text.Should().StartWith("Selected audit: ").And.Contain("blocked").And.Contain("sign-in details")
+                    .And.NotContain("credential-like-content").And.NotContain("renamed").And.NotContain(audit.ActionId);
+                ControlAutomationPeer.CreatePeerForElement(context)!.GetName().Should().Contain(context.Text!);
+                var row = list.ContainerFromItem(step)!.GetVisualDescendants().OfType<TextBlock>()
+                    .Single(text => string.Equals(text.Name, "RecordStatement", StringComparison.Ordinal));
+                row.Text.Should().NotContain("Policy").And.NotContain("policy.evaluate").And.NotContain("sign-in details");
+                if (mismatch)
+                {
+                    row.Text.Should().NotContain("denial");
+                    model.ActivityStatus.Should().Be("No additional details for the selected audit.");
+                }
+                else { row.Text.Should().Be("Kora recorded the denial."); }
+                list.SelectedItem = step;
+                model.SelectionDetails.Should().Be(row.Text);
+                model.CanReadRequest.Should().BeFalse();
+                ActivityDisplay.CopyDetails(step, model.RecordStatement(step)).Should().Contain(step.Reference.Id.Value.ToString("D"))
+                    .And.NotContain(audit.CorrelationId.ToString("D")).And.NotContain("Selected audit").And.NotContain("sign-in details");
+                if (mismatch)
+                {
+                    revision++;
+                    model.EnsurePresentationAdmission().Should().BeFalse();
+                    model.Records.Should().BeEmpty();
+                    model.CanBackToResults.Should().BeFalse();
+                }
+                else
+                {
+                    window.FindControl<Button>("Back")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    list.SelectedItem.Should().BeSameAs(viaOperation ? other : origin);
+                }
+                model.Relationship.Should().BeEmpty();
+                model.RecordStatement(step).Should().NotContain("denial");
+                reader.Queries.Should().HaveCount(viaOperation ? 3 : 2);
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
+    public Task Diagnostic_audit_and_recording_step_remain_two_distinct_results() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var listener = Storage.WindowsDailyEvidenceReaderTests.Listen();
+            var host = HostRequest.Create(RequestOrigin.LocalUi);
+            var trace = new TraceSnapshot(new string('a', 32), new string('b', 16), null,
+                ActivityTraceFlags.Recorded, "Kora.Application", "1", "policy.evaluate", ActivityKind.Internal);
+            var audit = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.ConfigurationWrite,
+                "configuration.speech-input-profile", SecurityAuditOutcome.Failed, SecurityAuditInitiator.LocalUser,
+                "preferences.device-local", reasonCode: "profile-review-unconfirmed");
+            var origin = new EvidenceRecord(new(EvidenceSource.Audit, new(Guid.NewGuid())), DateTimeOffset.UtcNow, null,
+                EvidenceSegmentStatus.Present, host, trace, audit.CorrelationId, null, "Warning",
+                "Kora.Application.Auditing.LoggerSecurityAuditLog", 151, null,
+                new Dictionary<string, EvidenceValue>(StringComparer.Ordinal), audit, null, []);
+            var step = origin with
+            {
+                Reference = new(EvidenceSource.Span, new(Guid.NewGuid())), Audit = null, Level = null,
+                Category = trace.Source, EventId = null, Text = trace.Name, Outcome = HostOperationOutcome.Completed,
+            };
+            var reader = new Reader(origin, step) { Related = [step, origin] };
+            var model = new EvidenceViewModel(Storage.WindowsDailyEvidenceReaderTests.Service(reader), () => true,
+                NullLogger<EvidenceViewModel>.Instance, initialSource: EvidenceSource.Audit);
+            var window = new EvidenceWindow(model);
+            window.Show();
+            try
+            {
+                await model.SearchAsync();
+                RowLink(window, origin, "Application logs").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await window.View.RecordActionOperation;
+                window.UpdateLayout();
+                window.FindControl<TextBlock>("VisibleRecords")!.Text.Should().Be("Showing 2 of 2 loaded records.");
+                model.Records.Should().Equal(step, origin);
+                model.IsStartingRecord(origin).Should().BeTrue();
+                model.Relationship.Should().Contain("speech input change failed").And.NotContain("Selected audit:");
+                var list = window.FindControl<ListBox>("Records")!;
+                list.SelectedItem = step;
+                model.SelectionDetails.Should().Contain("failed speech input change").And.Contain("logging step");
+                list.SelectedItem = origin;
+                model.SelectionDetails.Should().Contain("couldn't confirm the review");
+                reader.Queries.Should().HaveCount(2);
+            }
+            finally { window.Close(); }
+        });
+
     [Theory]
     [InlineData(false, 1280)]
     [InlineData(true, 1280)]
@@ -72,12 +207,12 @@ public sealed class EvidenceRequestNavigationUiTests
                 };
                 foreach (var field in fields)
                 {
-                    field.Bounds.Height.Should().Be(32);
+                    field.Bounds.Height.Should().Be(24);
                     var point = field.TranslatePoint(default, root)!.Value;
                     point.X.Should().BeGreaterThanOrEqualTo(0);
                     (point.X + field.Bounds.Width).Should().BeLessThanOrEqualTo(root.Bounds.Width + 1);
                 }
-                fields[1].Bounds.Width.Should().Be(220);
+                fields[1].Bounds.Width.Should().Be(180);
                 var scope = fields[1].TranslatePoint(default, root)!.Value;
                 var when = fields[2].TranslatePoint(default, root)!.Value;
                 var minimum = fields[3].TranslatePoint(default, root)!.Value;
@@ -87,8 +222,8 @@ public sealed class EvidenceRequestNavigationUiTests
                     when.Y.Should().Be(scope.Y);
                     minimum.Y.Should().Be(scope.Y);
                     message.Y.Should().Be(scope.Y);
-                    window.FindControl<Button>("Search")!.TranslatePoint(default, root)!.Value.Y.Should().Be(scope.Y);
-                    window.FindControl<Button>("RestoreFilters")!.TranslatePoint(default, root)!.Value.Y.Should().Be(scope.Y);
+                    window.FindControl<Button>("Search")!.TranslatePoint(new Point(0, 32), root)!.Value.Y.Should().Be(scope.Y + 24);
+                    window.FindControl<Button>("RestoreFilters")!.TranslatePoint(new Point(0, 32), root)!.Value.Y.Should().Be(scope.Y + 24);
                 }
                 else { message.Y.Should().BeGreaterThan(scope.Y); }
                 var searchRow = window.FindControl<Grid>("SearchRow")!;
@@ -116,7 +251,7 @@ public sealed class EvidenceRequestNavigationUiTests
                 window.UpdateLayout();
                 using (window.CaptureRenderedFrame()) { }
                 clear.IsEffectivelyVisible.Should().BeTrue();
-                clear.Bounds.Size.Should().Be(new Size(28, 28));
+                clear.Bounds.Size.Should().Be(new Size(24, 24));
                 var glyph = clear.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().Single();
                 glyph.Bounds.Size.Should().Be(new Size(12, 12));
                 ControlAutomationPeer.CreatePeerForElement(clear)!.GetName().Should().Be("Clear search text");
@@ -149,7 +284,7 @@ public sealed class EvidenceRequestNavigationUiTests
                 model.ResetSearch(EvidenceSource.AuthorityAudit);
                 window.UpdateLayout();
                 AutomationProperties.GetName(search).Should().Be("Search audit");
-                window.FindControl<ComboBox>("AuditResult")!.Bounds.Height.Should().Be(32);
+                window.FindControl<ComboBox>("AuditResult")!.Bounds.Height.Should().Be(24);
                 model.Period = "Last hour";
                 model.AuditOutcome = SecurityAuditOutcome.Denied;
                 reset.Focus(NavigationMethod.Tab).Should().BeTrue();
@@ -200,8 +335,10 @@ public sealed class EvidenceRequestNavigationUiTests
                 await model.SearchAsync();
                 var page = model.Records;
                 var list = window.FindControl<ListBox>("Records")!;
-                list.SelectedItem = log;
-                var pending = model.ReadActivityAsync();
+                window.UpdateLayout();
+                RowLink(window, log, "Application logs").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var pending = window.View.RecordActionOperation;
+                var joined = model.ReadCompletion;
                 window.UpdateLayout();
                 var back = window.FindControl<Button>("Back")!;
                 var stop = window.FindControl<Button>("CancelSearch")!;
@@ -209,13 +346,18 @@ public sealed class EvidenceRequestNavigationUiTests
                 stop.IsEffectivelyVisible.Should().BeTrue();
                 stop.IsEnabled.Should().BeTrue();
                 var status = window.FindControl<TextBlock>("SearchStatus")!;
-                status.Text.Should().BeEmpty();
-                ControlAutomationPeer.CreatePeerForElement(status)!.GetName().Should().Contain("Searching");
+                status.IsEffectivelyVisible.Should().BeTrue();
+                status.Text.Should().Contain("Checking saved activity").And.Contain("cancel");
+                ControlAutomationPeer.CreatePeerForElement(status)!.GetName().Should().Be(status.Text);
+                ControlAutomationPeer.CreatePeerForElement(status)!.IsOffscreen().Should().BeFalse();
+                model.HasPage.Should().BeFalse();
+                model.Records.Should().BeEmpty();
                 var action = cancel ? stop : back;
                 action.Focus().Should().BeTrue();
                 window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
                 reader.HeldToken.IsCancellationRequested.Should().BeTrue();
                 pending.IsCompleted.Should().BeFalse();
+                joined.IsCompleted.Should().BeFalse();
                 model.Records.Should().BeSameAs(page);
                 list.SelectedItem.Should().BeSameAs(log);
                 list.IsKeyboardFocusWithin.Should().BeTrue();
@@ -224,6 +366,7 @@ public sealed class EvidenceRequestNavigationUiTests
                 status.Text.Should().Be(model.ActivityStatus);
                 reader.Held.SetResult(new(new(0, 0, 0, 0), [], null, false, false));
                 await pending;
+                joined.IsCompletedSuccessfully.Should().BeTrue();
                 model.Records.Should().BeSameAs(page);
             }
             finally { window.Close(); }
@@ -543,7 +686,7 @@ public sealed class EvidenceRequestNavigationUiTests
                         new(index + 1, record.Reference.Source, record.Reference.Id.Value.ToString("D"), -1), record)).ToArray(),
                     null, false, false));
             }
-            if (query.TraceId is null && First is not null)
+            if (query.Source == EvidenceSource.AuthorityAudit && First is not null)
             {
                 return ValueTask.FromResult(new EvidenceReadBatch(new(0, 0, 0, 0),
                     First.Select((record, index) => new EvidenceCandidate(

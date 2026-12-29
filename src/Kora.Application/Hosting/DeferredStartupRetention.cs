@@ -6,8 +6,8 @@ using Microsoft.Extensions.Logging;
 namespace Kora.Application.Hosting;
 
 /// <summary>
-/// Runs the one-off startup retention passes after the desktop is shown, so history-sized pruning never delays the
-/// first window. Durable recovery and recovery holds stay before execution starts; only retention is deferred.
+/// Runs one-off retention and evidence preparation after the desktop is shown.
+/// Durable recovery and recovery holds stay before execution starts.
 /// </summary>
 public sealed partial class DeferredStartupRetention : IAsyncDisposable
 {
@@ -66,7 +66,11 @@ public sealed partial class DeferredStartupRetention : IAsyncDisposable
             catch (Exception exception)
             {
                 failed = true;
-                StepFailed(logger, exception, step);
+                if (step == DeferredStartupRetentionStep.EvidencePreparation)
+                {
+                    PreparationFailed(logger, exception.GetType().Name);
+                }
+                else { StepFailed(logger, exception, step); }
             }
         }
         root.Complete(failed ? HostOperationOutcome.Failed : HostOperationOutcome.Completed);

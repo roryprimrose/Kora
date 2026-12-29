@@ -84,15 +84,15 @@ Changed/unavailable sources require a new explicit read, not an automatic retry.
 Switching conversations preserves each session's unsent text and memory-only reading position, but does not read history automatically. Explicitly read the original page again to restore its matching message/revision. If that anchor is no longer admitted, the reader says so instead of choosing another message.
 Reading does not submit work, mark answers reviewed or save a draft; privacy/ownership retirement clears volatile state.
 
-The separately confirmed completion retains its own **Show clarification exchange** and **What Kora used for this answer** actions. These inspect only that exact retained turn without replacing the earlier page or changing unsent input. Reopening its context Details remains metadata-only; it does not substitute the answer body.
+Use **What Kora used for this answer** to check the context for a reply. If Kora saved a follow-up question, you can also choose **Show clarification exchange**. Neither action replaces the earlier page or changes unsent input.
 
 ## Read a turn's retained clarification exchange
 
-In the conversation pane, Sessions or compact conversation, choose **Show clarification exchange** under the exact original turn. Read its retained structured questions/options, accepted text or choices, original answer channel and observed terminal outcomes inline. These are historical observations, never live answer or approval controls.
+Choose **Show clarification exchange** under a message to see the saved question, choices and your answer, including whether you answered by voice or on screen. These are read-only records, never live answer or approval controls. A record that Kora started work isn't a question and doesn't mean the model received your message.
 
 Each explicit read scans at most **50 records / 65536 bytes** of admitted session history. Only exact session/request/task matches appear under the turn; similar wording does not link records. **More exchange records** advances the same fixed snapshot, even after a page with no matches, and replaces the displayed page rather than accumulating content.
 
-Partial pages, gaps, baseline observations, metadata-only, redacted and unavailable content stay labelled. Pending, cancelled and expired questions do not acquire an accepted answer. Reaching the snapshot's end is not a guarantee of a complete exchange. Changed sources or private admission require a fresh explicit read; no newer snapshot is silently substituted.
+Some history may be missing. Kora can't show the text of metadata-only, redacted and unavailable records. Pending, cancelled and expired questions aren't shown as answered. If the conversation changes, reload it before opening the exchange again.
 
 **Hide exchange** clears this volatile read. Reading does not submit historical answers, renew authority or session activity, alter unsent input, call a provider/tool, export content or save another copy. Use the separate current question surface for any still-actionable question; the session-level Activity reader remains separate.
 

@@ -16,6 +16,8 @@ public sealed partial class ProviderCatalogueRefreshService(
     private readonly SemaphoreSlim signal = new(0, 1);
     private readonly CancellationTokenSource lifetime = new();
     private readonly HashSet<ProviderService> pending = [];
+    private readonly Dictionary<ProviderCatalogueModel, DateTimeOffset> firstSeen = [];
+    internal LocalModelDiscovery? Discovery { get; init; }
     private readonly Dictionary<ProviderService, List<TaskCompletionSource<ProviderCatalogueObservation>>> waiters = [];
     private readonly Dictionary<ProviderService, ProviderCatalogueServiceState> states = Services.ToDictionary(
         service => service, service => new ProviderCatalogueServiceState(service, ProviderCatalogueRefreshPhase.NotLoaded, null, null));
@@ -178,7 +180,7 @@ public sealed partial class ProviderCatalogueRefreshService(
                 ? new ProviderCatalogueServiceState(service, ProviderCatalogueRefreshPhase.WaitingForAdmission, null, null)
                 : states[service].Phase == ProviderCatalogueRefreshPhase.Current && !catalogues.Single(item => item.Service == service).IsCurrent(now)
                     ? states[service] with { Phase = ProviderCatalogueRefreshPhase.Unavailable } : states[service]).ToArray();
-            return new(generation, new(observation.Installation, catalogues), Array.AsReadOnly(visible));
+            return new(generation, new(observation.Installation, catalogues, firstSeen), Array.AsReadOnly(visible));
         }
     }
 
@@ -422,11 +424,12 @@ public sealed partial class ProviderCatalogueRefreshService(
                             activity.Complete(HostOperationOutcome.Failed);
                         }
                     }
+                    var checkedAt = time.GetUtcNow();
+                    var discoveries = Discover(results, checkedAt, expected);
                     lock (gate)
                     {
                         if (!stopped && !paused && epoch == expected && !cancellation.IsCancellationRequested)
                         {
-                            var checkedAt = time.GetUtcNow();
                             foreach (var service in batch)
                             {
                                 if (results.TryGetValue(service, out var result))
@@ -437,6 +440,10 @@ public sealed partial class ProviderCatalogueRefreshService(
                                     if (!admission().Allows(service) || current.IsCurrent(time.GetUtcNow()) && !matches)
                                     { current = Unavailable(service, time.GetUtcNow()); }
                                     Replace(service, current, service == ProviderService.Local ? result.Installation : null);
+                                    foreach (var model in current.Models)
+                                    {
+                                        if (discoveries.TryGetValue(model, out var date)) { firstSeen.Add(model, date); }
+                                    }
                                     states[service] = new(service, current.IsCurrent(time.GetUtcNow())
                                         ? ProviderCatalogueRefreshPhase.Current : ProviderCatalogueRefreshPhase.Unavailable,
                                         current.IsCurrent(time.GetUtcNow()) ? current : null, null) { CheckedAt = checkedAt };
@@ -490,14 +497,48 @@ public sealed partial class ProviderCatalogueRefreshService(
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
     }
 
+    private Dictionary<ProviderCatalogueModel, DateTimeOffset> Discover(
+        Dictionary<ProviderService, ProviderCatalogueObservation> results, DateTimeOffset checkedAt, long expected)
+    {
+        var dates = new Dictionary<ProviderCatalogueModel, DateTimeOffset>();
+        if (Discovery is null) { return dates; }
+        foreach (var (service, result) in results)
+        {
+            if (service == ProviderService.Claude
+                || service == ProviderService.Local && result.Installation != LocalProviderInstallation.Installed) { continue; }
+            var catalogue = result.For(service);
+            bool Admitted()
+            {
+                lock (gate)
+                {
+                    return epoch == expected && admission().Allows(service)
+                        && catalogue.IsCurrent(time.GetUtcNow()) && remainsCurrent(catalogue);
+                }
+            }
+            if (!Admitted()) { continue; }
+            try
+            {
+                foreach (var (model, date) in Discovery.Observe(catalogue, checkedAt, Admitted)) { dates.Add(model, date); }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                DiscoveryUnavailable(logger, exception.GetType().Name, service);
+            }
+        }
+        return dates;
+    }
+
     private void Wake()
     {
         if (signal.CurrentCount == 0) { signal.Release(); }
     }
 
-    private void Replace(ProviderService service, ProviderCapabilityCatalogue current, LocalProviderInstallation? installation = null) =>
+    private void Replace(ProviderService service, ProviderCapabilityCatalogue current, LocalProviderInstallation? installation = null)
+    {
+        foreach (var model in observation.For(service).Models) { firstSeen.Remove(model); }
         observation = new(installation ?? observation.Installation,
             observation.Catalogues.Select(item => item.Service == service ? current : item).ToArray());
+    }
 
     private static ProviderCapabilityCatalogue Unavailable(ProviderService service, DateTimeOffset now) =>
         new(service, ProviderCatalogueStatus.Unavailable, null, new(1), now, now.AddMinutes(1), []);

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 
 using Kora.Core.Conversation;
@@ -7,41 +6,49 @@ using Kora.Core.Storage;
 
 namespace Kora;
 
-internal sealed class ClarificationExchange(ConversationMessage message, Func<bool> admitted)
+internal sealed class ClarificationExchange(ConversationMessage message, Func<bool> admitted, Guid[]? questionIds = null)
 {
     internal ConversationMessage Message { get; } = message;
     internal bool IsCurrent => admitted();
     internal SessionHistoryPage? Page { get; private set; }
     internal IReadOnlyList<string> Records { get; private set; } = [];
-    internal string Status { get; private set; } = "Reading a limited page of the saved exchange. History is never a live response.";
+    private const string Reading = "Reading saved questions and answers...";
+    internal string Status { get; private set; } = Reading;
 
     internal void Withdraw()
     {
         Page = null;
         Records = [];
-        Status = "Exchange unavailable or source changed. Read the original turn again; no newer source was substituted.";
+        Status = "The saved exchange is unavailable. Reload the conversation to check this message.";
+    }
+
+    internal void BeginRead()
+    {
+        Page = null;
+        Records = [];
+        Status = Reading;
     }
 
     internal void Present(SessionHistoryPage page, SessionHistoryCursor? cursor)
     {
         ValidatePage(page, cursor);
-        var exact = page.Records.Where(Matches).ToArray();
+        var matches = page.Records.Where(Matches).ToArray();
+        var exact = matches.Where(record => record.QuestionStatus != QuestionStatus.Pending
+            || !matches.Any(other => other.SourceId == record.SourceId && other.Sequence > record.Sequence
+                && other.Availability == SessionHistoryAvailability.Available)).ToArray();
         Records = exact.Select(Describe).ToArray();
         Page = page;
-        var gaps = page.Records.Count(record => record.Kind == SessionHistoryKind.Gap
-            || record.Availability == SessionHistoryAvailability.Gap);
-        Status = string.Create(CultureInfo.InvariantCulture,
-            $"Saved history only: {exact.Length} observations for this exact request/task among {page.Records.Length} records checked. ")
-            + (cursor is null ? "First page. " : "Later page; earlier pages are not kept here. ")
-            + (page.Next is null ? "End of this fixed history snapshot. " : "The exchange is incomplete; More exchange records advances this same snapshot. ")
-            + (exact.Length == 0 ? "No matching records on this page does not prove that no clarification happened. " : string.Empty)
-            + (gaps == 0 ? string.Empty : "Some history is missing; it cannot be assigned to this turn. ")
-            + (exact.Any(record => record.Baseline) ? "Earlier order and content are unavailable. " : string.Empty)
-            + "Only saved observations are shown; the full exchange is not guaranteed. They are not live answers, approval or renewed permission, and cannot be replayed.";
+        Status = (exact.Length == 0 ? "No saved questions or answers on this page." : "Saved questions and answers (read-only).")
+            + (page.Next is null ? string.Empty : " Choose More exchange records to check the next page.")
+            + (page.Records.Any(record => record.Kind == SessionHistoryKind.Gap
+                || record.Availability == SessionHistoryAvailability.Gap) || exact.Any(record => record.Baseline)
+                ? " Some history may be missing." : string.Empty);
     }
 
     internal bool Matches(SessionHistoryEvent record) =>
-        record.SessionId == Message.Request.SessionId
+        record.Kind is SessionHistoryKind.Question or SessionHistoryKind.Answer
+        && record.SessionId == Message.Request.SessionId
+        && (questionIds is null || record.SourceId is { } id && questionIds.Contains(id))
         && record.RequestId == Message.Request.RequestId.Value && record.TaskId == Message.Request.TaskId.Value;
 
     internal void ValidatePage(SessionHistoryPage page, SessionHistoryCursor? cursor)
@@ -74,24 +81,28 @@ internal sealed class ClarificationExchange(ConversationMessage message, Func<bo
 
     private static string Describe(SessionHistoryEvent record)
     {
-        var heading = string.Create(CultureInfo.InvariantCulture,
-            $"History {record.Sequence}: {record.Kind} / {record.Availability}")
-            + (record.QuestionStatus is { } status ? " / " + status : string.Empty)
-            + (record.AnswerChannel is { } channel ? "\nOriginal answer channel: " + channel : string.Empty)
-            + (record.QuestionStatus == QuestionStatus.Answered && record.AnswerChannel is null
-                ? "\nOriginal answer channel: not retained" : string.Empty)
-            + (record.TaskState is { } task ? "\nObserved task outcome: " + task : string.Empty)
-            + (record.Decision is { } decision ? "\nObserved host decision: " + decision : string.Empty);
         if (record.Availability != SessionHistoryAvailability.Available)
-        { return heading + "\nContent not available in this observation; no missing text is reconstructed."; }
-        var question = record.Question is null ? string.Empty : "\nQuestion: " + record.Question;
-        var options = string.Concat(record.Options.Select(option => "\nOption " + option.Id + ": " + option.Label));
-        var answer = record.QuestionStatus == QuestionStatus.Answered
-            ? (record.Answer is null ? string.Empty : "\nAccepted answer: " + record.Answer)
-                + string.Concat(record.Choices.Select(choice => "\nAccepted choice: " + choice))
-                + (record.Answer is null && record.Choices.IsEmpty
-                    ? "\nNo accepted text or choices retained in this observation." : string.Empty)
-            : "\nNo accepted answer in this observation.";
-        return heading + question + options + answer;
+        { return "The question and answer aren't available in the saved history."; }
+        var question = "Question: " + record.Question
+            + string.Concat(record.Options.Select(option => "\nOption: " + option.Label));
+        if (record.QuestionStatus != QuestionStatus.Answered)
+        {
+            return question + (record.QuestionStatus switch
+            {
+                QuestionStatus.Cancelled => "\nCancelled without an answer.",
+                QuestionStatus.Expired => "\nExpired without an answer.",
+                _ => "\nNo answer was recorded at this point.",
+            });
+        }
+        var channel = record.AnswerChannel switch
+        {
+            Kora.Core.Hosting.RequestOrigin.ActivatedVoice => "by voice",
+            Kora.Core.Hosting.RequestOrigin.LocalUi => "on screen",
+            _ => "input method not saved",
+        };
+        return question + "\nYour answer (" + channel + "): "
+            + (record.Answer is null && record.Choices.IsEmpty ? "Answer not saved." : record.Answer)
+            + string.Concat(record.Choices.Select(choice => "\nChosen: "
+                + (record.Options.FirstOrDefault(option => string.Equals(option.Id, choice, StringComparison.Ordinal))?.Label ?? choice)));
     }
 }

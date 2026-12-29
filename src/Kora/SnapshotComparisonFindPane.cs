@@ -77,6 +77,7 @@ internal sealed class SnapshotComparisonFindPane : DockPanel, IDisposable
         previous.Click += OnPrevious;
         clear.Click += OnClear;
         query.PropertyChanged += OnQueryChanged;
+        SearchClear.Attach(query, "Clear Find in this comparison");
         var actions = new WrapPanel { Orientation = Orientation.Horizontal };
         foreach (var button in new[] { first, next, previous, clear })
         {

@@ -1,5 +1,7 @@
 ﻿using System.Diagnostics;
 
+using AwesomeAssertions;
+
 using Kora.Application.Dependencies;
 using Kora.Application.Hosting;
 using Kora.Core.Authorization;
@@ -23,6 +25,20 @@ public sealed partial class NewRequestComposerTests : IDisposable
     };
     public NewRequestComposerTests() => ActivitySource.AddActivityListener(listener);
     public void Dispose() => listener.Dispose();
+
+    [Fact]
+    public async Task FreshChatDoesNotReturnAnotherSessionsReceiptOrAnUnconfirmedCreation()
+    {
+        using var f = new Fixture { ForeignCreation = true };
+        Task<NewChatReceipt> Create() => f.Workspace.CreateAutomaticChatWithReceiptAsync(RequestOrigin.LocalUi,
+            TestContext.Current.CancellationToken);
+        await FluentActions.Awaiting(Create).Should().ThrowAsync<InvalidDataException>();
+        f.ForeignCreation = false;
+        f.TerminalFailure = true;
+        await FluentActions.Awaiting(Create).Should().ThrowAsync<IOException>();
+        f.Records.Values.Should().HaveCount(2).And.OnlyContain(record => record.State == HostTaskState.IntentRecorded);
+        f.ModelAdmissions.Should().Be(0);
+    }
 
     private sealed class Fixture : IDisposable, ISessionWorkspaceStore, ISessionConversationStore, IHostTaskStore, IModelTurnAdmission
     {
@@ -146,8 +162,11 @@ public sealed partial class NewRequestComposerTests : IDisposable
         public ValueTask<SessionWorkspaceEntry> CreateNamedSessionAsync(HostRequest request, SessionName name, Func<bool> admitted, CancellationToken token) =>
             CreateEntry(request, name, SessionNameSource.Protected, admitted);
 
-        public ValueTask<SessionWorkspaceEntry> CreateAutomaticSessionAsync(HostRequest request, Func<bool> admitted, CancellationToken token) =>
-            CreateEntry(request, new(SessionName.Default), SessionNameSource.AutomaticPlaceholder, admitted);
+        public async ValueTask<NewChatReceipt> CreateAutomaticSessionAsync(HostRequest request, Func<bool> admitted, CancellationToken token)
+        {
+            var entry = await CreateEntry(request, new(SessionName.Default), SessionNameSource.AutomaticPlaceholder, admitted);
+            return new(entry, new(entry.Authority, 0, 0, [], null), Kora.Core.Authorization.SessionPermission.SessionPermissionPolicy.Default(entry.Authority));
+        }
 
         private async ValueTask<SessionWorkspaceEntry> CreateEntry(HostRequest request, SessionName name, SessionNameSource source,
             Func<bool> admitted)

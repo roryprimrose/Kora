@@ -682,11 +682,11 @@ public sealed partial class EvidencePresentationTests
             new(EvidenceValueKind.Text, "{\"private\":\"payload\"}"), new(EvidenceValueKind.Identifier, Guid.NewGuid().ToString("D")) })
         {
             var withheld = record with { Properties = new Dictionary<string, EvidenceValue>(StringComparer.Ordinal) { ["Operation"] = value } };
-            ActivityDisplay.Title(withheld).Should().Contain("message details are unavailable").And.NotContain("{Operation}")
+            ActivityDisplay.Title(withheld).Should().Contain("a value Kora can't show").And.NotContain("{Operation}")
                 .And.NotContain("private").And.NotContain("[redacted]");
         }
         ActivityDisplay.Title(record with { Properties = new Dictionary<string, EvidenceValue>(StringComparer.Ordinal) })
-            .Should().Contain("message details are unavailable");
+            .Should().Be("Kora: a field needed to show the message is missing.");
         ActivityDisplay.Title(record with { Text = "{Recovery}", Properties = record.Properties })
             .Should().NotContain("delete private data");
         ActivityDisplay.Title(record with { Text = "{Response}", Properties =
@@ -696,11 +696,11 @@ public sealed partial class EvidencePresentationTests
             Trace = new(new string('a', 32), new string('b', 16), null, ActivityTraceFlags.Recorded, "Kora.Desktop", "1",
                 "presentation.update", ActivityKind.Internal), Outcome = HostOperationOutcome.Completed };
         ActivityDisplay.Title(operation).Should().Be("Window update");
-        ActivityDisplay.Explanation(operation).Should().Contain("completed window update").And.Contain("does not confirm");
+        ActivityDisplay.Explanation(operation).Should().Be("Window update finished.");
         var link = operation with { Reference = new(EvidenceSource.Link, new(Guid.NewGuid())) };
         ActivityDisplay.Title(link).Should().Be("Related window update");
         ActivityDisplay.Outcome(link).Should().Be("Linked");
-        ActivityDisplay.Explanation(link).Should().Contain("link does not confirm").And.NotContain("presentation.update");
+        ActivityDisplay.Explanation(link).Should().Be("Related window update.");
     }
 
     [Theory]
@@ -764,8 +764,8 @@ public sealed partial class EvidencePresentationTests
                 window.GetVisualDescendants().OfType<TextBlock>().Should().NotContain(text =>
                     text.IsEffectivelyVisible && text.Text != null && text.Text.Contains("delete the activity store", StringComparison.Ordinal));
                 list.SelectedItem = operation;
-                viewer.SelectionDetails.Should().Contain("completed a recorded operation").And.NotContain("settings")
-                    .And.NotContain("approved");
+                viewer.SelectionDetails.Should().Be("Application step finished.").And.NotContain("succeeded")
+                    .And.NotContain("window.publish").And.NotContain("settings").And.NotContain("approved");
                 list.SelectedItem = copy;
                 viewer.SelectedAudit!.Sections.Single(section => string.Equals(section.Heading, "Source", StringComparison.Ordinal))
                     .Text.Should().Contain("Diagnostic audit copy, not a committed interaction receipt");

@@ -160,6 +160,44 @@ public sealed class EvidenceViewModelTests
     }
 
     [Fact]
+    public void Linked_approval_names_the_recorded_policy_and_action_only_for_the_verified_audit()
+    {
+        var record = AuditRecord("approval.automatic", SecurityAuditOutcome.Succeeded);
+        var audit = record.Audit!;
+        var host = record.Host!;
+        var automatic = new AutomaticApprovalAudit(host,
+            new(host.SessionId, new(1), new(1), SessionPermissionLevel.ApproveAll), "conversation.voice-readback",
+            HostOperationEffect.BoundedWrite, "request-readback", new string('e', 64));
+        var origin = record with
+        {
+            Reference = new(EvidenceSource.AuthorityAudit, new(audit.CorrelationId)), Trace = null,
+            Audit = new(audit.CorrelationId, audit.Category, audit.ActionId, audit.Outcome,
+                audit.Initiator, audit.TargetId, reasonCode: "approve-all", automaticApproval: automatic),
+        };
+        var step = new EvidenceRecord(new(EvidenceSource.Span, new(Guid.NewGuid())), origin.CommittedUtc, null,
+            EvidenceSegmentStatus.Present, host, record.Trace! with { Name = "policy.evaluate" }, audit.CorrelationId,
+            null, null, null, null, null, origin.Properties, null, HostOperationOutcome.Completed, []);
+        ActivityDisplay.Relationship(EvidenceViewModel.LinkedView.Diagnostics, origin).Should()
+            .Contain("Reading a message aloud").And.Contain("Approve all").And.Contain("Limited write")
+            .And.Contain("not current permission").And.NotContain(automatic.ActionId).And.NotContain(automatic.ContentDigest);
+        ActivityDisplay.Statement(step, origin).Should().Contain("recorded the approval").And.Contain("not completion");
+        foreach (var stale in new[]
+        {
+            origin with { Host = HostRequest.Create(RequestOrigin.LocalUi) },
+            origin with { AuthorityProvenance = null },
+            origin with { ContentOmitted = true },
+            origin with { Retention = EvidenceSegmentStatus.ExpiredButPresent },
+        })
+        {
+            ActivityDisplay.Relationship(EvidenceViewModel.LinkedView.Diagnostics, stale).Should().NotContain("Approve all");
+            ActivityDisplay.Statement(step, stale).Should().NotContain("approval");
+        }
+        ActivityDisplay.Statement(step with { ApprovalId = Guid.NewGuid() }, origin).Should().NotContain("approval");
+        ActivityDisplay.Statement(step with { Trace = step.Trace! with { SpanId = new string('f', 16) } }, origin)
+            .Should().NotContain("approval");
+    }
+
+    [Fact]
     public void Successful_approval_receipt_does_not_claim_that_AI_settings_were_applied()
     {
         var record = AuditRecord("session.provider-profile", SecurityAuditOutcome.Succeeded);
@@ -449,7 +487,7 @@ public sealed class EvidenceViewModelTests
         ActivityDisplay.Outcome(audit).Should().Be("Failed");
         ActivityDisplay.Severity(audit).Should().BeEmpty();
         ActivityDisplay.Metadata(audit).Should().EndWith("Committed interaction audit");
-        ActivityDisplay.Title(log with { Text = null }).Should().Be("Connect");
+        ActivityDisplay.Title(log with { Text = null }).Should().Be("Diagnostic log: no message is available on this page.");
         ActivityDisplay.Metadata(log with { ObservedUtc = null, CommittedUtc = null }).Should().Be("Diagnostic log");
     }
 

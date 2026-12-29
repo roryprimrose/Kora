@@ -49,6 +49,8 @@ public sealed partial class SessionLifecycleSidebarTests
             f.Model.ComposerBody = "Unsent in this conversation";
             await f.Collapse();
             var shield = f.View.FindControl<Button>("ConversationPermissions")!;
+            var hide = f.Window.FindControl<Button>("HideSessionDetails")!;
+            hide.IsEffectivelyVisible.Should().BeFalse();
             shield.IsEffectivelyVisible.Should().BeTrue();
             AutomationProperties.GetName(shield).Should().Be("Conversation permissions");
             await f.Click("ConversationPermissions");
@@ -66,6 +68,10 @@ public sealed partial class SessionLifecycleSidebarTests
             await grants.InventoryOperation;
             content.Content.Should().BeSameAs(view);
             var tabs = f.View.FindControl<TabControl>("DocumentTabs")!;
+            hide.IsEffectivelyVisible.Should().BeTrue();
+            f.Window.UpdateLayout();
+            tabs.TranslatePoint(default, f.View.FindControl<Grid>("DetailsPane")!)!.Value.Y.Should().Be(0,
+                "no empty action strip should remain above the permissions tabs");
             var item = tabs.Items.OfType<TabItem>().Should().ContainSingle().Which;
             tabs.SelectedItem.Should().BeSameAs(item);
             var buttons = ((StackPanel)item.Header!).Children.OfType<Button>().ToArray();
@@ -73,6 +79,7 @@ public sealed partial class SessionLifecycleSidebarTests
             buttons.Single(button => button.Name is "CloseDocumentTab").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             tabs.ItemCount.Should().Be(0);
             f.View.DetailsVisible.Should().BeFalse();
+            hide.IsEffectivelyVisible.Should().BeFalse();
             f.Window.IsExpanded.Should().BeTrue();
             shield.IsFocused.Should().BeTrue();
             f.Model.SelectedSessionRecord.Should().Be(session);
@@ -658,10 +665,16 @@ public sealed partial class SessionLifecycleSidebarTests
             f.Model.IsDoneConversation.Should().BeTrue();
             f.Model.CanCompose.Should().BeFalse();
             f.View.FindControl<Button>("ResumeDoneConversation")!.IsEffectivelyVisible.Should().BeTrue();
+            AssertDoneComposer(f.View, done: true);
             await f.Click("ResumeDoneConversation");
             await f.Settle();
             f.Model.CanCompose.Should().BeTrue(f.Model.Status);
             f.Model.ComposerBody.Should().Be("target unsent");
+            AssertDoneComposer(f.View, done: false);
+            var composer = f.View.FindControl<TextBox>("SessionComposer")!;
+            composer.IsEffectivelyEnabled.Should().BeTrue();
+            composer.IsReadOnly.Should().BeFalse();
+            composer.Text.Should().Be("target unsent");
             (await f.Native.Interactions.ReadMetadataAsync(f.Target.Authority.SessionId, f.Native.Token)).Authority.IsActive.Should().BeTrue();
             f.Model.SessionFilter = SessionListFilter.All;
             await f.Settle();
@@ -1106,6 +1119,29 @@ public sealed partial class SessionLifecycleSidebarTests
         Dispatcher.UIThread.RunJobs();
     }
 
+    private static readonly string[] DoneHiddenComposerControls =
+        ["ComposerInputArea", "SessionComposer", "PreviewMarkdown", "SubmitMessage", "SubmitOptions", "ToolsButton"];
+    private static readonly string[] DoneFooterActions = ["PermissionChip", "ModelChip", "AttachmentButton"];
+
+    private static void AssertDoneComposer(Control view, bool done)
+    {
+        foreach (var name in DoneHiddenComposerControls)
+        {
+            view.FindControl<Control>(name)!.IsEffectivelyVisible.Should().Be(!done, name);
+        }
+        // Independent footer actions stay reachable without duplicating them elsewhere.
+        foreach (var name in DoneFooterActions)
+        {
+            view.FindControl<Control>(name)!.IsEffectivelyVisible.Should().BeTrue(name);
+        }
+        view.FindControl<Control>("SessionComposerBorder")!.IsEffectivelyVisible.Should().BeTrue();
+        if (done)
+        {
+            view.GetVisualDescendants().OfType<TextBlock>().Where(text => text.IsEffectivelyVisible)
+                .Select(text => text.Text).Should().NotContain(text => text != null && text.Contains("target unsent", StringComparison.Ordinal));
+        }
+    }
+
     [Fact]
     public async Task Delete_requires_separate_confirmation_and_cancel_keeps_target_and_unrelated_buffers()
     {
@@ -1333,7 +1369,8 @@ public sealed partial class SessionLifecycleSidebarTests
             return grants;
         }
 
-        internal async Task Initialize(string? doneInput = null)
+        internal async Task Initialize(string? doneInput = null,
+            Func<NativeUxFixtureSession, Kora.Application.Configuration.SessionProviderProfileConfigurationService>? profiles = null)
         {
             if (reopenedAccess)
             {
@@ -1359,7 +1396,7 @@ public sealed partial class SessionLifecycleSidebarTests
                 Native.Access, Admission, Native.Time, NullLogger<SessionConversationService>.Instance);
             responses = new(Native.Main, NullLogger<ResponseWindowController>.Instance, placementPreferences: placementPreferences);
             Controller = new(Native.Main, Native.Sessions, Native.Evidence, Native.Access,
-                Logger, conversation: conversation);
+                Logger, providers: profiles?.Invoke(Native), conversation: conversation);
             Controller.CreateInteraction = (model, owner) =>
             {
                 PresentationOwner = owner;
@@ -1522,12 +1559,25 @@ public sealed partial class SessionLifecycleSidebarTests
     {
         private readonly ManualResetEventSlim release = new();
         private int armed;
+        internal bool RejectCommandCommit { get; set; }
+        internal int RejectedCommands { get; private set; }
         internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal void Arm() => Interlocked.Exchange(ref armed, 1);
         internal void Release() => release.Set();
         public void BeforeAudit(SqliteConnection connection, SqliteTransaction transaction) { }
         public void BeforeCommit(SqliteConnection connection, SqliteTransaction transaction)
         {
+            if (RejectCommandCommit)
+            {
+                using var query = connection.CreateCommand();
+                query.Transaction = transaction;
+                query.CommandText = "SELECT 1 FROM conversation_kora_entries LIMIT 1";
+                if (query.ExecuteScalar() is not null)
+                {
+                    RejectedCommands++;
+                    throw new IOException("Synthetic command transaction failed.");
+                }
+            }
             if (Interlocked.Exchange(ref armed, 0) != 1) { return; }
             Entered.TrySetResult();
             if (!release.Wait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken))

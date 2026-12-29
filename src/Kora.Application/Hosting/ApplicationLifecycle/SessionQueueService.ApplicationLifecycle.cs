@@ -82,16 +82,21 @@ public sealed partial class SessionQueueService
         lock (causeGate) { return !lifecycleRetiring; }
     }
 
+    public Task<SessionQueueLifecycleReview> ReviewApplicationLifecycleAsync(RequestOrigin origin,
+        Func<bool> admitted, CancellationToken token) => ReviewApplicationLifecycleAsync(origin, admitted, exit: false, token);
+
     public async Task<SessionQueueLifecycleReview> ReviewApplicationLifecycleAsync(RequestOrigin origin,
-        Func<bool> admitted, CancellationToken token)
+        Func<bool> admitted, bool exit, CancellationToken token)
     {
         SessionConversationService.RequireOriginalSource(origin);
         var control = access.ControlRevision;
         var expires = time.GetUtcNow().AddMinutes(1);
         SessionQueueLifecycleReview? review = null;
         // Joined receipts survive voluntary input closure, not changes to their private control source.
+        // Exit discloses nothing, so the held-privacy exit route may retire work it cannot show.
         bool Current() => !disposed && (access.CanControl || review is { Joined: true }
-            || origin == RequestOrigin.LocalUi && access.CanReviewApplicationExit && (review is null || review.Queues.IsEmpty))
+            || origin == RequestOrigin.LocalUi && access.CanReviewApplicationExit
+                && (exit || review is null || review.Queues.IsEmpty))
             && access.ControlRevision == control && admitted()
             && !token.IsCancellationRequested && time.GetUtcNow() < expires;
         long revision;
@@ -116,7 +121,7 @@ public sealed partial class SessionQueueService
             lock (causeGate)
             {
                 if (!Current() || revision != lifecycleRevision || !lifecycleHeld || epoch != lifecycleEpoch
-                    || !access.CanControl && !queues.IsEmpty)
+                    || !access.CanControl && !queues.IsEmpty && !exit)
                 {
                     LifecycleReviewRefused(logger, "WorkChanged");
                     throw new InvalidOperationException("Compatibility work changed while reviewing. No work was stopped.");

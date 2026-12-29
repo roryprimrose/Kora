@@ -24,7 +24,9 @@ public sealed partial class SessionConversationService
         internal long Revision;
         internal long ControlRevision = controlRevision;
         internal bool Paused;
+        internal HostRequest? UnconfirmedPause;
         internal bool PendingClearHeld;
+        internal bool MarkDoneHeld;
         internal ConversationDispatchHoldReason ManualHoldReason;
         public void Dispose() => Admission.Dispose();
         internal void Pulse()
@@ -41,6 +43,7 @@ public sealed partial class SessionConversationService
     {
         internal RetryIntent? Retry { get; } = retry;
         internal ConversationRetryReview? NativeRetry { get; init; }
+        internal ConversationContinuation? Continuation { get; init; }
         internal FreshOrdinaryIntent? Fresh { get; } = fresh;
         internal bool BareOrdinaryText;
         internal SessionPermissionPolicy? ReadbackPermission;
@@ -87,9 +90,10 @@ public sealed partial class SessionConversationService
         Func<bool> admitted, CancellationToken token, Func<CancellationToken, Task>? validateSource = null,
         IEnumerable<ActivityLink>? links = null, RequestOrigin origin = RequestOrigin.LocalUi, bool localAnswer = false,
         Action? accepted = null, TaskResponseOutputReview? taskOutput = null,
-        ConversationQuestionPresenter? questionPresenter = null, PromptSubmissionMode mode = PromptSubmissionMode.Queue) =>
+        ConversationQuestionPresenter? questionPresenter = null, PromptSubmissionMode mode = PromptSubmissionMode.Queue,
+        ConversationContinuation? continuation = null) =>
         SubmitQueuedCoreAsync(target, body, admitted, validateSource, links, origin, localAnswer, accepted, null, token,
-            taskOutput, questionPresenter: questionPresenter, mode: mode);
+            taskOutput, questionPresenter: questionPresenter, mode: mode, continuation: continuation);
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD003",
         Justification = "The host-owned worker signals acceptance off the UI context; all continuations are asynchronous.")]
@@ -98,7 +102,8 @@ public sealed partial class SessionConversationService
         IEnumerable<ActivityLink>? links, RequestOrigin origin, bool localAnswer, Action? accepted, RetryIntent? retry,
         CancellationToken token, TaskResponseOutputReview? taskOutput = null, FreshOrdinaryIntent? fresh = null,
         SessionPermissionPolicy? readbackPermission = null, ConversationQuestionPresenter? questionPresenter = null,
-        PromptSubmissionMode mode = PromptSubmissionMode.Queue, ConversationRetryReview? nativeRetry = null)
+        PromptSubmissionMode mode = PromptSubmissionMode.Queue, ConversationRetryReview? nativeRetry = null,
+        ConversationContinuation? continuation = null)
     {
         RequireOriginalSource(origin);
         if (!Enum.IsDefined(mode)) { throw new ArgumentOutOfRangeException(nameof(mode)); }
@@ -124,12 +129,16 @@ public sealed partial class SessionConversationService
             {
                 ObjectDisposedException.ThrowIf(pendingClosed, this);
                 RequireConversationDispatchOpen(target.Authority.SessionId);
+                if (continuation is not null && (origin != RequestOrigin.LocalUi || !continuation.IsDistinct(body)
+                    || !ContinuationCurrent(target, lane, continuation)))
+                { throw new InvalidOperationException("The independent request or earlier work changed before submission."); }
                 if (lane.Entries.Count == 0) { lane.ControlRevision = access.ControlRevision; lane.Target = target; }
                 if (lane.Entries.Count(item => item.Phase == ConversationPendingPhase.Pending) >= SessionQueueLimits.MaximumPendingPerSession)
                 { throw new InvalidOperationException("The conversation queue is full. Remove or defer pending work; nothing was evicted."); }
                 pending = new(target, lane.Entries.Where(item => item.Retained is not null)
                     .Select(item => item.Retained!.Message.Request).ToArray(), accepted, retry, fresh)
-                { Output = taskOutput, ReadbackPermission = readbackPermission, QuestionPresenter = questionPresenter, NativeRetry = nativeRetry };
+                { Output = taskOutput, ReadbackPermission = readbackPermission, QuestionPresenter = questionPresenter,
+                    NativeRetry = nativeRetry, Continuation = continuation };
                 // At most one entry dispatches at a time; Stop and send places the new prompt directly behind it.
                 stopTarget = mode == PromptSubmissionMode.StopAndSend
                     ? lane.Entries.Find(item => item.Phase == ConversationPendingPhase.Dispatching) : null;
@@ -228,6 +237,8 @@ public sealed partial class SessionConversationService
             {
                 lane.Entries.Remove(pending);
                 var outcome = completion.Receipt?.Message.Outcome;
+                if (!lane.Paused && outcome == ModelTurnOutcome.Unknown)
+                { lane.UnconfirmedPause = completion.Receipt!.Message.Request; }
                 lane.Paused |= pending.Retained is not null && outcome != ModelTurnOutcome.Succeeded
                     && !(pending.Superseded && outcome == ModelTurnOutcome.Cancelled);
                 lane.Pulse();
@@ -264,8 +275,11 @@ public sealed partial class SessionConversationService
             pending.ExpiresAt = context.ExpiresAt;
             pending.Cause = new(HostActivity.RequireCurrent().Activity!.Context);
             pending.OnAccepted?.Invoke();
-            if (pending.NativeRetry is not null && lane.Entries.Count == 1) { lane.Paused = false; }
-            if (!lifecycleHeld && !lane.Paused && !lane.PendingClearHeld
+            if ((pending.NativeRetry is not null || pending.Continuation is not null
+                    && lane.Revision == pending.Continuation.Control.LaneRevision)
+                && lane.Entries.Count == 1)
+            { lane.Paused = false; lane.UnconfirmedPause = null; }
+            if (!lifecycleHeld && !lane.Paused && !lane.PendingClearHeld && !lane.MarkDoneHeld
                 && lane.ManualHoldReason == ConversationDispatchHoldReason.None
                 && ReferenceEquals(lane.Entries[0], pending))
             { pending.Phase = ConversationPendingPhase.Dispatching; }
@@ -285,7 +299,7 @@ public sealed partial class SessionConversationService
                 remaining = pending.ExpiresAt - time.GetUtcNow();
                 if (remaining <= TimeSpan.Zero || time.GetUtcNow() < context.CreatedAt) { return ModelTurnReason.ContextExpired; }
                 token.ThrowIfCancellationRequested();
-                if (!lifecycleHeld && !lane.Paused && !lane.PendingClearHeld
+                if (!lifecycleHeld && !lane.Paused && !lane.PendingClearHeld && !lane.MarkDoneHeld
                     && (lane.ManualHoldReason == ConversationDispatchHoldReason.None || pending.Phase == ConversationPendingPhase.Dispatching)
                     && ReferenceEquals(lane.Entries[0], pending))
                 {
@@ -331,6 +345,32 @@ public sealed partial class SessionConversationService
         lane = new(target, access.ControlRevision);
         conversationLanes[target.Authority.SessionId] = lane;
         return lane;
+    }
+
+    internal async Task<ConversationContinuation?> InspectContinuationAsync(SessionWorkspaceEntry target,
+        Func<bool> admitted, CancellationToken token)
+    {
+        if (conversations is not IConversationContinuationStore reader) { return null; }
+        var pending = await ReadPendingConversationAsync(target, admitted, token).ConfigureAwait(false);
+        if (pending.DispatchControl is not { } control || !pending.Turns.IsEmpty) { return null; }
+        var observed = await reader.InspectContinuationAsync(control, token).ConfigureAwait(false);
+        lock (cancellationGate)
+        {
+            return observed is not null && admitted() && conversationLanes.TryGetValue(target.Authority.SessionId, out var lane)
+                && ContinuationCurrent(target, lane, observed) ? observed : null;
+        }
+    }
+
+    private bool ContinuationCurrent(SessionWorkspaceEntry target, ConversationLane lane, ConversationContinuation observed)
+    {
+        var session = target.Authority.SessionId;
+        return access.CanInspect && access.CanControl && !pendingClosed && !lifecycleHeld
+            && !stopAndDeleteHolds.Contains(session) && !runningConversations.ContainsKey(session)
+            && lane.Entries.Count == 0 && !lane.MarkDoneHeld && !lane.PendingClearHeld
+            && lane.ManualHoldReason == ConversationDispatchHoldReason.None
+            && (!lane.Paused || lane.UnconfirmedPause is { } previous && observed.Unconfirmed.ContainsKey(previous))
+            && observed.Control.Target == target && observed.Control.ControlRevision == access.ControlRevision
+            && Snapshot(session, lane).DispatchControl == observed.Control && ProviderAdmitsSession(session);
     }
 
     public async Task<ConversationPendingSnapshot> ReadPendingConversationAsync(SessionWorkspaceEntry target,
@@ -417,14 +457,19 @@ public sealed partial class SessionConversationService
                 expected.Submission.Task.Request.TaskId, origin), HostActivityLayer.Application, HostOperation.Request,
                 [pending.Cause]);
             AuditPendingControl("conversation.pending-cancel", Live, origin);
-            pending.PendingCancellationCurrent = Live;
-            pending.PendingCancellationTarget = target;
-            pending.CancelRequested = true;
+            RequestPendingCancellation(pending, target, Live);
             lane.Paused = true;
             lane.Pulse();
             activity.Complete(HostOperationOutcome.Completed);
         }
         return (await pending.Completed.Task.ConfigureAwait(false)).RequireReceipt();
+    }
+
+    private static void RequestPendingCancellation(PendingConversation pending, SessionWorkspaceEntry target, Func<bool> current)
+    {
+        pending.PendingCancellationCurrent = current;
+        pending.PendingCancellationTarget = target;
+        pending.CancelRequested = true;
     }
 
     public async Task ResumePendingConversationAsync(SessionWorkspaceEntry target, long revision,
@@ -446,6 +491,7 @@ public sealed partial class SessionConversationService
                 new(Guid.NewGuid()), origin), HostActivityLayer.Application, HostOperation.Request);
             AuditPendingControl("conversation.pending-resume", Live, origin);
             lane.Paused = false;
+            lane.UnconfirmedPause = null;
             lane.Pulse();
             PendingConversationChanged?.Invoke(Snapshot(target.Authority.SessionId, lane));
             activity.Complete(HostOperationOutcome.Completed);

@@ -141,12 +141,8 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
         lifetime.ActivationChanged += (_, _) => { model.EnsurePresentationAdmission(); UpdateTypography(); };
         Back.Click += (_, _) => ReturnToResults();
         CancelSearch.Click += (_, _) => ReturnToResults(cancel: true);
-        ResetFilters.Click += (_, args) =>
-        {
-            args.Handled = true;
-            model.SafeText = string.Empty;
-            SearchText.Focus();
-        };
+        SearchClear.Attach(SearchText, "Clear search text", () => model.SafeText = string.Empty, ResetFilters);
+        SearchClear.Attach(ScopeSearch, "Clear session search");
         RestoreFilters.Click += (_, _) =>
         {
             model.ResetSearch(model.IsAudit ? EvidenceSource.AuthorityAudit : EvidenceSource.Log);
@@ -181,7 +177,11 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
         {
             if (!restoring) { model.Select(Records.SelectedItem as EvidenceRecord); }
         };
-        Closed += (_, _) => model.Close();
+        Closed += (_, _) =>
+        {
+            RetiredReads = model.ReadCompletion;
+            model.Close();
+        };
         foreach (var input in this.GetLogicalDescendants().OfType<TextBox>().Append(ScopeSearch).Distinct())
         {
             input.CopyingToClipboard += (_, args) => args.Handled = true;
@@ -225,20 +225,23 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
             Avalonia.Automation.AutomationProperties.SetName(icon, ActivityDisplay.Context(record));
             heading.Children.Add(icon);
             var time = new TextBlock { Name = "RecordTime", Text = ActivityDisplay.Time(record),
-                FontSize = 11, TextWrapping = TextWrapping.Wrap };
+                [!TextBlock.FontSizeProperty] = DesktopTypography.Size(11), TextWrapping = TextWrapping.Wrap };
             time.IsVisible = !string.IsNullOrEmpty(time.Text);
             time.Bind(TextBlock.ForegroundProperty, time.GetResourceObservable("KoraMutedForegroundBrush"));
             row.Children.Add(heading);
             var metadata = new WrapPanel();
-            metadata.Children.Add(new TextBlock { Name = "RecordCategory", Text = ActivityDisplay.Category(record), FontSize = 11,
-                Margin = new(0, 0, 12, 0), TextWrapping = TextWrapping.Wrap });
+            if (ActivityDisplay.Category(record) is { } category)
+            {
+                metadata.Children.Add(new TextBlock { Name = "RecordCategory", Text = category, [!TextBlock.FontSizeProperty] = DesktopTypography.Size(11),
+                    Margin = new(0, 0, 12, 0), TextWrapping = TextWrapping.Wrap });
+            }
             var (level, result) = ActivityDisplay.RowLabels(record);
             if (level is not null)
             {
-                metadata.Children.Add(new TextBlock { Name = "RecordLevel", Text = level, FontSize = 11,
+                metadata.Children.Add(new TextBlock { Name = "RecordLevel", Text = level, [!TextBlock.FontSizeProperty] = DesktopTypography.Size(11),
                     Margin = new(0, 0, 12, 0), TextWrapping = TextWrapping.Wrap });
             }
-            metadata.Children.Add(new TextBlock { Name = "RecordResult", Text = result, FontSize = 11,
+            metadata.Children.Add(new TextBlock { Name = "RecordResult", Text = result, [!TextBlock.FontSizeProperty] = DesktopTypography.Size(11),
                 Margin = new(0, 0, 12, 0), TextWrapping = TextWrapping.Wrap });
             time.Margin = new(0, 0, 12, 0);
             metadata.Children.Add(time);
@@ -253,7 +256,7 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
             if (model.ShowRowSource(record))
             {
                 var source = new TextBlock { Name = "RecordSource", Text = ActivityDisplay.SourceName(record.Reference.Source),
-                    TextWrapping = TextWrapping.Wrap, FontSize = 11 };
+                    TextWrapping = TextWrapping.Wrap, [!TextBlock.FontSizeProperty] = DesktopTypography.Size(11) };
                 source.Bind(TextBlock.ForegroundProperty, source.GetResourceObservable("KoraMutedForegroundBrush"));
                 metadata.Children.Add(source);
             }
@@ -334,7 +337,8 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
                 Records.SelectedItem = record;
                 if (!Current() || !ReferenceEquals(Records.SelectedItem, record)) { return; }
                 await read();
-                if (disposed || !model.IsLinked || !model.CanQuery || ReferenceEquals(original, model.Records)) { return; }
+                if (disposed || revision != model.FilterRevision || !model.IsLinked || !model.CanQuery
+                    || ReferenceEquals(original, model.Records)) { return; }
                 UpdateLayout();
                 Back.Focus();
                 Back.BringIntoView();
@@ -503,6 +507,7 @@ internal sealed partial class EvidenceView : UserControl, IDisposable
         }
         else { container.ClearValue(Avalonia.Automation.AutomationProperties.NameProperty); }
     }
+    internal Task RetiredReads { get; private set; } = Task.CompletedTask;
     private void OnOwnerClosed(object? sender, EventArgs args) => Dispose();
     private void Close() => CloseRequested?.Invoke(this, EventArgs.Empty);
 

@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Collections.Immutable;
 using System.Text;
 
+using Avalonia.Media;
+
 using Kora.Core.Presentation;
 
 using Markdig.Extensions.Tables;
@@ -11,7 +13,7 @@ namespace Kora;
 
 internal sealed partial class NativeDetailRenderer
 {
-    private static string? ValidateTables(MarkdownDocument document, string source)
+    private static string? ValidateTables(MarkdownDocument document, string source, bool isChat)
     {
         var cells = 0;
         var tableCount = 0;
@@ -48,6 +50,8 @@ internal sealed partial class NativeDetailRenderer
                 }
             }
         }
+        // A pipe in prose, a URL, or a code example is ordinary chat content, not another table.
+        if (isChat) { return null; }
         var separators = 0;
         foreach (var line in source.AsSpan().EnumerateLines())
         {
@@ -84,7 +88,15 @@ internal sealed partial class NativeDetailRenderer
         var headers = ((TableRow)table[0]).Select(CellText).ToImmutableArray();
         var rows = table.Skip(1).Cast<TableRow>()
             .Select(row => row.Select(CellText).ToImmutableArray()).ToImmutableArray();
-        var data = new NativeTableData(number, headers, rows);
+        var data = new NativeTableData(number, headers, rows)
+        {
+            Alignments = table.ColumnDefinitions.Select(column => column.Alignment switch
+            {
+                TableColumnAlign.Center => TextAlignment.Center,
+                TableColumnAlign.Right => TextAlignment.Right,
+                _ => TextAlignment.Left,
+            }).ToImmutableArray(),
+        };
         var heading = new StringBuilder().Append(CultureInfo.InvariantCulture,
             $"Table {number}: {headers.Length} columns, {table.Count - 1} data rows. Headers:");
         for (var column = 0; column < headers.Length; column++)

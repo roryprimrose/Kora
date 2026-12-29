@@ -48,6 +48,8 @@ public sealed partial class App : Avalonia.Application
     private AttachmentCatalogueWindowController? attachmentCatalogue;
     private MaintenanceWindowController? maintenanceWindow;
     private MainViewModel? viewModel;
+    private readonly DesktopTypography typography = new();
+    private IDisposable? typographyBinding;
     // The Readiness observation of PowerShell 7, kept here so conversation turns can read it off the UI thread.
     private volatile bool powerShellReady;
     private GlobalPushToTalkBinding? globalPushToTalk;
@@ -82,6 +84,7 @@ public sealed partial class App : Avalonia.Application
     {
         StartupTimings?.Mark(StartupPhase.AvaloniaPlatformSetup);
         AvaloniaXamlLoader.Load(this);
+        Resources.MergedDictionaries.Add(typography.Resources);
         StartupTimings?.Mark(StartupPhase.ApplicationXamlLoad);
     }
 
@@ -111,6 +114,7 @@ public sealed partial class App : Avalonia.Application
             AssistantNameDisplay.Current.Update(viewModel.AssistantName);
             assistantWindowTitles ??= AssistantWindowTitles.Install(() => desktop.Windows, AssistantNameDisplay.Current);
             ApplyThemeMode(viewModel.ThemeMode);
+            typographyBinding = typography.Bind(viewModel);
             logger = Services.GetRequiredService<ILogger<App>>();
             BindHandoffPresentation(viewModel);
             DesktopLog.Information(logger, "Initializing the Kora desktop application");
@@ -639,6 +643,8 @@ public sealed partial class App : Avalonia.Application
         if (viewModel is not null)
         {
             viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            typographyBinding?.Dispose();
+            typographyBinding = null;
             viewModel.PrivacyClosureRequested -= OnPrivacyClosureRequested;
             viewModel = null;
         }

@@ -35,7 +35,7 @@ public static class AppearanceOptionRegistry
             new(AppearanceOption.SpeechScaleAmount, "settings.appearance.presence.speech-scale-amount", "Presence speech scale amount",
                 AppearanceValueType.Number, "percent", new AppearanceValue.Number(PresenceSettings.DefaultSpeechScaleAmountPercent),
                 PresenceSettings.MinimumSpeechScaleAmountPercent, PresenceSettings.MaximumSpeechScaleAmountPercent, "configuration.presence-speech-scale-amount"),
-            new(AppearanceOption.ReaderTextScale, "settings.appearance.theme-and-reading.reader-text-scale", "Native reader text scale",
+            new(AppearanceOption.ReaderTextScale, "settings.appearance.theme-and-reading.reader-text-scale", "App text size",
                 AppearanceValueType.Number, "percent", new AppearanceValue.Number(ReaderTextScaleSettings.DefaultPercent),
                 ReaderTextScaleSettings.MinimumPercent, ReaderTextScaleSettings.MaximumPercent, "configuration.reader-text-scale"),
             new(AppearanceOption.NativePresenceRenderer, "settings.appearance.presence.native-presence-renderer", "Native presence renderer",

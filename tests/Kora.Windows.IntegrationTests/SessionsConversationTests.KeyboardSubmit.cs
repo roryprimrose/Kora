@@ -292,8 +292,9 @@ public sealed partial class SessionsConversationTests
                 WindowsSqliteConversationTests.AuditText(f).Should().NotContain(body);
                 if (change is "failure" or "cancel")
                 {
-                    model.ConversationStatus.Should().Be("This message's send could not be confirmed. "
-                        + "Check its original conversation and waiting messages before sending it again.");
+                    model.ConversationStatus.Should().Contain("Sending is blocked to avoid a duplicate")
+                        .And.NotContain("Check work").And.Contain("Reload messages");
+                    model.CanCompose.Should().BeFalse();
                 }
             }
             finally { checkpoint.Commit = null; owner.Revoke(); }
@@ -349,8 +350,8 @@ public sealed partial class SessionsConversationTests
                 await KeyboardSubmitOperation(window);
                 adapter.Calls.Should().Be(0);
                 model.ComposerBody.Should().Be("preserved stale-target input");
-                model.ConversationStatus.Should().Be("This message's send could not be confirmed. "
-                    + "Check its original conversation and waiting messages before sending it again.");
+                model.ConversationStatus.Should().StartWith("Not sent. This conversation changed.")
+                    .And.Contain("Select it again");
                 f.Count("conversation_messages").Should().Be(0);
                 f.Count("conversation_drafts").Should().Be(0);
                 (await f.Store.ReadSessionAsync(target.Authority.SessionId, f.Token))!.Should().Be(retired);

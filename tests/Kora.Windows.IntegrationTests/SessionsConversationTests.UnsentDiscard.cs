@@ -46,7 +46,7 @@ public sealed partial class SessionsConversationTests
                 await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == original));
                 await model.ReadConversationAsync();
                 model.ComposerBody.Should().Be(body, "opening the conversation restores its saved unsent text");
-                await ChooseChatSource(chat, "ReviewUnsent");
+                await model.ReviewComposerRequestAsync();
                 model.CanConfirmComposerRequest.Should().BeTrue(model.ConversationStatus);
                 var confirmOldReview = model.CaptureComposerRequestDecision(true);
                 var reopenOldReview = model.CaptureComposerRequestReview();

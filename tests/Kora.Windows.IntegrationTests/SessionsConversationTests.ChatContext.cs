@@ -261,23 +261,25 @@ public sealed partial class SessionsConversationTests
             try
             {
                 window.Chat.KeepChatSelected();
-                window.ShowNameSearch();
-                window.FindControl<ComboBox>("ListSearchKind")!.SelectedItem = SessionListSearchKind.ExactId;
-                var query = window.FindControl<TextBox>("ListQuery")!;
-                query.Text = f.Request.SessionId.Value.ToString("D");
-                var check = window.FindControl<Button>("ReadExactRetention")!;
-                check.IsEffectivelyVisible.Should().BeTrue();
-                check.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await window.Chat.Operation;
-                var panel = window.FindControl<StackPanel>("RetentionPanel")!;
-                panel.IsEffectivelyVisible.Should().BeTrue(model.Status);
-                model.SelectedSessionRecord.Should().BeNull();
+                window.FindControl<Button>("ReadExactRetention").Should().BeNull();
+                var field = HostedSearchFixture.OpenContentQuery(window);
+                field.Text = f.Request.SessionId.Value.ToString("D");
+                await model.ContentSearchOperation;
                 model.CanHistory.Should().BeFalse();
+                model.CanRefreshRetention.Should().BeFalse();
+                model.SelectedSessionRecord.Should().BeNull();
+                field.Text = string.Empty;
+                model.HistorySessionId = f.Request.SessionId.Value.ToString("D");
+                await model.ReadExactRetentionAsync();
+                var panel = window.FindControl<StackPanel>("RetentionPanel")!;
+                panel.IsEffectivelyVisible.Should().BeFalse("the search field no longer opens ID-based retention");
+                model.SelectedSessionRecord.Should().BeNull();
+                model.HistoryRecords.Should().BeEmpty();
                 model.RetentionStatus.Should().Contain("already due");
-                window.FindControl<Button>("KeepSession")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                model.PreviewRetention(keep: true);
                 model.CanConfirmRetention.Should().BeTrue();
                 var stale = model.CaptureRetentionDecision(false);
-                query.Text = Guid.NewGuid().ToString("D");
+                model.HistorySessionId = Guid.NewGuid().ToString("D");
                 await stale();
                 model.CanConfirmRetention.Should().BeFalse();
                 panel.IsEffectivelyVisible.Should().BeFalse();

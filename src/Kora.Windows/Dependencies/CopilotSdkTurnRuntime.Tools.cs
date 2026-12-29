@@ -42,6 +42,18 @@ public sealed partial class CopilotSdkTurnRuntime
             opened = opened && !Volatile.Read(ref disposed);
             return opened ? transport : null;
         }
+        catch (RemoteRpcException exception)
+        {
+            RpcFailed(logger, transport?.Operation ?? RpcOperation.Start, exception.ErrorCode);
+            token.ThrowIfCancellationRequested();
+            return null;
+        }
+        catch (CopilotEgressDeniedException exception)
+        {
+            TransmissionDenied(logger, exception.GetType().Name);
+            token.ThrowIfCancellationRequested();
+            return null;
+        }
         finally
         {
             if (!opened)
@@ -94,6 +106,7 @@ public sealed partial class CopilotSdkTurnRuntime
         private bool closed;
         private bool invalid;
         private bool asked;
+        internal RpcOperation Operation { get; private set; }
 
         internal ToolTurn(CopilotSdkTurnRuntime owner, ModelTurnProvenance provenance,
             ProviderProfileTuple profile, ModelToolContext context,
@@ -110,7 +123,8 @@ public sealed partial class CopilotSdkTurnRuntime
             lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
             http = new(owner.createTransport()) { Timeout = Timeout.InfiniteTimeSpan,
                 MaxResponseContentBufferSize = ModelToolProtocol.MaximumOutputUtf8Bytes };
-            handler = new(http, provenance, profile, SessionId, Live, AdmitAsync, lifetime.Token, ObserveAsync);
+            handler = new(http, provenance, profile, SessionId, Live, AdmitAsync, lifetime.Token, ObserveAsync,
+                owner.StartupCheck(provenance, current, Live, () => account));
         }
 
         private string SessionId => provenance.Turn.Value.ToString("D");
@@ -150,10 +164,12 @@ public sealed partial class CopilotSdkTurnRuntime
                     Conventions = Microsoft.Copilot.Rpc.SessionFsSetProviderConventions.Windows,
                     Capabilities = new() { Sqlite = true, Binary = true } },
             });
+            Operation = RpcOperation.Authenticate;
             var auth = await client.AuthenticateAsync(lifetime.Token).ConfigureAwait(false);
             if (!auth.IsAuthenticated || !string.Equals(auth.Login, account.Login, StringComparison.Ordinal)
                 || auth.AuthType is not ("token" or "env") || auth.Host is not ("github.com" or "https://github.com"))
             { return false; }
+            Operation = RpcOperation.ListModels;
             var models = await client.ModelsAsync(lifetime.Token).ConfigureAwait(false);
             var model = models.SingleOrDefault(item => string.Equals(item.Id, profile.Model.Value, StringComparison.Ordinal));
             if (AdmitModel(model, profile) is not { } contextOption) { return false; }
@@ -174,10 +190,14 @@ public sealed partial class CopilotSdkTurnRuntime
             if (functions.Select(function => function.Name).Distinct(StringComparer.Ordinal).Count() != functions.Length)
             { return false; }
             var configuration = CreateSessionConfiguration(account, SessionId, files, functions, contextOption);
+            Operation = RpcOperation.CreateSession;
             session = await client.CreateAsync(configuration, lifetime.Token).ConfigureAwait(false);
-            return string.Equals(session.SessionId, SessionId, StringComparison.Ordinal)
-                && await ContextConfirmedAsync(session, profile, contextOption, lifetime.Token).ConfigureAwait(false)
-                && await CurrentAsync(lifetime.Token).ConfigureAwait(false);
+            Operation = RpcOperation.ConfirmContext;
+            if (!string.Equals(session.SessionId, SessionId, StringComparison.Ordinal)
+                || !await ContextConfirmedAsync(session, profile, contextOption, lifetime.Token).ConfigureAwait(false))
+            { return false; }
+            await handler.FinishStartupAsync().ConfigureAwait(false);
+            return await CurrentAsync(lifetime.Token).ConfigureAwait(false);
         }
 
         public async Task<ModelToolTransportReply> CompleteAsync(ModelToolRequest next, CancellationToken cancellationToken)
@@ -285,6 +305,14 @@ public sealed partial class CopilotSdkTurnRuntime
             }
             catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
             { activity.Complete(HostOperationOutcome.Cancelled); return Fail(ModelTurnOutcome.Cancelled); }
+            catch (RemoteRpcException exception)
+            {
+                RpcFailed(owner.logger, RpcOperation.Send, exception.ErrorCode);
+                lifetime.Token.ThrowIfCancellationRequested();
+                if (handler.Denied && handler.ModelCalls == 0) { return Fail(ModelTurnOutcome.DeniedEgress); }
+                activity.Complete(HostOperationOutcome.Unknown);
+                return Fail(ModelTurnOutcome.Unknown);
+            }
             catch (Exception exception) when (exception is InvalidDataException or JsonException or CopilotEgressDeniedException)
             {
                 TransmissionDenied(owner.logger, exception.GetType().Name);
@@ -422,11 +450,13 @@ public sealed partial class CopilotSdkTurnRuntime
         private async Task CloseAsync()
         {
             Volatile.Write(ref closed, true);
+            var startup = handler.CloseStartupAsync();
             var drained = drain.Close();
             var joined = false;
             try
             {
                 await lifetime.CancelAsync().ConfigureAwait(false);
+                await startup.ConfigureAwait(false);
                 if (renewal is not null)
                 {
                     await renewal.DisposeAsync().ConfigureAwait(false);

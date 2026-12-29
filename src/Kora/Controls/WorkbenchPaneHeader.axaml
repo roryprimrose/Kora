@@ -5,11 +5,11 @@
     x:Name="Header">
   <UserControl.Styles>
     <Style Selector="TextBlock#PaneSubtitle">
-      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontSize" Value="{DynamicResource KoraSize11}" />
     </Style>
     <Style Selector="controls|WorkbenchPaneHeader.permissions TextBlock#PaneSubtitle">
       <Setter Property="Foreground" Value="{DynamicResource KoraForegroundBrush}" />
-      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontSize" Value="{DynamicResource KoraSize13}" />
     </Style>
   </UserControl.Styles>
   <Border x:Name="Frame" MinHeight="72" Padding="30,8" BorderThickness="0,0,0,1"
@@ -30,7 +30,7 @@
       </Border>
       <StackPanel Grid.Column="1" Margin="13,0,0,0" VerticalAlignment="Center">
         <TextBlock x:Name="PaneTitle" Text="{Binding #Header.Heading}" TextWrapping="Wrap"
-                   FontSize="20" FontWeight="SemiBold" />
+                   FontSize="{DynamicResource KoraSize20}" FontWeight="SemiBold" />
         <TextBlock x:Name="PaneSubtitle" Text="{Binding #Header.Subtitle}" TextWrapping="Wrap"
                    Classes="muted" />
       </StackPanel>

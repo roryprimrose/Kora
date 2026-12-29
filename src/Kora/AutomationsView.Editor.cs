@@ -133,7 +133,7 @@ internal sealed partial class AutomationsView
             return;
         }
         var source = observation.For(service);
-        Model.ItemsSource = source.Models;
+        Model.ItemsSource = ChatModelPicker.OrderForDisplay(source.Models, observation).ToArray();
         ModelHelp.Text = source.Models.Count == 0 ? "This service offered no models. Check Settings > Models or choose another service."
             : choice.Processing;
         if (initial is null) { return; }

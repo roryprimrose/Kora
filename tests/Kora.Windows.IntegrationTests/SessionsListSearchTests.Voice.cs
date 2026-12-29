@@ -2,6 +2,8 @@ using System.Diagnostics;
 
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
+using Avalonia.Interactivity;
 
 using AwesomeAssertions;
 
@@ -27,8 +29,69 @@ namespace Kora.Windows.IntegrationTests.Voice;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class SessionsListSearchTests
 {
-    [Fact]
-    public Task FocusedSessionListVoiceUsesTheVisibleSearchWithoutSpeakingItsContent() =>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task NewChatAcceptsInputWhileTheListIsHeldAndLateResultsNeverReplaceANewerChat(bool fail) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var store = new HeldStore(f.Store) { Fail = fail };
+            var access = new WindowsSqliteSessionWorkspaceTests.Access();
+            var service = new SessionWorkspaceService(store, new(f.Tasks), access, NullLogger<SessionWorkspaceService>.Instance);
+            var admission = new NoAdmission();
+            var conversation = new SessionConversationService(f.Store, f.Store,
+                WindowsSqliteSessionWorkspaceTests.Service(f, access), access, admission, f.Time,
+                NullLogger<SessionConversationService>.Instance);
+            var model = Model(f, service, access, conversation);
+            var view = new SessionInteractionView { DataContext = model };
+            var window = new Window { Content = view, Width = 1100, Height = 800 };
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                var create = view.FindControl<Button>("NewConversation")!;
+                create.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await store.Entered.Task.WaitAsync(f.Token);
+                view.Operation.IsCompletedSuccessfully.Should().BeTrue("a list read cannot hold the new composer");
+                var first = model.SelectedSessionRecord!;
+                view.FindControl<ListBox>("ActiveSessionList")!.SelectedItem.Should().Be(first);
+                view.FindControl<TextBox>("SessionComposer")!.IsFocused.Should().BeTrue();
+                window.KeyTextInput("first");
+                model.ComposerBody.Should().Be("first");
+                model.CanSubmitConversation.Should().BeTrue();
+                if (!fail)
+                {
+                    create.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await view.Operation.WaitAsync(f.Token);
+                    model.SelectedSessionRecord.Should().NotBe(first);
+                    window.KeyTextInput("second");
+                }
+                var current = model.SelectedSessionRecord!;
+                store.Release.SetResult();
+                await model.ListReloadOperation.WaitAsync(f.Token);
+                model.SelectedSessionRecord.Should().Be(current);
+                model.ComposerBody.Should().Be(fail ? "first" : "second");
+                model.CanSubmitConversation.Should().BeTrue();
+                admission.Calls.Should().Be(0);
+            }
+            finally
+            {
+                store.Release.TrySetResult();
+                window.Close();
+                model.Close();
+                await model.JoinStoreWorkAsync();
+            }
+        });
+
+    [Theory]
+    [InlineData("search session list")]
+    [InlineData("next session list search")]
+    [InlineData("cancel session list search")]
+    [InlineData("clear session list search")]
+    public Task ExpandedGenericSearchDoesNotRunTheRetiredMetadataVoiceRoute(string phrase) =>
         HeadlessSession.RunAsync(async () =>
         {
             var speech = new ExternalBrowserTests.BrowserSpeech();
@@ -36,64 +99,30 @@ public sealed class SessionsListSearchTests
             { SpeechOverride = speech };
             await native.InitializeAsync();
             await ClipboardLiteralFindWindowTests.AdmitFindVoice(native);
-            await native.Sessions.CreateAsync(new("Private list needle"), RequestOrigin.LocalUi, TestContext.Current.CancellationToken);
-            var model = new SessionsViewModel(native.Sessions, native.Evidence, native.Access, NullLogger<SessionsViewModel>.Instance);
-            var window = new ChatTestWindow(model);
-            window.Chat.BindListSearchVoice(native.Main, window);
-            var field = window.FindControl<TextBox>("ListQuery")!;
-            try
-            {
-                window.Show();
-                window.ShowNameSearch();
-                HeadlessSession.SetActivation(window, true);
-                model.ListQuery = "Private list needle";
-                field.Focus().Should().BeTrue();
-                field.IsEffectivelyVisible.Should().BeTrue();
-                window.IsActive.Should().BeTrue();
-                await SendListVoice(native, "search session list");
-                model.Sessions.Should().ContainSingle();
-                model.ListQuery.Should().Be("Private list needle");
-                model.SelectedSessionRecord.Should().BeNull();
-                speech.Text.Should().NotContain("Private list needle");
-                native.Main.Transcript.Should().Contain("Sessions on this page: 1.");
-                await SendListVoice(native, "clear session list search");
-                model.ListQuery.Should().BeEmpty();
-                speech.Text.Should().Contain("usual automatic selection may").And.NotContain("most recent");
-                field.IsFocused.Should().BeTrue();
-                HeadlessSession.SetActivation(window, false);
-                await ExternalBrowserTests.SendBrowserVoice(native, native.Main.AssistantName + ", search session list");
-                native.Main.Transcript.Should().Contain("couldn't run");
-            }
-            finally { model.Close(); await model.JoinStoreWorkAsync(); window.Close(); }
-        });
-
-    [Fact]
-    public Task ExpandedGenericSearchDoesNotRunTheRetiredMetadataVoiceRoute() =>
-        HeadlessSession.RunAsync(async () =>
-        {
-            using var native = new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent(), syntheticVoice: true);
-            await native.InitializeAsync();
-            await ClipboardLiteralFindWindowTests.AdmitFindVoice(native);
             var admission = new NoAdmission();
             var service = new SessionConversationService(native.Interactions, native.Interactions, native.Sessions,
                 native.Access, admission, TimeProvider.System, NullLogger<SessionConversationService>.Instance);
             var model = new SessionsViewModel(native.Sessions, native.Evidence, native.Access,
                 NullLogger<SessionsViewModel>.Instance, conversation: service);
-            var view = new SessionInteractionView { DataContext = model };
-            var window = new Window { Content = view, Width = 1200, Height = 900 };
-            view.BindListSearchVoice(native.Main, window);
+            var window = new ResponseWindow(native.Main);
+            window.AttachSessions(model, new(model));
+            var view = window.SessionView;
             try
             {
-                window.Show();
+                window.ShowSessions(expanded: true);
                 HeadlessSession.SetActivation(window, true);
                 view.FindControl<ToggleButton>("ToggleSessionSearch")!.IsChecked = true;
                 var field = view.FindControl<TextBox>("ContentQuery")!;
                 field.Focus().Should().BeTrue();
-                await ExternalBrowserTests.SendBrowserVoice(native, native.Main.AssistantName + ", search session list");
-                model.ContentQuery.Should().BeEmpty();
+                field.Text = "Private list needle";
+                await model.ContentSearchOperation;
+                await ExternalBrowserTests.SendBrowserVoice(native, native.Main.AssistantName + ", " + phrase);
+                model.ContentQuery.Should().Be("Private list needle");
+                speech.Text.Should().NotContain("Private list needle");
                 model.ListQuery.Should().BeEmpty();
                 model.SelectedSessionRecord.Should().BeNull();
-                native.Main.Transcript.Should().Contain("couldn't run").And.Contain("No other request was dispatched.");
+                native.Main.Transcript.Should().Contain("couldn't run").And.Contain("Search sessions")
+                    .And.Contain("No other request was dispatched.");
                 admission.Calls.Should().Be(0);
             }
             finally { model.Close(); await model.JoinStoreWorkAsync(); window.Close(); }
@@ -400,26 +429,6 @@ public sealed class SessionsListSearchTests
         return listener;
     }
 
-    private static async Task SendListVoice(NativeUxFixtureSession native, string phrase)
-    {
-        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
-        {
-            if (args.PropertyName is nameof(native.Main.Transcript)
-                && native.Main.Transcript.Contains("list command completed.", StringComparison.Ordinal))
-            { completed.TrySetResult(); }
-        }
-        native.Main.PropertyChanged += Changed;
-        try
-        {
-            await ExternalBrowserTests.SendBrowserVoice(native, native.Main.AssistantName + ", " + phrase);
-            try { await completed.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken); }
-            catch (TimeoutException exception)
-            { throw new InvalidOperationException("List voice command did not complete: " + native.Main.Transcript, exception); }
-        }
-        finally { native.Main.PropertyChanged -= Changed; }
-    }
-
     private sealed class NoAdmission : IModelTurnAdmission
     {
         internal int Calls { get; private set; }
@@ -474,7 +483,7 @@ public sealed class SessionsListSearchTests
             Func<bool> admitted, CancellationToken token) => throw new NotSupportedException();
         public ValueTask<SessionWorkspaceEntry> CreateNamedSessionAsync(HostRequest request, SessionName name, Func<bool> admitted,
             CancellationToken token) => store.CreateNamedSessionAsync(request, name, admitted, token);
-        public ValueTask<SessionWorkspaceEntry> CreateAutomaticSessionAsync(HostRequest request, Func<bool> admitted,
+        public ValueTask<NewChatReceipt> CreateAutomaticSessionAsync(HostRequest request, Func<bool> admitted,
             CancellationToken token) => store.CreateAutomaticSessionAsync(request, admitted, token);
         public ValueTask<SessionWorkspaceEntry> RenameSessionAsync(HostRequest request, HostRevision generation, long metadataRevision,
             SessionName name, Func<bool> admitted, CancellationToken token) => throw new NotSupportedException();

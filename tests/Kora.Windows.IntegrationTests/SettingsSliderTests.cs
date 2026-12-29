@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows.Input;
 
 using Avalonia;
@@ -17,6 +18,7 @@ using AwesomeAssertions;
 using Kora.Application.Configuration;
 using Kora.Application.Infrastructure;
 using Kora.Controls;
+using Kora.Core.Configuration;
 using Kora.NativeUxFixture;
 
 namespace Kora.Windows.IntegrationTests;
@@ -239,7 +241,7 @@ public sealed class SettingsSliderTests
                 foreach (var (name, minimum, maximum, initial, unit, valueLabel) in new[]
                 {
                     ("Volume", 0, 100, 100, "%", "100%"),
-                    ("Reading text size", 75, 200, 100, "%", "100%"),
+                    ("App text size", 75, 200, 100, "%", "100%"),
                     ("Hide responses after", 1, 60, 5, "seconds", "5 seconds"),
                     ("Presence timeout", 1, 60, 10, "seconds", "10 seconds"),
                     ("Keep captions after speech", 0, 30, 1, "seconds", "1 second"),
@@ -281,6 +283,115 @@ public sealed class SettingsSliderTests
             }
             finally { window.Close(); }
         });
+    }
+
+    [Theory]
+    [InlineData(AppearanceOption.ReaderTextScale, 100, 125, "%", false)]
+    [InlineData(AppearanceOption.PresenceTimeout, 10, 17, " seconds", false)]
+    [InlineData(AppearanceOption.ReaderTextScale, 100, 125, "%", true)]
+    public Task Released_appearance_slider_keeps_its_preview_until_the_save_is_resolved(
+        AppearanceOption option, int original, int chosen, string suffix, bool fail) => HeadlessSession.RunAsync(async () =>
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var writes = new List<int>();
+        await using var fixture = new NativeUxFixtureSession(Path.GetFullPath("."), appearanceStoreFactory: paths =>
+            new DelayedAppearanceStore(new LocalPreferenceStore(paths), contents =>
+            {
+                writes.Add(int.Parse(contents, CultureInfo.InvariantCulture));
+                entered.TrySetResult();
+                release.Wait(token);
+                if (fail) { throw new IOException("Simulated preference write failure."); }
+            }));
+        await fixture.InitializeAsync();
+        var main = fixture.Main;
+        var window = new SettingsWindow(main);
+        window.Show();
+        try
+        {
+            var id = AppearanceOptionRegistry.Get(option).Id;
+            window.ShowFilter(id);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var card = window.View.GetLogicalDescendants().OfType<Border>().Single(control =>
+                string.Equals(SettingsSearch.GetId(control), id, StringComparison.Ordinal));
+            var field = card.GetLogicalDescendants().OfType<SettingsSlider>().Single();
+            var slider = field.FindControl<Slider>("SliderInput")!;
+            var label = field.FindControl<TextBlock>("ValueLabel")!;
+            var track = slider.GetVisualDescendants().OfType<Track>().Single();
+            var thumb = slider.GetVisualDescendants().OfType<Thumb>().Single();
+            var start = ThumbPoint(slider, window);
+            var step = (track.Bounds.Width - thumb.Bounds.Width) / (slider.Maximum - slider.Minimum);
+            var end = start + new Vector((chosen - original) * step, 0);
+            var values = new List<double>();
+            var labels = new List<string?>();
+            slider.PropertyChanged += (_, args) => { if (args.Property == Slider.ValueProperty) { values.Add(slider.Value); } };
+            label.PropertyChanged += (_, args) => { if (args.Property == TextBlock.TextProperty) { labels.Add(label.Text); } };
+            int Confirmed() => option == AppearanceOption.ReaderTextScale ? main.ReaderTextScalePercent : main.PresenceTimeoutSeconds;
+
+            slider.Value.Should().Be(original);
+            window.MouseDown(start, MouseButton.Left);
+            window.MouseMove(end, RawInputModifiers.LeftMouseButton);
+            slider.Value.Should().Be(chosen);
+            main.AppearanceUpdate.IsCompleted.Should().BeTrue("dragging only previews");
+            window.MouseUp(end, MouseButton.Left);
+            (await Task.WhenAny(entered.Task, main.AppearanceUpdate).WaitAsync(token)).Should().BeSameAs(entered.Task);
+            Dispatcher.UIThread.RunJobs();
+            Confirmed().Should().Be(original);
+            slider.Value.Should().Be(chosen);
+            label.Text.Should().Be($"{chosen}{suffix}");
+            var expected = new List<int> { chosen };
+            var expectedWrites = new List<int> { chosen };
+            if (option == AppearanceOption.PresenceTimeout)
+            {
+                slider.Focus();
+                for (var i = 1; i <= 2; i++)
+                {
+                    window.KeyPress(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
+                    window.KeyRelease(Key.Right, RawInputModifiers.None, PhysicalKey.ArrowRight, null);
+                    expected.Add(chosen + i);
+                }
+                expectedWrites.Add(expected[^1]);
+                Confirmed().Should().Be(original);
+            }
+            release.Set();
+            await main.AppearanceUpdate.WaitAsync(token);
+            Dispatcher.UIThread.RunJobs();
+            if (fail) { expected.Add(original); }
+            values.Should().Equal(expected.Select(value => (double)value));
+            labels.Should().Equal(expected.Select(value => $"{value}{suffix}"));
+            writes.Should().Equal(expectedWrites);
+            Confirmed().Should().Be(expected[^1]);
+            if (fail)
+            {
+                main.AppearanceSettingStatus.Should().Contain("couldn't be confirmed");
+                return;
+            }
+            await (option == AppearanceOption.ReaderTextScale ? main.ResetReaderTextScaleCommand : main.ResetPresenceTimeoutCommand).ExecuteAsync();
+            slider.Value.Should().Be(original);
+            label.Text.Should().Be($"{original}{suffix}");
+            writes.Should().Equal(expectedWrites.Append(original));
+        }
+        finally
+        {
+            release.Set();
+            await main.AppearanceUpdate.WaitAsync(token);
+            window.Close();
+        }
+    });
+
+    private sealed class DelayedAppearanceStore(IPreferenceStore store, Action<string> beforeWrite) : IPreferenceStore
+    {
+        public string? ReadText(string fileName) => store.ReadText(fileName);
+        public string[]? ReadLines(string fileName) => store.ReadLines(fileName);
+        public void Delete(string fileName) => store.Delete(fileName);
+        public void WriteLines(string fileName, IEnumerable<string> contents) => store.WriteLines(fileName, contents);
+        public void WriteText(string fileName, string contents)
+        {
+            if (fileName is "reader-text-scale-percent.txt" or "presence-inactivity-timeout-seconds.txt") { beforeWrite(contents); }
+            store.WriteText(fileName, contents);
+        }
     }
 
     private static Point ThumbPoint(Slider slider, Window window)

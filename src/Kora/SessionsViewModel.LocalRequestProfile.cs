@@ -33,10 +33,23 @@ internal sealed partial class SessionsViewModel
         }
     }
 
-    public IReadOnlyList<ProviderCatalogueModel> LocalRequestModels =>
-        providerDraft is { } draft && RequestProfileServices.Contains(requestProfileService)
-            && (requestProfileService != ProviderService.Local || draft.Observation.Installation == LocalProviderInstallation.Installed)
-            ? draft.Observation.For(requestProfileService).Models : [];
+    private (ProviderCatalogueObservation? Observation, ProviderService Service) requestModelSource;
+    public IReadOnlyList<ProviderCatalogueModel> LocalRequestModels
+    {
+        get
+        {
+            // Keep the bound list stable when choosing effort or context raises another notification.
+            var observation = providerDraft?.Observation;
+            if (requestModelSource != (observation, requestProfileService))
+            {
+                field = observation is not null && RequestProfileServices.Contains(requestProfileService)
+                    && (requestProfileService != ProviderService.Local || observation.Installation == LocalProviderInstallation.Installed)
+                    ? [.. ChatModelPicker.OrderForDisplay(observation.For(requestProfileService).Models, observation)] : [];
+                requestModelSource = (observation, requestProfileService);
+            }
+            return field;
+        }
+    } = [];
     public ProviderCatalogueModel? LocalRequestModel
     {
         get => localRequestModel;

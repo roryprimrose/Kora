@@ -9,7 +9,7 @@ using Kora.Core.Screen;
 namespace Kora.Windows.Dependencies;
 
 #pragma warning disable MCPSDK001 // The pinned SDK's only final-request boundary; no hook-only or native transport fallback is permitted.
-internal sealed class CopilotFinalRequestHandler : CopilotRequestHandler
+internal sealed partial class CopilotFinalRequestHandler : CopilotRequestHandler
 {
     private readonly HttpClient http;
     private readonly ModelTurnProvenance provenance;
@@ -31,7 +31,8 @@ internal sealed class CopilotFinalRequestHandler : CopilotRequestHandler
     internal CopilotFinalRequestHandler(HttpClient http, ModelTurnProvenance provenance, ProviderProfileTuple profile,
         string sessionId, Func<bool> live, Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admit,
         CancellationToken turnToken,
-        Func<Uri, HttpResponseMessage, CancellationToken, Task>? observeResponse = null) : base(http)
+        Func<Uri, HttpResponseMessage, CancellationToken, Task>? observeResponse = null,
+        Func<CancellationToken, ValueTask<bool>>? startupCurrent = null) : base(http)
     {
         this.http = http;
         this.provenance = provenance;
@@ -41,6 +42,8 @@ internal sealed class CopilotFinalRequestHandler : CopilotRequestHandler
         this.admit = admit;
         this.turnToken = turnToken;
         this.observeResponse = observeResponse;
+        this.startupCurrent = startupCurrent;
+        inferenceReady = startupCurrent is null;
     }
 
     protected override Task<HttpResponseMessage> SendRequestAsync(HttpRequestMessage request, CopilotRequestContext ctx) =>
@@ -52,7 +55,11 @@ internal sealed class CopilotFinalRequestHandler : CopilotRequestHandler
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(turnToken, cancellationToken);
         var token = linked.Token;
         token.ThrowIfCancellationRequested();
-        if (!live() || !string.Equals(sdkSessionId, sessionId, StringComparison.Ordinal)
+        if (request.Method == HttpMethod.Get)
+        {
+            return await SendStartupAsync(request, sdkSessionId, parentAgentId, url, token).ConfigureAwait(false);
+        }
+        if (!Volatile.Read(ref inferenceReady) || Denied || !live() || !string.Equals(sdkSessionId, sessionId, StringComparison.Ordinal)
             || parentAgentId is not null || request.Method != HttpMethod.Post || request.RequestUri is not { } uri
             || !string.Equals(url, uri.AbsoluteUri, StringComparison.Ordinal)
             || !AllowedDestination(uri) || request.Content is null || request.Headers.Contains("Cookie")
@@ -98,7 +105,7 @@ internal sealed class CopilotFinalRequestHandler : CopilotRequestHandler
         var headers = outgoing.Headers.Where(header => !string.Equals(header.Key, "Authorization", StringComparison.OrdinalIgnoreCase))
             .Concat(outgoing.Content.Headers).Select(header => KeyValuePair.Create(header.Key, string.Join(", ", header.Value)));
         var transmission = new CopilotTransmission(provenance, profile, uri, bytes, headers);
-        if (!await admit(transmission, token).ConfigureAwait(false) || !live())
+        if (!await admit(transmission, token).ConfigureAwait(false) || Denied || !live())
         {
             throw Reject();
         }

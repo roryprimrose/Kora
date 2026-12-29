@@ -131,7 +131,7 @@ public sealed partial class ModelTurnHostTests
         f.Adapter.Pending = provider.Task;
         var submission = await service.SubmitQueuedAsync(new(f.Session, null), "original", () => true, Token);
         using var review = await service.ReviewApplicationLifecycleAsync(
-            stopAll ? ApplicationLifecycleOperation.StopAllWork : ApplicationLifecycleOperation.Exit,
+            stopAll ? ApplicationLifecycleOperation.StopAllWork : ApplicationLifecycleOperation.Restart,
             RequestOrigin.LocalUi, () => true, Token);
         static void Fail(ConversationExecutionStatus status)
         {

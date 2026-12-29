@@ -95,11 +95,20 @@ public sealed partial class SessionWorkspaceService(
             (request, eligible) => store.CreateNamedSessionAsync(request, name, eligible, token), token,
             activityLinks: activityLinks);
 
-    public Task<SessionWorkspaceEntry> CreateAutomaticChatAsync(RequestOrigin origin, CancellationToken token,
+    public async Task<SessionWorkspaceEntry> CreateAutomaticChatAsync(RequestOrigin origin, CancellationToken token,
         IEnumerable<ActivityLink>? activityLinks = null) =>
-        ControlAsync(new(Guid.NewGuid()), origin,
-            (request, eligible) => store.CreateAutomaticSessionAsync(request, eligible, token), token,
-            activityLinks: activityLinks);
+        (await CreateAutomaticChatWithReceiptAsync(origin, token, activityLinks).ConfigureAwait(false)).Session;
+
+    public Task<NewChatReceipt> CreateAutomaticChatWithReceiptAsync(RequestOrigin origin, CancellationToken token,
+        IEnumerable<ActivityLink>? activityLinks = null) =>
+        ControlAsync(new(Guid.NewGuid()), origin, async (request, eligible) =>
+        {
+            var receipt = await store.CreateAutomaticSessionAsync(request, eligible, token).ConfigureAwait(false);
+            if (receipt.Session.Authority.SessionId != request.SessionId)
+            { throw new InvalidDataException("The creation receipt belongs to a different session."); }
+            receipt.Permission.Validate(receipt.Session.Authority);
+            return receipt;
+        }, token, activityLinks: activityLinks);
 
     internal Task<SessionWorkspaceEntry> SetAutomaticNameAsync(SessionWorkspaceEntry expected, SessionName name,
         SessionNameSource source, string? prompt, Core.Conversation.ConversationMessage? answer,
@@ -233,8 +242,8 @@ public sealed partial class SessionWorkspaceService(
         }
     }
 
-    internal Task<bool> HasExplicitLifecycleHoldAsync(SessionWorkspaceEntry target, CancellationToken token) =>
-        ReadAsync(() => store.HasExplicitLifecycleHoldAsync(target, token), token);
+    internal Task<bool> HasExplicitLifecycleHoldAsync(SessionWorkspaceEntry target, CancellationToken token, bool forDeletion = false) =>
+        ReadAsync(() => store.HasExplicitLifecycleHoldAsync(target, token, forDeletion), token);
 
     public async Task<WorkSessionAuthorization> ChangeLifecycleAsync(HostId<SessionIdentity> session,
         HostRevision expectedGeneration, bool active, RequestOrigin origin, CancellationToken token)

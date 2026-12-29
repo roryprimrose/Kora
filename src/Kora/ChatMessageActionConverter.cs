@@ -17,6 +17,14 @@ internal sealed class ChatMessageActionConverter : IValueConverter
     public static IMultiValueConverter Status { get; } = new FuncMultiValueConverter<object?, string>(values =>
     {
         var bound = values.ToArray();
+        if (bound is [ConversationMessage { HasAssistantResponse: true }, ..]
+            || bound is [ConversationMessage pending, _, SessionsViewModel model, ..] && model.HasMessageProgress(pending))
+        { return string.Empty; }
+        if (bound is [ConversationMessage { Outcome: ModelTurnOutcome.Unknown, Reason: ModelTurnReason.ProviderOutcome,
+                Execution.Selection.Provider: ModelProviderIdentity.Copilot }, bool, SessionsViewModel session, ..])
+        {
+            return (ConversationMessageStatus.CopilotReplyUnconfirmed + " " + session.UnconfirmedReplyGuidance).TrimEnd();
+        }
         return bound is [ConversationMessage message, ..]
             ? AutomationDispatcher.DescribeIssue(message) ?? ConversationMessageStatus.Describe(message, Route(bound))
             : string.Empty;
@@ -35,7 +43,7 @@ internal sealed class ChatMessageActionConverter : IValueConverter
     });
 
     private static ConversationActivityRoute Route(object?[] bound) =>
-        bound is [_, true, ..] ? ConversationActivityRoute.ThroughWorkbench : ConversationActivityRoute.Shown;
+        bound is [_, true or CompactSessionWindow, ..] ? ConversationActivityRoute.ThroughWorkbench : ConversationActivityRoute.Shown;
 
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         value is ConversationMessage message && parameter switch
@@ -45,7 +53,8 @@ internal sealed class ChatMessageActionConverter : IValueConverter
                 or ModelTurnOutcome.AuthenticationRequired or ModelTurnOutcome.QuotaExceeded
                 or ModelTurnOutcome.DeniedEgress or ModelTurnOutcome.Denied,
             "expired" => IsExpired(message),
-            "branch" => message.Request.Origin != RequestOrigin.Scheduled && message.Outcome is not null && !IsExpired(message),
+            "branch" => message.Request.Origin != RequestOrigin.Scheduled && message.Execution is not null
+                && message.Outcome is not (null or ModelTurnOutcome.Unknown),
             "history" => message.AssistantResponse is { } answer && ModelHistoryContextProposal.IsAdvisory(answer.Body),
             "setting" => message.AssistantResponse is { } suggestion && IsSettingSuggestion(suggestion.Body),
             _ => throw new ArgumentException("Unknown conversation action.", nameof(parameter)),

@@ -21,16 +21,17 @@ public sealed partial class SessionConversationService
         var control = access.ControlRevision;
         if (!access.CanInspect || !admitted()) { throw new InvalidOperationException("Private history inspection is unavailable."); }
         var path = await conversations.ReadConversationPathAsync(target.Authority.SessionId, token).ConfigureAwait(false);
-        if (!access.CanInspect || access.ControlRevision != control || !admitted()
-            || path.Head.Generation != target.Authority.Generation
-            || await store.ReadMetadataAsync(target.Authority.SessionId, token).ConfigureAwait(false) != target)
+        if (!access.CanInspect || access.ControlRevision != control || !admitted())
         { throw new InvalidOperationException("The exact private conversation path changed."); }
+        if (path.Head.Generation != target.Authority.Generation
+            || await store.ReadMetadataAsync(target.Authority.SessionId, token).ConfigureAwait(false) != target)
+        { throw new SubmissionTargetChangedException(); }
         _ = path.Active;
         return path;
     }
 
     public async Task<ConversationRetryReview> ReviewNativeRetryAsync(SessionWorkspaceEntry target,
-        ConversationMessage source, Func<bool> admitted, CancellationToken token)
+        ConversationMessage source, Func<bool> admitted, CancellationToken token, string? editedBody = null)
     {
         RequireOriginalSource(HostActivity.RequireCurrent().Request.Origin);
         if (HostActivity.RequireCurrent().Request.Origin != RequestOrigin.LocalUi || !target.Authority.IsActive)
@@ -39,8 +40,10 @@ public sealed partial class SessionConversationService
         bool Live() => access.CanInspect && access.CanControl && access.ControlRevision == control && admitted();
         var path = await ReadActivePathAsync(target, Live, token).ConfigureAwait(false)
             ?? throw new InvalidOperationException("UnsupportedProducer: native history retry is unavailable in this store.");
-        if (!path.IsActive(source) || source.Outcome is null)
+        if (!path.IsActive(source) || source.Outcome is null or ModelTurnOutcome.Unknown || source.Request.Origin == RequestOrigin.Scheduled)
         { throw new InvalidOperationException("Select a current, completed USER prompt. Running work must finish before retry."); }
+        var body = editedBody ?? source.Body;
+        ConversationText.Validate(body, submission: true);
         if (await conversations.ReadConversationMessageAsync(target.Authority.SessionId, source.Request.RequestId, token).ConfigureAwait(false) != source)
         { throw new InvalidOperationException("The exact original prompt changed."); }
         var task = await store.ReadTaskAsync(target.Authority.SessionId, source.Request.TaskId, token).ConfigureAwait(false);
@@ -65,7 +68,8 @@ public sealed partial class SessionConversationService
         {
             var message = await conversations.ReadConversationMessageAsync(target.Authority.SessionId, later.Request.RequestId, token).ConfigureAwait(false);
             var laterTask = await store.ReadTaskAsync(target.Authority.SessionId, later.Request.TaskId, token).ConfigureAwait(false);
-            if (ConversationMessageReference.From(message) != later || laterTask?.Task.IsTerminal != true)
+            if (ConversationMessageReference.From(message) != later || laterTask?.Task.IsTerminal != true
+                || message.Outcome == ModelTurnOutcome.Unknown)
             { throw new InvalidOperationException("MissingCompleteJoin: a later message is still running or unconfirmed. Finish it or use its separate Stop review."); }
             if (message.Execution is null)
             {
@@ -91,9 +95,9 @@ public sealed partial class SessionConversationService
         { throw new InvalidOperationException("The current Copilot tool profile changed during retry review."); }
         var hostedTools = provider.Selection.Provider == ModelProviderIdentity.Claude || toolProfile is not null;
         var instruction = provider.Selection.Provider == ModelProviderIdentity.Ollama && sessionInstructionScopes is not null
-            ? await sessionInstructionScopes.PrepareRequestAsync(target, source.Body, RequestOrigin.LocalUi, token).ConfigureAwait(false) : null;
+            ? await sessionInstructionScopes.PrepareRequestAsync(target, body, RequestOrigin.LocalUi, token).ConfigureAwait(false) : null;
         var selections = await SelectActiveHistoryAsync(path, source.Sequence, provider.Selection.Provider,
-            source.Body, HostActivity.RequireCurrent().Request, instruction, hostedTools, token).ConfigureAwait(false);
+            body, HostActivity.RequireCurrent().Request, instruction, hostedTools, token).ConfigureAwait(false);
         var entries = await conversations.ReadKoraEntriesAsync(target.Authority.SessionId, token).ConfigureAwait(false);
         if (entries.Length != path.Head.KoraCeiling)
         { throw new InvalidOperationException("The command-reply timeline changed during retry review."); }
@@ -103,7 +107,7 @@ public sealed partial class SessionConversationService
         if (current?.Head != path.Head || !Live())
         { instruction?.Retire(); throw new InvalidOperationException("The disclosed conversation path changed during review."); }
         return new(this, target, source, path, provider, selections.History, selections.Omitted, selections.Ineligible,
-            time.GetUtcNow().AddSeconds(60), Live, instruction, hostedTools, removedEntries);
+            time.GetUtcNow().AddSeconds(60), Live, instruction, hostedTools, removedEntries, editedBody);
     }
 
     private void RequireIdleRetryLane(SessionWorkspaceEntry target, ConversationRetryReview? submitting = null)
@@ -124,6 +128,13 @@ public sealed partial class SessionConversationService
     public async Task<ConversationSubmissionReceipt> ConfirmNativeRetryAsync(ConversationRetryReview review,
         CancellationToken token)
     {
+        var submitted = await StartNativeRetryAsync(review, token).ConfigureAwait(false);
+        return (await submitted.Completion.WaitAsync(token).ConfigureAwait(false)).RequireReceipt();
+    }
+
+    internal async Task<ConversationQueuedSubmission> StartNativeRetryAsync(ConversationRetryReview review,
+        CancellationToken token)
+    {
         review.Consume(this, time.GetUtcNow());
         async Task Validate(CancellationToken cancellation)
         {
@@ -142,9 +153,8 @@ public sealed partial class SessionConversationService
             if (review.Instruction is { } instruction) { await instruction.ValidateSourceAsync(cancellation).ConfigureAwait(false); }
         }
         await Validate(token).ConfigureAwait(false);
-        var submitted = await SubmitQueuedCoreAsync(review.Target, review.Source.Body, () => review.Current, Validate,
+        return await SubmitQueuedCoreAsync(review.Target, review.Body, () => review.Current, Validate,
             null, RequestOrigin.LocalUi, false, () => review.Accepted = true, null, token, nativeRetry: review).ConfigureAwait(false);
-        return (await submitted.Completion.WaitAsync(token).ConfigureAwait(false)).RequireReceipt();
     }
 
     private async Task<(ImmutableArray<ConversationHistorySelection> History, int Omitted, int Ineligible)>
@@ -170,7 +180,8 @@ public sealed partial class SessionConversationService
             { throw new InvalidOperationException("An earlier history source changed."); }
             foreach (var role in new[] { ConversationHistoryRole.Assistant, ConversationHistoryRole.User })
             {
-                var eligible = message.Outcome is not null && (role != ConversationHistoryRole.Assistant || message.AssistantResponse is not null);
+                var eligible = message.Outcome is not null && (role != ConversationHistoryRole.Assistant || message.AssistantResponse is not null)
+                    && message is not { Outcome: ModelTurnOutcome.Unknown, Execution.Selection.Provider: ModelProviderIdentity.Copilot };
                 if (provider != ModelProviderIdentity.Ollama)
                 {
                     eligible &= message.Outcome == ModelTurnOutcome.Succeeded

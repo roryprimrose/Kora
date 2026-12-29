@@ -5,7 +5,7 @@
     KeyboardNavigation.TabNavigation="Cycle"
     Background="{DynamicResource KoraWindowBackgroundBrush}">
   <controls:NativeQuestionLayout>
-    <TextBlock Grid.Row="1" Text="{Binding SessionDeletePrompt}" TextWrapping="Wrap" FontSize="20"
+    <TextBlock Grid.Row="1" Text="{Binding SessionDeletePrompt}" TextWrapping="Wrap" FontSize="{DynamicResource KoraSize20}"
         AutomationProperties.LiveSetting="Polite" />
     <StackPanel Grid.Row="2" Spacing="6">
       <TextBlock Text="{Binding SessionDeleteReviewText}" TextWrapping="Wrap" />

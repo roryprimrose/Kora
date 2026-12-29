@@ -17,7 +17,7 @@ Right-click the tray icon and choose **New session** to start a fresh Chat. To r
 Use [Settings](settings.md) to change how Kora works. Links to individual settings open the control without changing it.
 
 - [Choose a microphone or speaker](voice-and-audio.md), [switch between text and speech](responses-and-calls.md#response-modes) or [keep responses private during calls](responses-and-calls.md#manual-call-mode-and-call-settings).
-- [Show Kora again](windows-and-tray.md#tray-icon), change [Response visibility](setting:settings.appearance.response-window.always-show) or adjust [Reading text size](setting:settings.appearance.theme-and-reading.reader-text-scale).
+- [Show Kora again](windows-and-tray.md#tray-icon), change [Response visibility](setting:settings.appearance.response-window.always-show) or adjust [App text size](setting:settings.appearance.theme-and-reading.reader-text-scale).
 - [Change appearance, speech and call settings](settings-appearance-and-voice.md), [understand the moving dots](presence-states.md) or [use accessibility features](presence-accessibility.md).
 - Find commands for [files, records, calls and devices](commands-records-and-devices.md), [windows and apps](commands-window-tasks.md), [settings and guidance](commands-settings-tasks.md) or [system information, models and skills](commands-tasks.md).
 

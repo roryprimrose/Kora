@@ -4,6 +4,9 @@ namespace Kora.Windows.Dependencies;
 
 public sealed partial class CopilotSdkTurnRuntime
 {
+    [LoggerMessage(7, LogLevel.Warning, "Copilot runtime request failed. Operation={Operation}; ErrorCode={ErrorCode}")]
+    private static partial void RpcFailed(ILogger<CopilotSdkTurnRuntime> logger, RpcOperation operation, int errorCode);
+
     [LoggerMessage(6, LogLevel.Warning, "Copilot tool exchange was refused. Outcome={Outcome}")]
     private static partial void ToolExchangeDenied(ILogger<CopilotSdkTurnRuntime> logger, Kora.Core.Dependencies.ModelTurnOutcome outcome);
 

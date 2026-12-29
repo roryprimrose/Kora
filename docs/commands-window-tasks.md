@@ -168,14 +168,16 @@ commands and how to continue when another page is available. The full syntax is 
 - `session search <exact-id> [after <generation>:<snapshot>:<sequence>:<query-digest>] [limit <1-50>] "<query>"` - Passive lexical search of committed retained fields, exact receipt citations and explicit bounded-scan gaps/omissions
 
 Select one conversation in Sessions to use `session status selected`, `session done selected`, `session resume selected` or `session rename selected "<name>"`. Voice first reads back the conversation name, current state and proposed effect. Done, resume and rename then require a separate exact `confirm session lifecycle` or `cancel session lifecycle` within two minutes; generic yes is not confirmation.
-The confirmation rechecks the same selection, generation and metadata revision. Selection, owner, privacy, speech-policy or call changes refuse stale work; no name matching or replacement target is used. Lifecycle changes retain the existing idle-work and pending-question gates, scoped-grant and memory invalidation, and original-channel audit.
+The confirmation rechecks the same selection, generation and metadata revision. Selection, owner, privacy, speech-policy or call changes refuse stale work; no name matching or replacement target is used. Lifecycle changes retain scoped-grant and memory invalidation and original-channel audit.
 
 Marking a conversation done keeps its unsent message without sending it. Resume that conversation to edit the message again. A different conversation never receives it.
 
-You can use `session done` or `session resume` without retrying a timed-out
-request if Kora can verify that all its work stopped and no action that could
-make changes was sent. The timeout stays recorded. Other unfinished or uncertain
-work and pending questions still block the change.
+`session done` closes questions and prompts for finished work without answering
+or approving anything. Past timeouts and cancellations stay in history. You
+don't need to retry them. The command doesn't stop live work. To stop the
+current answer and cancel waiting messages in that conversation, choose
+[Mark done](sessions-window.md#finish-resume-or-delete-a-session). It doesn't
+ask again. Restore never resends the messages.
 
 `session history selected [next]` and `session search selected "<query>" [next]` show a private numbered page. Use `session get <number>` for one event from that page. Voice reads only the conversation name and a content-free disclosure notice, never history, search queries or retained event contents. Numbers and continuations refuse after selection, metadata, lifecycle or history-head changes; request a fresh first page. Exact GUID forms remain unchanged.
 

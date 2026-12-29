@@ -29,6 +29,7 @@ public sealed partial class AdaptiveInteractionTests
             await f.Run("select the first session");
             var window = f.Window!;
             f.Model.ComposerBody = "keep while reading help";
+            using var typography = HeadlessTestApp.Typography.Bind(f.Native.Main);
             using var help = new DocumentationWindowController(new Guide(), f.Native.Main,
                 NullLogger<DocumentationWindowController>.Instance);
             help.BindWorkbench(() => window, view => window.ShowHostedView(WorkbenchActivity.Help, view));
@@ -37,7 +38,13 @@ public sealed partial class AdaptiveInteractionTests
             window.FindControl<Button>("HelpActivity")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             window.ActiveActivity.Should().Be(WorkbenchActivity.Help);
             var view = (DocumentationView)window.FindControl<ContentControl>("HostedViewContent")!.Content!;
-            view.FindControl<StackPanel>("DocumentPanel")!.Children.Should().NotBeEmpty();
+            var heading = view.FindControl<StackPanel>("DocumentPanel")!.Children.OfType<TextBlock>().First();
+            heading.FontSize.Should().Be(32);
+            f.Native.Main.ReaderTextScalePercent = 75;
+            await f.Native.Main.AppearanceUpdate;
+            Dispatcher.UIThread.RunJobs();
+            heading.FontSize.Should().Be(24);
+            heading.LineHeight.Should().Be(24 * 1.55);
             opens.Should().Be(0);
             f.Model.ComposerBody.Should().Be("keep while reading help");
             window.FindControl<Button>("SessionsActivity")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

@@ -187,19 +187,18 @@ internal sealed partial class RestrictedSqliteDatabase
 
     internal sealed class ReadIntegrityRetry
     {
-        internal bool Used { get; private set; }
+        private Attempt? winner;
+        internal bool Used => Volatile.Read(ref winner) is not null;
 
-        internal void Retry(SqliteConnection connection, TimeSpan timeout, TimeProvider? timeProvider,
-            CancellationToken cancellationToken)
+        internal sealed class Attempt(ReadIntegrityRetry request)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            Used = true;
-            ValidateIntegrity(connection, timeout, timeProvider, cancellationToken);
+            internal bool UsedByAnother => Volatile.Read(ref request.winner) is { } other && other != this;
+            internal bool TryClaim() => Interlocked.CompareExchange(ref request.winner, this, null) is null;
         }
     }
 
     internal SqliteConnection OpenReadOnly(TimeSpan integrityTimeout, TimeProvider? timeProvider,
-        CancellationToken cancellationToken, ReadIntegrityRetry? retry = null)
+        CancellationToken cancellationToken, ReadIntegrityRetry.Attempt? retry = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(integrityTimeout, TimeSpan.Zero);
         cancellationToken.ThrowIfCancellationRequested();
@@ -219,10 +218,10 @@ internal sealed partial class RestrictedSqliteDatabase
             ValidateSchema(connection, cancellationToken: cancellationToken);
             try { ValidateIntegrity(connection, integrityTimeout, timeProvider, cancellationToken); }
             catch (SqliteException exception) when (exception.SqliteErrorCode == SQLitePCL.raw.SQLITE_INTERRUPT
-                && retry is { Used: false })
+                && !cancellationToken.IsCancellationRequested && retry?.TryClaim() == true)
             {
                 // Restart only quick_check, never the schema, row validation, snapshot or query.
-                retry.Retry(connection, integrityTimeout, timeProvider, cancellationToken);
+                ValidateIntegrity(connection, integrityTimeout, timeProvider, cancellationToken);
             }
             VerifyFiles();
             cancellationToken.ThrowIfCancellationRequested();

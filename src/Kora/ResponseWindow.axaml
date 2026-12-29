@@ -72,7 +72,7 @@
     </Style>
     <Style Selector="Border.permission-chip > TextBlock">
       <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, monospace" />
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{DynamicResource KoraSize12}" />
     </Style>
     <Style Selector="Button.split-main">
       <Setter Property="CornerRadius" Value="4,0,0,4" />
@@ -139,6 +139,10 @@
     </Style>
     <Style Selector="Button.caption:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource KoraSurfaceAltBrush}" />
+    </Style>
+    <Style Selector="Button#HideSessionDetails:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="BorderBrush" Value="{DynamicResource KoraAccentBrush}" />
     </Style>
     <Style Selector="Button#CloseWorkbench:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="#C42B1C" />
@@ -220,13 +224,19 @@
         Background="{DynamicResource KoraWindowBackgroundBrush}"
         chrome:WindowDecorationProperties.ElementRole="TitleBar">
       <Grid ColumnDefinitions="*,Auto">
-        <StackPanel Orientation="Horizontal" Margin="10,0" Spacing="8" VerticalAlignment="Center">
+        <Grid ColumnDefinitions="Auto,*" Margin="10,0" ColumnSpacing="8" VerticalAlignment="Center">
           <Image x:Name="CaptionIcon" Source="/Assets/Kora.ico" Width="16" Height="16" VerticalAlignment="Center"
               RenderOptions.BitmapInterpolationMode="HighQuality" IsHitTestVisible="False"
               AutomationProperties.AccessibilityView="Raw" />
-          <TextBlock Text="{Binding AssistantName}" VerticalAlignment="Center" />
-        </StackPanel>
+          <TextBlock Grid.Column="1" Text="{Binding AssistantName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        </Grid>
         <StackPanel Grid.Column="1" Orientation="Horizontal">
+          <Button x:Name="HideSessionDetails" Classes="caption" Click="OnHideSessionDetails"
+              chrome:WindowDecorationProperties.ElementRole="User"
+              ToolTip.Tip="Hide details" AutomationProperties.Name="Hide details">
+            <Path Data="M 3,2 H 13 Q 15,2 15,4 V 12 Q 15,14 13,14 H 3 Q 1,14 1,12 V 4 Q 1,2 3,2 Z M 10,2 V 14"
+                Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.5" Width="16" Height="16" />
+          </Button>
           <Button x:Name="ExpandSessions" Classes="caption" Click="OnExpandSessionsClicked"
               chrome:WindowDecorationProperties.ElementRole="User"
               ToolTip.Tip="Open the workbench"
@@ -331,7 +341,7 @@
               <Border x:Name="SessionsAttentionCount" HorizontalAlignment="Right" VerticalAlignment="Bottom"
                   IsVisible="{Binding #SessionWorkspace.DataContext.HasSessionAttention, FallbackValue=False}"
                   Margin="0,0,-9,-9" Padding="4,0" CornerRadius="8" Background="{DynamicResource KoraPrimaryBrush}">
-                <TextBlock Text="{Binding #SessionWorkspace.DataContext.AttentionSessionCount}" FontSize="11"
+                <TextBlock Text="{Binding #SessionWorkspace.DataContext.AttentionSessionCount}" FontSize="{DynamicResource KoraSize11}"
                     FontWeight="SemiBold" Foreground="{DynamicResource KoraAccentForegroundBrush}" />
               </Border>
             </Grid>
@@ -424,7 +434,7 @@
               AutomationProperties.Name="{Binding Name, Source={x:Static local:AssistantNameDisplay.Current}, StringFormat='{}{0} status text; scroll to read all of it'}">
           <StackPanel Spacing="2">
             <TextBlock x:Name="ResponseTitleText" Text="{Binding ResponseTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
-            <TextBlock x:Name="ResponseBodyText" Text="{Binding ResponseBody}" FontSize="12" TextWrapping="Wrap"
+            <TextBlock x:Name="ResponseBodyText" Text="{Binding ResponseBody}" FontSize="{DynamicResource KoraSize12}" TextWrapping="Wrap"
                 IsVisible="{Binding ResponseBody, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding ResponseFeedback}"
                 TextElement.FontSize="{Binding #ResponseBodyText.FontSize}"
@@ -457,11 +467,11 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
-      <TextBlock Text="{Binding WebResultDetailStatus}" Classes="muted" FontSize="11" TextWrapping="Wrap"
+      <TextBlock Text="{Binding WebResultDetailStatus}" Classes="muted" FontSize="{DynamicResource KoraSize11}" TextWrapping="Wrap"
           IsVisible="{Binding WebResultDetailStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding WebResultDetailStatusFeedback}"
           IsVisible="{Binding !!$self.Children.Count}" />
-      <TextBlock Text="{Binding WebSummaryStatus}" Classes="muted" FontSize="11" TextWrapping="Wrap"
+      <TextBlock Text="{Binding WebSummaryStatus}" Classes="muted" FontSize="{DynamicResource KoraSize11}" TextWrapping="Wrap"
           IsVisible="{Binding WebSummaryStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       <ItemsControl ItemsSource="{Binding WebSummaryConfirmations}" IsVisible="{Binding !!$self.ItemCount}">
         <ItemsControl.ItemTemplate>
@@ -473,12 +483,12 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
-      <TextBlock Text="{Binding WebSummaryText}" FontSize="13" LineHeight="20" TextWrapping="Wrap"
+      <TextBlock Text="{Binding WebSummaryText}" FontSize="{DynamicResource KoraSize13}" LineHeight="{DynamicResource KoraSize20}" TextWrapping="Wrap"
           IsVisible="{Binding WebSummaryText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-      <TextBlock Text="{Binding PendingQuestionNavigationStatus}" Classes="muted" FontSize="11" TextWrapping="Wrap"
+      <TextBlock Text="{Binding PendingQuestionNavigationStatus}" Classes="muted" FontSize="{DynamicResource KoraSize11}" TextWrapping="Wrap"
                  IsVisible="{Binding PendingQuestionNavigationStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                  AutomationProperties.Name="Pending question navigation status" />
-      <TextBlock Text="{Binding ReadCurrentResponseStatus}" Classes="muted" FontSize="11" TextWrapping="Wrap"
+      <TextBlock Text="{Binding ReadCurrentResponseStatus}" Classes="muted" FontSize="{DynamicResource KoraSize11}" TextWrapping="Wrap"
                  IsVisible="{Binding ReadCurrentResponseStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       <StackPanel IsVisible="{Binding HasResponseReadProposal}" Spacing="6">
         <TextBlock Text="{Binding ResponseReadProposalReview}" TextWrapping="Wrap"

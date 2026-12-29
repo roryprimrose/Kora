@@ -736,7 +736,8 @@ internal sealed partial class SessionsViewModel(
         }, origin: origin, activityLinks: activityLinks);
     }
 
-    internal Task SelectExactAsync(HostId<SessionIdentity> session, Func<bool> admitted, CancellationToken token) =>
+    internal Task SelectExactAsync(HostId<SessionIdentity> session, Func<bool> admitted, CancellationToken token,
+        SessionWorkspaceEntry? expected = null) =>
         RunAsync(async () =>
         {
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, token);
@@ -751,7 +752,8 @@ internal sealed partial class SessionsViewModel(
             var observedTasks = await service.ReadTasksAsync(session, null, 25, cancellation.Token);
             var observedRetention = await service.ReadRetentionAsync(session, cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
-            if (!admitted() || snapshot.Session != record || observedRetention.Generation != record.Authority.Generation)
+            if (!admitted() || expected is not null && record != expected
+                || snapshot.Session != record || observedRetention.Generation != record.Authority.Generation)
             {
                 throw new OperationCanceledException("The overview source, exact metadata or generation changed.");
             }
@@ -821,7 +823,8 @@ internal sealed partial class SessionsViewModel(
 
     public Task ChangeLifecycleAsync(bool active) => ChangeLifecycleAsync(active, null, selected);
 
-    private Task ChangeLifecycleAsync(bool active, Func<bool>? admitted, SessionWorkspaceEntry? subject) => RunAsync(async () =>
+    private Task ChangeLifecycleAsync(bool active, Func<bool>? admitted, SessionWorkspaceEntry? subject,
+        SessionConversationService.MarkDoneTarget? running = null) => RunAsync(async () =>
     {
         if (!await ProtectComposerAsync()) { return; }
         var target = subject ?? RequireSelected();
@@ -834,6 +837,19 @@ internal sealed partial class SessionsViewModel(
         }
         else
         {
+            IDisposable? hold = null;
+            if (!active && running is not null)
+            {
+                ReportNavigationStatus("Stopping this session's requests before marking it done.");
+                try { hold = await conversation!.StopForMarkDoneAsync(target, running, admitted, lifetime.Token); }
+                catch (Exception exception) when (exception is not OutOfMemoryException)
+                {
+                    Failure(logger, exception.GetType().Name);
+                    status = "Couldn't mark this session done. The session changed or some requests may not have stopped. Open that session and choose More session actions > Activity > Check work.";
+                    return;
+                }
+            }
+            using var stop = hold;
             if (await SessionChangeBlockerAsync(target, admitted, active ? SessionChange.Restore : SessionChange.MarkDone) is { } reason)
             {
                 status = active ? reason : "Couldn't mark this session done. " + reason;
@@ -953,12 +969,14 @@ internal sealed partial class SessionsViewModel(
         HostId<SessionIdentity>? activitySession = null, bool routineNoticeControl = false,
         bool dispatchControl = false, RequestOrigin origin = RequestOrigin.LocalUi,
         IEnumerable<ActivityLink>? activityLinks = null, Func<ListReloadTrigger?>? recoveryTrigger = null,
+        bool creatingChat = false,
         [System.Runtime.CompilerServices.CallerMemberName] string caller = "")
     {
         if (busy && !(passive && conversationBusy) || closed || passive && !CanStartPassiveObservation
             || routineNoticeControl && changingRoutineQuiet || dispatchControl && changingQueueControl) { return; }
         var subject = selected?.Authority.SessionId;
         var epoch = selectionEpoch;
+        var originalControl = creatingChat ? access.ControlRevision : 0;
         var clearedPresentation = false;
         using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), activitySession ?? viewer.SessionId,
             viewer.TaskId, origin), HostActivityLayer.Desktop, HostOperation.Request, activityLinks);
@@ -991,6 +1009,15 @@ internal sealed partial class SessionsViewModel(
             failureStage = SessionFailureStage.Presentation;
             if (closed || !access.CanInspect) { throw new OperationCanceledException("Private presentation closed."); }
             activity.Complete(HostOperationOutcome.Completed);
+        }
+        catch (Exception exception) when (creatingChat && exception is not OutOfMemoryException && !closed
+            && access.CanInspect && originalControl == access.ControlRevision && epoch == selectionEpoch
+            && subject == selected?.Authority.SessionId)
+        {
+            // A commit may have succeeded even though its terminal receipt failed. Don't navigate or retry.
+            OperationFailure(logger, SessionOperation.CreateConversation, failureStage, failureReason, exception.GetType().Name);
+            activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
+            status = $"{AssistantNameDisplay.Current.Name} couldn't confirm the new session. Check the session list before starting another one.";
         }
         catch (OperationCanceledException)
         {
@@ -1111,12 +1138,13 @@ internal sealed partial class SessionsViewModel(
             }
             if (closed && !busy && !refreshingWork && !changingRoutineQuiet && !changingQueueControl && !changingConversationNotice) { lifetime.Dispose(); }
         }
-        if (!passive && !dispatchControl && !routineNoticeControl)
+        if (!passive && !dispatchControl && !routineNoticeControl && !creatingChat)
         { await SelectChatWhenClearedAsync(RecoveryTrigger()); }
     }
 
     private void ClearSelection()
     {
+        newChatDetails = null;
         selectedAttention = null;
         attentionText = string.Empty;
         ClearMetrics();

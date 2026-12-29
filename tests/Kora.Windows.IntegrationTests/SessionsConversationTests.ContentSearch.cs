@@ -18,6 +18,49 @@ namespace Kora.Windows.IntegrationTests;
 public sealed partial class SessionsConversationTests
 {
     [Fact]
+    public Task ContentSearchFindsSeattleByPrefixAndInteriorAcrossTitlesMessagesAndAnswers() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var clock = new ContentSearchClock();
+            await using var composed = new Composition(f, contentSearchTime: clock);
+            var title = await composed.Workspace.CreateAsync(new("What is the current time in Seattle"), RequestOrigin.LocalUi, f.Token);
+            var body = await composed.Workspace.CreateAsync(new("Travel"), RequestOrigin.LocalUi, f.Token);
+            var user = await WindowsSqliteConversationTests.Submit(f, body.Authority.SessionId, "Seattle and SEATTLE");
+            var answer = await RetainSearchAnswer(f, "In **Seattle**");
+            var model = composed.Model;
+            await RunContentSearch(model, clock, "seattl");
+            model.Sessions.Select(row => row.Authority.SessionId).Should()
+                .BeEquivalentTo([title.Authority.SessionId, body.Authority.SessionId, f.Request.SessionId]);
+            await model.OpenContentSessionAsync(model.Sessions.Single(row => row.Authority == title.Authority));
+            model.SelectedListSession!.Authority.Should().Be(title.Authority);
+            model.SelectedContentOccurrence.Should().BeNull();
+            model.ContentMatchPosition.Should().BeEmpty();
+
+            await RunContentSearch(model, clock, "AtT");
+            var userRow = model.Sessions.Single(row => row.Authority == body.Authority);
+            await model.OpenContentSessionAsync(userRow);
+            model.SelectedContentOccurrence!.Message.Should().Be(user.Message);
+            model.SelectedContentOccurrence.Span.Should().Be(new SessionHistorySearch.TextMatch(2, 3));
+            await model.MoveContentMatchAsync(previous: false);
+            model.ContentMatchPosition.Should().Be("Match 2 of 2");
+            model.SelectedContentOccurrence!.Span.Should().Be(new SessionHistorySearch.TextMatch(14, 3));
+            await model.MoveContentMatchAsync(previous: true);
+            model.ContentMatchPosition.Should().Be("Match 1 of 2");
+            await model.OpenContentSessionAsync(model.Sessions.Single(row => row.Authority.SessionId == f.Request.SessionId));
+            model.SelectedContentOccurrence!.Message.Should().Be(answer);
+            model.SelectedContentOccurrence.Field.Should().Be(SessionsViewModel.ContentField.Assistant);
+            await model.OpenContentSessionAsync(userRow);
+            model.ContentMatchPosition.Should().Be("Match 1 of 2");
+            await RunContentSearch(model, clock, "Sea*");
+            model.Sessions.Should().BeEmpty();
+            await RunContentSearch(model, clock, "Seattle and");
+            model.Sessions.Should().ContainSingle().Which.Authority.Should().Be(body.Authority);
+        });
+
+    [Fact]
     public Task ContentSearchDisplaysRetryRetiredOriginalFieldsAndCommandAnchorWithoutAddingActiveContext() =>
         HeadlessSession.RunAsync(async () =>
         {
@@ -111,6 +154,33 @@ public sealed partial class SessionsConversationTests
         });
 
     [Fact]
+    public Task ContentSearchIncludesTitleOnlyAndContentOnlyAndOpensEachSessionOnce() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var clock = new ContentSearchClock();
+            await using var composed = new Composition(f, contentSearchTime: clock);
+            var title = await composed.Workspace.CreateAsync(new("Café"), RequestOrigin.LocalUi, f.Token);
+            var both = await composed.Workspace.CreateAsync(new("Café"), RequestOrigin.LocalUi, f.Token);
+            var message = await WindowsSqliteConversationTests.Submit(f, both.Authority.SessionId, "café");
+            await WindowsSqliteConversationTests.Submit(f, f.Request.SessionId, "café");
+            var model = composed.Model;
+            await RunContentSearch(model, clock, "CAFE\u0301");
+            model.Sessions.Select(row => row.Authority.SessionId).Should()
+                .BeEquivalentTo([title.Authority.SessionId, both.Authority.SessionId, f.Request.SessionId]);
+            await model.OpenContentSessionAsync(model.Sessions.Single(row => row.Authority == both.Authority));
+            model.SelectedContentOccurrence!.Message.Should().Be(message.Message);
+            model.ContentMatchPosition.Should().Be("Match 1 of 1");
+            await model.OpenContentSessionAsync(model.Sessions.Single(row => row.Authority == title.Authority));
+            model.SelectedListSession!.Authority.Should().Be(title.Authority);
+            model.ContentMatchPosition.Should().BeEmpty();
+            model.DisplayedConversationMessages.Should().BeEmpty();
+            model.CanCompose.Should().BeTrue();
+        });
+
+    [Fact]
     public Task ContentSearchAutomaticallyTraversesEveryMetadataPageAndFindsCommandOnlyDoneSession() =>
         HeadlessSession.RunAsync(async () =>
         {
@@ -139,7 +209,7 @@ public sealed partial class SessionsConversationTests
             model.Sessions.Should().NotContain(row => row.Authority.SessionId == last.Authority.SessionId);
             var audit = WindowsSqliteConversationTests.AuditText(f);
             var retention = await f.Store.ReadRetentionAsync(last.Authority.SessionId, f.Token);
-            await RunContentSearch(model, clock, "needle");
+            await RunContentSearch(model, clock, "eEdL");
             model.Sessions.Should().ContainSingle().Which.Authority.Should().Be(authority);
             model.SelectedSessionRecord.Should().BeNull("typing never selects or creates a conversation");
             var result = model.Sessions.Single();
@@ -202,7 +272,7 @@ public sealed partial class SessionsConversationTests
             try
             {
                 var audit = WindowsSqliteConversationTests.AuditText(f);
-                await RunContentSearch(model, clock, "needle");
+                await RunContentSearch(model, clock, "eEdL");
                 model.SelectedSessionRecord!.Authority.SessionId.Should().Be(second.Authority.SessionId);
                 model.ComposerBody.Should().Be("second unsent");
                 var firstRow = model.Sessions.Single(row => row.Authority.SessionId == first.Authority.SessionId);
@@ -218,7 +288,7 @@ public sealed partial class SessionsConversationTests
                     ReferenceEquals(text.CurrentMatch, model.SelectedContentOccurrence));
                 string.Concat(highlighted.Inlines!.OfType<Run>().Select(run => run.Text)).Should().Be(answerText);
                 highlighted.IsFocused.Should().BeTrue();
-                highlighted.Inlines!.OfType<Run>().Single(run => run.Background is not null).Text.Should().Be("needle");
+                highlighted.Inlines!.OfType<Run>().Single(run => run.Background is not null).Text.Should().Be("eedl");
                 await ClickContent(view, "NextContentMatch");
                 await ClickContent(view, "NextContentMatch");
                 model.SelectedContentOccurrence!.Command.Should().Be(command);
@@ -235,6 +305,10 @@ public sealed partial class SessionsConversationTests
                 await view.Operation;
                 model.ComposerBody.Should().Be("first unsent");
                 playback.Calls.Should().Be(0);
+                ReadingLayout(window);
+                await model.OutputVisibilityOperation;
+                (await f.Store.ReadUnseenOutputsAsync(f.Token))[first.Authority.SessionId].Should().Be(answer.Request.RequestId,
+                    "a search match is not the live conversation tail");
                 WindowsSqliteConversationTests.AuditText(f).Should().Be(audit);
                 composed.Audit.Events.Should().BeEmpty();
             }

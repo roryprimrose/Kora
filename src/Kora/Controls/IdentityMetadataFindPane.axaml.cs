@@ -33,6 +33,7 @@ public sealed partial class IdentityMetadataFindPane : UserControl, IDisposable
         Button("IdentityFindNext").Click += (_, _) => Find(SnapshotFindDirection.Next);
         Button("IdentityFindPrevious").Click += (_, _) => Find(SnapshotFindDirection.Previous);
         Button("IdentityFindClear").Click += (_, _) => Clear();
+        SearchClear.Attach(Query, "Clear identity Find", Clear);
         AddHandler(KeyDownEvent, (_, args) =>
         {
             if (args.Key == Key.Escape) { Clear(); args.Handled = true; }

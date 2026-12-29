@@ -16,16 +16,16 @@ internal sealed class SharedSkillInvocationView : UserControl, IDisposable
     internal ReviewContentsLink ContentsLink { get; } = new();
     internal event EventHandler? PresentationLost;
     internal TextBox Instructions { get; } = new() { IsReadOnly = true, AcceptsReturn = true, IsUndoEnabled = false, Height = 220, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-    internal TextBox Request { get; } = new() { AcceptsReturn = true, IsUndoEnabled = false, Height = 100 };
+    internal TextBox Request { get; } = new() { AcceptsReturn = true, IsUndoEnabled = false, MinHeight = 44, MaxHeight = 100 };
     internal TextBox Address { get; } = new() { IsUndoEnabled = false };
     internal TextBox SecondAddress { get; } = new() { IsUndoEnabled = false };
     internal ComboBox McpServers { get; } = new() { HorizontalAlignment = HorizontalAlignment.Stretch,
         DisplayMemberBinding = new Avalonia.Data.Binding("Display") };
     internal ComboBox McpAccounts { get; } = new() { HorizontalAlignment = HorizontalAlignment.Stretch,
         DisplayMemberBinding = new Avalonia.Data.Binding("DisplayName") };
-    internal TextBox McpArguments { get; } = new() { AcceptsReturn = true, IsUndoEnabled = false, Height = 100 };
+    internal TextBox McpArguments { get; } = new() { AcceptsReturn = true, IsUndoEnabled = false, MinHeight = 44, MaxHeight = 100 };
     internal TextBox McpResult { get; } = new() { IsReadOnly = true, AcceptsReturn = true, IsUndoEnabled = false, Height = 160 };
-    internal TextBox McpQuestion { get; } = new() { AcceptsReturn = true, IsUndoEnabled = false, Height = 100, IsEnabled = false };
+    internal TextBox McpQuestion { get; } = new() { AcceptsReturn = true, IsUndoEnabled = false, MinHeight = 44, MaxHeight = 100, IsEnabled = false };
     internal TextBox McpAnswerReview { get; } = new() { IsReadOnly = true, AcceptsReturn = true, IsUndoEnabled = false, Height = 200 };
     internal TextBox McpAnswerOutcome { get; } = new() { IsReadOnly = true, AcceptsReturn = true, IsUndoEnabled = false, Height = 100 };
     internal Button McpConfirmAnswer { get; } = new() { Content = "Confirm one fresh local-only no-tools answer", IsEnabled = false };

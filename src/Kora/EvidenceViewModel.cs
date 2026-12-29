@@ -26,6 +26,7 @@ internal sealed partial class EvidenceViewModel(
     private string status = EvidencePage.StorageDisclosure;
     private bool busy;
     private int activeReads;
+    private TaskCompletionSource? readsFinished;
     private bool closed;
     private int filterRevision;
     private CancellationTokenSource? readCancellation;
@@ -93,8 +94,9 @@ internal sealed partial class EvidenceViewModel(
         : string.Equals(status, EvidencePage.StorageDisclosure, StringComparison.Ordinal)
             ? "Loading recent activity on this device."
             : status;
-    public string VisibleActivityStatus => IsSearching ? string.Empty : ActivityStatus;
-    public string SelectionDetails => selected is not null ? ActivityDisplay.Explanation(selected)
+    public string VisibleActivityStatus => IsSearching && linkedView != LinkedView.Diagnostics ? string.Empty : ActivityStatus;
+    private EvidenceRecord? StartingAudit => linkedView == LinkedView.Diagnostics ? CurrentOrigin : null;
+    public string SelectionDetails => selected is not null ? ActivityDisplay.Explanation(selected, StartingAudit)
         : inspectedRequest is not null ? RequestSummary
         : Records.Count == 0 ? string.Empty : "Select a record for details.";
     public bool HasPage => page is not null;
@@ -110,6 +112,8 @@ internal sealed partial class EvidenceViewModel(
     public IReadOnlyList<EvidenceSegment> Segments => selected?.RelatedSegments ?? [];
     public bool IsSearching { get; private set; }
     internal bool IsReadPending => busy;
+    internal Task ReadCompletion => activeReads == 0 ? Task.CompletedTask
+        : (readsFinished ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
     public bool CanQuery => !busy && !closed && canInspect();
     public bool CanNext => CanQuery && page?.Cursor is not null;
     public bool CanReadTrace => CanQuery && (selected?.Trace is not null || selected?.AuthorityProvenance is not null);
@@ -308,7 +312,7 @@ internal sealed partial class EvidenceViewModel(
             {
                 results ??= new(currentQuery, page, selected, status, firstPage);
                 linkedView = link;
-                relationship = ActivityDisplay.Relationship(link.Value, selected);
+                linkOrigin = selected;
             }
             else if (!next) { ForgetResults(); }
             stage = SearchStage.Filters;
@@ -319,7 +323,9 @@ internal sealed partial class EvidenceViewModel(
             cancellation.Token.ThrowIfCancellationRequested();
             pendingResults = page is not null && currentQuery is not null
                 ? new(currentQuery, page, selected, status, firstPage) : null;
-            ClearPage("Searching saved activity on this device.", preserveIssue: issueRead);
+            ClearPage(linkedView == LinkedView.Diagnostics
+                ? "Checking saved activity for application logs. You can cancel and return to your results."
+                : "Searching saved activity on this device.", preserveIssue: issueRead);
             IsSearching = true;
             Notify();
             stage = SearchStage.Read;
@@ -379,7 +385,12 @@ internal sealed partial class EvidenceViewModel(
                 readCancellation = null;
                 pendingResults = null;
             }
-            if (--activeReads == 0 && closed) { lifetime.Dispose(); }
+            if (--activeReads == 0)
+            {
+                if (closed) { lifetime.Dispose(); }
+                readsFinished?.TrySetResult();
+                readsFinished = null;
+            }
             Notify();
         }
 

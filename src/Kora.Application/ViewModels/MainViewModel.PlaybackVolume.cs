@@ -1,7 +1,6 @@
 using Kora.Application.Configuration;
 using Kora.Application.Infrastructure;
 using Kora.Application.Presentation;
-using Kora.Core;
 using Kora.Core.Auditing;
 using Kora.Core.Configuration;
 using Kora.Core.Diagnostics;
@@ -104,7 +103,11 @@ public sealed partial class MainViewModel
                 Transcript = result;
                 PreserveSpokenResponseFailure("Volume preference result is in status; the complete interrupted response remains visual.");
             }
-            else { PresentResponse(AssistantState.Information, $"{AssistantName} playback volume.", result, refreshOutput: false); }
+            else
+            {
+                PresentSettingResult(initiator, PlaybackVolumeCommand.OptionId, command.Operation, change.Saved,
+                    $"{AssistantName} playback volume.", result);
+            }
         }
         catch (ArgumentOutOfRangeException)
         {
@@ -115,7 +118,7 @@ public sealed partial class MainViewModel
                     Transcript = "Use one exact playback percent from 0 through 100. " + "Enter a whole-number volume from 0 through 100. The invalid request changed no setting.";
                     PreserveSpokenResponseFailure("The invalid volume request changed no preference; the complete original response remains visual.");
                 }
-                else { ShowFailure("Choose an exact playback percent from 0 through 100.", "Enter a whole-number volume from 0 through 100. The invalid request changed no setting."); }
+                else { ShowSettingFailure(initiator, PlaybackVolumeCommand.OptionId, "Choose an exact playback percent from 0 through 100.", "Enter a whole-number volume from 0 through 100. The invalid request changed no setting."); }
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException
@@ -128,7 +131,7 @@ public sealed partial class MainViewModel
                 Transcript = "Volume preference not confirmed. " + "The cause is unknown. No safe recovery is currently available from this message.";
                 PreserveSpokenResponseFailure("Volume preference was not confirmed; the complete interrupted response remains visual.");
             }
-            else { ShowFailure("Volume preference not confirmed.", "The cause is unknown. No safe recovery is currently available from this message."); }
+            else { ShowSettingFailure(initiator, PlaybackVolumeCommand.OptionId, "Volume preference not confirmed.", "The cause is unknown. No safe recovery is currently available from this message."); }
         }
         finally
         {

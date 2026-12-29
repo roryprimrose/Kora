@@ -5,6 +5,7 @@ using System.Threading.Channels;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using Avalonia.VisualTree;
 
 using AwesomeAssertions;
 
@@ -55,6 +56,10 @@ public sealed partial class SessionsConversationTests
                 queued.Submission.Message.Body.Should().Be("  second immutable submitted input\r\n");
                 queued.Submission.Task.State.Should().Be(HostTaskState.IntentRecorded);
                 model.ConversationStatus.Should().Be("Your message is queued.");
+                hosted.Chat.UpdateLayout();
+                model.ShowsRunningConversationStatus.Should().BeTrue();
+                chat.GetVisualDescendants().OfType<TextBlock>().Where(block => block.Name is "MessageOutcome"
+                    && block.IsEffectivelyVisible).Should().BeEmpty("progress and waiting messages have their own controls");
                 model.ComposerBody = "unsent next request stays in memory";
                 var panel = chat.GetLogicalDescendants().OfType<PendingConversationPanel>().Single();
                 panel.FindControl<ListBox>("PendingRequests")!.SelectedItem = queued;

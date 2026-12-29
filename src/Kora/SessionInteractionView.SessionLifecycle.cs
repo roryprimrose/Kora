@@ -15,8 +15,8 @@ internal sealed partial class SessionInteractionView
     {
         BindSessionRowActions();
         BindLifecycleButton(ConversationPermissions, OpenConversationPermissionsAsync);
-        BindLifecycleButton(ChatMarkSessionDone, (model, current) =>
-            model.ChangeNativeLifecycleAsync(model.SelectedSessionRecord!, active: false, current));
+        BindLifecycleButton(ChatMarkSessionDone, (model, current, running) =>
+            model.ChangeNativeLifecycleAsync(model.SelectedSessionRecord!, active: false, current, running));
         BindLifecycleButton(ResumeDoneConversation, (model, current) =>
             model.ChangeNativeLifecycleAsync(model.SelectedSessionRecord!, active: true, current));
         BindLifecycleButton(ChatDeleteSession, ShowDeleteQuestionAsync);
@@ -81,12 +81,16 @@ internal sealed partial class SessionInteractionView
         await model.ReviewNativeDeleteAsync(Presented);
     }
 
-    private void BindLifecycleButton(Button button, Func<SessionsViewModel, Func<bool>, Task> action)
+    private void BindLifecycleButton(Button button, Func<SessionsViewModel, Func<bool>, Task> action) =>
+        BindLifecycleButton(button, (model, current, _) => action(model, current));
+
+    private void BindLifecycleButton(Button button, Func<SessionsViewModel, Func<bool>, Kora.Application.Hosting.SessionConversationService.MarkDoneTarget?, Task> action)
     {
         NativeSessionGesture.Bind(button, () =>
         {
             var model = observedModel;
             var target = model?.SelectedSessionRecord;
+            var running = button == ChatMarkSessionDone ? model?.CaptureMarkDoneTarget(target) : null;
             var navigation = model?.CaptureDraftPresentationEligibility();
             var input = model?.SessionLifecycleInputRevision;
             lifecyclePresentation?.Refresh();
@@ -99,7 +103,7 @@ internal sealed partial class SessionInteractionView
                 if (!Current() || revision != ConversationPresentationRevision || input != model!.SessionLifecycleInputRevision)
                 { model?.ReportSessionLifecycleStale(); return Task.CompletedTask; }
                 CloseSessionRename();
-                return Operation = action(model, Current);
+                return Operation = action(model, Current, running);
             };
         });
     }

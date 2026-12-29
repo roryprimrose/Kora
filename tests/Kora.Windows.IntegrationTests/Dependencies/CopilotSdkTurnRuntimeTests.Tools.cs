@@ -229,6 +229,27 @@ public sealed partial class CopilotSdkTurnRuntimeTests
     }
 
     [Fact]
+    public async Task ToolRpcFaultAfterSubmissionNeverReturnsAnAnswerOrAllowsAnotherExchange()
+    {
+        var fixture = new Fixture();
+        using var root = fixture.Root();
+        var scenario = new ToolScenario(fixture, 1, "json") { Fault = "rpc-after-send" };
+        var transport = await scenario.Open();
+        var reply = await transport!.CompleteAsync(scenario.Request([]), Token);
+        reply.Outcome.Should().Be(ModelTurnOutcome.Unknown);
+        reply.Message.Should().BeNull();
+        fixture.Client.Sent.Should().BeTrue();
+        fixture.Network.Sends.Should().Be(1);
+        scenario.Reviews.Should().Be(1);
+        (await transport.CompleteAsync(scenario.Request([]), Token)).Outcome.Should().Be(ModelTurnOutcome.Denied);
+        await transport.DisposeAsync();
+        fixture.Client.Stops.Should().Be(1);
+        fixture.Client.Disposals.Should().Be(1);
+        fixture.Runtime.IsQuiescent.Should().BeTrue();
+        scenario.ReturnedResults.Should().Be(0);
+    }
+
+    [Fact]
     public async Task ToolTransportRetainsFailedStopAndRuntimeDisposalRetriesTheSameOwnedClient()
     {
         var fixture = new Fixture();
@@ -341,7 +362,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests
                 Reviews++;
                 if (Fault is "account-on-review") { fixture.AccountAvailable = false; }
                 return ValueTask.FromResult(Fault is not "denied-send" && (Fault is not "denied-second-send" || Reviews != 2));
-            }, _ => ValueTask.FromResult(true), token ?? Token);
+            }, fixture.Current, token ?? Token);
 
         internal ModelToolRequest Request(ModelToolMessage[] messages, ModelToolUsage? prior = null) =>
             ModelToolProtocol.CreateRequest(fixture.Provenance, fixture.Profile, context, messages,
@@ -356,7 +377,13 @@ public sealed partial class CopilotSdkTurnRuntimeTests
                 id = "call-" + index, type = "function",
                 function = new { name = ToolName, arguments = JsonSerializer.Serialize(new { input = Input }) },
             }).ToArray();
+            if (count == 0)
+            {
+                await Final(calls, true, token);
+                return "bounded-answer";
+            }
             await Final(calls, false, token);
+            if (Fault is "rpc-after-send") { throw new RemoteRpcException("private error", -32603, null, null); }
             if (Fault is "unexpected-send") { await Final(calls, false, token); }
             var function = fixture.Client.Configuration!.Tools.Definitions!.Single(item =>
                 string.Equals(item.Name, ToolName, StringComparison.Ordinal))

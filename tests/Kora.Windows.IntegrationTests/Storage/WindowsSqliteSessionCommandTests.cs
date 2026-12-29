@@ -76,13 +76,13 @@ public sealed class WindowsSqliteSessionCommandTests
         await fixture.InitializeAsync(named: false);
         var pending = await fixture.RunAsync(() => fixture.Questions.CreateAsync(fixture.Request,
             new("Pending", QuestionKind.Text, [], maximumTextLength: 32), fixture.Time.Now.AddMinutes(5), fixture.Token));
-        await WindowsSqliteSessionWorkspaceTests.FinishAsync(fixture, HostTaskState.Succeeded);
         var service = WindowsSqliteSessionWorkspaceTests.Service(fixture, new());
         var command = SessionCommand.Parse($"session done {fixture.Request.SessionId.Value:D} 1", "Kora")!;
         var blocked = () => service.ExecuteCommandAsync(command, RequestOrigin.LocalUi, () => true, fixture.Token);
         await blocked.Should().ThrowAsync<InvalidOperationException>().WithMessage("*blocked*unresolved work or questions*");
         (await fixture.Store.ReadQuestionsAsync(fixture.Request.SessionId, fixture.Token))
             .Single(question => question.Key.QuestionId == pending.Question!.Key.QuestionId).Status.Should().Be(QuestionStatus.Pending);
+        await WindowsSqliteSessionWorkspaceTests.FinishAsync(fixture, HostTaskState.Succeeded);
         var system = () => service.ExecuteCommandAsync(command, RequestOrigin.HostSystem, () => true, fixture.Token);
         await system.Should().ThrowAsync<InvalidOperationException>();
         var checkpoint = new InteractionTransactionCheckpoint();
@@ -95,6 +95,13 @@ public sealed class WindowsSqliteSessionCommandTests
             RequestOrigin.ActivatedVoice, () => allowed, fixture.Token);
         await rename.Should().ThrowAsync<InvalidOperationException>();
         (await fixture.Store.ReadMetadataAsync(fixture.Request.SessionId, fixture.Token)).Metadata.Should().BeNull();
+        checkpoint.Commit = null;
+        var done = await service.ExecuteCommandAsync(command, RequestOrigin.ActivatedVoice, static () => true, fixture.Token);
+        done.Sessions.Single().Active.Should().BeFalse();
+        var closed = (await fixture.Store.ReadQuestionsAsync(fixture.Request.SessionId, fixture.Token)).Single();
+        closed.Key.Should().Be(pending.Question!.Key.Next());
+        closed.Status.Should().Be(QuestionStatus.Cancelled);
+        closed.AnswerChannel.Should().BeNull();
     }
 
     [WindowsFact]

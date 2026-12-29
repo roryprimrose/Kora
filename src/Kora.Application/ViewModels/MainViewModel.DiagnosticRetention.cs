@@ -3,7 +3,6 @@ using Kora.Application.Configuration;
 using Kora.Application.Diagnostics;
 using Kora.Application.Infrastructure;
 using Kora.Application.Presentation;
-using Kora.Core;
 using Kora.Core.Auditing;
 using Kora.Core.Configuration;
 using Kora.Core.Hosting;
@@ -122,18 +121,22 @@ public sealed partial class MainViewModel
                     : command.Operation == AppearanceCommandOperation.List && auditRetentionConfiguration?.Get().Available == false ? "unavailable" : "observed",
                 command.Operation == AppearanceCommandOperation.List ? auditRetentionConfiguration?.Get() : null);
             if (IsSpeaking) { Transcript = result; }
-            else { PresentResponse(AssistantState.Information, "SQLite diagnostic retention.", result, refreshOutput: false); }
+            else
+            {
+                PresentSettingResult(initiator, DiagnosticRetentionCommand.OptionId, command.Operation, saved,
+                    "SQLite diagnostic retention.", result);
+            }
         }
         catch (ArgumentOutOfRangeException)
         {
-            PresentDiagnosticRetentionFailure("Choose exact integer diagnostic days from 1 through 365.", "Enter a whole-number diagnostic storage period from 1 through 365 days. Check the saved period before making another change.");
+            PresentDiagnosticRetentionFailure(initiator, "Choose exact integer diagnostic days from 1 through 365.", "Enter a whole-number diagnostic storage period from 1 through 365 days. Check the saved period before making another change.");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException
             or OperationCanceledException or TimeoutException)
         {
             diagnosticRetentionConfiguration!.HoldUnavailable();
             ApplicationLog.Error(logger, exception, "Configuring SQLite diagnostic retention");
-            PresentDiagnosticRetentionFailure("Diagnostic storage period not confirmed.",
+            PresentDiagnosticRetentionFailure(initiator, "Diagnostic storage period not confirmed.",
                 "In Settings > Logging, choose Refresh from the Keep diagnostic records menu before making another change.");
         }
         finally
@@ -144,11 +147,11 @@ public sealed partial class MainViewModel
 
     }
 
-    private void PresentDiagnosticRetentionFailure(string title, string error)
+    private void PresentDiagnosticRetentionFailure(SecurityAuditInitiator initiator, string title, string error)
     {
         if (disposed) { return; }
         if (IsResponseInteractionPending || IsSpeaking) { Transcript = title + " " + error; }
-        else { ShowFailure(title, error); }
+        else { ShowSettingFailure(initiator, DiagnosticRetentionCommand.OptionId, title, error); }
     }
 
     private async Task ExecuteDiagnosticImpactPreviewAsync(DiagnosticRetentionDays days, bool activationPrefixed,

@@ -16,9 +16,24 @@ The named owner is a role until an individual is assigned.
 A decision is not complete because an implementation was started; its evidence and affected documents must be updated together.
 An Accepted direction status records the agreed behavior, not completed contracts, tested enforcement, or release readiness. Remaining schema/integration/proof work stays open until its acceptance evidence passes.
 
+## Manage historical conversations and stop on Mark done - 2026-12-29
+
+**Accepted.** A deliberate native **Mark done** stops the exact current answer
+and cancels the captured waiting messages in that session without another
+prompt. Keep their text and truthful cancellation history. Restore never sends
+them. Do not apply that stop to browsing, commands, Restore, Delete or retention.
+Keep the independent clear and deletion reviews.
+
+This supersedes the earlier timeout restriction for explicit session management.
+[Verified historical turns](Security_Data_Flows.md#native-history-retry-boundaries)
+do not require a retry before Done, Restore or reviewed deletion, including in
+reopened sessions. This is not evidence of task success or permission to execute.
+See [the interaction contract](Interaction_And_Sessions.md) and
+[native lifecycle regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.NativeRetry.cs).
+
 ## Explicit Done and Restore after verified timeouts - 2026-12-27
 
-**Accepted.** Do not require a retry to mark a session Done or restore it
+**Superseded for explicit session management by the [December 29 decision](#manage-historical-conversations-and-stop-on-mark-done---2026-12-29).** Do not require a retry to mark a session Done or restore it
 when the original timed-out request has a verified record that all its work
 ended and no consequential action was dispatched. This applies only to
 explicit lifecycle changes, not new requests, retry, deletion or retention.
@@ -272,6 +287,15 @@ be seamless inside Kora, and approved these choices:
 
 [Runtime discovery](Runtime_Provider_Feasibility.md#device-flow-sign-in-and-runtime-discovery---2026-12-03)
 and the [user guide](../docs/copilot-requests.md) own the details.
+
+## Copilot turn startup reads - 2026-12-29
+
+The product owner approved the same constrained Copilot service metadata and
+model catalogue reads used in setup for an explicitly user-initiated hosted
+turn. This is separate from setup and does not authorize background activity
+or model content. The [startup boundary](Security_Data_Flows.md#copilot-turn-startup)
+closes and joins before inference. Exact per-send checks and audit remain
+mandatory. This decision does not authorize replay or live provider testing.
 
 ## Voice call activation and remaining native boundaries - 2026-12-06 (voice D14)
 

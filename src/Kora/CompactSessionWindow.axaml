@@ -97,7 +97,7 @@
       </controls:ScrollableListBox>
       <TextBlock Text="Kora sends your message to the AI service chosen in Settings, or this session's own choice. Tool permissions still apply. Kora blocks text that looks like a password or key but can't catch every secret. This window and the Sessions window share the same unsent message." TextWrapping="Wrap" />
       <TextBox x:Name="ConversationComposer" Text="{Binding ComposerBody, Mode=TwoWay}" AcceptsReturn="True"
-          Height="110" TextWrapping="Wrap" IsEnabled="{Binding CanCompose}"
+          MinHeight="32" MaxHeight="160" TextWrapping="Wrap" IsEnabled="{Binding CanCompose}"
           PlaceholderText="Type your message (up to 4,096 characters)"
           AutomationProperties.Name="Shared exact-session memory draft, not question input or approval" />
       <ToggleButton x:Name="PreviewMarkdown" Content="Preview" IsEnabled="{Binding CanCompose}"

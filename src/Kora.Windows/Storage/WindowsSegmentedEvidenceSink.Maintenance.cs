@@ -12,7 +12,7 @@ public sealed partial class WindowsSegmentedEvidenceSink
     internal DiagnosticRetentionBatch PruneOrdinaryDiagnostics(DateTimeOffset cutoff, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        lock (gate)
+        using (EnterForeground())
         {
             RequireAvailable();
             VerifyInventory();
@@ -20,7 +20,7 @@ public sealed partial class WindowsSegmentedEvidenceSink
             var sealedSegment = segment.Entry.Sealed;
             var beforeAudits = segment.Entry.AuditCount;
             // Damaged sealed history fails this pass before anything changes, so new writes stay available.
-            if (sealedSegment) { segment.VerifySeal(); }
+            if (sealedSegment) { segment.VerifySeal(token); }
             // Once a sealed file is made writable, any incomplete maintenance holds admission.
             // Cancellation after a committed prune cannot relabel its receipt as a rollback.
             try
@@ -54,7 +54,7 @@ public sealed partial class WindowsSegmentedEvidenceSink
 
     internal string AuditImpactStamp()
     {
-        lock (gate)
+        using (EnterForeground())
         {
             RequireAvailable();
             VerifyInventory();
@@ -71,7 +71,7 @@ public sealed partial class WindowsSegmentedEvidenceSink
     internal AuditImpactResult ReadAuditImpact(AuditRetentionDays proposed, DateTimeOffset cutoff, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        lock (gate)
+        using (EnterForeground())
         {
             RequireAvailable();
             var stamp = AuditImpactStamp();
@@ -79,7 +79,7 @@ public sealed partial class WindowsSegmentedEvidenceSink
             foreach (var segment in segments)
             {
                 token.ThrowIfCancellationRequested();
-                if (segment.Entry.Sealed) { segment.VerifySeal(); }
+                if (segment.Entry.Sealed) { segment.VerifySeal(token); }
                 if (!segment.Sink.AccumulateAuditImpact(impact, token)) { break; }
             }
             if (!string.Equals(stamp, AuditImpactStamp(), StringComparison.Ordinal))

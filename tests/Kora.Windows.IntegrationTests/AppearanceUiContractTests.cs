@@ -151,7 +151,7 @@ public sealed class AppearanceUiContractTests
             .Single(element => string.Equals(element.Attribute("Header")?.Value, "Appearance", StringComparison.Ordinal));
 
         var headings = tab.Descendants(avalonia + "TextBlock")
-            .Where(element => string.Equals(element.Attribute("FontSize")?.Value, "18", StringComparison.Ordinal)
+            .Where(element => string.Equals(element.Attribute("FontSize")?.Value, "{DynamicResource KoraSize18}", StringComparison.Ordinal)
                 || string.Equals(element.Attribute("Classes")?.Value, "settings-title", StringComparison.Ordinal))
             .Select(element => AssistantNameXaml.Resolve(element.Attribute("Text")?.Value));
 
@@ -161,7 +161,7 @@ public sealed class AppearanceUiContractTests
             "When Kora starts",
             "Theme and reading",
             "Application theme",
-            "Reading text size",
+            "App text size",
             "Reduced motion",
             "Response window",
             "Response visibility",
@@ -334,7 +334,7 @@ public sealed class AppearanceUiContractTests
             }
         }
 
-        static bool IsPageTitle(XElement text) => string.Equals(text.Attribute("FontSize")?.Value, "28", StringComparison.Ordinal);
+        static bool IsPageTitle(XElement text) => string.Equals(text.Attribute("FontSize")?.Value, "{DynamicResource KoraSize28}", StringComparison.Ordinal);
         string GroupOf(XElement element) => element.Attribute(controls + "SettingsSearch.Group")!.Value;
     }
 
@@ -345,8 +345,8 @@ public sealed class AppearanceUiContractTests
         var document = XDocument.Load(Path.Combine(root, "src", "Kora", "SettingsView.axaml"));
         var expected = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["ResponseTimeoutSeconds"] = "ResponseWindowSettings.MinimumTimeoutSeconds",
-            ["PresenceTimeoutSeconds"] = "PresenceSettings.MinimumTimeoutSeconds",
+            ["ResponseTimeoutSecondsInput"] = "ResponseWindowSettings.MinimumTimeoutSeconds",
+            ["PresenceTimeoutSecondsInput"] = "PresenceSettings.MinimumTimeoutSeconds",
             ["PresenceSizePixels"] = "PresenceSettings.MinimumSizePixels",
             ["PresenceDotSizePercent"] = "PresenceSettings.MinimumDotSizePercent",
             ["PresenceDotDensityPercent"] = "PresenceSettings.MinimumDotDensityPercent",
@@ -369,16 +369,16 @@ public sealed class AppearanceUiContractTests
 
     [Theory]
     [InlineData("Application theme", "ResetThemeCommand", "SelectedItem", "ThemeMode")]
-    [InlineData("Reading text size", "ResetReaderTextScaleCommand", "Value", "ReaderTextScalePercent")]
+    [InlineData("App text size", "ResetReaderTextScaleCommand", "Value", "ReaderTextScalePercentInput")]
     [InlineData("Reduced motion", "ResetReducedMotionCommand", "IsChecked", "IsReducedMotionEnabled")]
     [InlineData("Response visibility", "ResetResponseAlwaysVisibleCommand", "SelectedItem", "SelectedResponseVisibility")]
-    [InlineData("Hide responses after", "ResetResponseTimeoutCommand", "Value", "ResponseTimeoutSeconds")]
+    [InlineData("Hide responses after", "ResetResponseTimeoutCommand", "Value", "ResponseTimeoutSecondsInput")]
     [InlineData("Keep responses on top", "ResetResponseWindowTopmostCommand", "SelectedItem", "SelectedResponseTopmost")]
     [InlineData("Escape hides Kora", "ResetEscapeHidesKoraCommand", "SelectedItem", "SelectedEscapeHides")]
     [InlineData("Conversation side", "ResetConversationSideCommand", "SelectedItem", "SelectedConversationSide")]
     [InlineData("Show presence", "ResetPresenceDisplayCommand", "IsChecked", "IsPresenceDisplayEnabled")]
     [InlineData("Animation mode", "ResetPresenceRendererCommand", "SelectedItem", "SelectedPresenceRenderer")]
-    [InlineData("Presence timeout", "ResetPresenceTimeoutCommand", "Value", "PresenceTimeoutSeconds")]
+    [InlineData("Presence timeout", "ResetPresenceTimeoutCommand", "Value", "PresenceTimeoutSecondsInput")]
     [InlineData("Presence size", "ResetPresenceSizeCommand", "Value", "PresenceSizePixels")]
     [InlineData("Dot size", "ResetPresenceDotSizeCommand", "Value", "PresenceDotSizePercent")]
     [InlineData("Dot density", "ResetPresenceDotDensityCommand", "Value", "PresenceDotDensityPercent")]
@@ -428,8 +428,8 @@ public sealed class AppearanceUiContractTests
         var document = XDocument.Load(Path.Combine(root, "src", "Kora", "SettingsView.axaml"));
         foreach (var binding in new[]
         {
-            "ThemeMode", "ReaderTextScalePercent", "IsPresenceDisplayEnabled",
-            "ResponseTimeoutSeconds", "PresenceTimeoutSeconds", "PresenceSizePixels",
+            "ThemeMode", "ReaderTextScalePercentInput", "IsPresenceDisplayEnabled",
+            "ResponseTimeoutSecondsInput", "PresenceTimeoutSecondsInput", "PresenceSizePixels",
             "PresenceDotSizePercent", "PresenceDotDensityPercent", "PresenceMovementSpeedPercent",
             "IsPresenceSpeechScalingEnabled", "PresenceSpeechScaleAmountPercent",
             "SelectedPresenceRenderer",

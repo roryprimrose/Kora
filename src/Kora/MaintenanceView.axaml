@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Kora.Controls">
   <StackPanel Spacing="14">
-      <TextBlock Text="App updates" FontSize="24" FontWeight="SemiBold" />
+      <TextBlock Text="App updates" FontSize="{DynamicResource KoraSize24}" FontWeight="SemiBold" TextWrapping="Wrap" />
       <controls:NamedTextBlock Text="{Binding CurrentVersion, StringFormat='Running version: {0}'}"
                  AutomationProperties.Name="Running Kora version" />
       <controls:NamedTextBlock Text="{Binding Status}" TextWrapping="Wrap"
@@ -30,7 +30,7 @@
                 AutomationProperties.Name="Snooze this version for 24 hours" />
       </StackPanel>
       <Separator />
-      <TextBlock Text="Update checks" FontSize="20" FontWeight="SemiBold" />
+      <TextBlock Text="Update checks" FontSize="{DynamicResource KoraSize20}" FontWeight="SemiBold" TextWrapping="Wrap" />
       <CheckBox Content="Check for updates on GitHub at startup and regularly"
                 IsChecked="{Binding NetworkEnabled}" controls:SettingApply.Command="{Binding SavePreferencesCommand}"
                 AutomationProperties.Name="Check for updates on GitHub at startup and regularly" />
@@ -39,14 +39,14 @@
                 AutomationProperties.Name="Include beta releases" />
       <TextBlock Text="Hours between checks (1 to 168)" />
       <controls:WholeNumberUpDown Value="{Binding CheckIntervalHours}" Minimum="1" Maximum="168" Increment="1"
-                     FormatString="0" AllowSpin="True" Width="140" HorizontalAlignment="Left" controls:SettingApply.Command="{Binding SavePreferencesCommand}"
+                     FormatString="0" AllowSpin="True" MinWidth="96" HorizontalAlignment="Left" controls:SettingApply.Command="{Binding SavePreferencesCommand}"
                      AutomationProperties.Name="Update check interval in whole hours from 1 to 168" />
       <TextBlock Text="A new interval starts after the next successful check." TextWrapping="Wrap" />
       <controls:NamedTextBlock Text="{Binding PreferencesStatus}" TextWrapping="Wrap"
                  AutomationProperties.Name="Saved update settings status" AutomationProperties.LiveSetting="Polite" />
       <TextBlock Text="Update checks happen quietly: Kora doesn't open windows, take focus, play sounds, use the microphone, call a model or install anything on its own. Only your check settings are kept after a restart; reviews and reminders aren't." TextWrapping="Wrap" />
       <Separator />
-      <TextBlock Text="Install an update" FontSize="20" FontWeight="SemiBold" />
+      <TextBlock Text="Install an update" FontSize="{DynamicResource KoraSize20}" FontWeight="SemiBold" TextWrapping="Wrap" />
       <TextBlock Text="To install the release shown above, review it, then approve and run its installer below. To install a different newer version instead, enter its number, such as 1.2.3-beta7, and choose Check this version. Beta versions are available only when Include beta releases is on."
                  TextWrapping="Wrap" />
       <TextBox Text="{Binding RequestedVersionText}" PlaceholderText="Version number, such as 1.2.3"

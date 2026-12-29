@@ -224,6 +224,7 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
                 + $"{LocalFileRetrievalPolicy.MaximumQueryUtf8Bytes} UTF-8 bytes / {LocalFileRetrievalPolicy.MaximumTerms} unique terms maximum",
         };
         queryBox = query;
+        SearchClear.Attach(query, folder ? "Clear folder search" : "Clear file search");
         AutomationProperties.SetName(query, folder ? "Search only this exact complete admitted local folder revision"
             : "Search only this exact admitted local file revision");
         var results = new NamedTextBlock { TextWrapping = TextWrapping.Wrap };

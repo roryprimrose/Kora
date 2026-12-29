@@ -50,16 +50,16 @@ public sealed class ButtonThemeTests
                 var choiceBorder = InputBorder(choice, "Background");
                 foreach (var border in new[] { textBorder, choiceBorder })
                 {
-                    border.CornerRadius.Should().Be(new CornerRadius(7));
+                    border.CornerRadius.Should().Be(new CornerRadius(4));
                     border.BorderThickness.Should().Be(new Thickness(1));
                     ColorOf(border.Background).Should().Be(ResourceColor(window, "KoraSurfaceBrush"));
                     ColorOf(border.BorderBrush).Should().Be(ResourceColor(window, "KoraBorderBrush"));
                 }
-                text.Bounds.Height.Should().Be(32);
-                choice.Bounds.Height.Should().Be(32);
-                text.Padding.Should().Be(new Thickness(10, 4));
-                choice.Padding.Should().Be(new Thickness(10, 4));
-                unstyled.CornerRadius.Should().NotBe(new CornerRadius(7), "the input styling is opt-in, not a global change");
+                text.Bounds.Height.Should().Be(24);
+                choice.Bounds.Height.Should().Be(24);
+                text.Padding.Should().Be(new Thickness(4, 0));
+                choice.Padding.Should().Be(new Thickness(4, 0));
+                unstyled.CornerRadius.Should().NotBe(new CornerRadius(4), "the activity border is opt-in");
                 var watermarks = text.GetVisualDescendants().OfType<TextBlock>().Where(block =>
                     string.Equals(block.Text, "Optional words", StringComparison.Ordinal) && block.IsEffectivelyVisible).ToArray();
                 watermarks.Should().NotBeEmpty();

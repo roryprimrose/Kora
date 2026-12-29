@@ -38,6 +38,7 @@ internal sealed partial class LocalFilePreviewView
                 + $"{LocalFileRetrievalPolicy.MaximumQueryUtf8Bytes} UTF-8 bytes maximum",
         };
         findQuery = query;
+        SearchClear.Attach(query, "Clear file Find");
         AutomationProperties.SetName(query, "Literal Find in the currently displayed exact original file only");
         query.PropertyChanged += (_, args) =>
         {

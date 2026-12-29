@@ -13,7 +13,7 @@ Want Enter to add a new line instead of sending? Turn off [Enter sends the messa
 
 ## Find a conversation and its actions
 
-Choose **New session** from the tray to start a fresh Chat. To return to an existing one, open **Sessions** and use **Search by name or ID**. That searches the list, not messages. To find something you said, [search message content](#find-content-across-conversations) instead.
+Choose **New session** from the tray to start a fresh Chat. To return to an existing one, open **Sessions** and [search for words in the title or conversation](#find-content-across-conversations).
 
 The tinted row shows which conversation you've selected. A **bold name** means Kora hasn't yet shown its newest reply at the bottom of the conversation. Bring the unlocked window to the front and scroll to the end, or choose **New messages** when available. Selecting the row, listening or marking the reply reviewed doesn't by itself clear the bold text. Showing the reply doesn't mark it reviewed.
 
@@ -26,7 +26,7 @@ In compact Chat, choose **Open the workbench** first. In the conversation, open 
 - In **What Kora uses to answer**, **Memories...** lets you inspect what Kora remembers. Saving a memory doesn't automatically share it. [Review what to include](reviewed-context.md) for one answer.
 - In the same group, choose **Instructions for this conversation...** for ongoing guidance or **Use an instruction once...** for a single message. **Use earlier messages...** and **Combine messages, instructions and memories...** let you review the sources before sending.
 - Choose **Knowledge source...** in that group to [link a knowledge source](knowledge-sources.md#keep-one-knowledge-source-with-a-conversation).
-- **Review unsent message once...** shows the exact request before sending. **Discard unsent message...** asks before removing just this conversation's text.
+- **Discard unsent message...** asks before removing just this conversation's text.
 - **How long to keep this conversation...** shows the current retention information. Review any new dates and immediate consequences before confirming. This doesn't change [how long audit records are kept](settings.md#future-only-audit-retention).
 - In **Activity**, choose **Read activity** to see recorded work and decisions. Opening the tab doesn't load them. Each entry shows what happened, such as **Request finished** or **Question answered**, and its entry number. Entries don't show times. If text is missing, removed or too large to show, the entry says so. You can also **Check work**, **Review answers** or manage notices. Below these, set apart: **Stop all work...** reviews work in every conversation and leaves Kora open. **Stop work and delete this conversation...** is a separate destructive review for this conversation only. Nothing stops or is deleted until you confirm.
 
@@ -127,9 +127,12 @@ Drag the assistant name in the header to move it. **Hide** dismisses presentatio
 without answering or rejecting anything; tray/Show sessions brings it back.
 
 The left pane lists a bounded page of Active and Done sessions. Select **+**
-(New session) to start a session in place: Kora creates an empty Active session named
-"New session" and opens it, ready to type. Your other sessions' unsent messages are
-kept. Separate **Active** and **Done** headings replace the sidebar's lifecycle
+(New session) and start typing straight away. Kora keeps your other sessions'
+unsent messages separate. You can send once the new Active session opens.
+If it doesn't open, copy your text before choosing **Discard text** or leaving
+the view. Kora doesn't save that text or move it to another session.
+
+Separate **Active** and **Done** headings replace the sidebar's lifecycle
 dropdown. The groups
 apply to this bounded page, not all saved sessions. The smaller, muted group
 headings have their own chevrons and hover areas, separate from session rows.
@@ -143,8 +146,8 @@ search results or the page. Headings are not sessions and do not count in spoken
 session numbers. Opening a session still works when its group is closed;
 automatic selection, refresh and private-access changes do not reopen it or
 overwrite your choices.
-The search button opens message search. Select **Search by name or ID** to search
-the session list instead. When there are more sessions, choose **Next page**
+Choose **Search sessions** to search titles and saved content together.
+When browsing without a search, choose **Next page** if available
 below the list to see them. The list updates itself
 when any session is added, renamed, finished, resumed or removed, including by
 voice or another window, and the open session stays in it. Background progress
@@ -175,29 +178,44 @@ Hover over a session or focus it with the keyboard. Choose the **Mark done**
 tick to move an Active session to Done, or **Restore session** to move it back
 to Active. You can also use the row menu without opening the session. To finish
 the conversation you have open, choose **More session actions > Mark session done**
-in Chat. An open Done conversation shows **Restore session** above its messages.
+in Chat. An open Done conversation shows **Restore session** above its messages
+and hides the message box and **Send**, so there's more room for history. You
+can still view the model and attachments.
 
-Marking a session done keeps its history and ends its session permissions.
+**Mark done stops the current answer and cancels messages waiting to send in
+that session without asking again.** It waits for the work to stop. It doesn't
+undo actions already taken or stop other sessions. The messages and their
+cancellation records stay in the conversation.
+
+Marking a session done ends its session permissions and closes questions and
+Details prompts without answering them or granting permission.
 You can still read it without restarting its retention clock. Restoring it
-lets you edit messages again. It doesn't rerun work or restore approvals.
+lets you edit messages again. It doesn't reopen questions, rerun work or restore approvals.
 
 You can mark a session done with an unsent message. The message stays with
-that session. It isn't sent or shown in another conversation. Choose
+that session. It isn't sent or shown in another conversation, or while the
+session is Done. Choose
 **Restore session** to edit it again, even if you closed Kora while the session was Done.
 
 If you see **The request timed out.**, Kora didn't get an answer in time.
 Kora tries to stop work on that request. It doesn't stop your other requests
 or undo actions already taken.
 
-You don't need to retry a timed-out request to mark the session done
-or restore it. Kora must be able to verify that the request stopped and that
-it didn't send an action that could change anything. Some older requests
-don't have that record. The timeout stays in the conversation. Sending a new
-message, deleting the session and automatic cleanup still have separate checks.
+You don't need to retry a past request to mark the session done, restore it
+or review deletion. Kora checks the saved records, including older conversations.
+The timeout or cancellation stays in the history until you delete the session.
+
+If GitHub Copilot didn't return a confirmed reply, the request may still have
+reached the model. Kora checks for remaining work automatically. When it's safe
+to continue, type a **different** message and choose **Send**. Kora won't
+resend the earlier request or include it in the new message. You can also mark
+the recovered session done or delete it directly. You don't need to open
+Activity first.
 
 If the session stays Active, check the message below the list. Open the session
-you tried to finish, even if a different conversation is showing. Answer any
-pending questions. Choose **More session actions > Activity > Check work** to
+you tried to finish, even if a different conversation is showing. If the
+waiting messages changed, check them before choosing **Mark done** again.
+Choose **More session actions > Activity > Check work** to
 inspect unfinished or uncertain requests. Checking doesn't stop work or clear
 an uncertain outcome.
 
@@ -249,30 +267,6 @@ Chat window, shows **N other sessions need you**; select it to open the next one
 Opening a session clears its finished-reply mark; a waiting question stays marked
 until it is answered or cancelled. The mark records only which session, not content.
 
-To find a conversation by name, select **Search by name or ID**, choose a partial
-name search, enter part of the name and choose **Search** or press Enter.
-Names are case-sensitive. Editing the name alone doesn't search messages.
-Enter the exact text you want to match: names must be nonblank, single-line NFC
-text without control/format characters or surrounding whitespace, at most 120
-Unicode scalars / 480 UTF-8 bytes. Invalid input stays visible without truncation
-or normalization; Search is unavailable.
-
-**Next page** continues the search, even when a page has no
-matches but more rows remain. **Stop** cancels a search in progress;
-late results cannot replace the page. **Clear** or Escape retires the search
-without reading and returns to the ordinary list. Changing the
-query retires captured spoken positions, and replacing a search page retires
-its old selection when it is no longer present. No matching session is selected
-or resumed automatically, and searching never reads conversation bodies.
-Unsent messages stay with their original conversations.
-
-With focus in the name or ID search controls in **Sessions**, say `Kora, search session list`, `Kora, next session list search`, `Kora, cancel session list search` or `Kora, clear session list search` (use your configured assistant name). These commands use the visible search and filters.
-Kora describes the effect before acting and speaks only a result count, never queries, names or results. Clearing an applied search closes its results and reloads the list; failure or cancellation may also reload it. The usual automatic selection may then open a conversation or start a new one. Clearing an idle search that has not been applied only clears it.
-Clear and Cancel completion confirms the action, not the reloaded page or automatic selection. A reload does not invalidate this count-free completion; focus and privacy must still remain valid. Search and Next counts require the result page to remain current.
-Voice can cancel or clear a search started on screen, and **Stop** or **Clear** can stop a voice-started search.
-Missing, ambiguous or changed focus refuses without choosing another surface. These commands are separate from [All work metadata voice search](windows-and-tray.md#questions-and-permission-requests-in-other-sessions).
-Keeping voice attribution during list recovery does not add voice commands for these controls.
-
 The session list shows your conversations. Kora also keeps records of its own
 settings changes, such as **Startup at sign-in** or **Instructions**, in internal
 sessions; those, and any unnamed session, aren't listed unless they hold
@@ -296,10 +290,29 @@ Type Markdown in the message box. Choose **Preview** to see the formatting as
 you type, or choose it again to hide the preview. Use **Shift+Enter** for a new
 line. Previewing doesn't send or change your message.
 
-Chat formats your questions and the answers. Try `**bold**`, `*italic*`, a
-heading starting with `# `, a list starting with `- `, or a code block between
-lines of three backticks. Links don't open, and Chat doesn't load images.
-If Chat can't format a message, it shows the original text instead.
+Preview, sent messages and completed answers show Markdown. While an answer
+is still arriving, you see plain text. Try `**bold**`, `*italic*`, a heading
+starting with `# `, a list starting with `- `, a quote starting with `> ` or
+a code block between lines of three backticks. Use two tildes on each side
+of words to strike them out. Task lists show **Checked** or **Unchecked**;
+they don't create tasks or change their status.
+
+To make a table, leave a blank line before and after it. Use the same number
+of cells in each row. For example:
+
+1. Type `| City | State |` for the column names.
+2. On the next line, type `| --- | --- |` to separate the names from the data.
+3. On the next line, type `| Seattle | Washington |`.
+
+Scroll sideways to read wide tables. Keep each table to 8 columns and 32 rows
+including the header, with at most 128 cells across the message and 2,048
+UTF-8 bytes per cell. If Chat can't format the message, it shows the original
+text instead.
+
+Links and web addresses don't open. HTML and image references stay as text.
+Chat shows Mermaid code without drawing it. To draw a supported diagram in
+an answer, open **Details** and choose **Render selected Mermaid diagram**
+([Read diagrams](diagrams.md)).
 
 To run a Kora command from the session, start the message with `/` or the assistant
 name, for example **Kora, what version are you running**. Kora runs the command
@@ -381,9 +394,9 @@ explicit cancellation/rejection controls to stop an operation.
 In a narrow Workbench, **Sessions** opens navigation without selecting a
 conversation. Its **Conversation** control returns to the conversation.
 An explicitly opened Details reader uses the main reading area rather than
-placing two unreadable panes side by side. **Conversation** releases Details and returns
-to the same unsent composer; **Show details** explicitly reopens an eligible
-source. Resizing and switching views never submit text or read another session.
+placing two unreadable panes side by side. Choose **Conversation** or the
+**Hide details** icon in the title bar to return without losing unsent text.
+Resizing and switching views never submit text or read another session.
 
 The Workbench has a vertical activity rail of icons with tooltips. At the top are
 **Sessions**, **Customizations**, **Permissions** and **Audit**.
@@ -463,13 +476,15 @@ expansion does not add model availability or permissions.
 
 ## Retry a message in this chat
 
-Choose **Retry** beside an eligible message. Check the original prompt, the
-current model, the earlier context included and the number of later messages
-that will leave this chat. Choose **Retry message** to make one new attempt, or
-**Cancel** to change nothing. Your unsent text is kept.
+Choose **Retry** below your message to send the same text again. To change it,
+choose **Edit**, change the text in the separate box and choose **Review changes**.
+Check the message, current model, earlier context and number of later messages.
+Choose **Retry message** or **Send edited message** to make one new attempt.
+**Cancel** changes nothing. Your unsent message stays in the usual message box.
 
-Retrying an older prompt removes later messages from the active chat and future
-model context, not from private history or audit. It does not restore files or
+Once Kora accepts the replacement, it removes the old answer and all later
+messages from the active chat and future model context, even if the new attempt
+fails. Private history and audit stay unchanged. This does not restore files or
 undo external actions. Old tool calls, approvals and clarification answers are
 not replayed; any new repeated action needs its own fresh review.
 
@@ -627,36 +642,30 @@ The Workbench opens a Details pane beside the conversation and composer;
 it does not open another session-result window or repeat the task.
 Each message link opens that exact original or answer, including earlier results.
 
-Drag the divider to resize both panes, or focus it and use the arrow keys.
-**Expand details** gives the result more reading width while keeping the
-conversation and composer visible. **Restore split** returns to the previous
-split, even after adjusting the divider while expanded. These native buttons
-also work with Enter/Space. They keep the same source, selection and Find
-without rereading or rerunning anything, and do not resize the window.
-Hiding, replacing the result or switching sessions discards the temporary
-expansion and keeps the ordinary split.
+When both panes fit, drag the divider or focus it and press Left or Right.
+This keeps your selection and Find results. In a narrow window, Details uses
+the full reading area instead.
 
-**Hide details** or the reader's Escape
-closes the content, not the conversation or unsent text. **Show details** restores
-the last explicitly chosen available item after fresh admission, or offers a
-chooser. It is disabled until the selected session has observed available details;
-selecting metadata alone does not read result bodies. Reading positions and the
-split are memory-only. The minimum side-by-side window width is 1040; a smaller
-display work area reports Details unavailable rather than hiding the composer.
+To hide the pane, choose **Hide details** in the title bar. It's the split-pane
+icon next to **Switch to the chat window** and appears only while Details is open.
+You can also focus it with Tab and press Enter or Space. This leaves the
+conversation and unsent text intact. To reopen a result, use its message link
+or type `show details`. Kora checks access again before showing the last
+available item you chose or offering a choice. Reading positions and the
+split are kept in memory only.
 
-Use the native **Back to conversation** button to return keyboard focus to the
-exact original-message or full-answer link that owns the open result. It reveals
-the Conversation tab and scrolls that link into view, leaving Details and its
-Find state open. **Hide details** (also `hide details` through the existing typed
-or current-name-activated route) returns focus to that same link when it is still
-on the observed page, otherwise to **Show details**. Escape retains the existing
-Show-details focus recovery. None of these controls sends input or reruns work.
-Back is unavailable with an explanation for the chooser, activity, evidence,
-current-response details or an origin no longer on the observed message page;
-it never selects another session, reads history or substitutes a newer message.
+Choose **x** on a document tab to close that document. Press **Escape** while
+reading to hide Details without removing the tab. In a narrow window, you can
+also choose **Conversation**.
+
+**Hide details** or `hide details` returns focus to the original message or
+answer link if it's still on the page. Otherwise, focus returns to the
+conversation. None of these actions sends your message or reruns work.
 
 In **More session actions > Logs and audit**, choose **Session logs** or
-**Session audit** to read records for this session only. They create separately labelled HOST
+**Session audit** to read records for this session only. Details show each
+event, the local time and the source. An approval doesn't mean the approved
+action ran. These commands create separately labelled HOST
 result links, not assistant answers. Up to eight bounded pages stay available on
 the observed page; opening an earlier link does not rerun its query. Source
 revalidation may retire changed, removed, due or unavailable content. Switching
@@ -788,19 +797,22 @@ The bounded reader validates original identity, revision and snapshot continuity
 
 ## Find content across conversations
 
-In expanded **Sessions**, choose **Search and filter sessions** and type in
-**Search all conversations**. The list filters automatically after a short pause.
+In expanded **Sessions**, choose **Search sessions** and type in
+**Search titles and content**. The list filters automatically after a short pause.
 Search includes all accessible retained Active and Done conversations, not just
-the current list page. It searches saved messages, model answers, commands, and
-Kora's reply titles and text. It does not search conversation names, unsent
+the current list page. It searches session titles, saved messages, model answers,
+commands and Kora's reply titles and text. It does not search session IDs, unsent
 messages, permission decisions or diagnostic records.
 
-Search matches whole words, ignoring case. Any entered word can match; it is
-not a phrase or partial-word search. Enter up to 32 words, no more than 256
+Type part of a word or a phrase. For example, `seattl` and `Att` both find
+`Seattle`. Kora ignores capital letters but matches spaces and punctuation as
+typed. There are no wildcards. Enter 1 to 32 words, no more than 256
 characters or 512 UTF-8 bytes, with no word longer than 64 characters. Invalid
 text keeps a red border and an explanation until you fix or clear it.
 
-Select a matching conversation. Kora checks the original saved source, shows
+Each conversation appears once, even when both its title and content match.
+Select a matching conversation. Kora checks the original saved source.
+If only the title matches, the conversation opens normally. For content matches, Kora shows
 **Match 1 of N**, and highlights and focuses the first occurrence. Use
 **Next match** and **Previous match**, or F3 and Shift+F3, to move through every
 occurrence in that conversation. The first and last matches disable the
@@ -809,10 +821,11 @@ text, rather than treating formatted Markdown positions as original offsets.
 Commands and replies can match even when the conversation has no messages.
 
 Typing does not switch or open a conversation. Selecting another conversation
-keeps each conversation's unsent message separate. **Clear**, **Cancel**, Escape
-in the search box, or collapsing the search clears its temporary query and
-matches, without changing the selected conversation or choosing another one.
-Clear restores your previous Active/All/Done filter. Closing Sessions or losing
+keeps each conversation's unsent message separate. Choose **Clear search** (×)
+inside the field to clear it and keep typing. You can also delete the search text,
+press Escape in the field or close search to stop searching and clear the results.
+This restores your previous filter without changing the selected conversation.
+Closing Sessions or losing
 private access clears the search too.
 
 If a saved source changes or disappears, Kora clears stale matches and explains
@@ -921,7 +934,7 @@ inspection and is not cleared by reading.
 
 **Discard unsent message...** requires confirmation and affects only that session's input. Closing the last conversation window saves every topic's unsent text without asking; it asks to discard only text it couldn't save. Privacy/ownership/session retirement revokes affected private text without saving.
 
-Deliberate Kora **Exit** and **Restart** save conversation input the same way. Definition editors have their own review. A separate affected-work review includes submitted running and pending requests in **every conversation**, even when the foreground composer is empty. **Cancel** leaves submitted requests unchanged and releases that review's dispatch hold. A fresh **Confirm** using the original input channel withdraws pending requests, stops running originals and waits for their actual resources before closing or restarting Kora. Uncertain release, failed audit/readback or changed input/private source prevents clean shutdown and shows a recovery message; stopped requests are not replayed and retained history/grants are not deleted.
+Deliberate Kora **Exit** and **Restart** save conversation input the same way. Definition editors have their own review. **Exit** doesn't ask about submitted requests: it withdraws waiting requests and stops running requests in **every conversation**, waits for their resources to stop, then closes. If stopping them fails or stalls, Kora keeps trying and shows "Closing: waiting for current requests to stop."; 10 seconds after it first tries to stop them, it closes anyway, and shutdown still stops those requests before Kora's process ends. A request that has already started stopping is always waited for. A request whose outcome couldn't be confirmed stays uncertain in its session and is shown as interrupted or unknown when Kora next starts; an earlier unconfirmed request never keeps Kora open. **Restart** keeps its affected-work review: **Cancel** leaves submitted requests unchanged and releases that review's dispatch hold, and a fresh **Confirm** using the original input channel stops the same requests before restarting. For Restart, uncertain release, failed audit/readback or changed input/private source prevents the restart and shows a recovery message. Stopped requests are never replayed and retained history/grants are not deleted. **Exit** also stops requests while your conversations are hidden. For **Restart**, show your conversations first, then choose **Restart** again.
 
 Mandatory privacy/ownership/session-lock retirement and application/OS-required shutdown do not wait to save or review. Text typed since the last save can be lost then, or on forced termination.
 
@@ -956,6 +969,13 @@ For a tool-free local stream, select **Local only** in Settings and disable the 
 **Clear waiting requests...** reviews every current never-dispatched request in this one Active conversation. Inspect the complete body-free identities, positions, count, expiry and impact, then independently choose **Clear waiting requests** or **Cancel pending-only review**. Review/cancel has no execution effects; separate confirmation retains original USER/task/audit history while running work continues.
 
 New arrivals, dispatch or changed source/authority require fresh review. Results enumerate actual per-entry known/unconfirmed outcomes and remaining host-lane work; an unknown receipt is not a durable all-clear or rollback. Existing dispatch holds remain independent. [Exact typed/activated review](commands-records-and-devices.md#clear-one-ordinary-conversations-pending-work) uses the same cancellation owner; the displayed native confirmation can preserve the original voice source without a new capture.
+
+### When a message has no reply
+
+- **Not sent** means Kora couldn't submit the message to the model. If GitHub Copilot couldn't start, check it in **Settings > Models** or choose another model. Your original message stays in the chat.
+- If Kora is still working, wait for the reply or choose **Stop**. A waiting message hasn't started yet.
+- If the result is uncertain, don't send the message again. Choose **Check work** to look for running and waiting requests. Choose **Reload messages** if shown to see saved replies. Finding no running work doesn't prove that the model never received the message.
+- When sending is held, check the waiting messages before choosing **Resume after a problem**. They may start when you resume. This doesn't repeat the failed request. If Kora can't confirm the send, the composer stays blocked to prevent a duplicate.
 
 Next dispatch requires the previous request's successful confirmed completion
 and physical resource closure, then current original session/source/provider/

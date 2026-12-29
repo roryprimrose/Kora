@@ -24,6 +24,11 @@ alone does not start automatic listening. Everything is processed on this PC;
 audio is never sent anywhere.
 
 - The wake word only works while the assistant name is **Kora**.
+- If the speech data passed its checks but Kora couldn't finish reviewing
+  your choice, the change wasn't saved. Keep **Settings** open and select
+  **Listen for "Kora"** again. You don't need to remove the speech data.
+- If Kora can't confirm whether automatic listening is on, check **Settings >
+  Readiness** before changing it again. You can still type.
 - Each time Kora starts with the setting on, it checks the speech data first.
   Downloaded data is not yet verified for the new running app. Automatic capture
   waits for that check. If it fails, the saved choice stays selected but the

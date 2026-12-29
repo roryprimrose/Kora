@@ -1,7 +1,6 @@
 using Kora.Application.Configuration;
 using Kora.Application.Infrastructure;
 using Kora.Application.Presentation;
-using Kora.Core;
 using Kora.Core.Auditing;
 using Kora.Core.Configuration;
 using Kora.Core.Diagnostics;
@@ -104,7 +103,11 @@ public sealed partial class MainViewModel
                 Transcript = result;
                 PreserveSpokenResponseFailure("Windows rate result is in status; the complete interrupted response remains visual.");
             }
-            else { PresentResponse(AssistantState.Information, "Windows-native speech rate.", result, refreshOutput: false); }
+            else
+            {
+                PresentSettingResult(initiator, WindowsSpeechRateCommand.OptionId, command.Operation, change.Saved,
+                    "Windows-native speech rate.", result);
+            }
         }
         catch (ArgumentOutOfRangeException)
         {
@@ -115,7 +118,7 @@ public sealed partial class MainViewModel
                     Transcript = "Use one canonical Windows-native rate from -10 through 10. " + "Enter a whole-number Windows voice speed from -10 through 10. The invalid request changed no setting.";
                     PreserveSpokenResponseFailure("The invalid rate request changed no preference; the complete original response remains visual.");
                 }
-                else { ShowFailure("Choose a Windows-native integer rate from -10 through 10.", "Enter a whole-number Windows voice speed from -10 through 10. The invalid request changed no setting."); }
+                else { ShowSettingFailure(initiator, WindowsSpeechRateCommand.OptionId, "Choose a Windows-native integer rate from -10 through 10.", "Enter a whole-number Windows voice speed from -10 through 10. The invalid request changed no setting."); }
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException
@@ -128,7 +131,7 @@ public sealed partial class MainViewModel
                 Transcript = "Windows rate preference not confirmed. " + "The cause is unknown. No safe recovery is currently available from this message.";
                 PreserveSpokenResponseFailure("Windows rate preference was not confirmed; the complete interrupted response remains visual.");
             }
-            else { ShowFailure("Windows rate preference not confirmed.", "The cause is unknown. No safe recovery is currently available from this message."); }
+            else { ShowSettingFailure(initiator, WindowsSpeechRateCommand.OptionId, "Windows rate preference not confirmed.", "The cause is unknown. No safe recovery is currently available from this message."); }
         }
         finally
         {

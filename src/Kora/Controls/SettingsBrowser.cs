@@ -20,27 +20,13 @@ public sealed class SettingsBrowser : UserControl, IDisposable
 {
     private readonly TextBox search = new()
     {
-        PlaceholderText = "Search settings by ID, title, description or value",
-        MaxWidth = 440,
+        PlaceholderText = "Search settings",
+        MaxWidth = 300,
+        MinWidth = 0,
+        MinHeight = 26,
+        VerticalAlignment = VerticalAlignment.Center,
         HorizontalAlignment = HorizontalAlignment.Stretch,
         VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center,
-    };
-    private readonly Button clearSearch = new()
-    {
-        Name = "ClearSettingsSearch",
-        Content = "x",
-        Width = 28,
-        Height = 28,
-        MinWidth = 0,
-        MinHeight = 0,
-        Padding = new(0),
-        Margin = new(0, 0, 2, 0),
-        Background = Brushes.Transparent,
-        BorderThickness = new(0),
-        VerticalAlignment = VerticalAlignment.Center,
-        HorizontalContentAlignment = HorizontalAlignment.Center,
-        VerticalContentAlignment = VerticalAlignment.Center,
-        IsEnabled = false,
     };
     private readonly TreeView navigation = new();
     private readonly StackPanel pages = new() { Spacing = 16 };
@@ -72,9 +58,8 @@ public sealed class SettingsBrowser : UserControl, IDisposable
             Setters = { new Setter(ForegroundProperty, new DynamicResourceExtension("KoraForegroundBrush")) },
         });
         AutomationProperties.SetName(search, "Search settings");
-        AutomationProperties.SetName(clearSearch, "Clear settings search");
-        ToolTip.SetTip(clearSearch, "Clear settings search");
-        search.InnerRightContent = clearSearch;
+        AutomationProperties.SetHelpText(search, "Search by ID, title, description or value.");
+        SearchClear.Attach(search, "Clear settings search", button: new Button { Name = "ClearSettingsSearch" });
         AutomationProperties.SetName(navigation, "Settings sections");
         AutomationProperties.SetName(resultStatus, "Settings search results");
         search.Name = "SettingsFilter";
@@ -104,7 +89,6 @@ public sealed class SettingsBrowser : UserControl, IDisposable
         Content = layout;
         SizeChanged += OnSizeChanged;
         search.TextChanged += OnSearchChanged;
-        clearSearch.Click += OnClearSearch;
         navigation.SelectionChanged += OnSelectionChanged;
     }
 
@@ -204,7 +188,7 @@ public sealed class SettingsBrowser : UserControl, IDisposable
                 var labels = control.GetLogicalDescendants().OfType<TextBlock>().ToArray();
                 var text = labels
                     .Where(block => block.Classes.Contains("settings-title") || block.Classes.Contains("settings-description")
-                        || block.FontSize >= 18)
+                        || block.FontWeight == FontWeight.SemiBold)
                     .ToArray();
                 if (text.Length == 0) { text = labels.Take(2).ToArray(); }
                 if (control is TextBlock block) { text = [block]; }
@@ -315,7 +299,6 @@ public sealed class SettingsBrowser : UserControl, IDisposable
         foreach (var card in cardLayouts) { card.Dispose(); }
         cardLayouts.Clear();
         search.TextChanged -= OnSearchChanged;
-        clearSearch.Click -= OnClearSearch;
         navigation.SelectionChanged -= OnSelectionChanged;
         foreach (var entry in entries) { entry.Control.PropertyChanged -= OnEntryChanged; }
         foreach (var label in observedText) { label.PropertyChanged -= OnLabelChanged; }
@@ -332,15 +315,9 @@ public sealed class SettingsBrowser : UserControl, IDisposable
 
     private void OnSearchChanged(object? sender, TextChangedEventArgs args)
     {
-        clearSearch.IsEnabled = !string.IsNullOrEmpty(search.Text);
         ApplyFilter();
     }
 
-    private void OnClearSearch(object? sender, RoutedEventArgs args)
-    {
-        search.Text = string.Empty;
-        search.Focus();
-    }
     private void OnEntryChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
     {
         if (args.Property == SettingsSearch.NeedsAttentionProperty) { UpdateSectionWarnings(); }
@@ -389,7 +366,8 @@ public sealed class SettingsBrowser : UserControl, IDisposable
             // Route a new search once. Tree selection and live value changes only refresh its results.
             var newSearch = !string.Equals(appliedQuery, query, StringComparison.Ordinal);
             appliedQuery = query;
-            var exact = FindSetting(query);
+            var exact = FindSetting(query.Equals("Reading text size", StringComparison.OrdinalIgnoreCase)
+                ? "settings.appearance.theme-and-reading.reader-text-scale" : query);
             // Model settings moved in the tree, not in the public command and deep-link contract.
             var providerPath = query.Equals("settings.providers", StringComparison.OrdinalIgnoreCase)
                 || query.Equals("Providers", StringComparison.OrdinalIgnoreCase);

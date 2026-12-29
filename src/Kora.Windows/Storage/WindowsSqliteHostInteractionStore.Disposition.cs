@@ -38,7 +38,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
                 || message.Execution is null || task?.Request != running.Request
                 || !(dispatched || stopped) || ReadRun(connection, running.Request.TaskId) != runId)
             { throw new InvalidOperationException("The reviewed running task is no longer the exact current execution."); }
-            RequireDispositionIdle(connection, target.Authority.SessionId, null, running.Request.TaskId);
+            RequireDispositionIdle(connection, target.Authority.SessionId, null, running.Request.TaskId, WorkHoldCheck.ReviewedDeletion);
             var original = message with { Revision = 2, Outcome = null, Reason = null };
             var usage = ReadModelUsage(connection, target.Authority.SessionId, cancellationToken)
                 .SingleOrDefault(value => value.Provenance.Turn == original.Execution!.Turn);
@@ -63,7 +63,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             using var lease = database.AcquireReadLease(cancellationToken);
             using var connection = Open(created: false, cancellationToken);
             var target = RequireDispositionTarget(connection, session, expectedGeneration, expectedMetadataRevision);
-            RequireDispositionIdle(connection, session, null);
+            RequireDispositionIdle(connection, session, null, check: WorkHoldCheck.ReviewedDeletion);
             var preview = DescribeDisposition(connection, target, null, Guid.NewGuid());
             database.VerifyFiles();
             cancellationToken.ThrowIfCancellationRequested();
@@ -80,6 +80,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
     {
         ArgumentNullException.ThrowIfNull(preview);
         ArgumentNullException.ThrowIfNull(canControl);
+        var check = retentionReview is null ? WorkHoldCheck.ReviewedDeletion : WorkHoldCheck.Ordinary;
         var receipt = await RunHostMutationAsync(request, "session.disposition", (connection, transaction, intent, audit) =>
         {
             RequireFreshMetadataIntent(intent);
@@ -108,7 +109,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
                     || !stopped.PendingModelUsage && usage != stopped.ModelUsage)
                 { throw new InvalidOperationException("The inventoried original terminal model usage is absent or changed. Review again."); }
             }
-            RequireDispositionIdle(connection, request.SessionId, request.TaskId, preview.StoppedWork?.Target.Request.TaskId);
+            RequireDispositionIdle(connection, request.SessionId, request.TaskId, preview.StoppedWork?.Target.Request.TaskId, check);
             if (preview.ConfirmationId == Guid.Empty
                 || retentionReview is null
                     && preview != DescribeDisposition(connection, target, request.TaskId, preview.ConfirmationId, preview.StoppedWork))
@@ -146,7 +147,8 @@ public sealed partial class WindowsSqliteHostInteractionStore
                 DELETE FROM session_provider_baseline WHERE session_id=$id;
                 """, ("$id", Id(request.SessionId)));
             return new SessionDispositionReceipt(request.SessionId, removed.Generation, preview);
-        }, cancellationToken, canControl, requireIdle: preview.StoppedWork is null).ConfigureAwait(false);
+        }, cancellationToken, canControl, requireIdle: preview.StoppedWork is null,
+            check: check).ConfigureAwait(false);
         try
         {
             await Task.Run(() =>
@@ -220,18 +222,22 @@ public sealed partial class WindowsSqliteHostInteractionStore
         return new(row.Authority, metadata);
     }
 
-    private static void RequireDispositionIdle(SqliteConnection connection, HostId<SessionIdentity> session,
-        HostId<TaskIdentity>? control, HostId<TaskIdentity>? reviewedReplacementIntent = null)
+    private void RequireDispositionIdle(SqliteConnection connection, HostId<SessionIdentity> session,
+        HostId<TaskIdentity>? control, HostId<TaskIdentity>? reviewedReplacementIntent = null,
+        WorkHoldCheck check = WorkHoldCheck.Ordinary)
     {
-        if (HasWorkHold(connection, session, control, reviewedReplacementIntent, explicitLifecycle: false))
+        if (HasWorkHold(connection, session, control, reviewedReplacementIntent, check))
         {
-            throw new InvalidOperationException("Disposition is blocked by live, unresolved or Unknown work/questions. No work was abandoned.");
+            throw new InvalidOperationException(check == WorkHoldCheck.ExplicitLifecycle
+                ? "Session lifecycle is blocked by unresolved work or questions."
+                : "Disposition is blocked by live, unresolved or Unknown work/questions. No work was abandoned.");
         }
     }
 
-    private static bool HasWorkHold(SqliteConnection connection, HostId<SessionIdentity> session,
-        HostId<TaskIdentity>? control, HostId<TaskIdentity>? reviewedReplacementIntent, bool explicitLifecycle)
+    private bool HasWorkHold(SqliteConnection connection, HostId<SessionIdentity> session,
+        HostId<TaskIdentity>? control, HostId<TaskIdentity>? reviewedReplacementIntent, WorkHoldCheck check)
     {
+        if (check != WorkHoldCheck.Ordinary && liveControlSessions.Contains(session)) { return true; }
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT task_id FROM host_tasks WHERE session_id=$id AND state IN (0,1,7) AND task_id<>$control
@@ -246,8 +252,20 @@ public sealed partial class WindowsSqliteHostInteractionStore
         {
             while (rows.Read()) { blockers.Add(new(ParseId(rows.GetString(0)))); }
         }
-        return blockers.Any(id => ConversationTaskBlocks(connection, ReadTask(connection, id)!, explicitLifecycle: explicitLifecycle))
-            || ReadQuestions(connection, session).Any(q => q.Status == QuestionStatus.Pending);
+        foreach (var question in ReadQuestions(connection, session).Where(q => q.Status == QuestionStatus.Pending))
+        {
+            if (check is not (WorkHoldCheck.ExplicitLifecycle or WorkHoldCheck.ReviewedDeletion)
+                || question.SessionGeneration != RequireSession(connection, session).Authority.Generation)
+            { return true; }
+            var owner = ReadTask(connection, question.Key.Request.TaskId);
+            if (owner is null || !question.Key.Request.IsWithinIntent(owner.Request)) { return true; }
+            if (owner.IsTerminal) { continue; } // Unknown owners still need exact settlement below.
+            if (check == WorkHoldCheck.ReviewedDeletion && control is not null || question.DetailsOffer is null
+                || owner.State != HostTaskState.IntentRecorded || owner.Request != question.Key.Request
+                || !blockers.Remove(owner.Request.TaskId))
+            { return true; }
+        }
+        return blockers.Any(id => ConversationTaskBlocks(connection, ReadTask(connection, id)!, check: check));
     }
 
     private static long CountDispositionRows(SqliteConnection connection, string table, HostId<SessionIdentity> session)

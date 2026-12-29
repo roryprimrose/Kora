@@ -9,6 +9,7 @@ using Kora.Application.Diagnostics;
 using Kora.Application.Hosting;
 using Kora.Core.Hosting;
 using Kora.Core.Diagnostics;
+using Kora.Core.Interaction;
 using Kora.Core.Presentation;
 using Kora.Core.Storage;
 using Kora.Windows.IntegrationTests.Audio;
@@ -136,8 +137,8 @@ public sealed class SessionsHistoryDetailTests
                     .And.Contain(SessionHistoryKind.Decision).And.Contain(SessionHistoryKind.Question);
                 var expected = new Dictionary<SessionHistoryKind, string>
                 {
-                    [SessionHistoryKind.Gap] = "Missing activity. Some activity here can't be shown. Kora doesn't fill it in.",
-                    [SessionHistoryKind.Decision] = "Decision: shown.",
+                    [SessionHistoryKind.Gap] = "Missing activity.",
+                    [SessionHistoryKind.Decision] = "Shown for review.",
                     [SessionHistoryKind.Question] = "Question asked.",
                 };
                 for (var index = 0; index < viewer.HistoryRecords.Count; index++)
@@ -175,6 +176,10 @@ public sealed class SessionsHistoryDetailTests
                     "a real persisted dispatch-only row is shown");
 
                 var asked = viewer.HistoryRecords.First(record => record.Kind == SessionHistoryKind.Question);
+                ActivityRowText.Title(asked with { Kind = SessionHistoryKind.Answer, Decision = HostInteractionOutcome.Answered,
+                    AnswerChannel = RequestOrigin.LocalUi }).Should().Be("Answer given in Kora");
+                ActivityRowText.Title(asked with { Kind = SessionHistoryKind.Answer, Decision = HostInteractionOutcome.Approved,
+                    AnswerChannel = RequestOrigin.ActivatedVoice }).Should().Be("Answer given by voice; decision approved");
                 ActivityRowText.AccessibleName(asked with { Availability = SessionHistoryAvailability.Redacted, Question = null })
                     .Should().Be($"Question asked. Text removed. Only the type and outcome are kept. Entry {asked.Sequence}");
                 ActivityRowText.Note(asked with { Availability = SessionHistoryAvailability.Unavailable, Question = null })

@@ -81,8 +81,12 @@ internal sealed class EvidenceWindowController(
                 request.Issue, offerRecovery: false);
             return false;
         }
-        var failure = Open(() => request.IsCurrent, request.Issue?.PreferChoice == false
-            ? EvidenceSource.Log : EvidenceSource.AuthorityAudit);
+        var failure = Open(() => request.IsCurrent, request.Issue?.PreferChoice switch
+        {
+            true => EvidenceSource.Audit,
+            false => EvidenceSource.Log,
+            null => EvidenceSource.AuthorityAudit,
+        });
         if (failure is not null)
         {
             ReportOpenFailure(failure, request.Issue, request.OfferRecovery);
@@ -152,15 +156,15 @@ internal sealed class EvidenceWindowController(
                 model.Close();
                 main.LogSettingsFeedbackFailure(exception);
                 if (main.IsReaderTypographyUpdatePending)
-                { return "Wait for Reading text size to finish saving, then open Activity history from the workbench."; }
+                { return "Wait for App text size to finish saving, then open Activity history from the workbench."; }
                 var revision = windowRevision;
                 SettingsFeedbackActions? feedback = null;
-                feedback = new([new(ResponseActionKind.OpenSettings, "Check Reading text size",
+                feedback = new([new(ResponseActionKind.OpenSettings, "Check App text size",
                     "settings.appearance.theme-and-reading.reader-text-scale")],
                     () => !disposed && admitted() && access.CanInspect && main.CanRevealPrivatePresentation
                         && revision == windowRevision && ReferenceEquals(OpenFailureFeedback, feedback));
                 OpenFailureFeedback = feedback;
-                return "Activity history couldn't open. Check Reading text size in Settings > Appearance before opening Activity history again.";
+                return "Activity history couldn't open. Check App text size in Settings > Appearance before opening Activity history again.";
             }
             if (!admitted()) { CloseView(); return "The request changed. Open Activity history again from the workbench."; }
             viewOwner.Closed += OnOwnerClosed;
@@ -334,6 +338,7 @@ internal sealed class EvidenceWindowController(
             oldView.CloseRequested -= OnViewCloseRequested;
             oldView.DestinationChanged -= OnDestinationChanged;
             oldView.Dispose();
+            if (!oldView.RetiredReads.IsCompleted) { retiredViewOperations.Add(oldView.RetiredReads); }
             if (oldOwner is ResponseWindow workbench) { workbench.RemoveHostedView(oldView); }
         }
         if (oldWindow is { IsVisible: true }) { oldWindow.Close(); }

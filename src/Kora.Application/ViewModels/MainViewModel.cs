@@ -2558,8 +2558,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             }
             var conversationCurrent = await PrepareConversationShutdown(evidence);
             if (conversationCurrent is null) { return; }
-            using var submitted = await PrepareSubmittedWorkShutdown(Hosting.ApplicationLifecycleOperation.Exit, conversationCurrent, evidence);
-            if (submitted is null) { return; }
+            using var submitted = new ExitSubmittedWork();
+            if (!await PrepareExitSubmittedWorkAsync(submitted, conversationCurrent, evidence)) { return; }
             ExitReason SourceCurrent()
             {
                 var reason = evidence.ConversationCurrent();
@@ -2574,8 +2574,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 return;
             }
             evidence.Phase = ExitPhase.BeforeWorkJoinValidation;
-            if (!RequireConversationShutdownCurrent(SourceCurrent, evidence)) { return; }
-            if (!await JoinSubmittedWorkShutdown(submitted, evidence)) { return; }
+            // A stop review that lapsed during the editor question is prepared again by the join.
+            if (!RequireConversationShutdownCurrent(evidence.ConversationCurrent, evidence)) { return; }
+            if (!await JoinExitSubmittedWorkAsync(submitted, conversationCurrent, evidence)) { return; }
             await CloseVoluntaryOperationsAsync(evidence);
             evidence.Phase = ExitPhase.AfterOperationsValidation;
             if (!RequireConversationShutdownCurrent(evidence.ConversationCurrent, evidence)) { return; }

@@ -11,6 +11,7 @@
   </Application.Resources>
   <Application.Styles>
     <FluentTheme />
+    <StyleInclude Source="/Controls/DesktopTextStyles.axaml" />
     <Style Selector="Window">
       <Setter Property="FontFamily" Value="avares://Avalonia.Fonts.Inter/Assets#Inter" />
       <Setter Property="Background" Value="{DynamicResource KoraWindowBackgroundBrush}" />
@@ -19,7 +20,7 @@
     <StyleInclude Source="/Controls/ButtonStyles.axaml" />
     <StyleInclude Source="/Controls/SettingActionsButton.axaml" />
     <Style Selector="TextBlock.eyebrow">
-      <Setter Property="FontSize" Value="10" />
+      <Setter Property="FontSize" Value="{DynamicResource KoraSize10}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="{DynamicResource KoraAccentBrush}" />
       <Setter Property="LetterSpacing" Value="1.7" />
@@ -42,13 +43,13 @@
       <Setter Property="Padding" Value="18" />
     </Style>
     <Style Selector="TextBlock.settings-title">
-      <Setter Property="FontSize" Value="14" />
+      <Setter Property="FontSize" Value="{DynamicResource KoraSize14}" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector=":is(TextBlock).settings-description">
-      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontSize" Value="{DynamicResource KoraSize11}" />
       <Setter Property="Foreground" Value="{DynamicResource KoraMutedForegroundBrush}" />
-      <Setter Property="LineHeight" Value="16" />
+      <Setter Property="LineHeight" Value="{DynamicResource KoraSize16}" />
     </Style>
     <Style Selector="Border.markdown-divider">
       <Setter Property="Background" Value="{DynamicResource KoraDividerBrush}" />
@@ -67,7 +68,7 @@
       <Setter Property="Background" Value="Transparent" />
     </Style>
     <Style Selector="TabItem">
-      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontSize" Value="{DynamicResource KoraSize13}" />
       <Setter Property="Padding" Value="16,11" />
       <Setter Property="MinWidth" Value="178" />
       <Setter Property="HorizontalContentAlignment" Value="Left" />

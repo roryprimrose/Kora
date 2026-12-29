@@ -15,4 +15,10 @@ public sealed partial class SessionConversationService
 
     [LoggerMessage(4313, LogLevel.Warning, "Application work review refused: {Refusal}. No work was stopped.")]
     private static partial void LifecycleReviewRefused(ILogger logger, Kora.Application.Hosting.ApplicationLifecycleRefusal refusal);
+
+    [LoggerMessage(4314, LogLevel.Warning, "Exit continues past {Count} earlier request(s) with unconfirmed outcomes (unattributed: {Unattributed}); they stay unconfirmed and startup recovery records them without replay.")]
+    private static partial void ExitPastUnconfirmedEarlierWork(ILogger logger, int count, bool unattributed);
+
+    [LoggerMessage(4315, LogLevel.Warning, "Exit stopped current work after physical joins but an outcome is unconfirmed: {FailureType}; it stays unconfirmed for startup recovery without replay.")]
+    private static partial void ExitWithUnconfirmedOutcome(ILogger logger, string failureType);
 }

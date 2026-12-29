@@ -52,7 +52,7 @@ public sealed partial class SessionsConversationTests
                 var result = view.FindControl<TextBlock>("WorkCheckResult")!;
                 result.IsEffectivelyVisible.Should().BeTrue();
                 result.Text.Should().Contain("No running reply").And.Contain("No messages waiting")
-                    .And.Contain("doesn't confirm").And.Contain("Read activity");
+                    .And.Contain("Resume sending").And.NotContain("Read activity");
                 model.CanReleaseConversationDispatch.Should().BeTrue();
                 model.ComposerBody.Should().Be("unsent");
                 composed.Audit.Events.Count.Should().Be(audit);

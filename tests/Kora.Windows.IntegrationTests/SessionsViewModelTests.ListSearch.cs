@@ -93,27 +93,18 @@ public sealed partial class SessionsViewModelTests
     }
 
     [Fact]
-    public void NativeMetadataControlsBindExplicitModesBoundedContinuationAndNoTruncationSeparatelyFromHistory()
+    public void NativeSearchHasOneLiveFieldWithoutModesButtonsOrTruncation()
     {
         var source = Read("SessionInteractionView.axaml");
         var document = XDocument.Parse(source);
         var field = document.Descendants().Single(element => element.Name.LocalName is "TextBox"
-            && element.Attribute("Text")?.Value.Contains("ListQuery", StringComparison.Ordinal) == true);
+            && element.Attribute("Text")?.Value.Contains("ContentQuery", StringComparison.Ordinal) == true);
         field.Attribute("MaxLength").Should().BeNull();
-        field.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanEditListSearch}");
-        source.Should().Contain("ListSearchKinds").And.Contain("Browse").And.Contain("part of a name")
-            .And.Contain("a whole name").And.Contain("exact ID").And.Contain("case-sensitive")
-            .And.Contain("CanNextListSearch").And.Contain("including after zero matches")
-            .And.Contain("CanCancelListSearch").And.Contain("ClearListSearch")
-            .And.Contain("not message content").And.Contain("ContentQuery");
-        var code = Read("SessionInteractionView.ContentSearch.cs");
-        code.Should().Contain("SearchList.Click +=").And.Contain("model.SearchListAsync(next: true)")
-            .And.Contain("observedModel?.CancelListSearch()").And.Contain("observedModel?.ClearListSearch(); ListQuery.Focus();")
-            .And.Contain("ListQuery.KeyDown +=").And.Contain("CanSearchList: true");
-        var availability = document.Descendants().Single(element =>
-            string.Equals(element.Attribute("ItemsSource")?.Value, "{Binding ListNameAvailabilities}", StringComparison.Ordinal));
-        availability.Attribute("SelectedItem")!.Value.Should().Be("{Binding ListNameAvailability, Mode=TwoWay}");
-        availability.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanEditListSearch}");
+        field.Attribute("IsEnabled")!.Value.Should().Be("{Binding CanEditContentQuery}");
+        var search = field.Ancestors().Single(element =>
+            string.Equals(element.Attribute("IsVisible")?.Value, "{Binding #ToggleSessionSearch.IsChecked}", StringComparison.Ordinal));
+        search.Descendants().Where(element => element.Name.LocalName is "TextBox" or "CheckBox" or "ComboBox" or "Button" or "ToggleButton")
+            .Should().Equal(field);
         foreach (var name in new[] { "ListMinimumGeneration", "ListMaximumGeneration",
             "ListMinimumMetadataRevision", "ListMaximumMetadataRevision", "ListMinimumNameLength", "ListMaximumNameLength" })
         {

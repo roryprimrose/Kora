@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -12,6 +15,7 @@ using Kora.Core.Commands;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
+using Kora.Core.Interaction;
 using Kora.Core.Storage;
 using Kora.Windows.IntegrationTests.Storage;
 
@@ -19,6 +23,67 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionLifecycleSidebarTests
 {
+    [Fact]
+    public Task Mark_done_withdraws_only_the_details_prompt_and_leaves_the_answer_for_reviewed_row_deletion() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new Fixture(isolated: true, reopenedAccess: true);
+            await f.Initialize();
+            var target = f.Target;
+            var session = target.Authority.SessionId;
+            var store = f.Native.Interactions;
+            var token = f.Native.Token;
+            var original = await RetainAnswer(f, target, timeout: false);
+            var message = await store.ReadConversationMessageAsync(session, original.RequestId, token);
+            var answer = message.AssistantResponse!;
+            var prompt = new HostRequest(new(Guid.NewGuid()), session, new(Guid.NewGuid()), RequestOrigin.HostSystem);
+            var now = f.Native.Time.GetUtcNow();
+            HostQuestionRecord question;
+            using (HostActivity.BeginRoot(prompt, HostActivityLayer.Application, HostOperation.Presentation))
+            {
+                question = await store.AdmitDetailsOfferAsync(new(original, target.Authority.Generation, target.Metadata!.Revision.Value,
+                    message.Sequence, message.Revision, answer.Provenance.Turn.Value,
+                    Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(answer.Body))), Guid.NewGuid(), now, now.AddSeconds(60)),
+                    static () => true, token);
+            }
+            await f.Select(f.Other);
+            await MarkDone(f, target, menu: false);
+            await SettleList(f);
+            var done = await store.ReadMetadataAsync(session, token);
+            done.Authority.IsActive.Should().BeFalse(f.Model.Status);
+            f.Model.SelectedSessionRecord.Should().Be(f.Other);
+            f.Model.HasSessionDeleteReview.Should().BeFalse();
+            var closed = (await store.ReadQuestionsAsync(session, token)).Single();
+            closed.Key.Should().Be(question.Key.Next());
+            closed.Status.Should().Be(QuestionStatus.Cancelled);
+            closed.AnswerChannel.Should().BeNull();
+            (await store.ReadTaskAsync(session, prompt.TaskId, token))!.Task.State.Should().Be(HostTaskState.Cancelled);
+            (await store.ReadConversationMessageAsync(session, original.RequestId, token)).Should().Be(message);
+
+            // A newly visible answer has its own audited write. Settle it before taking a deletion inventory.
+            await f.Select(done);
+            f.Window.UpdateLayout();
+            await f.Model.OutputVisibilityOperation;
+            await f.Select(f.Other);
+            var row = f.Row(done);
+            row.Focus(NavigationMethod.Tab).Should().BeTrue();
+            var delete = row.GetVisualDescendants().OfType<Button>().Single(button => button.Classes.Contains("row-delete"));
+            delete.Focus(NavigationMethod.Tab).Should().BeTrue();
+            f.Window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            f.Window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            await f.Settle();
+            f.Model.HasSessionDeleteReview.Should().BeTrue(f.Model.Status);
+            f.Model.ConversationMessages.Should().ContainSingle().Which.Should().Be(message);
+            f.DeleteQuestion.FindControl<Button>("CancelSessionDelete")!.IsFocused.Should().BeTrue();
+            (await store.ReadHistoryAsync(session, null, 25, token)).Disposed.Should().BeFalse();
+            await f.Click("ConfirmSessionDelete");
+            await f.Settle();
+            (await store.ReadHistoryAsync(session, null, 25, token)).Disposed.Should().BeTrue(
+                "status: {0}; review: {1}; stale checks: {2}", f.Model.Status, f.Model.HasSessionDeleteReview, f.Logger.StaleChecks);
+            (await store.ReadMetadataAsync(f.Other.Authority.SessionId, token)).Should().Be(f.Other);
+            f.Admission.Calls.Should().Be(0);
+        });
+
     [Theory]
     [InlineData(SessionQueueState.Running, false)]
     [InlineData(SessionQueueState.Running, true)]

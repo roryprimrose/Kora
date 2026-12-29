@@ -13,7 +13,7 @@ public sealed partial class SpeechCaptionDisplayTests
     [InlineData(75)]
     [InlineData(100)]
     [InlineData(200)]
-    public async Task ConfirmedCaptionScaleIsContentOnlyAbsoluteAndKeepsNativeGeometryAndAccessibleLabels(int percent)
+    public async Task CaptionControllerAloneScalesOnlyContentAndKeepsNativeGeometryAndAccessibleLabels(int percent)
     {
         await HeadlessSession.RunAsync(() =>
         {
@@ -88,6 +88,7 @@ public sealed partial class SpeechCaptionDisplayTests
         {
             using var fixture = NativeUxTestFixture.Create(Path.GetTempPath(), silentCaption: true);
             await fixture.InitializeAsync();
+            using var typography = HeadlessTestApp.Typography.Bind(fixture.Main);
             fixture.Main.ReaderTextScalePercent = percent;
             await fixture.Main.AppearanceUpdate;
             Dispatcher.UIThread.RunJobs();
@@ -104,12 +105,19 @@ public sealed partial class SpeechCaptionDisplayTests
             body.Text.Should().Be(fixture.SilentSpeech!.ExactText);
             body.FontSize.Should().Be(baseline * percent / 100d);
             var identity = fixture.SilentSpeech.PlaybackId;
+            var display = window.FindControl<CaptionDisplaySelector>("CaptionDisplaySelector")!.FindControl<ComboBox>("DisplayChoice")!;
+            var pin = window.GetVisualDescendants().OfType<Button>().Single(control =>
+                AutomationProperties.GetName(control) is "Pin or unpin current speech text");
+            var pinSize = pin.FontSize * 100d / percent;
             await fixture.Main.ToggleSpeechCaptionPinCommand.ExecuteAsync();
             foreach (var scale in new[] { 200, 75, 100, percent })
             {
                 fixture.Main.ReaderTextScalePercent = scale;
                 await fixture.Main.AppearanceUpdate;
                 Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                pin.FontSize.Should().Be(pinSize * scale / 100d);
+                display.FontSize.Should().Be(14 * scale / 100d);
                 body.FontSize.Should().Be(baseline * scale / 100d);
                 body.Text.Should().Be(fixture.SilentSpeech.ExactText);
                 fixture.SilentSpeech.PlaybackId.Should().Be(identity);

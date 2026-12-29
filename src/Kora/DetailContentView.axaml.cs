@@ -45,7 +45,7 @@ public sealed partial class DetailContentView : UserControl
     public DetailContentView() => throw new InvalidOperationException("Use the explicit host-owned native detail route.");
 
     internal DetailContentView(DetailViewerState state, NativeDocumentResult result, DetailCopy copySource,
-        MainViewModel? typographyHost = null, Diagrams.IMermaidRenderer? mermaidRenderer = null)
+        MainViewModel? typographyHost = null, Diagrams.IMermaidRenderer? mermaidRenderer = null, bool showCloseButton = true)
     {
         this.state = state;
         this.copySource = copySource;
@@ -131,8 +131,7 @@ public sealed partial class DetailContentView : UserControl
         foreach (var control in renderedControls)
         {
             var text = control is NativeCodeBlock code ? code.Reader : control as TextBlock;
-            if (typographyHost is not null && text is not null
-                && (!result.IsFallback || !ReferenceEquals(control, renderedControls[0])))
+            if (typographyHost is not null && text is not null)
             {
                 NativeReaderTypography.Bind(text, typographyHost);
             }
@@ -142,13 +141,6 @@ public sealed partial class DetailContentView : UserControl
                 { NativeReaderTypography.Bind(cell, typographyHost); }
             }
             renderedDocument.Children.Add(control);
-        }
-        if (typographyHost is not null)
-        {
-            foreach (var codeReader in renderedDocument.GetVisualDescendants().OfType<NativeCodeBlock>())
-            {
-                if (codeReader.SelectionReader is { } selectionReader) { NativeReaderTypography.Bind(selectionReader, typographyHost); }
-            }
         }
         if (typographyHost is not null) { NativeReaderTypography.Bind(reader, typographyHost); }
         if (typographyHost is not null) { NativeReaderTypography.Bind(findSpan, typographyHost); }
@@ -216,6 +208,7 @@ public sealed partial class DetailContentView : UserControl
         Required<Button>("FirstMatch").Click += (_, _) => Find(SnapshotFindDirection.First);
         Required<Button>("CancelFind").Click += (_, _) => CancelLiteralFind(false);
         Required<Button>("ClearFind").Click += (_, _) => CancelLiteralFind(true);
+        SearchClear.Attach(search, "Clear Find query and match", () => CancelLiteralFind(true));
         Required<Button>("RevealMatch").Click += (_, _) => RevealLiteralMatch();
         Required<CheckBox>("FindHostToggle").IsCheckedChanged += (_, _) =>
             state.SetFindHost(Required<CheckBox>("FindHostToggle").IsChecked == true);
@@ -247,7 +240,9 @@ public sealed partial class DetailContentView : UserControl
                 }));
             DetachedFromVisualTree += (_, _) => typographyHost.UnbindLiteralFindVoice(this);
         }
-        Required<Button>("CloseDetail").Click += (_, _) => RequestClose();
+        var close = Required<Button>("CloseDetail");
+        close.IsVisible = showCloseButton;
+        if (showCloseButton) { close.Click += (_, _) => RequestClose(); }
         Required<Button>("CopyAll").Click += OnCopyRequested;
         Required<Button>("CopySource").Click += OnCopySourceRequested;
         Required<Button>("CopySelection").Click += OnCopySelectionRequested;

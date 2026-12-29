@@ -4,6 +4,10 @@ Use Settings to choose how Kora looks, listens, speaks and stores information.
 Opening a page or editing a field does not itself approve a download, an action
 or sending information to an AI service.
 
+When you change or reset a setting, the control shows the new value without a
+separate save notification. Kora tells you if it can't confirm the change or
+if you need to do anything else.
+
 If a dot appears on **Settings**, follow the **!** marks in the settings tree.
 Clear the search to see all affected sections. **Speech & audio > Input** shows
 what to do if your microphone is unavailable. **Models > GitHub Copilot** shows
@@ -44,6 +48,7 @@ Open Settings by:
 - entering **open settings** as a typed command.
 
 Search by words or a setting ID, for example `settings.appearance.startup.autostart`.
+Choose **Clear settings search** (×) inside the field to clear it and keep typing.
 An ID stays the same if its setting moves to a different section.
 Enter a whole leading path such as `settings.appearance.presence` to show that
 section only. `settings.readiness` opens Readiness. Old IDs no longer work;
@@ -347,7 +352,7 @@ option IDs and structured output.
 
 ### Review an assistant appearance suggestion
 
-In a local UI conversation, ask for a theme, native reader text scale or presence
+In a local UI conversation, ask for a theme, app text size or presence
 suggestion. An admitted model can answer with one exact `set settings.appearance.theme-and-reading.theme
 to dark` (also `system` or `light`) or `set settings.appearance.theme-and-reading.reader-text-scale to 125`
 suggestion, using the registered reader percentage range. For a less distracting
@@ -742,6 +747,10 @@ Sign-in and sign-out require your clicks. The `sign in settings.providers.defaul
 1. Under **For new chats**, open the model list. It shows the last available results grouped by provider. You can also choose a model on a provider's page.
 2. Select a model. If Kora needs a thinking level or conversation size, choose the missing options. Only a complete selection saves the provider and model together. Existing chats keep their choices.
 3. To remove the default, open the **For new chats** cog menu and choose **Clear default model for new chats**. This keeps each provider's saved options.
+
+Copilot and Ollama show models Kora first saw on this PC most recently at the top. Models found together appear in alphabetical order. If a model leaves the list and later returns, Kora treats it as new. These dates aren't release dates.
+
+When you choose Claude directly, the newest releases appear first. Retiring Claude models come after current ones. Models without a known date appear last in each group.
 
 Browsing, pinning, refreshing or signing in doesn't change the default. If pins can't be read, use **Reset pinned models** in the chat picker.
 

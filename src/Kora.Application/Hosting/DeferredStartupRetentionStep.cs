@@ -5,4 +5,5 @@ public enum DeferredStartupRetentionStep
     Sessions,
     Diagnostics,
     Audit,
+    EvidencePreparation,
 }

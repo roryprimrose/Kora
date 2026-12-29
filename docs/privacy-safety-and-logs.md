@@ -199,15 +199,20 @@ Session changes retire old choices and names. An exact selected filter remains
 selected without a stale name until you load the choices again.
 While a search is running, **Cancel search** stays available and a moving bar
 appears unless motion is reduced in Kora or Windows. The bar shows that the search
-is active, not how much time remains. Screen readers receive the search status
-without a repeated visible progress sentence. Result, failure and partial-search
-messages appear when the read finishes.
+is active, not how much time remains. Screen readers announce the search status.
+When you open **Application logs** from an audit record, Kora shows that it's
+checking saved activity. The first search can take longer with a large history.
+Choose **Cancel search** or **Back to results** to return to the selected audit
+record without waiting. Result, failure and partial-search messages appear
+when the read finishes.
 
 Times are local, with presets or a custom local date/time range. Results are newest first.
 Even a page with no matches may have **More records**. A partial search can't tell you
 that nothing happened. Each row explains what was requested, allowed, completed
 or failed without needing to select it. Known reasons and record limits stay
-in the row. Each row also shows its category and recorded result or severity.
+in the row. Each row shows its recorded result or severity and the category
+when Kora recognizes it. **Copy details** marks an unrecognized category as
+**Unknown** and lists the record's source separately.
 Screen readers announce each row by its statement, recorded result and local
 time, without record IDs or raw fields; its category and session icon are
 still read inside the row.
@@ -221,9 +226,22 @@ read the rest of that page; **More records** stays below the list for another pa
 Selecting a row does not open a pane that repeats its statement. There is no
 technical-reference expansion. Right-click a record, or focus it and press
 **Shift+F10** or the context-menu key, for that record's secondary actions.
-Diagnostic messages use supported,
-already-admitted named facts; missing or withheld values get an explicit
-unavailable-message explanation.
+When a diagnostic value is missing or private, Kora still names the step and
+result it can identify. For example, a local storage error doesn't need to show
+the file path. If Kora can't identify the event, it doesn't guess.
+An accepted message is waiting for processing, not proof that a model received it.
+An accepted cancellation can also leave work running. If the result is uncertain,
+open the conversation and choose **More session actions > Activity > Check work**
+before sending the request again. A time beside a startup or speech step measures
+that step, not the entire request.
+When you open **Application logs** from **Audit**, **Selected audit** shows
+the action, recorded result and any known reason. It doesn't count as another
+log record. **Step finished** can mean Kora recorded a denial, not that it
+allowed the action.
+For example, Kora can finish recording a failed speech input change. The change
+still failed. Check the **Starting record** for the result and any known reason.
+An unconfirmed review doesn't establish why it stopped or whether listening started.
+Check the current choice in **Settings > Speech & audio**. You can keep typing.
 Windows privacy observations show the recorded Windows session and microphone
 permission states. Microphone cleanup reports distinguish earlier recording
 from confirmed resource release; a check or observation is not permission to
@@ -543,8 +561,11 @@ task records. It is not general retained conversation, provider context or a
 work scheduler. Selection cannot authorize a reply or retarget an approval.
 Explicit Done/resume uses live ownership/privacy/call admission, exact fresh
 control intent and atomic authoritative lifecycle audit; a diagnostic
-projection is not that authority. Unknown/live work and unresolved questions
-remain blockers. Each transition advances generation, invalidates old scoped
+projection is not that authority. **Mark done** stops this session's answer and
+cancels its waiting messages without asking again. It keeps their history and
+closes questions without answering them. Unconfirmed stops and uncertain effects
+still prevent the change.
+Each transition advances generation, invalidates old scoped
 authority, preserves independent Perpetual records and replays nothing.
 No automatic archive, deletion, retention or export is added.
 Native **Create session** and **Rename selected session** store bounded

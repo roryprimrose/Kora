@@ -8,6 +8,7 @@ using Kora.Application.Hosting;
 using Kora.Application.Presentation;
 using Kora.Application.ViewModels;
 using Kora.Application.Voice;
+using Kora.Core.Auditing;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Core.Voice;
@@ -83,6 +84,57 @@ public sealed partial class MainViewModelTests
             model.IsPushToTalkVisible.Should().BeFalse();
         }
         finally { model.Dispose(); }
+    }
+
+    [Theory]
+    [InlineData("current", SecurityAuditOutcome.Succeeded)]
+    [InlineData("review-failed", SecurityAuditOutcome.Failed)]
+    [InlineData("settings-closed", SecurityAuditOutcome.Cancelled)]
+    public async Task Wake_on_confirms_only_the_current_review_on_the_UI_dispatcher(string scenario, SecurityAuditOutcome outcome)
+    {
+        var wake = CreateWakeWordFixture();
+        await using var configuration = wake.Fixture.InputConfiguration!;
+        await using var voice = wake.Voice();
+        await using var model = wake.Fixture.ViewModel;
+        wake.Fixture.VoiceConsent.Consent = true;
+        model.BindVoiceOwnershipGate(static () => true);
+        await model.InitializeAsync();
+        BindWakeWordSettings(model);
+        const string action = "configuration.speech-input-profile";
+        var dispatched = new AsyncLocal<bool>();
+        wake.Fixture.Audit.BeforeWrite = entry =>
+        {
+            if (entry is { ActionId: action, Outcome: SecurityAuditOutcome.Requested })
+            {
+                wake.Fixture.Dispatcher.BeforeInvoke = () => dispatched.Value = true;
+            }
+        };
+        model.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is not nameof(model.HasSpeechInputReview) || !model.HasSpeechInputReview) { return; }
+            if (!dispatched.Value) { throw new InvalidOperationException("A desktop subscriber requires UI access."); }
+            if (scenario is "review-failed") { throw new InvalidOperationException("Fixture presentation failure."); }
+            if (scenario is "settings-closed") { model.BindSpeechInputNativeLifetime(static () => false); }
+        };
+
+        await model.TurnWakeWordOnCommand.ExecuteAsync();
+
+        var events = wake.Fixture.Audit.Events.Where(entry => entry.ActionId is action).ToArray();
+        events.Select(entry => entry.Outcome).Should().Equal(SecurityAuditOutcome.Requested, outcome);
+        events[1].CorrelationId.Should().Be(events[0].CorrelationId);
+        model.HasSpeechInputReview.Should().BeFalse();
+        if (outcome == SecurityAuditOutcome.Succeeded)
+        {
+            configuration.Get().Effective!.Selection.Should().Be(SpeechInputProfileCatalogue.NativeWakeSelection);
+            model.IsWakeWordOn.Should().BeTrue();
+            wake.Stage.OpenCount.Should().Be(1);
+            return;
+        }
+        events[1].ReasonCode.Should().Be(scenario is "review-failed" ? "profile-review-unconfirmed" : "profile-selection-cancelled");
+        model.WakeWordStatus.Should().Contain("wasn't saved").And.Contain("Listen for \"Kora\"").And.NotContain("Fixture");
+        model.IsWakeWordOn.Should().BeFalse();
+        wake.Fixture.InputPreferences.Value.Should().BeNull();
+        wake.Stage.OpenCount.Should().Be(0);
     }
 
     [Fact]

@@ -2,6 +2,7 @@ using System.ComponentModel;
 
 using Avalonia;
 using Avalonia.Automation;
+using Avalonia.Collections;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
@@ -196,7 +197,14 @@ internal sealed partial class SessionInteractionView
             if (list.Items.Count == rows.Length
                 && list.Items.Cast<SessionWorkspaceEntry>().Zip(rows).All(pair => ReferenceEquals(pair.First, pair.Second)))
             { return; }
-            list.ItemsSource = rows;
+            // A fresh chat prepends one row. Keep the other realized rows and their templates intact.
+            if (list.ItemsSource is AvaloniaList<SessionWorkspaceEntry> existing && rows.Length == existing.Count + 1
+                && existing.Zip(rows.Skip(1)).All(pair => ReferenceEquals(pair.First, pair.Second)))
+            {
+                existing.Insert(0, rows[0]);
+                return;
+            }
+            list.ItemsSource = new AvaloniaList<SessionWorkspaceEntry>(rows);
         }
     }
 

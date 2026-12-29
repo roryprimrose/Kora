@@ -7,6 +7,10 @@ internal static class ConversationMessageStatus
 {
     private const string CheckWork = "Check work before sending another request.";
     private const string ReadActivity = "Read activity to check what happened.";
+    internal const string CopilotReplyUnconfirmed =
+        "GitHub Copilot didn't return a confirmed reply. The request may have reached the model.";
+    internal const string CopilotSessionUnavailable =
+        "Not sent. Kora couldn't start a GitHub Copilot session. Check GitHub Copilot in Settings > Models or choose another model.";
 
     // Host labels that conversation status writers put before a recovery sentence; anything else follows it.
     private static readonly string[] StatusLabels = ["", "Retry: ", "Your reply: "];
@@ -51,6 +55,9 @@ internal static class ConversationMessageStatus
             "The reply couldn't be verified. The outcome is unknown. " + Activity(route, CheckWork),
         ModelTurnOutcome.Unknown when message.Reason == ModelTurnReason.ToolResultRejected =>
             "The tool result couldn't be used. The outcome is unknown. " + Activity(route, CheckWork),
+        ModelTurnOutcome.Unknown when message.Reason == ModelTurnReason.ProviderOutcome
+            && message.Execution?.Selection.Provider == ModelProviderIdentity.Copilot =>
+            CopilotReplyUnconfirmed + " Don't resend this request.",
         ModelTurnOutcome.DeniedEgress => "Sending the requested data was blocked. " + Activity(route, ReadActivity),
         ModelTurnOutcome.Denied or ModelTurnOutcome.Unavailable => DescribeRefusal(message, route),
         _ => "The outcome of this request is unknown. " + Activity(route, CheckWork),
@@ -58,6 +65,17 @@ internal static class ConversationMessageStatus
 
     private static string DescribeRefusal(ConversationMessage message, ConversationActivityRoute route) => message.Reason switch
     {
+        ModelTurnReason.CopilotSessionUnavailable => CopilotSessionUnavailable,
+        ModelTurnReason.SavedAccountUnavailable or ModelTurnReason.ProviderSignInRequired =>
+            "The selected account isn't available. Check the sign-in for this service in Settings > Models.",
+        ModelTurnReason.ProviderCatalogueUnavailable or ModelTurnReason.ProviderCatalogueExpired =>
+            "Kora couldn't check the available models. Refresh the service in Settings > Models.",
+        ModelTurnReason.SavedModelChanged or ModelTurnReason.SavedOptionUnavailable =>
+            "The selected model or one of its options is no longer available. Choose an available model in this chat.",
+        ModelTurnReason.ProviderDisabled =>
+            "This AI service is turned off. Choose another model or check the service in Settings > Models.",
+        ModelTurnReason.SessionNotAdmitted or ModelTurnReason.HostAdmissionClosed =>
+            "Kora couldn't confirm permission to continue in this session. " + Activity(route, ReadActivity),
         ModelTurnReason.UnregisteredModel or ModelTurnReason.QualificationPending or ModelTurnReason.GenerationNotEnabled =>
             "The selected model wasn't available. Check the available models in Settings > Models.",
         ModelTurnReason.ProviderBusy => "The AI service was busy. " + Activity(route, "Check work to see what's running."),

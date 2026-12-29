@@ -281,7 +281,8 @@ public sealed partial class SessionsConversationTests
             Kora.Core.Scripts.IScriptHost? scriptHost = null,
             Action<Kora.Application.Scripts.ConversationScriptTool>? conversationScript = null,
             Func<ProviderProfileTuple, ProviderCapabilityCatalogue, ProviderProfileTuple?>? upgradeLegacyThinking = null,
-            ModelProviderSelection? localSelection = null, TimeProvider? contentSearchTime = null)
+            ModelProviderSelection? localSelection = null, TimeProvider? contentSearchTime = null,
+            ICopilotConversationToolAdmission? copilotToolAdmission = null)
         {
             var workspace = workspaceReader is null ? WindowsSqliteSessionWorkspaceTests.Service(f, Access)
                 : new SessionWorkspaceService(workspaceReader, new(f.Tasks), Access, NullLogger<SessionWorkspaceService>.Instance);
@@ -357,7 +358,7 @@ public sealed partial class SessionsConversationTests
                 webPageAction: pageTransport is null ? null : new(pageTransport, Audit),
                 mcpConfiguration: mcpConfiguration, mcpBroker: mcpBroker, mcpEffects: mcpEffects,
                 explicitTaskCoordinator: new(f.Tasks), metadataTool: metadataTool, conversationPageTool: pageTool,
-                conversationMcpTool: mcpTool, conversationScriptTool: scriptTool);
+                conversationMcpTool: mcpTool, conversationScriptTool: scriptTool, copilotToolAdmission: copilotToolAdmission);
             Conversation = conversation;
             if (management)
             {

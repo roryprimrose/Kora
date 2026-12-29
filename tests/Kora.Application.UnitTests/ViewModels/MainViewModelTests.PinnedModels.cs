@@ -425,18 +425,24 @@ public sealed partial class MainViewModelTests
         await f.ViewModel.RefreshProviderProfileCommand.ExecuteAsync();
 
         var group = f.ViewModel.ProviderModelGroups.Single(group => group.Service == ProviderService.Claude);
-        group.Other.Select(row => row.Model!.Id.Value).Should().Equal("exact-model", "compatible-model", "incompatible-model");
-        group.Other[0].Badges.Should().Be("Claude · For new chats");
-        f.ViewModel.SelectProviderModel(group.Other[1]);
+        group.Other.Select(row => row.Model!.Id.Value).Should().Equal("compatible-model", "exact-model", "incompatible-model");
+        var saved = group.Other.Single(row => row.IsCurrent);
+        saved.Model!.Id.Value.Should().Be("exact-model");
+        saved.Badges.Should().Be("Claude · For new chats");
+        f.ViewModel.SelectedProviderProfileModel.Should().BeSameAs(saved.Model);
+        var compatible = group.Other.Single(row => row.Model!.Id.Value is "compatible-model");
+        var incompatible = group.Other.Single(row => row.Model!.Id.Value is "incompatible-model");
+        f.ViewModel.SelectProviderModel(compatible).Should().BeTrue();
         (f.ViewModel.SelectedProviderProfileModel?.Id.Value, f.ViewModel.SelectedProviderReasoning?.Id.Value,
             f.ViewModel.SelectedProviderContext?.Id.Value).Should().Be(("compatible-model", "managed-effort", "managed-window"));
         f.ViewModel.CanSaveProviderProfile.Should().BeTrue();
-        f.ViewModel.ProviderModelGroups.Single(group => group.Service == ProviderService.Claude).Other[1].IsCurrent.Should().BeFalse();
-        f.ViewModel.SelectProviderModel(group.Other[2]);
+        f.ViewModel.ProviderModelGroups.Single(group => group.Service == ProviderService.Claude).Other
+            .Single(row => row.IsCurrent).Model.Should().BeSameAs(saved.Model);
+        f.ViewModel.SelectProviderModel(incompatible).Should().BeTrue();
         (f.ViewModel.SelectedProviderReasoning?.Id.Value, f.ViewModel.SelectedProviderContext?.Id.Value)
             .Should().Be(("other-effort", "other-window"));
 
-        f.ViewModel.ToggleProviderModelPin(group.Other[2]);
+        f.ViewModel.ToggleProviderModelPin(incompatible);
         f.ViewModel.ProviderModelGroups[0].Rows.Should().ContainSingle().Which.Model!.Id.Value.Should().Be("incompatible-model");
         f.ViewModel.ProviderModelPinStatus.Should().BeNull();
         f.ViewModel.ProviderModelSearch = "compatible";
@@ -614,7 +620,8 @@ public sealed partial class MainViewModelTests
 
         var group = f.ViewModel.ProviderModelGroups.Single(group => group.Service == ProviderService.Copilot);
         group.Other.Should().OnlyContain(row => row.Badges == "GitHub Copilot" && !row.CanPin);
-        f.ViewModel.SelectProviderModel(group.Other[0]).Should().BeTrue();
+        var exact = group.Other.Single(row => row.Model!.Id.Value is "exact-model");
+        f.ViewModel.SelectProviderModel(exact).Should().BeTrue();
         await f.ViewModel.ApplyProviderProfileCommand.ExecuteAsync();
         f.ProfilePreferences.Value!.Service.Should().Be(ProviderService.Claude);
 
@@ -637,7 +644,7 @@ public sealed partial class MainViewModelTests
         await f.ViewModel.ApplyProviderProfileCommand.ExecuteAsync();
         f.ProfilePreferences.Writes.Should().Be(1);
         f.ProfilePreferences.Value.Service.Should().Be(ProviderService.Copilot);
-        f.ProfilePreferences.Value.For(ProviderService.Copilot)!.Model.Should().Be(group.Other[0].Model!.Id);
+        f.ProfilePreferences.Value.For(ProviderService.Copilot)!.Model.Should().Be(exact.Model!.Id);
         f.ProfilePreferences.Value.For(ProviderService.Claude).Should().Be(ProviderProfileFieldConfigurationTests.BaseTuple(ProviderService.Claude));
     }
 
@@ -653,7 +660,9 @@ public sealed partial class MainViewModelTests
         f.ViewModel.HostedModelsEnabled = true;
         await f.ViewModel.PreferenceUpdate;
         await f.ViewModel.RefreshProviderProfileCommand.ExecuteAsync();
-        var stale = f.ViewModel.ProviderModelGroups.Single(group => group.Service == ProviderService.Claude).Other[1];
+        ChatModelRow ClaudeRow(string id) => f.ViewModel.ProviderModelGroups.Single(group => group.Service == ProviderService.Claude)
+            .Other.Single(row => string.Equals(row.Model?.Id.Value, id, StringComparison.Ordinal));
+        var stale = ClaudeRow("compatible-model");
         f.ViewModel.ToggleProviderModelPin(stale);
         f.ViewModel.ResetPinnedModels();
         f.ViewModel.ProviderModelPinStatus.Should().BeNull();
@@ -663,20 +672,22 @@ public sealed partial class MainViewModelTests
         f.ViewModel.BindPinnedModels(Pins(preferences));
         f.ViewModel.BindPinnedModels(Pins(preferences));
         f.ViewModel.ToggleProviderModelPin(new ChatModelRow(ProviderService.Claude, null, "App default", null, string.Empty, false, true));
-        f.ViewModel.SelectProviderModel(new ChatModelRow(ProviderService.Claude, null, "retired", null, "Unavailable", false, false, true, new("retired"), true));
+        f.ViewModel.SelectProviderModel(new ChatModelRow(ProviderService.Claude, null, "retired", null, "Unavailable", false, false, true, new("retired"), true))
+            .Should().BeFalse();
+        f.ProfilePreferences.Writes.Should().Be(0);
         await f.ViewModel.RefreshProviderProfileCommand.ExecuteAsync();
-        f.ViewModel.SelectProviderModel(stale);
+        f.ViewModel.SelectProviderModel(stale).Should().BeTrue();
         await f.ViewModel.ApplyProviderProfileCommand.ExecuteAsync();
         f.ProfilePreferences.Value!.For(ProviderService.Claude)!.Model.Value.Should().Be("compatible-model",
             "a refreshed catalogue still offering the exact same account and model binding is not preference drift");
         preferences.Saves.Should().Be(0);
 
         preferences.SaveFailure = new IOException("Synthetic locked file");
-        f.ViewModel.ToggleProviderModelPin(f.ViewModel.ProviderModelGroups.Single(group => group.Service == ProviderService.Claude).Other[0]);
+        f.ViewModel.ToggleProviderModelPin(ClaudeRow("exact-model"));
         f.ViewModel.ProviderModelPinStatus.Should().Be("Pinned models couldn't be saved. Nothing was changed.");
         preferences.SaveFailure = null;
         preferences.LoadFailure = new InvalidDataException("Synthetic malformed pins");
-        f.ViewModel.ToggleProviderModelPin(f.ViewModel.ProviderModelGroups.Single(group => group.Service == ProviderService.Claude).Other[0]);
+        f.ViewModel.ToggleProviderModelPin(ClaudeRow("exact-model"));
         f.ViewModel.ProviderModelPinStatus.Should().Be(PinnedModelService.UnreadableText);
         f.ViewModel.CanResetPinnedModels.Should().BeTrue();
         f.ViewModel.ProviderModelGroups.SelectMany(group => group.Rows).Should().OnlyContain(row => !row.CanPin);

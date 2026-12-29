@@ -2,7 +2,6 @@ using Kora.Application.Configuration;
 using Kora.Application.Diagnostics;
 using Kora.Application.Infrastructure;
 using Kora.Application.Presentation;
-using Kora.Core;
 using Kora.Core.Auditing;
 using Kora.Core.Communication;
 using Kora.Core.Diagnostics;
@@ -128,8 +127,9 @@ public sealed partial class MainViewModel
             if (saved && IsSpeaking) { await textToSpeech.StopAsync(CancellationToken.None); }
             if (!Eligible()) { throw new InvalidOperationException("Call feedback admission changed during output retirement."); }
             SynchronizeInCallFeedback();
-            var result = InCallFeedbackCommandResult.Serialize(DescribeInCallFeedback(
-                command.Operation is AppearanceCommandOperation.Set or AppearanceCommandOperation.Reset ? saved ? "saved" : "denied" : "observed"));
+            var feedback = DescribeInCallFeedback(
+                command.Operation is AppearanceCommandOperation.Set or AppearanceCommandOperation.Reset ? saved ? "saved" : "denied" : "observed");
+            var result = InCallFeedbackCommandResult.Serialize(feedback);
             if (preserveResponse)
             {
                 Transcript = result;
@@ -137,10 +137,8 @@ public sealed partial class MainViewModel
             }
             else
             {
-                PresentResponse(AssistantState.Information, "In-call feedback configuration.", result, refreshOutput: false);
-                forceVisualResponse = true;
-                NotifyOutputPolicyChanged();
-                if (CanRevealPrivatePresentation) { WindowActionRequested?.Invoke(this, WindowAction.Show); }
+                PresentSettingResult(initiator, feedback.Id, command.Operation, saved && feedback.Available && feedback.Recovery is null,
+                    "In-call feedback configuration.", result, revealWindow: true);
             }
 
         }
@@ -156,7 +154,7 @@ public sealed partial class MainViewModel
                     Transcript = "Call feedback preference not confirmed. " + "The cause is unknown. No safe recovery is currently available from this message.";
                     PreserveSpokenResponseFailure("Call feedback was not confirmed; the complete response remains visual.");
                 }
-                else { ShowFailure("Call feedback preference not confirmed.", "The cause is unknown. No safe recovery is currently available from this message."); }
+                else { ShowSettingFailure(initiator, InCallFeedbackCommand.OptionId, "Call feedback preference not confirmed.", "The cause is unknown. No safe recovery is currently available from this message."); }
             }
         }
         finally

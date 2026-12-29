@@ -68,6 +68,8 @@ public sealed partial class MainViewModel
         if (command.Operation == ConversationExecutionOperation.Clarify)
         { ShowFailure("Clarify the conversation execution setting.", ConversationExecutionCommand.Syntax); return; }
         var service = conversationExecution!;
+        // An inline edit's denial stays owned by the setting so a later saved edit retires it.
+        var inlineIssue = inlineEdit ? TrackSettingIssue(initiator, ConversationExecutionCommand.OptionId) : null;
         var origin = OriginalOrigin(initiator);
         if (initiator == SecurityAuditInitiator.VoiceCommand && HostActivity.Current is null) { origin = RequestOrigin.ActivatedVoice; }
         var captured = CaptureAudioControlEligibility(origin);
@@ -101,7 +103,7 @@ public sealed partial class MainViewModel
             if (inlineEdit && (command.Operation == ConversationExecutionOperation.Review
                 || saved && CompleteSettingsEdit(initiator, ConversationExecutionCommand.OptionId))) { return; }
             PresentResponse(AssistantState.Information, "Conversation execution settings.", outcome + "\n" + ConversationExecutionStatus,
-                refreshOutput: false, sourceAssigned: inlineEdit ? TrackSettingIssue(initiator, ConversationExecutionCommand.OptionId) : null);
+                refreshOutput: false, sourceAssigned: inlineIssue);
             forceVisualResponse = true;
             NotifyOutputPolicyChanged();
         }

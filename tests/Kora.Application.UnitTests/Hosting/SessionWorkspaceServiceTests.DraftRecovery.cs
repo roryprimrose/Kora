@@ -187,6 +187,32 @@ public sealed partial class SessionWorkspaceServiceTests
         f.SavedBodies.Should().Equal("exact input");
     }
 
+    [Fact]
+    public async Task ContinuationWithoutAContinuationStoreIsRefusedBeforeTheLaneOrProviderIsTouched()
+    {
+        using var f = new DraftRecoveryFixture();
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        await using var service = new SessionConversationService(f, f, f.Service, f, new RecoveryTurns(), TimeProvider.System,
+            NullLogger<SessionConversationService>.Instance);
+        var before = await service.ReadPendingConversationAsync(target, static () => true, f.Token);
+        (await service.InspectContinuationAsync(target, static () => true, f.Token)).Should().BeNull();
+        var continuation = new ConversationContinuation(before.DispatchControl!,
+            System.Collections.Immutable.ImmutableDictionary<HostRequest, string>.Empty);
+
+        await service.Invoking(value => value.SubmitQueuedAsync(target, "independent request", static () => true, f.Token,
+                continuation: continuation))
+            .Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("The independent request or earlier work changed before submission.");
+
+        var after = await service.ReadPendingConversationAsync(target, static () => true, f.Token);
+        after.Revision.Should().Be(before.Revision);
+        after.DispatchControl.Should().Be(before.DispatchControl);
+        after.Paused.Should().BeFalse();
+        after.Turns.Should().BeEmpty();
+        f.TaskWrites.Should().BeEmpty();
+        f.ControlCalls.Should().Be(0);
+    }
+
     private sealed class DraftRecoveryFixture : Fixture, ISessionConversationStore
     {
         internal DraftRecoveryFixture() => Draft = new(Session, new(Session.SessionId, 1, "private exact saved body"));

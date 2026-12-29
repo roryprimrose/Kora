@@ -129,8 +129,8 @@ public sealed partial class SessionConversationService
             {
                 ObjectDisposedException.ThrowIf(pendingClosed, this);
                 RequireConversationDispatchOpen(target.Authority.SessionId);
-                if (continuation is not null && (origin != RequestOrigin.LocalUi || !continuation.IsDistinct(body)
-                    || !ContinuationCurrent(target, lane, continuation)))
+                if (continuation is not null && (ContinuationStore is null || origin != RequestOrigin.LocalUi
+                    || !continuation.IsDistinct(body) || !ContinuationCurrent(target, lane, continuation)))
                 { throw new InvalidOperationException("The independent request or earlier work changed before submission."); }
                 if (lane.Entries.Count == 0) { lane.ControlRevision = access.ControlRevision; lane.Target = target; }
                 if (lane.Entries.Count(item => item.Phase == ConversationPendingPhase.Pending) >= SessionQueueLimits.MaximumPendingPerSession)
@@ -347,10 +347,12 @@ public sealed partial class SessionConversationService
         return lane;
     }
 
+    private IConversationContinuationStore? ContinuationStore => conversations as IConversationContinuationStore;
+
     internal async Task<ConversationContinuation?> InspectContinuationAsync(SessionWorkspaceEntry target,
         Func<bool> admitted, CancellationToken token)
     {
-        if (conversations is not IConversationContinuationStore reader) { return null; }
+        if (ContinuationStore is not { } reader) { return null; }
         var pending = await ReadPendingConversationAsync(target, admitted, token).ConfigureAwait(false);
         if (pending.DispatchControl is not { } control || !pending.Turns.IsEmpty) { return null; }
         var observed = await reader.InspectContinuationAsync(control, token).ConfigureAwait(false);

@@ -2558,14 +2558,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             }
             var conversationCurrent = await PrepareConversationShutdown(evidence);
             if (conversationCurrent is null) { return; }
-            using var submitted = new ExitSubmittedWork();
+            using var submitted = new ExitSubmittedWork(exitRetryTime.GetTimestamp());
             if (!await PrepareExitSubmittedWorkAsync(submitted, conversationCurrent, evidence)) { return; }
-            ExitReason SourceCurrent()
-            {
-                var reason = evidence.ConversationCurrent();
-                if (reason != ExitReason.None) { return reason; }
-                return submitted.IsCurrent ? ExitReason.None : ExitReason.SubmittedWorkNotCurrent;
-            }
             evidence.Phase = ExitPhase.EditorPreparation;
             if (customizationShutdown is not null && !await customizationShutdown())
             {
@@ -2608,7 +2602,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             }
             await JoinVolatileContextAsync(evidence);
             evidence.Phase = ExitPhase.FinalValidation;
-            if (!RequireConversationShutdownCurrent(SourceCurrent, evidence)) { return; }
+            // The submitted work was joined or handed to host shutdown before this point, so only the conversation checks remain.
+            if (!RequireConversationShutdownCurrent(evidence.ConversationCurrent, evidence)) { return; }
             evidence.Phase = ExitPhase.CloseDispatch;
             closeDispatched = true;
             WindowActionRequested?.Invoke(this, WindowAction.Close);

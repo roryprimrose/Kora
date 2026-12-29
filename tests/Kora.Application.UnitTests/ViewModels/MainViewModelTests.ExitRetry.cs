@@ -4,6 +4,7 @@ using Kora.Application.Hosting;
 using Kora.Application.ViewModels;
 
 using ExitPhase = Kora.Application.ViewModels.MainViewModel.ExitPhase;
+using ExitReason = Kora.Application.ViewModels.MainViewModel.ExitReason;
 
 namespace Kora.Application.UnitTests.ViewModels;
 
@@ -225,6 +226,87 @@ public sealed partial class MainViewModelTests
         log.Entries.Should().ContainSingle(entry => entry.Event.Id == 125);
         log.Entries.Should().NotContain(entry => entry.Event.Id == ExitClosingThroughHostShutdown || entry.Event.Id == 126);
         f.WindowActions.Should().NotContain(WindowAction.Close);
+    }
+
+    [Fact]
+    public async Task ExitEndsWithoutClosingWhenItsRequestControlsAreReplacedBeforeTheRetry()
+    {
+        var (f, log) = await ExitEvidenceFixtureAsync();
+        var clock = new ExitRetryClock();
+        var prepares = 0;
+        var replacementCalls = 0;
+        f.ViewModel.BindSubmittedWorkShutdown((_, _, _) =>
+        {
+            prepares++;
+            f.ViewModel.BindSubmittedWorkShutdown((_, _, _) =>
+            {
+                replacementCalls++;
+                return Task.FromResult<ApplicationLifecycleShutdown?>(null);
+            }, clock);
+            return Task.FromResult<ApplicationLifecycleShutdown?>(null);
+        }, clock);
+
+        await f.ViewModel.ExitAsync();
+
+        prepares.Should().Be(1);
+        replacementCalls.Should().Be(0, "replaced controls are never used by the Exit that started with the original ones");
+        clock.Delays.Should().Equal(TimeSpan.FromMilliseconds(250));
+        AssertExitEvidence(log, ExitPhase.SubmittedWorkPreparation, ExitReason.SubmittedWorkNotCurrent);
+        log.Entries.Should().NotContain(entry => entry.Event.Id == ExitClosingThroughHostShutdown);
+        f.ViewModel.TrayInputStatus.Should().Be(
+            "Closing stopped because the app's request controls were replaced while it was closing. Choose Exit again.");
+        f.WindowActions.Should().NotContain(WindowAction.Close);
+    }
+
+    [Fact]
+    public async Task ExitEndsWithoutClosingWhenItsConversationAuthorityIsLostWhileAFailedStopIsRetried()
+    {
+        var (f, log) = await ExitEvidenceFixtureAsync();
+        var clock = new ExitRetryClock();
+        var current = true;
+        var prepares = 0;
+        var releases = 0;
+        f.ViewModel.BindConversationShutdown(() => Task.FromResult(true), () => current);
+        f.ViewModel.BindSubmittedWorkShutdown((_, _, admitted) =>
+        {
+            prepares++;
+            return Task.FromResult<ApplicationLifecycleShutdown?>(new(admitted, () =>
+            {
+                current = false;
+                return Task.FromException(new IOException("stop bookkeeping failed"));
+            }, () => releases++));
+        }, clock);
+
+        await f.ViewModel.ExitAsync();
+
+        prepares.Should().Be(1, "no new stop is prepared once the exit request's own authority is gone");
+        releases.Should().Be(1);
+        clock.Delays.Should().Equal(TimeSpan.FromMilliseconds(250));
+        log.Entries.Should().ContainSingle(entry => entry.Event.Id == 125).Subject.Fields["ExitPhase"]
+            .Should().Be(ExitPhase.SubmittedWorkPreparation);
+        log.Entries.Should().NotContain(entry => entry.Event.Id == ExitClosingThroughHostShutdown || entry.Event.Id == 126);
+        f.WindowActions.Should().NotContain(WindowAction.Close);
+    }
+
+    [Fact]
+    public async Task ExitClosesThroughHostShutdownWhenAStopAttemptReturnsAfterUsingTheWholeLimit()
+    {
+        var (f, log) = await ExitEvidenceFixtureAsync();
+        var clock = new ExitRetryClock();
+        var late = new TaskCompletionSource<ApplicationLifecycleShutdown?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.ViewModel.BindSubmittedWorkShutdown((_, _, _) =>
+        {
+            clock.Advance(TimeSpan.FromSeconds(10));
+            return late.Task;
+        }, clock);
+
+        await f.ViewModel.ExitAsync().WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        clock.Delays.Should().BeEmpty("no wait is started once the limit has already passed");
+        var outlasted = log.Entries.Should().ContainSingle(entry => entry.Event.Id == ExitStopOutlastedLimit).Subject;
+        outlasted.Fields["ExitPhase"].Should().Be(ExitPhase.SubmittedWorkPreparation);
+        f.WindowActions.Should().ContainSingle(action => action == WindowAction.Close);
+        late.SetResult(null);
     }
 
     // Virtual monotonic clock: each wait advances time by exactly its due time and completes without a real delay.

@@ -277,9 +277,10 @@ public sealed partial class SessionConversationService(
                 retained = await ScheduledStore.RetainScheduledConversationAsync(request, scheduled.Model, body, Live, token)
                     .ConfigureAwait(false);
             }
-            else if (pending?.Continuation is { } continuation && conversations is IConversationContinuationStore independent)
+            else if (pending?.Continuation is { } continuation)
             {
-                retained = await independent.RetainIndependentMessageAsync(request, continuation, body,
+                // Admission refused a continuation unless this store supports it.
+                retained = await ContinuationStore!.RetainIndependentMessageAsync(request, continuation, body,
                     pending.BareOrdinaryText, Live, token).ConfigureAwait(false);
             }
             else if (pending?.NativeRetry is { } nativeRetry)

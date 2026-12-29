@@ -356,17 +356,13 @@ public sealed partial class MainViewModel
     // A changed storage limit shows its effect under the field straight away, using the existing read-only previews.
     private void OnSettingDraftChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
+        if (SliderInputName(args.PropertyName) is { } input)
+        {
+            OnPropertyChanged(input);
+            return;
+        }
         switch (args.PropertyName)
         {
-            case nameof(ReaderTextScalePercent):
-                OnPropertyChanged(nameof(ReaderTextScalePercentInput));
-                break;
-            case nameof(ResponseTimeoutSeconds):
-                OnPropertyChanged(nameof(ResponseTimeoutSecondsInput));
-                break;
-            case nameof(PresenceTimeoutSeconds):
-                OnPropertyChanged(nameof(PresenceTimeoutSecondsInput));
-                break;
             case nameof(SelectedSessionArchiveDays) or nameof(SelectedSessionDeleteDays):
                 if (SelectedSessionArchiveDays == SavedSessionArchiveDays && SelectedSessionDeleteDays == SavedSessionDeleteDays) { return; }
                 ProposedSessionArchiveDays = SelectedSessionArchiveDays;
@@ -385,4 +381,12 @@ public sealed partial class MainViewModel
                 break;
         }
     }
+
+    private static string? SliderInputName(string? property) => property switch
+    {
+        nameof(ReaderTextScalePercent) => nameof(ReaderTextScalePercentInput),
+        nameof(ResponseTimeoutSeconds) => nameof(ResponseTimeoutSecondsInput),
+        nameof(PresenceTimeoutSeconds) => nameof(PresenceTimeoutSecondsInput),
+        _ => null,
+    };
 }

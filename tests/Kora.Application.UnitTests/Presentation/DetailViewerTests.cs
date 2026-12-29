@@ -477,20 +477,23 @@ public sealed partial class DetailViewerTests
     [InlineData(ModelTurnOutcome.Cancelled, ModelTurnReason.CallerCancelled, "cancelled")]
     [InlineData(ModelTurnOutcome.Unknown, ModelTurnReason.HostInterrupted, "interrupted")]
     [InlineData(ModelTurnOutcome.Unknown, ModelTurnReason.ProviderOutcome, "unknown")]
+    [InlineData(ModelTurnOutcome.Unknown, ModelTurnReason.ProviderOutcome, "unknown", false, false)]
     [InlineData(ModelTurnOutcome.Unknown, ModelTurnReason.ProviderOutcome, "may have reached the model", true)]
     [InlineData(ModelTurnOutcome.Unknown, ModelTurnReason.InvalidProviderResponse, "reply couldn't be verified")]
     [InlineData(ModelTurnOutcome.Unknown, ModelTurnReason.ToolResultRejected, "tool result couldn't be used")]
     public void DispatchedMessagesNeverSuggestAnUnconfirmedRequestCanBeRepeated(ModelTurnOutcome outcome,
-        ModelTurnReason reason, string explanation, bool copilot = false)
+        ModelTurnReason reason, string explanation, bool copilot = false, bool executionRecorded = true)
     {
         var request = HostRequest.Create(RequestOrigin.LocalUi);
-        var message = new Kora.Core.Conversation.ConversationMessage(request, new(1), 1, 3, DateTimeOffset.UnixEpoch,
-            "private original message", outcome, reason)
+        var message = new Kora.Core.Conversation.ConversationMessage(request, new(1), 1, executionRecorded ? 3 : 2,
+            DateTimeOffset.UnixEpoch, "private original message", outcome, reason)
         {
-            Version = 2, Execution = new(new(Guid.NewGuid()), request,
-                copilot ? ModelProviderSelection.CopilotCandidate : ModelProviderSelection.OllamaCandidate),
-            ExecutionMetadataRevision = 0,
+            Version = executionRecorded ? 2 : 1,
+            Execution = executionRecorded ? new(new(Guid.NewGuid()), request,
+                copilot ? ModelProviderSelection.CopilotCandidate : ModelProviderSelection.OllamaCandidate) : null,
+            ExecutionMetadataRevision = executionRecorded ? 0 : null,
         };
+        message.Validate();
         var status = ConversationMessageStatus.Describe(message);
         status.Should().Contain(explanation).And.Contain(copilot ? "Don't resend this request" : "Check work before sending another request")
             .And.NotContain("try again").And.NotContain(message.Body).And.NotContain(reason.ToString());

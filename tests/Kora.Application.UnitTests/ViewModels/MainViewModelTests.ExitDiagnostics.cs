@@ -167,6 +167,27 @@ public sealed partial class MainViewModelTests
         f.WindowActions.Should().NotContain(WindowAction.Close);
     }
 
+    [Fact]
+    public async Task ExitDiagnosticsKeepsTheRejectionWhenShowingItsNoticeFails()
+    {
+        var (f, log) = await ExitEvidenceFixtureAsync();
+        f.ViewModel.BindClaudeShutdown(() => Task.FromResult(false));
+        var thrown = false;
+        f.ViewModel.PropertyChanged += (_, args) =>
+        {
+            if (thrown || !string.Equals(args.PropertyName, nameof(MainViewModel.ResponseBody), StringComparison.Ordinal)) { return; }
+            thrown = true;
+            throw new InvalidOperationException("presentation failed");
+        };
+
+        await f.ViewModel.ExitAsync();
+
+        thrown.Should().BeTrue();
+        AssertExitEvidence(log, ExitPhase.ClaudePreparation, ExitReason.OwnerNotConfirmed);
+        f.WindowActions.Should().NotContain(WindowAction.Close);
+        f.Events.Should().NotContain("process.restart");
+    }
+
     private static async Task<(Fixture Fixture, QueuePreparationLog Log)> ExitEvidenceFixtureAsync()
     {
         var log = new QueuePreparationLog();

@@ -293,6 +293,98 @@ public sealed partial class ModelTurnHostTests
     }
 
     [Fact]
+    public async Task SessionChangedAfterEveryResourceJoinedStillBlocksTheApplicationEffect()
+    {
+        using var f = new Fixture();
+        var host = ConfigureCancellation(f);
+        await using var service = f.ConversationService(host, execution: host);
+        var provider = new TaskCompletionSource<ModelProviderReply>(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.Adapter.Pending = provider.Task;
+        var submitted = await service.SubmitQueuedAsync(new(f.Session, null), "original", () => true, Token);
+        using var review = await service.ReviewApplicationLifecycleAsync(ApplicationLifecycleOperation.Exit,
+            RequestOrigin.LocalUi, () => true, Token);
+        f.OnRead = () =>
+        {
+            if (!review.Results.IsEmpty) { f.Metadata = new(f.Session.SessionId, new(1), new("Changed after the joins")); }
+        };
+        var joining = service.ConfirmApplicationLifecycleAsync(review, Token);
+        provider.SetResult(LateAnswer());
+        await this.Invoking(_ => joining).Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("Reviewed session ownership changed during resource joins.*");
+        review.Results.Should().ContainSingle().Which.PhysicallyJoined.Should().BeTrue();
+        review.Joined.Should().BeFalse();
+        (await submitted.Completion).RequireReceipt().Message.Outcome.Should().Be(ModelTurnOutcome.Cancelled);
+    }
+
+    [Fact]
+    public async Task PrivateControlWithdrawnDuringReviewRefusesWorkWithoutHoldingOrStoppingIt()
+    {
+        using var f = new Fixture { InspectOverride = true };
+        var host = ConfigureCancellation(f);
+        await using var service = f.ConversationService(host, execution: host);
+        var provider = new TaskCompletionSource<ModelProviderReply>(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.Adapter.Pending = provider.Task;
+        var submitted = await service.SubmitQueuedAsync(new(f.Session, null), "original", () => true, Token);
+        // Control is still current when the source is checked and is withdrawn before the work list is disclosed.
+        f.RevokeControlAfterReads = 3;
+
+        var refused = await service.Invoking(value => value.ReviewApplicationLifecycleAsync(ApplicationLifecycleOperation.Restart,
+            RequestOrigin.LocalUi, () => true, Token)).Should().ThrowAsync<ApplicationLifecycleRefusedException>();
+
+        refused.Which.Reason.Should().Be(ApplicationLifecycleRefusal.PrivateReviewRequired);
+        f.CanControl.Should().BeFalse();
+        f.CancelAudit.Events.Should().BeEmpty();
+        submitted.Completion.IsCompleted.Should().BeFalse();
+        f.CanControl = true;
+        using (var later = await service.ReviewApplicationLifecycleAsync(ApplicationLifecycleOperation.Restart,
+            RequestOrigin.LocalUi, () => true, Token))
+        { later.Work.Should().ContainSingle(); }
+        provider.SetResult(LateAnswer());
+        (await submitted.Completion).RequireReceipt().Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+    }
+
+    [Fact]
+    public async Task ExitClosesAfterJoiningAnAnswerWhoseOwnAuthorityLapsedBeforeItsStopCouldBeAccepted()
+    {
+        using var f = new Fixture();
+        var host = ConfigureCancellation(f);
+        await using var service = f.ConversationService(host, execution: host);
+        var provider = new TaskCompletionSource<ModelProviderReply>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.Adapter.OnRun = () => started.TrySetResult();
+        f.Adapter.Pending = provider.Task;
+        var readsAfterAudit = -1;
+        // Answer authority is an external callback: it passes both post-audit checks, then lapses as the stop is requested.
+        var submitted = await service.SubmitQueuedAsync(new(f.Session, null), "original",
+            () => readsAfterAudit < 0 || ++readsAfterAudit <= 2, Token);
+        await started.Task.WaitAsync(Token);
+        using var review = await service.ReviewApplicationLifecycleAsync(ApplicationLifecycleOperation.Exit,
+            RequestOrigin.LocalUi, () => true, Token);
+        var audited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.CancelAudit.OnWrite = value =>
+        {
+            if (value.Outcome != SecurityAuditOutcome.Succeeded) { return; }
+            readsAfterAudit = 0;
+            audited.TrySetResult();
+        };
+
+        var joining = service.ConfirmApplicationLifecycleAsync(review, Token);
+        await audited.Task.WaitAsync(Token);
+        provider.SetResult(LateAnswer());
+        await joining;
+        // Every resource joined, so accepted Exit closes while the original stays unconfirmed for restart recovery.
+        review.Joined.Should().BeTrue();
+        var original = review.Results.Should().ContainSingle().Subject;
+        original.StopAccepted.Should().BeFalse();
+        original.PhysicallyJoined.Should().BeFalse();
+        original.TerminalState.Should().BeNull();
+        (await submitted.Completion).Failure.Should().BeOfType<ConversationSubmissionUnconfirmedException>();
+        f.CancelAudit.Events.Select(item => (item.ActionId, item.Outcome)).Should().Equal(
+            ("application.lifecycle-stop", SecurityAuditOutcome.Requested), ("application.lifecycle-stop", SecurityAuditOutcome.Succeeded));
+        f.Adapter.Calls.Should().Be(1);
+    }
+
+    [Fact]
     public async Task LifecycleBarrierFencesActualPendingResumptionAndNaturallyCompletedWorkInvalidatesTheReview()
     {
         using var f = new Fixture { TrackPendingRecords = true };

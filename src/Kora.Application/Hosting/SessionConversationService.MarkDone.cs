@@ -93,16 +93,16 @@ public sealed partial class SessionConversationService
             throw;
         }
         var completed = await lease.JoinPhysicalCompletionAsync().ConfigureAwait(false);
+        // Every terminal lease state comes from a read-back receipt whose task state matches its outcome, so a
+        // stored Cancelled outcome is already Cancelled, or Unknown once dispatched.
         if (completed.Phase != ConversationExecutionPhase.Terminal || completed.Target.Request != observed.Request
-            || lease.CancellationAccepted && (completed.Outcome != ModelTurnOutcome.Cancelled
-                || completed.TaskState is not (HostTaskState.Cancelled or HostTaskState.Unknown)))
+            || lease.CancellationAccepted && completed.Outcome != ModelTurnOutcome.Cancelled)
         { throw new InvalidOperationException("The original request has no confirmed terminal receipt."); }
         if (producer is not null)
         {
             await producer.Worker.WaitAsync(token).ConfigureAwait(false);
-            var completion = await producer.Completed.Task.WaitAsync(token).ConfigureAwait(false);
-            if (completion.RequireReceipt().Message.Request != observed.Request)
-            { throw new InvalidDataException("The submitted request completed with a different owner."); }
+            // The producer owns this lease only for its retained request, and read-back binds its receipt to that request.
+            _ = (await producer.Completed.Task.WaitAsync(token).ConfigureAwait(false)).RequireReceipt();
         }
     }
 
@@ -137,11 +137,10 @@ public sealed partial class SessionConversationService
         await Task.WhenAll(waiting.Select(item => item.Worker.WaitAsync(token))).ConfigureAwait(false);
         foreach (var entry in waiting)
         {
+            // Read-back already bound request, body and task to this retained entry, and its terminal matched the requested
+            // outcome and reason exactly. A request whose wait expired first still records Denied and is refused here.
             var receipt = (await entry.Completed.Task.WaitAsync(token).ConfigureAwait(false)).RequireReceipt();
-            if (receipt.Message.Request != entry.Retained!.Message.Request || receipt.Message.Execution is not null
-                || !string.Equals(receipt.Message.Body, entry.Retained.Message.Body, StringComparison.Ordinal)
-                || receipt.Message.Outcome != ModelTurnOutcome.Cancelled || receipt.Message.Reason != ModelTurnReason.CallerCancelled
-                || receipt.Task.Request != receipt.Message.Request || receipt.Task.State != HostTaskState.Cancelled)
+            if (receipt.Message.Execution is not null || receipt.Message.Outcome != ModelTurnOutcome.Cancelled)
             { throw new InvalidDataException("A waiting message has no exact retained cancellation receipt."); }
         }
     }

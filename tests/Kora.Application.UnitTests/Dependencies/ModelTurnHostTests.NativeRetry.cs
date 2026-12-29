@@ -310,6 +310,42 @@ public sealed partial class ModelTurnHostTests
     }
 
     [Theory]
+    [InlineData("local", 1)]
+    [InlineData("unrecorded", 1)]
+    [InlineData("copilot", 0)]
+    public async Task UnconfirmedEarlierInputIsLocalHistoryOnlyWhenNoCopilotNativeSessionMayHoldIt(string execution, int included)
+    {
+        using var f = NativeRetryFixture();
+        var host = f.ConfiguredProfiles();
+        await using var service = f.ConversationService(host, execution: host);
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        var earlier = await service.SubmitAsync(target, "Earlier input", static () => true, Token);
+        var selected = await service.SubmitAsync(target, "Selected prompt", static () => true, Token);
+        f.PendingRecords[earlier.Message.Request.RequestId] = earlier with
+        {
+            Message = earlier.Message with
+            {
+                Outcome = ModelTurnOutcome.Unknown, AssistantResponse = null,
+                Version = execution is "unrecorded" ? 1 : 2,
+                Revision = execution is "unrecorded" ? 2 : earlier.Message.Revision,
+                ExecutionMetadataRevision = execution is "unrecorded" ? null : earlier.Message.ExecutionMetadataRevision,
+                Execution = execution switch
+                {
+                    "unrecorded" => null,
+                    "copilot" => earlier.Message.Execution! with { Selection = ModelProviderSelection.CopilotCandidate },
+                    _ => earlier.Message.Execution,
+                },
+            },
+        };
+        using var root = f.Root();
+        var review = await service.ReviewNativeRetryAsync(target, selected.Message, static () => true, Token);
+        review.Included.Should().Be(included);
+        review.Ineligible.Should().Be(2 - included);
+        f.NativeLinks.Should().BeEmpty();
+        f.Adapter.Calls.Should().Be(2);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task AReviewedRequestOnlyProfileAfterNativeRetryStillUsesItsExactModelOptions(bool stale)

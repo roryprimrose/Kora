@@ -46,16 +46,15 @@ public sealed partial class MainViewModel
     private TimeProvider exitRetryTime = TimeProvider.System;
 
     // Holds Exit's current stop attempt; the admission hold stays until close even after the review window lapses.
-    private sealed class ExitSubmittedWork : IDisposable
+    private sealed class ExitSubmittedWork(long stopStarted) : IDisposable
     {
         internal ApplicationLifecycleShutdown? Attempt { get; set; }
         internal bool Joined { get; set; }
         // No stop was accepted; nothing was joined here, so host shutdown owns cancelling and joining the work.
         internal bool HostShutdownOwnsWork { get; set; }
-        // Monotonic timestamp of Exit's first stop attempt; later attempts and retries never move the limit.
-        internal long? StopStarted { get; set; }
+        // Monotonic timestamp of Exit's stop work; later attempts and retries never move the limit.
+        internal long StopStarted { get; } = stopStarted;
         internal int Attempts { get; set; }
-        internal bool IsCurrent => Joined || HostShutdownOwnsWork || Attempt?.IsCurrent == true;
         public void Dispose() => Attempt?.Dispose();
     }
 
@@ -72,10 +71,9 @@ public sealed partial class MainViewModel
         }
         var origin = HostActivity.Current?.Request.Origin ?? RequestOrigin.LocalUi;
         var delay = ExitRetryFirstDelay;
-        work.StopStarted ??= exitRetryTime.GetTimestamp();
         while (true)
         {
-            if (!ExitAuthorityCurrent(prepare, current, evidence)) { return false; }
+            if (!ExitAuthorityCurrent(prepare, evidence)) { return false; }
             string? failure = null;
             try
             {
@@ -122,7 +120,7 @@ public sealed partial class MainViewModel
     }
 
     private TimeSpan ExitStopTimeLeft(ExitSubmittedWork work) =>
-        ExitStopFallbackAfter - exitRetryTime.GetElapsedTime(work.StopStarted ?? exitRetryTime.GetTimestamp());
+        ExitStopFallbackAfter - exitRetryTime.GetElapsedTime(work.StopStarted);
 
     private async Task<bool> CompletesBeforeExitStopLimitAsync(ExitSubmittedWork work, Task attempt)
     {
@@ -203,22 +201,21 @@ public sealed partial class MainViewModel
 
     private static TimeSpan Min(TimeSpan left, TimeSpan right) => left < right ? left : right;
 
+    // The conversation check that runs first covers the same exit authority as the prepared stop's own check.
     private bool ExitAuthorityCurrent(
         Func<ApplicationLifecycleOperation, RequestOrigin, Func<bool>, Task<ApplicationLifecycleShutdown?>> prepare,
-        Func<bool> current, ExitAttemptEvidence evidence)
+        ExitAttemptEvidence evidence)
     {
         if (!RequireConversationShutdownCurrent(evidence.ConversationCurrent, evidence)) { return false; }
-        if (ReferenceEquals(submittedWorkShutdown, prepare) && current()) { return true; }
+        if (ReferenceEquals(submittedWorkShutdown, prepare)) { return true; }
         const string detail = "Closing stopped because the app's request controls were replaced while it was closing. Choose Exit again.";
         evidence.Reject(ExitReason.SubmittedWorkNotCurrent, detail);
         ShowFailure($"{AssistantName} didn't close.", detail);
         return false;
     }
 
-    private async Task<ApplicationLifecycleShutdown?> PrepareSubmittedWorkShutdown(ApplicationLifecycleOperation operation, Func<bool> current,
-        ExitAttemptEvidence? evidence = null)
+    private async Task<ApplicationLifecycleShutdown?> PrepareSubmittedWorkShutdown(ApplicationLifecycleOperation operation, Func<bool> current)
     {
-        if (evidence is not null) { evidence.Phase = ExitPhase.SubmittedWorkPreparation; }
         var prepare = submittedWorkShutdown;
         if (prepare is null) { return new(current, () => Task.CompletedTask, () => { }); }
         var origin = HostActivity.Current?.Request.Origin ?? RequestOrigin.LocalUi;
@@ -226,50 +223,37 @@ public sealed partial class MainViewModel
         {
             var attempt = await prepare(operation, origin, () => ReferenceEquals(submittedWorkShutdown, prepare) && current());
             if (attempt is null)
-            {
-                var detail = evidence is null ? "You chose to keep your requests running, so nothing was closed."
-                    : "The requests review did not confirm that closing can continue. Review the current closing notice.";
-                RejectConversationShutdownOwner(evidence, detail);
-            }
+            { ShowInformation($"{AssistantName} didn't close.", "You chose to keep your requests running, so nothing was closed."); }
             return attempt;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            ReportApplicationShutdownFailure(exception, evidence);
+            ReportApplicationShutdownFailure(exception);
             return null;
         }
     }
 
-    private async Task<bool> JoinSubmittedWorkShutdown(ApplicationLifecycleShutdown attempt, ExitAttemptEvidence? evidence = null)
+    private async Task<bool> JoinSubmittedWorkShutdown(ApplicationLifecycleShutdown attempt)
     {
-        if (evidence is not null) { evidence.Phase = ExitPhase.SubmittedWorkJoin; }
         try
         {
             await attempt.StopAndJoinAsync();
-            if (evidence is not null) { evidence.Phase = ExitPhase.AfterWorkJoinValidation; }
-            if (!attempt.IsCurrent)
-            {
-                evidence?.Reject(ExitReason.SubmittedWorkNotCurrent,
-                    "Closing stopped because the submitted-work checks are no longer current. Review the current closing notice.");
-                throw new InvalidOperationException("Original source authority changed during resource joins.");
-            }
+            if (!attempt.IsCurrent) { throw new InvalidOperationException("Original source authority changed during resource joins."); }
             return true;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            ReportApplicationShutdownFailure(exception, evidence);
+            ReportApplicationShutdownFailure(exception);
             return false;
         }
     }
 
     // Restart and debug handoff report these; explicit Exit retries instead of refusing.
-    private void ReportApplicationShutdownFailure(Exception exception, ExitAttemptEvidence? evidence = null)
+    private void ReportApplicationShutdownFailure(Exception exception)
     {
         var detail = exception is ApplicationLifecycleRefusedException refusal
             ? SubmittedWorkRefusalDetail(refusal.Reason)
             : "It couldn't stop its current requests and confirm they ended, so it stayed open. Check the requests in Sessions, then try again. Choosing Exit stops current requests and closes.";
-        evidence?.Fail(exception, detail, exception is ApplicationLifecycleRefusedException refused
-            ? SubmittedWorkRefusals[(int)refused.Reason] : ExitReason.OperationFailed);
         ApplicationLog.Error(logger, exception, "Joining reviewed submitted work before voluntary shutdown");
         ShowFailure($"{AssistantName} didn't close.", detail);
     }
@@ -303,12 +287,6 @@ public sealed partial class MainViewModel
         voluntaryShutdownRunning = false;
         if (!hostExitRequested && !lifecycleAdmissionClosed)
         { resumeProviderCatalogue(); conversationShutdownReleased?.Invoke(); }
-    }
-
-    private void RejectConversationShutdownOwner(ExitAttemptEvidence? evidence, string detail)
-    {
-        evidence?.Reject(ExitReason.OwnerNotConfirmed, detail);
-        ShowInformation($"{AssistantName} didn't close.", detail);
     }
 
     private async Task<Func<bool>?> PrepareConversationShutdown(ExitAttemptEvidence? evidence = null)

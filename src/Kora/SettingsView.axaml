@@ -12,6 +12,7 @@
     xmlns:local="using:Kora"
     xmlns:viewModels="using:Kora.Application.ViewModels"
     xmlns:presentation="using:Kora.Application.Presentation"
+    Classes="compact-checks"
     Background="{DynamicResource KoraWindowBackgroundBrush}"
     Foreground="{DynamicResource KoraForegroundBrush}">
   <UserControl.Styles>

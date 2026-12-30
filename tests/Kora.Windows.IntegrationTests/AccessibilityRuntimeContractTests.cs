@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Automation.Provider;
@@ -59,6 +60,69 @@ public sealed class AccessibilityRuntimeContractTests
             {
                 window.Close();
             }
+        });
+    }
+
+    [Theory]
+    [InlineData(560, 75)]
+    [InlineData(560, 200)]
+    [InlineData(1040, 100)]
+    public async Task Maintenance_in_settings_keeps_compact_checks_and_insets_the_whole_interval(int width, int percent)
+    {
+        var output = TestContext.Current.TestOutputHelper!;
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new NativeUxFixtureSession(Path.GetTempPath());
+            await fixture.InitializeAsync();
+            using var typography = HeadlessTestApp.Typography.Bind(fixture.Main);
+            fixture.Main.ReaderTextScalePercent = percent;
+            await fixture.Main.AppearanceUpdate;
+            using var maintenance = CreateMaintenanceViewModel();
+            var window = new Window { Width = width, Height = 800 };
+            using var settings = new SettingsView(fixture.Main, window);
+            settings.BindMaintenance(maintenance);
+            window.Content = settings;
+            try
+            {
+                window.Show();
+                settings.ShowMaintenance();
+                var page = settings.FindControl<MaintenanceView>("MaintenanceView")!;
+                var number = Descendants(page).OfType<WholeNumberUpDown>().Single();
+                number.BringIntoView();
+                window.UpdateLayout();
+                using (window.CaptureRenderedFrame()) { }
+                var value = Descendants(number).OfType<TextPresenter>().Single();
+                var arrows = Descendants(number).OfType<Grid>().Single(grid => grid.Name is "PART_SpinnerPanel");
+                var checks = Descendants(page).OfType<CheckBox>().ToArray();
+                checks.Should().HaveCount(3);
+                foreach (var check in checks)
+                {
+                    var box = Descendants(check).OfType<Border>().Single(border => border.Name is "NormalRectangle");
+                    output.WriteLine($"{width} at {percent}%: box {box.Bounds.Size}, target {check.Bounds.Size}");
+                    box.Bounds.Size.Should().Be(new Size(14, 14));
+                    check.Bounds.Height.Should().BeGreaterThanOrEqualTo(28);
+                }
+                CheckInterval(maintenance.CheckIntervalHours.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                var editor = Descendants(number).OfType<TextBox>().Single();
+                editor.Focus(NavigationMethod.Tab).Should().BeTrue();
+                editor.SelectAll();
+                window.KeyTextInput("168");
+                window.UpdateLayout();
+                CheckInterval("168");
+
+                void CheckInterval(string expected)
+                {
+                    var inset = value.TranslatePoint(default, number)!.Value.X;
+                    var arrowLeft = arrows.TranslatePoint(default, number)!.Value.X;
+                    output.WriteLine($"Interval {number.Bounds.Size}: inset {inset}, text width {value.TextLayout.Width}, arrows at {arrowLeft}");
+                    value.Text.Should().Be(expected);
+                    inset.Should().BeInRange(8, 9);
+                    (inset + value.TextLayout.Width).Should().BeLessThanOrEqualTo(arrowLeft);
+                    arrows.Bounds.Width.Should().Be(24);
+                    (arrowLeft + arrows.Bounds.Width).Should().BeLessThanOrEqualTo(number.Bounds.Width);
+                }
+            }
+            finally { window.Close(); }
         });
     }
 

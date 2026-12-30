@@ -1,3 +1,6 @@
+using System.Security.AccessControl;
+using System.Security.Principal;
+
 using AwesomeAssertions;
 
 using Kora.Application.Diagnostics;
@@ -45,14 +48,59 @@ public sealed class WindowsSqliteSessionWorkspaceTests
         using var fixture = new InteractionStorageFixture();
         await fixture.InitializeAsync();
         await FinishAsync(fixture, HostTaskState.Succeeded);
+        var session = await fixture.Store.ReadSessionAsync(fixture.Request.SessionId, fixture.Token);
+        session!.Generation.Value.Should().Be(1);
+        var metadata = await fixture.Store.ReadMetadataAsync(fixture.Request.SessionId, fixture.Token);
+        var questions = await fixture.Store.ReadQuestionsAsync(fixture.Request.SessionId, fixture.Token);
+        var audits = fixture.Count("security_audit_events");
+        var tasks = fixture.Count("host_tasks");
         var ledger = Path.Combine(fixture.Paths.LocalRoot, HostInteractionSchema.Partition);
-        Directory.Move(ledger, Path.Combine(fixture.Paths.LocalRoot, "OwnedSavedHostStorageV1"));
+        var saved = Path.Combine(fixture.Paths.LocalRoot, "OwnedSavedHostStorageV1");
+        Directory.Move(ledger, saved);
+        var before = LedgerDigests(saved);
         var act = () => Service(fixture, new()).ChangeLifecycleAsync(fixture.Request.SessionId, new(1), false,
             RequestOrigin.LocalUi, fixture.Token);
         await act.Should().ThrowAsync<FileNotFoundException>();
         Directory.Exists(ledger).Should().BeFalse();
-        Directory.Move(Path.Combine(fixture.Paths.LocalRoot, "OwnedSavedHostStorageV1"), ledger);
-        (await fixture.Store.ReadSessionAsync(fixture.Request.SessionId, fixture.Token))!.Generation.Value.Should().Be(1);
+        LedgerDigests(saved).Should().Equal(before);
+        // Copying back needs only shared reads of the saved files; renaming the saved directory needs every child handle closed.
+        RestoreCopy(saved, ledger);
+        LedgerDigests(ledger).Should().Equal(before);
+        fixture.Reopen();
+        await fixture.Store.InitializeAsync(fixture.Token);
+        (await fixture.Store.ReadSessionAsync(fixture.Request.SessionId, fixture.Token)).Should().Be(session);
+        (await fixture.Store.ReadMetadataAsync(fixture.Request.SessionId, fixture.Token)).Should().Be(metadata);
+        (await fixture.Store.ReadQuestionsAsync(fixture.Request.SessionId, fixture.Token)).Should().Equal(questions);
+        fixture.Count("security_audit_events").Should().Be(audits);
+        fixture.Count("host_tasks").Should().Be(tasks, "a refused control must not record a lifecycle intent");
+    }
+
+    private static void RestoreCopy(string source, string target)
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        var user = identity.User ?? throw new InvalidOperationException("The test needs a loaded Windows profile.");
+        RestrictedStorageDirectory.CreateRestrictedDirectory(target, user);
+        foreach (var path in Directory.GetFileSystemEntries(source, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+        {
+            var copy = Path.Combine(target, Path.GetRelativePath(source, path));
+            if (Directory.Exists(path)) { RestrictedStorageDirectory.CreateRestrictedDirectory(copy, user); continue; }
+            File.Copy(path, copy);
+            var security = new FileSecurity();
+            security.SetOwner(user);
+            security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+            security.AddAccessRule(new FileSystemAccessRule(user, FileSystemRights.FullControl, AccessControlType.Allow));
+            new FileInfo(copy).SetAccessControl(security);
+        }
+    }
+
+    private static string[] LedgerDigests(string root) =>
+        [.. Directory.GetFileSystemEntries(root, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
+            .Select(path => Path.GetRelativePath(root, path) + ":" + (Directory.Exists(path) ? "dir" : Digest(path)))];
+
+    private static string Digest(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream));
     }
     [WindowsFact]
     public async Task Actual_writer_passive_pages_show_typed_history_without_mutating_or_cross_session_records()

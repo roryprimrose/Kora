@@ -15,7 +15,7 @@
     <Setter Property="Padding" Value="4,0" />
   </Style>
   <!-- Shrink the Fluent box and mark, not the row's hit target or focus indicator. -->
-  <Style Selector="CheckBox.compact, local|SettingsView Border.settings-card CheckBox">
+  <Style Selector="CheckBox.compact, .compact-checks CheckBox">
     <Setter Property="MinHeight" Value="28" />
     <Style Selector="^ /template/ Border#NormalRectangle">
       <Setter Property="Width" Value="14" />

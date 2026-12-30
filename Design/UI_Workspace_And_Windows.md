@@ -70,8 +70,9 @@ layouts retain the side-by-side text, 300-unit control column and cog. Rows are
 compact: about 20 units apart, with 16 between the text, control and cog
 columns. Settings inputs start at 12 units of text at 100%, with a 24-unit
 minimum target height. Text entries have 4 units of horizontal padding;
-dropdown values and their list rows have 8 units of left padding. Checkboxes
-use a 14-unit square in a click target at least 28 units tall. Search allows 300 units
+dropdown values, their list rows and the update interval have 8 units of left
+padding. Checkboxes throughout Settings, including the embedded Maintenance
+page, use a 14-unit square in a click target at least 28 units tall. Search allows 300 units
 of width and keeps a 24-unit clear target inside its border. Inputs grow with
 the text; multiline editors wrap and scroll. In the wide layout, dropdowns are at least 112
 units wide at the cog edge of the control column and grow to fit a longer label;

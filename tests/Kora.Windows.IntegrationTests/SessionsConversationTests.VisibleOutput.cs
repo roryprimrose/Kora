@@ -16,6 +16,49 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionsConversationTests
 {
+    [Fact]
+    public Task EmptyPreviewDoesNotRetryAFailedReplyAcknowledgment() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            var checkpoint = new InteractionTransactionCheckpoint();
+            f.Reopen(checkpoint);
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var answer = await WindowsSqliteAnswerReviewTests.Answer(f, f.Request.SessionId, "visible reply");
+            await using var composed = new Composition(f);
+            var model = composed.Model;
+            await model.RefreshAsync();
+            await model.OpenAsync(model.Sessions.Single());
+            var view = new SessionInteractionView { DataContext = model };
+            var window = ReadingWindow(view);
+            try
+            {
+                checkpoint.Commit = static (_, _) => throw new IOException("Visibility write failed.");
+                window.Show();
+                window.Activate();
+                ReadingLayout(window);
+                await model.OutputVisibilityOperation;
+                model.Status.Should().Contain("couldn't confirm that this reply was shown");
+                ReadingLayout(window);
+                await model.OutputVisibilityOperation;
+                var failed = model.OutputVisibilityOperation;
+                checkpoint.Commit = null;
+                ClickPreview(window, view.FindControl<Button>("PreviewMarkdown")!);
+                await model.OutputVisibilityOperation;
+                view.FindControl<ChatMarkdownBlock>("DraftPreview")!.IsEffectivelyVisible.Should().BeFalse();
+                model.OutputVisibilityOperation.Should().BeSameAs(failed);
+                model.UnseenOutput.Should().Be(answer.Request.RequestId);
+            }
+            finally
+            {
+                checkpoint.Commit = null;
+                model.Close();
+                await model.JoinStoreWorkAsync();
+                window.Close();
+            }
+        });
+
     [Theory]
     [InlineData("background")]
     [InlineData("private-access-lost")]

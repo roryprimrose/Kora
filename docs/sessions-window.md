@@ -68,8 +68,8 @@ If the model isn't available, check the service and sign-in under **Settings > M
 
 ## Attach a file or use a tool
 
-1. Choose the paperclip (**Attachments**) and **Attach a file...**. Check the file and the conversation. Use **View or remove attachment...** to check the saved copy later.
-2. To ask a question, choose **Ask about this attachment...**. Enter the question separately. Review the evidence and give permission for this use only. Attaching a file isn't permission to send it to a model.
+1. In an active conversation, choose the paperclip (**Attachments**) and **Attach a file...**. Check the file and the conversation before you confirm. **View or remove attachment...** appears once the conversation has a saved copy, even if you later mark it Done.
+2. When the saved copy is ready in an active conversation, choose **Ask about this attachment...**. Enter the question separately. Review the evidence and give permission for this use only. Attaching a file isn't permission to send it to a model.
 3. To find a file in another conversation, choose **Find attachments across sessions...**, then **Search**. Open **More filters and sorting** to narrow the list; the line under it shows the filters in use. It opens automatically for a prepared exact ID.
 
 Choose **Tools** to review an available tool and its inputs before running it. A tool described as read-only isn't necessarily isolated from your device or a network. Check the destination and permissions. [Reviewing a saved result](mcp-result-follow-up.md) doesn't run the tool again.
@@ -287,7 +287,8 @@ these commands. A missing or changed target is refused rather than replaced.
 Chat shows the selected conversation and its message box, permission level, model and **Send**.
 When the microphone button is available, hold it for **Push to talk**. This is a voice request, not [literal dictation](session-dictation.md). To check the reply mode and draft size for one message, open [How to reply to this message...](responses-and-calls.md#choose-output-for-one-new-task) from **More session actions**.
 
-Type Markdown in the message box. Choose **Preview** to see the formatting as
+Type Markdown in the message box. **Preview** is available once you type
+something other than spaces or line breaks. Choose it to see the formatting as
 you type, or choose it again to hide the preview. Use **Shift+Enter** for a new
 line. Previewing doesn't send or change your message.
 
@@ -511,8 +512,6 @@ older request that expired before it was ever dispatched is a separate supported
 case. All stored attempts count toward the chat's existing capacity.
 
 ## Choose a model for one unsent message
-
-Open the model picker in Chat and choose **For this message only...**. Review the message, model and destination before sending. This won't change the conversation's usual model. **Copy from another chat...** is different: it lets you review another chat's model settings for this conversation, not copy its messages.
 
 Enter your message in the conversation in front. Say or type
 `Use <model> for this request only`. To distinguish services or options, use
@@ -839,7 +838,9 @@ Kora never picks a replacement for a missing or unavailable model.
 
 The model chip beside the permission chip shows **Service · Model · Effort** for the next message, **Choose a model** if you haven't selected one, or **Model unavailable** when the choice can't be used. Open it to search available models across providers, including unpinned models. Each provider shows its **Starting model** for this chat. Rows show cost multipliers, provider notices and **Current** for your selection. A provider that can't list models says why, for example that you need to sign in.
 
-Choosing a row changes only this chat. A model keeps the chat's effort and context size when it offers the same options, and otherwise uses its only option or the provider's default, such as **Provider default (Medium)**. If it needs your choice, select **Effort level** and **Context size**, then **Apply**. The **›** button opens the same view for any model. **Use current new-chat settings** replaces this chat's starting choices with the current settings once and clears its overrides. **Refresh** rereads the model list.
+Choosing a model saves it for this chat, not just the next message. A model keeps the chat's effort and context size when it offers the same options, and otherwise uses its only option or the provider's default, such as **Provider default (Medium)**. If it needs your choice, select **Effort level** and **Context size**, then **Apply**. The **›** button opens the same view for any model.
+
+To refresh a model list now, open **Settings > Models** and choose the refresh action from the service's cog menu, for example **Refresh Ollama models**. This doesn't change the chat's model.
 
 Keyboard focus starts in the search box. Search filters by name, keeps the list where it is while you type, and says so when no model matches. Opening or searching the picker doesn't check your account or sign you in.
 

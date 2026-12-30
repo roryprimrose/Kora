@@ -39,7 +39,7 @@ For questions beyond the built-in commands, open [For new chats](setting:setting
 2. Review the download and changes to your PC. Choose **Install and verify** to install Ollama and the suggested model for your Windows account. Kora reuses working components. It doesn't install Ollama automatically.
 3. Check [Ollama](setting:settings.models.ollama.models) and choose an installed model. If it isn't listed, use **Refresh Ollama models**. See [model setup problems](troubleshooting.md#local-storage-or-model-setup-needs-attention) if the check fails.
 
-Kora labels these answers "Answered by the on-device model; check important facts."
+On-device models can make mistakes. Check important facts. Choose **Full answer** to see whether a reply came from the on-device model.
 
 **Online:** Under **Models > All chats**, turn on [Allow online models](setting:settings.models.hosted-enabled). This doesn't sign you in or send anything. [Sign in to GitHub Copilot](copilot-requests.md#sign-in-with-github) or [set up Claude](claude-requests.md#sign-in-to-claude), then choose a model. Check [what goes online](settings.md#models) before sending private information. Kora doesn't switch to an online service if a local answer fails.
 

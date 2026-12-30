@@ -7,6 +7,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -14,6 +15,8 @@ using Avalonia.VisualTree;
 using AwesomeAssertions;
 
 using Kora.NativeUxFixture;
+
+using SkiaSharp;
 
 namespace Kora.Windows.IntegrationTests;
 
@@ -82,12 +85,24 @@ public sealed partial class AdaptiveInteractionTests
                     }
                     previous = bounds;
                 }
+                foreach (var chip in new[] { permission, model })
+                {
+                    var label = chip.GetVisualDescendants().OfType<TextBlock>().Single();
+                    var centre = label.TranslatePoint(new Rect(label.Bounds.Size).Center, chip)!.Value;
+                    centre.Y.Should().BeApproximately(14, 0.5, "the label must be centred within the hit area");
+                    label.Bounds.Height.Should().BeLessThan(chip.Bounds.Height - 2, "the text line must not stretch to the top of the target");
+                }
                 foreach (var action in actions)
                 {
                     action.Bounds.Size.Should().Be(new Size(28, 28));
                     var glyph = (Control)action.Content!;
-                    var side = action.Name is "SubmitOptions" ? 10 : 16;
-                    glyph.Bounds.Size.Should().Be(new Size(side, side), "the send options chevron is a smaller secondary glyph");
+                    var side = action.Name switch
+                    {
+                        "SubmitOptions" => 10,
+                        "ToolsButton" or "AttachmentButton" or "SessionPushToTalk" => 14,
+                        _ => 16,
+                    };
+                    glyph.Bounds.Size.Should().Be(new Size(side, side));
                     glyph.TranslatePoint(new Point(side / 2.0, side / 2.0), action)!.Value.Should().Be(new Point(14, 14));
                     AutomationProperties.GetName(action).Should().NotBeNullOrWhiteSpace();
                     ToolTip.GetTip(action).Should().NotBeNull();
@@ -98,7 +113,15 @@ public sealed partial class AdaptiveInteractionTests
                 var options = view.FindControl<Button>("SubmitOptions")!;
                 options.TranslatePoint(default, border)!.Value.X.Should().Be(send.TranslatePoint(new Point(send.Bounds.Width, 0), border)!.Value.X,
                     "Send and its options share one edge as a split control without overlapping targets");
-                send.BorderThickness.Right.Should().Be(0, "the options button's left border is the only divider");
+                foreach (var target in new[] { send, options })
+                {
+                    foreach (var edge in new Point[] { new(1, 1), new(27, 27), new(1, 14), new(27, 14) })
+                    {
+                        var hit = window.InputHitTest(target.TranslatePoint(edge, window)!.Value) as Visual;
+                        hit?.GetSelfAndVisualAncestors().OfType<Button>().FirstOrDefault().Should().BeSameAs(target,
+                            "each target includes its unpainted edges and the divider must not intercept clicks");
+                    }
+                }
                 composer.Text.Should().Be("unsent compact toolbar message");
                 model.Content.Should().Be(modelLabel, "narrow layout must not replace the selected model identity");
                 AutomationProperties.GetName(model).Should().Be(modelName);
@@ -134,45 +157,49 @@ public sealed partial class AdaptiveInteractionTests
                 HeadlessSession.SetActivation(window, true);
                 window.MouseMove(new Point(1, 1));
                 RenderComposerToolbar(window);
+                AssertSendSurface(window, send);
                 foreach (var control in new Button[] { permission, view.FindControl<Button>("ToolsButton")!, view.FindControl<ToggleButton>("AttachmentButton")!, send, options })
                 {
                     var bounds = control.Bounds;
-                    var presenter = control.GetVisualDescendants().OfType<ContentPresenter>()
-                        .Single(value => string.Equals(value.Name, "PART_ContentPresenter", StringComparison.Ordinal));
-                    var outlined = ReferenceEquals(control, send) || ReferenceEquals(control, options);
-                    ComposerColor(presenter.BorderBrush ?? Brushes.Transparent).Should().Be(outlined
-                        ? ComposerResourceColor(window, "KoraBorderBrush") : Colors.Transparent,
-                        "Send and its options read as one outlined split control while the other actions stay flat");
-                    ComposerColor(presenter.Background).Should().Be(Colors.Transparent,
+                    var presenter = ComposerPresenter(control);
+                    var other = control == send ? options : control == options ? send : null;
+                    var idle = other is null ? Colors.Transparent : ComposerResourceColor(window, "KoraAccentBrush");
+                    ComposerColor(presenter.BorderBrush ?? Brushes.Transparent).Should().Be(Colors.Transparent);
+                    ComposerColor(presenter.Background).Should().Be(idle,
                         "{0} keeps its idle style (enabled: {1}, control background: {2})",
                         control.Name, control.IsEnabled, control.Background);
-                    var point = control.TranslatePoint(new Point(12, 12), window)!.Value;
+                    var point = control.TranslatePoint(new Point(12, 1), window)!.Value;
                     window.MouseMove(point);
                     RenderComposerToolbar(window);
-                    ComposerColor(presenter.Background).Should().Be(ComposerResourceColor(window, "KoraSurfaceAltBrush"));
+                    ComposerColor(presenter.Background).Should().Be(ComposerResourceColor(window,
+                        other is null ? "KoraSurfaceAltBrush" : "KoraPrimaryBrush"));
+                    if (other is not null) { ComposerColor(ComposerPresenter(other).Background).Should().Be(idle); }
                     window.MouseDown(point, MouseButton.Left);
                     RenderComposerToolbar(window);
-                    ComposerColor(presenter.Background).Should().Be(ComposerResourceColor(window, "KoraBorderBrush"));
+                    ComposerColor(presenter.Background).Should().Be(ComposerResourceColor(window,
+                        other is null ? "KoraBorderBrush" : "KoraForegroundBrush"));
                     window.MouseMove(new Point(1, 1));
                     window.MouseUp(new Point(1, 1), MouseButton.Left);
                     window.FocusManager!.Focus(null);
                     control.Focus(NavigationMethod.Tab).Should().BeTrue();
                     RenderComposerToolbar(window);
-                    ComposerColor(presenter.BorderBrush).Should().Be(ComposerResourceColor(window, "KoraAccentBrush"));
+                    ComposerColor(presenter.BorderBrush).Should().Be(ComposerResourceColor(window,
+                        other is null ? "KoraAccentBrush" : "KoraAccentForegroundBrush"));
+                    if (other is not null) { ComposerColor(ComposerPresenter(other).BorderBrush).Should().Be(Colors.Transparent); }
                     presenter.BorderThickness.Should().Be(new Thickness(1));
                     control.Bounds.Should().Be(bounds, "focus and pointer states must not resize the toolbar");
                     window.FocusManager.Focus(null);
                     control.IsEnabled = false;
                     RenderComposerToolbar(window);
                     control.Opacity.Should().Be(0.45);
-                    ComposerColor(presenter.Background).Should().Be(Colors.Transparent);
+                    ComposerColor(presenter.Background).Should().Be(other is null ? Colors.Transparent
+                        : ComposerResourceColor(window, "KoraMutedForegroundBrush"));
                     control.Bounds.Should().Be(bounds);
                     control.IsEnabled = true;
                 }
                 permission.IsChecked = true;
                 RenderComposerToolbar(window);
-                var openPresenter = permission.GetVisualDescendants().OfType<ContentPresenter>()
-                    .Single(value => string.Equals(value.Name, "PART_ContentPresenter", StringComparison.Ordinal));
+                var openPresenter = ComposerPresenter(permission);
                 ComposerColor(openPresenter.Background).Should().Be(ComposerResourceColor(window, "KoraSurfaceAltBrush"));
                 permission.IsChecked = false;
                 Dispatcher.UIThread.RunJobs();
@@ -181,6 +208,37 @@ public sealed partial class AdaptiveInteractionTests
             f.Admission.Calls.Should().Be(0);
             f.Native.Voice.StartCalls.Should().Be(0);
         });
+    }
+
+    private static ContentPresenter ComposerPresenter(Button button) =>
+        button.GetVisualDescendants().OfType<ContentPresenter>()
+            .Single(value => string.Equals(value.Name, "PART_ContentPresenter", StringComparison.Ordinal));
+
+    private static void AssertSendSurface(Window window, Button send)
+    {
+        using var frame = window.CaptureRenderedFrame();
+        frame.Should().NotBeNull();
+        using var stream = new MemoryStream();
+        frame!.Save(stream, PngBitmapEncoderOptions.Default);
+        stream.Position = 0;
+        using var pixels = SKBitmap.Decode(stream);
+        var origin = send.TranslatePoint(default, window)!.Value;
+        SKColor Pixel(int x, int y) => pixels.GetPixel((int)((origin.X + x) * window.RenderScaling),
+            (int)((origin.Y + y) * window.RenderScaling));
+        var accent = ComposerResourceColor(window, "KoraAccentBrush");
+        var fill = new SKColor(accent.R, accent.G, accent.B, accent.A);
+        foreach (var x in new[] { 23, 32 })
+        {
+            Enumerable.Range(0, 28).Where(y => Pixel(x, y) == fill).Should().Equal(Enumerable.Range(2, 24),
+                "both halves paint a centred 24px surface inside 28px targets");
+        }
+        Pixel(0, 2).Should().NotBe(fill, "the outside corners are rounded");
+        Pixel(55, 2).Should().NotBe(fill);
+        Pixel(27, 4).Should().Be(fill);
+        Pixel(27, 14).Should().NotBe(fill, "a short divider separates Send and its menu");
+        Pixel(27, 23).Should().Be(fill);
+        Pixel(14, 18).Should().NotBe(fill, "the up arrow has a vertical stem");
+        Pixel(42, 15).Should().NotBe(fill, "the menu chevron points down");
     }
 
     private static void PrepareComposerTheme(Window window, bool dark)

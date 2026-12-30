@@ -74,17 +74,11 @@ service availability and [online sending rules](hosted-requests.md#hosted-sends-
 
 ## Choose a profile for this request only
 
-In Chat, select an Active conversation and enter your message. Open the model picker,
-choose **For this message only...** and select the service, model, effort and context size.
-This doesn't change the conversation's usual model.
+In the active chat, enter your message. Say or type `Use <model> for this request only`.
+[Check the model, destination and unchanged message](sessions-window.md#choose-a-model-for-one-unsent-message)
+before confirming. Cancelling sends nothing. The chat's usual model stays the same.
 
-Choose **Review message**, inspect the complete destination, profile
-and unchanged input, then **Send this request**. **Cancel** sends
-nothing and changes no preferences. Input, destination, source, profile or
-authority changes require a fresh review. Subsequent requests inherit ordinary
-session/app settings.
-
-The equivalent exact typed command is:
+To specify the exact conversation, account and model options, type:
 
 ```text
 session request once <session-id> <generation> <metadata-revision> [local|copilot|claude] <account-id> <catalogue-revision> <model-id> <reasoning-id> <context-id> -- <original body>

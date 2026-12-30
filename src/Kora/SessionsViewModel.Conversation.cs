@@ -89,7 +89,6 @@ internal sealed partial class SessionsViewModel
             }
             RestoreUnsent();
             RetireComposerRequest();
-            CancelLocalRequestProfile();
             ClearExpiredOrdinary();
             CancelTaskOutputReview();
             RetireReplyReview();
@@ -282,7 +281,8 @@ internal sealed partial class SessionsViewModel
     public bool CanCompose => CanReadConversation && !HasCurrentDisposition && HasEditableComposer;
     public bool ComposerEditorEnabled => CanCompose || (changingOtherRow is not null || rowDeleteTarget is not null)
         && CanPresentDetails && conversation is not null && HasEditableComposer;
-    public bool CanSubmitConversation => CanCompose && !string.IsNullOrWhiteSpace(composerBody)
+    public bool HasEditableMessageText => CanCompose && !string.IsNullOrWhiteSpace(composerBody);
+    public bool CanSubmitConversation => HasEditableMessageText
         && (!UncertainCopilotReply || CanSendIndependentMessage)
         && (!assistantReply || ReplySourceCurrent);
     public async Task DiscardComposerBufferAsync(Func<bool>? presented = null)
@@ -617,7 +617,6 @@ internal sealed partial class SessionsViewModel
         completedClarifications.Clear();
         ClearAnswerReviews();
         CancelTaskOutputReview();
-        CancelLocalRequestProfile();
         ClearNativeProjection();
         ClearExpiredOrdinary();
         ClearMixedContext();
@@ -649,7 +648,6 @@ internal sealed partial class SessionsViewModel
         NotifyClarificationExchange();
         NotifyAnswerReviews();
         NotifyTaskOutput();
-        NotifyLocalRequestProfile();
         NotifyNativeRetry();
         NotifyExpiredOrdinary();
         RestoreUnsent();
@@ -681,7 +679,8 @@ internal sealed partial class SessionsViewModel
         foreach (var name in new[] { nameof(ComposerBody), nameof(ComposerDirty), nameof(ComposerTarget),
             nameof(ConversationMessages), nameof(DisplayedConversationMessages), nameof(HasDisplayedConversationContent),
             nameof(HasConversationContent), nameof(ConversationStatus), nameof(ShowsConversationStatus), nameof(ShowsChatConversationStatus), nameof(CanReadConversation), nameof(CanNextConversation),
-            nameof(CanOpenConversationDetails), nameof(CanExportExactAnswer), nameof(ComposerEditorEnabled), nameof(CanCompose), nameof(CanSubmitConversation),
+            nameof(CanOpenConversationDetails), nameof(CanExportExactAnswer), nameof(ComposerEditorEnabled), nameof(CanCompose),
+            nameof(HasEditableMessageText), nameof(CanSubmitConversation),
             nameof(CanShowDetails), nameof(DetailsAvailability),
             nameof(HasEvidenceDetails), nameof(EvidenceDetails), nameof(ObservationChoices),
             nameof(DetailsOfferMessage), nameof(HasDetailsOffer),

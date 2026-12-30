@@ -341,20 +341,6 @@ internal sealed partial class SessionsViewModel
         return false;
     }
 
-    public async Task RefreshChatModelsAsync()
-    {
-        if (providers?.CatalogueRefresh is not { } cache) { await RefreshProviders(); return; }
-        if (!CanInspectProviders) { return; }
-        var target = RequireSelected().Authority;
-        var epoch = selectionEpoch;
-        var targetService = providerDraft?.EffectiveService is { } selectedService && selectedService != ProviderService.Unset
-            ? selectedService : ProviderService.Local;
-        await RunAsync(() => cache.RefreshAsync(targetService,
-            () => !closed && providerSurfaceOpen && access.CanInspect && selectionEpoch == epoch && selected?.Authority == target,
-            lifetime.Token));
-        await RefreshProviders();
-    }
-
     private async Task OpenChatModelsAsync(ListReloadTrigger trigger)
     {
         if (!CanInspectProviders) { return; }
@@ -459,8 +445,6 @@ internal sealed partial class SessionsViewModel
         ? ApplyChatPickAsync(new(chatDetailService, model.Id, chatDetailReasoning?.Id, chatDetailContext?.Id), model.Binding)
         : Task.CompletedTask;
 
-    public Task UseAppDefaultsForChatAsync() => ApplyChatDesiredAsync(SessionProviderOverrides.Inherit);
-
     private async Task ApplyChatPickAsync(SessionModelPick pick, ProviderModelBinding? expectedBinding = null)
     {
         if (chatModelDraftRetired || providers?.CatalogueRefresh is not null) { await RefreshProviders(); }
@@ -486,12 +470,6 @@ internal sealed partial class SessionsViewModel
             OnPropertyChanged(nameof(ChatModelStatus));
             return;
         }
-        await ApplyPreparedChatDesiredAsync(desired);
-    }
-
-    private async Task ApplyChatDesiredAsync(SessionProviderOverrides desired)
-    {
-        if (chatModelDraftRetired || providers?.CatalogueRefresh is not null) { await RefreshProviders(); }
         await ApplyPreparedChatDesiredAsync(desired);
     }
 

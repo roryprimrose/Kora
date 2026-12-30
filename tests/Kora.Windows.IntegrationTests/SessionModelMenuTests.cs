@@ -363,6 +363,10 @@ public sealed class SessionModelMenuTests
                 opened.Should().BeGreaterThan(0);
                 noMatches.IsVisible.Should().BeFalse();
                 var backing = (Border)view.FindControl<Popup>("ModelMenu")!.Child!;
+                backing.GetVisualDescendants().OfType<Button>()
+                    .Where(button => button.IsEffectivelyVisible && !button.GetVisualAncestors().Contains(scroll))
+                    .Should().BeEmpty("the normal list offers only model rows and their inline actions");
+                view.FindControl<Button>("ChatModelResetPins")!.IsVisible.Should().BeFalse("the saved pins are readable");
                 SessionPermissionControlsTests.ChatBrushColor(backing.Background).Should()
                     .Be(SessionPermissionControlsTests.ChatResourceColor(window, "KoraSurfaceBrush"));
                 SessionPermissionControlsTests.ChatBrushColor(backing.Background).A.Should().Be(255);

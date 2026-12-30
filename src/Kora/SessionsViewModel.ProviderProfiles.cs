@@ -1,9 +1,7 @@
 using System.Text.Json;
 using Kora.Application.Configuration;
-using Kora.Application.Presentation;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
-using Kora.Core.Storage;
 
 namespace Kora;
 
@@ -13,7 +11,6 @@ internal sealed partial class SessionsViewModel
     private SessionProviderProposal? providerProposal;
     private long providerEpoch;
     private long providerReviewRevision;
-    private SessionWorkspaceEntry? providerCopySource;
     private ProviderService providerService;
     private ProviderCatalogueModel? providerModel;
     private ProviderProfileOption? providerReasoning;
@@ -63,56 +60,9 @@ internal sealed partial class SessionsViewModel
     public bool CanReviewProviderReasoningField => CanSelectProviderField && ProviderFieldReasoning is not null;
     public bool CanReviewProviderContextField => CanSelectProviderField && ProviderFieldContext is not null;
     public bool CanInspectProviders => CanRead && providers is not null && selected is not null;
-    public IReadOnlyList<SessionWorkspaceEntry> ProviderCopySources => closed || !access.CanInspect ? [] : sessions?.Records ?? [];
-    public SessionWorkspaceEntry? ProviderCopySource
-    {
-        get => closed || !access.CanInspect ? null : providerCopySource;
-        set
-        {
-            if (ReferenceEquals(providerCopySource, value)) { return; }
-            ClearProviderReview();
-            providerCopySource = value is not null && ProviderCopySources.Any(entry => ReferenceEquals(entry, value)) ? value : null;
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(CanReviewProviderCopy));
-        }
-    }
-    public bool CanReviewProviderCopy => CanRead && ProviderCopyAdmitted;
-    private bool ProviderCopyAdmitted => !closed && access.CanInspect && providers is not null && providerSurfaceOpen && access.CanControl
-        && selected?.Authority.IsActive == true && providerCopySource is not null
-        && providerCopySource.Authority.SessionId != selected.Authority.SessionId
-        && ProviderCopySources.Any(entry => ReferenceEquals(entry, providerCopySource));
     public bool CanReviewProviders => CanInspectProviders && access.CanControl && selected?.Authority.IsActive == true
         && providerDraft is { Saved.Held: false } && providerEpoch == selectionEpoch && providerDraft.Saved.Session == selected.Authority;
     public bool CanConfirmProviders => CanReviewProviders && providerProposal is not null;
-    public string ChatCopyReview => CanConfirmProviders && providerProposal is { Source: not null } proposal
-        && ProviderCopyAdmitted
-        ? $"From: {providerCopySource!.Metadata?.Name.Value ?? SessionName.Default}\nTo: {InteractionTarget}"
-            + "\nCurrent choices: " + DescribeCopy(proposal.Draft.Saved.Desired, proposal.PreviousEffective, proposal.Draft)
-            + "\nAfter copying: " + DescribeCopy(proposal.Desired, proposal.ResultingEffective, proposal.Draft)
-            + "\nOnly the saved choices change. Sign-ins and permissions aren't copied."
-            + "\nConfirm by " + LocalTimeDisplay.Format(proposal.ExpiresAt) + "."
-        : "Choose another conversation on this page. Review the changes before applying them.";
-
-    private static string DescribeCopy(SessionProviderOverrides choices, ProviderProfileTuple? tuple, SessionProviderDraft draft)
-    {
-        var service = choices.Service is { } chosen ? ModelSelectionText.SpokenService(chosen) : "starting service";
-        var result = $"{service}, {choices.Model?.Value ?? "starting model"}, "
-            + $"{choices.Reasoning?.Value ?? "starting effort"}, {choices.Context?.Value ?? "starting context size"}.";
-        return result + (tuple is null ? " No model is available." : "\n"
-            + SettingsText.Describe(tuple, draft.Observation.For(tuple.Service), distinguishChoices: true));
-    }
-
-    internal Func<Task> CaptureProviderCopyDecision()
-    {
-        var expected = providerProposal;
-        return () =>
-        {
-            if (ReferenceEquals(expected, providerProposal) && ProviderCopyAdmitted && CanConfirmProviders)
-            { return ConfirmProviders(); }
-            ReportNavigationStatus("The source or destination changed. Select the source again and review the model choices.");
-            return Task.CompletedTask;
-        };
-    }
     public bool CanSelectProviderModel => CanReviewProviders && ProviderModels.Count != 0;
     public bool CanReviewProviderModel => CanReviewProviders && ProviderModels.Count != 0 && ProviderModel is not null
         && ProviderReasoning is not null && ProviderContext is not null;
@@ -160,41 +110,6 @@ internal sealed partial class SessionsViewModel
         NotifyProviderReview();
     }
 
-    public Task ReviewProviderCopy() => RunAsync(async () =>
-    {
-        if (!ProviderCopyAdmitted) { throw new InvalidOperationException("Choose an admitted source and a distinct active destination from the exact session metadata."); }
-        var source = providerCopySource!;
-        var destination = RequireSelected().Authority;
-        ClearProviderReview();
-        var epoch = selectionEpoch;
-        var reviewRevision = providerReviewRevision;
-        bool Eligible() => !closed && providerSurfaceOpen && access.CanControl && access.CanInspect
-            && selectionEpoch == epoch && providerReviewRevision == reviewRevision && selected?.Authority == destination
-            && ReferenceEquals(providerCopySource, source) && ProviderCopySources.Any(entry => ReferenceEquals(entry, source));
-        var proposal = await providers!.ReviewCopy(source.Authority.SessionId, destination.SessionId,
-            RequestOrigin.LocalUi, Eligible, lifetime.Token);
-        if (!Eligible() || proposal.Source!.Saved.Session != source.Authority || proposal.Draft.Saved.Session != destination)
-        {
-            providers.Discard(proposal.Draft);
-            providers.Retire(proposal);
-            throw new InvalidOperationException("The source or destination metadata generation changed. Refresh and review exact sessions again.");
-        }
-        providerEpoch = epoch;
-        providerDraft = proposal.Draft;
-        providerProposal = proposal;
-        providerStatus = JsonSerializer.Serialize(new
-        {
-            scope = "Review exact sparse copy: only this explicit active destination changes; source supplies no authority.",
-            source = proposal.Source!.Saved, destination = proposal.Draft.Saved,
-            previous = proposal.Draft.Saved.Desired, proposed = proposal.Desired,
-            sourceEffective = proposal.Source.Effective, sourceStatus = proposal.Source.Status,
-            proposal.PreviousEffective, proposal.ResultingEffective, destinationStatus = proposal.Draft.Status,
-            proposal.AppRevision, proposal.ExpiresAt, sourceCatalogue = Provenance(proposal.Source),
-            destinationCatalogue = Provenance(proposal.Draft),
-        });
-        NotifyProviderReview();
-    });
-
     public Task ReviewProviderField(SessionProviderField? field, bool reset) => RunAsync(() =>
     {
         var draft = providerDraft ?? throw new InvalidOperationException("Refresh exact session provider policy first.");
@@ -238,10 +153,6 @@ internal sealed partial class SessionsViewModel
     public void ClearProviderReview()
     {
         RetireChatModelCheck();
-        CancelLocalRequestProfile();
-        localRequestModel = null;
-        localRequestReasoning = null;
-        localRequestContext = null;
         providerReviewRevision++;
         if (providerProposal is { } proposal) { providers?.Retire(proposal); }
         if (providerDraft is { } draft) { providers?.Discard(draft); }
@@ -258,25 +169,19 @@ internal sealed partial class SessionsViewModel
 
     private void InvalidateProviderProposal()
     {
-        if (providerDraft is null || providerProposal?.Source is not null) { providerReviewRevision++; }
+        if (providerDraft is null) { providerReviewRevision++; }
         if (providerProposal is { } proposal) { providers?.Retire(proposal); }
         providerProposal = null;
         OnPropertyChanged(nameof(CanConfirmProviders));
-        OnPropertyChanged(nameof(ChatCopyReview));
     }
 
     private void NotifyProviderReview()
     {
-        NotifyLocalRequestProfile();
         OnPropertyChanged(nameof(ModelChipLabel));
         OnPropertyChanged(nameof(ProviderStatus));
         OnPropertyChanged(nameof(CanInspectProviders));
-        OnPropertyChanged(nameof(ProviderCopySources));
-        OnPropertyChanged(nameof(ProviderCopySource));
-        OnPropertyChanged(nameof(CanReviewProviderCopy));
         OnPropertyChanged(nameof(CanReviewProviders));
         OnPropertyChanged(nameof(CanConfirmProviders));
-        OnPropertyChanged(nameof(ChatCopyReview));
         OnPropertyChanged(nameof(CanReviewProviderModel));
         OnPropertyChanged(nameof(CanSelectProviderModel));
         OnPropertyChanged(nameof(ProviderFieldModel));

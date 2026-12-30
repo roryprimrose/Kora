@@ -2050,7 +2050,7 @@ Session retention/disposition inventory includes the policy row and committed jo
 
 #### Exact sparse copy between sessions
 
-In the native provider region, explicitly choose a source from admitted exact session metadata; the selected **active** session is the distinct destination. **Review exact sparse provider copy** discloses both immutable session IDs/generations/policy revisions, complete destination old/source-proposed sparse values, account/catalogue provenance and effective/resolved-or-unavailable status. **Confirm** is a separate one-shot action, expiring after five minutes (or earlier catalogue expiry).
+Specify the exact source and a distinct **active** destination in the copy command. The review discloses both immutable session IDs/generations/policy revisions, complete destination old/source-proposed sparse values, account/catalogue provenance and effective/resolved-or-unavailable status. Confirmation is a separate one-shot action, expiring after five minutes (or earlier catalogue expiry).
 
 Exact typed/current-name activated syntax is `copy providers.session.profile from <source-session-id> to <destination-session-id>`, followed by the displayed host-issued `confirm providers.session.profile <confirmation-id>`. Neither route infers a destination from a label, selected app profile or source authority. They use the same Application review/confirmation action and existing destination writer.
 

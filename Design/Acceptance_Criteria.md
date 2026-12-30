@@ -59,8 +59,9 @@ reviewed operation, with explicit unavailable outcomes for unknown readiness:
   [runtime identity and health observation](../src/Kora.Windows/Dependencies/WindowsOllamaRuntimeObservation.cs).
   It starts no runtime, downloads no model and supplies no hosted fallback. No
   reviewed evaluation or one-hour admission is required (product owner,
-  2026-12-05); every on-device answer is labelled "Answered by the on-device
-  model; check important facts." This is not release qualification.
+  2026-12-05). Every on-device answer retains its provenance. **Full answer**
+  shows "Answered by the on-device model; check important facts." Chat does
+  not repeat the label in the message list. This is not release qualification.
 - **Wake:** the [prepared Kora-name profile](../src/Kora.Windows/Audio/HandsFreeSetupRuntime.cs)
   requires complete verified assets in the current host. Restart requires Verify, which Kora runs automatically at startup while
   the Listen for "Kora" setting is on.

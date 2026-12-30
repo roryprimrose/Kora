@@ -656,6 +656,8 @@ public sealed partial class SessionWorkspaceServiceTests
         internal Action? AfterComplete { get; set; }
         internal Action<int>? BeforeFindReady { get; set; }
         private int findReadyCalls;
+        // Multi-slot dispatch reads ready rows while admitted slots observe and complete on pool threads.
+        private readonly Lock concurrentSlotGate = new();
         internal Action? AfterQueueRead { get; set; }
         internal Func<SessionQueueSnapshot, SessionQueueSnapshot>? QueueReadProjection { get; set; }
         internal CapabilityOutcome QueueActionOutcome { get; init; } = CapabilityOutcome.Succeeded;
@@ -834,8 +836,11 @@ public sealed partial class SessionWorkspaceServiceTests
         {
             BeforeFindReady?.Invoke(Interlocked.Increment(ref findReadyCalls));
             QueueCheck("find");
-            return ValueTask.FromResult(SessionQueuePolicy.SelectReady(QueueRows,
-                new Dictionary<HostId<TaskIdentity>, HostTaskState>(), queueRun, QueueTime.GetUtcNow(), admissionRevision, limits));
+            lock (concurrentSlotGate)
+            {
+                return ValueTask.FromResult(SessionQueuePolicy.SelectReady(QueueRows,
+                    new Dictionary<HostId<TaskIdentity>, HostTaskState>(), queueRun, QueueTime.GetUtcNow(), admissionRevision, limits));
+            }
         }
         public async ValueTask<SessionQueueAdmissionReceipt> AdmitAsync(SessionQueueEntry expected, long admissionRevision,
             SessionQueueLimits limits, Func<bool> eligible, CancellationToken token)
@@ -845,10 +850,15 @@ public sealed partial class SessionWorkspaceServiceTests
             BeforeAdmit?.Invoke();
             if (!eligible()) { throw new InvalidOperationException("Private admission changed."); }
             LastAdmittedLimits = limits;
-            QueueRevision = Math.Max(QueueRevision, QueueRows.Max(entry => entry.Position));
-            var started = QueueTime.GetTimestamp();
-            var next = expected.Admit(new(2), ++QueueRevision, QueueTime.GetUtcNow(), limits.ActiveBudgetMinutes);
-            QueueRows[QueueRows.IndexOf(expected)] = next;
+            SessionQueueEntry next;
+            long started;
+            lock (concurrentSlotGate)
+            {
+                QueueRevision = Math.Max(QueueRevision, QueueRows.Max(entry => entry.Position));
+                started = QueueTime.GetTimestamp();
+                next = expected.Admit(new(2), ++QueueRevision, QueueTime.GetUtcNow(), limits.ActiveBudgetMinutes);
+                QueueRows[QueueRows.IndexOf(expected)] = next;
+            }
             return new SessionQueueAdmissionReceipt(AdmissionReceipt?.Invoke(next) ?? next, started);
         }
         public ValueTask<SessionQueueEntry> CompleteAsync(SessionQueueEntry expected, SessionQueueState outcome,
@@ -858,8 +868,11 @@ public sealed partial class SessionWorkspaceServiceTests
             BeforeComplete?.Invoke();
             if (!eligible()) { throw new InvalidOperationException("Private receipt admission changed."); }
             var next = expected with { State = outcome, Revision = new(3), Result = result };
-            QueueRows[QueueRows.IndexOf(expected)] = next;
-            QueueRevision++;
+            lock (concurrentSlotGate)
+            {
+                QueueRows[QueueRows.IndexOf(expected)] = next;
+                QueueRevision++;
+            }
             AfterComplete?.Invoke();
             return ValueTask.FromResult(next);
         }
@@ -867,9 +880,12 @@ public sealed partial class SessionWorkspaceServiceTests
         {
             LastObservedTarget = target;
             QueueCheck("action");
-            QueueActions++;
-            ActionRequests.Add(HostActivity.RequireCurrent().Request);
-            ActionLinks.Add(HostActivity.RequireCurrent().Activity!.Links.Count());
+            lock (concurrentSlotGate)
+            {
+                QueueActions++;
+                ActionRequests.Add(HostActivity.RequireCurrent().Request);
+                ActionLinks.Add(HostActivity.RequireCurrent().Activity!.Links.Count());
+            }
             OnObserve?.Invoke();
             if (QueueReply is { } supplied) { return supplied; }
             return new(QueueActionOutcome, "observed", Version: QueueActionOutcome == CapabilityOutcome.Succeeded

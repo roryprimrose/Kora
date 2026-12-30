@@ -92,7 +92,12 @@ public sealed partial class ConversationNoticeTests
                 window.FindControl<ListBox>("ActivityNotices")!.Items.OfType<SessionsViewModel.ChatNotice>()
                     .Single().Source.Event.TaskId.Should().Be(request.TaskId);
             }
-            finally { window.Close(); }
+            finally
+            {
+                // Revoking closes without a close save, which could wait on a draft choice.
+                window.ClosePrivate();
+                await viewer.JoinStoreWorkAsync();
+            }
         });
     }
 }

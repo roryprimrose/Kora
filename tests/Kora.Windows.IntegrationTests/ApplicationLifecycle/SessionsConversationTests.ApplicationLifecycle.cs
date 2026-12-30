@@ -498,7 +498,7 @@ public sealed partial class SessionsConversationTests
     }
 
     // Virtual monotonic clock for Exit retries: each wait advances time by its due time and completes without a real delay.
-    private sealed class VirtualRetryClock : TimeProvider
+    internal sealed class VirtualRetryClock : TimeProvider
     {
         private long ticks;
         internal TimeSpan Elapsed => TimeSpan.FromTicks(Interlocked.Read(ref ticks));

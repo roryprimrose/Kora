@@ -2139,12 +2139,28 @@ checks, independently of any automatic approval for a later model request.
 Only the [setup allowlist](../src/Kora.Windows/Dependencies/CopilotSetupRequestHandler.cs)
 applies: bodyless authenticated HTTPS GET for `/meta` or the supported `/models`
 routes on approved Copilot API hosts. Rebuild the request using the owned
-client's service bearer, without arbitrary SDK headers, cookies, query, user
-content, redirects, proxy or sockets. Bound the response to the setup limit.
+client's service bearer. Preserve its single Copilot SDK or CLI integration ID,
+single `X-GitHub-Api-Version` date, leading Copilot product/version from
+`User-Agent` and single Copilot product/version values for `Editor-Version`
+and `Editor-Plugin-Version` so the service can return the matching catalogue.
+Do not forward arbitrary SDK headers, comments, identifiers for requests or
+sessions, cookies, query or user content. No redirects, proxy or sockets.
+Bound the response to the setup limit.
 Close admission and join outstanding reads before inference or releasing ownership.
 These checks remain within the audited model turn. They never count as a model
 call, answer, tool result or approval. Each physical model POST retains independent
 exact destination, account, content and permission checks and transmission audit.
+Under the [plan-specific inference decision](Decision_Register.md#copilot-plan-specific-inference-origins---2026-12-30),
+the verified SDK may route the signed-in account to any of the four
+[exact Copilot API hosts](../src/Kora.Windows/Dependencies/CopilotSetupRequestHandler.cs).
+The [final gate](../src/Kora.Windows/Dependencies/CopilotFinalRequestHandler.cs)
+accepts only HTTPS POST on the default port to `/chat/completions` or `/responses`
+without user info, query or fragment. Kora never rewrites the destination.
+
+When the Copilot gate refuses a request, it records the first failed check as
+a fixed category and the number of model calls attempted. Later callbacks
+cannot reopen the gate or replace that category. This diagnostic does not
+include any request values or replace a transmission audit.
 
 ## Retention Defaults
 
@@ -2492,6 +2508,18 @@ tampering, deletion or replacement through SQLite is detected at the next
 open. A same-user raw-byte writer racing validation is covered by the
 unchanged residual same-user full-control assumption. See the
 [decision](Decision_Register.md#verified-authority-validation-reuse---2026-11-29).
+
+At each model admission or continuation check, the Windows store reads the
+session metadata and its task observation together under one exclusive lease,
+validated open and read transaction. A missing or foreign task cannot authorize
+the turn. When a Copilot continuation also needs a profile from that same
+store, the adjacent profile read shares the transaction. Separate stores,
+request-profile reviews and asynchronous consumer source checks keep their
+separate reads. Each checkpoint still validates the held state, active
+generation and exact captured model against the current catalogue. No snapshot
+is retained across checks: after external work, the next check opens and
+validates the store again. Permission, source and transmission checks and
+audit writes remain separate.
 
 The frozen retired task database is fully re-checked (lease, file security
 and content receipt) at most every 10 minutes while a name-based observation

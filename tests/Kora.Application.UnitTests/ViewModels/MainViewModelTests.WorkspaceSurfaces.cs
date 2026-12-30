@@ -8,6 +8,7 @@ using Kora.Core.Commands;
 using Kora.Core.Communication;
 using Kora.Core.Hosting;
 using Kora.Core.Platform;
+using Kora.Core.Storage;
 using Kora.Core.Auditing;
 using Kora.Core.Diagnostics;
 using Kora.Core.Voice;
@@ -18,6 +19,119 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Theory]
+    [InlineData("show presence", SurfaceVisibility.ShowPresence)]
+    [InlineData("hide the presence", SurfaceVisibility.HidePresence)]
+    [InlineData("show the window", SurfaceVisibility.ShowWindow)]
+    [InlineData("hide response window", SurfaceVisibility.HideWindow)]
+    public async Task Visibility_commands_reach_only_the_named_surface_without_reopening_or_reasoning(string phrase, SurfaceVisibility action)
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        await using var main = f.ViewModel;
+        await f.RunAsync("set assistant name to Nova");
+        var effects = new List<(SurfaceVisibility, RequestOrigin)>();
+        main.BindVisibilityPresenter((target, admitted) =>
+        {
+            admitted().Should().BeTrue();
+            effects.Add((target, HostActivity.RequireCurrent().Request.Origin));
+            return true;
+        });
+        f.WindowActions.Clear();
+        var result = await main.RunChatCommandAsync(phrase);
+        result.IsCommand.Should().BeTrue();
+        result.Retention.Should().Be(Kora.Core.Conversation.KoraEntryRetention.Marker);
+        f.WindowActions.Should().BeEmpty();
+        await f.RaiseActivatedTranscriptAsync("Nova, " + phrase, 1);
+        f.WindowActions.Should().BeEmpty();
+        f.Voice.StartedPhrases.Should().Contain("Nova " + phrase);
+        await f.RaiseActivatedTranscriptAsync(phrase, 1);
+        effects.Should().Equal((action, RequestOrigin.LocalUi), (action, RequestOrigin.ActivatedVoice));
+        f.Audit.Events.Where(item => item.ActionId is "presentation.visibility").Select(item => item.Outcome)
+            .Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded,
+                SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);
+        main.IsChatCommand(phrase + " in a story").Should().BeFalse();
+        f.HostStore.Records.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Visibility_rechecks_the_chat_source_after_audit_and_respects_the_presence_off_switch()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        await using var main = f.ViewModel;
+        main.IsPresenceDisplayEnabled = false;
+        await main.AppearanceUpdate;
+        var live = true;
+        main.BindVisibilityPresenter((_, _) => throw new InvalidOperationException("No presentation admitted."));
+        (await main.RunChatCommandAsync("show presence")).Outcome.Should().Be(Kora.Core.Conversation.KoraEntryOutcome.Failure);
+        main.IsPresenceDisplayEnabled.Should().BeFalse();
+        f.Audit.BeforeWrite = item => { if (item.ActionId is "presentation.visibility") { live = false; } };
+        (await main.RunChatCommandAsync("hide window", () => live)).Outcome.Should().Be(Kora.Core.Conversation.KoraEntryOutcome.Failure);
+        f.Audit.Events.Last().Outcome.Should().Be(SecurityAuditOutcome.Cancelled);
+    }
+
+    [Fact]
+    public async Task Visibility_typed_outside_a_chat_uses_the_same_native_route()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        await using var main = f.ViewModel;
+        var effects = new List<SurfaceVisibility>();
+        main.BindVisibilityPresenter((target, _) =>
+        {
+            effects.Add(target);
+            return true;
+        });
+        await f.RunAsync("hide window");
+        effects.Should().Equal(SurfaceVisibility.HideWindow);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Routed_visibility_turn_does_not_reopen_the_window_to_present_its_answer(bool visibilityRequested)
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        await using var main = f.ViewModel;
+        main.BindSessionRouting((_, _, _) =>
+        {
+            var request = HostActivity.RequireCurrent().Request;
+            var message = SpeechAnswer(request, "The window is hidden.");
+            var target = new SessionWorkspaceEntry(new(request.SessionId, new(1), true),
+                new(request.SessionId, new(1), new("Reviewed destination")));
+            return Task.FromResult<SessionRoutingReceipt?>(new SessionRoutingReceipt(target,
+                new(message, new(request, new(3), message.ExpectedTaskState)) { VisibilityRequested = visibilityRequested }));
+        });
+        await f.RunAsync("please tuck yourself away for now");
+        main.ResponseTitle.StartsWith("Request destination:", StringComparison.Ordinal).Should().Be(!visibilityRequested);
+    }
+
+    [Fact]
+    public async Task Confirmed_visibility_request_is_not_presented_as_a_new_response()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        await using var main = f.ViewModel;
+        var store = BindRequestCommands(f);
+        store.VisibilityRequested = true;
+        main.PublishForegroundConversationTarget(new(store.Session, static () => true));
+        await f.RunAsync("ask this conversation please tuck yourself away");
+        await main.ConfirmForegroundRequestAsync();
+        store.RequestRetentions.Should().Be(1);
+        main.ResponseBody.Should().NotContain("HOST outcome:");
+    }
+
+    [Fact]
+    public async Task Visibility_cannot_reveal_a_locked_or_cancelled_surface()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        await using var main = f.ViewModel;
+        main.BindVisibilityPresenter((_, _) => throw new InvalidOperationException("No private surface may be shown."));
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Application, HostOperation.Request);
+        (await main.PresentModelVisibilityAsync(SurfaceVisibility.ShowWindow, static () => true, new CancellationToken(true))).Should().BeFalse();
+        f.Session.IsUnlocked = false;
+        (await main.PresentModelVisibilityAsync(SurfaceVisibility.ShowWindow, static () => true, TestContext.Current.CancellationToken)).Should().BeFalse();
+        await main.RunChatCommandAsync("show presence");
+        f.Audit.Events.Should().NotContain(item => string.Equals(item.ActionId, "presentation.visibility", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("capture-unavailable")]
     [InlineData("preference-unavailable")]

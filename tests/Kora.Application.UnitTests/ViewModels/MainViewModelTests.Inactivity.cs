@@ -37,6 +37,34 @@ public sealed partial class MainViewModelTests
     }
 
     [Fact]
+    public async Task Presence_visibility_uses_only_confirmed_values_and_preserves_the_saved_timeout()
+    {
+        var fixture = new Fixture();
+        fixture.AppearancePreferences.PresenceAlwaysShow = true;
+        fixture.AppearancePreferences.PresenceTimeoutSeconds = 23;
+        var main = fixture.ViewModel;
+        await main.InitializeAsync();
+        SetPresentationProperty(main, nameof(MainViewModel.State), AssistantState.Information);
+        main.SelectedPresenceVisibility.AlwaysShow.Should().BeTrue();
+        main.CanAutoHidePresence.Should().BeFalse();
+        main.IsResponseAlwaysVisible.Should().BeFalse();
+
+        fixture.AppearancePreferences.SaveException = new IOException("fixture save failure");
+        main.SelectedPresenceVisibility = main.ResponseVisibilityOptions.Single(choice => !choice.AlwaysShow);
+        await main.AppearanceUpdate;
+        main.SelectedPresenceVisibility.AlwaysShow.Should().BeTrue();
+        main.CanAutoHidePresence.Should().BeFalse();
+
+        fixture.AppearancePreferences.SaveException = null;
+        await main.ResetPresenceAlwaysVisibleCommand.ExecuteAsync();
+        main.SelectedPresenceVisibility.AlwaysShow.Should().BeFalse();
+        fixture.AppearancePreferences.PresenceAlwaysShow.Should().BeFalse();
+        main.PresenceTimeoutSeconds.Should().Be(23);
+        fixture.AppearancePreferences.SavedPresenceTimeoutSeconds.Should().BeNull();
+        fixture.AppearancePreferences.SavedResponseWindowSettings.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Keeping_response_visible_does_not_pin_the_presence()
     {
         var fixture = await Fixture.CreateInitializedAsync();

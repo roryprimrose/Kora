@@ -35,7 +35,7 @@ public sealed partial class MainWindow : Window
     private readonly PresenceWindowOrder? presenceWindowOrder;
     private readonly Func<nint, AvaloniaPresencePresenter.IBitmapTarget>? createBitmapTarget;
     private readonly DispatcherTimer presenceTimeoutTimer;
-    private readonly PresentationInactivityTimeout presenceInactivity = new();
+    private readonly PresentationInactivityTimeout presenceInactivity;
     private readonly DispatcherTimer positionSaveTimer;
     private readonly DispatcherTimer presenceInputTimer;
     private IWindowsPresenceWindowInput? presenceInput;
@@ -70,13 +70,14 @@ public sealed partial class MainWindow : Window
         ILogger<PresenceRenderWorker> rendererLogger, IMotionPreferenceSource? motionSource = null,
         Func<Window, IWindowsPresenceWindowInput>? createPresenceInput = null,
         Func<nint, AvaloniaPresencePresenter.IBitmapTarget>? createBitmapTarget = null,
-        PresenceWindowOrder.IPlatform? windowOrderPlatform = null)
+        PresenceWindowOrder.IPlatform? windowOrderPlatform = null, TimeProvider? timeProvider = null)
     {
         this.viewModel = viewModel;
         this.logger = logger;
         this.rendererLogger = rendererLogger;
         this.createBitmapTarget = createBitmapTarget;
         this.initializeHost = initializeHost;
+        presenceInactivity = new(timeProvider ?? TimeProvider.System);
         useNativePresence = useNative;
         AvaloniaXamlLoader.Load(this);
         presence = this.FindControl<PresenceControl>("Presence")
@@ -295,9 +296,16 @@ public sealed partial class MainWindow : Window
 
         if (viewModel.IsListening)
         {
-            DesktopLog.Debug(logger, "Hiding the main window after successful background startup");
             viewModel.HidePresentation();
-            HidePresenceWindow();
+            if (viewModel.IsPresenceAlwaysVisible && viewModel.IsPresenceDisplayEnabled)
+            {
+                viewModel.NotifyPresenceInteraction();
+            }
+            else
+            {
+                DesktopLog.Debug(logger, "Hiding the main window after successful background startup");
+                HidePresenceWindow();
+            }
         }
         else if (!viewModel.IsPresenceDisplayEnabled)
         {
@@ -406,40 +414,56 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    internal bool SetPresenceVisible(bool visible, Func<bool> admitted)
+    {
+        if (retiring || resourcesDisposed || shutdownRequested || isOptionalSpeechOfferVisible || !admitted()) { return false; }
+        if (visible) { ShowPresence(admitted); }
+        else
+        {
+            rendererTransition = null;
+            CancelPendingHide();
+            presenceTimeoutTimer.Stop();
+            presenceInactivity.Stop();
+            presence.IsPresenceVisible = false;
+            HidePresenceWindow();
+        }
+        return IsVisible == visible && (!visible || presence.IsPresenceVisible);
+    }
+
+    private void ShowPresence(Func<bool>? admitted = null)
+    {
+        if (presenceInputFailed || nativePresenceFailed || avaloniaPresenceFailed || windowActionFailed
+            || !viewModel.CanRevealPrivatePresentation || !viewModel.IsPresenceDisplayEnabled) { return; }
+        rendererTransition = null;
+        DesktopLog.Debug(logger, "Showing the presence");
+        CancelPendingHide();
+        motionPreference?.Refresh();
+        if (windowActionFailed) { return; }
+        EnsurePositionOnConnectedScreen();
+        if (admitted?.Invoke() == false) { return; }
+        ShowPresenceWindow();
+        presence.IsPresenceVisible = true;
+        RefreshPresenceInput();
+        SchedulePresenceTimeout();
+    }
+
     private async Task ApplyWindowActionAsync(WindowAction action)
     {
-        if (action is WindowAction.Show or WindowAction.ShowPresence
-            && (presenceInputFailed
-                || nativePresenceFailed
-                || avaloniaPresenceFailed
-                || windowActionFailed
-                || !viewModel.CanRevealPrivatePresentation
-                || !viewModel.IsPresenceDisplayEnabled))
-        {
-            return;
-        }
-        rendererTransition = null;
         switch (action)
         {
             case WindowAction.ShowPresence:
             case WindowAction.Show:
-                DesktopLog.Debug(logger, "Showing the presence");
-                CancelPendingHide();
-                motionPreference?.Refresh();
-                if (windowActionFailed) { return; }
-                EnsurePositionOnConnectedScreen();
-                ShowPresenceWindow();
-                presence.IsPresenceVisible = true;
-                RefreshPresenceInput();
-                SchedulePresenceTimeout();
+                ShowPresence();
                 break;
             case WindowAction.Hide:
+                rendererTransition = null;
                 DesktopLog.Debug(logger, "Hiding the main window after its transition");
                 presenceTimeoutTimer.Stop();
                 presenceInactivity.Stop();
                 await HidePresenceAfterTransitionAsync();
                 break;
             case WindowAction.Close:
+                rendererTransition = null;
                 CancelPendingHide();
                 presenceTimeoutTimer.Stop();
                 presenceInactivity.Stop();
@@ -468,7 +492,7 @@ public sealed partial class MainWindow : Window
             await Task.Delay(
                 PresenceAnimation.VisibilityTransitionDuration + PresenceAnimation.FrameInterval,
                 hideRequest.Token);
-            HidePresenceWindow();
+            if (!hideRequest.IsCancellationRequested) { HidePresenceWindow(); }
         }
         catch (OperationCanceledException) when (hideRequest.IsCancellationRequested)
         {
@@ -525,7 +549,15 @@ public sealed partial class MainWindow : Window
         {
             RefreshPresenceInput();
         }
-        if (eventArgs.PropertyName is nameof(MainViewModel.PresenceTimeoutSeconds))
+        if (eventArgs.PropertyName is nameof(MainViewModel.IsPresenceAlwaysVisible)
+            && viewModel.IsPresenceAlwaysVisible && (!initializeHost || initializationCompleted)
+            && !retiring && !shutdownRequested && viewModel.State != Kora.Core.AssistantState.Hidden)
+        {
+            _ = RunWindowActionAsync(
+                () => ApplyWindowActionAsync(WindowAction.ShowPresence),
+                ReportWindowActionFailure);
+        }
+        else if (eventArgs.PropertyName is nameof(MainViewModel.PresenceTimeoutSeconds) or nameof(MainViewModel.IsPresenceAlwaysVisible))
         {
             SchedulePresenceTimeout();
         }

@@ -1,13 +1,17 @@
 using System.Text;
 using System.Text.Json;
 using AwesomeAssertions;
+using Kora.Application.Diagnostics;
+using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Screen;
 using Kora.Core.Tools;
 using Kora.Windows.Dependencies;
 using Microsoft.Copilot;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
 
 namespace Kora.Windows.IntegrationTests.Dependencies;
 
@@ -173,6 +177,240 @@ public sealed partial class CopilotSdkTurnRuntimeTests
         fixture.Runtime.IsQuiescent.Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("data: [DONE]\n\n")]
+    public async Task ResponsesStreamChargesCompleteNativeOutputNotRepeatedEventFraming(string trailer)
+    {
+        var fixture = new Fixture();
+        using var root = fixture.Root();
+        var scenario = new ToolScenario(fixture, 0, "responses-sse");
+        const string reasoning = """{"type":"reasoning","id":"rs_1","summary":[{"type":"summary_text","text":"private summary"}]}""";
+        var output = $"[{reasoning},{ResponseAnswer}]";
+        var metadata = new string('x', ModelToolProtocol.MaximumOutputUtf8Bytes);
+        var body = "data: {\"type\":\"response.created\",\"response\":{\"metadata\":\"" + metadata + "\"}}\n\n"
+            + CompletedResponse(output) + trailer;
+        fixture.Network.Respond = (_, _) => Task.FromResult(StreamResponse(body));
+
+        await using var transport = await scenario.Open();
+        var reply = await transport!.CompleteAsync(scenario.Request([]), Token);
+
+        reply.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        reply.Message.Should().BeOfType<ModelFinalResponse>().Which.Answer.Should().Be("bounded-answer");
+        reply.Usage!.OutputUtf8Bytes.Should().Be(Encoding.UTF8.GetByteCount(output));
+        scenario.Reviews.Should().Be(1);
+        fixture.Network.Sends.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("double-marker")]
+    [InlineData("extra-completion")]
+    [InlineData("late-data")]
+    public async Task ResponsesTerminatorCannotReplaceCompletionOrConcealLaterData(string fault)
+    {
+        var fixture = new Fixture();
+        using var root = fixture.Root();
+        var scenario = new ToolScenario(fixture, 0, "responses-sse");
+        const string end = "data: [DONE]\n\n";
+        var complete = CompletedResponse($"[{ResponseAnswer}]");
+        var body = fault switch
+        {
+            "missing" => end,
+            "double-marker" => complete + end + end,
+            "extra-completion" => complete + complete,
+            "late-data" => complete + end + "data: {\"type\":\"error\"}\n\n",
+            _ => throw new ArgumentOutOfRangeException(nameof(fault)),
+        };
+        fixture.Network.Respond = (_, _) => Task.FromResult(StreamResponse(body));
+        await using var transport = await scenario.Open();
+        var reply = await transport!.CompleteAsync(scenario.Request([]), Token);
+        reply.Outcome.Should().NotBe(ModelTurnOutcome.Succeeded);
+        reply.Message.Should().BeNull();
+        fixture.Network.Sends.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SdkMustConfirmTheWholeAnswerBeforeSeparatingTheSessionTitle(bool exact)
+    {
+        var fixture = new Fixture();
+        using var root = fixture.Root();
+        var scenario = new ToolScenario(fixture, 0, "responses-sse", requestTitle: true);
+        const string answer = "Canberra observes AEST in winter and AEDT during daylight saving.";
+        var observed = answer + "\n<KoraSessionTitle v=1 id=" + fixture.Request.RequestId.Value.ToString("N")
+            + ">\n\"Canberra time zones\"\n</KoraSessionTitle>";
+        var output = JsonSerializer.Serialize(new[] { new { type = "message", role = "assistant", status = "completed",
+            content = new[] { new { type = "output_text", text = observed } } } });
+        fixture.Network.Respond = (_, _) => Task.FromResult(StreamResponse(CompletedResponse(output)));
+        var send = fixture.Client.Send;
+        fixture.Client.Send = async token => { await send(token); return exact ? observed : answer; };
+        await using var transport = await scenario.Open();
+
+        var reply = await transport!.CompleteAsync(scenario.Request([]), Token);
+
+        if (exact)
+        {
+            reply.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+            var final = reply.Message.Should().BeOfType<ModelFinalResponse>().Which;
+            final.Answer.Should().Be(answer);
+            final.ProposedSessionTitle!.Value.Should().Be("Canberra time zones");
+        }
+        else
+        {
+            reply.Outcome.Should().Be(ModelTurnOutcome.Denied);
+            reply.Message.Should().BeNull();
+        }
+        fixture.Network.Sends.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task ResponsesStreamIncludesReasoningInTheExactRemainingNativeOutputLimit(int extra)
+    {
+        var fixture = new Fixture();
+        using var root = fixture.Root();
+        var scenario = new ToolScenario(fixture, 0, "responses-sse");
+        var request = scenario.Request([]);
+        const string prefix = "[{\"type\":\"reasoning\",\"id\":\"rs_1\",\"summary\":[],\"encrypted_content\":\"";
+        var suffix = "\"}," + ResponseAnswer + "]";
+        var padding = request.Budget.OutputUtf8Bytes - Encoding.UTF8.GetByteCount(prefix + suffix) + extra;
+        var output = prefix + new string('x', padding) + suffix;
+        fixture.Network.Respond = (_, _) => Task.FromResult(StreamResponse(CompletedResponse(output)));
+        await using var transport = await scenario.Open();
+        var reply = await transport!.CompleteAsync(request, Token);
+        if (extra == 0)
+        {
+            reply.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+            reply.Usage!.OutputUtf8Bytes.Should().Be(request.Budget.OutputUtf8Bytes);
+        }
+        else
+        {
+            reply.Outcome.Should().NotBe(ModelTurnOutcome.Succeeded);
+            reply.Message.Should().BeNull();
+        }
+        fixture.Network.Sends.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("""{"type":"reasoning","id":"rs_1","summary":[],"status":"incomplete"}""")]
+    [InlineData("""{"type":"reasoning","id":"rs_1","summary":[],"tool_calls":[]}""")]
+    [InlineData("""{"type":"reasoning","id":"rs_1","summary":[{"type":"output_text","text":"not an answer"}]}""")]
+    [InlineData("""{"type":"reasoning","id":"rs_1","summary":[],"summary":[]}""")]
+    [InlineData("""{"type":"unknown","id":"rs_1"}""")]
+    public async Task InvalidResponsesItemCannotSupplyAnAnswerOrTool(string item)
+    {
+        var fixture = new Fixture();
+        using var root = fixture.Root();
+        var scenario = new ToolScenario(fixture, 0, "responses-sse");
+        fixture.Network.Respond = (_, _) => Task.FromResult(StreamResponse(CompletedResponse($"[{item},{ResponseAnswer}]")));
+        await using var transport = await scenario.Open();
+        var reply = await transport!.CompleteAsync(scenario.Request([]), Token);
+        reply.Outcome.Should().NotBe(ModelTurnOutcome.Succeeded);
+        reply.Message.Should().BeNull();
+        fixture.Network.Sends.Should().Be(1);
+        scenario.ReturnedResults.Should().Be(0);
+    }
+
+    private const string ResponseAnswer =
+        """{"type":"message","role":"assistant","status":"completed","content":[{"type":"output_text","text":"bounded-answer"}]}""";
+
+    private static string CompletedResponse(string output) =>
+        "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"output\":" + output + "}}\n\n";
+
+    private static HttpResponseMessage StreamResponse(string body) =>
+        new(System.Net.HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "text/event-stream") };
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task CompleteResponsesStreamHasAnIndependentInclusiveWireLimit(int extra)
+    {
+        var fixture = new Fixture();
+        using var root = fixture.Root();
+        var scenario = new ToolScenario(fixture, 0, "responses-sse");
+        var terminal = CompletedResponse($"[{ResponseAnswer}]");
+        var padding = 262_144 + extra - Encoding.UTF8.GetByteCount(terminal) - 3;
+        fixture.Network.Respond = (_, _) => Task.FromResult(StreamResponse(":" + new string('x', padding) + "\n\n" + terminal));
+        var send = fixture.Client.Send;
+        fixture.Client.Send = async token =>
+        {
+            try { return await send(token); }
+            catch (HttpRequestException exception) { throw new InvalidOperationException("SDK response failed.", exception); }
+        };
+        await using var transport = await scenario.Open();
+        var reply = await transport!.CompleteAsync(scenario.Request([]), Token);
+        reply.Outcome.Should().Be(extra == 0 ? ModelTurnOutcome.Succeeded : ModelTurnOutcome.Unknown);
+        Handler(fixture).FirstResponseStage.Should().Be(extra == 0
+            ? CopilotFinalRequestHandler.ResponseStage.Accepted : CopilotFinalRequestHandler.ResponseStage.Buffering);
+        fixture.Network.Sends.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task FailedFirstPostCannotBeReplayedByTheSdkOrLoseItsHttpStatus()
+    {
+        var fixture = new Fixture();
+        using var root = fixture.Root();
+        var scenario = new ToolScenario(fixture, 0, "responses-sse");
+        fixture.Network.Respond = (_, _) => Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.TooManyRequests));
+        var send = fixture.Client.Send;
+        fixture.Client.Send = async token =>
+        {
+            await send(token);
+            try { return await send(token); }
+            catch (CopilotEgressDeniedException exception) { throw new InvalidOperationException("SDK send failed.", exception); }
+        };
+        await using var transport = await scenario.Open();
+        var reply = await transport!.CompleteAsync(scenario.Request([]), Token);
+        reply.Outcome.Should().Be(ModelTurnOutcome.Unknown);
+        reply.Message.Should().BeNull();
+        scenario.Reviews.Should().Be(1);
+        fixture.Network.Sends.Should().Be(1);
+        var handler = Handler(fixture);
+        handler.FirstRefusal.Should().Be(CopilotFinalRequestHandler.Refusal.Review);
+        handler.FirstStatusCode.Should().Be(429);
+        handler.FirstResponseStage.Should().Be(CopilotFinalRequestHandler.ResponseStage.HttpError);
+    }
+
+    [Fact]
+    public async Task FailedPostReportsOnlyTheClosedStageAndStatusThroughTheEvidencePolicy()
+    {
+        var sink = new ExchangeEvidence();
+        using var provider = new EvidenceLoggerProvider([sink], sink);
+        using var factory = LoggerFactory.Create(builder => builder.AddProvider(provider));
+        var logger = factory.CreateLogger<CopilotSdkTurnRuntime>();
+        var fixture = new Fixture(logger: logger);
+        using var root = fixture.Root();
+        using var scope = logger.BeginScope(new Dictionary<string, object?>(StringComparer.Ordinal)
+            { ["ResponseText"] = "private-reply", ["AccessToken"] = "private-account" });
+        var scenario = new ToolScenario(fixture, 0, "responses-sse");
+        fixture.Network.Respond = (_, _) => Task.FromResult(StreamResponse("data: {\"type\":\"error\"}\n\n"));
+        await using (var transport = await scenario.Open())
+        {
+            var reply = await transport!.CompleteAsync(scenario.Request([]), Token);
+            reply.Message.Should().BeNull();
+        }
+        var entry = sink.Entries.Single(item => item.EventId == 10);
+        entry.Host.Should().BeSameAs(fixture.Request);
+        entry.Properties.Keys.Should().BeEquivalentTo("Stage", "StatusCode");
+        entry.Properties["Stage"].CanonicalValue.Should().Be("Validating");
+        entry.Properties["StatusCode"].CanonicalValue.Should().Be("200");
+        entry.Scopes.Single()["ResponseText"].CanonicalValue.Should().Be("[redacted]");
+        entry.Scopes.Single()["AccessToken"].CanonicalValue.Should().Be("[redacted]");
+    }
+
+    private sealed class ExchangeEvidence : IEvidenceSink, IEvidenceGapReporter
+    {
+        public string Name => "copilot-exchange";
+        internal List<DiagnosticEnvelope> Entries { get; } = [];
+        public void WriteDiagnostic(DiagnosticEnvelope envelope) => Entries.Add(envelope);
+        public void WriteActivity(CompletedActivityEnvelope envelope) { }
+        public void WriteAudit(AuditEnvelope envelope) => throw new InvalidOperationException("Unexpected audit.");
+        public void Report(EvidenceGap gap) => throw new InvalidOperationException("Unexpected diagnostic gap.");
+    }
+
     [Fact]
     public async Task ToolTransportDisposalJoinsHeldCallbacksAndStopBeforeQuiescence()
     {
@@ -321,6 +559,24 @@ public sealed partial class CopilotSdkTurnRuntimeTests
     }
 
 #pragma warning disable MCPSDK001 // Deterministic invocation of the pinned SDK callbacks and final-request boundary.
+    internal static void UseResponsesSession(Fixture fixture, bool failAfterSend)
+    {
+        _ = new ToolScenario(fixture, 0, "responses-sse") { Host = "api.enterprise.githubcopilot.com" };
+        var send = fixture.Client.Send;
+        fixture.Client.Send = async token =>
+        {
+            // A model advertising ws:/responses defaults to a transport Kora cannot admit.
+            if (fixture.Client.Configuration!.GitHub.Capi?.EnableWebSocketResponses != false)
+            { throw SessionError(); }
+            var answer = await send(token);
+            if (failAfterSend) { throw SessionError(); }
+            return answer;
+        };
+
+        static InvalidOperationException SessionError() => new("private SDK text",
+            new RemoteRpcException("private SDK text", -32603, JsonSerializer.SerializeToElement(new { completionEventId = "test" }), null));
+    }
+
     private sealed class ToolScenario
     {
         private static readonly JsonSerializerOptions WireOptions = new()
@@ -331,6 +587,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests
         private readonly ModelContextEnvelope envelope;
         private readonly ModelToolContext context;
         private readonly bool capture;
+        internal string Host { get; init; } = "api.githubcopilot.com";
         internal string? Fault { get; init; }
         private int returnedResults;
         internal int ReturnedResults => Volatile.Read(ref returnedResults);
@@ -343,7 +600,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests
             : capture ? "kora_context_capture_screen" : "kora_application_get_version";
         private string Input => Question ? """{"prompt":"Which?","options":["One","Two"],"minimum":1,"maximum":1}""" : "{}";
 
-        internal ToolScenario(Fixture fixture, int count, string framing, bool capture = false)
+        internal ToolScenario(Fixture fixture, int count, string framing, bool capture = false, bool requestTitle = false)
         {
             this.fixture = fixture;
             this.count = count;
@@ -351,6 +608,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests
             this.capture = capture;
             envelope = new(fixture.Request, "policy", "request", [], DateTimeOffset.UnixEpoch,
                 DateTimeOffset.UnixEpoch.AddMinutes(1), ModelToolMode.InteractiveConversation);
+            if (requestTitle) { envelope = ConversationTitleProposal.Request(envelope); }
             context = ModelToolProtocol.ReadContext(envelope.Serialize(), fixture.Provenance);
             fixture.Client.BeforeSend = _ => Task.CompletedTask;
             fixture.Client.Send = Send;
@@ -496,7 +754,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests
                 [responses ? "input" : "messages"] = messages,
                 ["padding"] = Fault is "budget" && answer ? new string('x', 8192) : string.Empty,
             };
-            using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.githubcopilot.com" + path)
+            using var request = new HttpRequestMessage(HttpMethod.Post, "https://" + Host + path)
             {
                 Headers = { Authorization = new("Bearer", "synthetic-credential") },
                 Content = new StringContent(JsonSerializer.Serialize(payload, WireOptions), Encoding.UTF8, "application/json"),

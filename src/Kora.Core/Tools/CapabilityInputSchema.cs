@@ -45,6 +45,15 @@ public static class CapabilityInputSchema
             writer.WriteNumber("maxLength", Scripts.ConversationScriptRequest.MaximumPurposeLength);
             writer.WriteEndObject();
         }
+        else if (descriptor.Input == CapabilityInputShape.SurfaceVisibility)
+        {
+            writer.WriteStartObject("action");
+            writer.WriteString("type", "string");
+            writer.WriteStartArray("enum");
+            foreach (var action in SurfaceVisibilityTool.Actions) { writer.WriteStringValue(SurfaceVisibilityTool.Name(action)); }
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+        }
         else if (descriptor.Input == CapabilityInputShape.Notification)
         {
             writer.WriteStartObject("message");
@@ -230,6 +239,7 @@ public static class CapabilityInputSchema
             CapabilityInputShape.ProviderSettings => "service",
             CapabilityInputShape.SettingsQuery => "query",
             CapabilityInputShape.Notification => "message",
+            CapabilityInputShape.SurfaceVisibility => "action",
             CapabilityInputShape.McpOperation => "kind",
             CapabilityInputShape.ScriptRun => "script",
             _ => null,

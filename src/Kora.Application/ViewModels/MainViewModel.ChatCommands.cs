@@ -48,6 +48,7 @@ public sealed partial class MainViewModel
         if (IsRetiredNewRequestCommand(trimmed)
             || IsPrefixedChatCommand(trimmed)
             || commandRouter.Match(trimmed, AssistantName).IsMatch
+            || SurfaceVisibilityCommand.Parse(trimmed, AssistantName) is not null
             || WorkspaceSurfaceCommand.Parse(trimmed, AssistantName)?.Target is WorkspaceSurfaceTarget.ActivityHistory
                 or WorkspaceSurfaceTarget.TodaysDeniedActions or WorkspaceSurfaceTarget.RecentDiagnostics
                 or WorkspaceSurfaceTarget.AuditHistory) { return true; }

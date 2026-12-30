@@ -116,11 +116,12 @@ The tab groups **Appearance** controls first (theme, app text size, reduced moti
 
 The existing controls and exact typed/activated-voice commands share one
 host-owned, typed appearance service. No model or network is needed. Enter
-**list appearance settings** to inspect the fourteen admitted options, units,
+**list appearance settings** to inspect the available options, units,
 defaults, bounds, scope and application timing.
 
 - `settings.appearance.theme-and-reading.theme` - Default: `system`. Values / units: `system`, `light`, `dark`
 - `settings.appearance.presence.show` - Default: `true`. Values / units: `true`, `false`
+- `settings.appearance.presence.always-show` - Default: `false` (**Hide when idle**). Choose `true` for **Always show**.
 - `settings.appearance.presence.presence-timeout` - Default: `10`. Values / units: 1-60 seconds
 - `settings.appearance.response-window.response-timeout` - Default: `5`. Values / units: 1-60 seconds
 - `settings.appearance.presence.presence-size` - Default: `360`. Values / units: 240-600 pixels
@@ -253,15 +254,20 @@ documentation, and other Kora-owned visual surfaces.
 ### Independent visibility timeouts
 
 - **Presence timeout** - default **10 seconds**; range **1 to 60 seconds**,
-  in the **Presence** group under **Settings > Appearance**.
+  beneath **Presence visibility** under **Settings > Appearance > Presence**.
 - **Response timeout** - default **5 seconds**; range **1 to 60 seconds**,
   beneath **Response visibility** under **Settings > Appearance > Response window**.
 
 Both use sliders with the number of seconds beside them. Drag or use the arrow
 keys in one-second steps; release the pointer or key to save. **Always show**
-disables the response timeout slider without changing its saved value.
+disables only the matching timeout slider without changing its saved value.
 
-Presence hides automatically and without asking when it is idle or listening
+With **Show presence** on, set [Presence visibility](setting:settings.appearance.presence.always-show)
+to **Always show** to keep the dots visible at startup and while idle. You can
+still hide Kora. After a Windows lock, unlock the PC and choose **Show Kora**
+from the tray to reopen it.
+
+With **Hide when idle** (default), presence hides when it is idle or listening
 and no prompt needs attention. New Kora interaction restarts its timer.
 Active work, speech, approval/question prompts, recovery actions, grant editing,
 and unacknowledged failures prevent presence auto-hide. Once these finish,

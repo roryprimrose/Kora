@@ -48,6 +48,7 @@ public sealed partial class SessionConversationService
     {
         internal RetryIntent? Retry { get; } = retry;
         internal ConversationRetryReview? NativeRetry { get; init; }
+        internal bool IsRetry => Retry is not null || NativeRetry is not null;
         internal ConversationContinuation? Continuation { get; init; }
         internal FreshOrdinaryIntent? Fresh { get; } = fresh;
         internal bool BareOrdinaryText;

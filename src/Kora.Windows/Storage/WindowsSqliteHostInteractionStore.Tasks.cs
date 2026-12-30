@@ -2,6 +2,7 @@ using Kora.Core.Auditing;
 using Kora.Core.Authorization;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
+using Kora.Core.Storage;
 
 using Microsoft.Data.Sqlite;
 
@@ -20,9 +21,42 @@ public sealed partial class WindowsSqliteHostInteractionStore
             using var connection = Open(created: false, cancellationToken);
             var authority = RequireSession(connection, session);
             if (authority.State == 2) { throw new InvalidOperationException("Removed sessions are not browsable."); }
-            var record = ReadTask(connection, task);
-            return record?.Request.SessionId == session ? Observe(connection, record, authority.Authority) : null;
+            return ReadTaskObservation(connection, authority.Authority, task);
         }, cancellationToken));
+    }
+
+    public ValueTask<(SessionWorkspaceEntry Session, HostTaskObservation? Task)> ReadSessionTaskAsync(
+        HostId<SessionIdentity> session, HostId<TaskIdentity> task, CancellationToken cancellationToken)
+    {
+        session.Validate();
+        task.Validate();
+        return new(Task.Run(() =>
+        {
+            using var lease = database.AcquireReadLease(cancellationToken);
+            using var connection = Open(created: false, cancellationToken);
+            using var transaction = connection.BeginTransaction(deferred: true);
+            var pair = ReadSessionTask(connection, session, task, cancellationToken);
+            database.VerifyFiles();
+            cancellationToken.ThrowIfCancellationRequested();
+            return pair;
+        }, cancellationToken));
+    }
+
+    private (SessionWorkspaceEntry Session, HostTaskObservation? Task) ReadSessionTask(SqliteConnection connection,
+        HostId<SessionIdentity> session, HostId<TaskIdentity> task, CancellationToken token)
+    {
+        var entry = ReadWorkspaceEntry(connection, session);
+        token.ThrowIfCancellationRequested();
+        var observation = ReadTaskObservation(connection, entry.Authority, task);
+        token.ThrowIfCancellationRequested();
+        return (entry, observation);
+    }
+
+    private HostTaskObservation? ReadTaskObservation(SqliteConnection connection, WorkSessionAuthorization session,
+        HostId<TaskIdentity> task)
+    {
+        var record = ReadTask(connection, task);
+        return record?.Request.SessionId == session.SessionId ? Observe(connection, record, session) : null;
     }
 
     public ValueTask AdmitVersionWaitAsync(HostQuestionKey key, CancellationToken token) =>

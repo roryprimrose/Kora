@@ -350,7 +350,7 @@ public sealed partial class SessionRequestCommandService(
             }
 
             activity.Complete(HostOperationOutcome.Completed);
-            if (previous.Review.OfferDetailsOnce && previous.DetailsAdmission is { } detailLive
+            if (!receipt.VisibilityRequested && previous.Review.OfferDetailsOnce && previous.DetailsAdmission is { } detailLive
                 && detailLive() && receipt.Message.AssistantResponse is not null && receipt.Task.IsTerminal)
             {
                 lock (gate)

@@ -82,6 +82,7 @@ public sealed partial class ModelTurnHostTests
             var context = transport.Requests[0].Context;
             context.Constraints!.Version.Should().Be(metadataAvailable || pageAvailable || mcpAvailable ? 3 : 2);
             var expected = ModelToolProtocol.GetTools(ModelToolMode.InteractiveConversation).Select(tool => tool.Id).ToList();
+            if (retry) { expected.Remove(SurfaceVisibilityTool.Id); }
             if (metadataAvailable) { expected.Add(SessionMetadataTool.Id); }
             if (pageAvailable) { expected.Add(Kora.Core.Network.WebPageCapability.Id); }
             if (mcpAvailable) { expected.Add(Kora.Core.Mcp.ConversationMcpTool.Id); }

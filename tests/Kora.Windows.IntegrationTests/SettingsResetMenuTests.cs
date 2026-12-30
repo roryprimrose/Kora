@@ -205,8 +205,8 @@ public sealed class SettingsResetMenuTests
             .Where(attribute => attribute.Name.LocalName is "Command" or "ResetCommand"
                 && attribute.Value.StartsWith("{Binding Reset", StringComparison.Ordinal))
             .ToArray();
-        bindings.Should().HaveCount(61);
-        bindings.Select(attribute => attribute.Value).Distinct(StringComparer.Ordinal).Should().HaveCount(61);
+        bindings.Should().HaveCount(62);
+        bindings.Select(attribute => attribute.Value).Distinct(StringComparer.Ordinal).Should().HaveCount(62);
         bindings.Select(attribute => attribute.Value).Should().NotContain("{Binding ResetMutedOutputFallbackCommand}")
             .And.Contain("{Binding ResetCaptionEmphasisCommand}");
         bindings.Select(attribute => attribute.Value).Should().Contain(
@@ -215,7 +215,7 @@ public sealed class SettingsResetMenuTests
                 "{Binding ResetMarkdownDisplaySettingCommand}", "{Binding ResetEnterSubmitsCommand}"]);
         elements.Count(element =>
             string.Equals(element.Name.LocalName, nameof(SettingActionsButton), StringComparison.Ordinal))
-            .Should().Be(78);
+            .Should().Be(79);
         elements.Where(element => element.Name.LocalName is nameof(SettingActionsButton))
             .Select(element => AssistantNameXaml.Resolve(element.Attribute("SettingName")?.Value)).Should().Contain(
                 ["Ordinary turn check-in interval", "Conversations working at once",
@@ -268,7 +268,7 @@ public sealed class SettingsResetMenuTests
     }
 
     [Theory]
-    [InlineData("Appearance", 19, 19, 0)]
+    [InlineData("Appearance", 20, 20, 0)]
     [InlineData("Speech & audio", 23, 22, 5)]
     [InlineData("Responses", 10, 9, 5)]
     [InlineData("Sessions", 5, 5, 2)]

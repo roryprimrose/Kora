@@ -7,7 +7,7 @@ public static class ActionModelAdmission
     // This excludes answers, grants, consent, capture, destructive commits, maintenance, credentials,
     // ownership/risk/receipt mechanics, unrestricted execution and speaker-profile enrollment.
     public static bool IsHostOnly(string actionId) => actionId is not
-        ("presentation.navigate" or "presentation.find" or "settings.propose_change");
+        ("presentation.navigate" or "presentation.find" or Tools.SurfaceVisibilityTool.Id or "settings.propose_change");
 
     public static bool CanRequest(ActionDescriptor? descriptor) =>
         descriptor is not null && !IsHostOnly(descriptor.Id) && descriptor.PendingReason is null

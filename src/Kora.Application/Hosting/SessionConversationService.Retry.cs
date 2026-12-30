@@ -103,7 +103,8 @@ public sealed partial class SessionConversationService
             ? await sessionInstructionScopes.PrepareRequestAsync(target, body, RequestOrigin.LocalUi, token).ConfigureAwait(false) : null;
         var selections = await SelectActiveHistoryAsync(path, source.Sequence, provider.Selection.Provider,
             body, HostActivity.RequireCurrent().Request, instruction, hostedTools, token,
-            sameModel ? ModelToolMode.None : ModelToolMode.InteractiveConversation, sameModel ? provider.Profile : null).ConfigureAwait(false);
+            sameModel ? ModelToolMode.None : ModelToolMode.InteractiveConversation, sameModel ? provider.Profile : null,
+            isRetry: true).ConfigureAwait(false);
         var entries = await conversations.ReadKoraEntriesAsync(target.Authority.SessionId, token).ConfigureAwait(false);
         if (entries.Length != path.Head.KoraCeiling)
         { throw new InvalidOperationException("The command-reply timeline changed during retry review."); }
@@ -167,13 +168,14 @@ public sealed partial class SessionConversationService
     private async Task<(ImmutableArray<ConversationHistorySelection> History, int Omitted, int Ineligible)>
         SelectActiveHistoryAsync(ConversationPathSnapshot path, long before, ModelProviderIdentity provider, string body,
         HostRequest request, ScopedInstructionUseBroker.InstructionContextReview? instruction, bool hostedTools, CancellationToken token,
-        ModelToolMode localMode = ModelToolMode.InteractiveConversation, Kora.Core.Providers.ProviderProfileTuple? retryProfile = null)
+        ModelToolMode localMode = ModelToolMode.InteractiveConversation, Kora.Core.Providers.ProviderProfileTuple? retryProfile = null,
+        bool isRetry = false)
     {
         var selected = new List<ConversationHistorySelection>();
         var omitted = 0;
         var ineligible = 0;
         var now = time.GetUtcNow();
-        var empty = BuildPathContext(request, body, [], provider, now, instruction, preview: true, hostedTools, localMode);
+        var empty = BuildPathContext(request, body, [], provider, now, instruction, preview: true, isRetry, hostedTools, localMode);
         var budget = provider == ModelProviderIdentity.Claude && turns is ModelTurnHost historyHost
             ? await historyHost.PrepareClaudeHistoryInputBudgetAsync(empty, static () => null, token, retryProfile: retryProfile).ConfigureAwait(false) : null;
         var inputLimit = provider == ModelProviderIdentity.Claude && hostedTools ? ClaudeToolHistoryInputUtf8Bytes
@@ -201,7 +203,7 @@ public sealed partial class SessionConversationService
                     || Encoding.UTF8.GetByteCount(text) > ModelContextEnvelope.MaximumInputUtf8Bytes)
                 { omitted++; continue; }
                 var candidate = selected.Append(new(message, role)).OrderBy(item => item.Message.Sequence).ThenBy(item => item.Role).ToArray();
-                var context = BuildPathContext(request, body, candidate, provider, now, instruction, preview: true, hostedTools, localMode);
+                var context = BuildPathContext(request, body, candidate, provider, now, instruction, preview: true, isRetry, hostedTools, localMode);
                 if (context.Serialize().Length > (context.Constraints?.InputUtf8Bytes ?? ModelContextEnvelope.MaximumInputUtf8Bytes))
                 { omitted++; continue; }
                 if (context.Evidence.Length != candidate.Length + (instruction is null ? 0 : 1)
@@ -210,22 +212,22 @@ public sealed partial class SessionConversationService
                 selected = [.. candidate];
             }
         }
-        var final = BuildPathContext(request, body, selected, provider, now, instruction, preview: true, hostedTools, localMode);
+        var final = BuildPathContext(request, body, selected, provider, now, instruction, preview: true, isRetry, hostedTools, localMode);
         final.RequireCompleteInputLimit();
         return ([.. selected], omitted, ineligible);
     }
 
     private ModelContextEnvelope BuildPathContext(HostRequest request, string body,
         IReadOnlyList<ConversationHistorySelection> history, ModelProviderIdentity provider, DateTimeOffset now,
-        ScopedInstructionUseBroker.InstructionContextReview? instruction, bool preview, bool hostedTools = false,
+        ScopedInstructionUseBroker.InstructionContextReview? instruction, bool preview, bool isRetry, bool hostedTools = false,
         ModelToolMode localMode = ModelToolMode.InteractiveConversation)
     {
         if (provider != ModelProviderIdentity.Ollama)
         {
             var hosted = new HostedConversationHistoryContext(request, body, now, now.Add(HostedTurnAuthorization.MaximumDuration),
                 hostedTools ? ModelToolMode.InteractiveConversation : ModelToolMode.None,
-                hostedTools ? ResourceConstraints(provider, includeScript: provider != ModelProviderIdentity.Copilot)
-                    ?? (provider == ModelProviderIdentity.Copilot ? CopilotConversationConstraints : null) : null);
+                // Only retry review previews hosted tools, and a retry always has explicit constraints.
+                hostedTools ? ResourceConstraints(provider, includeScript: provider != ModelProviderIdentity.Copilot, isRetry: isRetry) : null);
             var restricted = mcpConfiguration?.RestrictTools(hosted.Context) ?? hosted.Context;
             if (!ReferenceEquals(restricted, hosted.Context))
             { hosted = new(request, body, now, hosted.Context.ExpiresAt, restricted.ToolMode, restricted.Constraints); }
@@ -240,14 +242,14 @@ public sealed partial class SessionConversationService
             guidance = context.Evidence.Single();
         }
         var mode = instruction is null ? localMode : ModelToolMode.None;
-        var constraints = mode == ModelToolMode.InteractiveConversation ? ResourceConstraints(ModelProviderIdentity.Ollama) : null;
+        var constraints = mode == ModelToolMode.InteractiveConversation ? ResourceConstraints(ModelProviderIdentity.Ollama, isRetry: isRetry) : null;
         var local = preview
             ? new ModelContextEnvelope(request, guidance is null ? LocalConversationPathContext.Policy : LocalConversationPathContext.InstructionPolicy, body,
                 guidance is null ? evidence : evidence.Append(guidance), now, now.AddSeconds(15), mode, constraints)
             : LocalConversationPathContext.Create(request, body, history, now, now.AddSeconds(15), mode, constraints, guidance);
         if (guidance is not null) { return local; }
         var policy = ConversationPolicy + " " + local.SystemPolicy;
-        if (constraints is not null) { policy += " " + ResourcePolicy(constraints); }
+        if (constraints?.Version == 3) { policy += " " + ResourcePolicy(constraints); }
         return new(request, policy, body, local.Evidence, local.CreatedAt, local.ExpiresAt, mode, constraints);
     }
 
@@ -285,14 +287,14 @@ public sealed partial class SessionConversationService
                     ?? throw new InvalidOperationException("Active history is unavailable.");
                 var original = await conversations.ReadConversationMessageAsync(request.SessionId, request.RequestId, cancellation).ConfigureAwait(false);
                 var selection = await SelectActiveHistoryAsync(actual, original.Sequence, provider, body, request, instruction,
-                    false, cancellation, localMode).ConfigureAwait(false);
+                    false, cancellation, localMode, isRetry: pending?.IsRetry == true).ConfigureAwait(false);
                 history = selection.History;
                 omitted = selection.Omitted;
                 ineligible = selection.Ineligible;
             }
             await Revalidate(cancellation).ConfigureAwait(false);
             var context = BuildPathContext(request, body, history, provider, time.GetUtcNow(), instruction,
-                preview: false, localMode: localMode);
+                preview: false, isRetry: pending?.IsRetry == true, localMode: localMode);
             usage = new(history.Length, omitted, ineligible);
             return target.Metadata?.NameSource == SessionNameSource.FirstPrompt ? ConversationTitleProposal.Request(context) : context;
         }

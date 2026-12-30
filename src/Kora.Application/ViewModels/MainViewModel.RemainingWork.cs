@@ -13,10 +13,12 @@ public sealed partial class MainViewModel
     private SessionRemainingWorkCommandService? remainingWorkCommands;
     private SessionConversationService? remainingWorkConversation;
     private SessionWorkspaceService? remainingWorkWorkspace;
+    private Action<HostId<SessionIdentity>>? remainingWorkSourceChanged;
     private long remainingWorkBinding;
     private Guid remainingWorkPresentation;
 
-    public void BindRemainingWork(SessionRemainingWorkCommandService commands, SessionConversationService conversation)
+    public void BindRemainingWork(SessionRemainingWorkCommandService commands, SessionConversationService conversation,
+        Action<HostId<SessionIdentity>>? revokePresentation = null)
     {
         RetireRemainingWorkBinding();
         remainingWorkCommands = commands;
@@ -25,9 +27,17 @@ public sealed partial class MainViewModel
         if (sessionCommands is { } workspace)
         {
             remainingWorkWorkspace = workspace;
-            workspace.SessionMetadataChanging += RetireRemainingWorkSource;
-            workspace.SessionLifecycleChanged += RetireRemainingWorkSource;
-            workspace.SessionRetired += RetireRemainingWorkSource;
+            revokePresentation ??= RevokeSessionPresentation;
+            remainingWorkSourceChanged = session =>
+            {
+                if (!ReferenceEquals(remainingWorkCommands, commands)) { return; }
+                commands.Retire();
+                Interlocked.Increment(ref remainingWorkBinding);
+                revokePresentation(session);
+            };
+            workspace.SessionMetadataChanging += remainingWorkSourceChanged;
+            workspace.SessionLifecycleChanged += remainingWorkSourceChanged;
+            workspace.SessionRetired += remainingWorkSourceChanged;
         }
     }
 
@@ -39,19 +49,13 @@ public sealed partial class MainViewModel
         RefreshSubmittedWorkActivity();
         if (remainingWorkWorkspace is { } previous)
         {
-            previous.SessionMetadataChanging -= RetireRemainingWorkSource;
-            previous.SessionLifecycleChanged -= RetireRemainingWorkSource;
-            previous.SessionRetired -= RetireRemainingWorkSource;
+            previous.SessionMetadataChanging -= remainingWorkSourceChanged;
+            previous.SessionLifecycleChanged -= remainingWorkSourceChanged;
+            previous.SessionRetired -= remainingWorkSourceChanged;
+            remainingWorkSourceChanged = null;
             remainingWorkWorkspace = null;
         }
         Interlocked.Increment(ref remainingWorkBinding);
-    }
-
-    private void RetireRemainingWorkSource(HostId<SessionIdentity> session)
-    {
-        remainingWorkCommands?.Retire();
-        Interlocked.Increment(ref remainingWorkBinding);
-        RevokeSessionPresentation(session);
     }
 
     public bool CanAnswerRemainingWork => IsHostInputEligible && !IsProtectedCall && CanEnterRetainedAnswerRead;

@@ -1052,8 +1052,9 @@ settings, consent/privacy downgrade, general registry or full R10/R09 acceptance
 
 ### Delivered bounded appearance subset (R10)
 
-Fourteen independently persisted options are admitted:
-`settings.appearance.theme-and-reading.theme`, `settings.appearance.presence.show`, `settings.appearance.presence.presence-timeout`,
+Fifteen independently persisted options are admitted:
+`settings.appearance.theme-and-reading.theme`, `settings.appearance.presence.show`, `settings.appearance.presence.always-show`,
+`settings.appearance.presence.presence-timeout`,
 `settings.appearance.response-window.response-timeout`, `settings.appearance.presence.presence-size`,
 `settings.appearance.presence.dot-size`, `settings.appearance.presence.dot-density`,
 `settings.appearance.presence.movement-speed`, `settings.appearance.presence.speech-scaling` and
@@ -1771,7 +1772,8 @@ visible and report missing or incompatible retained assets without fallback.
 | Detail presentation | Offer by default / Open automatically / Link only; applies to host-classified detail-recommended finalized foreground responses | "Always open detailed results" / "Stop asking about details" |
 | Speech text / rich display | Independent optional captions, source/rendered Markdown, diagram and viewer preferences | "Show the words you're saying" |
 | Theme | System by default; System follows live Windows appearance, while Light/Dark override every Kora visual surface | "Use the dark theme" |
-| Presence timeout | 10 seconds; 1-60 seconds; reset by Kora interaction; automatically hides idle/listening presence without prompts, never work, speech, or required attention | "Hide your presence after ten seconds without interaction" |
+| Presence visibility | Hide when idle (default) or Always show. Show presence remains the master switch. This changes only the dots, never Chat, privacy recovery or listening. | `set settings.appearance.presence.always-show to true` |
+| Presence timeout | 10 seconds; 1-60 seconds; used only with Hide when idle; reset by Kora interaction; automatically hides idle/listening presence without prompts, never work, speech, or required attention | "Hide your presence after ten seconds without interaction" |
 | Response timeout | 5 seconds; 1-60 seconds; independent device-local setting for unpinned response-window inactivity; pending prompts/actions retain the response | "Hide your response after fifteen seconds without interaction" |
 | Escape hides Kora | Never (default), Chat window, Workbench, Both; only unhandled Escape in that presentation hides Kora | Delivered exact: "set escape hides kora to both" |
 | Presence size | 360 px; 240-600 px; applies immediately and preserves bottom-right anchoring | "Make your presence 400 pixels wide" |
@@ -1909,8 +1911,8 @@ Stale observations, malformed values and unconfirmed writes fail explicitly; an 
 ([configuration owner](../src/Kora.Application/Configuration/OrdinaryTurnDeadlineConfigurationService.cs), [preference store](../src/Kora.Application/Configuration/LocalOrdinaryTurnDeadlinePreferences.cs)).
 
 Only newly dispatched queued ordinary conversations, including their ordinary instruction/retry routes, and explicit Copilot/Claude ordinary requests capture this preference.
-Their admitted subset has no clarification waits: tool-free answers and already-admitted read-only observation tools.
-Specialized source workflows and clarification turns, including an ordinary local or Claude turn with a bound ask_user continuation, keep their existing fixed limits and receive no check-ins; no output-text inference is added ([dispatch owner](../src/Kora.Application/Hosting/SessionConversationService.Execution.cs)).
+Ordinary on-device and GitHub Copilot chat use check-ins even when `ask_user` is offered. The optional question still has its original expiry, checked before presentation and consumption; it does not set a deadline for SDK startup or an ordinary answer.
+Specialized source workflows, dedicated clarification turns and Claude turns with a bound `ask_user` continuation keep their fixed limits and receive no check-ins; no output-text inference is added ([dispatch owner](../src/Kora.Application/Hosting/SessionConversationService.Execution.cs)).
 
 **Check-ins replace whole-turn limits** ([decision](Decision_Register.md#turn-lifetime-check-ins---2026-11-28)).
 Pending work has no running schedule. At durable dispatch, while the original context is still current, the host captures one immutable interval and removes the ordinary turn's fixed context, runtime, adapter and transport limits ([check-in admission](../src/Kora.Application/Dependencies/ModelTurnHost.OrdinaryDeadline.cs)).

@@ -19,4 +19,5 @@ public enum CapabilityInputShape
     SessionModelProposal = 14,
     ScriptRun = 15,
     Notification = 16,
+    SurfaceVisibility = 17,
 }

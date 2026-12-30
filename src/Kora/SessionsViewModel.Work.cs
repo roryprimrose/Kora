@@ -51,7 +51,7 @@ internal sealed partial class SessionsViewModel
         catch (TimeoutException) { }
     }
 
-    private bool ForegroundSettled => !busy && !protectingComposer || closed || !access.CanInspect;
+    private bool ForegroundSettled => !busy && !protectingComposer && !confirmingRowDelete || closed || !access.CanInspect;
 
     private void SignalForegroundSettled()
     {

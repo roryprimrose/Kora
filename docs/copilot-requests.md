@@ -99,7 +99,8 @@ If Kora says it couldn't start a GitHub Copilot session, the message wasn't sent
 
 If Kora can't confirm a reply, the model may have received the message. Check the [conversation and waiting messages](sessions-window.md#when-a-message-has-no-reply) before considering a new request. Resuming a paused queue doesn't resend the failed message.
 
-Choosing Copilot in Settings is the decision to send. Kora transmits each final
+When you choose Copilot and send a message, GitHub may route it to the
+Copilot service for your signed-in account's plan. Kora transmits each final
 request automatically, without a byte-review window, at every session permission
 level. The host still captures and bounds the final bytes and checks the exact
 destination, account/model and session for each send, including a subsequent

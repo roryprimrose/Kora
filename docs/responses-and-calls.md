@@ -525,10 +525,10 @@ Configure these controls in the **Appearance** group under **Settings > Appearan
 - **Escape hides Kora** - **Never** (default), **Chat window**, **Workbench**, or **Both**; only otherwise unhandled Escape hides the selected presentation, without cancelling work;
 - **Response timeout** - the number-only seconds input below visibility sets the Chat window's 1-60 second inactivity interval, default **5 seconds**, and is disabled for **Always show**.
 
-Presence has a separate **Presence timeout** setting in the **Presence** group under **Settings > Appearance**, default **10 seconds**. It automatically hides after
-inactivity while idle or listening without a pending prompt, but remains
-visible for work, speech, and required attention. **Always show** applies only
-to the response window.
+Under **Settings > Appearance > Presence**, choose **Always show** or **Hide when idle**
+for the dots separately. **Hide when idle** uses **Presence timeout** (default
+**10 seconds**). The dots stay visible during work, speech and requests that
+need your attention.
 
 Responses can include underlined action links below their message. These links
 invoke only the specific in-app action attached to the current response, such

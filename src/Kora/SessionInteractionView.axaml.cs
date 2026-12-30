@@ -180,6 +180,7 @@ internal sealed partial class SessionInteractionView : UserControl
                     && (selectedModel.SelectedSessionRecord != entry
                         || selectedModel.HasContentSearch && selectedModel.SelectedContentOccurrence is null))
                 {
+                    if (!selectedModel.CanRead) { UpdateSessionGroups(); return; }
                     if (selectedModel.HasContentSearch)
                     {
                         await Run(model => model.OpenContentSessionAsync(entry));

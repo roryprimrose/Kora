@@ -13,6 +13,25 @@ internal sealed class OllamaSdkRequestHandler(string model, bool streaming,
 {
     private int sent;
 
+    // The complete ordinary policy and tools can exceed a 4K runner before the first answer.
+    // Add this host-only option after the metadata check, never from untrusted SDK options.
+    internal static byte[] WithConversationWindow(byte[] body, int modelLimit)
+    {
+        const int conversationTokens = 8_192;
+        using var document = JsonDocument.Parse(body);
+        using var memory = new MemoryStream(body.Length + 32);
+        using (var writer = new Utf8JsonWriter(memory, new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+        {
+            writer.WriteStartObject();
+            foreach (var field in document.RootElement.EnumerateObject()) { field.WriteTo(writer); }
+            writer.WriteStartObject("options");
+            writer.WriteNumber("num_ctx", Math.Min(conversationTokens, modelLimit));
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+        }
+        return memory.ToArray();
+    }
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
     {
         if (Interlocked.Exchange(ref sent, 1) != 0 || request.Method != HttpMethod.Post

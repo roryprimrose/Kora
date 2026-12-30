@@ -136,6 +136,7 @@ internal static class ClaudeToolMessages
             { CapabilityInputSchema.Write(writer, descriptor, includeEmptyRequired: true, boundedOffset: true); }
             using var schema = JsonDocument.Parse(memory.ToArray());
             tools.Add(Declaration(Name(descriptor.Id), string.Equals(descriptor.Id, NotifyUserTool.Id, StringComparison.Ordinal) ? NotifyUserTool.Policy
+                : string.Equals(descriptor.Id, SurfaceVisibilityTool.Id, StringComparison.Ordinal) ? SurfaceVisibilityTool.Policy
                 : descriptor.Effect == CapabilityEffect.NativePresentation
                 ? SettingsNavigationTool.ModelPolicy
                 : ScreenTools.FindExact(descriptor.Id) is not null ? ScreenTools.Description(descriptor.Id)

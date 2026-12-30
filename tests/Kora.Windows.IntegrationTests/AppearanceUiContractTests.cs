@@ -172,6 +172,7 @@ public sealed class AppearanceUiContractTests
             "Presence",
             "Show presence",
             "Animation mode",
+            "Presence visibility",
             "Presence timeout",
             "Presence size",
             "Dot size",
@@ -378,6 +379,7 @@ public sealed class AppearanceUiContractTests
     [InlineData("Conversation side", "ResetConversationSideCommand", "SelectedItem", "SelectedConversationSide")]
     [InlineData("Show presence", "ResetPresenceDisplayCommand", "IsChecked", "IsPresenceDisplayEnabled")]
     [InlineData("Animation mode", "ResetPresenceRendererCommand", "SelectedItem", "SelectedPresenceRenderer")]
+    [InlineData("Presence visibility", "ResetPresenceAlwaysVisibleCommand", "SelectedItem", "SelectedPresenceVisibility")]
     [InlineData("Presence timeout", "ResetPresenceTimeoutCommand", "Value", "PresenceTimeoutSecondsInput")]
     [InlineData("Presence size", "ResetPresenceSizeCommand", "Value", "PresenceSizePixels")]
     [InlineData("Dot size", "ResetPresenceDotSizeCommand", "Value", "PresenceDotSizePercent")]
@@ -432,7 +434,7 @@ public sealed class AppearanceUiContractTests
             "ResponseTimeoutSecondsInput", "PresenceTimeoutSecondsInput", "PresenceSizePixels",
             "PresenceDotSizePercent", "PresenceDotDensityPercent", "PresenceMovementSpeedPercent",
             "IsPresenceSpeechScalingEnabled", "PresenceSpeechScaleAmountPercent",
-            "SelectedPresenceRenderer",
+            "SelectedPresenceRenderer", "SelectedPresenceVisibility",
         })
         {
             var control = document.Descendants().Single(element => element.Attributes().Any(attribute =>

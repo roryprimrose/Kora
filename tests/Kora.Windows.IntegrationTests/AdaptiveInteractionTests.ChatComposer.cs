@@ -93,6 +93,8 @@ public sealed partial class AdaptiveInteractionTests
                     ToolTip.GetTip(action).Should().NotBeNull();
                 }
                 var send = view.FindControl<Button>("SubmitMessage")!;
+                AutomationProperties.GetName(send).Should().Be("Send to this conversation");
+                ToolTip.GetTip(send).Should().Be(AutomationProperties.GetName(send));
                 var options = view.FindControl<Button>("SubmitOptions")!;
                 options.TranslatePoint(default, border)!.Value.X.Should().Be(send.TranslatePoint(new Point(send.Bounds.Width, 0), border)!.Value.X,
                     "Send and its options share one edge as a split control without overlapping targets");

@@ -344,6 +344,27 @@ general effect cancellation, deletion/retention, routing inference, model tools,
 session-name inference feature. Native selected-ID Create/Rename/Done/resume
 continue to use the same host workspace service and guarded storage transaction.
 
+### Show or hide just the dots or the window
+
+Type one of these commands, or say it after the assistant's name:
+
+- **show presence**, **show the presence**, **hide presence** or
+  **hide the presence** controls the animated dots.
+- **show the window** or **hide the window** controls Chat or Workbench,
+  whichever you were using. You can also say **show window**,
+  **hide window**, **show response window**, **hide response window**,
+  **show the response window** or **hide the response window**.
+
+These commands leave the other surface alone. They don't change your saved
+settings, stop work or turn listening on or off. You can hide a surface even
+with **Always show** selected. To show the dots, first turn on **Show presence**
+in **Settings > Appearance**. Use these commands in the unlocked app outside
+a protected call.
+
+If you ask in other words, a model in a conversation can request the same
+action when the built-in `presentation.visibility` tool is enabled. The exact
+commands don't need a model.
+
 ### Show the Kora window
 - **show Kora**
 - **open Kora**

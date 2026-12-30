@@ -22,6 +22,12 @@ internal sealed partial class SessionInteractionView
         BindLifecycleButton(ChatDeleteSession, ShowDeleteQuestionAsync);
         DeleteQuestion.TrackOperation = operation => Operation = operation;
         DeleteQuestion.ReturnFocus = ConversationScroll;
+        RowDeleteQuestion.TrackOperation = DeleteQuestion.TrackOperation;
+        RowDeleteQuestion.Confirm = ConfirmRowDeletionAsync;
+        SessionLayout.GotFocus += (_, _) =>
+        {
+            if (RowDeleteQuestion.IsEffectivelyVisible) { RowDeleteQuestion.FocusCancel(); }
+        };
         AttachedToVisualTree += (_, _) =>
         {
             ObserveLifecycleModel();
@@ -44,10 +50,22 @@ internal sealed partial class SessionInteractionView
         PresentationChanged += (_, _) =>
         {
             lifecyclePresentation?.Refresh();
-            if (!IsConversationPresented) { observedModel?.CancelSidebarLifecycleReviews(); }
+            if (observedModel?.HasRowDeleteReview == true ? !IsSessionSidebarPresented : !IsConversationPresented)
+            { observedModel?.CancelSidebarLifecycleReviews(); }
         };
         ConversationTabs.SelectionChanged += (_, _) => observedModel?.CancelSidebarLifecycleReviews();
         DataContextChanged += (_, _) => ObserveLifecycleModel();
+    }
+
+    private async Task ConfirmRowDeletionAsync(SessionsViewModel model)
+    {
+        var presented = lifecyclePresentation?.Capture();
+        await model.ConfirmRowDeleteAsync();
+        if (!ReferenceEquals(observedModel, model) || presented?.Invoke() != true
+            || !model.CanRead || model.HasSessionDeleteReview) { return; }
+        if (model.SelectedListSession is { } selected && SessionListFor(selected).ContainerFromItem(selected) is { } row
+            && row.IsEffectivelyVisible && row.Focus(NavigationMethod.Tab)) { return; }
+        if (IsSessionSidebarPresented && model.Sessions.Count == 0) { NewConversation.Focus(NavigationMethod.Tab); }
     }
 
     private void ObserveLifecycleModel()

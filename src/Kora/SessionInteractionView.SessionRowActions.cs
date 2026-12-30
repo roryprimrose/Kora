@@ -132,6 +132,7 @@ internal sealed partial class SessionInteractionView
         var input = model?.SessionLifecycleInputRevision;
         var presentation = lifecyclePresentation?.Capture();
         var revision = ConversationPresentationRevision;
+        var editorFocused = SessionComposer.IsFocused;
         return async action =>
         {
             bool Presented() => ReferenceEquals(model, observedModel) && presentation?.Invoke() == true;
@@ -160,8 +161,18 @@ internal sealed partial class SessionInteractionView
             if (action is RowAction.Done or RowAction.Resume)
             {
                 CloseSessionRename();
+                if (action == RowAction.Done && model.SelectedSessionRecord != target && editorFocused && row.IsKeyboardFocusWithin)
+                { SessionComposer.Focus(); }
                 await model.ChangeNativeLifecycleAsync(target, action == RowAction.Resume,
                     () => Presented() && revision == ConversationPresentationRevision && source?.Invoke() == true, running);
+                return;
+            }
+
+            if (action == RowAction.Delete)
+            {
+                CloseSessionRename();
+                RowDeleteQuestion.ReturnFocus = row;
+                await model.ReviewRowDeleteAsync(target, () => Presented() && revision == ConversationPresentationRevision);
                 return;
             }
 
@@ -169,7 +180,6 @@ internal sealed partial class SessionInteractionView
             if (model.SelectedSessionRecord != target || model.SelectedListSession != target)
             {
                 if (model.HasContentSearch) { await model.OpenContentSessionAsync(target); }
-                else if (action == RowAction.Delete) { await model.SelectAsync(target, Presented); }
                 else { await model.OpenAsync(target); }
             }
             if ((!Presented() ? SessionLifecycleStaleCheck.NavigationPresentationChanged
@@ -191,21 +201,13 @@ internal sealed partial class SessionInteractionView
                 : (SessionLifecycleStaleCheck?)null) is { } reviewCheck)
             { model.ReportSessionLifecycleStale(reviewCheck); return; }
             CloseSessionRename();
-            switch (action)
-            {
-                case RowAction.Rename:
-                    model.CancelSidebarLifecycleReviews();
-                    renameCurrent = Current;
-                    SessionRenameInput.Text = target.Metadata?.Name.Value ?? SessionName.Default;
-                    ValidateSessionRename();
-                    SessionRenamePanel.IsVisible = true;
-                    SessionRenameInput.Focus();
-                    SessionRenameInput.SelectAll();
-                    break;
-                case RowAction.Delete:
-                    await model.ReviewNativeDeleteAsync(Current);
-                    break;
-            }
+            model.CancelSidebarLifecycleReviews();
+            renameCurrent = Current;
+            SessionRenameInput.Text = target.Metadata?.Name.Value ?? SessionName.Default;
+            ValidateSessionRename();
+            SessionRenamePanel.IsVisible = true;
+            SessionRenameInput.Focus();
+            SessionRenameInput.SelectAll();
         };
     }
 

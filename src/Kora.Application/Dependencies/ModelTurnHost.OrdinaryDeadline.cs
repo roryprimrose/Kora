@@ -21,9 +21,9 @@ public sealed partial class ModelTurnHost
     internal void UseOrdinaryCheckIns(ModelTurn turn)
     {
         if (turn.Owner != owner || turn.ConversationTarget is null || turn.Lifetime.UsesCheckIns
-            || turn.QuestionContinuation is not null || !turn.ContextCurrent(time)
+            || turn.RequiresFixedTurnForQuestions || !turn.ContextCurrent(time)
             || turn.Context.ToolMode is not (ModelToolMode.None or ModelToolMode.ReadOnly or ModelToolMode.InteractiveConversation))
-        { throw new InvalidOperationException("Only a newly dispatched, still-current ordinary turn without clarification waits may use check-ins."); }
+        { throw new InvalidOperationException("Only a newly dispatched, still-current ordinary turn without a fixed clarification budget may use check-ins."); }
         turn.Lifetime.UseCheckIns();
     }
 }

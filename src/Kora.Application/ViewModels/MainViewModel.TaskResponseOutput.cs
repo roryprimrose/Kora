@@ -36,6 +36,12 @@ public sealed partial class MainViewModel
         Func<bool> admitted, CancellationToken token) => uiDispatcher.InvokeAsync(async () =>
     {
         token.ThrowIfCancellationRequested();
+        if (receipt.VisibilityRequested)
+        {
+            output.Status = "Read the result in the original conversation. No extra window or speech was requested.";
+            output.Delivery = ReplyDelivery.Suppressed;
+            return;
+        }
         if (!admitted() || IsSpeaking || IsCurrentResponseReadActive)
         {
             output.Status = "Task output withheld: the original presentation is unavailable or another response owns speech. Inspect the retained conversation; no replay.";

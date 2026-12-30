@@ -207,16 +207,18 @@ public sealed partial class SessionLifecycleSidebarTests
 
             f.Model.ComposerBody.Should().BeEmpty();
             (await f.Native.Interactions.ReadMetadataAsync(f.Done.Authority.SessionId, f.Native.Token)).Authority.IsActive.Should().BeFalse();
+            var originalDetail = f.Model.Detail;
             await Invoke(delete);
-            f.Model.SelectedSessionRecord!.Authority.SessionId.Should().Be(f.Done.Authority.SessionId);
-            f.Model.HasSessionDeleteReview.Should().BeTrue(f.Model.Status);
-            f.View.IsConversationPresented.Should().BeTrue();
+            f.Model.SelectedSessionRecord!.Authority.SessionId.Should().Be(duplicate.Authority.SessionId);
+            f.Model.HasRowDeleteReview.Should().BeTrue(f.Model.Status);
+            f.View.IsSessionSidebarPresented.Should().BeTrue();
+            f.View.IsConversationPresented.Should().Be(width >= 1000);
             f.DeleteQuestion.IsEffectivelyVisible.Should().BeTrue();
             f.DeleteQuestion.FindControl<Button>("CancelSessionDelete")!.IsFocused.Should().BeTrue();
             f.Model.SessionDeletePrompt.Should().Be("Delete \"" + f.Done.Metadata.Name.Value + "\"?");
             f.Model.SessionDeleteReviewText.Should().Be("You can't undo this.");
             f.Model.HasSessionDeleteDetails.Should().BeFalse();
-            f.Model.Detail.Should().Contain("Perpetual grants").And.Contain(f.Done.Authority.SessionId.Value.ToString("D"));
+            f.Model.Detail.Should().Be(originalDetail, "the other session's inventory must not replace the open chat's details");
             (await f.Native.Interactions.ReadHistoryAsync(f.Done.Authority.SessionId, null, 25, f.Native.Token))
                 .Disposed.Should().BeFalse("the icon only opens a review");
             await f.Click("CancelSessionDelete");
@@ -229,7 +231,10 @@ public sealed partial class SessionLifecycleSidebarTests
             row.Focus(NavigationMethod.Tab).Should().BeTrue();
             await Invoke(Icon("row-restore"));
             await f.Settle();
-            (await f.Native.Interactions.ReadMetadataAsync(f.Done.Authority.SessionId, f.Native.Token)).Authority.IsActive.Should().BeTrue();
+            var restored = await f.Native.Interactions.ReadMetadataAsync(f.Done.Authority.SessionId, f.Native.Token);
+            restored.Authority.IsActive.Should().BeTrue();
+            f.Model.SelectedSessionRecord!.Authority.SessionId.Should().Be(duplicate.Authority.SessionId);
+            await f.Select(restored);
             f.Model.ComposerBody.Should().Be("target unsent text");
             (await f.Native.Interactions.ReadMetadataAsync(duplicate.Authority.SessionId, f.Native.Token)).Authority.Should().Be(duplicate.Authority);
             await ShowSidebar();
@@ -332,8 +337,8 @@ public sealed partial class SessionLifecycleSidebarTests
                 f.Logger.StaleChecks.Select(entry => entry.State.Single(value => string.Equals(value.Key, "StaleCheck", StringComparison.Ordinal)).Value)
                     .Should().BeEmpty("one click must open the exact review, not stop as stale (B selected={0}, review={1}): {2}",
                         f.Model.SelectedSessionRecord == f.Done, f.Model.HasSessionDeleteReview, f.Model.Status);
-                f.Model.SelectedSessionRecord.Should().Be(f.Done);
-                f.Model.HasSessionDeleteReview.Should().BeTrue(f.Model.Status);
+                f.Model.SelectedSessionRecord.Should().Be(f.Other);
+                f.Model.HasRowDeleteReview.Should().BeTrue(f.Model.Status);
                 f.Model.SessionDeletePrompt.Should().Be("Delete \"" + f.Done.Metadata!.Name.Value + "\"?");
                 f.DeleteQuestion.FindControl<Button>("CancelSessionDelete")!.IsFocused.Should().BeTrue();
                 await f.Click("CancelSessionDelete");
@@ -361,7 +366,7 @@ public sealed partial class SessionLifecycleSidebarTests
             var control = f.Native.Access.ControlRevision;
             control.Should().Be(2);
 
-            // Same capture the row Delete action takes before it selects the row.
+            // Rename and permission actions still navigate to the exact row.
             var reached = f.Model.CaptureRowNavigation(f.Done);
             await f.Model.SelectAsync(f.Done);
             await f.Settle();

@@ -10,6 +10,10 @@ namespace Kora;
 internal sealed partial class SessionsViewModel
 {
     private SessionDispositionPreview? sidebarDeletePreview;
+    private SessionWorkspaceEntry? rowDeleteTarget;
+    private bool preparingRowDelete;
+    private bool confirmingRowDelete;
+    private bool openingReplacement;
     // The row icon and Delete session menus ask only the short question; command reviews keep their details.
     private bool ordinaryDeleteReview;
     internal long SessionLifecycleInputRevision => Interlocked.Read(ref composerBufferRevision);
@@ -22,6 +26,11 @@ internal sealed partial class SessionsViewModel
 
     public bool IsDoneConversation => selected is { Authority.IsActive: false };
     public bool HasSessionDeleteReview => sidebarDeletePreview is not null && CanConfirmDisposition;
+    public bool HasRowDeleteReview => rowDeleteTarget is not null && HasSessionDeleteReview;
+    public bool HasRowDeleteProgress => confirmingRowDelete && CanPresentDetails;
+    public bool ShowRowDeleteOverlay => HasRowDeleteReview || HasRowDeleteProgress;
+    public string RowDeleteProgressText => openingReplacement ? "Updating the session list…" : "Deleting session…";
+    public bool HasInlineDeleteReview => rowDeleteTarget is null && HasSessionDeleteReview;
     public string SessionDeletePrompt => CanConfirmDisposition && dispositionPreview is { } preview
         ? "Delete \"" + (preview.Session.Metadata?.Name.Value ?? SessionName.Default) + "\"?"
         : string.Empty;
@@ -78,7 +87,7 @@ internal sealed partial class SessionsViewModel
         { await ReadConversationAsync(repairTitle: false); }
     }
 
-    private enum SessionChange { MarkDone, Restore, Delete }
+    private enum SessionChange { MarkDone, Restore, Delete, ReviewRowDelete }
 
     private async Task<string?> SessionChangeBlockerAsync(SessionWorkspaceEntry target, Func<bool> admitted, SessionChange change)
     {
@@ -112,6 +121,71 @@ internal sealed partial class SessionsViewModel
             }
         }
         return null;
+    }
+
+    internal Task ReviewRowDeleteAsync(SessionWorkspaceEntry target, Func<bool> presented)
+    {
+        if (!CanControlSessionRows || CanConfirmDisposition || CanCancelStopAndDelete
+            || !Sessions.Any(row => ReferenceEquals(row, target)) || !presented())
+        {
+            ReportSessionLifecycleStale();
+            return Task.CompletedTask;
+        }
+        var original = selected;
+        var selection = selectionEpoch;
+        var search = contentEpoch;
+        var input = SessionLifecycleInputRevision;
+        var control = access.ControlRevision;
+        var source = CaptureCompactSessionSource();
+        bool Current() => presented() && source() && selected == original && selectionEpoch == selection
+            && contentEpoch == search && input == SessionLifecycleInputRevision
+            && access.CanControl && access.ControlRevision == control;
+        return RunAsync(async () =>
+        {
+            if (!await ProtectDispositionComposerAsync()) { return; }
+            if (await SessionChangeBlockerAsync(target, Current, SessionChange.Delete) is { } reason) { status = reason; return; }
+            await PrepareDispositionAsync(target.Authority.SessionId, target.Authority.Generation,
+                target.Metadata?.Revision.Value ?? 0, Current, Current, lifetime.Token, target);
+        }, activitySession: target.Authority.SessionId, sessionChange: SessionChange.ReviewRowDelete);
+    }
+
+    internal async Task ConfirmRowDeleteAsync()
+    {
+        if (!HasRowDeleteReview || confirmingRowDelete) { ReportSessionLifecycleStale(); return; }
+        var replace = rowDeleteTarget == selected;
+        var control = access.ControlRevision;
+        bool Current() => !closed && access.CanInspect && access.ControlRevision == control;
+        confirmingRowDelete = true;
+        try
+        {
+            await ConfirmDispositionAsync();
+            if (!replace || !Current() || selected is not null || automaticChatSelection is null) { return; }
+
+            // The original operation owns the handover. Don't focus New session while the next chat is still loading.
+            var outcome = status;
+            openingReplacement = true;
+            OnPropertyChanged(nameof(RowDeleteProgressText));
+#pragma warning disable VSTHRD003 // Join only this model's owned reload and its workbench selection.
+            if (listReloading) { await ListReloadOperation; }
+            if (Current() && listReloadPending) { StartListReload(); }
+            await ListReloadOperation;
+            await automaticChatSelectionOperation;
+#pragma warning restore VSTHRD003
+            if (Current() && outcome.Length != 0 && status.Length == 0)
+            {
+                status = outcome;
+                OnPropertyChanged(nameof(Status));
+            }
+        }
+        finally
+        {
+            confirmingRowDelete = false;
+            openingReplacement = false;
+            NotifySessionLifecycle();
+            OnPropertyChanged(nameof(SessionRowsEnabled));
+            NotifyAttention();
+            SignalForegroundSettled();
+        }
     }
 
     internal async Task ReviewNativeDeleteAsync(Func<bool> admitted)
@@ -198,6 +272,11 @@ internal sealed partial class SessionsViewModel
     {
         OnPropertyChanged(nameof(IsDoneConversation));
         OnPropertyChanged(nameof(HasSessionDeleteReview));
+        OnPropertyChanged(nameof(HasRowDeleteReview));
+        OnPropertyChanged(nameof(HasRowDeleteProgress));
+        OnPropertyChanged(nameof(ShowRowDeleteOverlay));
+        OnPropertyChanged(nameof(RowDeleteProgressText));
+        OnPropertyChanged(nameof(HasInlineDeleteReview));
         OnPropertyChanged(nameof(HasSessionDeleteDetails));
         OnPropertyChanged(nameof(SessionDeleteConfirmLabel));
         OnPropertyChanged(nameof(SessionDeletePrompt));

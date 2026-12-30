@@ -44,6 +44,7 @@ internal sealed partial class SessionsViewModel
         set
         {
             if (!CanEditContentQuery || string.Equals(value, ContentQuery, StringComparison.Ordinal)) { return; }
+            if (rowDeleteTarget is not null) { CancelSidebarLifecycleReviews(); }
             RetireContentSearch();
             contentSearchUsed = true;
             contentControl = access.ControlRevision;

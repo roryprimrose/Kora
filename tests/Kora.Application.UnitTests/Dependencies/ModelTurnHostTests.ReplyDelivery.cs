@@ -14,6 +14,26 @@ namespace Kora.Application.UnitTests.Dependencies;
 
 public sealed partial class ModelTurnHostTests
 {
+    [Fact]
+    public async Task Only_the_live_visibility_turn_suppresses_automatic_presentation()
+    {
+        using var f = new Fixture();
+        f.ProfileCatalogue.Status = ProviderCatalogueStatus.Current;
+        f.ProfilePreferences.Value = new(ProviderService.Local, [Profile()]);
+        using var root = f.Root();
+        var host = f.ConfiguredProfiles();
+        await using var service = f.ConversationService(host, execution: host);
+        host.BindVisibility((action, current, _) =>
+            Task.FromResult(current() && action == Kora.Core.Commands.SurfaceVisibility.HidePresence));
+        f.Adapter.OnTool = async invoke =>
+            (await invoke(SurfaceVisibilityTool.Id, """{"action":"hide-presence"}""", Token))
+                .Outcome.Should().Be(CapabilityOutcome.Succeeded);
+        var receipt = await service.SubmitAsync(new(f.Session, null), "Please hide the dots for now", static () => true, Token);
+        receipt.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        receipt.VisibilityRequested.Should().BeTrue();
+        receipt.Message.Observations.Should().BeNull();
+    }
+
     [Theory]
     [InlineData("answer", 0)]
     [InlineData("Check the oven", 0)]

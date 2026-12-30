@@ -353,6 +353,7 @@ public sealed partial class MainViewModel
             if (result.RequestSubmission is { } submitted)
             {
                 if (foregroundConfirmation) { ForegroundRequestSubmitted?.Invoke(submitted); }
+                if (submitted.VisibilityRequested) { Transcript = result.Message; return; }
                 if (originalRequests!.TakeDetailsOffer(submitted) is { } detailsRequest) { PresentDetailsOffer(detailsRequest); }
                 if (!await PinSpeechSummarySuggestionAsync(submitted, Eligible, sessionCommands))
                 {

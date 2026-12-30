@@ -125,6 +125,17 @@ public sealed partial class ResponseWindowController : IDisposable, ICurrentResp
         return !current.IsVisible;
     }
 
+    internal bool SetWindowVisible(bool visible, Func<bool> admitted)
+    {
+        if (disposed || !admitted()) { return false; }
+        if (!visible) { return window is not { IsVisible: true } || Dismiss(admitted); }
+        PrepareDetailsHost?.Invoke();
+        var current = EnsureWindow();
+        if (!admitted()) { return false; }
+        current.ShowResponse(restoreMinimized: true, openChat: false);
+        return ReferenceEquals(current, window) && current.IsVisible && current.WindowState != Avalonia.Controls.WindowState.Minimized;
+    }
+
     public async Task<bool> OpenDetailsAsync(AdmittedDetailContent content, Func<bool> admitted)
     {
         if (disposed || window is not { IsVisible: true } current || !admitted()) { return false; }

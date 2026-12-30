@@ -277,8 +277,11 @@ internal sealed partial class SessionsViewModel
             message.Request.RequestId.Value, observationId);
     }, sourceRead: true, origin: origin, searchDetailEpoch:
         ConversationSearchMessages.Any(record => ReferenceEquals(record, message)) ? conversationSearchEpoch : null);
-    public bool CanCompose => CanReadConversation && !HasCurrentDisposition && access.CanControl && selected?.Authority.IsActive == true
+    private bool HasEditableComposer => access.CanControl && selected?.Authority.IsActive == true
         && !conversationHeld && !conversationSourceHeld;
+    public bool CanCompose => CanReadConversation && !HasCurrentDisposition && HasEditableComposer;
+    public bool ComposerEditorEnabled => CanCompose || (changingOtherRow is not null || rowDeleteTarget is not null)
+        && CanPresentDetails && conversation is not null && HasEditableComposer;
     public bool CanSubmitConversation => CanCompose && !string.IsNullOrWhiteSpace(composerBody)
         && (!UncertainCopilotReply || CanSendIndependentMessage)
         && (!assistantReply || ReplySourceCurrent);
@@ -678,7 +681,7 @@ internal sealed partial class SessionsViewModel
         foreach (var name in new[] { nameof(ComposerBody), nameof(ComposerDirty), nameof(ComposerTarget),
             nameof(ConversationMessages), nameof(DisplayedConversationMessages), nameof(HasDisplayedConversationContent),
             nameof(HasConversationContent), nameof(ConversationStatus), nameof(ShowsConversationStatus), nameof(ShowsChatConversationStatus), nameof(CanReadConversation), nameof(CanNextConversation),
-            nameof(CanOpenConversationDetails), nameof(CanExportExactAnswer), nameof(CanCompose), nameof(CanSubmitConversation),
+            nameof(CanOpenConversationDetails), nameof(CanExportExactAnswer), nameof(ComposerEditorEnabled), nameof(CanCompose), nameof(CanSubmitConversation),
             nameof(CanShowDetails), nameof(DetailsAvailability),
             nameof(HasEvidenceDetails), nameof(EvidenceDetails), nameof(ObservationChoices),
             nameof(DetailsOfferMessage), nameof(HasDetailsOffer),

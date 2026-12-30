@@ -98,7 +98,7 @@ public sealed partial class SessionsConversationTests
             var originalWindow = f.Window;
             var prior = f.Model.SelectedSessionRecord!;
             var draft = await f.Store.Store.ReadConversationDraftAsync(prior.Authority.SessionId, f.Store.Token);
-            var audits = f.Store.Count("security_audit_events");
+            var audits = WindowsSqliteConversationTests.AuditText(f.Store);
             var tasks = f.Store.Count("host_tasks");
             var sources = await f.Store.Store.ReadMetadataPageAsync(null, 25, f.Store.Token);
             var expected = sources.Records.Where(entry =>
@@ -141,7 +141,10 @@ public sealed partial class SessionsConversationTests
                 origin == (voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi));
             f.Store.Count("conversation_messages").Should().Be(2);
             f.Store.Count("host_tasks").Should().Be(tasks);
-            f.Store.Count("security_audit_events").Should().Be(audits);
+            // Showing the opened unseen reply records it as seen asynchronously; join that write so it is the only audit.
+            ReadingLayout(f.Window);
+            await f.Model.OutputVisibilityOperation;
+            AssertOnlyOutputVisibilityAdded(f.Store, audits, history);
             (await f.Store.Store.ReadConversationDraftAsync(prior.Authority.SessionId, f.Store.Token)).Should().Be(draft);
             choice.Content.Should().BeNull();
             choice.IsVisible.Should().BeFalse();

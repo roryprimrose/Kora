@@ -348,10 +348,12 @@ continue to use the same host workspace service and guarded storage transaction.
 
 Type one of these commands, or say it after the assistant's name:
 
-- **show presence** or **hide presence** controls the animated dots.
+- **show presence**, **show the presence**, **hide presence** or
+  **hide the presence** controls the animated dots.
 - **show the window** or **hide the window** controls Chat or Workbench,
-  whichever you were using. You can also say **show response window** or
-  **hide response window**.
+  whichever you were using. You can also say **show window**,
+  **hide window**, **show response window**, **hide response window**,
+  **show the response window** or **hide the response window**.
 
 These commands leave the other surface alone. They don't change your saved
 settings, stop work or turn listening on or off. You can hide a surface even

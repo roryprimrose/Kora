@@ -76,6 +76,24 @@ public sealed partial class ModelTurnHostTests
         calls.Should().Be(boundary is "duplicate" ? 1 : 0);
     }
 
+    [Theory]
+    [InlineData("""{"action":"hide-all"}""", CapabilityOutcome.Denied, "invalid-visibility-action")]
+    [InlineData("""{"action":"hide-window"}""", CapabilityOutcome.Unavailable, "visibility-not-confirmed")]
+    public async Task Visibility_reports_invalid_input_and_unconfirmed_presentation(
+        string input, CapabilityOutcome expected, string reason)
+    {
+        using var f = new Fixture();
+        using var root = f.Root();
+        f.Host.BindVisibility((_, _, _) => Task.FromException<bool>(new IOException("Synthetic window failure.")));
+        var turn = (await f.Host.AdmitAsync(ModelProviderSelection.OllamaCandidate,
+            f.Context(toolMode: ModelToolMode.InteractiveConversation), Token)).Turn!;
+        CapabilityReply? reply = null;
+        f.Adapter.OnTool = async invoke => reply = await invoke(SurfaceVisibilityTool.Id, input, Token);
+        await f.Host.RunAsync(turn, Token);
+        reply!.Outcome.Should().Be(expected);
+        reply.Reason.Should().Be(reason);
+    }
+
     private const string ViewSettingCall =
         """{"kind":"toolCalls","calls":[{"callId":"view_1","capabilityId":"settings.view","input":{"query":"settings.speech-audio.output.windows-rate"}}]}""";
 

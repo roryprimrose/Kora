@@ -8,6 +8,7 @@ using Kora.Core.Commands;
 using Kora.Core.Communication;
 using Kora.Core.Hosting;
 using Kora.Core.Platform;
+using Kora.Core.Storage;
 using Kora.Core.Auditing;
 using Kora.Core.Diagnostics;
 using Kora.Core.Voice;
@@ -66,6 +67,55 @@ public sealed partial class MainViewModelTests
         f.Audit.BeforeWrite = item => { if (item.ActionId is "presentation.visibility") { live = false; } };
         (await main.RunChatCommandAsync("hide window", () => live)).Outcome.Should().Be(Kora.Core.Conversation.KoraEntryOutcome.Failure);
         f.Audit.Events.Last().Outcome.Should().Be(SecurityAuditOutcome.Cancelled);
+    }
+
+    [Fact]
+    public async Task Visibility_typed_outside_a_chat_uses_the_same_native_route()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        await using var main = f.ViewModel;
+        var effects = new List<SurfaceVisibility>();
+        main.BindVisibilityPresenter((target, _) =>
+        {
+            effects.Add(target);
+            return true;
+        });
+        await f.RunAsync("hide window");
+        effects.Should().Equal(SurfaceVisibility.HideWindow);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Routed_visibility_turn_does_not_reopen_the_window_to_present_its_answer(bool visibilityRequested)
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        await using var main = f.ViewModel;
+        main.BindSessionRouting((_, _, _) =>
+        {
+            var request = HostActivity.RequireCurrent().Request;
+            var message = SpeechAnswer(request, "The window is hidden.");
+            var target = new SessionWorkspaceEntry(new(request.SessionId, new(1), true),
+                new(request.SessionId, new(1), new("Reviewed destination")));
+            return Task.FromResult<SessionRoutingReceipt?>(new SessionRoutingReceipt(target,
+                new(message, new(request, new(3), message.ExpectedTaskState)) { VisibilityRequested = visibilityRequested }));
+        });
+        await f.RunAsync("please tuck yourself away for now");
+        main.ResponseTitle.StartsWith("Request destination:", StringComparison.Ordinal).Should().Be(!visibilityRequested);
+    }
+
+    [Fact]
+    public async Task Confirmed_visibility_request_is_not_presented_as_a_new_response()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        await using var main = f.ViewModel;
+        var store = BindRequestCommands(f);
+        store.VisibilityRequested = true;
+        main.PublishForegroundConversationTarget(new(store.Session, static () => true));
+        await f.RunAsync("ask this conversation please tuck yourself away");
+        await main.ConfirmForegroundRequestAsync();
+        store.RequestRetentions.Should().Be(1);
+        main.ResponseBody.Should().NotContain("HOST outcome:");
     }
 
     [Fact]

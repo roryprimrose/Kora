@@ -226,8 +226,8 @@ public sealed partial class SessionConversationService
         {
             var hosted = new HostedConversationHistoryContext(request, body, now, now.Add(HostedTurnAuthorization.MaximumDuration),
                 hostedTools ? ModelToolMode.InteractiveConversation : ModelToolMode.None,
-                hostedTools ? ResourceConstraints(provider, includeScript: provider != ModelProviderIdentity.Copilot, isRetry: isRetry)
-                    ?? (provider == ModelProviderIdentity.Copilot ? CopilotConversationConstraints : null) : null);
+                // Only retry review previews hosted tools, and a retry always has explicit constraints.
+                hostedTools ? ResourceConstraints(provider, includeScript: provider != ModelProviderIdentity.Copilot, isRetry: isRetry) : null);
             var restricted = mcpConfiguration?.RestrictTools(hosted.Context) ?? hosted.Context;
             if (!ReferenceEquals(restricted, hosted.Context))
             { hosted = new(request, body, now, hosted.Context.ExpiresAt, restricted.ToolMode, restricted.Constraints); }

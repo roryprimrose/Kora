@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using AwesomeAssertions;
+using Kora.Core.Commands;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Core.Tools;
@@ -21,6 +22,36 @@ public sealed class SettingsNavigationToolTests
         var result = CapabilityInputPolicy.Read(SurfaceVisibilityTool.Descriptor, json);
         result.DenialReason.Should().NotBeNull();
         result.Visibility.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("hide window", SurfaceVisibility.HideWindow)]
+    [InlineData("Nova, show presence", SurfaceVisibility.ShowPresence)]
+    [InlineData(null, null)]
+    [InlineData(" ", null)]
+    [InlineData("hide window\n", null)]
+    [InlineData("hide everything", null)]
+    public void VisibilityCommandsAcceptOnlyTheirExactPhrases(string? input, SurfaceVisibility? expected) =>
+        SurfaceVisibilityCommand.Parse(input!, "Nova").Should().Be(expected);
+
+    [Fact]
+    public void VisibilityResultRequiresTheRequestedActionsNativeReceipt()
+    {
+        var descriptor = SurfaceVisibilityTool.Descriptor;
+        var call = ((ModelAssistantToolCalls)ModelToolProtocol.ParseAssistant(Encoding.UTF8.GetBytes(
+            """{"kind":"toolCalls","calls":[{"callId":"hide_1","capabilityId":"presentation.visibility","input":{"action":"hide-window"}}]}""")))
+            .Calls.Single();
+        var receipt = new CapabilityReply(CapabilityOutcome.Succeeded,
+            SurfaceVisibilityTool.Name(SurfaceVisibility.HideWindow), Descriptor: descriptor);
+        ModelToolProtocol.CreateToolResult(call, receipt).CapabilityId.Should().Be(descriptor.Id);
+        FluentActions.Invoking(() => ModelToolProtocol.CreateToolResult(new(call.CallId, call.CapabilityId, "{}"), receipt))
+            .Should().Throw<InvalidDataException>();
+        FluentActions.Invoking(() => ModelToolProtocol.CreateToolResult(call, receipt with { Reason = "show-window" }))
+            .Should().Throw<InvalidDataException>();
+        FluentActions.Invoking(() => ModelToolProtocol.CreateToolResult(call, receipt with { Descriptor = null }))
+            .Should().Throw<InvalidDataException>();
+        FluentActions.Invoking(() => SurfaceVisibilityTool.Name((SurfaceVisibility)int.MaxValue))
+            .Should().Throw<ArgumentOutOfRangeException>();
     }
 
     [Theory]

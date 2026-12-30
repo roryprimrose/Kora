@@ -58,15 +58,15 @@ public sealed partial class ModelTurnHost
 
     internal ModelToolContext CaptureConversationToolContext(ModelTurn turn)
     {
-        if (turn.Owner != owner || turn.Profile is null || turn.CapturedModelBinding is null
+        if (turn.Owner != owner || turn.CapturedProfile is not { } captured
             || !ReferenceEquals(HostActivity.Current?.Request, turn.Context.Request)
             || turn.Issuer.Activity!.IsStopped || turn.Issuer.Outcome != HostOperationOutcome.Unknown)
         { throw new InvalidOperationException("Only a live admitted turn can supply its captured conversation profile."); }
         return new(turn.Provenance, turn.Context.SystemPolicy, turn.Context.UserRequest, turn.Context.Evidence,
             turn.Context.ToolMode, [.. turn.Wire], turn.Context.Constraints)
         {
-            AdmittedProfile = turn.Profile,
-            AdmittedModelBinding = turn.CapturedModelBinding,
+            AdmittedProfile = captured.Profile,
+            AdmittedModelBinding = captured.Binding,
             CapturedAdmissionCurrent = async cancellation =>
                 turn.Owner == owner && await RevalidateContinuationAsync(turn, cancellation).ConfigureAwait(false) == ModelTurnReason.None,
         };

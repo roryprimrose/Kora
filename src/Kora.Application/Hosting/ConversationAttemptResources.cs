@@ -60,8 +60,8 @@ internal sealed class ConversationAttemptResources(ModelTurnHost host, ModelTurn
                 : ConversationAttemptEffects.NoConsequentialDispatch,
             () => host.HasJoinedConversationLease(turn))
         {
-            RetryModel = ordinaryPrompt && turn.Profile is { } profile && turn.CapturedModelBinding is { } binding
-                ? new(profile.Model, profile.Reasoning, profile.Context, binding) : null,
+            RetryModel = ordinaryPrompt && turn.CapturedProfile is { } captured
+                ? new(captured.Profile.Model, captured.Profile.Reasoning, captured.Profile.Context, captured.Binding) : null,
         }
         : throw new InvalidOperationException("The complete attempt is not physically joined.");
 

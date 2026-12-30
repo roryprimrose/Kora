@@ -1107,6 +1107,28 @@ public sealed partial class ModelTurnHostTests
     }
 
     [Fact]
+    public async Task NativeRetryCannotSubstituteTheCurrentModelForAJoinedFailureWithoutACapturedProfile()
+    {
+        using var f = NativeRetryFixture();
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        await using var original = f.ConversationService(f.PolicyHost, execution: f.PolicyHost);
+        f.Adapter.Reply = new(ModelTurnOutcome.Unavailable, ModelProviderSelection.OllamaCandidate);
+        var failed = await original.SubmitAsync(target, "original prompt", static () => true, Token);
+        failed.Message.Outcome.Should().Be(ModelTurnOutcome.Unavailable);
+        failed.Message.RetryModel.Should().BeNull();
+        f.NativeSettlements[failed.Message.Request.RequestId].Effects.Should().Be(ConversationAttemptEffects.NoConsequentialDispatch);
+
+        var configured = f.ConfiguredProfiles();
+        await using var current = f.ConversationService(configured, execution: configured);
+        using var root = f.Root();
+        await current.Invoking(service => service.ReviewNativeRetryAsync(target, failed.Message, static () => true, Token))
+            .Should().ThrowAsync<InvalidOperationException>().WithMessage("*original model was not recorded*");
+        f.Adapter.Calls.Should().Be(1);
+        f.PendingRecords.Should().ContainSingle();
+        f.NativeLinks.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task NativeRetryCanDescribeAnExistingQualifiedPolicyWithoutInventingAConfiguredTuple()
     {
         using var f = NativeRetryFixture();

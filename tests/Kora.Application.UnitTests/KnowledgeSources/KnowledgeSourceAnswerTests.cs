@@ -1273,6 +1273,7 @@ public sealed class KnowledgeSourceAnswerTests : IDisposable
         internal readonly List<LocalFileRevision> PolicySources = [];
         internal readonly List<KnowledgeSource> Requests = [];
         internal readonly List<SecurityAuditEvent> Events = [];
+        private readonly Lock auditSync = new();
         internal readonly TaskCompletionSource ModelEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource ModelRelease = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource ModelCancelled = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1461,7 +1462,8 @@ public sealed class KnowledgeSourceAnswerTests : IDisposable
         }
         public void Write(SecurityAuditEvent auditEvent)
         {
-            Events.Add(auditEvent);
+            // Revocation releases its join before the answer's terminal audit, so source mutation audits can write concurrently.
+            lock (auditSync) { Events.Add(auditEvent); }
             if (FailureStage is "audit" && auditEvent.ActionId is "knowledge.answer.local"
                 && auditEvent.Outcome != SecurityAuditOutcome.Requested)
             { throw new IOException("synthetic terminal evidence failure"); }

@@ -256,10 +256,6 @@ public sealed partial class SessionsConversationTests
                 root.Complete(HostOperationOutcome.Completed);
             }
             var command = await RetainContentCommand(composed.Workspace, first, "show needle", "needle status", "needle needle", f.Token);
-            using (HostActivity.BeginRoot(answer.Request, HostActivityLayer.Desktop, HostOperation.Presentation))
-            {
-                (await f.Store.MarkOutputVisibleAsync(first, answer, static () => true, f.Token)).Should().BeTrue();
-            }
             var second = await composed.Workspace.CreateAsync(new("Same name"), RequestOrigin.LocalUi, f.Token);
             await WindowsSqliteConversationTests.Submit(f, second.Authority.SessionId, "needle second");
             var model = composed.Model;

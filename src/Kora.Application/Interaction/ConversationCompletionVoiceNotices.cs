@@ -4,6 +4,7 @@ using Kora.Core.Auditing;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
+using Kora.Core.Storage;
 using Kora.Core.Voice;
 
 using Microsoft.Extensions.Logging;
@@ -33,8 +34,13 @@ internal sealed partial class ConversationCompletionVoiceNotices : IAsyncDisposa
 
     internal enum DeliveryOutcome { NotRequested, CapacityHeld, Skipped, QueuedNotDelivered, Completed, CancelledJoined, Unconfirmed }
     internal const string Statement = "Your conversation task is complete.";
+    internal const string NoticeDisclosure = "With notifications on, Kora can also read new AI notifications aloud "
+        + "from this conversation and scheduled reminders from other conversations. People nearby may hear private details. "
+        + "Kora only reads them within 30 seconds of a click or key press in this conversation. "
+        + "It won't read earlier notifications or start listening.";
     internal const string Disclosure = "Off by default, independent of ordinary voice feedback. Enable only for an explicitly active voice session this run. "
         + "New successful ordinary conversation completions may say only 'Your conversation task is complete.' once, during a conversational gap. "
+        + "When you return to a conversation, I may also tell you how many conversations need attention. "
         + "No task title, answer, question, microphone activation or focus change. Visual notices remain. "
         + "Quiet, calls, capture, prompts, changed input or private ownership suppress without replay. "
         + "Disable listening, lock, privacy loss or restart turns this choice Off; unlock never restores it.";
@@ -50,7 +56,9 @@ internal sealed partial class ConversationCompletionVoiceNotices : IAsyncDisposa
     internal DeliveryOutcome Outcome { get; private set; }
     internal bool Enabled { get { lock (sync) { return consent is not null && !held && !closed; } } }
     internal long Revision { get { lock (sync) { return revision; } } }
-    private sealed record Consent(HostId<SessionIdentity> Session, HostRevision Generation, Func<bool> VoiceCurrent);
+    internal bool ReadsNotifications { get { lock (sync) { return !held && !closed && consent?.ReadNotifications == true; } } }
+    private sealed record Consent(HostId<SessionIdentity> Session, HostRevision Generation, Func<bool> VoiceCurrent,
+        bool ReadNotifications, DateTimeOffset EnabledAt);
 
     internal void Revalidate()
     {
@@ -88,12 +96,14 @@ internal sealed partial class ConversationCompletionVoiceNotices : IAsyncDisposa
         ChangeAsync(session, generation, enabled, expectedRevision, RequestOrigin.LocalUi, voiceCurrent, nativeCurrent, token);
 
     internal async Task ChangeAsync(HostId<SessionIdentity> session, HostRevision generation, bool enabled,
-        long expectedRevision, RequestOrigin origin, Func<bool> voiceCurrent, Func<bool> nativeCurrent, CancellationToken token)
+        long expectedRevision, RequestOrigin origin, Func<bool> voiceCurrent, Func<bool> nativeCurrent, CancellationToken token,
+        bool readNotifications = false)
     {
         var host = HostActivity.RequireCurrent();
         if (origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
             || host.Request.Origin != origin || host.Request.InvocationId is not null
-            || host.Request.SessionId != session || host.Activity!.IsStopped)
+            || host.Request.SessionId != session || host.Activity!.IsStopped
+            || readNotifications && (!enabled || origin != RequestOrigin.LocalUi))
         { throw new InvalidOperationException("Completion voice notices require original exact user session input."); }
         SecurityAuditEvent? appliedAudit = null;
         try
@@ -126,9 +136,11 @@ internal sealed partial class ConversationCompletionVoiceNotices : IAsyncDisposa
                 { throw new InvalidOperationException("Completion notice consent changed or is unavailable."); }
                 if (!enabled) { Retire(); }
                 var record = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.ConfigurationWrite,
-                    enabled ? "completion-notice.voice.enable" : "completion-notice.voice.off",
+                    readNotifications ? "session-notice.voice.enable"
+                        : enabled ? "completion-notice.voice.enable" : "completion-notice.voice.off",
                     SecurityAuditOutcome.Requested, origin == RequestOrigin.ActivatedVoice
-                        ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser, "completion-notice.voice.run");
+                        ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser,
+                    readNotifications ? "session-notice.voice.run" : "completion-notice.voice.run");
                 using var activity = HostActivity.BeginAudit(host.Request, record);
                 var requested = false;
                 try
@@ -149,7 +161,8 @@ internal sealed partial class ConversationCompletionVoiceNotices : IAsyncDisposa
                     token.ThrowIfCancellationRequested();
                     if (!nativeCurrent() || enabled && !voiceCurrent())
                     { throw new InvalidOperationException("Original voice-session consent retired before application."); }
-                    consent = enabled ? new(session, generation, voiceCurrent) : null;
+                    consent = enabled ? new(session, generation, voiceCurrent, readNotifications,
+                        broker.CompletionSpeechClock.GetUtcNow()) : null;
                     revision++;
                     appliedAudit = record;
                     activity.Complete(HostOperationOutcome.Completed);
@@ -209,11 +222,75 @@ internal sealed partial class ConversationCompletionVoiceNotices : IAsyncDisposa
                 && broker.IsCurrent(snapshot) && hostCurrent();
         }
         var request = new HostRequest(new(Guid.NewGuid()), target.SessionId, target.TaskId!.Value, RequestOrigin.HostSystem);
+        await SpeakNoticeAsync(request, target.Id, Statement, voice, output, scheduleRevision, cancellation, expiry, completion,
+            (eligible, start, startToken) => broker.StartCompletionSpeechAsync(snapshot, target, eligible, start, startToken))
+            .ConfigureAwait(false);
+    }
+
+    internal Task DeliverDigestAsync(SessionAttentionDigest digest, Kora.Core.Configuration.SpokenSummaryLimits limits,
+        HostId<SessionIdentity> session, HostRevision generation, Func<bool> current,
+        SpeechVoice voice, AudioOutputDevice output, CancellationToken token) =>
+        DeliverSessionSpeechAsync(digest.Speech(limits), session, generation, current, voice, output, null,
+            (eligible, start, startToken) => broker.WithCompletionConsentSourcesAsync(session, _ => start(), eligible, startToken), token);
+
+    internal Task DeliverNewNoticeAsync(FreshSessionNotice notice, Kora.Core.Configuration.SpokenSummaryLimits limits,
+        HostId<SessionIdentity> session, HostRevision generation, Func<bool> current,
+        SpeechVoice voice, AudioOutputDevice output,
+        Func<FreshSessionNotice, Func<bool>, Action, CancellationToken, Task> startNotice, CancellationToken token)
+    {
+        var statement = "AI notification: " + notice.Text;
+        if (!Kora.Core.Tools.NotifyUserTool.IsValid(notice.Text) || !SpokenSummaryMeasure.Count(statement).Fits(limits)
+            || notice.Request.InvocationId is not null
+            || notice.Request.Origin is not (RequestOrigin.Scheduled or RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+            || notice.Request.Origin != RequestOrigin.Scheduled
+                && (notice.Request.SessionId != session || notice.Generation != generation))
+        { return Task.CompletedTask; }
+        return DeliverSessionSpeechAsync(statement, session, generation, current, voice, output, notice,
+            (eligible, start, startToken) => broker.StartNewNoticeSpeechAsync(
+                () => startNotice(notice, eligible, start, startToken), eligible, startToken), token);
+    }
+
+    private Task DeliverSessionSpeechAsync(string? text, HostId<SessionIdentity> session, HostRevision generation,
+        Func<bool> current, SpeechVoice voice, AudioOutputDevice output, FreshSessionNotice? notice,
+        Func<Func<bool>, Action, CancellationToken, Task> startAdmitted, CancellationToken token)
+    {
+        var schedule = quietHours?.SpeechRevision ?? 0;
+        CancellationTokenSource cancellation;
+        CancellationTokenSource expiry;
+        TaskCompletionSource completion;
+        lock (sync)
+        {
+            if (text is null || consent is not { } choice || choice.Session != session || choice.Generation != generation
+                || notice is not null && (!choice.ReadNotifications || notice.RecordedAt < choice.EnabledAt)
+                || closed || held || active is not null || !current()) { return Task.CompletedTask; }
+            expiry = new(TimeSpan.FromSeconds(30), broker.CompletionSpeechClock);
+            cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, expiry.Token);
+            active = cancellation;
+            completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            joined = completion;
+            deliveryEligible = () => !closed && !held && !cancellation.IsCancellationRequested
+                && ReferenceEquals(consent, choice) && choice.VoiceCurrent() && current() && broker.IsAvailable
+                && (notice is null || broker.CompletionSpeechClock.GetUtcNow() >= notice.RecordedAt
+                    && broker.CompletionSpeechClock.GetUtcNow() - notice.RecordedAt < TimeSpan.FromSeconds(30))
+                && !calls.Current.IsProtected && !calls.Current.SuppressSpeech && !broker.RoutineQuiet.Enabled
+                && (quietHours is null || quietHours.AllowsSpeech(schedule));
+        }
+        var request = new HostRequest(new(Guid.NewGuid()), notice?.Request.SessionId ?? session,
+            notice?.Request.TaskId ?? new HostId<TaskIdentity>(Guid.NewGuid()), RequestOrigin.HostSystem);
+        return SpeakNoticeAsync(request, notice?.Request.RequestId.Value ?? request.RequestId.Value, text,
+            voice, output, schedule, cancellation, expiry, completion, startAdmitted, notice is not null);
+    }
+
+    private async Task SpeakNoticeAsync(HostRequest request, Guid targetId, string statement,
+        SpeechVoice voice, AudioOutputDevice output, long scheduleRevision, CancellationTokenSource cancellation,
+        CancellationTokenSource expiry, TaskCompletionSource completion,
+        Func<Func<bool>, Action, CancellationToken, Task> startAdmitted, bool notification = false)
+    {
         var links = HostActivity.Current?.Activity is { } cause ? new System.Diagnostics.ActivityLink[] { new(cause.Context) } : [];
         using var operation = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Presentation, links);
         var record = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.ApplicationExecution,
-            "completion-notice.voice", SecurityAuditOutcome.Requested, SecurityAuditInitiator.System,
-            target.Id.ToString("D"));
+            notification ? "session-notice.voice" : "completion-notice.voice", SecurityAuditOutcome.Requested, SecurityAuditInitiator.System,
+            targetId.ToString("D"));
         var requested = false;
         var started = false;
         try
@@ -224,12 +301,12 @@ internal sealed partial class ConversationCompletionVoiceNotices : IAsyncDisposa
             audit.Write(record);
             requested = true;
             Outcome = DeliveryOutcome.QueuedNotDelivered;
-            await speech.SpeakAdmittedAsync(Statement, voice, output, async (start, startToken) =>
+            await speech.SpeakAdmittedAsync(statement, voice, output, async (start, startToken) =>
             {
                 try
                 {
                     if (!Eligible()) { throw new OperationCanceledException("Completion speech admission changed before its boundary."); }
-                    await broker.StartCompletionSpeechAsync(snapshot, target, Eligible, () =>
+                    await startAdmitted(Eligible, () =>
                     {
                         void Start()
                         {

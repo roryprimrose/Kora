@@ -774,6 +774,27 @@ public sealed class ScriptRunWorkflowTests
     }
 
     [Theory]
+    [InlineData("parent")]
+    [InlineData("no-parent")]
+    [InlineData("other-parent")]
+    public async Task A_scheduled_run_needs_its_own_scheduled_parent_and_is_audited_as_system(string parent)
+    {
+        using var fixture = new Fixture(RequestOrigin.Scheduled);
+        var run = () => fixture.RunAsync((_, _) => Task.FromResult(new ScriptRunResult(ScriptRunOutcome.Completed)),
+            ambient: parent is not "no-parent",
+            cause: parent is "other-parent" ? HostRequest.Create(RequestOrigin.Scheduled) : null);
+        if (parent is "parent")
+        {
+            (await run()).Succeeded.Should().BeTrue();
+            fixture.Audit.Events.Should().NotBeEmpty().And.OnlyContain(item => item.Initiator == SecurityAuditInitiator.System);
+            return;
+        }
+        await run.Should().ThrowAsync<InvalidOperationException>();
+        fixture.Audit.Events.Should().BeEmpty();
+        fixture.HostRuns.Should().Be(0);
+    }
+
+    [Theory]
     [InlineData("consumed-without-admission")]
     [InlineData("consumed-other-proposal")]
     [InlineData("denied")]
@@ -947,7 +968,7 @@ public sealed class ScriptRunWorkflowTests
             (_, _) => Task.FromResult(new ScriptRunResult(ScriptRunOutcome.Completed));
 
         internal async Task<ScriptRunReport> RunAsync(Func<IScriptRunHandler, CancellationToken, Task<ScriptRunResult>> script,
-            HostRequest? request = null, bool cancelled = false, bool ambient = false)
+            HostRequest? request = null, bool cancelled = false, bool ambient = false, HostRequest? cause = null)
         {
             Script = script;
             var token = cancelled ? new CancellationToken(true) : TestContext.Current.CancellationToken;
@@ -957,7 +978,7 @@ public sealed class ScriptRunWorkflowTests
                 new("Tidy", "'x'", TimeSpan.FromMinutes(1)), PresentAsync, () => Admitted);
             var workflow = new ScriptRunWorkflow(Host, Interaction.Authorization, Audit, FileAccess);
             if (!ambient) { return await workflow.RunAsync(run, token); }
-            using var cause = HostActivity.BeginRoot(Request, HostActivityLayer.Desktop, HostOperation.Request);
+            using var parent = HostActivity.BeginRoot(cause ?? Request, HostActivityLayer.Desktop, HostOperation.Request);
             return await workflow.RunAsync(run, token);
         }
 

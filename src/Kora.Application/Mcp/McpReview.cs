@@ -25,7 +25,8 @@ public sealed record McpReview(McpReviewStage Stage, McpConnectionIdentity Ident
         init
         {
             var account = Account;
-            Identity = new(new McpAccountReference(account.AccountId, account.Revision, account.SecretReference, new(value)));
+            Identity = new(account.IsPublic ? McpAccountReference.Public(account.ServerId!, new(value))
+                : new McpAccountReference(account.AccountId, account.Revision, account.SecretReference, new(value), account.ServerId));
         }
     }
     public McpAccountReference Account
@@ -122,7 +123,7 @@ public sealed record McpReview(McpReviewStage Stage, McpConnectionIdentity Ident
         + (Source is { } source ? "\nConfigured server: " + source.ServerName + "\nConfiguration source: " + source.Path
             + "\nDependency source ID: " + Kora.Core.Artifacts.ArtifactUseIdentity.McpServerId(source.Path, source.ServerName)
             + "\nExact configuration revision: " + source.Revision : string.Empty)
-        + "\n" + (Identity.Stdio is null ? "Delegated account: " : "Credential-free profile: ") + AccountDisplayName
+        + "\n" + (Identity.Account is { IsPublic: false } ? "Delegated account: " : "Credential-free profile: ") + AccountDisplayName
         + "\n" + (ToolName is null ? "Connection and bounded discovery only; no capability is selected yet."
             : Capability is { } capability
                 ? "Selected " + capability.Kind + ": " + capability.Name + "\nExact identity: " + capability.Id

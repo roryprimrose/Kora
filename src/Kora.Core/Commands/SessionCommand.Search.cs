@@ -6,7 +6,9 @@ public sealed partial record SessionCommand
 {
     private static SessionCommand ParseHistorySearch(string[] words, string? query)
     {
-        static SessionCommand Invalid() => new(SessionCommandOperation.Invalid, Error: Syntax);
+        static SessionCommand Invalid() => new(SessionCommandOperation.Invalid,
+            Error: "Use session search selected \"travel\" or replace selected with the full ID from session list. "
+                + "For another page, use the same query and the continuation shown in the result.");
         if (words.Length < 3 || !ExactId(words[2], out var id) || query is null) { return Invalid(); }
         var start = 3;
         SessionHistorySearchCursor? cursor = null;

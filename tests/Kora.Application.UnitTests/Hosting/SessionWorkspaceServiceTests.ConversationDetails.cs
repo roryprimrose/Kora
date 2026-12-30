@@ -33,6 +33,7 @@ public sealed partial class SessionWorkspaceServiceTests
             var content = await read();
             content.Source.Should().Be(expected.AssistantResponse!.Body);
             content.Origin.Should().Be(DetailContentOrigin.RetainedAssistant);
+            content.Title.Should().Be("Saved assistant answer");
             content.Kind.Should().Be(DetailContentKind.Markdown);
             content.Reference.ItemId.Value.Should().Be(provenance.Turn.Value);
             f.ExactReads.Should().Be(2);
@@ -92,6 +93,7 @@ public sealed partial class SessionWorkspaceServiceTests
         using var root = HostActivity.BeginRoot(f.Request, HostActivityLayer.Application, HostOperation.Request);
         var content = await f.Service.ReadConversationDetailAsync(new(f.Session, null), expected, () => true, f.Token);
         content.Origin.Should().Be(DetailContentOrigin.RetainedConversation);
+        content.Title.Should().Be("Your original message");
         content.Kind.Should().Be(DetailContentKind.PlainText);
         content.Source.Should().Be(expected.Body);
         content.ConversationMessage.Should().Be(expected);

@@ -3,6 +3,7 @@ using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using AwesomeAssertions;
@@ -14,6 +15,65 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionsConversationTests
 {
+    [Fact]
+    public Task HostedChatScalesExistingAndNewMarkdownMessagesComposerAndDraftPreview() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var adapter = new OriginalRequestAdapter { Answer = "A **formatted** answer" };
+            await using var composition = new Composition(f, adapter: adapter);
+            var model = composition.Model;
+            await model.RefreshAsync();
+            await model.SelectAsync(model.Sessions.Single());
+            await using var hosted = await OpenHostedActionAsync(model);
+            var main = (Kora.Application.ViewModels.MainViewModel)hosted.Window.DataContext!;
+            using var typography = HeadlessTestApp.Typography.Bind(main);
+            var editor = hosted.Chat.FindControl<TextBox>("SessionComposer")!;
+            var editorSize = editor.FontSize;
+            model.ComposerBody = "First message";
+            await model.SubmitConversationAsync();
+            await model.ReadConversationAsync();
+            var baseline = CheckRows(1, 13);
+            main.ReaderTextScalePercent = 150;
+            await main.AppearanceUpdate;
+            CheckRows(1, 19.5).Should().BeGreaterThan(baseline);
+
+            hosted.Window.ShowSessions(expanded: false);
+            await hosted.Chat.AutomaticSelection;
+            hosted.Window.IsExpanded.Should().BeFalse();
+            model.ComposerBody = "Second message";
+            hosted.Chat.FindControl<ToggleButton>("PreviewMarkdown")!.IsChecked = true;
+            hosted.Window.UpdateLayout();
+            var preview = hosted.Chat.FindControl<ChatMarkdownBlock>("DraftPreview")!;
+            preview.IsEffectivelyVisible.Should().BeTrue();
+            preview.Children.OfType<TextBlock>().Single().FontSize.Should().Be(19.5);
+            editor.FontSize.Should().Be(editorSize * 1.5);
+            editor.Text.Should().Be("Second message");
+            await model.SubmitConversationAsync();
+            await model.ReadConversationAsync();
+            CheckRows(2, 19.5);
+            main.ReaderTextScalePercent = 75;
+            await main.AppearanceUpdate;
+            CheckRows(2, 9.75).Should().BeLessThan(baseline);
+            editor.FontSize.Should().Be(editorSize * 0.75);
+            adapter.Calls.Should().Be(2);
+
+            double CheckRows(int count, double fontSize)
+            {
+                Dispatcher.UIThread.RunJobs();
+                hosted.Window.UpdateLayout();
+                var rows = hosted.Chat.ConversationScroll.GetVisualDescendants().OfType<ChatMarkdownBlock>()
+                    .Where(block => block.IsEffectivelyVisible).ToArray();
+                rows.Count(block => block.Name is "ContentUserText").Should().Be(count);
+                rows.Count(block => block.Name is "ContentAssistantMarkdown").Should().Be(count);
+                var lines = rows.Select(block => block.Children.OfType<TextBlock>().Single()).ToArray();
+                lines.Should().OnlyContain(line => line.FontSize == fontSize && line.Bounds.Height > 0);
+                return lines[0].Bounds.Height;
+            }
+        });
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -112,6 +172,9 @@ public sealed partial class SessionsConversationTests
                 model.ConversationMessages.Should().BeEmpty();
                 model.CanSubmitConversation.Should().BeFalse();
                 model.ComposerTarget.Should().Contain("Select a session");
+                var status = compact.FindControl<TextBlock>("ConversationStatusMessage")!;
+                status.IsEffectivelyVisible.Should().BeFalse("the composer already prompts for a session");
+                compact.FindControl<TextBlock>("RunningConversationMessage")!.IsEffectivelyVisible.Should().BeFalse();
                 f.Count("conversation_drafts").Should().Be(0);
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
@@ -132,11 +195,13 @@ public sealed partial class SessionsConversationTests
                 var surviving = workspaceFirst ? (Window)compact : workspace;
                 Click(surviving, workspaceFirst ? "SubmitConversation" : "SubmitMessage");
                 await (workspaceFirst ? compact.ConversationOperation : workspace.Chat.Operation);
-                model.ConversationStatus.Should().Contain("Kora didn't answer this message (Unavailable, UnregisteredModel)");
+                model.ConversationStatus.Should().Be(ModelUnavailableStatus);
                 model.ShowsConversationStatus.Should().BeTrue("a turn without an answer stays visible in the chat");
                 model.ComposerBody.Should().BeEmpty();
                 if (workspaceFirst)
                 {
+                    status.IsEffectivelyVisible.Should().BeTrue();
+                    status.Text.Should().Be(model.ConversationStatus);
                     Click(compact, "ReadConversation");
                     await compact.ConversationOperation;
                 }

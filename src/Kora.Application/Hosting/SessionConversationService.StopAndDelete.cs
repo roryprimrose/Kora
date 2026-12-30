@@ -28,7 +28,7 @@ public sealed partial class SessionConversationService
             if (lifecycleHeld)
             { throw new InvalidOperationException("A host operation is reviewing or stopping submitted work. Cancel its review before accepting or resuming requests; accepted stops must physically join."); }
             if (stopAndDeleteHolds.Contains(session))
-            { throw new InvalidOperationException("This conversation is stopping for reviewed deletion. New dispatch is closed only for this conversation."); }
+            { throw new InvalidOperationException("This conversation is changing state. New dispatch is closed only for this conversation."); }
             if (!alreadyDispatching && conversationLanes.TryGetValue(session, out var lane) && lane.PendingClearHeld)
             { throw new InvalidOperationException("This conversation is confirming an exact pending-only clear. No new admission, dispatch or resume is permitted during its transaction."); }
         }

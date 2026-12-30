@@ -22,7 +22,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests
         };
         using var root = fixture.Root();
         var reply = await fixture.Runtime.RunWithAnswerAsync(fixture.Provenance, fixture.Profile, fixture.Context,
-            fixture.Tool, (_, _) => ValueTask.FromResult(true), (update, _) =>
+            fixture.Current, fixture.Tool, (_, _) => ValueTask.FromResult(true), (update, _) =>
             {
                 update.Provenance.Should().BeSameAs(fixture.Provenance);
                 answers.Add(update.Answer);
@@ -59,7 +59,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests
         };
         using var root = fixture.Root();
         var reply = await fixture.Runtime.RunWithAnswerAsync(fixture.Provenance, fixture.Profile, fixture.Context,
-            fixture.Tool, (_, _) => ValueTask.FromResult(true), (update, _) =>
+            fixture.Current, fixture.Tool, (_, _) => ValueTask.FromResult(true), (update, _) =>
             {
                 answers.Add(update.Answer);
                 return ValueTask.CompletedTask;
@@ -105,7 +105,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests
         };
         using var root = fixture.Root();
         var reply = await fixture.Runtime.RunWithAnswerAsync(fixture.Provenance, fixture.Profile, fixture.Context,
-            fixture.Tool, (_, _) => ValueTask.FromResult(true), (update, _) =>
+            fixture.Current, fixture.Tool, (_, _) => ValueTask.FromResult(true), (update, _) =>
             {
                 answers.Add((update.Segment, update.Answer));
                 return ValueTask.CompletedTask;
@@ -125,7 +125,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests
         var fixture = new Fixture();
         using var root = fixture.Root();
         var result = await fixture.Runtime.RunWithAnswerAsync(fixture.Provenance, fixture.Profile, fixture.Context,
-            fixture.Tool, (_, _) => ValueTask.FromResult(true),
+            fixture.Current, fixture.Tool, (_, _) => ValueTask.FromResult(true),
             (_, _) => throw new InvalidOperationException("No provisional answer is admitted"), Token);
         result.Outcome.Should().Be(ModelTurnOutcome.Denied);
         fixture.Options.Should().BeNull();

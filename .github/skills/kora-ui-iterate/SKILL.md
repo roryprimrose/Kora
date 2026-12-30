@@ -134,7 +134,6 @@ also documents `dotnet run`. Do not launch both routes.
    | Compact chat and response shell | [ResponseWindow.axaml](../../../src/Kora/ResponseWindow.axaml) |
    | Expanded conversation/session workspace | [SessionInteractionView.axaml](../../../src/Kora/SessionInteractionView.axaml) |
    | Settings content and shell | [SettingsView.axaml](../../../src/Kora/SettingsView.axaml), [SettingsWindow.axaml](../../../src/Kora/SettingsWindow.axaml) |
-   | New-request content and shell | [NewRequestView.axaml](../../../src/Kora/NewRequestView.axaml), [NewRequestWindow.axaml](../../../src/Kora/NewRequestWindow.axaml) |
    | Shared button appearance | [ButtonStyles.axaml](../../../src/Kora/Controls/ButtonStyles.axaml) |
    | Application resources | [App.axaml](../../../src/Kora/App.axaml) |
 

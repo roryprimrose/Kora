@@ -11,8 +11,14 @@ public sealed partial class McpServerConfigurationService
     internal Task<McpConnectionDescriptor> ResolveHttpsAsync(string serverId,
         McpAccountReference account, CancellationToken token) => ResolveAsync(serverId, new(account), token);
 
-    internal async Task<McpConnectionDescriptor> ResolveAsync(string serverId,
-        McpConnectionIdentity? identity, CancellationToken token)
+    internal Task<McpConnectionDescriptor> ResolveAsync(string serverId,
+        McpConnectionIdentity? identity, CancellationToken token) => ResolveSourceAsync(serverId, identity, false, token);
+
+    internal Task<McpConnectionDescriptor> ResolveAccessAsync(string serverId, CancellationToken token) =>
+        ResolveSourceAsync(serverId, null, true, token);
+
+    private async Task<McpConnectionDescriptor> ResolveSourceAsync(string serverId,
+        McpConnectionIdentity? identity, bool checkAccess, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         var useRevision = UseControlRevision;
@@ -46,6 +52,7 @@ public sealed partial class McpServerConfigurationService
             McpConnectionIdentity resolved;
             if (definition.TryGetProperty("command", out _))
             {
+                if (checkAccess) { throw new InvalidOperationException("Local MCP programs do not support HTTPS sign-in."); }
                 resolved = new(McpDefinitionDocument.ValidateStdioServer(raw));
                 if (identity is not null && identity != resolved)
                 { throw new InvalidOperationException("The exact local MCP profile differs from the selected identity."); }
@@ -53,8 +60,10 @@ public sealed partial class McpServerConfigurationService
             else
             {
                 var endpoint = McpDefinitionDocument.ValidateHttpsServer(raw);
-                if (identity?.Account is not { } account || endpoint != account.Destination)
-                { throw new InvalidOperationException("Select the exact delegated account for this HTTPS destination."); }
+                if (checkAccess) { identity = new(McpAccountReference.Public(serverId, endpoint)); }
+                if (identity?.Account is not { } account || endpoint != account.Destination
+                    || account.ServerId is { } bound && !string.Equals(bound, serverId, StringComparison.Ordinal))
+                { throw new InvalidOperationException("Select access for this exact HTTPS server."); }
                 resolved = identity;
             }
             token.ThrowIfCancellationRequested();

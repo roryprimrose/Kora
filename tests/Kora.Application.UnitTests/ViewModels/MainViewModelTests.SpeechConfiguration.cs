@@ -94,6 +94,9 @@ public sealed partial class MainViewModelTests
         fixture.Preferences.SavedProviderId.Should().Be(SpeechProviderIds.Kokoro);
         await fixture.RunAsync("set settings.speech-audio.output.voice to af_heart");
         fixture.Preferences.SavedVoiceId.Should().Be("af_heart");
+        fixture.ViewModel.HasSpeechSettingError.Should().BeFalse();
+        fixture.ViewModel.SpeechSummaryNote.Should().BeNull();
+        fixture.ViewModel.ResponseBody.Should().Contain("Voice:").And.Contain("Spoken summary limits:");
         await fixture.RunAsync("get settings.speech-audio.output.voice");
         fixture.ViewModel.ResponseBody.Should().Contain("af_heart").And.Contain("saved").And.Contain("revision");
         await fixture.ViewModel.ResetSpeechVoiceCommand.ExecuteAsync();
@@ -163,6 +166,8 @@ public sealed partial class MainViewModelTests
         await fixture.RunAsync("set settings.speech-audio.output.voice to female");
         fixture.Preferences.SavedVoiceId.Should().BeNull();
         fixture.ViewModel.SpeechSettingStatus.Should().Contain("policy changed");
+        fixture.ViewModel.HasSpeechSettingError.Should().BeTrue();
+        fixture.ViewModel.SpeechSummaryNote.Should().BeNull();
         fixture.Dispatcher.BeforeInvoke = null;
         fixture.Preferences.SaveException = new IOException("fixture atomic failure");
         await fixture.RunAsync("reset settings.speech-audio.output.voice");

@@ -1,7 +1,3 @@
-using Avalonia.Automation.Peers;
-using Avalonia.Controls;
-using Avalonia.Interactivity;
-
 using AwesomeAssertions;
 
 using Kora.Application.Diagnostics;
@@ -20,7 +16,7 @@ namespace Kora.Windows.IntegrationTests;
 public sealed class SessionsListPageOrderTests
 {
     [Fact]
-    public async Task AccessibleNativeOrderAndClearPreserveExactSelectionDirtyBuffersQuestionsAndReviewFences()
+    public async Task MetadataOrderAndClearPreserveExactSelectionDirtyBuffersQuestionsAndReviewFences()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -60,13 +56,7 @@ public sealed class SessionsListPageOrderTests
                 var audits = f.Count("security_audit_events");
                 var tasks = f.Count("host_tasks");
                 window.Show();
-                window.ShowNameSearch();
-                var combo = window.FindControl<ComboBox>("ListPageOrder")!;
-                combo.ItemsSource.Should().BeEquivalentTo(Enum.GetValues<SessionListPageOrder>());
-                combo.Focus().Should().BeTrue();
-                combo.IsEnabled.Should().BeTrue();
-                ControlAutomationPeer.CreatePeerForElement(combo)!.GetName().Should().Contain("this page only")
-                    .And.Contain("Original order");
+                model.CanOrderListPage.Should().BeTrue();
                 model.ListPageOrderScope.Should().Contain("not your full session list").And.Contain("Unnamed sessions are listed last")
                                     .And.Contain("same name are ordered by ID").And.Contain("Next page continues in the original order");
                 var notified = false;
@@ -82,8 +72,8 @@ public sealed class SessionsListPageOrderTests
                 {
                     foreach (var order in Enum.GetValues<SessionListPageOrder>())
                     {
-                        combo.SelectedItem = order;
-                        model.ListPageOrder.Should().Be(order, "binding and reentrant callbacks must not replace the requested order");
+                        model.ListPageOrder = order;
+                        model.ListPageOrder.Should().Be(order, "reentrant callbacks must not replace the requested order");
                         model.Sessions.Should().Equal(SessionListPageOrdering.Apply([.. source], order));
                         model.SelectedSessionRecord.Should().BeSameAs(exactSelection);
                         window.Chat.SessionListFor(target).SelectedItem.Should().Be(target);
@@ -97,7 +87,7 @@ public sealed class SessionsListPageOrderTests
                 }
                 finally { model.PropertyChanged -= Reenter; }
                 notified.Should().BeTrue();
-                combo.SelectedItem = SessionListPageOrder.Source;
+                model.ClearListPageOrder();
                 model.ListPageOrder.Should().Be(SessionListPageOrder.Source);
                 model.Sessions.Should().Equal(source);
                 model.SelectedSessionRecord.Should().BeSameAs(exactSelection);
@@ -110,8 +100,8 @@ public sealed class SessionsListPageOrderTests
                 model.Sessions.Should().BeEmpty();
                 model.SelectedSessionRecord.Should().BeNull();
                 live().Should().BeFalse();
-                combo.IsEnabled.Should().BeFalse();
-                combo.SelectedItem = SessionListPageOrder.NameDescending;
+                model.CanOrderListPage.Should().BeFalse();
+                model.ListPageOrder = SessionListPageOrder.NameDescending;
                 model.Sessions.Should().BeEmpty();
             }
             finally { model.Close(); window?.Close(); }

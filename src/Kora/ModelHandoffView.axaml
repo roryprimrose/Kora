@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="20">
     <StackPanel Spacing="8">
-      <TextBlock Text="Review what Kora will share with the on-device model" FontSize="20" />
+      <TextBlock Text="Review what Kora will share with the on-device model" FontSize="{DynamicResource KoraSize20}" />
       <TextBlock x:Name="Status" TextWrapping="Wrap"
                  AutomationProperties.Name="Typed handoff outcome and closed gate disclosure" />
     </StackPanel>

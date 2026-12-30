@@ -34,24 +34,22 @@ internal sealed partial class AttachmentCatalogueView : UserControl, IDisposable
         presentation = new(this, owner, () => !disposed && admitted());
         presentation.PresentationChanged += (_, _) =>
         {
-            if (presentation.IsPresented) { return; }
+            if (presentation.IsPresented)
+            {
+                model.SynchronizeAuthority();
+                return;
+            }
             model.Revoke();
             PresentationLost?.Invoke(this, EventArgs.Empty);
         };
         owner.Closed += OnOwnerClosed;
-        SizeChanged += (_, _) =>
-        {
-            var narrow = Bounds.Width < 900;
-            CataloguePanes.ColumnDefinitions = new(narrow ? "*" : "430,*");
-            CataloguePanes.RowDefinitions = new(narrow ? "*,*" : "*");
-            CataloguePanes.Height = narrow ? 500 : 300;
-            Grid.SetColumn(MetadataDetailsPane, narrow ? 0 : 1);
-            Grid.SetRow(MetadataDetailsPane, narrow ? 1 : 0);
-        };
+        SizeChanged += (_, _) => LayoutPanes(model);
         MetadataFindFirst.Click += (_, _) => FindMetadata(SnapshotFindDirection.First);
         MetadataFindNext.Click += (_, _) => FindMetadata(SnapshotFindDirection.Next);
         MetadataFindPrevious.Click += (_, _) => FindMetadata(SnapshotFindDirection.Previous);
         MetadataFindClear.Click += (_, _) => model.ClearMetadataFind();
+        SearchClear.Attach(MetadataFindQuery, "Clear Find in details", model.ClearMetadataFind);
+        SearchClear.Attach(AttachmentQueryText, "Clear session ID");
         model.PropertyChanged += OnFindChanged;
         voiceFind = FindMetadata;
         MetadataFindPanel.AddHandler(KeyDownEvent, (_, args) =>
@@ -124,6 +122,20 @@ internal sealed partial class AttachmentCatalogueView : UserControl, IDisposable
     {
         if (string.Equals(args.PropertyName, nameof(AttachmentCatalogueViewModel.CanFindMetadata), StringComparison.Ordinal))
         { RefreshFindVoice(); }
+        else if (string.Equals(args.PropertyName, nameof(AttachmentCatalogueViewModel.HasRecords), StringComparison.Ordinal)
+            && sender is AttachmentCatalogueViewModel model)
+        { LayoutPanes(model); }
+    }
+
+    private void LayoutPanes(AttachmentCatalogueViewModel model)
+    {
+        var narrow = Bounds.Width < 900;
+        CataloguePanes.ColumnDefinitions = new(narrow ? "*" : "430,*");
+        CataloguePanes.RowDefinitions = new(narrow ? "*,*" : "*");
+        // Collapse rather than hide, so the details pane stays laid out and focusable once rows arrive.
+        CataloguePanes.Height = !model.HasRecords ? 0 : narrow ? 500 : 300;
+        Grid.SetColumn(MetadataDetailsPane, narrow ? 0 : 1);
+        Grid.SetRow(MetadataDetailsPane, narrow ? 1 : 0);
     }
 
     private void RefreshFindVoice()

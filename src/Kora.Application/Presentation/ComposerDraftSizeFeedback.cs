@@ -12,13 +12,13 @@ public static class ComposerDraftSizeFeedback
         if (measurement is null) { return "Current draft metrics unavailable: private presentation is closed."; }
         var counts = measurement.IsWellFormed
             ? string.Create(CultureInfo.InvariantCulture, $"{measurement.Utf8Bytes} UTF-8 bytes; {measurement.UnicodeScalars} Unicode scalars (no scalar limit)")
-            : "Malformed Unicode: UTF-8 bytes and Unicode scalar count unavailable";
-        var shape = !measurement.IsWellFormed ? "ill-formed Unicode"
-            : !measurement.IsWithinLimits ? "over limit"
-            : measurement.HasUnsupportedContent ? "unsupported control or binary content" : "valid";
-        var submit = measurement.IsSaveShapeValid && !measurement.IsSubmissionShapeValid
-            ? "empty/whitespace cannot be submitted" : shape;
+            : "UTF-8 bytes and Unicode scalar count unavailable";
+        var feedback = !measurement.IsWellFormed ? "Malformed Unicode. Replace the invalid text."
+            : !measurement.IsWithinLimits ? "Draft over limit. Shorten the text."
+            : measurement.HasUnsupportedContent ? "Remove unsupported control or binary content."
+            : !measurement.IsSubmissionShapeValid ? "Enter a message that isn't blank."
+            : "Size and format are valid.";
         return string.Create(CultureInfo.InvariantCulture,
-            $"Current unsent input: {counts}; {measurement.Utf16CodeUnits} UTF-16 code units. Submit maxima: {ConversationText.MaximumUtf8Bytes} UTF-8 bytes / {ConversationText.MaximumUtf16Characters} UTF-16 code units. Input shape: {shape}; Submit shape: {submit}. Size/Unicode only; credential checks and target/authority admission remain separate.");
+            $"{feedback} Draft: {counts}; {measurement.Utf16CodeUnits} UTF-16 code units. Limits: {ConversationText.MaximumUtf8Bytes} UTF-8 bytes / {ConversationText.MaximumUtf16Characters} UTF-16 code units. Conversation, permission and credential checks are separate.");
     }
 }

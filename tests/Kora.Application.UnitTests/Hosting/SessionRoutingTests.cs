@@ -839,7 +839,7 @@ public sealed partial class SessionRoutingTests : IDisposable
         }
     }
 
-    private sealed class Fixture : ISessionWorkspaceStore, ISessionConversationStore, IHostTaskStore, IModelTurnAdmission,
+    private sealed partial class Fixture : ISessionWorkspaceStore, ISessionConversationStore, IHostTaskStore, IModelTurnAdmission,
         ISessionWorkspaceAccess, ISessionRoutingControlStore, ISessionRetentionControlStore
     {
         internal List<SessionWorkspaceEntry> Entries { get; } = [Entry("Alpha"), Entry("Beta")];

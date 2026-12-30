@@ -139,6 +139,8 @@ public sealed partial class SessionsConversationTests
             .And.Contain("saved conversation drafts 1").And.Contain(SessionDispositionPreview.Scope);
         model.SessionDeletePrompt.Should().Contain(subject.Metadata!.Name.Value);
         model.SessionDeleteReviewText.Should().Contain("cannot be undone");
+        model.HasSessionDeleteDetails.Should().BeTrue("command reviews keep the inventory and exclusions visible");
+        model.SessionDeleteConfirmLabel.Should().Be("Delete session");
         model.CanConfirmDisposition.Should().BeTrue();
         var commandDetail = model.Detail;
         await model.PreviewDispositionAsync();

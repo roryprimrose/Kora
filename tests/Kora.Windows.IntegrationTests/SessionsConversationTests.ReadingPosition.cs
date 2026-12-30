@@ -86,7 +86,8 @@ public sealed partial class SessionsConversationTests
             using var f = new InteractionStorageFixture();
             await f.InitializeAsync();
             await WindowsSqliteConversationTests.FinishInitial(f);
-            await SeedReadingMessages(f, f.Request.SessionId, 8);
+            // The message bodies alone must provide enough scroll range, independent of status labels and wrapping.
+            await SeedReadingMessages(f, f.Request.SessionId, 8, separator: '\n');
             var adapter = new MemoryAnswerAdapter();
             var reader = new SearchReader(f.Store.ReadConversationPageAsync);
             await using var composition = new Composition(f, adapter: answer ? adapter : null, conversationReader: reader);
@@ -255,6 +256,7 @@ public sealed partial class SessionsConversationTests
                 window.KeyRelease(key, RawInputModifiers.None, physical, symbol);
                 await interaction.Operation;
                 ReadingLayout(window);
+                await SettleVisibleOutputAsync(window, model, f, originalSession);
                 reader.Reads.Should().Be(reads + 2);
                 sources.Should().OnlyContain(session => session == originalSession);
                 model.ConversationMessages.Select(message => message.Sequence).Should().Equal(26, 27);
@@ -268,7 +270,7 @@ public sealed partial class SessionsConversationTests
                 window.FocusManager!.GetFocusedElement().Should().BeSameAs(interaction.FindControl<ScrollViewer>("ConversationScroll"),
                     "keyboard focus moves to the conversation the link revealed");
                 (scroll.Extent.Height - scroll.Viewport.Height - scroll.Offset.Y).Should().BeLessThan(1);
-                WindowsSqliteConversationTests.AuditText(f).Should().Be(audit);
+                AssertOnlyOutputVisibilityAdded(f, audit, model.ConversationMessages[^1]);
                 (await f.Store.ReadRetentionAsync(originalSession, f.Token)).Should().Be(retention);
                 reader.DraftReads.Should().Be(0);
                 adapter.Calls.Should().Be(1);
@@ -313,7 +315,9 @@ public sealed partial class SessionsConversationTests
                 await model.ReadConversationAsync();
                 ReadingLayout(window);
                 var scroll = interaction.FindControl<ScrollViewer>("ConversationScroll")!;
-                scroll.Offset = new(0, 650);
+                var range = scroll.Extent.Height - scroll.Viewport.Height;
+                range.Should().BeGreaterThan(200, "the reader needs a measurable non-tail range to hold a historical anchor");
+                scroll.Offset = new(0, range / 2);
                 ReadingLayout(window);
                 (scroll.Extent.Height - scroll.Viewport.Height - scroll.Offset.Y).Should().BeGreaterThan(24,
                     "this test restores a historical anchor rather than following the tail");
@@ -326,8 +330,10 @@ public sealed partial class SessionsConversationTests
                 await model.ReadConversationAsync();
                 model.ComposerBody = "other session unsent";
                 ReadingLayout(window);
-                scroll.Offset = new(0, 350);
+                var otherRange = scroll.Extent.Height - scroll.Viewport.Height;
+                scroll.Offset = new(0, otherRange / 3);
                 ReadingLayout(window);
+                (otherRange - scroll.Offset.Y).Should().BeGreaterThan(24, "the other session also restores a historical anchor");
                 var otherAnchor = ReadingAnchor(interaction);
                 var reads = reader.Reads;
                 await model.SelectAsync(original);
@@ -358,7 +364,7 @@ public sealed partial class SessionsConversationTests
                 scroll.Viewport.Height.Should().BeGreaterThan(100,
                     "exact anchor restoration requires a measurable reader after the narrower composer reflows");
                 var composer = interaction.FindControl<TextBox>("SessionComposer")!;
-                composer.Bounds.Height.Should().BeGreaterThanOrEqualTo(40);
+                composer.Bounds.Height.Should().BeGreaterThanOrEqualTo(28, "the compact composer keeps its 28px minimum editing target");
                 var composerTop = composer.TranslatePoint(default, interaction)!.Value.Y;
                 composerTop.Should().BeGreaterThanOrEqualTo(0);
                 (composerTop + composer.Bounds.Height).Should().BeLessThanOrEqualTo(interaction.Bounds.Height);
@@ -455,7 +461,7 @@ public sealed partial class SessionsConversationTests
     [InlineData("primary")]
     [InlineData("sessions")]
     [InlineData("compact")]
-    public async Task ConversationReaderCompletionKeepsExactClarificationAndContextInspectionWithoutReplacingOldPage(string surface)
+    public async Task ConversationReaderCompletionKeepsContextInspectionButHidesAbsentClarificationWithoutReplacingOldPage(string surface)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -503,19 +509,18 @@ public sealed partial class SessionsConversationTests
                 ReadingLayout(window);
                 model.ConversationUpdates.Should().ContainSingle().Which.Should().BeSameAs(completion);
                 completion.Should().BeSameAs(result.Message);
+                if (surface is not "compact")
+                {
+                    await SettleVisibleOutputAsync(window, model, f, completion.Request.SessionId);
+                }
                 var audit = WindowsSqliteConversationTests.AuditText(f);
                 var tasks = f.Count("host_task_events");
                 var history = f.Count("session_history");
                 var retention = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
                 var exchange = window.GetVisualDescendants().OfType<ClarificationExchangeView>().Single(control =>
                     ReferenceEquals(control.DataContext, completion));
-                exchange.GetVisualDescendants().OfType<Button>().Single(button =>
-                    string.Equals(button.Name, "ShowClarificationExchange", StringComparison.Ordinal))
-                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await exchange.Operation;
-                model.CurrentClarificationExchange.Should().NotBeNull(model.ConversationStatus);
-                model.CurrentClarificationExchange!.Message.Should().BeSameAs(completion);
-                model.CurrentClarificationExchange.Page.Should().NotBeNull(model.ConversationStatus);
+                exchange.IsEffectivelyVisible.Should().BeFalse("a task receipt isn't a clarification");
+                model.CurrentClarificationExchange.Should().BeNull();
                 await WhenModelAsync(model, () => model.CanOpenConversationDetails);
                 var context = window.GetVisualDescendants().OfType<Button>().Single(button =>
                     string.Equals(button.Name, "OpenSubmittedAnswerContext", StringComparison.Ordinal)
@@ -569,7 +574,7 @@ public sealed partial class SessionsConversationTests
                 Kora.Core.Diagnostics.HostActivityLayer.Application, Kora.Core.Diagnostics.HostOperation.Request);
             await f.Store.RetainConversationMessageAsync(pendingRequest, new(1), 1,
                 "Pending original with an immutable request identity.", static () => true, f.Token);
-            await SeedReadingMessages(f, f.Request.SessionId, 5, pendingRequest);
+            await SeedReadingMessages(f, f.Request.SessionId, 8, pendingRequest);
             await using var composition = new Composition(f);
             var model = composition.Model;
             var interaction = new SessionInteractionView { DataContext = model };
@@ -587,6 +592,8 @@ public sealed partial class SessionsConversationTests
                 var top = pending.TranslatePoint(default, scroll)!.Value.Y;
                 scroll.Offset = new(0, scroll.Offset.Y + top + 5);
                 ReadingLayout(window);
+                (scroll.Extent.Height - scroll.Viewport.Height - scroll.Offset.Y).Should().BeGreaterThan(24,
+                    "this test anchors an earlier message rather than following the tail");
                 ReadingAnchor(interaction).Message.Request.Should().Be(pendingRequest);
                 await f.Store.CompleteConversationSubmissionAsync(pendingRequest, ModelTurnOutcome.Unavailable,
                     ModelTurnReason.UnregisteredModel, static () => true, f.Token);
@@ -738,12 +745,12 @@ public sealed partial class SessionsConversationTests
     }
 
     private static async Task SeedReadingMessages(InteractionStorageFixture fixture, HostId<SessionIdentity> session, int count,
-        HostRequest? predecessor = null)
+        HostRequest? predecessor = null, char separator = ' ')
     {
         for (var index = 0; index < count; index++)
         {
             var body = "Earlier message " + index.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                + ": " + string.Join(' ', Enumerable.Repeat("readable original context", 24));
+                + ": " + string.Join(separator, Enumerable.Repeat("readable original context", 24));
             if (predecessor is null) { await WindowsSqliteConversationTests.Submit(fixture, session, body); }
             else
             {

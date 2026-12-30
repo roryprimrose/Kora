@@ -7,7 +7,7 @@ Open **Audit** to check what Kora requested, allowed or completed. Open **Logs**
 1. Choose **When**. In Audit, choose a **Result**. In Logs, choose a **Minimum level** to include that level and more serious messages.
 2. Use **Search audit** for part of an action name or **Search logs** for words in a message or recorded value.
 3. Open **Scope**. Choose **All activity**, **Application only** for records without a conversation, or a specific conversation. **Search sessions** filters only the choices already loaded. Use **Load sessions** or **Load more sessions** if needed, then choose the conversation.
-4. Choose **Refresh** for fresh results. Use **More records** if available, even after an empty page. An incomplete search can't show that nothing happened. **Reset filters** restores the defaults.
+4. Choose the circular arrow (**Refresh saved activity**) for fresh results. Use **More records** if available, even after an empty page. An incomplete search can't show that nothing happened. The funnel with an **X** (**Reset filters**) restores the defaults.
 
 ## Follow a record
 

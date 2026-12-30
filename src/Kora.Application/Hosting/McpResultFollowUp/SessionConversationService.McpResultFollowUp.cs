@@ -28,6 +28,7 @@ public sealed partial class SessionConversationService
             && time.GetUtcNow() >= observation.Result.ObservedAt && time.GetUtcNow() < observation.ExpiresAt;
         token.ThrowIfCancellationRequested();
         if (!Live()) { throw new InvalidOperationException("The original private MCP result is no longer admitted."); }
+        await ValidateMcpAccessAsync(observation.Mapping.Identity, token).ConfigureAwait(false);
         if (observation.ValidateSource is { } validateSource) { await validateSource(token).ConfigureAwait(false); }
         var target = await store.ReadMetadataAsync(observation.Request.SessionId, token).ConfigureAwait(false);
         var task = await store.ReadTaskAsync(observation.Request.SessionId, observation.Request.TaskId, token).ConfigureAwait(false);

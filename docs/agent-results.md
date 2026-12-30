@@ -1,52 +1,27 @@
 # Check an agent result
 
-Open [Sessions](sessions-window.md#expand-and-collapse-the-interaction-window) and select the conversation where you ran the agent. If the run stopped without an answer, [check what happened before running it again](#recover-without-replay).
+Open [Sessions](sessions-window.md#expand-and-collapse-the-interaction-window) and select the conversation you chose when you [ran the agent](tools-and-built-in-skills.md#run-one-reviewed-local-agent-profile). Find your original task and read the answer or status. If you need another run, [review the task again](#recover-without-replay).
 
-## Run and inspect the actual result
+## Check what a tool reported
 
-Use the existing [reviewed local-agent operation](tools-and-built-in-skills.md#run-one-reviewed-local-agent-profile): select the exact source, existing Active conversation and original task, review all guidance/tools/budgets, then separately confirm. Opening the review is not execution.
+If the agent used a read-only tool and Kora saved its result, choose **Open observed result** beside the answer. **Details** shows the tool's original data and the time it was collected. This isn't the agent's explanation or a check of the current state.
 
-After a genuine final answer, open **Sessions**, select that original conversation and read its messages. Each retained observation has an exact named native link; choose it, or use `open observed result <presented name>` from the foreground conversation.
-Duplicate tool names require the full presented message/result name or a native choice.
+With the expanded conversation in front, you can also type `open observed result <presented name>` or say it after your assistant's name. If the same tool appears more than once, choose its link or use the full name, for example `open observed result application.get_version message 1 result 1`.
 
-The reader shows the exact host result bytes and original observation time, not the model's explanation or newer runtime state. An observed unavailable runtime or `ToolLoopQualified=false` does not mean the runtime was enabled. Only the six reviewed read-only capabilities can contribute these records.
+Only the six built-in read-only tools support these links. Older answers may not have saved results. Kora can't recreate a missing result from the answer.
 
-Observation reading works for retained messages after restart or **Done**, but does not resume the session/task, renew retention, run an agent/tool or replace unsent text. Copy, speech, model context, export and clipboard authority remain unavailable for the observation.
-Closing/private withdrawal retires its source; re-open through a fresh admitted conversation read.
+You can read a saved result after restarting Kora or marking the conversation **Done**. Opening it doesn't run the tool again, resume work, extend storage time or replace unsent text. You can't copy, export, play aloud or send the result to a model from this view. If the view closes for privacy, reopen the conversation to see results you still have access to.
 
-## Unavailable or denied output
+## If there's no answer
 
-The agent window shows the actual retained terminal outcome/reason and says **No assistant answer was produced** when there is no final answer. Inspect the original task in Sessions rather than treating a model or tool attempt as success.
-Earlier callbacks from a denied, unavailable, cancelled, unknown or unconfirmed run are not presented as successful retained observations.
+**No assistant answer was produced** means the agent didn't return a final answer. Check the reason shown for the original task. If the on-device model isn't available, check [Ollama](setting:settings.models.ollama.models) in **Settings > Models**. Kora won't switch to an online model.
 
-Legacy agent answers without retained callback items cannot supply exact tool evidence. No new query or reconstruction from assistant prose substitutes for missing historical evidence.
-
-## Invocation audit outcomes
-
-The content-free agent invocation audit preserves the original task's channel:
-an activated-voice review remains **VoiceCommand** even when confirmed on screen;
-native or typed input remains **LocalUser**. An unavailable runtime retains that
-same channel without contacting a provider.
-
-Requested and terminal records correlate to the exact retained request.
-Successful, denied, cancelled and unknown terminals remain distinct; unavailable,
-authentication, quota and timeout terminals are failed invocations, not answers.
-Cancellation and uncertainty also retain their distinct causal activity outcomes.
-An unconfirmed submission or failed terminal audit acknowledgement reports
-**Unknown**, not a known failure or returned success. Inspect the original
-conversation before starting any fresh operation; no automatic retry is made.
-Audit contains no task, profile, instruction or answer text.
+If the status is **Unknown** or **Unconfirmed**, Kora can't tell whether the request finished. Check the original conversation before starting another run. Kora doesn't retry automatically.
 
 ## Recover without replay
 
-If the original private review window remains eligible, leave its source, task and conversation unchanged and choose **Read source and review exact invocation** again. Recheck the complete source/task/tool/budget review and separately confirm once.
-Every declared instruction/skill consent remains independent. An expired, changed or withdrawn source or conversation requires fresh admission.
+1. Type `review agent` if the review is no longer visible. Check the profile, task and original conversation. The conversation must be **Active**.
+2. Choose **Read source and review exact invocation**. Review the files, tools and limits again. Give separate permission for any instructions or shared skill you want the agent to use.
+3. To start a new run, choose **Consent to this exact bounded invocation** once.
 
-The new governed run creates a new request/task in the same admitted conversation; it does not rewrite the original failed task or reuse its consent. A consumed confirmation cannot retry automatically. Other unsent conversation text stays intact.
-Stop/privacy closure joins owned execution before release; no late provider answer becomes successful recovery.
-
-Closing during a source read still waits for that read and the model-work join if a cancellation subscriber fails.
-Shutdown reports the failure only after those joins; independent shutdown failures are reported together.
-This does not authorize a retry or let a late source read produce an invocation or answer.
-
-Unqualified/unavailable runtime remains unavailable. These deterministic implementation paths do not enable a model or waive permissions, source consent, retention or privacy.
+The new run creates a separate task. It does not rewrite the original failed task or reuse its confirmation. If Kora can no longer read a file, check the source before starting a new review.

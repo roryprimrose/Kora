@@ -107,7 +107,7 @@ public sealed partial class MainViewModelTests
         fixture.Session.LockCalls.Should().Be(0);
         typeof(MainViewModel).GetMethod("PresentDiagnosticRetentionFailure",
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
-            .Invoke(fixture.ViewModel, ["SQLite diagnostic retention not confirmed.", "owned late failure"]);
+            .Invoke(fixture.ViewModel, [SecurityAuditInitiator.LocalUser, "SQLite diagnostic retention not confirmed.", "owned late failure"]);
         fixture.ViewModel.ResponseBody.Should().Be(preview);
         fixture.ViewModel.Transcript.Should().Contain("owned late failure");
         fixture.ViewModel.Dispose();

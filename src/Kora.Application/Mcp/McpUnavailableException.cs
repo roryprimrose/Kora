@@ -2,5 +2,5 @@ namespace Kora.Application.Mcp;
 
 public sealed class McpUnavailableException : InvalidOperationException
 {
-    public McpUnavailableException() : base("The exact delegated-account HTTPS MCP connector is not qualified. No connection was attempted.") { }
+    public McpUnavailableException() : base("Kora can't use this MCP connection. Review the server and its access in Customizations > MCP Servers.") { }
 }

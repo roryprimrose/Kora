@@ -53,7 +53,7 @@ public sealed partial class MainViewModel
             // The Windows provider also transcribes post-wake commands; selecting it must not turn wake off.
             var selection = current?.Identity == SpeechInputProfileIdentity.NativeWake ? current : SpeechInputSelection.Default;
             if (selection == current) { return; }
-            await ExecuteSpeechInputCommandAsync(new(AppearanceCommandOperation.Set, selection), SecurityAuditInitiator.LocalUser);
+            await ExecuteSpeechInputCommandAsync(new(AppearanceCommandOperation.Set, selection), SecurityAuditInitiator.LocalUser, inlineEdit: true);
             if (HasSpeechInputReview) { await ConfirmSpeechInputCommand.ExecuteAsync(); }
         }
         finally
@@ -109,7 +109,7 @@ public sealed partial class MainViewModel
             }
         }
     }
-    public string SpeechInputStatus => speechInputConfiguration?.Get().Describe()
+    public string SpeechInputStatus => speechInputConfiguration?.Get().Describe(includeSource: false)
         ?? "Speech input selection isn't available in this app instance. Current voice capture is unchanged; there is no available setup action here.";
     public IReadOnlyList<SettingChoice<SpeechInputResource>> SpeechInputResourceChoices =>
         [.. SpeechInputResources.Select(resource => new SettingChoice<SpeechInputResource>(resource, Presentation.SettingsText.SpeechInputResource(resource)))];
@@ -166,9 +166,7 @@ public sealed partial class MainViewModel
             selectedSpeechInputResidency = desired.Residency;
         }
         service?.BindAssistantName(assistantNameConfiguration);
-        SaveSpeechInputCommand = createCommand(() => ExecuteSpeechInputCommandAsync(new(AppearanceCommandOperation.Set,
-            new(SelectedSpeechInputProfile?.Id ?? throw new InvalidOperationException("Choose one exact known speech-input profile."),
-                SelectedSpeechInputResource, SelectedSpeechInputResidency)), SecurityAuditInitiator.LocalUser));
+        SaveSpeechInputCommand = createCommand(() => SaveSpeechInputAsync(inlineEdit: false));
         InspectSpeechInputCommand = createCommand(() => ExecuteSpeechInputCommandAsync(new(AppearanceCommandOperation.Get),
             SecurityAuditInitiator.LocalUser));
         ConfirmSpeechInputCommand = createCommand(() => ExecuteSpeechInputCommandAsync(new(AppearanceCommandOperation.Set, ReviewDecision: true),
@@ -177,7 +175,12 @@ public sealed partial class MainViewModel
             SecurityAuditInitiator.LocalUser));
     }
 
-    internal async Task ExecuteSpeechInputCommandAsync(SpeechInputCommand command, SecurityAuditInitiator initiator)
+    private Task SaveSpeechInputAsync(bool inlineEdit) => ExecuteSpeechInputCommandAsync(new(AppearanceCommandOperation.Set,
+        new(SelectedSpeechInputProfile?.Id ?? throw new InvalidOperationException("Choose one exact known speech-input profile."),
+            SelectedSpeechInputResource, SelectedSpeechInputResidency)), SecurityAuditInitiator.LocalUser, inlineEdit);
+
+    internal async Task ExecuteSpeechInputCommandAsync(SpeechInputCommand command, SecurityAuditInitiator initiator,
+        bool inlineEdit = false)
     {
         if (command.Component is { } component)
         {
@@ -192,18 +195,20 @@ public sealed partial class MainViewModel
         }
         if (command.Operation != AppearanceCommandOperation.Set || speechInputActive)
         {
-            await RunSpeechInputCommandAsync(command, initiator, null);
+            await RunSpeechInputCommandAsync(command, initiator, null, inlineEdit);
             return;
         }
         var reviewReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var operation = RunSpeechInputCommandAsync(command, initiator, reviewReady);
+        var operation = RunSpeechInputCommandAsync(command, initiator, reviewReady, inlineEdit);
         speechInputOperation = operation;
         await Task.WhenAny(reviewReady.Task, operation);
         if (operation.IsCompleted) { await operation; }
     }
 
-    private async Task RunSpeechInputCommandAsync(SpeechInputCommand command, SecurityAuditInitiator initiator, TaskCompletionSource? reviewReady)
+    private async Task RunSpeechInputCommandAsync(SpeechInputCommand command, SecurityAuditInitiator initiator,
+        TaskCompletionSource? reviewReady, bool inlineEdit)
     {
+        const string settingId = "settings.speech-audio.input.components";
         var service = speechInputConfiguration;
         var native = speechInputNativeLifetime;
         if (service is null || speechInputActive || speechComponentCommandActive || !IsCallMutationHostEligible || IsResponseInteractionPending
@@ -240,12 +245,15 @@ public sealed partial class MainViewModel
                 var changed = await service.SelectAsync(command.Selection
                     ?? throw new InvalidOperationException("An exact speech-input tuple is required."),
                     service.Get().Revision, CallPolicyRevision, origin, initiator, communicationPolicy, Eligible, CancellationToken.None,
-                    (review, token) => ReviewSpeechInputAsync(review, Eligible, reviewReady!, token));
+                    (review, token) => ReviewSpeechInputAsync(review, Eligible, () => reviewReady!.TrySetResult(), inlineEdit, token));
                 if (!changed) { Transcript = "Speech-input selection was denied by the current call/channel policy; no preference changed."; return; }
             }
             if (Eligible())
             {
-                PresentResponse(AssistantState.Information, "Speech input.", service.Get().Describe()
+                var inputState = service.Get();
+                if (inlineEdit && inputState is { SavedStateKnown: true, UnavailableReason: null, Effective: not null }
+                    && inputState.Effective.Selection == command.Selection && CompleteSettingsEdit(initiator, settingId)) { return; }
+                PresentResponse(AssistantState.Information, "Speech input.", inputState.Describe()
                     + Environment.NewLine + SpeechInputCommand.Syntax, refreshOutput: false);
             }
         }
@@ -257,7 +265,7 @@ public sealed partial class MainViewModel
             or ArgumentOutOfRangeException)
         {
             ApplicationLog.Error(logger, exception, "Selecting the speech-input profile");
-            if (!disposed) { ShowFailure("Speech-input selection was not confirmed.", service.Get().Describe() + Environment.NewLine + "The cause is unknown. No safe recovery is currently available from this message."); }
+            if (!disposed) { ShowSettingFailure(initiator, settingId, "Speech-input selection was not confirmed.", service.Get().Describe() + Environment.NewLine + "The cause is unknown. No safe recovery is currently available from this message."); }
         }
         finally
         {
@@ -270,7 +278,7 @@ public sealed partial class MainViewModel
     }
 
     private async Task<bool> ReviewSpeechInputAsync(SpeechInputProfileReview review, Func<bool> eligible,
-        TaskCompletionSource ready, CancellationToken token)
+        Func<bool> signalReady, bool inlineEdit, CancellationToken token)
     {
         var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var pending = new PendingSpeechInputReview(review, completion, eligible);
@@ -287,9 +295,12 @@ public sealed partial class MainViewModel
                 Volatile.Write(ref pendingSpeechInputReview, pending);
                 PropertyChanged += OnAdmissionChanged;
                 NotifySpeechInputReview();
-                PresentResponse(AssistantState.Information, "Review speech-input switch.", review.Describe()
-                    + Environment.NewLine + "Confirm settings.speech-audio.input.components or cancel settings.speech-audio.input.components.", refreshOutput: false);
-                ready.TrySetResult();
+                if (!inlineEdit)
+                {
+                    PresentResponse(AssistantState.Information, "Review speech-input switch.", review.Describe()
+                        + Environment.NewLine + "Confirm settings.speech-audio.input.components or cancel settings.speech-audio.input.components.", refreshOutput: false);
+                }
+                if (!signalReady()) { completion.TrySetResult(false); }
                 return Task.CompletedTask;
             });
             return await completion.Task.WaitAsync(token);

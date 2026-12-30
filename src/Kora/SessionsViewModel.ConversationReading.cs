@@ -35,6 +35,7 @@ internal sealed partial class SessionsViewModel
         else { AddCompletionMessage(message); }
         conversationReadingControl = access.ControlRevision;
         conversationUpdates = true;
+        if (message.Outcome is not null) { CheckContinuation(); }
         return true;
     }
 
@@ -78,12 +79,10 @@ internal sealed partial class SessionsViewModel
         conversationSourceHeld = false;
         composerAuthority = target.Authority;
         conversationTailRevision++;
+        CheckContinuation();
         RememberUnsent();
-        var readStatus = conversationHeld
-            ? $"{AssistantNameDisplay.Current.Name} isn't sure whether your last message was sent. Check the conversation before you send it again."
-            : string.Empty;
-        if (conversationHeld) { conversationStatus = readStatus; }
-        else { SetRoutineConversationStatus(readStatus); }
+        if (conversationHeld) { SetConversationFailure(UnconfirmedSend); }
+        else { SetRoutineConversationStatus(string.Empty); }
     }, sourceRead: true);
 
     private void NotifyConversationReading()

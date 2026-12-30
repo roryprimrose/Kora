@@ -267,11 +267,13 @@ public sealed partial class MainViewModelTests
         fixture.VolumePreferences.Value.Should().Be(new PlaybackVolume(1));
         await fixture.RunAsync("status settings.speech-audio.output.playback-volume");
         fixture.ViewModel.ResponseBody.Should().Contain("\"source\":\"saved\"");
+        var reply = fixture.ViewModel.ResponseBody;
         fixture.ViewModel.SelectedPlaybackVolume = 0;
         fixture.ViewModel.SavedPlaybackVolume.Should().Be(1);
         await fixture.ViewModel.SavePlaybackVolumeCommand.ExecuteAsync();
         fixture.VolumePreferences.Value.Should().Be(new PlaybackVolume(0));
         fixture.ViewModel.SavedPlaybackVolume.Should().Be(0);
+        fixture.ViewModel.ResponseBody.Should().Be(reply, "the volume control shows the saved change");
         fixture.ViewModel.PlaybackVolumeChoices.Should().HaveCount(101);
         fixture.ViewModel.IsSpeechOutputAvailable.Should().BeFalse();
         fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();

@@ -83,8 +83,7 @@ public sealed partial class SessionsConversationTests
                 else { retained.SubmittedContext.Should().BeNull("no adapter handoff occurred"); }
                 retained.AssistantResponse?.Body.Should().Be(qualified ? "Answer from reviewed session fact." : null);
                 if (!qualified) { retained.Outcome.Should().Be(ModelTurnOutcome.Unavailable); }
-                model.MemoryContextOutcome.Should().Be(qualified ? "Kora\nAnswer from reviewed session fact."
-                    : "Kora didn't answer (" + retained.Outcome + ", " + retained.Reason + ").");
+                model.MemoryContextOutcome.Should().Be(qualified ? "Kora\nAnswer from reviewed session fact." : ModelUnavailableStatus);
                 await confirmation();
                 f.Count("conversation_messages").Should().Be(1);
                 if (adapter is not null)

@@ -45,14 +45,14 @@ public sealed partial class MainViewModelTests
         var stopping = stop.GetType().GetField("stopping", BindingFlags.Instance | BindingFlags.NonPublic)!;
         f.Voice.IsLiteralDictationAvailable = true;
         await using var dictation = f.ViewModel.BindComposerDictation(NullLogger<ComposerDictationService>.Instance);
-        using var composer = DictationComposer(f);
+        using var composer = new DictationTestBuffer();
         await using var details = new PendingDetailsQuestion(f);
         try
         {
             if (hold is "details-question") { await details.PresentAsync(); }
             if (hold is "composer-dictation")
             {
-                await dictation.BeginAsync(composer, static () => true, TestContext.Current.CancellationToken);
+                await dictation.BeginAsync(composer.Capture(), static () => true, TestContext.Current.CancellationToken);
                 dictation.IsActive.Should().BeTrue();
             }
             var starts = f.Voice.StartCalls;
@@ -240,7 +240,7 @@ public sealed partial class MainViewModelTests
         var f = await ReplyHostAsync();
         f.Voice.IsLiteralDictationAvailable = true;
         using var host = new InteractionFixture();
-        using var composer = DictationComposer(f);
+        using var composer = new DictationTestBuffer();
         await using var dictation = f.ViewModel.BindComposerDictation(NullLogger<ComposerDictationService>.Instance);
         await using var replies = f.ViewModel.BindQuestionVoiceReplies(host.Questions, host.Time,
             NullLogger<Kora.Application.Interaction.HostQuestionVoiceReplyService>.Instance)!;
@@ -258,7 +258,7 @@ public sealed partial class MainViewModelTests
         { await input.Begin(draft, "topic", () => true, draft.SetValue, TestContext.Current.CancellationToken); }
         else { await replies.OpenAsync(question, () => true, _ => { }, false, TestContext.Current.CancellationToken); }
         var generation = f.Voice.Generation;
-        await dictation.BeginAsync(composer, () => true, TestContext.Current.CancellationToken);
+        await dictation.BeginAsync(composer.Capture(), () => true, TestContext.Current.CancellationToken);
         dictation.IsActive.Should().BeFalse();
         input.IsActive.Should().Be(promptFirst);
         replies.IsActive.Should().Be(!promptFirst);
@@ -269,7 +269,7 @@ public sealed partial class MainViewModelTests
         replies.Retire("Explicitly cancel question capture");
         await input.Quiescence;
         await replies.Quiescence;
-        await dictation.BeginAsync(composer, () => true, TestContext.Current.CancellationToken);
+        await dictation.BeginAsync(composer.Capture(), () => true, TestContext.Current.CancellationToken);
         dictation.IsActive.Should().BeTrue();
         generation = f.Voice.Generation;
         await input.Begin(draft, "topic", () => true, draft.SetValue, TestContext.Current.CancellationToken);

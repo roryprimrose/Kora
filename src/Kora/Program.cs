@@ -338,6 +338,8 @@ internal static class Program
                 DesktopLog.AuditRetentionCompleted(startupLogger, auditRetention.Removed,
                     auditRetention.HasDueBacklog, auditRetention.ReferenceHeld);
             }),
+            (DeferredStartupRetentionStep.EvidencePreparation, token => provider.GetRequiredService<WindowsSegmentedEvidenceSink>()
+                .PrepareHistoryAsync(token)),
         ], provider.GetRequiredService<ILogger<DeferredStartupRetention>>());
 
     private static async Task DisposeServicesAsync(ServiceProvider provider)
@@ -345,6 +347,7 @@ internal static class Program
         using var shutdown = HostActivity.BeginOperation(HostActivityLayer.Desktop, HostOperation.Recovery);
         try
         {
+            await provider.GetRequiredService<AutomationScheduler>().StopAsync().ConfigureAwait(false);
             await provider.GetRequiredService<ProviderCatalogueRefreshService>().StopAsync(CancellationToken.None).ConfigureAwait(false);
             // Retention uses services owned by the provider, so cancel and join it before disposing them.
             if (App.StartupRetention is { } startupRetention) { await startupRetention.DisposeAsync().ConfigureAwait(false); }
@@ -437,8 +440,15 @@ internal static class Program
         services.AddSingleton<Kora.Application.Definitions.CustomizationAuthoringService>();
         services.AddSingleton<McpServerConfigurationService>();
         services.AddSingleton<Kora.Windows.Mcp.WindowsMcpLaunchAuthority>();
-        services.AddSingleton<Kora.Core.Mcp.IMcpConnectionBroker>(provider => new Kora.Windows.Mcp.WindowsMcpConnectionBroker(
-            provider.GetRequiredService<Kora.Windows.Mcp.WindowsMcpLaunchAuthority>()));
+        services.AddSingleton<Kora.Core.Mcp.IMcpConnectionBroker>(provider =>
+        {
+            var configuration = provider.GetRequiredService<McpServerConfigurationService>();
+            return new Kora.Windows.Mcp.WindowsMcpConnectionBroker(
+                provider.GetRequiredService<Kora.Windows.Mcp.WindowsMcpLaunchAuthority>(), paths,
+                provider.GetRequiredService<ISecurityAuditLog>(), () => configuration.Load()
+                    .Where(server => server.IsIncluded && server.IsHttps)
+                    .Select(server => (server.Id, configuration.SourceControlRevision(server.Id))));
+        });
         services.AddSingleton(new Kora.Application.Mcp.McpReadOnlyPolicy([]));
         services.AddSingleton<Kora.Application.Definitions.InstructionRevisionCatalogue>();
         services.AddKeyedSingleton<Kora.Application.Definitions.InstructionRevisionCatalogue>(ArtifactKind.Prompt,
@@ -651,6 +661,7 @@ internal static class Program
             provider.GetRequiredService<ILogger<SessionQueueService>>(),
             configuration: provider.GetRequiredService<SessionQueueConfigurationService>()));
         services.AddSingleton(TimeProvider.System);
+        services.AddAutomationScheduling();
         services.AddKeyedSingleton("release-metadata", (_, _) => new HttpClient(new HttpClientHandler
         {
             AllowAutoRedirect = false,
@@ -797,7 +808,6 @@ internal static class Program
         services.AddSingleton<SessionRetentionApplyService>();
         services.AddSingleton<ConversationSearchCommandService>();
         services.AddSingleton<SessionRemainingWorkCommandService>();
-        services.AddTransient<NewRequestComposer>();
         services.AddSingleton<Kora.Application.Definitions.PromptConversationSubmission>();
         services.AddSingleton<ModelProviderHandoffWorkflow>();
         services.AddSingleton<VerifiedLocalHandoffOperation>();

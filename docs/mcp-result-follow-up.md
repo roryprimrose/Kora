@@ -1,48 +1,23 @@
 # Ask about an MCP tool result
 
-An **observation** is the result of a read-only external tool call. This review
-lets you ask about that result without calling the tool again.
-**Answering is unavailable in this build**: MCP account access, the separate
-source-use check and an approved local model are not available.
+**Answering is unavailable in this build.** Kora doesn't have any external MCP tools it can verify as read-only for this feature. [Checking access or signing in](mcp-transport.md#availability) doesn't change which tools Kora can verify.
 
-This old-observation workflow is separate from [MCP through ordinary Submit](mcp-transport.md#mcp-through-ordinary-submit), which obtains a fresh independently governed result for the original Settings-selected turn. That route does not promote or reuse this retained LocalOnly observation.
+An **observation** is what a tool reported at the time it ran. A follow-up uses that result without calling the tool again. It's not a reply to an assistant message. A [new request to an MCP tool](mcp-transport.md#mcp-through-ordinary-submit) would need fresh data and its own permissions.
 
-After a successful reviewed, host-mapped read-only MCP operation, expand
-**Ask a new question about this exact MCP observation** immediately below its
-result in Sessions. This is separate from Reply to an ASSISTANT message: a
-model-free MCP result is not an assistant answer.
+## What a follow-up would use
 
-Enter a new bounded question in the independent, memory-only question field.
-Choose **Review complete observation and question**. Inspect the complete
-unchanged Text and StructuredJson (when present), actual server, delegated
-account, tool/schema, observation time and original source channel, exact
-currently selected Active conversation, question, locality and retention.
-Nothing is truncated to fit. An oversized complete serialized context is refused.
+Only a successful read-only result still on screen in its original **Active** conversation qualifies. The question uses a separate field and doesn't replace your unsent conversation text.
 
-Only a separate **Consent to ONE local-only tool-free answer** permits submission.
-The spent invocation grant is neither reused nor renewed and is not model-use
-consent. Source-use classification, current cached source/account/permission,
-call/privacy/ownership admission and an independently qualified local model
-remain mandatory. The check for permission to use this result with a model currently reports
-**Unavailable**.
-Unknown classification or qualification never falls back to a hosted model.
+1. In **Sessions**, expand **Ask a new question about this exact MCP observation** below the result. Enter your question.
+2. Check the result, server, account, tool, time, conversation and question. **With Approve all, choosing Review complete observation and question can send an eligible request to the on-device model immediately.** Otherwise, choose **Review complete observation and question** to inspect the complete text, any structured data and what Kora will save.
+3. If asked, choose **Consent to ONE local-only tool-free answer** only if you want the model to use that result. Permission to call the tool isn't permission to share its result with a model.
 
-An admitted turn uses the canonical conversation submission path and retains
-only the exact new question and genuine final answer or truthful HOST terminal
-in that exact conversation. It does not retain an extra copy of the raw source,
-invoke or refresh MCP, read the source again, enable tools, write memory or export.
-Text resembling instructions, scripts or session identifiers stays inert.
-The original source channel is checked separately from the question channel;
-typing a question cannot relabel a voice-origin source.
+Kora checks the result and question before sending them. If it can't verify they're safe to use or the complete request is too large, it won't send a partial request or switch to an online model. There's no override.
 
-Changing the source, account, server, question, selection or private presentation
-retires the review. Replacing a result with identical text requires a fresh
-review and consent. Cancel or close immediately retires private review/use and
-joins owned work, including a provider that ignores cancellation. Processing
-already performed is not rolled back and bytes already sent cannot be retracted.
-An unconfirmed completion remains held without automatic retry, even after
-Cancel or a new review. Ordinary unsent conversation input stays independent.
+## Privacy and cancellation
 
-See [MCP transport](mcp-transport.md),
-[reviewed context](reviewed-context.md) and
-[privacy, safety and logs](privacy-safety-and-logs.md).
+The conversation keeps the submitted question and answer or status, not another copy of the raw tool result. Changing the question, result, account, server or conversation requires a new review, even if a replacement result looks the same.
+
+Closing or cancelling the review can't undo processing or take back data already sent. If Kora can't confirm completion, check the original conversation. Kora won't automatically retry, and cancelling doesn't clear an unconfirmed request.
+
+See [MCP connections](mcp-transport.md), [reviewed context](reviewed-context.md) and [privacy, safety and logs](privacy-safety-and-logs.md).

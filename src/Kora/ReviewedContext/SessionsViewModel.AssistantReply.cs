@@ -97,7 +97,7 @@ internal sealed partial class SessionsViewModel
             ClearAssistantReply();
             RememberUnsent();
             conversationStatus = receipt.Message.AssistantResponse is null
-                ? $"{AssistantNameDisplay.Current.Name} didn't answer your reply (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
+                ? "Your reply: " + TerminalConversationStatus(receipt)
                 : string.Empty;
         }
         catch

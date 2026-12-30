@@ -25,7 +25,7 @@ internal sealed class ReviewContentsView : UserControl
         Tree = new TreeView { Name = "ReviewContentsTree", MinWidth = 140 };
         AutomationProperties.SetName(Tree, "Files in " + contents.Title);
         DocumentPath = new TextBlock { FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
-        DocumentDigest = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap };
+        DocumentDigest = new TextBlock { [!TextBlock.FontSizeProperty] = DesktopTypography.Size(11), TextWrapping = TextWrapping.Wrap };
         DocumentDigest.Classes.Add("muted");
         DocumentText = new TextBox
         {
@@ -35,7 +35,7 @@ internal sealed class ReviewContentsView : UserControl
             AcceptsReturn = true,
             TextWrapping = TextWrapping.NoWrap,
             FontFamily = new FontFamily("Cascadia Mono, Consolas, monospace"),
-            FontSize = 12,
+            [!TextBlock.FontSizeProperty] = DesktopTypography.Size(12),
             ContextFlyout = null,
             ContextMenu = null,
         };
@@ -45,11 +45,11 @@ internal sealed class ReviewContentsView : UserControl
         Tree.SelectionChanged += (_, _) => ShowSelected();
 
         var heading = new StackPanel { Spacing = 2 };
-        heading.Children.Add(new TextBlock { Text = contents.Title, FontSize = 15, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
+        heading.Children.Add(new TextBlock { Text = contents.Title, [!TextBlock.FontSizeProperty] = DesktopTypography.Size(15), FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
         var summary = new TextBlock
         {
             Text = $"{contents.Documents.Length} file{(contents.Documents.Length == 1 ? string.Empty : "s")} · revision {Short(contents.Revision)} · read-only, viewing is not approval",
-            FontSize = 11,
+            [!TextBlock.FontSizeProperty] = DesktopTypography.Size(11),
             TextWrapping = TextWrapping.Wrap,
         };
         summary.Classes.Add("muted");
@@ -60,7 +60,7 @@ internal sealed class ReviewContentsView : UserControl
             {
                 Name = "ReviewContentsUnavailable",
                 Text = "Not included: " + string.Join("; ", contents.Unavailable),
-                FontSize = 11,
+                [!TextBlock.FontSizeProperty] = DesktopTypography.Size(11),
                 TextWrapping = TextWrapping.Wrap,
             };
             heading.Children.Add(UnavailableNotice);

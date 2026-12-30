@@ -23,7 +23,7 @@ public sealed partial class WindowsSegmentedEvidenceSink
         foreach (var segment in segments.Where(segment => segment.Entry.Sealed))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            segment.VerifySeal();
+            segment.VerifySeal(cancellationToken);
         }
     }
 

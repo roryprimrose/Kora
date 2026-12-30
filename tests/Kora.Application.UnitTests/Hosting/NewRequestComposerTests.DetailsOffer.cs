@@ -12,7 +12,7 @@ public sealed partial class NewRequestComposerTests
     public async Task OptInWithoutAForegroundProducerCannotCreateQuestionAuthority()
     {
         using var f = new Fixture();
-        await f.Composer.Create();
+        await f.CreateSession();
         var service = new SessionRequestCommandService(f.Workspace, f.Conversation, f.Access, new RequestTime());
         var target = new ForegroundConversationTarget(f.Entry!, static () => true);
         var review = await service.ExecuteAsync(SessionCommand.Parse("ask this conversation with details offer exact input", "Kora")!,

@@ -947,6 +947,25 @@ public sealed class AgentFrameworkExecutionTests : IDisposable
         f.Transport.Requests.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ThrowingCancellationStillJoinsTheStreamProducerAndReportsBothFailures(bool failOnJoin)
+    {
+        await using var f = new Fixture(0, 1, version: 2);
+        var transport = new StreamingTransport(() => "", false, failOnJoin);
+        using var bridge = f.CreateBridge(transport);
+        var enumerator = bridge.GetStreamingResponseAsync([new(ChatRole.User, "Original task")],
+            new() { Tools = bridge.Tools }, Token).GetAsyncEnumerator(Token);
+        (await enumerator.MoveNextAsync()).Should().BeTrue();
+        using var registration = transport.ProducerToken.Register(static () => throw new InvalidOperationException("Synthetic cancellation failure."));
+        var error = await Assert.ThrowsAsync<AggregateException>(() => enumerator.DisposeAsync().AsTask());
+        transport.PublicationStopped.Should().BeTrue();
+        var failures = error.Flatten().InnerExceptions;
+        failures.Should().ContainSingle(ex => ex is InvalidOperationException);
+        failures.OfType<IOException>().Count().Should().Be(failOnJoin ? 1 : 0);
+    }
+
     [Fact]
     public async Task StreamDisposalSurfacesTransportJoinFailureInsteadOfReportingCleanCancellation()
     {
@@ -1032,6 +1051,8 @@ public sealed class AgentFrameworkExecutionTests : IDisposable
         bool cancelBeforeReply = false) : IModelToolTransport, IModelAnswerTransport
     {
         internal bool PublicationJoined { get; private set; }
+        internal CancellationToken ProducerToken { get; private set; }
+        internal bool PublicationStopped { get; private set; }
         internal Func<ValueTask>? LatePublication { get; private set; }
         public Task<ModelToolTransportReply> CompleteAsync(ModelToolRequest request, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("This regression requires the real streamed transport seam.");
@@ -1040,9 +1061,11 @@ public sealed class AgentFrameworkExecutionTests : IDisposable
             Func<ModelAnswerUpdate, CancellationToken, ValueTask> publish, CancellationToken cancellationToken)
         {
             LatePublication = () => publish(new(request.Provenance, "Exact final answer. Late"), CancellationToken.None);
+            ProducerToken = cancellationToken;
             try { await publish(new(request.Provenance, "Exact "), cancellationToken); }
             catch (OperationCanceledException exception) when (failOnJoin)
             { throw new IOException("Synthetic transport join failure.", exception); }
+            finally { PublicationStopped = true; }
             PublicationJoined = string.Equals(published(), "Exact ", StringComparison.Ordinal);
             if (cancelBeforeReply) { throw new OperationCanceledException("Synthetic transport cancellation."); }
             await publish(new(request.Provenance, replacePrefix ? "Replacement" : "Exact final answer."), cancellationToken);

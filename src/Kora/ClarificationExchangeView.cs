@@ -41,8 +41,8 @@ internal sealed class ClarificationExchangeView : StackPanel
         Children.Add(records);
         Children.Add(more);
         Children.Add(hide);
-        AutomationProperties.SetName(show, "Read retained clarification for this exact original turn; no live question response or approval");
-        AutomationProperties.SetName(more, "Read the next bounded page of the same clarification snapshot, including after zero matches");
+        AutomationProperties.SetName(show, "Show saved questions and answers for this message");
+        AutomationProperties.SetName(more, "Read the next page of saved questions and answers");
         show.Click += async (_, _) => await (Operation = ReadAsync(next: false));
         more.Click += async (_, _) => await (Operation = ReadAsync(next: true));
         hide.Click += (_, _) => Workspace?.ClearClarificationExchange();
@@ -89,6 +89,8 @@ internal sealed class ClarificationExchangeView : StackPanel
     {
         var exchange = Workspace?.CurrentClarificationExchange;
         var exact = DataContext is ConversationMessage message && ReferenceEquals(exchange?.Message, message);
+        IsVisible = exact || DataContext is ConversationMessage source && Workspace?.HasClarification(source) == true;
+        show.IsVisible = IsVisible && !exact;
         show.IsEnabled = Workspace?.CanReadConversation == true;
         status.Text = exact ? exchange!.Status : string.Empty;
         status.IsVisible = exact;
@@ -100,7 +102,7 @@ internal sealed class ClarificationExchangeView : StackPanel
 
     private async Task ReadAsync(bool next)
     {
-        if (Workspace is not { } model || DataContext is not ConversationMessage message) { return; }
+        if (Workspace is not { } model || DataContext is not ConversationMessage message || !model.HasClarification(message)) { return; }
         try { await model.ReadClarificationExchangeAsync(message, next); }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         { model.ReportDetailPresentationFailure(exception); }

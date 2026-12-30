@@ -33,7 +33,7 @@ In an Active conversation, explicitly select **Review what Kora suggests remembe
 2. Separately select **Admit accepted session memory** to save this exact session-only memory through the existing admission, audit and durable transaction. This does not use memory, grant tools, invoke a model or approve hosted disclosure.
 3. **Reject candidate** records rejection without saving a body, including after acceptance but before admission. This separate original-user action withdraws the accepted candidate's review receipt and closes the proposal; it cannot then be admitted or used. **Cancel without saving** instead withdraws the unadmitted review without a rejection decision. Neither action can undo an already committed admission.
 
-Review expires after 60 seconds. Refresh, reselection, source withdrawal, privacy/control changes, session lifecycle changes and closure retire the old review. Each consequential action requires fresh original-user input and rechecks the exact retained source; stale or replayed approval is not reusable. Failures may leave an uncertain committed result: inspect Session memories and audit receipts, never automatically retry or infer rollback.
+Review expires after 60 seconds. Refresh, reselection, source withdrawal, privacy/control changes, session lifecycle changes and closure retire the old review. Each consequential action requires fresh original-user input and rechecks the exact retained source; stale or replayed approval is not reusable. If you're unsure whether the memory was saved, check **More session actions > What Kora uses to answer > Memories... > This conversation** and **More session actions > Logs and audit > Session audit**. Don't assume the save was undone or repeat it automatically.
 
 Starting a model-memory proposal action also retires open Session and Device-profile memory-use reviews. Replacement use reviews remain closed until the source and transaction work finishes, including cancellation or failure.
 Afterwards, explicitly review the selected memories and question again before separate confirmation; old consent never resumes.
@@ -42,7 +42,7 @@ Afterwards, explicitly review the selected memories and question again before se
 
 ## Boundaries and availability
 
-Switching between **This conversation** and **This Windows account** in **Memories...** discards any unsaved
+In the Workbench, open **More session actions > What Kora uses to answer > Memories...**. Switching between **This conversation** and **This Windows account** discards any unsaved
 model-memory review, including an accepted candidate, and disables its decisions.
 Explicitly review the retained answer again before separately accepting and
 admitting it; model proposals remain Session-only regardless of the selector.

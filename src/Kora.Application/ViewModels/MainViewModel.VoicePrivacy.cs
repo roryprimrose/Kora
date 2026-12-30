@@ -351,6 +351,7 @@ public sealed partial class MainViewModel
             disposed = true;
         }
         dependencyCheckCancellation.Cancel();
+        automationConversation?.Retire();
         RetireSessionRoutingVoice();
         RetireDetailsOffer();
         UnbindPresenceActivity();
@@ -368,6 +369,7 @@ public sealed partial class MainViewModel
         }
         completionNotices?.Retire();
         PropertyChanged -= CompletionNoticeHostChanged;
+        if (sessionCommands is not null) { sessionCommands.NoticeRecorded -= OnFreshSessionNotice; }
         settingsUndo.Changed -= OnSettingsUndoChanged;
         settingsUndo.Dispose();
         if (auditImpactPreview is not null)
@@ -449,6 +451,7 @@ public sealed partial class MainViewModel
         audioPlaybackSettings.Changed -= OnAudioPlaybackSettingsChanged;
         audioPlaybackSettings.Dispose();
         if (diagnosticRetentionConfiguration is not null) { diagnosticRetentionConfiguration.Changed -= OnDiagnosticRetentionChanged; }
+        if (sessionRetentionConfiguration is not null) { sessionRetentionConfiguration.Changed -= OnSessionRetentionConfigurationChanged; }
         if (auditRetentionConfiguration is not null) { auditRetentionConfiguration.Changed -= OnAuditRetentionChanged; }
         if (responseModeConfiguration is not null) { responseModeConfiguration.Changed -= OnResponseModeConfigurationChanged; }
         if (conversationExecution is not null) { conversationExecution.Changed -= OnConversationExecutionChanged; }
@@ -536,6 +539,7 @@ public sealed partial class MainViewModel
     internal void CloseForObservedPrivacyEvent(string reason, bool hidePresentation,
         WindowsSessionState? sessionState = null, bool restoreOnUnlock = false)
     {
+        automationConversation?.Retire();
         var presentationRevision = hidePresentation ? BeginPrivatePresentationRetirement() : -1;
         RetireCurrentResponseSpeech();
         speechPreparation?.Request(null);

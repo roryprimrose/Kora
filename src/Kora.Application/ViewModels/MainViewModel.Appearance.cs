@@ -62,6 +62,7 @@ public sealed partial class MainViewModel
     private bool isReducedMotionEnabled = ReducedMotionSettings.DefaultEnabled;
     private readonly Lock appearanceGate = new();
     private readonly Dictionary<AppearanceOption, PendingAppearance> pendingAppearance = [];
+    private readonly Dictionary<AppearanceOption, int> appearanceSliderInputs = [];
     private bool appearanceOwnerActive;
     private volatile bool applyingAppearance;
     private Task appearancePersistence = Task.CompletedTask;
@@ -128,6 +129,30 @@ public sealed partial class MainViewModel
         set => QueueAppearance(AppearanceOption.ReaderTextScale, new AppearanceValue.Number(value), nameof(ReaderTextScalePercent));
     }
 
+    // Slider bindings reread the setter immediately. Only the editor shows an admitted, unconfirmed value.
+    public int ReaderTextScalePercentInput
+    {
+        get => SliderInput(AppearanceOption.ReaderTextScale, ReaderTextScalePercent);
+        set => ReaderTextScalePercent = value;
+    }
+
+    public int ResponseTimeoutSecondsInput
+    {
+        get => SliderInput(AppearanceOption.ResponseTimeout, ResponseTimeoutSeconds);
+        set => ResponseTimeoutSeconds = value;
+    }
+
+    public int PresenceTimeoutSecondsInput
+    {
+        get => SliderInput(AppearanceOption.PresenceTimeout, PresenceTimeoutSeconds);
+        set => PresenceTimeoutSeconds = value;
+    }
+
+    private int SliderInput(AppearanceOption option, int confirmed)
+    {
+        lock (appearanceGate) { return appearanceSliderInputs.GetValueOrDefault(option, confirmed); }
+    }
+
     public bool IsReducedMotionEnabled
     {
         get => isReducedMotionEnabled;
@@ -166,6 +191,7 @@ public sealed partial class MainViewModel
     public AsyncCommand ResetResponseWindowTopmostCommand { get; }
     public AsyncCommand ResetEscapeHidesKoraCommand { get; }
     public AsyncCommand ResetPresenceDisplayCommand { get; }
+    public AsyncCommand ResetPresenceAlwaysVisibleCommand { get; }
     public AsyncCommand ResetPresenceRendererCommand { get; }
     public AsyncCommand ResetPresenceTimeoutCommand { get; }
     public AsyncCommand ResetPresenceSizeCommand { get; }
@@ -227,6 +253,10 @@ public sealed partial class MainViewModel
                     if (SetProperty(ref isPresenceDisplayEnabled, boolean.Value, nameof(IsPresenceDisplayEnabled)))
                         OnPropertyChanged(nameof(PresenceDisplayDescription));
                     break;
+                case (AppearanceOption.PresenceAlwaysShow, AppearanceValue.Toggle boolean):
+                    if (SetProperty(ref isPresenceAlwaysVisible, boolean.Value, nameof(IsPresenceAlwaysVisible)))
+                        OnPropertyChanged(nameof(SelectedPresenceVisibility));
+                    break;
                 case (AppearanceOption.PresenceTimeout, AppearanceValue.Number integer):
                     SetProperty(ref presenceTimeoutSeconds, integer.Value, nameof(PresenceTimeoutSeconds)); break;
                 case (AppearanceOption.ResponseTimeout, AppearanceValue.Number integer):
@@ -280,6 +310,10 @@ public sealed partial class MainViewModel
         lock (appearanceGate)
         {
             pendingAppearance[option] = pending;
+            if (option is AppearanceOption.ReaderTextScale or AppearanceOption.ResponseTimeout or AppearanceOption.PresenceTimeout)
+            {
+                appearanceSliderInputs[option] = value.GetNumber();
+            }
             if (timeRenderer) { PresenceSwitchTiming.Mark(PresenceSwitchPhase.Queued); }
             applyingAppearance = true;
             if (!appearanceOwnerActive) { AppearanceUpdate = DrainAppearanceAsync(); }
@@ -300,6 +334,7 @@ public sealed partial class MainViewModel
                 {
                     next = pendingAppearance.FirstOrDefault();
                     if (next.Value is not null) { pendingAppearance.Remove(next.Key); }
+                    else { appearanceSliderInputs.Clear(); }
                     applyingAppearance = next.Value is not null;
                 }
                 if (next.Value is null)
@@ -347,8 +382,7 @@ public sealed partial class MainViewModel
                         : Kora.Core.Diagnostics.HostOperationOutcome.Failed);
                     if (!disposed && next.Value.Eligible())
                     {
-                        AppearanceSettingStatus = result.Succeeded ? Presentation.SettingsText.Describe(result.State) : result.Error!;
-                        if (!result.Succeeded) { ShowFailure("The appearance setting was not saved.", result.Error!); }
+                        PresentAppearanceResult(result, next.Value.Initiator);
                     }
                 }
                 catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException
@@ -360,9 +394,9 @@ public sealed partial class MainViewModel
                     finally
                     {
                         AppearanceSettingStatus = "The appearance change couldn't be confirmed. Check the saved setting and its audit result before changing it again.";
-                        ShowFailure(next.Key switch
+                        ShowSettingFailure(next.Value.Initiator, AppearanceOptionRegistry.Get(next.Key).Id, next.Key switch
                         {
-                            AppearanceOption.ReaderTextScale => "Reader text size isn't available. Check Reading text size in Settings > Appearance before opening the reader.",
+                            AppearanceOption.ReaderTextScale => "Text size isn't available. Check App text size in Settings > Appearance before opening the reader.",
                             AppearanceOption.ReducedMotion => "Reduced motion preference is not confirmed.",
                             _ => "The appearance setting was not saved.",
                         }, AppearanceSettingStatus);
@@ -378,7 +412,7 @@ public sealed partial class MainViewModel
         {
             if (!completed)
             {
-                lock (appearanceGate) { appearanceOwnerActive = false; applyingAppearance = false; }
+                lock (appearanceGate) { appearanceSliderInputs.Clear(); appearanceOwnerActive = false; applyingAppearance = false; }
                 PublishConfirmedAppearance(properties);
             }
         }
@@ -392,7 +426,7 @@ public sealed partial class MainViewModel
         {
             ApplicationLog.Error(logger, exception, "Reading the confirmed appearance state");
             AppearanceSettingStatus = "The appearance change couldn't be confirmed. Check the saved setting and its audit result before changing it again.";
-            ShowFailure("Reader text size isn't available. Check Reading text size in Settings > Appearance before opening the reader.", AppearanceSettingStatus);
+            ShowFailure("Text size isn't available. Check App text size in Settings > Appearance before opening the reader.", AppearanceSettingStatus);
         }
         foreach (var propertyName in properties) { OnPropertyChanged(propertyName); }
     }
@@ -414,8 +448,10 @@ public sealed partial class MainViewModel
         {
             OnPropertyChanged(propertyName);
             AppearanceSettingStatus = result.Error!;
-            ShowFailure($"The {optionState.Descriptor.Description.ToLowerInvariant()} could not be saved.", result.Error!);
+            ShowSettingFailure(initiator, optionState.Descriptor.Id,
+                $"The {optionState.Descriptor.Description.ToLowerInvariant()} could not be saved.", result.Error!);
         }
+        else { CompleteSettingsEdit(initiator, optionState.Descriptor.Id); }
         return result.Succeeded;
     }
 
@@ -512,7 +548,7 @@ public sealed partial class MainViewModel
                     var work = appearanceConfiguration.ApplyAsync(proposal, CancellationToken.None);
                     appearancePersistence = work;
                     var result = await work;
-                    if (!disposed && IsHostInputEligible) { PresentAppearanceResult(result); }
+                    if (!disposed && IsHostInputEligible) { PresentAppearanceResult(result, proposal.Initiator); }
                 }
                 finally
                 {
@@ -561,17 +597,18 @@ public sealed partial class MainViewModel
         return false;
     }
 
-    private void PresentAppearanceResult(AppearanceApplyResult result)
+    private void PresentAppearanceResult(AppearanceApplyResult result, SecurityAuditInitiator initiator)
     {
         AppearanceSettingStatus = result.Succeeded ? Presentation.SettingsText.Describe(result.State) : result.Error!;
         if (result.Succeeded)
         {
+            if (CompleteSettingsEdit(initiator, result.State.Descriptor.Id)) { return; }
             ShowSuccess(result.Outcome == AppearanceApplyOutcome.Unchanged
                 ? "Appearance setting unchanged." : "Appearance setting saved.", DescribeAppearanceState(result.State));
         }
         else
         {
-            ShowFailure("The appearance setting was not saved.", AppearanceSettingStatus);
+            ShowSettingFailure(initiator, result.State.Descriptor.Id, "The appearance setting was not saved.", AppearanceSettingStatus);
         }
     }
 

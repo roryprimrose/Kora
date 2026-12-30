@@ -45,6 +45,7 @@ internal sealed partial class SessionsViewModel
     private long conversationStatusRevision;
     private SettingsFeedbackActions? conversationStatusFeedback;
     private bool conversationStatusFailure;
+    private bool showingDetailStatus;
     private string conversationStatus
     {
         get => conversationStatusValue;
@@ -52,10 +53,12 @@ internal sealed partial class SessionsViewModel
         {
             conversationStatusValue = value;
             conversationStatusFailure = false;
+            showingDetailStatus = false;
             Interlocked.Increment(ref conversationStatusRevision);
             conversationStatusFeedback = null;
             OnPropertyChanged(nameof(IsConversationStatusFailure));
             OnPropertyChanged(nameof(ConversationStatusFeedback));
+            OnPropertyChanged(nameof(ShowsChatConversationStatus));
         }
     }
     // Routine receipts stay readable through ConversationStatus; the chat shows only outcomes that need attention.
@@ -73,7 +76,7 @@ internal sealed partial class SessionsViewModel
         get => !closed && access.CanInspect && composerControl == access.ControlRevision ? composerBody : string.Empty;
         set
         {
-            if (closed || !access.CanInspect || conversationBusy || protectingComposer) { return; }
+            if (closed || !access.CanInspect || conversationBusy || protectingComposer || selected is { Authority.IsActive: false }) { return; }
             if (selected is null)
             {
                 if (value.Length != 0)
@@ -155,7 +158,16 @@ internal sealed partial class SessionsViewModel
     private sealed class ConversationRecoveryException(string message, Exception? inner = null) : InvalidOperationException(message, inner);
     public bool ShowsConversationStatus => conversationStatus.Length != 0
         && !string.Equals(conversationStatus, routineConversationStatus, StringComparison.Ordinal);
+    public bool ShowsChatConversationStatus => ShowsConversationStatus
+        && (conversationStatusRevision != statusRecoveryRevision
+            || !string.Equals(statusRecoveryShown, conversationStatus, StringComparison.Ordinal));
     private void SetRoutineConversationStatus(string routine) => conversationStatus = routineConversationStatus = routine;
+    private void SetConversationDetailStatus(string text)
+    {
+        if (text.Length == 0 && !showingDetailStatus) { return; }
+        conversationStatus = text;
+        showingDetailStatus = text.Length != 0;
+    }
     public string ComposerTarget => selected is { } target
         ? "Conversation: " + (target.Metadata?.Name.Value ?? SessionName.Default)
             + "\nSession: " + target.Authority.SessionId.Value.ToString("D")
@@ -245,9 +257,12 @@ internal sealed partial class SessionsViewModel
             ?? throw new InvalidOperationException("The native conversation detail viewer is unavailable."))(
                 content, DetailLive, Resolve, lifetime.Token);
         if (!DetailLive()) { throw new OperationCanceledException("Search match navigation was revoked."); }
-        conversationStatus = activeConversationPath is { Links.Length: > 0 } && !IsActiveConversationMessage(message)
-            ? "This message is from an earlier path. It is not used in the active chat or model context. " + detailStatus
-            : detailStatus;
+        if (activeConversationPath is { Links.Length: > 0 } && !IsActiveConversationMessage(message))
+        {
+            const string earlierPath = "This message is from an earlier path. It is not used in the active chat or model context.";
+            detailStatus = detailStatus.Length == 0 ? earlierPath : earlierPath + " " + detailStatus;
+        }
+        SetConversationDetailStatus(detailStatus);
         if (captureDetailsFeedback?.Invoke() is { } feedback)
         {
             var revision = Interlocked.Read(ref conversationStatusRevision);
@@ -262,9 +277,13 @@ internal sealed partial class SessionsViewModel
             message.Request.RequestId.Value, observationId);
     }, sourceRead: true, origin: origin, searchDetailEpoch:
         ConversationSearchMessages.Any(record => ReferenceEquals(record, message)) ? conversationSearchEpoch : null);
-    public bool CanCompose => CanReadConversation && !HasCurrentDisposition && access.CanControl && selected?.Authority.IsActive == true
+    private bool HasEditableComposer => access.CanControl && selected?.Authority.IsActive == true
         && !conversationHeld && !conversationSourceHeld;
+    public bool CanCompose => CanReadConversation && !HasCurrentDisposition && HasEditableComposer;
+    public bool ComposerEditorEnabled => CanCompose || (changingOtherRow is not null || rowDeleteTarget is not null)
+        && CanPresentDetails && conversation is not null && HasEditableComposer;
     public bool CanSubmitConversation => CanCompose && !string.IsNullOrWhiteSpace(composerBody)
+        && (!UncertainCopilotReply || CanSendIndependentMessage)
         && (!assistantReply || ReplySourceCurrent);
     public async Task DiscardComposerBufferAsync(Func<bool>? presented = null)
     {
@@ -312,22 +331,33 @@ internal sealed partial class SessionsViewModel
         var restored = next || origin != RequestOrigin.LocalUi || await RestoreSavedUnsentAsync(target, live);
         if (!live()) { throw new OperationCanceledException("Conversation source or exact selected generation changed."); }
         RememberUnsent();
-        var readStatus = conversationHeld
-            ? $"{AssistantNameDisplay.Current.Name} isn't sure whether your last message was sent. Check the conversation before you send it again."
-            : string.Empty;
         if (!restored) { conversationStatus = $"{AssistantNameDisplay.Current.Name} couldn't bring back the message you hadn't sent here. It's still saved, and {AssistantNameDisplay.Current.Name} will try again next time."; }
-        else if (conversationHeld) { conversationStatus = readStatus; }
-        else { SetRoutineConversationStatus(readStatus); }
+        else if (conversationHeld) { SetConversationFailure(UnconfirmedSend); }
+        else { SetRoutineConversationStatus(string.Empty); }
         }, sourceRead: true, origin: origin);
+        CheckContinuation();
         if (repairTitle && !next && !conversationSourceHeld) { await RepairObservedTitleAsync(origin, admitted); }
     }
 
     public Task SubmitConversationAsync() => SubmitConversationAsync(null);
 
     /// <summary>Submits the composer; a null mode uses the Settings Send default, or the Voice default for dictation.</summary>
-    public async Task SubmitConversationAsync(PromptSubmissionMode? mode, bool voice = false)
+    public async Task SubmitConversationAsync(PromptSubmissionMode? mode, bool voice = false, Func<bool>? presented = null)
     {
         if (assistantReply) { await ReviewAssistantReplyAsync(); return; }
+        if (SettingsFeedbackModel is { } main
+            && main.CaptureAutomation(composerBody, selected, RequestOrigin.LocalUi, dictated: voice) is { } management)
+        {
+            if (voice || !CanSubmitConversation || presented?.Invoke() != true)
+            {
+                SetConversationFailure("Use Send in the active chat or say my name before a voice command. Nothing was submitted.");
+                NotifyConversation();
+                return;
+            }
+            await SubmitAutomation(main, management, presented);
+            return;
+        }
+        SettingsFeedbackModel?.RetireAutomation();
         var feedbackSource = CaptureConversationFeedbackSource();
         var defaults = promptSubmissionDefaults();
         if ((mode ?? (voice ? defaults?.Voice : defaults?.Send)) is not { } resolved)
@@ -347,6 +377,12 @@ internal sealed partial class SessionsViewModel
     {
         await JoinChatModelPreparationAsync();
         if (!feedbackSource()) { return; }
+        if (CurrentPending is { Paused: true } && !UncertainCopilotReply)
+        {
+            SetConversationFailure("Nothing was sent. " + PendingConversationStatus);
+            NotifyConversation();
+            return;
+        }
         try
         {
             if (await ChatModelRefusalAsync(feedbackSource) is { } refusal)
@@ -442,9 +478,7 @@ internal sealed partial class SessionsViewModel
         if (string.Equals(composerBody, body, StringComparison.Ordinal)) { composerBody = string.Empty; }
         RememberUnsent();
         PublishConversationCompletion(receipt.Message);
-        var submitted = receipt.Message.AssistantResponse is null
-            ? $"{AssistantNameDisplay.Current.Name} didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
-            : $"{AssistantNameDisplay.Current.Name} answered your message.";
+        var submitted = TerminalConversationStatus(receipt);
         if (receipt.Message.AssistantResponse is null) { conversationStatus = submitted; }
         else { SetRoutineConversationStatus(submitted); }
     }, submission: true, origin: mcpOrigin);
@@ -580,10 +614,10 @@ internal sealed partial class SessionsViewModel
         RetireMcpContent();
         RetireComposerRequest();
         ClearClarificationExchange();
+        completedClarifications.Clear();
         ClearAnswerReviews();
         CancelTaskOutputReview();
         CancelLocalRequestProfile();
-        ClearFailedRetry();
         ClearNativeProjection();
         ClearExpiredOrdinary();
         ClearMixedContext();
@@ -616,7 +650,6 @@ internal sealed partial class SessionsViewModel
         NotifyAnswerReviews();
         NotifyTaskOutput();
         NotifyLocalRequestProfile();
-        NotifyFailedRetry();
         NotifyNativeRetry();
         NotifyExpiredOrdinary();
         RestoreUnsent();
@@ -647,8 +680,8 @@ internal sealed partial class SessionsViewModel
         NotifyKoraEntries();
         foreach (var name in new[] { nameof(ComposerBody), nameof(ComposerDirty), nameof(ComposerTarget),
             nameof(ConversationMessages), nameof(DisplayedConversationMessages), nameof(HasDisplayedConversationContent),
-            nameof(HasConversationContent), nameof(ConversationStatus), nameof(ShowsConversationStatus), nameof(CanReadConversation), nameof(CanNextConversation),
-            nameof(CanOpenConversationDetails), nameof(CanExportExactAnswer), nameof(CanReviewOriginalMessageReuse), nameof(CanCompose), nameof(CanSubmitConversation),
+            nameof(HasConversationContent), nameof(ConversationStatus), nameof(ShowsConversationStatus), nameof(ShowsChatConversationStatus), nameof(CanReadConversation), nameof(CanNextConversation),
+            nameof(CanOpenConversationDetails), nameof(CanExportExactAnswer), nameof(ComposerEditorEnabled), nameof(CanCompose), nameof(CanSubmitConversation),
             nameof(CanShowDetails), nameof(DetailsAvailability),
             nameof(HasEvidenceDetails), nameof(EvidenceDetails), nameof(ObservationChoices),
             nameof(DetailsOfferMessage), nameof(HasDetailsOffer),

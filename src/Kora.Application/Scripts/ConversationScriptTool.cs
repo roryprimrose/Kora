@@ -78,7 +78,7 @@ public sealed class ConversationScriptTool(ScriptRunWorkflow workflow, TimeProvi
                 catch (Exception exception) when (exception is IOException or InvalidOperationException)
                 { return new(CapabilityOutcome.Failed, "model-script-run-failed"); }
             }
-            if (Current) { bound.Publish(report); }
+            if (Current && turn.Scheduled is null) { bound.Publish(report); }
             var reply = ScriptTool.CreateReply(report.Result, budget);
             return reply with
             { ResourceUse = ConversationResourceResultUse.CreateScript(turn.Provenance, invocation, reply, budget) };

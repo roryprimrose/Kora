@@ -34,7 +34,6 @@ internal sealed partial class SessionsViewModel
         set
         {
             if (ReferenceEquals(selectedAnswerRecord, value)) { return; }
-            ClearFailedRetry();
             CancelLocalRequestProfile();
             ClearExpiredOrdinary();
             CancelAnswerRead();
@@ -159,7 +158,6 @@ internal sealed partial class SessionsViewModel
 
     private void NotifyAnswerRead()
     {
-        NotifyFailedRetry();
         if (selectedAnswerRecord is not null
             && !ObservedConversationMessages.Any(item => ReferenceEquals(item, selectedAnswerRecord)))
         {

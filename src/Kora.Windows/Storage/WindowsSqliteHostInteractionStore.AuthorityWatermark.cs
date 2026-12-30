@@ -8,9 +8,11 @@ public sealed partial class WindowsSqliteHostInteractionStore
     internal static readonly TimeSpan AuthorityRevalidationInterval = TimeSpan.FromMinutes(10);
     private volatile AuthorityWatermark? authorityWatermark;
     private long authorityValidations;
+    private long authorityReceiptReads;
     private long deferredIntegrityChecks;
 
     internal long AuthorityValidations => Interlocked.Read(ref authorityValidations);
+    internal long AuthorityReceiptReads => Interlocked.Read(ref authorityReceiptReads);
     internal long DeferredIntegrityChecks => Interlocked.Read(ref deferredIntegrityChecks);
 
     private void RequireValidatedAuthority(SqliteConnection connection) =>
@@ -44,7 +46,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
         var completed = false;
         try
         {
-            var receipt = database.ReadContentReceipt();
+            var receipt = ReadAuthorityReceipt();
             if (authorityWatermark is { } verified && string.Equals(verified.Receipt, receipt, StringComparison.Ordinal)
                 && time.GetElapsedTime(verified.Timestamp) is var age && age >= TimeSpan.Zero && age < AuthorityRevalidationInterval)
             {
@@ -53,7 +55,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             }
             authorityWatermark = null;
             ValidateFullAuthority(connection, integrityDeferred, cancellationToken);
-            if (string.Equals(receipt, database.ReadContentReceipt(), StringComparison.Ordinal))
+            if (string.Equals(receipt, ReadAuthorityReceipt(), StringComparison.Ordinal))
             {
                 authorityWatermark = new(receipt, time.GetTimestamp());
             }
@@ -67,6 +69,12 @@ public sealed partial class WindowsSqliteHostInteractionStore
                 RunControlStatement(connection, completed ? "COMMIT;" : "ROLLBACK;");
             }
         }
+    }
+
+    private string ReadAuthorityReceipt()
+    {
+        Interlocked.Increment(ref authorityReceiptReads);
+        return database.ReadContentReceipt();
     }
 
     private static void RunControlStatement(SqliteConnection connection, string sql)
@@ -84,6 +92,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             RestrictedSqliteDatabase.ValidateDeferredIntegrity(connection, cancellationToken);
         }
         Interlocked.Increment(ref authorityValidations);
+        checkpoint?.BeforeAuthorityValidation();
         ValidateAuthority(connection);
     }
 

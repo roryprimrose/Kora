@@ -1,8 +1,9 @@
 using System.Globalization;
-using System.Text;
 
 using Kora.Application.Diagnostics;
 using Kora.Application.Hosting;
+using Kora.Application.Presentation;
+using Kora.Core;
 using Kora.Core.Auditing;
 using Kora.Core.Authorization.SessionPermission;
 using Kora.Core.Commands;
@@ -150,16 +151,27 @@ public sealed partial class MainViewModel
 
             await ExecuteSelectedWorkOperationAsync(command, origin, initiator, admitted, activationPrefixed);
         }
-        catch (Exception exception) when (exception is InvalidOperationException or IOException
+        catch (Exception exception) when (exception is InvalidOperationException or IOException or InvalidDataException
             or UnauthorizedAccessException or OperationCanceledException or ArgumentException)
         {
             RetireSelectedSessionWork();
             ApplicationLog.Error(logger, exception, "Running a selected conversation command");
             if (disposed || !IsHostInputEligible) { return; }
+            var recovery = command.Operation switch
+            {
+                SessionCommandOperation.QueueList or SessionCommandOperation.QueueStatus
+                    or SessionCommandOperation.QueueRemove or SessionCommandOperation.QueueCancel =>
+                    "Use queue list selected to check the current entries and numbers.",
+                SessionCommandOperation.TaskInspect or SessionCommandOperation.TaskStatus or SessionCommandOperation.TaskCancel =>
+                    "Use session inspect selected to check the current tasks and numbers.",
+                SessionCommandOperation.History or SessionCommandOperation.HistoryGet or SessionCommandOperation.HistorySearch =>
+                    "Use session history selected or start the search again to get a fresh page.",
+                _ => "Check the current details before making another request.",
+            };
             ShowFailure("Conversation command not confirmed.",
-                $"{AssistantName} couldn't confirm the selected conversation or task. Choose one conversation in Sessions and request a fresh selected command."
+                $"{AssistantName} couldn't confirm the result. Choose one conversation in Sessions. {recovery}"
                 + " For voice, restore private speech and any required spoken-approval permission during calls."
-                + " No automatic retry or rollback is claimed.");
+                + " A change may already have been saved. Nothing will be retried automatically.");
         }
         finally { selectedWorkBusy = false; }
     }
@@ -234,9 +246,11 @@ public sealed partial class MainViewModel
         }
         readback += command.Operation == SessionCommandOperation.Rename
             ? " Rename this conversation to " + command.Name!.Value + ". Only the label changes; generation and approvals are unchanged."
-            : (command.Operation == SessionCommandOperation.Done ? " Mark this idle conversation Done." : " Resume this conversation as Active.")
+            : (command.Operation == SessionCommandOperation.Done
+                ? " Mark this conversation Done. Close questions and prompts for finished work without answering them."
+                : " Resume this conversation as Active.")
                 + " Invalidate scoped grants and memory bindings. No tasks or approvals are replayed."
-                + " Live or uncertain work and pending questions still block the change.";
+                + " Live or uncertain work still blocks the change.";
         readback += " Separately say confirm session lifecycle or cancel session lifecycle within two minutes.";
         var review = new SelectedLifecycleReview(selection, exact, origin, Current, DateTimeOffset.UtcNow.AddMinutes(2));
         selectedLifecycleReview = review;
@@ -319,14 +333,11 @@ public sealed partial class MainViewModel
 
     private void PresentSelectedHistory(SelectedHistorySnapshot snapshot, SessionCommandResult result)
     {
-        forceVisualResponse = true;
         Transcript = "Conversation history is shown only in the private response.";
-        ShowInformation("Selected conversation history.", snapshot.Selection.Readback
-            + "\n" + string.Join("\n", snapshot.Events.Select((row, index) =>
-                (index + 1).ToString(CultureInfo.InvariantCulture) + ": " + row.Id.ToString("D")))
-            + "\nUse session get <number> from this unchanged page. "
-            + (snapshot.Next is not null || snapshot.SearchNext is not null ? "A next page is available." : "No next page.")
-            + "\n" + Encoding.UTF8.GetString(SessionCommandResult.Serialize(result)));
+        PresentResponse(AssistantState.Information, "Selected conversation history.", snapshot.Selection.Readback
+            + "\n" + SessionCommandText.History(result, numbered: true),
+            refreshOutput: false, sourceAssigned: () => forceVisualResponse = true);
+        sessionPresentationSources.Add(snapshot.Selection.Target.Authority.SessionId.Value);
     }
 
     private async Task ExecuteSelectedWorkOperationAsync(SessionCommand command, RequestOrigin origin,
@@ -411,7 +422,7 @@ public sealed partial class MainViewModel
         if (command.Operation == SessionCommandOperation.RetentionReview && result.RetentionReview is { } retention)
         { selectedRetentionReview = new(selection, origin, text, Current, retention.Id); }
         if (command.Operation == SessionCommandOperation.Inspect)
-        { await CaptureNumberedTasksAsync(selection, origin, Current, result); }
+        { await CaptureNumberedTasksAsync(selection, origin, Current, exact, result); }
     }
     private async Task RequireSelectedWorkTargetAsync(SessionSelectedTarget selection, Func<bool> current)
     {
@@ -454,7 +465,7 @@ public sealed partial class MainViewModel
                 var result = await sessionCommands!.ExecuteCommandAsync(ExactQueueCommand(snapshot, entry, command.Operation),
                     origin, Current, CancellationToken.None);
                 await ResolveNumberedQueueAsync(snapshot, number, Current);
-                PresentSelectedQueue(snapshot, result);
+                PresentSelectedQueue(snapshot, result, number);
                 return;
             }
             text += command.Operation == SessionCommandOperation.QueueCancel
@@ -568,31 +579,26 @@ public sealed partial class MainViewModel
     {
         bool Current() => admitted() && review.IsCurrent() && DateTimeOffset.UtcNow < review.ExpiresUtc;
         var entry = await ResolveNumberedQueueAsync(review.Snapshot, review.Number, Current);
-        var result = await sessionCommands!.ExecuteCommandAsync(ExactQueueCommand(review.Snapshot, entry, review.Operation),
-            review.Origin, Current, CancellationToken.None);
+        var command = ExactQueueCommand(review.Snapshot, entry, review.Operation);
+        var result = await sessionCommands!.ExecuteCommandAsync(command, review.Origin, Current, CancellationToken.None);
         selectedQueueSnapshot = null;
-        forceVisualResponse = true;
         Transcript = "The queue choice result is shown only in the private response.";
-        ShowInformation("Queue choice " + result.Outcome + ".", Encoding.UTF8.GetString(SessionCommandResult.Serialize(result)));
+        PresentResponse(AssistantState.Information, "Queue choice " + result.Outcome + ".", SessionQueueText.Format(command, result),
+            refreshOutput: false, sourceAssigned: () => forceVisualResponse = true);
         sessionPresentationSources.Add(review.Snapshot.Work.Queue.SessionId.Value);
     }
 
-    private void PresentSelectedQueue(SelectedQueueSnapshot snapshot, SessionCommandResult result)
+    private void PresentSelectedQueue(SelectedQueueSnapshot snapshot, SessionCommandResult result, int? number = null)
     {
-        forceVisualResponse = true;
         Transcript = "The selected pending queue is shown only in the private response.";
-        ShowInformation("Selected conversation queue.", snapshot.Selection.Readback
-            + (snapshot.Entries.Count == 0 ? "\nNo pending entries." : "\n" + string.Join("\n",
-                snapshot.Entries.Select((entry, index) => (index + 1).ToString(CultureInfo.InvariantCulture)
-                    + ": " + entry.Request.TaskId.Value.ToString("D") + " | " + entry.State
-                    + " | revision " + entry.Revision.Value.ToString(CultureInfo.InvariantCulture))))
-            + "\nUse queue status, queue cancel or queue remove with one number from this unchanged snapshot."
-            + "\n" + Encoding.UTF8.GetString(SessionCommandResult.Serialize(result)));
+        PresentResponse(AssistantState.Information, "Selected conversation queue.", snapshot.Selection.Readback
+            + "\n" + SessionQueueText.Selected(result, snapshot.Entries, number),
+            refreshOutput: false, sourceAssigned: () => forceVisualResponse = true);
         sessionPresentationSources.Add(snapshot.Work.Queue.SessionId.Value);
     }
 
     private async Task CaptureNumberedTasksAsync(SessionSelectedTarget selection, RequestOrigin origin,
-        Func<bool> current, SessionCommandResult result)
+        Func<bool> current, SessionCommand command, SessionCommandResult result)
     {
         selectedWorkSnapshot = null;
         var page = await sessionCommands!.ReadTasksAsync(selection.Target.Authority.SessionId, null,
@@ -618,7 +624,15 @@ public sealed partial class MainViewModel
         { await SpeakExactQuestionAsync(text, current, CancellationToken.None); }
         await RequireSelectedWorkTargetAsync(selection, current);
         Transcript = "Selected conversation inspected. Task contents are shown only in the private response.";
-        ShowInformation("Selected conversation inspected.", text + "\n" + Encoding.UTF8.GetString(SessionCommandResult.Serialize(result)));
+        var description = selection.Readback + (rows.Count == 0 ? " No tasks in this page."
+            : "\n" + string.Join("\n", rows.Select((row, index) => NumberedTaskLabel(row, index + 1) + SessionCommandText.State(row.Task.State) + "."
+                + $" ID: {row.Task.Request.TaskId.Value:D} | revision {row.Task.Revision.Value} | request {row.Task.Request.RequestId.Value:D} | {row.Task.Request.Origin}"))
+                + "\nUse a listed number, for example task status 1, task inspect 1 or task cancel 1.");
+        if (page.Next is { } next)
+        { description += $"\nThis is the first page, not the complete task history. Next page: session inspect {selection.Target.Authority.SessionId.Value:D} tasks after {next:D}"; }
+        if (command.PageKind is "questions") { description = SessionCommandText.Format(command, result) + "\n" + description; }
+        ShowInformation("Selected conversation inspected.", description);
+        sessionPresentationSources.Add(selection.Target.Authority.SessionId.Value);
     }
 
     private async Task<(SessionCommand Command, HostTaskObservation Row)> ResolveNumberedTaskAsync(
@@ -712,7 +726,9 @@ public sealed partial class MainViewModel
     }
 
     private static string NumberedTaskReadback(HostTaskObservation row, int number) =>
+        NumberedTaskLabel(row, number) + SessionCommandText.State(row.Task.State) + ".";
+
+    private static string NumberedTaskLabel(HostTaskObservation row, int number) =>
         "Task " + number.ToString(CultureInfo.InvariantCulture) + ". "
-        + (string.Equals(row.Source, LocalVersionWait.Source, StringComparison.Ordinal) ? "Local version check. " : "Recorded task. ")
-        + "State: " + row.Task.State + ".";
+        + (string.Equals(row.Source, LocalVersionWait.Source, StringComparison.Ordinal) ? "Local version check. " : "Recorded task. ");
 }

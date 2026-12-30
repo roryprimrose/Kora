@@ -12,12 +12,26 @@
     xmlns:local="using:Kora"
     xmlns:viewModels="using:Kora.Application.ViewModels"
     xmlns:presentation="using:Kora.Application.Presentation"
+    Classes="compact-checks"
     Background="{DynamicResource KoraWindowBackgroundBrush}"
     Foreground="{DynamicResource KoraForegroundBrush}">
   <UserControl.Styles>
     <StyleInclude Source="/Controls/SettingsEditorStyles.axaml" />
+    <Style Selector="TextBlock.settings-description.optional">
+      <Setter Property="IsVisible" Value="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    </Style>
     <Style Selector="TextBlock.settings-description.needs-attention">
       <Setter Property="Foreground" Value="{DynamicResource KoraErrorBrush}" />
+    </Style>
+    <Style Selector="TextBox.capture-timing">
+      <Setter Property="MinWidth" Value="104" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="controls:TextEntryFilter.AllowedCharacters" Value="0123456789." />
+      <Setter Property="InnerRightContent">
+        <Template>
+          <TextBlock Text="seconds" Margin="0,0,4,0" VerticalAlignment="Center" />
+        </Template>
+      </Setter>
     </Style>
     <Style Selector="TreeViewItem.needs-attention">
       <Setter Property="HeaderTemplate">
@@ -42,10 +56,10 @@
           ToolTip.Tip="{Binding DeviceName}"
           AutomationProperties.Name="{Binding Title}"
           AutomationProperties.HelpText="{Binding Detail}">
-        <Panel Width="22" Height="22" VerticalAlignment="Center">
+        <Panel Width="18" Height="18" VerticalAlignment="Center">
           <Path Data="{Binding Icon, Converter={x:Static local:AudioDeviceIcons.Converter}}"
               Stroke="{Binding $parent[ComboBox].Foreground}" StrokeThickness="1.5"
-              StrokeLineCap="Round" StrokeJoin="Round" Stretch="Uniform" Width="20" Height="20" />
+              StrokeLineCap="Round" StrokeJoin="Round" Stretch="Uniform" Width="16" Height="16" />
           <Border IsVisible="{Binding IsUnavailable}" Width="12" Height="12" CornerRadius="6"
               HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-3,-3"
               Background="{DynamicResource KoraErrorBrush}"
@@ -56,7 +70,7 @@
         </Panel>
         <StackPanel Grid.Column="1" VerticalAlignment="Center">
           <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-          <TextBlock Text="{Binding Detail}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding Detail}" Classes="muted" FontSize="{DynamicResource KoraSize11}" TextTrimming="CharacterEllipsis" />
         </StackPanel>
       </Grid>
     </DataTemplate>
@@ -69,29 +83,22 @@
       <controls:SettingsPage x:Name="AppearanceTab" Header="Appearance">
           <StackPanel Margin="30,4,30,30" Spacing="16">
             <StackPanel Spacing="5" Margin="0,0,0,8">
-              <TextBlock Text="Appearance" FontSize="28" FontWeight="SemiBold" />
+              <TextBlock Text="Appearance" FontSize="{DynamicResource KoraSize28}" FontWeight="SemiBold" TextWrapping="Wrap" />
               <TextBlock
                   Text="{Binding AppearanceSettingsDescription}"
                   Classes="muted"
-                  FontSize="13"
+                  FontSize="{DynamicResource KoraSize13}"
                   TextWrapping="Wrap" />
             </StackPanel>
 
             <StackPanel controls:SettingsSearch.Group="Startup" Spacing="5">
-              <TextBlock Text="Startup" FontSize="18" FontWeight="SemiBold" />
-              <TextBlock
-                  Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Choose when {0} starts and what it shows first.'}"
-                  Classes="muted"
-                  FontSize="12"
-                  TextWrapping="Wrap" />
+              <TextBlock Text="Startup" FontSize="{DynamicResource KoraSize18}" FontWeight="SemiBold" TextWrapping="Wrap" />
             </StackPanel>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.appearance.startup.autostart" controls:SettingsSearch.Group="Startup" controls:SettingsSearch.Value="{Binding IsLogonStartupEnabled}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Start {0} when you sign in'}" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='{}{0} starts each time you sign in to Windows.'}"
-                             Classes="settings-description" TextWrapping="Wrap" />
                   <TextBlock x:Name="LogonStartupNote" Text="{Binding LogonStartupNote}" Classes="settings-description" TextWrapping="Wrap"
                              IsVisible="{Binding LogonStartupNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                   <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding LogonStartupNoteFeedback}" />
@@ -107,7 +114,7 @@
             </Border>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.appearance.startup.presentation" controls:SettingsSearch.Group="Startup" controls:SettingsSearch.Value="{Binding SelectedStartupPresentation.Label}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='When {0} starts'}" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Choose what {0} shows when it starts, whether you open it or it starts when you sign in.'}"
@@ -118,7 +125,7 @@
                 </StackPanel>
                 <ComboBox Grid.Row="1" x:Name="StartupPresentationChoice" Grid.Column="1" ItemsSource="{Binding StartupPresentationChoices}"
                           SelectedItem="{Binding SelectedStartupPresentation}" DisplayMemberBinding="{Binding Label}"
-                          IsEnabled="{Binding CanChangeStartupPresentation}" HorizontalAlignment="Stretch"
+                          IsEnabled="{Binding CanChangeStartupPresentation}"
                           AutomationProperties.Name="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Show when {0} starts'}" />
                 <controls:SettingActionsButton Grid.Row="1" x:Name="StartupPresentationActions" Grid.Column="2"
                                                SettingName="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='When {0} starts'}"
@@ -128,16 +135,11 @@
             </Border>
 
             <StackPanel controls:SettingsSearch.Group="Theme and reading" Spacing="5" Margin="0,8,0,0">
-              <TextBlock Text="Theme and reading" FontSize="18" FontWeight="SemiBold" />
-              <TextBlock
-                  Text="Choose the theme, reading text size and response window behavior."
-                  Classes="muted"
-                  FontSize="12"
-                  TextWrapping="Wrap" />
+              <TextBlock Text="Theme and reading" FontSize="{DynamicResource KoraSize18}" FontWeight="SemiBold" TextWrapping="Wrap" />
             </StackPanel>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.appearance.theme-and-reading.theme" controls:SettingsSearch.Group="Theme and reading" controls:SettingsSearch.Value="{Binding ThemeMode}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Application theme" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
@@ -157,22 +159,22 @@
             </Border>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.appearance.theme-and-reading.reader-text-scale" controls:SettingsSearch.Group="Theme and reading" controls:SettingsSearch.Value="{Binding ReaderTextScalePercent}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
-                <TextBlock Text="Reading text size" Classes="settings-title" />
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
+                <TextBlock Text="App text size" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock Text="Make reading text larger or smaller, from 75% to 200%. Applies to responses, files, clipboard content and captions. Menus and buttons keep their size."
+                  <TextBlock Text="Change text throughout the app, including menus and buttons, from 75% to 200%."
                              TextWrapping="Wrap" Classes="settings-description" />
                 </StackPanel>
-                <controls:SettingsSlider Grid.Row="1" Grid.Column="1" Value="{Binding ReaderTextScalePercent}"
+                <controls:SettingsSlider Grid.Row="1" Grid.Column="1" Value="{Binding ReaderTextScalePercentInput}"
                     Minimum="{Binding ReaderTextScaleMinimum}" Maximum="{Binding ReaderTextScaleMaximum}"
-                    Label="Reading text size" Unit="%" IsLabelVisible="False" AutomationProperties.Name="Reading text size percentage" />
-                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Reading text size"
+                    Label="App text size" Unit="%" IsLabelVisible="False" AutomationProperties.Name="App text size percentage" />
+                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="App text size"
                                                ResetCommand="{Binding ResetReaderTextScaleCommand}" />
               </Grid>
             </Border>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.appearance.theme-and-reading.reduced-motion" controls:SettingsSearch.Group="Theme and reading" controls:SettingsSearch.Value="{Binding IsReducedMotionEnabled}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Reduced motion" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Stop the presence dots moving. When off, {0} follows your Windows animation setting.'}"
@@ -186,12 +188,7 @@
             </Border>
 
             <StackPanel controls:SettingsSearch.Group="Response window" Spacing="5" Margin="0,8,0,0">
-              <TextBlock Text="Response window" FontSize="18" FontWeight="SemiBold" />
-              <TextBlock
-                  Text="Choose how the response window shows and where the conversation sits."
-                  Classes="muted"
-                  FontSize="12"
-                  TextWrapping="Wrap" />
+              <TextBlock Text="Response window" FontSize="{DynamicResource KoraSize18}" FontWeight="SemiBold" TextWrapping="Wrap" />
             </StackPanel>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.appearance.response-window.always-show" controls:SettingsSearch.Group="Response window">
@@ -200,7 +197,7 @@
                   <Binding Path="SelectedResponseVisibility.Name" />
                 </MultiBinding>
               </controls:SettingsSearch.Value>
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Response visibility" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
@@ -208,7 +205,7 @@
                       Classes="settings-description"
                       TextWrapping="Wrap" />
                 </StackPanel>
-                <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding ResponseVisibilityOptions}"
+                <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ResponseVisibilityOptions}"
                             SelectedItem="{Binding SelectedResponseVisibility}" DisplayMemberBinding="{Binding Name}"
                             AutomationProperties.Name="Response visibility" />
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Response visibility"
@@ -216,7 +213,7 @@
               </Grid>
             </Border>
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.appearance.response-window.response-timeout" controls:SettingsSearch.Group="Response window" controls:SettingsSearch.Value="{Binding ResponseTimeoutSeconds}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Hide responses after" Classes="settings-title" />
                 <TextBlock Grid.Row="1" Text="Seconds without activity before responses hide. Used only when Response visibility is Hide when idle."
                            Classes="settings-description" TextWrapping="Wrap" />
@@ -224,7 +221,7 @@
                         Label="Hide responses after" Unit="seconds" IsLabelVisible="False"
                         AutomationProperties.Name="Response timeout in seconds"
                         AutomationProperties.HelpText="Seconds without activity before Chat window responses hide. Only used with Hide when idle."
-                        Value="{Binding ResponseTimeoutSeconds}"
+                        Value="{Binding ResponseTimeoutSecondsInput}"
                         Minimum="{Binding Source={x:Static configuration:ResponseWindowSettings.MinimumTimeoutSeconds}}"
                         Maximum="{Binding Source={x:Static configuration:ResponseWindowSettings.MaximumTimeoutSeconds}}" />
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Hide responses after"
@@ -234,7 +231,7 @@
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.appearance.response-window.topmost" controls:SettingsSearch.Group="Response window" controls:SettingsSearch.Value="{Binding SelectedResponseTopmost.Name}"
                     controls:SettingsSearch.Keywords="pin chat always above other windows">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Keep responses on top" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
@@ -242,7 +239,7 @@
                       Classes="settings-description"
                       TextWrapping="Wrap" />
                 </StackPanel>
-                <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"
+                <ComboBox Grid.Row="1" Grid.Column="1"
                     ItemsSource="{Binding ResponseTopmostOptions}"
                     SelectedItem="{Binding SelectedResponseTopmost}"
                     DisplayMemberBinding="{Binding Name}"
@@ -253,13 +250,13 @@
             </Border>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.appearance.response-window.escape-hides" controls:SettingsSearch.Group="Response window" controls:SettingsSearch.Value="{Binding SelectedEscapeHides.Name}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Escape hides Kora" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="Choose where Escape hides Kora when no control handles it. Open menus and dropdowns close first."
                              Classes="settings-description" TextWrapping="Wrap" />
                 </StackPanel>
-                <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"
+                <ComboBox Grid.Row="1" Grid.Column="1"
                           ItemsSource="{Binding EscapeHidesOptions}" SelectedItem="{Binding SelectedEscapeHides}"
                           DisplayMemberBinding="{Binding Name}" AutomationProperties.Name="Escape hides Kora" />
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Escape hides Kora"
@@ -268,7 +265,7 @@
             </Border>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.appearance.response-window.conversation-on-right" controls:SettingsSearch.Group="Response window" controls:SettingsSearch.Value="{Binding SelectedConversationSide.Name}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Conversation side" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
@@ -293,17 +290,17 @@
             </Border>
 
             <StackPanel controls:SettingsSearch.Group="Presence" Spacing="5" Margin="0,8,0,0">
-              <TextBlock x:Name="PresenceHeading" Text="Presence" FontSize="18" FontWeight="SemiBold" Focusable="True" IsTabStop="False"
+              <TextBlock x:Name="PresenceHeading" Text="Presence" FontSize="{DynamicResource KoraSize18}" FontWeight="SemiBold" Focusable="True" IsTabStop="False"
                   AutomationProperties.Name="Presence settings section" />
               <TextBlock
                   Text="Animated dots that communicate the assistant's current state."
                   Classes="muted"
-                  FontSize="12"
+                  FontSize="{DynamicResource KoraSize12}"
                   TextWrapping="Wrap" />
             </StackPanel>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.appearance.presence.show" controls:SettingsSearch.Group="Presence" controls:SettingsSearch.Value="{Binding IsPresenceDisplayEnabled}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Show presence" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
@@ -323,7 +320,7 @@
             </Border>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.appearance.presence.native-presence-renderer" controls:SettingsSearch.Group="Presence" controls:SettingsSearch.Value="{Binding SelectedPresenceRenderer.Name}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Animation mode" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
@@ -349,8 +346,21 @@
               </Grid>
             </Border>
 
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.appearance.presence.always-show" controls:SettingsSearch.Group="Presence" controls:SettingsSearch.Value="{Binding SelectedPresenceVisibility.Name}">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
+                <TextBlock Text="Presence visibility" Classes="settings-title" />
+                <TextBlock Grid.Row="1" Text="When Show presence is on, keep the dots visible or hide them after a few seconds without activity."
+                           Classes="settings-description" TextWrapping="Wrap" />
+                <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ResponseVisibilityOptions}"
+                          SelectedItem="{Binding SelectedPresenceVisibility}" DisplayMemberBinding="{Binding Name}"
+                          AutomationProperties.Name="Presence visibility" />
+                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Presence visibility"
+                                               ResetCommand="{Binding ResetPresenceAlwaysVisibleCommand}" />
+              </Grid>
+            </Border>
+
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.appearance.presence.presence-timeout" controls:SettingsSearch.Group="Presence" controls:SettingsSearch.Value="{Binding PresenceTimeoutSeconds}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Presence timeout" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
@@ -361,9 +371,10 @@
                 <controls:SettingsSlider Grid.Row="1"
                     Grid.Column="1"
                     Label="Presence timeout" Unit="seconds" IsLabelVisible="False"
+                    IsEnabled="{Binding !IsPresenceAlwaysVisible}"
                     AutomationProperties.Name="Presence timeout in seconds"
-                    AutomationProperties.HelpText="Seconds without activity before the presence hides."
-                    Value="{Binding PresenceTimeoutSeconds}"
+                    AutomationProperties.HelpText="Seconds without activity before the presence hides. Only used with Hide when idle."
+                    Value="{Binding PresenceTimeoutSecondsInput}"
                     Minimum="{Binding Source={x:Static configuration:PresenceSettings.MinimumTimeoutSeconds}}"
                     Maximum="{Binding Source={x:Static configuration:PresenceSettings.MaximumTimeoutSeconds}}" />
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Presence timeout"
@@ -372,7 +383,7 @@
             </Border>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.appearance.presence.presence-size" controls:SettingsSearch.Group="Presence" controls:SettingsSearch.Value="{Binding PresenceSizePixels}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Presence size" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
@@ -395,7 +406,7 @@
             </Border>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.appearance.presence.dot-size" controls:SettingsSearch.Group="Presence" controls:SettingsSearch.Value="{Binding PresenceDotSizePercent}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Dot size" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
@@ -418,7 +429,7 @@
             </Border>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.appearance.presence.dot-density" controls:SettingsSearch.Group="Presence" controls:SettingsSearch.Value="{Binding PresenceDotDensityPercent}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Dot density" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
@@ -441,7 +452,7 @@
             </Border>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.appearance.presence.movement-speed" controls:SettingsSearch.Group="Presence" controls:SettingsSearch.Value="{Binding PresenceMovementSpeedPercent}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Movement speed" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
@@ -464,7 +475,7 @@
             </Border>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.appearance.presence.speech-scaling" controls:SettingsSearch.Group="Presence" controls:SettingsSearch.Value="{Binding IsPresenceSpeechScalingEnabled}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Speech sizing" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
@@ -484,7 +495,7 @@
             </Border>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.appearance.presence.speech-scale-amount" controls:SettingsSearch.Group="Presence" controls:SettingsSearch.Value="{Binding PresenceSpeechScaleAmountPercent}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Speech scale amount" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
@@ -513,7 +524,7 @@
           <StackPanel Margin="30,4,30,30" Spacing="16">
             <StackPanel Spacing="5" Margin="0,0,0,8">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                <TextBlock Text="Speech &amp; audio" FontSize="28" FontWeight="SemiBold" />
+                <TextBlock Text="Speech &amp; audio" FontSize="{DynamicResource KoraSize28}" FontWeight="SemiBold" TextWrapping="Wrap" />
                 <controls:SettingActionsButton Grid.Column="1" SettingName="Speech and audio">
                   <controls:SettingActionsButton.Flyout>
                     <MenuFlyout>
@@ -525,32 +536,27 @@
               <TextBlock
                   Text="{Binding SpeechAudioSettingsDescription}"
                   Classes="muted"
-                  FontSize="13" />
+                  FontSize="{DynamicResource KoraSize13}" />
             </StackPanel>
 
             <StackPanel controls:SettingsSearch.Group="Input" Spacing="5">
-              <TextBlock Text="Input" FontSize="18" FontWeight="SemiBold" />
-              <TextBlock
-                  Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Choose how you talk to {0}, including its name, microphone, shortcuts and listening.'}"
-                  Classes="muted"
-                  FontSize="12"
-                  TextWrapping="Wrap" />
+              <TextBlock Text="Input" FontSize="{DynamicResource KoraSize18}" FontWeight="SemiBold" TextWrapping="Wrap" />
             </StackPanel>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.name" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding AssistantNameInput}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Assistant name" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
                       Text="{Binding AssistantNameSettingStatus}"
-                      Classes="settings-description"
+                      Classes="settings-description optional"
                       TextWrapping="Wrap" />
                   <TextBlock
                       Text="{Binding AssistantNameConfigurationDescription}"
                       Classes="settings-description"
                       TextWrapping="Wrap" />
                 </StackPanel>
-                <TextBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"
+                <TextBox Grid.Row="1" Grid.Column="1" Classes="short-entry"
                     Text="{Binding AssistantNameInput, Mode=TwoWay}"
                     controls:SettingApply.Command="{Binding ApplyAssistantNameCommand}"
                     PlaceholderText="Assistant name"
@@ -566,10 +572,10 @@
               </Grid>
             </Border>
 
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.device" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding MicrophoneAvailabilityMessage}"
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.device" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding MicrophoneChoice.Title}"
                     controls:SettingsSearch.Keywords="change switch choose mic recording"
                     controls:SettingsSearch.NeedsAttention="{Binding IsMicrophoneUnavailable}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Microphone" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
@@ -579,7 +585,7 @@
                       TextWrapping="Wrap" />
                   <TextBlock
                       Text="{Binding MicrophoneAvailabilityMessage}"
-                      Classes="settings-description" Classes.needs-attention="{Binding IsMicrophoneUnavailable}"
+                      Classes="settings-description optional" Classes.needs-attention="{Binding IsMicrophoneUnavailable}"
                       TextWrapping="Wrap" />
                   <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding MicrophoneChoiceFeedback}" />
                 </StackPanel>
@@ -601,7 +607,7 @@
             </Border>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.listening-permission" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding ListeningStatus}">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Listening permission" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="{Binding ListeningStatus}" Classes="settings-description" TextWrapping="Wrap" />
@@ -617,7 +623,7 @@
             </Border>
 
             <Border x:Name="AutomaticListeningSetting" Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.automatic-listening" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding WakeWordStatus}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Listen for &quot;Kora&quot;" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="{Binding WakeWordDescription}" Classes="settings-description" TextWrapping="Wrap" />
@@ -656,7 +662,7 @@
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.components" controls:SettingsSearch.Group="Input"
                     controls:SettingsSearch.Value="{Binding SelectedSpeechInputProviderChoice.Label}">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Speech-to-text provider" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="Choose what turns your speech into text. This does not change automatic listening."
@@ -684,14 +690,15 @@
             </Border>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.foreground-ptt" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding SelectedForegroundPttShortcut.Label}">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Foreground push-to-talk shortcut" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock Text="{Binding ForegroundPttStatus}" Classes="settings-description" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding ForegroundPttStatus}" Classes="settings-description" TextWrapping="Wrap"
+                             IsVisible="{Binding EffectiveForegroundPttShortcut, Converter={x:Static ObjectConverters.IsNull}}" />
                   <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Hold this key combination to talk while {0} is the active window. It doesn’t work while you’re typing in a text box. The microphone button, Space and Enter also work.'}"
                     Classes="settings-description" TextWrapping="Wrap" />
                 </StackPanel>
-                <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" x:Name="ForegroundPttShortcutChoice" ItemsSource="{Binding ForegroundPttChoices}"
+                <ComboBox Grid.Row="1" Grid.Column="1" x:Name="ForegroundPttShortcutChoice" ItemsSource="{Binding ForegroundPttChoices}"
                           SelectedItem="{Binding SelectedForegroundPttShortcut}" DisplayMemberBinding="{Binding Label}"
                           controls:SettingApply.Command="{Binding SaveForegroundPttCommand}"
                           IsEnabled="{Binding CanChangeForegroundPtt}" AutomationProperties.Name="Foreground push-to-talk shortcut" />
@@ -702,14 +709,14 @@
             </Border>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.global-ptt" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding SelectedGlobalPttShortcut.Label}">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Global hold-to-talk shortcut" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="{Binding GlobalPttStatus}" Classes="settings-description" TextWrapping="Wrap" />
                   <TextBlock Text="Tap this key combination to talk while another app is in front; Kora finishes when you pause or press it again. Or hold it while you speak and let go to finish. If another app already uses it, you’ll see a message."
                     Classes="settings-description" TextWrapping="Wrap" />
                 </StackPanel>
-                <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" x:Name="GlobalPttShortcutChoice" ItemsSource="{Binding GlobalPttChoices}"
+                <ComboBox Grid.Row="1" Grid.Column="1" x:Name="GlobalPttShortcutChoice" ItemsSource="{Binding GlobalPttChoices}"
                           SelectedItem="{Binding SelectedGlobalPttShortcut}" DisplayMemberBinding="{Binding Label}"
                           controls:SettingApply.Command="{Binding SaveGlobalPttCommand}"
                           IsEnabled="{Binding CanChangeGlobalPtt}" AutomationProperties.Name="Global hold-to-talk shortcut" />
@@ -719,11 +726,36 @@
               </Grid>
             </Border>
 
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.conversational-replies" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding ConversationalReplyStatus}">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+            <Border x:Name="SpeechComparisonCard" Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.setup.setup-comparison" controls:SettingsSearch.Group="Input">
+              <StackPanel Spacing="8">
+                <TextBlock Text="Compare speech recognition setups" Classes="settings-title" />
+                <TextBlock Text="{Binding SpeechComparisonDisclosure}" Classes="settings-description" TextWrapping="Wrap" />
+                <TextBox Text="{Binding SpeechComparisonPhrase}" MaxLength="256"
+                         PlaceholderText="Phrase you’ll say during the test"
+                         AutomationProperties.Name="Phrase you’ll say during the test" />
+                <Button Content="Start comparison" Command="{Binding ReviewSpeechComparisonCommand}" />
+                <TextBlock Text="{Binding SpeechComparisonProfiles}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding SpeechComparisonStatus}" TextWrapping="Wrap"
+                           AutomationProperties.Name="{Binding SpeechComparisonStatus}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Content="Test with microphone" Command="{Binding TestSpeechComparisonCommand}"
+                          IsEnabled="{Binding CanTestSpeechComparison}" />
+                  <Button Content="Cancel and discard" Command="{Binding CancelSpeechComparisonCommand}" />
+                </StackPanel>
+                <TextBlock Text="{Binding SpeechComparisonResults}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+
+            <StackPanel controls:SettingsSearch.Group="Voice requests" Spacing="5" Margin="0,8,0,0">
+              <TextBlock Text="Voice requests" FontSize="{DynamicResource KoraSize18}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.conversational-replies" controls:SettingsSearch.Group="Voice requests" controls:SettingsSearch.Value="{Binding ConversationalReplyStatus}">
+              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Automatic voice replies" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="{Binding ConversationalReplyStatus}" Classes="settings-description" TextWrapping="Wrap"
+                             IsVisible="{Binding !IsConversationalReplySettingAvailable}"
                              AutomationProperties.Name="{Binding ConversationalReplyStatus}" />
                   <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='When {0} asks you a question out loud, or reads back where your voice request is going and what it says, answer by voice without pressing anything, for example by saying “send” or “cancel”. The buttons still work too. This never approves anything.'}"
                              Classes="settings-description" TextWrapping="Wrap" />
@@ -739,52 +771,12 @@
               </Grid>
             </Border>
 
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.enter-submits" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding EnterSubmitsPrompt}">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
-                <TextBlock Text="Enter sends the message" Classes="settings-title" />
-                <StackPanel Grid.Row="1">
-                  <TextBlock Text="Press Enter to send and Shift+Enter to add a new line. Turn this off to use Enter for a new line. Ctrl+Enter still sends."
-                             Classes="settings-description" TextWrapping="Wrap" />
-                </StackPanel>
-                <CheckBox x:Name="EnterSubmitsToggle" Grid.Row="1" Grid.Column="1" Content="Send with Enter"
-                          IsChecked="{Binding EnterSubmitsPrompt, Mode=OneWay}" IsEnabled="{Binding CanChangePromptSubmission}"
-                          controls:SettingApply.OnCommand="{Binding EnableEnterSubmitsCommand}"
-                          controls:SettingApply.OffCommand="{Binding DisableEnterSubmitsCommand}"
-                          AutomationProperties.Name="Enter sends the message" />
-                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Enter sends the message"
-                                               ResetCommand="{Binding ResetEnterSubmitsCommand}"
-                                               IsEnabled="{Binding CanChangePromptSubmission}" />
-              </Grid>
-            </Border>
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.submission-defaults" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding PromptSubmissionStatus}">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
-                <TextBlock Text="Sending while an answer is running" Classes="settings-title" />
-                <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock Text="Queue waits for the running answer and any earlier messages. Stop and send stops the running answer and sends your message next. The arrow on Send offers the other choice for one message. Start a spoken request with &quot;stop and&quot; or &quot;queue this&quot; to choose once by voice."
-                             Classes="settings-description" TextWrapping="Wrap" />
-                </StackPanel>
-                <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
-                  <TextBlock Text="Send button" />
-                  <ComboBox HorizontalAlignment="Stretch" ItemsSource="{x:Static viewModels:MainViewModel.PromptSubmissionChoices}"
-                            SelectedItem="{Binding SelectedSendSubmission}" DisplayMemberBinding="{Binding Label}"
-                            IsEnabled="{Binding CanChangePromptSubmission}" controls:SettingApply.Command="{Binding ApplySendSubmissionCommand}"
-                            AutomationProperties.Name="Send button when an answer is running" />
-                  <TextBlock Text="Voice" />
-                  <ComboBox HorizontalAlignment="Stretch" ItemsSource="{x:Static viewModels:MainViewModel.PromptSubmissionChoices}"
-                            SelectedItem="{Binding SelectedVoiceSubmission}" DisplayMemberBinding="{Binding Label}"
-                            IsEnabled="{Binding CanChangePromptSubmission}" controls:SettingApply.Command="{Binding ApplyVoiceSubmissionCommand}"
-                            AutomationProperties.Name="Voice requests when an answer is running" />
-                </StackPanel>
-                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Sending while an answer is running"
-                                               ResetCommand="{Binding ResetPromptSubmissionCommand}"
-                                               IsEnabled="{Binding CanChangePromptSubmission}" />
-              </Grid>
-            </Border>
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.routing-advice" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding RoutingAdviceStatus}">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.routing-advice" controls:SettingsSearch.Group="Voice requests" controls:SettingsSearch.Value="{Binding RoutingAdviceStatus}">
+              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Suggest where voice requests go" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock Text="{Binding RoutingAdviceStatus}" Classes="settings-description" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding RoutingAdviceStatus}" Classes="settings-description" TextWrapping="Wrap"
+                             IsVisible="{Binding !IsRoutingAdviceEnabled}" />
                   <TextBlock Text="When you make a voice request with no session open, an on-device model suggests which session it belongs to, or whether it’s a one-off question. It sees only your request and your list of active sessions. If it isn’t sure, the Where voice requests go setting decides. You always confirm before anything is sent."
                              Classes="settings-description" TextWrapping="Wrap" />
                 </StackPanel>
@@ -798,7 +790,7 @@
                                                IsEnabled="{Binding CanChangeRoutingAdvice}" />
               </Grid>
             </Border>
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.voice-routing-times" controls:SettingsSearch.Group="Input">
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.voice-routing-times" controls:SettingsSearch.Group="Voice requests">
               <controls:SettingsSearch.Value>
                 <MultiBinding StringFormat="{}{0} {1} {2}">
                   <Binding Path="VoiceRoutingStatus" />
@@ -806,7 +798,7 @@
                   <Binding Path="SelectedVoiceFreshStartMinutes" />
                 </MultiBinding>
               </controls:SettingsSearch.Value>
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="When voice requests continue a session" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="When no session is open, a voice request made soon after your last session continues it. After a longer gap, it starts a new session unless it clearly belongs to an existing one. The first time cannot exceed the second. You always confirm before anything is sent."
@@ -827,8 +819,8 @@
                                                IsEnabled="{Binding CanChangeVoiceRouting}" />
               </Grid>
             </Border>
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.one-off" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding SelectedOneOffDestination.Label}">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.one-off" controls:SettingsSearch.Group="Voice requests" controls:SettingsSearch.Value="{Binding SelectedOneOffDestination.Label}">
+              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Where one-off questions go" Classes="settings-title" />
                 <TextBlock Grid.Row="1" Text="Choose the session proposed for a one-off voice question. You always confirm before it is sent."
                            Classes="settings-description" TextWrapping="Wrap" />
@@ -842,53 +834,53 @@
               </Grid>
             </Border>
 
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.command-start-wait" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding CommandStartSecondsInput}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+            <StackPanel controls:SettingsSearch.Group="Capture timing" Spacing="5" Margin="0,8,0,0">
+              <TextBlock Text="Capture timing" FontSize="{DynamicResource KoraSize18}" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock Text="Changes apply the next time you use voice input. For fractions of a second, use a dot and up to seven decimal places."
+                         Classes="muted" FontSize="{DynamicResource KoraSize12}" TextWrapping="Wrap" />
+              <controls:NamedTextBlock Text="{Binding VoiceTimingStatus}" AutomationProperties.LiveSetting="Polite"
+                                       Classes="settings-description" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.command-start-wait" controls:SettingsSearch.Group="Capture timing" controls:SettingsSearch.Value="{Binding CommandStartSecondsInput}">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Wait for a command to start" Classes="settings-title" />
-                <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock Text="Wait 2-10 seconds for command speech to begin. This applies to the next eligible capture." Classes="settings-description" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding VoiceTimingStatus}" Classes="settings-description" TextWrapping="Wrap" />
-                </StackPanel>
+                <TextBlock Grid.Row="1" Text="Wait 2-10 seconds for a spoken command to begin." Classes="settings-description" TextWrapping="Wrap" />
                 <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding CommandStartSecondsInput}" IsEnabled="{Binding CanReviewVoiceTiming}"
+                         Classes="capture-timing" Classes.invalid="{Binding IsCommandStartInputInvalid}"
                          controls:SettingApply.Command="{Binding ApplyCommandStartCommand}" AutomationProperties.Name="Wait for a command to start in seconds" />
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Wait for a command to start"
                     ResetCommand="{Binding ResetCommandStartCommand}" IsEnabled="{Binding CanReviewVoiceTiming}" />
               </Grid>
             </Border>
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.reply-start-wait" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding ReplyStartSecondsInput}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.reply-start-wait" controls:SettingsSearch.Group="Capture timing" controls:SettingsSearch.Value="{Binding ReplyStartSecondsInput}">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Wait for a reply to start" Classes="settings-title" />
-                <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock Text="Wait 5-60 seconds for reply speech to begin. This applies to the next eligible capture." Classes="settings-description" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding VoiceTimingStatus}" Classes="settings-description" TextWrapping="Wrap" />
-                </StackPanel>
+                <TextBlock Grid.Row="1" Text="Wait 5-60 seconds for a spoken reply to begin." Classes="settings-description" TextWrapping="Wrap" />
                 <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ReplyStartSecondsInput}" IsEnabled="{Binding CanReviewVoiceTiming}"
+                         Classes="capture-timing" Classes.invalid="{Binding IsReplyStartInputInvalid}"
                          controls:SettingApply.Command="{Binding ApplyReplyStartCommand}" AutomationProperties.Name="Wait for a reply to start in seconds" />
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Wait for a reply to start"
                     ResetCommand="{Binding ResetReplyStartCommand}" IsEnabled="{Binding CanReviewVoiceTiming}" />
               </Grid>
             </Border>
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.trailing-silence" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding TrailingSilenceSecondsInput}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.trailing-silence" controls:SettingsSearch.Group="Capture timing" controls:SettingsSearch.Value="{Binding TrailingSilenceSecondsInput}">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Silence that ends speech" Classes="settings-title" />
-                <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock Text="End speech after 0.5-3 seconds of silence. This applies to the next eligible capture." Classes="settings-description" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding VoiceTimingStatus}" Classes="settings-description" TextWrapping="Wrap" />
-                </StackPanel>
-                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding TrailingSilenceSecondsInput}" IsEnabled="{Binding CanReviewVoiceTiming}"
+                <TextBlock Grid.Row="1" Text="Stop listening after 0.5-3 seconds of silence." Classes="settings-description" TextWrapping="Wrap" />
+                <TextBox x:Name="TrailingSilenceField" Grid.Row="1" Grid.Column="1" Text="{Binding TrailingSilenceSecondsInput}" IsEnabled="{Binding CanReviewVoiceTiming}"
+                         Classes="capture-timing" Classes.invalid="{Binding IsTrailingSilenceInputInvalid}"
                          controls:SettingApply.Command="{Binding ApplyTrailingSilenceCommand}" AutomationProperties.Name="Silence that ends speech in seconds" />
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Silence that ends speech"
                     ResetCommand="{Binding ResetTrailingSilenceCommand}" IsEnabled="{Binding CanReviewVoiceTiming}" />
               </Grid>
             </Border>
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.maximum-capture" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding MaximumCaptureSecondsInput}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.maximum-capture" controls:SettingsSearch.Group="Capture timing" controls:SettingsSearch.Value="{Binding MaximumCaptureSecondsInput}">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Longest speech" Classes="settings-title" />
-                <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock Text="Allow 10-60 seconds of speech in the next eligible capture." Classes="settings-description" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding VoiceTimingStatus}" Classes="settings-description" TextWrapping="Wrap" />
-                </StackPanel>
+                <TextBlock Grid.Row="1" Text="Limit each recording to 10-60 seconds." Classes="settings-description" TextWrapping="Wrap" />
                 <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding MaximumCaptureSecondsInput}" IsEnabled="{Binding CanReviewVoiceTiming}"
+                         Classes="capture-timing" Classes.invalid="{Binding IsMaximumCaptureInputInvalid}"
                          controls:SettingApply.Command="{Binding ApplyMaximumCaptureCommand}" AutomationProperties.Name="Longest speech in seconds" />
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Longest speech"
                     ResetCommand="{Binding ResetMaximumCaptureCommand}" IsEnabled="{Binding CanReviewVoiceTiming}" />
@@ -896,12 +888,7 @@
             </Border>
 
             <StackPanel controls:SettingsSearch.Group="Quiet hours" Spacing="5" Margin="0,8,0,0">
-              <TextBlock Text="Quiet hours" FontSize="18" FontWeight="SemiBold" />
-              <TextBlock
-                  Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Choose times when {0} doesn’t speak scheduled notices.'}"
-                  Classes="muted"
-                  FontSize="12"
-                  TextWrapping="Wrap" />
+              <TextBlock Text="Quiet hours" FontSize="{DynamicResource KoraSize18}" FontWeight="SemiBold" TextWrapping="Wrap" />
             </StackPanel>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.quiet-hours.quiet-hours" controls:SettingsSearch.Group="Quiet hours">
@@ -914,7 +901,7 @@
                   <Binding Path="QuietHoursZone" />
                 </MultiBinding>
               </controls:SettingsSearch.Value>
-              <Grid ColumnDefinitions="*,300,Auto" ColumnSpacing="24" RowDefinitions="Auto,*" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" ColumnSpacing="16" RowDefinitions="Auto,*" RowSpacing="4">
                 <TextBlock Text="Quiet hours" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="{Binding QuietHoursStatus}" Classes="settings-description" TextWrapping="Wrap" />
@@ -943,7 +930,7 @@
                              AutomationProperties.Name="Quiet hours end time" AutomationProperties.HelpText="A 24-hour time like 07:00, different from the start." />
                   </Grid>
                   <TextBlock Name="QuietHoursValidation" Text="{Binding QuietHoursInputMessage}" Foreground="{DynamicResource KoraErrorBrush}"
-                             FontSize="12" TextWrapping="Wrap" AutomationProperties.Name="Quiet hours validation"
+                             FontSize="{DynamicResource KoraSize12}" TextWrapping="Wrap" AutomationProperties.Name="Quiet hours validation"
                              IsVisible="{Binding QuietHoursInputMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                   <ComboBox Name="QuietHoursZone" HorizontalAlignment="Stretch" ItemsSource="{Binding QuietHoursZones}" SelectedItem="{Binding QuietHoursZone}"
                             IsEnabled="{Binding CanEditQuietHoursSchedule}" controls:SettingApply.Command="{Binding ApplyQuietHoursIfOnCommand}"
@@ -956,46 +943,27 @@
               </Grid>
             </Border>
 
-            <StackPanel controls:SettingsSearch.Group="Setup" Spacing="5" Margin="0,8,0,0">
-              <TextBlock Text="Setup" FontSize="18" FontWeight="SemiBold" />
+            <StackPanel controls:SettingsSearch.Group="Output" Spacing="5" Margin="0,8,0,0">
+              <TextBlock Text="Output" FontSize="{DynamicResource KoraSize18}" FontWeight="SemiBold" TextWrapping="Wrap" />
               <TextBlock
-                  Text="Manage local speech components."
+                  Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Choose {0}’s voice, speaker, volume and how much it says.'}"
                   Classes="muted"
-                  FontSize="12"
+                  FontSize="{DynamicResource KoraSize12}"
                   TextWrapping="Wrap" />
             </StackPanel>
 
-            <Border x:Name="SpeechComparisonCard" Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.setup.setup-comparison" controls:SettingsSearch.Group="Setup">
-              <StackPanel Spacing="8">
-                <TextBlock Text="Compare speech recognition setups" Classes="settings-title" />
-                <TextBlock Text="{Binding SpeechComparisonDisclosure}" Classes="settings-description" TextWrapping="Wrap" />
-                <TextBox Text="{Binding SpeechComparisonPhrase}" MaxLength="256"
-                         PlaceholderText="Phrase you’ll say during the test"
-                         AutomationProperties.Name="Phrase you’ll say during the test" />
-                <Button Content="Start comparison" Command="{Binding ReviewSpeechComparisonCommand}" />
-                <TextBlock Text="{Binding SpeechComparisonProfiles}" TextWrapping="Wrap" />
-                <TextBlock Text="{Binding SpeechComparisonStatus}" TextWrapping="Wrap"
-                           AutomationProperties.Name="{Binding SpeechComparisonStatus}" />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Content="Test with microphone" Command="{Binding TestSpeechComparisonCommand}"
-                          IsEnabled="{Binding CanTestSpeechComparison}" />
-                  <Button Content="Cancel and discard" Command="{Binding CancelSpeechComparisonCommand}" />
-                </StackPanel>
-                <TextBlock Text="{Binding SpeechComparisonResults}" TextWrapping="Wrap" />
-              </StackPanel>
-            </Border>
-
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.setup.provider" controls:SettingsSearch.Group="Setup" controls:SettingsSearch.Value="{Binding SelectedSpeechProvider.Name}">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.setup.provider" controls:SettingsSearch.Group="Output" controls:SettingsSearch.Value="{Binding SelectedSpeechProvider.Name}">
+              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Speech downloads" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
                       Text="{Binding SpeechProviderAvailabilityMessage}"
+                      IsVisible="{Binding !IsSpeechProviderOperationActive}"
                       Classes="settings-description"
                       TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
-                  <ComboBox
+                  <ComboBox HorizontalAlignment="Stretch"
                       ItemsSource="{Binding SpeechProviders}"
                       SelectedItem="{Binding SelectedSpeechProvider}"
                       DisplayMemberBinding="{Binding Name}"
@@ -1009,7 +977,7 @@
                   <TextBlock
                       Text="{Binding SpeechProviderOperationStatus}"
                       Classes="muted"
-                      FontSize="11"
+                      FontSize="{DynamicResource KoraSize11}"
                       TextWrapping="Wrap"
                       IsVisible="{Binding IsSpeechProviderOperationActive}" />
                   <Button
@@ -1030,26 +998,18 @@
               </Grid>
             </Border>
 
-            <StackPanel controls:SettingsSearch.Group="Output" Spacing="5" Margin="0,8,0,0">
-              <TextBlock Text="Output" FontSize="18" FontWeight="SemiBold" />
-              <TextBlock
-                  Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Choose {0}’s voice, speaker, volume and how much it says.'}"
-                  Classes="muted"
-                  FontSize="12"
-                  TextWrapping="Wrap" />
-            </StackPanel>
-
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.output.voice" controls:SettingsSearch.Group="Output" controls:SettingsSearch.Value="{Binding SelectedVoice.Name}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Speech voice" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
                       Text="{Binding VoiceAvailabilityMessage}"
+                      IsVisible="{Binding SelectedVoice, Converter={x:Static ObjectConverters.IsNull}}"
                       Classes="settings-description"
                       TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
-                  <ComboBox
+                  <ComboBox HorizontalAlignment="Stretch"
                       ItemsSource="{Binding InstalledSpeechVoices}"
                       SelectedItem="{Binding SelectedVoice}"
                       PlaceholderText="No voice selected">
@@ -1057,14 +1017,15 @@
                       <DataTemplate>
                         <StackPanel>
                           <TextBlock Text="{Binding Name}" />
-                          <TextBlock Text="{Binding ProviderId, StringFormat='Voice source: {0}'}" Classes="muted" FontSize="10" />
-                          <TextBlock Text="{Binding Culture}" Classes="muted" FontSize="10" />
+                          <TextBlock Text="{Binding ProviderId, StringFormat='Voice source: {0}'}" Classes="muted" FontSize="{DynamicResource KoraSize10}" />
+                          <TextBlock Text="{Binding Culture}" Classes="muted" FontSize="{DynamicResource KoraSize10}" />
                         </StackPanel>
                       </DataTemplate>
                     </ComboBox.ItemTemplate>
                   </ComboBox>
-                  <TextBlock Text="{Binding SpeechSettingStatus}" TextWrapping="Wrap" Classes="settings-description" />
-                  <TextBlock Text="{Binding SpeechPreparationStatus}" TextWrapping="Wrap" Classes="settings-description" />
+                  <TextBlock Text="{Binding SpeechSettingStatus}" TextWrapping="Wrap" Classes="settings-description"
+                             IsVisible="{Binding HasSpeechSettingError}" />
+                  <TextBlock Text="{Binding SpeechPreparationStatus}" TextWrapping="Wrap" Classes="settings-description optional" />
                   <Button Content="Preview" Command="{Binding PreviewVoiceCommand}" IsVisible="{Binding !IsSpeaking}" />
                   <Button Content="Stop" Command="{Binding StopSpeechCommand}" IsVisible="{Binding IsSpeaking}" />
                 </StackPanel>
@@ -1079,7 +1040,7 @@
             </Border>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.output.summary-sentences" controls:SettingsSearch.Group="Output" controls:SettingsSearch.Value="{Binding SelectedSummarySentences}">
-              <Grid ColumnDefinitions="*,300,Auto" ColumnSpacing="24" RowDefinitions="Auto,*" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" ColumnSpacing="16" RowDefinitions="Auto,*" RowSpacing="4">
                 <TextBlock Text="Maximum spoken summary sentences" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='{}{0} speaks a summary only if it fits both limits. Longer results appear on screen instead.'}"
@@ -1088,7 +1049,7 @@
                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
                   <ComboBox ItemsSource="{Binding SummarySentenceChoices}" SelectedItem="{Binding SelectedSummarySentences}"
                             PlaceholderText="Saved limit unavailable" AutomationProperties.Name="Maximum spoken summary sentences" />
-                  <TextBlock Text="{Binding SpeechSettingStatus}" TextWrapping="Wrap" Classes="settings-description" />
+                  <TextBlock Text="{Binding SpeechSummaryNote}" TextWrapping="Wrap" Classes="settings-description optional" />
                 </StackPanel>
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Maximum spoken summary sentences">
                   <controls:SettingActionsButton.Flyout>
@@ -1101,12 +1062,12 @@
             </Border>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.output.summary-words" controls:SettingsSearch.Group="Output" controls:SettingsSearch.Value="{Binding SelectedSummaryWords}">
-              <Grid ColumnDefinitions="*,300,Auto" ColumnSpacing="24" RowDefinitions="Auto,*" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" ColumnSpacing="16" RowDefinitions="Auto,*" RowSpacing="4">
                 <TextBlock Text="Maximum spoken summary words" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="A spoken summary must fit both the word and sentence limits. Longer results appear on screen instead."
                              Classes="settings-description" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding SpeechSettingStatus}" Classes="settings-description" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding SpeechSummaryNote}" Classes="settings-description optional" TextWrapping="Wrap" />
                 </StackPanel>
                 <controls:SettingsSlider Grid.Row="1" Grid.Column="1" Label="Maximum spoken summary words" Unit="words" IsLabelVisible="False"
                     Minimum="1" Maximum="{x:Static configuration:SpokenSummaryLimits.MaximumWords}" Value="{Binding SelectedSummaryWords}"
@@ -1123,18 +1084,14 @@
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.output.device" controls:SettingsSearch.Group="Output" controls:SettingsSearch.Value="{Binding SelectedOutputChoice.Title}"
                     controls:SettingsSearch.Keywords="change switch choose speaker speakers headphones">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Audio output" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
                       Text="{Binding AudioOutputConfigurationStatus}"
-                      Classes="settings-description"
+                      Classes="settings-description optional"
                       TextWrapping="Wrap" />
                   <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding AudioOutputConfigurationStatusFeedback}" />
-                  <TextBlock
-                      Text="{Binding OutputDeviceAvailabilityMessage}"
-                      Classes="settings-description"
-                      TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
                   <ComboBox x:Name="SpeakerChoice" HorizontalAlignment="Stretch" ItemsSource="{Binding OutputDeviceChoices}" SelectedItem="{Binding SelectedOutputChoice}"
@@ -1157,12 +1114,13 @@
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.output.playback-volume" controls:SettingsSearch.Group="Output" controls:SettingsSearch.Value="{Binding SelectedPlaybackVolume}"
                     controls:SettingsSearch.Keywords="talk speak voice louder quieter softer mute turn up down">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='{}{0} playback volume (0-100%)'}" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Change {0}’s speech volume without changing Windows volume. At 0%, responses appear on screen only.'}"
                              TextWrapping="Wrap" Classes="settings-description" />
-                  <TextBlock Text="{Binding PlaybackVolumeStatus}" TextWrapping="Wrap" Classes="settings-description" />
+                  <TextBlock Text="{Binding PlaybackVolumeStatus}" TextWrapping="Wrap" Classes="settings-description"
+                             IsVisible="{Binding SavedPlaybackVolume, Converter={x:Static ObjectConverters.IsNull}}" />
                 </StackPanel>
                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
                   <controls:SettingsSlider IsLabelVisible="False" Label="Volume" Unit="%" Value="{Binding SelectedPlaybackVolume}"
@@ -1184,12 +1142,13 @@
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.output.windows-rate" controls:SettingsSearch.Group="Output" controls:SettingsSearch.Value="{Binding SelectedWindowsSpeechRate}"
                     controls:SettingsSearch.Keywords="talk speak speaking slower faster more slowly quickly slow down speed up">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Windows voice speed" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="Make Windows voices slower (below 0) or faster (above 0), from -10 to 10. Doesn’t affect Kokoro voices or other apps."
                              TextWrapping="Wrap" Classes="settings-description" />
-                  <TextBlock Text="{Binding WindowsSpeechRateStatus}" TextWrapping="Wrap" Classes="settings-description" />
+                  <TextBlock Text="{Binding WindowsSpeechRateStatus}" TextWrapping="Wrap" Classes="settings-description"
+                             IsVisible="{Binding SavedWindowsSpeechRate, Converter={x:Static ObjectConverters.IsNull}}" />
                 </StackPanel>
                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
                   <Grid ColumnDefinitions="*,28" ColumnSpacing="8">
@@ -1222,24 +1181,19 @@
       <controls:SettingsPage x:Name="ResponsesTab" Header="Responses">
           <StackPanel Margin="30,4,30,30" Spacing="16">
             <StackPanel Spacing="5" Margin="0,0,0,8">
-              <TextBlock Text="Responses" FontSize="28" FontWeight="SemiBold" />
+              <TextBlock Text="Responses" FontSize="{DynamicResource KoraSize28}" FontWeight="SemiBold" TextWrapping="Wrap" />
               <TextBlock
                   Text="{Binding ResponseSettingsDescription}"
                   Classes="muted"
-                  FontSize="13" />
+                  FontSize="{DynamicResource KoraSize13}" />
             </StackPanel>
 
             <StackPanel controls:SettingsSearch.Group="Presentation" Spacing="5">
-              <TextBlock Text="Presentation" FontSize="18" FontWeight="SemiBold" />
-              <TextBlock
-                  Text="Choose how detailed answers and speech captions appear."
-                  Classes="muted"
-                  FontSize="12"
-                  TextWrapping="Wrap" />
+              <TextBlock Text="Presentation" FontSize="{DynamicResource KoraSize18}" FontWeight="SemiBold" TextWrapping="Wrap" />
             </StackPanel>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.responses.presentation.detail-presentation" controls:SettingsSearch.Group="Presentation" controls:SettingsSearch.Value="{Binding DetailPresentationStatus}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Detailed result offers" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="Choose what happens when a result has more detail than fits. You can always open details yourself."
@@ -1248,7 +1202,7 @@
                       IsVisible="{Binding DetailPresentationNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                       AutomationProperties.Name="Detail presentation preference status" />
                 </StackPanel>
-                <ComboBox Grid.Row="1" Grid.Column="1" x:Name="DetailPresentationChoice" HorizontalAlignment="Stretch"
+                <ComboBox Grid.Row="1" Grid.Column="1" x:Name="DetailPresentationChoice"
                     ItemsSource="{Binding DetailPresentationChoices}" SelectedItem="{Binding SelectedDetailPresentationChoice}"
                     DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanControlDetailPresentationNative}"
                     controls:SettingApply.Command="{Binding ApplyDetailPresentationCommand}" AutomationProperties.Name="Detailed result offers" />
@@ -1268,7 +1222,7 @@
             </Border>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.responses.presentation.markdown-display" controls:SettingsSearch.Group="Presentation" controls:SettingsSearch.Value="{Binding MarkdownDisplayStatus}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Markdown in detailed answers" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="Choose how detailed answers show formatting. You can switch any open answer."
@@ -1277,7 +1231,7 @@
                       IsVisible="{Binding MarkdownDisplayNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                       AutomationProperties.Name="Markdown display preference status" />
                 </StackPanel>
-                <ComboBox Grid.Row="1" Grid.Column="1" x:Name="MarkdownDisplayChoice" HorizontalAlignment="Stretch"
+                <ComboBox Grid.Row="1" Grid.Column="1" x:Name="MarkdownDisplayChoice"
                     ItemsSource="{Binding MarkdownDisplayChoices}" SelectedItem="{Binding SelectedMarkdownDisplayChoice}"
                     DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanControlMarkdownDisplayNative}"
                     controls:SettingApply.Command="{Binding ApplyMarkdownDisplayCommand}" AutomationProperties.Name="Markdown in detailed answers" />
@@ -1295,23 +1249,27 @@
               </Grid>
             </Border>
 
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.responses.presentation.speech-text" controls:SettingsSearch.Group="Presentation">
+            <StackPanel controls:SettingsSearch.Group="Captions" Spacing="5" Margin="0,8,0,0">
+              <TextBlock Text="Captions" FontSize="{DynamicResource KoraSize18}" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <controls:NamedTextBlock Text="{Binding SpeechTextConfigurationStatus}" AutomationProperties.LiveSetting="Polite"
+                                       IsVisible="{Binding SpeechTextConfigurationStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                       Classes="settings-description" TextWrapping="Wrap" />
+              <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding SpeechTextConfigurationStatusFeedback}" />
+            </StackPanel>
+
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.responses.presentation.speech-text" controls:SettingsSearch.Group="Captions">
               <controls:SettingsSearch.Value>
                 <MultiBinding StringFormat="{}{0} {1}">
                   <Binding Path="SpeechTextConfigurationStatus" />
                   <Binding Path="SelectedSpeechTextChoice.Label" />
                 </MultiBinding>
               </controls:SettingsSearch.Value>
-              <Grid ColumnDefinitions="*,300,Auto" ColumnSpacing="24" RowDefinitions="Auto,*" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" ColumnSpacing="16" RowDefinitions="Auto,*" RowSpacing="4">
                 <TextBlock Text="Speech captions" Classes="settings-title" />
-                <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Show the words {0} says on screen while it speaks. Captions stay for 0–30 seconds afterwards, or until you unpin them.'}"
-                      Classes="settings-description" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding SpeechTextConfigurationStatus}" Classes="settings-description" TextWrapping="Wrap" />
-                  <controls:FeedbackActionsView Model="{Binding}" Feedback="{Binding SpeechTextConfigurationStatusFeedback}" />
-                </StackPanel>
+                <TextBlock Grid.Row="1" Text="Show the words Kora says on screen. Captions are not saved as transcripts."
+                           Classes="settings-description" TextWrapping="Wrap" />
                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
-                  <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding SpeechTextChoices}" SelectedItem="{Binding SelectedSpeechTextChoice}"
+                  <ComboBox ItemsSource="{Binding SpeechTextChoices}" SelectedItem="{Binding SelectedSpeechTextChoice}"
                       DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeSpeechText}"
                       controls:SettingApply.Command="{Binding SaveSpeechTextCommand}"
                       PlaceholderText="Choose a caption mode"
@@ -1332,22 +1290,10 @@
               </Grid>
             </Border>
 
-            <StackPanel controls:SettingsSearch.Group="Output" Spacing="5" Margin="0,8,0,0">
-              <TextBlock Text="Output" FontSize="18" FontWeight="SemiBold" />
-              <TextBlock
-                  Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Choose whether {0} answers with speech, text or both.'}"
-                  Classes="muted"
-                  FontSize="12"
-                  TextWrapping="Wrap" />
-            </StackPanel>
-
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.responses.presentation.speech-text-placement" controls:SettingsSearch.Group="Presentation" controls:SettingsSearch.Value="{Binding SelectedCaptionPlacementChoice.Label}">
-              <Grid ColumnDefinitions="*,300,Auto" ColumnSpacing="24" RowDefinitions="Auto,*" RowSpacing="4">
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.responses.presentation.speech-text-placement" controls:SettingsSearch.Group="Captions" controls:SettingsSearch.Value="{Binding SelectedCaptionPlacementChoice.Label}">
+              <Grid ColumnDefinitions="*,300,Auto" ColumnSpacing="16" RowDefinitions="Auto,*" RowSpacing="4">
                 <TextBlock Text="Caption position" Classes="settings-title" />
-                <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock Text="Choose the corner of the caption screen. This does not turn captions on." Classes="settings-description" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding SpeechTextConfigurationStatus}" Classes="settings-description" TextWrapping="Wrap" />
-                </StackPanel>
+                <TextBlock Grid.Row="1" Text="Choose the corner of the caption screen. This does not turn captions on." Classes="settings-description" TextWrapping="Wrap" />
                 <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding CaptionPlacementChoices}" SelectedItem="{Binding SelectedCaptionPlacementChoice}"
                     DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeSpeechText}" controls:SettingApply.Command="{Binding SaveCaptionPlacementCommand}"
                     PlaceholderText="Choose a caption position" AutomationProperties.Name="Caption position" />
@@ -1355,14 +1301,11 @@
                     ResetCommand="{Binding ResetCaptionPlacementCommand}" IsEnabled="{Binding CanChangeSpeechText}" />
               </Grid>
             </Border>
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.responses.presentation.speech-text-dismissal-delay" controls:SettingsSearch.Group="Presentation" controls:SettingsSearch.Value="{Binding CaptionRowDelaySeconds}">
-              <Grid ColumnDefinitions="*,300,Auto" ColumnSpacing="24" RowDefinitions="Auto,*" RowSpacing="4">
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.responses.presentation.speech-text-dismissal-delay" controls:SettingsSearch.Group="Captions" controls:SettingsSearch.Value="{Binding CaptionRowDelaySeconds}">
+              <Grid ColumnDefinitions="*,300,Auto" ColumnSpacing="16" RowDefinitions="Auto,*" RowSpacing="4">
                 <TextBlock Text="Keep captions after speech" Classes="settings-title" />
-                <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock Text="Keep captions for 0-30 seconds after speech finishes. Pinned captions stay until unpinned or their source is retired."
-                             Classes="settings-description" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding SpeechTextConfigurationStatus}" Classes="settings-description" TextWrapping="Wrap" />
-                </StackPanel>
+                <TextBlock Grid.Row="1" Text="Keep captions for 0-30 seconds after speech. Pinned captions stay until you unpin them or they clear."
+                           Classes="settings-description" TextWrapping="Wrap" />
                 <controls:SettingsSlider Grid.Row="1" Grid.Column="1" Label="Keep captions after speech" Unit="seconds" IsLabelVisible="False"
                     Value="{Binding CaptionRowDelaySeconds}"
                     Minimum="{x:Static voice:SpeechCaptionOptions.MinimumDelaySeconds}" Maximum="{x:Static voice:SpeechCaptionOptions.MaximumDelaySeconds}"
@@ -1371,12 +1314,21 @@
                     ResetCommand="{Binding ResetCaptionDelayCommand}" IsEnabled="{Binding CanChangeSpeechText}" />
               </Grid>
             </Border>
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.responses.presentation.speech-text-screen" controls:SettingsSearch.Group="Presentation">
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.responses.presentation.speech-text-screen" controls:SettingsSearch.Group="Captions">
               <local:CaptionDisplaySelector x:Name="CaptionDisplaySelector" />
             </Border>
 
+            <StackPanel controls:SettingsSearch.Group="Output" Spacing="5" Margin="0,8,0,0">
+              <TextBlock Text="Output" FontSize="{DynamicResource KoraSize18}" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock
+                  Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Choose whether {0} answers with speech, text or both.'}"
+                  Classes="muted"
+                  FontSize="{DynamicResource KoraSize12}"
+                  TextWrapping="Wrap" />
+            </StackPanel>
+
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.responses.output.default-mode" controls:SettingsSearch.Group="Output" controls:SettingsSearch.Value="{Binding SelectedResponseModeChoice.Label}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Device default" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
@@ -1385,11 +1337,12 @@
                       TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
-                  <ComboBox x:Name="ResponseModeChoice" HorizontalAlignment="Stretch" ItemsSource="{Binding ResponseModeChoices}" SelectedItem="{Binding SelectedResponseModeChoice}"
+                  <ComboBox x:Name="ResponseModeChoice" ItemsSource="{Binding ResponseModeChoices}" SelectedItem="{Binding SelectedResponseModeChoice}"
                       DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeResponseMode}"
                       controls:SettingApply.Command="{Binding SaveResponseModeCommand}"
                       PlaceholderText="Choose a response mode" AutomationProperties.Name="Default response mode" />
-                  <TextBlock Text="{Binding ResponseModeConfigurationStatus}" Classes="settings-description" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding ResponseModeConfigurationStatus}" Classes="settings-description" TextWrapping="Wrap"
+                             IsVisible="{Binding SelectedResponseModeChoice, Converter={x:Static ObjectConverters.IsNull}}" />
                 </StackPanel>
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Device-default response mode"
                                                IsEnabled="{Binding CanChangeResponseMode}">
@@ -1405,7 +1358,7 @@
             </Border>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.responses.output.queue-mode" controls:SettingsSearch.Group="Output" controls:SettingsSearch.Value="{Binding QueueResponseModeOption.Label}">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Current queue" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
@@ -1425,7 +1378,7 @@
             </Border>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.responses.output.task-mode" controls:SettingsSearch.Group="Output" controls:SettingsSearch.Value="{Binding TaskResponseModeOption.Label}">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Current task" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
@@ -1445,27 +1398,23 @@
             </Border>
 
             <StackPanel controls:SettingsSearch.Group="Execution" Spacing="5" Margin="0,8,0,0">
-              <TextBlock Text="Execution" FontSize="18" FontWeight="SemiBold" />
-              <TextBlock
-                  Text="Choose how many conversations can work at the same time."
-                  Classes="muted"
-                  FontSize="12"
-                  TextWrapping="Wrap" />
+              <TextBlock Text="Execution" FontSize="{DynamicResource KoraSize18}" FontWeight="SemiBold" TextWrapping="Wrap" />
             </StackPanel>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.responses.execution.execution-maximum" controls:SettingsSearch.Group="Execution" controls:SettingsSearch.Value="{Binding SelectedConversationExecutionLimit.Value}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="8">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="8">
                 <TextBlock Text="Conversations working at once" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
-                  <TextBlock Text="The most conversations that can work at the same time. Changing this doesn’t start any work."
+                  <TextBlock Text="Changing this limit doesn’t start or stop work. Models may support fewer conversations at once. Queued messages keep their order."
                              Classes="settings-description" TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
-                  <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding ConversationExecutionLimits}"
+                  <ComboBox ItemsSource="{Binding ConversationExecutionLimits}"
                             SelectedItem="{Binding SelectedConversationExecutionLimit}" DisplayMemberBinding="{Binding Value}"
                             IsEnabled="{Binding CanChangeConversationExecution}" controls:SettingApply.Command="{Binding ApplyConversationExecutionCommand}"
                             AutomationProperties.Name="Conversations working at once" />
                   <TextBlock Text="{Binding ConversationExecutionStatus}" Classes="settings-description" TextWrapping="Wrap"
+                             IsVisible="{Binding ShowConversationExecutionStatus}"
                              AutomationProperties.Name="{Binding ConversationExecutionStatus}" />
                 </StackPanel>
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Conversations working at once" IsEnabled="{Binding CanChangeConversationExecution}">
@@ -1483,25 +1432,64 @@
 
       <controls:SettingsPage x:Name="SessionsTab" Header="Sessions">
           <StackPanel Margin="30,4,30,30" Spacing="16">
-            <TextBlock Text="Sessions" FontSize="28" FontWeight="SemiBold" />
+            <TextBlock Text="Sessions" FontSize="{DynamicResource KoraSize28}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <StackPanel controls:SettingsSearch.Group="Sending" Spacing="5">
+              <TextBlock Text="Sending" FontSize="{DynamicResource KoraSize18}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.enter-submits" controls:SettingsSearch.Group="Sending" controls:SettingsSearch.Value="{Binding EnterSubmitsPrompt}"
+                    controls:SettingsSearch.Keywords="press speech &amp; audio">
+              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
+                <TextBlock Text="Enter sends the message" Classes="settings-title" />
+                <TextBlock Grid.Row="1" Text="When on, Enter sends and Shift+Enter adds a new line. When off, Enter adds a new line. Ctrl+Enter always sends."
+                           Classes="settings-description" TextWrapping="Wrap" />
+                <CheckBox x:Name="EnterSubmitsToggle" Grid.Row="1" Grid.Column="1" Content="Send with Enter"
+                          IsChecked="{Binding EnterSubmitsPrompt, Mode=OneWay}" IsEnabled="{Binding CanChangePromptSubmission}"
+                          controls:SettingApply.OnCommand="{Binding EnableEnterSubmitsCommand}"
+                          controls:SettingApply.OffCommand="{Binding DisableEnterSubmitsCommand}"
+                          AutomationProperties.Name="Enter sends the message" />
+                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Enter sends the message"
+                                               ResetCommand="{Binding ResetEnterSubmitsCommand}"
+                                               IsEnabled="{Binding CanChangePromptSubmission}" />
+              </Grid>
+            </Border>
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.speech-audio.input.submission-defaults" controls:SettingsSearch.Group="Sending" controls:SettingsSearch.Value="{Binding PromptSubmissionStatus}"
+                    controls:SettingsSearch.Keywords="speech &amp; audio">
+              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
+                <TextBlock Text="Sending while an answer is running" Classes="settings-title" />
+                <TextBlock Grid.Row="1" Text="Queue waits for the running answer and earlier messages. Stop and send stops the answer and sends your message next. To choose once, use the arrow on Send or start a spoken request with &quot;stop and&quot; or &quot;queue this&quot;."
+                           Classes="settings-description" TextWrapping="Wrap" />
+                <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
+                  <TextBlock Text="Send button" />
+                  <ComboBox ItemsSource="{x:Static viewModels:MainViewModel.PromptSubmissionChoices}"
+                            SelectedItem="{Binding SelectedSendSubmission}" DisplayMemberBinding="{Binding Label}"
+                            IsEnabled="{Binding CanChangePromptSubmission}" controls:SettingApply.Command="{Binding ApplySendSubmissionCommand}"
+                            AutomationProperties.Name="Send button when an answer is running" />
+                  <TextBlock Text="Voice" />
+                  <ComboBox ItemsSource="{x:Static viewModels:MainViewModel.PromptSubmissionChoices}"
+                            SelectedItem="{Binding SelectedVoiceSubmission}" DisplayMemberBinding="{Binding Label}"
+                            IsEnabled="{Binding CanChangePromptSubmission}" controls:SettingApply.Command="{Binding ApplyVoiceSubmissionCommand}"
+                            AutomationProperties.Name="Voice requests when an answer is running" />
+                </StackPanel>
+                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Sending while an answer is running"
+                                               ResetCommand="{Binding ResetPromptSubmissionCommand}"
+                                               IsEnabled="{Binding CanChangePromptSubmission}" />
+              </Grid>
+            </Border>
+
             <StackPanel controls:SettingsSearch.Group="Permissions" Spacing="5">
-              <TextBlock Text="Permissions" FontSize="18" FontWeight="SemiBold" />
-              <TextBlock
-                  Text="Choose what new sessions can do without asking."
-                  Classes="muted"
-                  FontSize="12"
-                  TextWrapping="Wrap" />
+              <TextBlock Text="Permissions" FontSize="{DynamicResource KoraSize18}" FontWeight="SemiBold" TextWrapping="Wrap" />
             </StackPanel>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.sessions.permissions.permission-default"
                 controls:SettingsSearch.Group="Permissions" controls:SettingsSearch.Value="{Binding NewSessionPermission}">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Default permission level for new sessions" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='What new sessions can do without asking you. Review all asks before every action you haven’t allowed. Model review lets a separate AI check decide. Approve all lets {0} act without asking, but sign-in, microphone permission and built-in safety limits still apply. Existing sessions keep their own level.'}"
                       Classes="settings-description" TextWrapping="Wrap" />
                 </StackPanel>
-                <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding NewSessionPermissionChoices}"
+                <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding NewSessionPermissionChoices}"
                     SelectedIndex="{Binding NewSessionPermission, Mode=TwoWay}"
                     AutomationProperties.Name="Default permission level for new sessions" />
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Default permission level for new sessions"
@@ -1509,16 +1497,11 @@
               </Grid>
             </Border>
             <StackPanel controls:SettingsSearch.Group="Execution" Spacing="5" Margin="0,8,0,0">
-              <TextBlock Text="Execution" FontSize="18" FontWeight="SemiBold" />
-              <TextBlock
-                  Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Choose how often {0} checks in on long-running work.'}"
-                  Classes="muted"
-                  FontSize="12"
-                  TextWrapping="Wrap" />
+              <TextBlock Text="Execution" FontSize="{DynamicResource KoraSize18}" FontWeight="SemiBold" TextWrapping="Wrap" />
             </StackPanel>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.sessions.execution.active-deadline-minutes" controls:SettingsSearch.Group="Execution" controls:SettingsSearch.Value="{Binding SelectedOrdinaryDeadlineMinutes}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="8">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="8">
                 <TextBlock Text="Ordinary turn check-in interval" Classes="settings-title" TextWrapping="Wrap" />
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Ordinary turn check-in interval"
                                                IsEnabled="{Binding CanChangeOrdinaryDeadlineNative}">
@@ -1546,12 +1529,7 @@
               </Grid>
             </Border>
             <StackPanel controls:SettingsSearch.Group="Retention" Spacing="5" Margin="0,8,0,0">
-              <TextBlock Text="Retention" FontSize="18" FontWeight="SemiBold" />
-              <TextBlock
-                  Text="Choose when inactive sessions are archived and deleted."
-                  Classes="muted"
-                  FontSize="12"
-                  TextWrapping="Wrap" />
+              <TextBlock Text="Retention" FontSize="{DynamicResource KoraSize18}" FontWeight="SemiBold" TextWrapping="Wrap" />
             </StackPanel>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.sessions.retention.inactive-sessions" controls:SettingsSearch.Group="Retention">
@@ -1562,7 +1540,7 @@
                   <Binding Path="SelectedSessionDeleteDays" />
                 </MultiBinding>
               </controls:SettingsSearch.Value>
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="8">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="8">
                 <TextBlock Text="Archive and delete inactive sessions" Classes="settings-title" TextWrapping="Wrap" />
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Session inactivity retention"
                                                IsEnabled="{Binding CanChangeSessionRetentionNative}">
@@ -1595,18 +1573,13 @@
       </controls:SettingsPage>
       <controls:SettingsPage Header="Logging">
           <StackPanel Margin="30,4,30,30" Spacing="16">
-            <TextBlock Text="Logging" FontSize="28" FontWeight="SemiBold" />
+            <TextBlock Text="Logging" FontSize="{DynamicResource KoraSize28}" FontWeight="SemiBold" TextWrapping="Wrap" />
             <StackPanel controls:SettingsSearch.Group="Diagnostics" Spacing="5">
-              <TextBlock Text="Diagnostics" FontSize="18" FontWeight="SemiBold" />
-              <TextBlock
-                  Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Choose how long {0} keeps diagnostic records for troubleshooting.'}"
-                  Classes="muted"
-                  FontSize="12"
-                  TextWrapping="Wrap" />
+              <TextBlock Text="Diagnostics" FontSize="{DynamicResource KoraSize18}" FontWeight="SemiBold" TextWrapping="Wrap" />
             </StackPanel>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.logging.diagnostics.sqlite-diagnostic-retention-days" controls:SettingsSearch.Group="Diagnostics" controls:SettingsSearch.Value="{Binding SelectedDiagnosticRetentionDays}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="8">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="8">
                 <TextBlock Text="Keep diagnostic records" Classes="settings-title" TextWrapping="Wrap" />
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Diagnostic record storage"
                                                IsEnabled="{Binding CanChangeDiagnosticRetentionNative}">
@@ -1621,7 +1594,8 @@
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="Diagnostic records help troubleshoot problems. Choose 1–365 days. The limit applies to new records; nothing is deleted straight away."
                              Classes="settings-description" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding DiagnosticRetentionStatus}" Classes="settings-description" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding DiagnosticRetentionStatus}" Classes="settings-description" TextWrapping="Wrap"
+                             IsVisible="{Binding SavedDiagnosticRetentionDays, Converter={x:Static ObjectConverters.IsNull}}" />
                 </StackPanel>
                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
                   <controls:SettingsNumberField IsLabelVisible="False" Label="Keep diagnostic records" Unit="days" Value="{Binding SelectedDiagnosticRetentionDays}" SavedValue="{Binding SavedDiagnosticRetentionDays}"
@@ -1634,16 +1608,11 @@
               </Grid>
             </Border>
             <StackPanel controls:SettingsSearch.Group="Security audit" Spacing="5" Margin="0,8,0,0">
-              <TextBlock Text="Security audit" FontSize="18" FontWeight="SemiBold" />
-              <TextBlock
-                  Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Choose how long {0} keeps records of security decisions.'}"
-                  Classes="muted"
-                  FontSize="12"
-                  TextWrapping="Wrap" />
+              <TextBlock Text="Security audit" FontSize="{DynamicResource KoraSize18}" FontWeight="SemiBold" TextWrapping="Wrap" />
             </StackPanel>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.logging.security-audit.audit-retention-days" controls:SettingsSearch.Group="Security audit" controls:SettingsSearch.Value="{Binding SelectedAuditRetentionDays}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="8">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="8">
                 <TextBlock Text="Keep security records" Classes="settings-title" TextWrapping="Wrap" />
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Security record storage"
                                                IsEnabled="{Binding CanChangeAuditRetentionNative}">
@@ -1658,7 +1627,8 @@
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="Security records track permissions and important actions. Choose 30–365 days. The limit applies to new records. Automatic deletion isn’t available yet, so records may be kept longer."
                              Classes="settings-description" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding AuditRetentionStatus}" Classes="settings-description" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding AuditRetentionStatus}" Classes="settings-description" TextWrapping="Wrap"
+                             IsVisible="{Binding SavedAuditRetentionDays, Converter={x:Static ObjectConverters.IsNull}}" />
                 </StackPanel>
                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
                   <controls:SettingsNumberField IsLabelVisible="False" Label="Keep security records" Unit="days" Value="{Binding SelectedAuditRetentionDays}" SavedValue="{Binding SavedAuditRetentionDays}"
@@ -1676,34 +1646,25 @@
       <controls:SettingsPage x:Name="CallsTab" Header="Calls">
           <StackPanel Margin="30,4,30,30" Spacing="16">
             <StackPanel Spacing="5" Margin="0,0,0,8">
-              <TextBlock Text="Calls" FontSize="28" FontWeight="SemiBold" />
+              <TextBlock Text="Calls" FontSize="{DynamicResource KoraSize28}" FontWeight="SemiBold" TextWrapping="Wrap" />
               <TextBlock
-                  Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Tell {0} when you’re in a call. Manual call mode resets when {0} restarts and does not change automatic call detection.'}"
+                  Text="Choose what Kora does during calls. Permissions do not change, and spoken approvals are off by default."
                   Classes="muted"
-                  FontSize="13"
+                  FontSize="{DynamicResource KoraSize13}"
                   TextWrapping="Wrap" />
             </StackPanel>
 
             <StackPanel controls:SettingsSearch.Group="Detection" Spacing="5">
-              <TextBlock Text="Detection" FontSize="18" FontWeight="SemiBold" />
-              <TextBlock
-                  Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Choose how {0} knows you’re on a call.'}"
-                  Classes="muted"
-                  FontSize="12"
-                  TextWrapping="Wrap" />
+              <TextBlock Text="Detection" FontSize="{DynamicResource KoraSize18}" FontWeight="SemiBold" TextWrapping="Wrap" />
             </StackPanel>
 
-            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.calls.detection.activity-source" controls:SettingsSearch.Group="Detection" controls:SettingsSearch.Value="{Binding CallStateStatus}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.calls.detection.activity-source" controls:SettingsSearch.Group="Detection" controls:SettingsSearch.Value="{Binding CallDetectionSettingsStatus}">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Call detection" Classes="settings-title" />
-                <StackPanel Grid.Row="1" Spacing="8">
-                  <controls:NamedTextBlock Text="{Binding CommunicationActivityStatus}"
-                      AutomationProperties.Name="Communications audio observation source, support, freshness and limitations"
-                      AutomationProperties.LiveSetting="Polite" Classes="settings-description" TextWrapping="Wrap" />
-                  <controls:NamedTextBlock Text="{Binding CallStateStatus}" AutomationProperties.Name="Current call status"
-                      AutomationProperties.LiveSetting="Polite" Classes="settings-description" TextWrapping="Wrap" />
-                </StackPanel>
-                <CheckBox Grid.Row="1" Grid.Column="1" Content="Detect calls from Windows communications audio"
+                <controls:NamedTextBlock Grid.Row="1" Text="{Binding CallDetectionSettingsStatus}"
+                    AutomationProperties.Name="Current call status"
+                    AutomationProperties.LiveSetting="Polite" Classes="settings-description" TextWrapping="Wrap" />
+                <CheckBox Grid.Row="1" Grid.Column="1" Content="Use Windows call audio"
                     IsChecked="{Binding IsCommunicationActivityOn, Mode=OneWay}" IsEnabled="{Binding CanChangeCommunicationActivity}"
                     controls:SettingApply.OnCommand="{Binding EnableCommunicationActivityCommand}"
                     controls:SettingApply.OffCommand="{Binding DisableCommunicationActivityCommand}"
@@ -1719,7 +1680,7 @@
             </Border>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.calls.detection.manual-mode" controls:SettingsSearch.Group="Detection" controls:SettingsSearch.Value="{Binding CallManualStatus}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="8">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="8">
                 <TextBlock Text="Manual call mode" Classes="settings-title" />
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Manual call mode" TabIndex="2">
                   <controls:SettingActionsButton.Flyout>
@@ -1731,12 +1692,12 @@
                   </controls:SettingActionsButton.Flyout>
                 </controls:SettingActionsButton>
                 <StackPanel Grid.Row="1" Spacing="8">
-                  <controls:NamedTextBlock Text="{Binding CallManualStatus}" AutomationProperties.Name="Manual call status" AutomationProperties.LiveSetting="Polite" Classes="settings-description" TextWrapping="Wrap" />
-                  <controls:NamedTextBlock Text="{Binding ManualCallConfigurationStatus}" AutomationProperties.Name="Manual and automatic call settings" Classes="settings-description" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding CallProtectionLimitations}" Classes="settings-description" TextWrapping="Wrap" />
+                  <controls:NamedTextBlock Text="{Binding ManualCallSettingsStatus}" AutomationProperties.Name="Manual call status" AutomationProperties.LiveSetting="Polite" Classes="settings-description" TextWrapping="Wrap" />
+                  <TextBlock Text="This does not change automatic call detection." Classes="settings-description" TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
                   <CheckBox Content="I'm in a call" IsChecked="{Binding IsManualCallActive, Mode=OneWay}" TabIndex="0"
+                      IsEnabled="{Binding HasManualCallControl}"
                       controls:SettingApply.OnCommand="{Binding EnableManualCallCommand}" controls:SettingApply.OffCommand="{Binding ClearManualCallCommand}"
                       AutomationProperties.Name="Manual call mode" AutomationProperties.HelpText="Turns off when Kora restarts." />
                 </StackPanel>
@@ -1744,16 +1705,11 @@
             </Border>
 
             <StackPanel controls:SettingsSearch.Group="Output" Spacing="5" Margin="0,8,0,0">
-              <TextBlock Text="Output" FontSize="18" FontWeight="SemiBold" />
-              <TextBlock
-                  Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Choose how {0} responds while you’re on a call.'}"
-                  Classes="muted"
-                  FontSize="12"
-                  TextWrapping="Wrap" />
+              <TextBlock Text="Output" FontSize="{DynamicResource KoraSize18}" FontWeight="SemiBold" TextWrapping="Wrap" />
             </StackPanel>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.calls.output.quiet" controls:SettingsSearch.Group="Output" controls:SettingsSearch.Value="{Binding CallVisualOverrideStatus}">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Keep {0} quiet during calls'}" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock
@@ -1773,7 +1729,7 @@
             </Border>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.calls.output.feedback-mode" controls:SettingsSearch.Group="Output" controls:SettingsSearch.Value="{Binding SelectedInCallFeedbackChoice.Label}">
-              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="8">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="8">
                 <TextBlock Text="Responses during calls" Classes="settings-title" />
                 <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Responses during calls"
                                                IsEnabled="{Binding CanInspectInCallFeedbackNative}">
@@ -1792,7 +1748,7 @@
                       Classes="settings-description" TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
-                  <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding InCallFeedbackChoices}" SelectedItem="{Binding SelectedInCallFeedbackChoice}"
+                  <ComboBox ItemsSource="{Binding InCallFeedbackChoices}" SelectedItem="{Binding SelectedInCallFeedbackChoice}"
                       DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeInCallFeedbackNative}"
                       controls:SettingApply.Command="{Binding SaveInCallFeedbackCommand}"
                       AutomationProperties.Name="Response mode during calls" />
@@ -1803,16 +1759,11 @@
             </Border>
 
             <StackPanel controls:SettingsSearch.Group="Input" Spacing="5" Margin="0,8,0,0">
-              <TextBlock Text="Input" FontSize="18" FontWeight="SemiBold" />
-              <TextBlock
-                  Text="Choose what your voice can do while you’re on a call."
-                  Classes="muted"
-                  FontSize="12"
-                  TextWrapping="Wrap" />
+              <TextBlock Text="Input" FontSize="{DynamicResource KoraSize18}" FontWeight="SemiBold" TextWrapping="Wrap" />
             </StackPanel>
 
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.calls.input.voice-activation" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding CallVoiceActivationStatus}">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Voice activation during calls" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="{Binding CallVoiceActivationStatus}" Classes="settings-description" TextWrapping="Wrap" />
@@ -1829,7 +1780,7 @@
               </Grid>
             </Border>
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.calls.input.voice-activation-voice-enablement" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding CallVoiceActivationVoiceEnablementStatus}">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Let voice turn on voice activation during calls" Classes="settings-title" TextWrapping="Wrap" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="When this is off, a spoken command can't turn on voice activation during calls. Only a click here changes this."
@@ -1845,7 +1796,7 @@
               </Grid>
             </Border>
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.calls.input.spoken-approvals" controls:SettingsSearch.Group="Input" controls:SettingsSearch.Value="{Binding SpokenApprovalsStatus}">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Allow spoken approvals during calls" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="{Binding SpokenApprovalsStatus}" TextWrapping="Wrap" Classes="settings-description"
@@ -1865,8 +1816,9 @@
                 <TextBlock Text="Allow spoken Always approvals during calls" Classes="settings-title" />
                 <TextBlock Text="{Binding SpokenAlwaysApprovalsStatus}" TextWrapping="Wrap" Classes="settings-description"
                     AutomationProperties.Name="Spoken Always approval setting and separate downgrade review" />
-                <WrapPanel>
-                  <Button Name="ReviewSpokenAlwaysApprovals" Content="Review spoken Always change" Command="{Binding ReviewSpokenAlwaysApprovalsCommand}" />
+                <Button Name="ReviewSpokenAlwaysApprovals" Content="Review spoken Always change" Command="{Binding ReviewSpokenAlwaysApprovalsCommand}"
+                        IsVisible="{Binding !HasSpokenAlwaysApprovalReview}" />
+                <WrapPanel IsVisible="{Binding HasSpokenAlwaysApprovalReview}">
                   <Button Name="ConfirmSpokenAlwaysApprovals" Content="Confirm reviewed change" Command="{Binding ConfirmSpokenAlwaysApprovalsCommand}" />
                   <Button Name="CancelSpokenAlwaysApprovals" Content="Cancel review" Command="{Binding CancelSpokenAlwaysApprovalsCommand}" />
                 </WrapPanel>
@@ -1877,9 +1829,9 @@
 
       <controls:SettingsPage x:Name="ProvidersTab" Header="Models">
           <StackPanel Margin="30,4,30,30" Spacing="16">
-            <TextBlock Text="Models" FontSize="28" FontWeight="SemiBold" />
+            <TextBlock Text="Models" FontSize="{DynamicResource KoraSize28}" FontWeight="SemiBold" TextWrapping="Wrap" />
             <Border Classes="settings-card" controls:SettingsSearch.Group="All chats" controls:SettingsSearch.Id="settings.models.hosted-enabled" controls:SettingsSearch.Value="{Binding HostedModelsEnabled}">
-              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+              <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="All chats" Classes="settings-title" />
                 <StackPanel Grid.Row="1" Spacing="8">
                   <TextBlock Text="{Binding HostedModelExecutionDescription}" Classes="settings-description" TextWrapping="Wrap" />
@@ -1902,7 +1854,7 @@
                 </MultiBinding>
               </controls:SettingsSearch.Value>
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                <TextBlock Text="For new chats" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock Text="For new chats" FontSize="{DynamicResource KoraSize22}" FontWeight="SemiBold" TextWrapping="Wrap" />
                 <controls:SettingActionsButton Grid.Column="1" SettingName="For new chats" IsEnabled="{Binding CanChangeProviderProfile}">
                   <controls:SettingActionsButton.Flyout>
                     <MenuFlyout>
@@ -1920,7 +1872,7 @@
               <TextBlock x:Name="ModelSetup" Classes="settings-description" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
               <Expander x:Name="DefaultModelChooser" HorizontalAlignment="Stretch" AutomationProperties.Name="Default model for new chats">
                 <StackPanel Spacing="8">
-                  <TextBox Text="{Binding ProviderModelSearch, Mode=TwoWay}" PlaceholderText="Search models"
+                  <TextBox x:Name="ProviderModelSearchBox" Text="{Binding ProviderModelSearch, Mode=TwoWay}" PlaceholderText="Search models"
                            IsEnabled="{Binding CanChangeProviderProfile}" AutomationProperties.Name="Search models across providers" />
                   <controls:ModelPickerList x:Name="ProviderModelPicker" SettingsPresentation="True" Groups="{Binding ProviderModelGroups}" Search="{Binding ProviderModelSearch}" ShowDetails="False"
                       IsEnabled="{Binding CanChangeProviderProfile}" RowInvoked="OnProviderModelRow" PinToggled="OnProviderModelPin"
@@ -1972,12 +1924,13 @@
                       DisplayMemberBinding="{Binding Label}" IsEnabled="{Binding CanChangeProviderMode}"
                       controls:SettingApply.Command="{Binding SaveProviderModeCommand}"
                       AutomationProperties.Name="AI service mode for new sessions" />
-            <TextBlock Text="{Binding ProviderModeConfigurationStatus}" Classes="settings-description" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding ProviderModeConfigurationStatus}" Classes="settings-description" TextWrapping="Wrap"
+                       IsVisible="{Binding SelectedProviderModeChoice, Converter={x:Static ObjectConverters.IsNull}}" />
           </StackPanel>
           <StackPanel x:Name="CopilotSection" controls:SettingsSearch.Group="GitHub Copilot" controls:SettingsSearch.Id="settings.models.github-copilot.account" Spacing="8"
                       controls:SettingsSearch.NeedsAttention="{Binding HasCopilotAccessIssue}">
             <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="GitHub Copilot" FontSize="20" FontWeight="SemiBold" />
+              <TextBlock Text="GitHub Copilot" FontSize="{DynamicResource KoraSize20}" FontWeight="SemiBold" TextWrapping="Wrap" />
               <controls:SettingActionsButton Grid.Column="1" SettingName="GitHub Copilot models" IsEnabled="{Binding CanChangeProviderProfile}">
                 <controls:SettingActionsButton.Flyout>
                   <MenuFlyout>
@@ -2020,7 +1973,7 @@
           </StackPanel>
           <StackPanel x:Name="ClaudeSection" controls:SettingsSearch.Group="Claude" controls:SettingsSearch.Id="settings.models.claude.account" Spacing="8">
             <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="Claude" FontSize="20" FontWeight="SemiBold" />
+              <TextBlock Text="Claude" FontSize="{DynamicResource KoraSize20}" FontWeight="SemiBold" TextWrapping="Wrap" />
               <controls:SettingActionsButton Grid.Column="1" SettingName="Claude models" IsEnabled="{Binding CanChangeProviderProfile}">
                 <controls:SettingActionsButton.Flyout>
                   <MenuFlyout>
@@ -2038,11 +1991,11 @@
             </StackPanel>
           </StackPanel>
           <Border x:Name="ClaudeLimit" Classes="settings-card" controls:SettingsSearch.Group="Claude" controls:SettingsSearch.Id="settings.models.claude-reply-size" controls:SettingsSearch.Value="{Binding ClaudeReplySize}">
-            <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+            <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
               <TextBlock Text="Longest reply Claude can write" Classes="settings-title" TextWrapping="Wrap" />
               <TextBlock Grid.Row="1" Text="Includes any script and its results. A script can use up to half the reply and results up to a quarter. Larger replies can use more of your Claude allowance. Applies from your next message."
                          Classes="settings-description" TextWrapping="Wrap" />
-              <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding ModelReplySizeChoices}"
+              <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ModelReplySizeChoices}"
                         SelectedIndex="{Binding ClaudeReplySize, Mode=TwoWay}" AutomationProperties.Name="Longest reply Claude can write" />
               <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Longest reply Claude can write"
                                              ResetCommand="{Binding ResetClaudeReplySizeCommand}" />
@@ -2050,7 +2003,7 @@
           </Border>
           <StackPanel x:Name="OllamaSection" controls:SettingsSearch.Group="Ollama" controls:SettingsSearch.Id="settings.models.ollama.models" Spacing="8">
             <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="Ollama" FontSize="20" FontWeight="SemiBold" />
+              <TextBlock Text="Ollama" FontSize="{DynamicResource KoraSize20}" FontWeight="SemiBold" TextWrapping="Wrap" />
               <controls:SettingActionsButton Grid.Column="1" SettingName="Ollama models" IsEnabled="{Binding CanChangeProviderProfile}">
                 <controls:SettingActionsButton.Flyout>
                   <MenuFlyout>
@@ -2065,7 +2018,7 @@
             </StackPanel>
           </StackPanel>
           <Border x:Name="OllamaAccess" Classes="settings-card" controls:SettingsSearch.Group="Ollama" controls:SettingsSearch.Id="settings.models.local-enabled" controls:SettingsSearch.Value="{Binding LocalModelsEnabled}">
-            <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+            <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
               <TextBlock Text="On-device models" Classes="settings-title" />
               <TextBlock Grid.Row="1" Text="Use Ollama models installed on this PC. Answers are labelled so you can check important facts. Turning this off cancels any on-device request."
                          Classes="settings-description" TextWrapping="Wrap" />
@@ -2075,11 +2028,11 @@
             </Grid>
           </Border>
           <Border x:Name="OllamaLimit" Classes="settings-card" controls:SettingsSearch.Group="Ollama" controls:SettingsSearch.Id="settings.models.on-device-reply-size" controls:SettingsSearch.Value="{Binding OnDeviceReplySize}">
-            <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="24" RowSpacing="4">
+            <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
               <TextBlock Text="Longest reply the on-device model can write" Classes="settings-title" TextWrapping="Wrap" />
               <TextBlock Grid.Row="1" Text="Larger replies take longer. Scripts and results share this space. Extra large works like Large because of the model’s memory limit. Applies from your next message."
                          Classes="settings-description" TextWrapping="Wrap" />
-              <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding ModelReplySizeChoices}"
+              <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ModelReplySizeChoices}"
                         SelectedIndex="{Binding OnDeviceReplySize, Mode=TwoWay}" AutomationProperties.Name="Longest reply the on-device model can write" />
               <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Longest reply the on-device model can write"
                                              ResetCommand="{Binding ResetOnDeviceReplySizeCommand}" />
@@ -2092,7 +2045,7 @@
           <StackPanel controls:SettingsSearch.Id="settings.readiness" Grid.IsSharedSizeScope="True" Margin="30,4,30,30" Spacing="16">
             <StackPanel Spacing="5" Margin="0,0,0,8">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
-                <TextBlock Text="Readiness" FontSize="28" FontWeight="SemiBold" />
+                <TextBlock Text="Readiness" FontSize="{DynamicResource KoraSize28}" FontWeight="SemiBold" TextWrapping="Wrap" />
                 <controls:SettingActionsButton x:Name="ReadinessActions" Grid.Column="1" SettingName="Readiness" CanCopySettingId="False">
                   <controls:SettingActionsButton.Flyout>
                     <MenuFlyout>
@@ -2104,7 +2057,7 @@
               <TextBlock
                   Text="{Binding ReadinessSettingsDescription}"
                   Classes="muted"
-                  FontSize="13" />
+                  FontSize="{DynamicResource KoraSize13}" />
             </StackPanel>
 
             <Border Classes="settings-card" IsVisible="{Binding LocalModelDependency, Converter={x:Static ObjectConverters.IsNotNull}}">
@@ -2140,7 +2093,7 @@
                                IsVisible="{Binding IsLocalModelSetupActive}" />
                 </StackPanel>
                 <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding LocalModelDependency.DisplayReadiness}"
-                           Foreground="{DynamicResource KoraAccentBrush}" FontSize="11" FontWeight="SemiBold" />
+                           Foreground="{DynamicResource KoraAccentBrush}" FontSize="{DynamicResource KoraSize11}" FontWeight="SemiBold" />
               </Grid>
             </Border>
             <Border Classes="settings-card" IsVisible="{Binding PowerShellDependency, Converter={x:Static ObjectConverters.IsNotNull}}">
@@ -2187,7 +2140,7 @@
                   <StackPanel x:Name="SkillRuntimeSetupHost" />
                 </StackPanel>
                 <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding PowerShellDependency.DisplayReadiness}"
-                           Foreground="{DynamicResource KoraAccentBrush}" FontSize="11" FontWeight="SemiBold" />
+                           Foreground="{DynamicResource KoraAccentBrush}" FontSize="{DynamicResource KoraSize11}" FontWeight="SemiBold" />
               </Grid>
             </Border>
 
@@ -2223,7 +2176,7 @@
                                AutomationProperties.Name="GitHub Copilot CLI setup in progress" />
                 </StackPanel>
                 <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CopilotCliDependency.DisplayReadiness}"
-                           Foreground="{DynamicResource KoraAccentBrush}" FontSize="11" FontWeight="SemiBold" />
+                           Foreground="{DynamicResource KoraAccentBrush}" FontSize="{DynamicResource KoraSize11}" FontWeight="SemiBold" />
               </Grid>
             </Border>
 
@@ -2248,7 +2201,7 @@
                           Grid.Column="1"
                           Text="{Binding DisplayReadiness}"
                           Foreground="{DynamicResource KoraAccentBrush}"
-                          FontSize="11"
+                          FontSize="{DynamicResource KoraSize11}"
                           FontWeight="SemiBold"
                           />
                     </Grid>

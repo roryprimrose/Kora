@@ -61,15 +61,11 @@ public sealed partial class ModelTurnHost : ICopilotTurnAdmission
 
     private async ValueTask<bool> HostedCurrentAsync(ModelTurn turn, CancellationToken token)
     {
-        if (turn.Profile is not { Service: ProviderService.Copilot or ProviderService.Claude } profile || !turn.IsRunning
-            || await RevalidateContinuationAsync(turn, token).ConfigureAwait(false) != ModelTurnReason.None)
+        if (turn.Profile is not { Service: ProviderService.Copilot or ProviderService.Claude } profile || !turn.IsRunning)
         { return false; }
-        // This callback is bound only after configured-profile admission requires both stores.
-        var saved = await sessionProfiles!.ReadProviderProfile(turn.Provenance.Request.SessionId, token).ConfigureAwait(false);
-        return !saved.Held && saved.Session.IsActive && saved.Session.SessionId == turn.Provenance.Request.SessionId
-            && saved.Session.Generation == turn.SessionGeneration
-            && await providerProfileConfiguration!.ValidateTurnAsync(profile, token,
-                turn.CapturedModelBinding).ConfigureAwait(false)
+        var reason = await RevalidateContinuationAsync(turn, token,
+            observed => ValidateSelectedProfileAsync(turn, profile, observed, token)).ConfigureAwait(false);
+        return reason == ModelTurnReason.None
             && await RevalidateContinuationAsync(turn, token).ConfigureAwait(false) == ModelTurnReason.None;
     }
 }

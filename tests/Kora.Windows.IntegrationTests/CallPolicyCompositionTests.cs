@@ -140,8 +140,7 @@ public sealed class CallPolicyCompositionTests
                 .Value.Should().Be("{Binding " + off + "}");
             toggle.Attribute("AutomationProperties.Name")!.Value.Should().NotBeNullOrWhiteSpace();
         }
-        foreach (var status in new[] { "CallStateStatus", "CallManualStatus", "ManualCallConfigurationStatus", "CallProtectionLimitations",
-            "CommunicationActivityStatus" })
+        foreach (var status in new[] { "CallDetectionSettingsStatus", "ManualCallSettingsStatus" })
         {
             tab.Descendants().Should().Contain(e => e.Attribute("Text") != null && e.Attribute("Text")!.Value == "{Binding " + status + "}");
         }

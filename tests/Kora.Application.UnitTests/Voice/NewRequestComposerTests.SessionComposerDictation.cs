@@ -15,10 +15,11 @@ public sealed partial class NewRequestComposerTests
     [InlineData("original\r\n", "append", "original\r\nliteral approve; submit")]
     [InlineData("original\r\n", "replace", "literal approve; submit")]
     [InlineData("original\r\n", "cancel", "original\r\n")]
-    public async Task ExactSessionTargetUsesSharedLiteralOwnerWithoutTouchingNewRequest(string body, string decision, string expected)
+    public async Task ExactSessionTargetUsesSharedLiteralOwnerWithoutTouchingAnotherBuffer(string body, string decision, string expected)
     {
         await using var f = new DictationFixture();
-        f.Host.Composer.Body = "independent New request";
+        f.Host.Buffer.Body = "independent conversation";
+        var unrelated = f.Host.CaptureDictationTarget();
         var source = new SessionBuffer(body);
         var request = HostRequest.Create(RequestOrigin.LocalUi);
         HostRequest? observed = null;
@@ -31,12 +32,12 @@ public sealed partial class NewRequestComposerTests
                 if (!admitted()) { return false; }
                 source.Body = literal;
                 return admitted();
-            });
+            }, ComposerDictationDestination.SessionComposer);
         f.Service.IsActiveFor(target).Should().BeFalse();
-        f.Service.IsActiveFor(f.Host.Composer).Should().BeFalse();
+        f.Service.IsActiveFor(unrelated).Should().BeFalse();
         await f.Service.BeginAsync(target, () => true, TestContext.Current.CancellationToken);
         f.Service.IsActiveFor(target).Should().BeTrue();
-        f.Service.IsActiveFor(f.Host.Composer).Should().BeFalse();
+        f.Service.IsActiveFor(unrelated).Should().BeFalse();
         f.Capture.Transcript("literal approve; submit");
         source.Body.Should().Be(body);
         await f.Service.EndAsync();
@@ -51,7 +52,7 @@ public sealed partial class NewRequestComposerTests
         }
         await f.Service.Quiescence;
         source.Body.Should().Be(expected);
-        f.Host.Composer.Body.Should().Be("independent New request");
+        f.Host.Buffer.Body.Should().Be("independent conversation");
         f.Service.IsActiveFor(target).Should().BeFalse();
         observed.Should().Be(request);
         insertions.Should().Be(decision is "cancel" ? 0 : 1);
@@ -106,7 +107,7 @@ public sealed partial class NewRequestComposerTests
         var source = new SessionBuffer("old");
         var insertions = 0;
         var target = new ComposerDictationTarget(source, source.Body, HostRequest.Create(RequestOrigin.LocalUi),
-            () => source.Current, (_, _) => { insertions++; return true; });
+            () => source.Current, (_, _) => { insertions++; return true; }, ComposerDictationDestination.SessionComposer);
         source.Current = false;
         await f.Service.BeginAsync(target, () => true, TestContext.Current.CancellationToken);
         f.Capture.Opens.Should().Be(0);

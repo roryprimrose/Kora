@@ -35,7 +35,7 @@ public sealed partial class WindowsOllamaToolTransportTests
         {
             var limits = new ModelTurnConstraints(3, [.. first.Context.Tools.Select(tool => tool.Id),
                 Kora.Core.Network.LocalWebPageTool.Descriptor.Id, Kora.Core.Tools.SessionMetadataTool.Id,
-                Kora.Core.Mcp.ConversationMcpTool.Id], ModelToolProtocol.MaximumCalls, ModelToolProtocol.MaximumRounds,
+                Kora.Core.Mcp.ConversationMcpTool.Id, Kora.Core.Scripts.ConversationScriptTool.Id], ModelToolProtocol.MaximumCalls, ModelToolProtocol.MaximumRounds,
                 ModelToolProtocol.MaximumInputUtf8Bytes, ModelToolProtocol.MaximumOutputUtf8Bytes, 15000);
             var context = new ModelContextEnvelope(first.Provenance.Request, first.Context.SystemPolicy, first.Context.UserRequest,
                 [], f.Time.GetUtcNow(), f.Time.GetUtcNow().AddMinutes(1), mode, limits);
@@ -54,6 +54,16 @@ public sealed partial class WindowsOllamaToolTransportTests
         using var initial = JsonDocument.Parse(f.Bodies[0]);
         var tools = initial.RootElement.GetProperty("tools");
         tools.GetArrayLength().Should().Be(first.Context.Tools.Count + 1);
+        if (resources)
+        {
+            var visibility = tools.EnumerateArray().Select(tool => tool.GetProperty("function"))
+                .Single(tool => tool.GetProperty("name").ValueEquals("presentation.visibility"));
+            var schema = visibility.GetProperty("parameters");
+            schema.GetProperty("additionalProperties").GetBoolean().Should().BeFalse();
+            schema.GetProperty("required").EnumerateArray().Select(item => item.GetString()).Should().Equal("action");
+            schema.GetProperty("properties").GetProperty("action").GetProperty("enum").EnumerateArray()
+                .Select(item => item.GetString()).Should().BeEquivalentTo("show-presence", "hide-presence", "show-window", "hide-window");
+        }
         tools[0].GetProperty("function").GetProperty("parameters").GetProperty("oneOf")[1]
             .GetProperty("properties").GetProperty("fields").GetProperty("maxItems").GetInt32().Should().Be(4);
         var answer = new ModelQuestionAnswerMessage(question,

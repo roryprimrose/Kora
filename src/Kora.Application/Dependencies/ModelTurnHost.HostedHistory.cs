@@ -8,11 +8,12 @@ namespace Kora.Application.Dependencies;
 public sealed partial class ModelTurnHost
 {
     internal async Task<ClaudeHistoryInputBudget> PrepareClaudeHistoryInputBudgetAsync(
-        ModelContextEnvelope context, Func<ModelTurn?> admittedTurn, CancellationToken token)
+        ModelContextEnvelope context, Func<ModelTurn?> admittedTurn, CancellationToken token,
+        Hosting.ScheduledConversation? scheduled = null, ProviderProfileTuple? retryProfile = null)
     {
         var issuer = HostActivity.RequireCurrent();
         var control = access.ControlRevision;
-        bool Live() => Eligible(control) && !issuer.Activity!.IsStopped
+        bool Live() => Eligible(control, scheduled) && !issuer.Activity!.IsStopped
             && issuer.Outcome == HostOperationOutcome.Unknown;
         if (providerProfileConfiguration is null || sessionProfiles is null
             || !ReferenceEquals(context.Request, issuer.Request) || !HostedConversationHistoryContext.Supports(context) || !Live())
@@ -20,7 +21,7 @@ public sealed partial class ModelTurnHost
         var session = await sessionProfiles.ReadProviderProfile(context.Request.SessionId, token).ConfigureAwait(false);
         if (session.Held || !session.Session.IsActive || session.Session.SessionId != context.Request.SessionId || !Live())
         { throw new InvalidOperationException("The Claude history preparation session is unavailable."); }
-        var resolved = await providerProfileConfiguration.ResolveTurnAsync(Live, session, token).ConfigureAwait(false);
+        var resolved = await providerProfileConfiguration.ResolveTurnAsync(Live, session, token, localRequest: retryProfile, scheduled: scheduled).ConfigureAwait(false);
         if (resolved.Tuple is not { Service: ProviderService.Claude } profile
             || resolved.Selection is not { } selection || !resolved.Current())
         { throw new InvalidOperationException("The exact Claude history preparation profile is unavailable."); }
@@ -57,15 +58,15 @@ public sealed partial class ModelTurnHost
 
     internal ModelToolContext CaptureConversationToolContext(ModelTurn turn)
     {
-        if (turn.Owner != owner || turn.Profile is null || turn.CapturedModelBinding is null
+        if (turn.Owner != owner || turn.CapturedProfile is not { } captured
             || !ReferenceEquals(HostActivity.Current?.Request, turn.Context.Request)
             || turn.Issuer.Activity!.IsStopped || turn.Issuer.Outcome != HostOperationOutcome.Unknown)
         { throw new InvalidOperationException("Only a live admitted turn can supply its captured conversation profile."); }
         return new(turn.Provenance, turn.Context.SystemPolicy, turn.Context.UserRequest, turn.Context.Evidence,
             turn.Context.ToolMode, [.. turn.Wire], turn.Context.Constraints)
         {
-            AdmittedProfile = turn.Profile,
-            AdmittedModelBinding = turn.CapturedModelBinding,
+            AdmittedProfile = captured.Profile,
+            AdmittedModelBinding = captured.Binding,
             CapturedAdmissionCurrent = async cancellation =>
                 turn.Owner == owner && await RevalidateContinuationAsync(turn, cancellation).ConfigureAwait(false) == ModelTurnReason.None,
         };

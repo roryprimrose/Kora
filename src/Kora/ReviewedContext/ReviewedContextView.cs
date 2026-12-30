@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
+using Avalonia.Data.Converters;
 using System.ComponentModel;
 
 using Kora.Application.Infrastructure;
@@ -76,9 +77,11 @@ internal sealed class ReviewedContextView : UserControl, IDisposable
         review.Bind(IsEnabledProperty, new Binding(nameof(model.CanReviewMixedContext)));
         review.Command = new AsyncCommand(() => Operation = model.ReviewMixedContextAsync(), model.ReportMixedContextFailure);
         var confirm = new Button { Name = "ConfirmMixedContext", Content = "Confirm ONE local-only tool-free answer" };
+        confirm.Bind(IsVisibleProperty, new Binding(nameof(model.MixedReviewText)) { Converter = StringConverters.IsNotNullOrEmpty });
         confirm.Bind(IsEnabledProperty, new Binding(nameof(model.CanConfirmMixedContext)));
         confirm.Command = new AsyncCommand(() => Operation = model.ConfirmMixedContextAsync(), model.ReportMixedContextFailure);
         var cancel = new Button { Name = "CancelMixedContext", Content = "Cancel review or use" };
+        cancel.Bind(IsVisibleProperty, new Binding(nameof(model.ShowMixedCancellation)));
         cancel.Click += (_, _) => model.CancelMixedContext();
         var contributions = new ItemsControl
         {
@@ -126,12 +129,15 @@ internal sealed class ReviewedContextView : UserControl, IDisposable
             finally { synchronizing = false; }
         }
         var panel = new StackPanel { Margin = new Thickness(16), Spacing = 10 };
-        panel.Children.Add(new TextBlock { Text = "Read the conversation and list session memories in Sessions first, then open this selection. "
-            + "Choose whole messages, one enabled instruction and session memories that passed the required checks. If a list is empty, explicitly read that source again; nothing is recalled automatically.",
+        var guidance = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        guidance.Bind(TextBlock.TextProperty, new Binding(nameof(model.MixedGuidance)));
+        guidance.Bind(IsVisibleProperty, new Binding(nameof(model.MixedGuidance)) { Converter = StringConverters.IsNotNullOrEmpty });
+        panel.Children.Add(new TextBlock { Text = "Choose earlier messages, one enabled instruction and memories from this conversation. "
+            + "If a list is empty, close this panel and check the conversation, Instructions in Customizations or the conversation's memories.",
             TextWrapping = Avalonia.Media.TextWrapping.Wrap });
-        foreach (var control in new Control[] { new TextBlock { Text = "Whole earlier USER / ASSISTANT messages" }, history,
-            new TextBlock { Text = "Enabled owned instruction" }, instructions, new TextBlock { Text = "Observed SESSION memory metadata" }, memories,
-            new TextBlock { Text = "Complete new request (memory-only)" }, input, review, confirm, cancel,
+        foreach (var control in new Control[] { new TextBlock { Text = "Earlier messages" }, history,
+            new TextBlock { Text = "Instruction" }, instructions, new TextBlock { Text = "Conversation memories" }, memories,
+            new TextBlock { Text = "New message" }, input, review, guidance, confirm, cancel,
             ReadOnly(nameof(model.MixedReviewText), "Complete mixed-context review"), contributions,
             ReadOnly(nameof(model.MixedOutcome), "Genuine answer or explicit HOST failure"),
             ReadOnly(nameof(model.ConversationStatus), "Conversation status") })
@@ -165,6 +171,9 @@ internal sealed class ReviewedContextView : UserControl, IDisposable
             TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxHeight = 280 };
         Avalonia.Automation.AutomationProperties.SetName(control, label);
         control.Bind(TextBox.TextProperty, new Binding(property));
+        control.Bind(IsVisibleProperty, property is nameof(SessionsViewModel.ConversationStatus)
+            ? new Binding(nameof(SessionsViewModel.ShowsConversationStatus))
+            : new Binding(property) { Converter = StringConverters.IsNotNullOrEmpty });
         return control;
     }
 

@@ -9,7 +9,7 @@ example **Review all**. Select it and choose **Review all**, **Model review** or
 **Approve all**. The level applies to that session immediately, with a session
 audit record; no grant is created and no other session changes.
 
-To check which actions already have permission, use **Permissions...** on the conversation's menu. [Saved permissions](settings.md#permission-grants) are separate from the level you choose in Chat.
+To check which actions already have permission, right-click the active conversation in the session list and choose **Permissions...**. [Saved permissions](settings.md#permission-grants) are separate from the level you choose in Chat.
 
 ## Typed and activated-voice changes
 

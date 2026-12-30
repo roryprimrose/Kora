@@ -1,11 +1,12 @@
 # Code colours
 
-Code blocks can have local syntax colors to make them easier to read. The
-language and result label distinguish colored code from plain-text fallback.
+Kora can add syntax colours to make code easier to read. When colours are
+available, the **Plain code** option shows the language. Otherwise, you see
+the code as plain text.
 No code is executed, compiled, validated,
 formatted, sent to a server, or loaded as a plugin.
 
-Use **Plain code** above a block to remove syntax colors for that view. In Details,
+Use **Plain code** above a block to remove syntax colours for that view. In Details,
 **Original text** continues to show the complete admitted Markdown, including its
 fences. Find, source copy, disclosure confirmation, digests and approval identity
 continue to use the original admitted snapshot, not colored text. Private Details

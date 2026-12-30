@@ -1,8 +1,7 @@
-﻿using System.Text;
-
-using Kora.Application.Hosting;
+﻿using Kora.Application.Hosting;
 using Kora.Application.Hosting.SessionRouting;
 using Kora.Application.Diagnostics;
+using Kora.Application.Presentation;
 using Kora.Core;
 using Kora.Core.Auditing;
 using Kora.Core.Authorization.SessionPermission;
@@ -46,11 +45,16 @@ public sealed partial class MainViewModel
         sessionRequests?.Retire();
         sessionPermissionCommands?.Retire();
         SetForegroundRequestReview(null);
+        if (sessionCommands is not null) { sessionCommands.NoticeRecorded -= OnFreshSessionNotice; }
         sessionCommands = service;
+        service.NoticeRecorded += OnFreshSessionNotice;
+        service.BindAttentionPlayback(ReadAttentionOnceAsync);
         sessionRequests = requests;
         BindDetailsOfferRequestAdmission();
         sessionPermissionCommands = permissions;
-        requests?.BindTaskResponseOutput(ReviewTaskResponseOutput);
+        requests?.BindTaskResponseOutput(ReviewTaskResponseOutput,
+            () => Kora.Core.Voice.ResponseOutputModeResolver.Resolve(DefaultResponseMode, QueueResponseMode, TaskResponseMode)
+                != Kora.Core.Voice.ResponseOutputMode.VisualOnly);
         conversationSearchCommands = searches;
         PrivacyClosureRequested -= OnSessionRequestPrivacyClosure;
         PrivacyClosureRequested += OnSessionRequestPrivacyClosure;
@@ -111,7 +115,15 @@ public sealed partial class MainViewModel
         {
             RetireSelectedSessionWork();
             RetireSessionCommandReviews();
-            ShowInformation("Session command not accepted.", command.Error!);
+            ShowInformation("Session command not accepted.", command.Error switch
+            {
+                SessionCommand.RetentionSyntax => "Use session retention status selected to check the dates, or session retention help for examples.",
+                SessionCommand.PermissionSyntax => "Use session permission status selected to check the conversation's approval rules.",
+                SessionCommand.PendingClearSyntax => "Use session pending clear <session-id> to review waiting requests. Copy the full ID from session list.",
+                SessionCommand.ConversationDispatchSyntax => "Use session dispatch status selected, session dispatch pause selected or session dispatch resume selected.",
+                SessionCommand.ConversationSearchSyntax => "Copy the full lowercase ID from session list. Use conversation search <session-id> -- followed by your search words.",
+                _ => command.Error!,
+            });
             return;
         }
         var origin = initiator switch
@@ -182,14 +194,13 @@ public sealed partial class MainViewModel
         bool PermissionReviewSource() => StableEligible() && permissionReviewSource?.Invoke() == true;
         if (sessionCommands is null)
         {
-            ShowInformation("Session commands unavailable.", "The trusted durable workspace service is not bound. Use the native Sessions workspace when available.");
+            ShowInformation("Session commands unavailable.", "The conversation service isn't connected. Open Sessions to check which conversations are available.");
             return;
         }
         if (initiator is not (SecurityAuditInitiator.LocalUser or SecurityAuditInitiator.TypedCommand or SecurityAuditInitiator.VoiceCommand))
         {
-            var denied = new SessionCommandResult("not-confirmed",
+            ShowFailure("Session command not confirmed.",
                 "Session commands require the original trusted user input. Type the command yourself in the unlocked app, or start a new voice command.");
-            ShowFailure("Session command not confirmed.", Encoding.UTF8.GetString(SessionCommandResult.Serialize(denied)));
             return;
         }
         if (!Eligible())
@@ -235,7 +246,7 @@ public sealed partial class MainViewModel
                 if (!Eligible()) { return; }
                 PresentResponse(AssistantState.Information, "Exact conversation search.",
                     page is null ? "Host-held search cancelled. No content, submission or session change."
-                        : Encoding.UTF8.GetString(Kora.Core.Conversation.ConversationSearchPage.Serialize(page)),
+                        : SessionRequestText.Search(page),
                     refreshOutput: false, sourceAssigned: () =>
                     {
                         conversationSearchPresentation = true;
@@ -266,7 +277,7 @@ public sealed partial class MainViewModel
                 var outcome = SecurityAuditOutcome.Failed;
                 try
                 {
-                    await (originalOpener ?? throw new InvalidOperationException("Show Sessions and choose Review this conversation's documentation source."))
+                    await (originalOpener ?? throw new InvalidOperationException("Show Sessions and choose More session actions > What Kora uses to answer > Knowledge source..."))
                         .OpenAsync(new(command.SessionId.Value), origin, Eligible,
                             origin == RequestOrigin.ActivatedVoice
                                 ? (text, current, token) => SpeakExactQuestionAsync(text, current, token)
@@ -342,6 +353,7 @@ public sealed partial class MainViewModel
             if (result.RequestSubmission is { } submitted)
             {
                 if (foregroundConfirmation) { ForegroundRequestSubmitted?.Invoke(submitted); }
+                if (submitted.VisibilityRequested) { Transcript = result.Message; return; }
                 if (originalRequests!.TakeDetailsOffer(submitted) is { } detailsRequest) { PresentDetailsOffer(detailsRequest); }
                 if (!await PinSpeechSummarySuggestionAsync(submitted, Eligible, sessionCommands))
                 {
@@ -393,7 +405,9 @@ public sealed partial class MainViewModel
             }
             else if (command.Operation == SessionCommandOperation.RetentionPreview)
             { ShowInformation("Session retention preview.", result.Message); }
-            else { ShowInformation("Session command " + result.Outcome + ".", Encoding.UTF8.GetString(SessionCommandResult.Serialize(result))); }
+            else if (command.Operation == SessionCommandOperation.Inspect && selectedResult is not null)
+            { return; } // The selected route revalidates and presents the numbered page.
+            else { ShowInformation("Session command " + result.Outcome + ".", SessionCommandText.Format(command, result)); }
             if (command.SessionId is { } id) { sessionPresentationSources.Add(id); }
             foreach (var row in result.Sessions) { sessionPresentationSources.Add(row.Id); }
             if (automaticVoiceSource is not null && result.RequestReview is { } voiceReview)
@@ -437,17 +451,23 @@ public sealed partial class MainViewModel
                 if (!disposed && IsHostInputEligible)
                 {
                     ShowFailure("Conversation source window not opened.",
-                        $"Show Sessions and choose an Active conversation owned by this {AssistantName} instance. Finish any open source window first. If voice readback is unavailable, choose Review this conversation's documentation source.");
+                        $"Show Sessions and choose an Active conversation owned by this {AssistantName} instance. Finish any open source window first. If voice readback is unavailable, choose More session actions > What {AssistantName} uses to answer > Knowledge source....");
                 }
                 return;
             }
             if (disposed || !IsHostInputEligible) { return; }
-            var result = new SessionCommandResult("not-confirmed",
-                failureReason ?? "The cause is unknown. Resolve current questions or work and check app access and storage, "
-                    + "then inspect the original request and audit records before making a fresh request. "
-                    + "A change may already have been saved before its receipt failed; no rollback or automatic retry is claimed.");
-            ShowFailure("Session command not confirmed.", command.RequestForegroundTarget || originalForegroundReview is not null
-                ? result.Message : Encoding.UTF8.GetString(SessionCommandResult.Serialize(result)));
+            ShowFailure("Session command not confirmed.", failureReason ?? command.Operation switch
+            {
+                SessionCommandOperation.QueueClear => "Queue clear is no longer supported. Use queue list selected to review individual entries.",
+                SessionCommandOperation.QueueStatus or SessionCommandOperation.QueueList or SessionCommandOperation.QueuePauseStatus =>
+                    "I couldn't verify the queue. Check the conversation ID with session list, then use queue list <session-id>.",
+                SessionCommandOperation.TaskStatus or SessionCommandOperation.TaskInspect =>
+                    "I couldn't verify this task. Choose the conversation in Sessions and use session inspect selected to check the current task numbers.",
+                SessionCommandOperation.History or SessionCommandOperation.HistoryGet or SessionCommandOperation.HistorySearch =>
+                    "I couldn't verify this history page. Check the session ID with session list and start with a fresh page, for example session history <session-id> limit 5.",
+                _ => "The cause is unknown. A change may already have been saved; no rollback is guaranteed. "
+                    + "Check the original request and audit records, then use session list to check the current details before making another request.",
+            });
         }
         finally
         {

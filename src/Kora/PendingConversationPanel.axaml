@@ -19,7 +19,7 @@
       </ListBox.ItemTemplate>
     </controls:ScrollableListBox>
     <WrapPanel>
-      <Button x:Name="RefreshPending" Content="Refresh" IsEnabled="{Binding CanRefreshPendingConversation}" />
+      <Button x:Name="RefreshPending" Content="Refresh" IsVisible="{Binding ShowsPendingRefresh}" IsEnabled="{Binding CanRefreshPendingConversation}" />
       <Button x:Name="CancelPending" Content="Cancel selected request" IsVisible="{Binding HasWaitingMessages}" IsEnabled="{Binding CanCancelPendingConversation}"
           AutomationProperties.HelpText="Deliberately cancels only this exact pending request before provider dispatch, preserving its submitted history. Running work is not cancelled." />
       <Button x:Name="ResumePending" Content="Resume after a problem" IsVisible="{Binding CanResumePendingConversation}" IsEnabled="{Binding CanResumePendingConversation}"

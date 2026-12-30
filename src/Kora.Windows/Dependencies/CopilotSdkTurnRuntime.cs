@@ -1,10 +1,12 @@
 using System.Text;
 using System.Text.Json;
 using Microsoft.Copilot;
+using Kora.Core.Authorization.SessionPermission;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Providers;
 using Kora.Core.Screen;
+using Kora.Core.Storage;
 using Kora.Core.Tools;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -16,6 +18,7 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
     IModelVisionCapability, IAsyncDisposable
 {
     private readonly ICopilotExecutionAccountSource accounts;
+    private readonly ISessionPermissionStore permissions;
     private readonly TimeProvider time;
     private readonly ILogger<CopilotSdkTurnRuntime> logger;
     private readonly Func<CopilotClientOptions, ICopilotSdkClient> createClient;
@@ -27,6 +30,7 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
     private bool disposed;
     private VisionTurn? visionTurn;
     private ToolTurn? toolTurn;
+    private enum RpcOperation { Start, Authenticate, ListModels, CreateSession, ConfirmContext, Send }
     public bool IsQuiescent => Volatile.Read(ref occupied) == 0;
 
     /// <summary>Vision observed from the exact selected model of the running turn; other or finished turns report none.</summary>
@@ -34,14 +38,16 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
         ValueTask.FromResult(Volatile.Read(ref occupied) != 0 && Volatile.Read(ref visionTurn) is { } observed
             && ReferenceEquals(observed.Turn, provenance) && observed.Profile == profile);
 
-    public CopilotSdkTurnRuntime(ICopilotExecutionAccountSource accounts, TimeProvider time, ILogger<CopilotSdkTurnRuntime> logger)
-        : this(accounts, time, logger, options => new CopilotSdkClient(options)) { }
+    public CopilotSdkTurnRuntime(ICopilotExecutionAccountSource accounts, ISessionPermissionStore permissions,
+        TimeProvider time, ILogger<CopilotSdkTurnRuntime> logger)
+        : this(accounts, permissions, time, logger, options => new CopilotSdkClient(options)) { }
 
-    internal CopilotSdkTurnRuntime(ICopilotExecutionAccountSource accounts, TimeProvider time,
+    internal CopilotSdkTurnRuntime(ICopilotExecutionAccountSource accounts, ISessionPermissionStore permissions, TimeProvider time,
         ILogger<CopilotSdkTurnRuntime> logger, Func<CopilotClientOptions, ICopilotSdkClient> createClient,
         Func<HttpMessageHandler>? createTransport = null)
     {
         this.accounts = accounts;
+        this.permissions = permissions;
         this.time = time;
         this.logger = logger;
         this.createClient = createClient;
@@ -50,25 +56,28 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
 
 #pragma warning disable MCPSDK001 // Pinned SDK final-request interception; the unsupported transport paths remain explicitly denied.
     public Task<CopilotTurnReply> RunAsync(ModelTurnProvenance provenance, ProviderProfileTuple profile,
-        ReadOnlyMemory<byte> context, Func<string, string, CancellationToken, ValueTask<CapabilityReply>> invokeTool,
+        ReadOnlyMemory<byte> context, Func<CancellationToken, ValueTask<bool>> current,
+        Func<string, string, CancellationToken, ValueTask<CapabilityReply>> invokeTool,
         Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admitTransmission, CancellationToken cancellationToken) =>
-        RunCoreAsync(provenance, profile, context, invokeTool, admitTransmission, null, cancellationToken);
+        RunCoreAsync(provenance, profile, context, current, invokeTool, admitTransmission, null, cancellationToken);
 
     public Task<CopilotTurnReply> RunWithAnswerAsync(ModelTurnProvenance provenance, ProviderProfileTuple profile,
-        ReadOnlyMemory<byte> context, Func<string, string, CancellationToken, ValueTask<CapabilityReply>> invokeTool,
+        ReadOnlyMemory<byte> context, Func<CancellationToken, ValueTask<bool>> current,
+        Func<string, string, CancellationToken, ValueTask<CapabilityReply>> invokeTool,
         Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admitTransmission,
         Func<ModelAnswerUpdate, CancellationToken, ValueTask> publish, CancellationToken cancellationToken) =>
-        RunCoreAsync(provenance, profile, context, invokeTool, admitTransmission, publish, cancellationToken);
+        RunCoreAsync(provenance, profile, context, current, invokeTool, admitTransmission, publish, cancellationToken);
 
     private async Task<CopilotTurnReply> RunCoreAsync(ModelTurnProvenance provenance, ProviderProfileTuple profile,
-        ReadOnlyMemory<byte> context, Func<string, string, CancellationToken, ValueTask<CapabilityReply>> invokeTool,
+        ReadOnlyMemory<byte> context, Func<CancellationToken, ValueTask<bool>> authorityCurrent,
+        Func<string, string, CancellationToken, ValueTask<CapabilityReply>> invokeTool,
         Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admitTransmission,
         Func<ModelAnswerUpdate, CancellationToken, ValueTask>? publish, CancellationToken cancellationToken,
-        CopilotCustomizationSelection? selection = null,
-        Func<CancellationToken, ValueTask<bool>>? sourceCurrent = null)
+        CopilotCustomizationSelection? selection = null)
     {
         ArgumentNullException.ThrowIfNull(provenance);
         ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(authorityCurrent);
         ArgumentNullException.ThrowIfNull(invokeTool);
         ArgumentNullException.ThrowIfNull(admitTransmission);
         ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed), this);
@@ -108,6 +117,7 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
         CopilotFinalRequestHandler? requestHandler = null;
         CopilotSelectedSkillProvider? selectedSkills = null;
         CopilotTurnReply result;
+        var operation = RpcOperation.Start;
         try
         {
             var account = await accounts.ResolveAsync(profile, callbacks.Token).ConfigureAwait(false);
@@ -126,8 +136,7 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                 bool Live() => !Volatile.Read(ref disposed) && Volatile.Read(ref live) != 0 && !callbacks.IsCancellationRequested
                     && account.ExpiresAt > time.GetUtcNow();
                 async ValueTask<bool> SelectionCurrent(CancellationToken token) =>
-                    Live() && (selection is null || sourceCurrent is not null
-                        && await sourceCurrent(token).ConfigureAwait(false) && Live());
+                    Live() && (selection is null || await authorityCurrent(token).ConfigureAwait(false) && Live());
                 requestHandler = new CopilotFinalRequestHandler(http, provenance, profile, sessionId, Live,
                     async (transmission, token) =>
                     {
@@ -142,7 +151,8 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                             && await SelectionCurrent(token).ConfigureAwait(false);
                         callbackActivity.Complete(admitted ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
                         return admitted;
-                    }, callbacks.Token);
+                    }, callbacks.Token, startupCurrent: StartupCheck(provenance, authorityCurrent, Live, () => account))
+                { StartupFailure = status => CatalogueReadFailed(logger, (int)status) };
                 client = createClient(new()
                 {
                     Mode = CopilotClientMode.Empty,
@@ -159,6 +169,7 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                         Capabilities = new() { Sqlite = true, Binary = true } },
                 });
                 unreleasedClient = client;
+                operation = RpcOperation.Authenticate;
                 var authenticated = await client.AuthenticateAsync(callbacks.Token).ConfigureAwait(false);
                 if (!authenticated.IsAuthenticated || !string.Equals(authenticated.Login, account.Login, StringComparison.Ordinal)
                     || authenticated.AuthType is not ("token" or "env")
@@ -168,6 +179,7 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                 }
                 else
                 {
+                    operation = RpcOperation.ListModels;
                     var models = await client.ModelsAsync(callbacks.Token).ConfigureAwait(false);
                     var model = models.SingleOrDefault(item => string.Equals(item.Id, profile.Model.Value, StringComparison.Ordinal));
                     if (AdmitModel(model, profile) is not { } contextOption)
@@ -182,7 +194,8 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                         var imageAdmission = requestHandler;
                         var functions = toolContext.Tools.Select(descriptor =>
                         {
-                            var name = "kora_" + descriptor.Id.Replace('.', '_');
+                            var isNotification = string.Equals(descriptor.Id, NotifyUserTool.Id, StringComparison.Ordinal);
+                            var name = isNotification ? descriptor.Id : "kora_" + descriptor.Id.Replace('.', '_');
                             return CopilotTool.DefineTool(async Task<object> (string input, ToolInvocation invocation, CancellationToken token) =>
                             {
                                 using var lease = drain.Enter();
@@ -217,7 +230,9 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                             }, new() { SkipPermission = true }, new()
                             {
                                 Name = name, MarshalResult = MarshalToolResult,
-                                Description = ScreenTools.FindExact(descriptor.Id) is not null ? ScreenTools.Description(descriptor.Id) : null,
+                                Description = isNotification ? NotifyUserTool.Policy
+                                    : string.Equals(descriptor.Id, SurfaceVisibilityTool.Id, StringComparison.Ordinal) ? SurfaceVisibilityTool.Policy
+                                    : ScreenTools.FindExact(descriptor.Id) is not null ? ScreenTools.Description(descriptor.Id) : null,
                             });
                         }).ToArray();
                         var configuration = CreateSessionConfiguration(account, sessionId, files, functions, contextOption);
@@ -232,7 +247,9 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                                 drain.Enter, continuation, callbacks.Token);
                         }
                         configuration.Events.Streaming = publish is not null;
+                        operation = RpcOperation.CreateSession;
                         session = await client.CreateAsync(configuration, callbacks.Token).ConfigureAwait(false);
+                        operation = RpcOperation.ConfirmContext;
                         if (!string.Equals(session.SessionId, sessionId, StringComparison.Ordinal)
                             || !await SelectionCurrent(callbacks.Token).ConfigureAwait(false))
                         {
@@ -244,6 +261,7 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                         }
                         else
                         {
+                            await requestHandler.FinishStartupAsync().ConfigureAwait(false);
                             // Human transmission review shares the host deadline; the SDK's default 60-second wait must not truncate it.
                             var previous = (ModelAnswerUpdate?)null;
                             async ValueTask Publish(int segment, string answer, CancellationToken token)
@@ -263,6 +281,7 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                                 callbackActivity.Complete(HostOperationOutcome.Completed);
                             }
                             var prompt = new UTF8Encoding(false, true).GetString(context.Span);
+                            operation = RpcOperation.Send;
                             pending = publish is null
                                 ? session.SendAsync(prompt, Timeout.InfiniteTimeSpan, callbacks.Token)
                                 : session.SendWithAnswerAsync(prompt, Timeout.InfiniteTimeSpan, Publish, callbacks.Token);
@@ -288,6 +307,19 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
             activity.Complete(HostOperationOutcome.Cancelled);
             result = new(ModelTurnOutcome.Cancelled);
         }
+        catch (RemoteRpcException exception)
+        {
+            RpcFailed(logger, operation, exception.ErrorCode);
+            callbacks.Token.ThrowIfCancellationRequested();
+            result = requestHandler is { Denied: true, ModelCalls: 0 } ? new(ModelTurnOutcome.DeniedEgress)
+                : operation == RpcOperation.Send ? new(ModelTurnOutcome.Unknown)
+                : new(ModelTurnOutcome.Unavailable) { Reason = ModelTurnReason.CopilotSessionUnavailable };
+        }
+        catch (InvalidOperationException exception) when (ReferenceEquals(pending?.Exception?.InnerException, exception))
+        {
+            callbacks.Token.ThrowIfCancellationRequested();
+            result = new(SessionFailure(requestHandler!, exception));
+        }
         catch (Exception exception) when (requestHandler?.Denied == true)
         {
             TransmissionDenied(logger, exception.GetType().Name);
@@ -298,12 +330,13 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
         {
             LateOutputDiscarded(logger, exception.GetType().Name);
             activity.Complete(HostOperationOutcome.Failed);
-            result = new(ModelTurnOutcome.Unknown);
+            result = new(ModelTurnOutcome.Unknown) { Reason = ModelTurnReason.InvalidProviderResponse };
         }
         finally
         {
             Volatile.Write(ref visionTurn, null);
             Volatile.Write(ref live, 0);
+            var startup = requestHandler?.CloseStartupAsync() ?? Task.CompletedTask;
             var drained = drain.Close();
             var cancellationCompleted = false;
             try
@@ -315,6 +348,7 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                 }
                 finally
                 {
+                    await startup.ConfigureAwait(false);
                     if (client is not null)
                     {
                         await client.StopAsync().ConfigureAwait(false);
@@ -342,6 +376,7 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                 if (stopped) { Volatile.Write(ref occupied, 0); }
                 else { Volatile.Write(ref stopFailed, true); StopUnconfirmed(logger); }
                 if (!stopped || !cancellationCompleted) { activity.Complete(HostOperationOutcome.Failed); }
+                if (requestHandler is { Denied: true }) { RequestBlocked(logger, requestHandler.FirstRefusal, requestHandler.ModelCalls); }
             }
         }
         var tokenUsage = session?.GetTokenUsage(requestHandler?.ModelCalls ?? 0);
@@ -351,8 +386,46 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
             tokenUsage.Validate();
         }
         activity.Complete(result.Outcome == ModelTurnOutcome.Succeeded ? HostOperationOutcome.Completed
-            : result.Outcome == ModelTurnOutcome.Cancelled ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
+            : result.Outcome == ModelTurnOutcome.Cancelled ? HostOperationOutcome.Cancelled
+            : result.Outcome == ModelTurnOutcome.Unknown ? HostOperationOutcome.Unknown : HostOperationOutcome.Failed);
         return result with { TokenUsage = tokenUsage };
+    }
+
+    // SendAndWaitAsync wraps completion RPC errors and can also report a session abort without an inner RPC.
+    // Only classify the owned send task's failure, never another exception from host admission or cleanup.
+    private ModelTurnOutcome SessionFailure(CopilotFinalRequestHandler handler, InvalidOperationException exception)
+    {
+        if (exception.InnerException is RemoteRpcException rpc) { RpcFailed(logger, RpcOperation.Send, rpc.ErrorCode); }
+        return handler is { Denied: true, ModelCalls: 0 } ? ModelTurnOutcome.DeniedEgress : ModelTurnOutcome.Unknown;
+    }
+
+    private Func<CancellationToken, ValueTask<bool>> StartupCheck(ModelTurnProvenance provenance,
+        Func<CancellationToken, ValueTask<bool>> current, Func<bool> live, Func<CopilotExecutionAccount?> account)
+    {
+        var issuer = HostActivity.RequireCurrent();
+        var continuation = HostActivity.CaptureContinuation(HostActivityLayer.Windows, HostOperation.Policy);
+        SessionPermissionPolicy? captured = null;
+        bool Active() => live() && ReferenceEquals(issuer.Request, provenance.Request)
+            && !issuer.Activity!.IsStopped && issuer.Outcome == HostOperationOutcome.Unknown;
+        async ValueTask<bool> PermissionCurrentAsync(CancellationToken token)
+        {
+            var policy = await permissions.ReadSessionPermissionAsync(provenance.Request.SessionId, token).ConfigureAwait(false);
+            if (policy.SessionId != provenance.Request.SessionId || policy.Generation.Value <= 0
+                || policy.Revision.Value <= 0 || !Enum.IsDefined(policy.Level)) { return false; }
+            // A startup read is never an automatic approval. Pin the first observed revision only for this phase.
+            return Interlocked.CompareExchange(ref captured, policy, null) is not { } prior || prior == policy;
+        }
+        return async token =>
+        {
+            using var activity = continuation();
+            var admitted = Active() && account() is { } expected && await PermissionCurrentAsync(token).ConfigureAwait(false)
+                && Active() && await current(token).ConfigureAwait(false)
+                && Active() && ReferenceEquals(await accounts.ResolveAsync(expected.Profile, token).ConfigureAwait(false), expected)
+                && Active() && await PermissionCurrentAsync(token).ConfigureAwait(false)
+                && Active() && await current(token).ConfigureAwait(false) && Active();
+            activity.Complete(admitted ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
+            return admitted;
+        };
     }
 
     /// <summary>
@@ -404,7 +477,7 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
             CreateSessionFsProvider = _ => files,
         },
         Skills = new() { Enabled = false, IncludedBuiltinSkills = [], Directories = [] },
-        GitHub = new() { TelemetryEnabled = false },
+        GitHub = new() { TelemetryEnabled = false, Capi = new() { EnableWebSocketResponses = false } },
         Experiments = new() { EnableExperimentalMode = false },
         Filesystem = new() { TrackFileChanges = false, AdditionalDirectories = [] },
         Mcp = new() { Servers = new Dictionary<string, McpServerConfig>(StringComparer.Ordinal), DisabledServers = ["github"] },
@@ -443,7 +516,7 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
 
     private sealed record VisionTurn(ModelTurnProvenance Turn, ProviderProfileTuple Profile);
 
-    private sealed class CallbackDrain
+    internal sealed class CallbackDrain
     {
         private readonly Lock gate = new();
         private readonly TaskCompletionSource drained = new(TaskCreationOptions.RunContinuationsAsynchronously);

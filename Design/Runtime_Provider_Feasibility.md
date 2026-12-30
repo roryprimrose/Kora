@@ -81,7 +81,7 @@ are met. This cleanup retires no runtime experiment or qualification gate.
 ### Maintained external MCP SDK boundary
 
 The Windows [external client](../src/Kora.Windows/Mcp/McpHttpConnection.Sdk.cs)
-uses official `ModelContextProtocol.Core` 2.4.0 for initialization, correlation,
+uses official `ModelContextProtocol.Core` 2.5.0 for initialization, correlation,
 page requests, tools, resources and prompt retrieval. Core exposes
 [typed connection operations](../src/Kora.Core/Mcp/IMcpConnection.cs);
 Application no longer constructs external JSON-RPC requests or assigns IDs.
@@ -140,7 +140,7 @@ then the winget portable package folder), never PATH, environment overrides or a
 user path. A candidate is admitted only on a fixed volume without reparse
 ancestors, with cached Authenticode trust and leaf publisher exactly
 `GitHub, Inc.` (no thumbprint pin, because Trusted Signing leaves rotate), and a
-1.x product version at least the SDK's declared 1.0.114. It holds the file
+1.x product version at least the SDK's declared 1.0.129. It holds the file
 read-only, re-verifies file identity before reuse, and allocates private runtime
 directories. The SDK protocol handshake still gates first use. Missing, untrusted
 or unsupported runtimes fail closed with install/update guidance and nothing is
@@ -200,6 +200,15 @@ forwards only a read-only HTTPS `GET` of `/meta` or `/models` on a Copilot API
 host. Every other runtime request, including all inference, is refused and logged
 with only its method, host and failed check.
 
+The SDK's model request handler is client-global. Both hosted answer paths
+install it before authentication and model listing, not just for inference.
+The [turn startup exception](Security_Data_Flows.md#copilot-turn-startup)
+allows the same bounded metadata and catalogue reads for a user-initiated
+turn only, then closes before the first model send. The
+[plan-specific inference origins](Decision_Register.md#copilot-plan-specific-inference-origins---2026-12-30)
+are separately approved for the two model POST paths. Neither approval
+establishes live provider qualification.
+
 ### Explicit native Ollama live evaluation
 
 Removed 2026-12-04. Local answers use the installed Ollama model chosen for the
@@ -209,13 +218,16 @@ and are labelled for the user to check; see
 
 ### Current Copilot SDK compatibility - 2026-11-25
 
-The Windows boundary now uses released `Microsoft.Copilot.SDK` **2.0.1**
+The Windows boundary uses released `Microsoft.Copilot.SDK` **2.0.16**
 (`Microsoft.Copilot` namespace), as pinned in
 [central packages](../Directory.Packages.props). The obtained package's
 `CopilotClient.MinProtocolVersion` is **4** and its packaged
-`CopilotCliVersion` is **1.0.114**. Its MIT nuspec identifies
+`CopilotCliVersion` is **1.0.129**. This selects the SDK's runtime distribution asset;
+using it as the minimum supported 1.x product version is Kora policy, not a
+claim that the SDK rejects every older CLI. Keep the locator floor, boundary
+tests and setup guidance aligned when the SDK changes. Its MIT nuspec identifies
 `github/copilot-agent-runtime` commit
-`780b7b259392066ad0494a65114a9200a5a3234d`. These are package metadata,
+`ecf8083e4444723d3ae0452d5424effe97e0645c`. These are package metadata,
 not proof that an installed executable is compatible, trusted or qualified,
 or that any account/model is admitted. Historical protocol-3 evidence below
 does not qualify these new bytes.
@@ -253,8 +265,13 @@ physical join; no stop acknowledgment or cancelled await proves quiescence.
 rejects nonempty event `AgentId` and foreign/missing message IDs, but cannot
 independently inspect an unprojected legacy wire field. Do not equate this
 typed check with the older tool-origin check or all-path runtime qualification.
-The actual final-request gate still rejects parent-agent requests and
-WebSockets; provisional prefixes remain volatile and must agree with the
+Kora sets `GitHub.Capi.EnableWebSocketResponses=false` before session creation
+so models that advertise WebSocket Responses use the reviewed HTTP path from
+the outset. The final-request gate still rejects parent-agent requests and
+WebSockets. An SDK send task that faults with a wrapped completion error or
+session abort is treated as unknown unless the gate denied it before any model
+call. The host joins the transport before recording the outcome and never
+replays the request. Provisional prefixes remain volatile and must agree with the
 validated final answer. Deterministic SDK-seam tests are implementation
 evidence only. Compatible installed-runtime setup, current account/model
 admission and every source/retention/transmission decision remain independent
@@ -265,6 +282,20 @@ admission and every source/retention/transmission decision remain independent
 The [Windows tool-turn lease](../src/Kora.Windows/Dependencies/CopilotSdkTurnRuntime.Tools.cs) implements [the canonical host-loop contract](../src/Kora.Core/Dependencies/ICopilotToolTurnRuntime.cs) without sending at open. It buffers each physical response and holds the complete matched callback batch; only the next canonical host request can supply results. SDK callbacks execute no host tools.
 
 The [wire projection](../src/Kora.Windows/Dependencies/CopilotToolTransport.cs) accepts bounded chat-completion JSON/SSE and completed Responses JSON/SSE. Unsupported or incomplete shapes, foreign callbacks, changed call IDs/results and budget overflow fail closed. Every physical request passes the [existing final-send gate](../src/Kora.Windows/Dependencies/CopilotFinalRequestHandler.cs); account identity remains stable throughout the lease.
+
+The complete HTTP body is bounded to 262,144 bytes, including SSE event
+framing. For `/responses`, charge the greater of the complete native terminal
+`output` array in UTF-8 and the validated canonical message against the
+remaining 4,096-byte turn budget. This counts reasoning items, tool arguments
+and answer text, not duplicated stream updates or outer metadata. Reasoning
+items cannot supply an answer, a tool or authority. Chat completions still
+charge the complete native body. A Responses stream must contain one valid
+`response.completed` event. It may end with a single `data: [DONE]` marker,
+never another data event. The final SDK answer must match the complete
+validated text, including any optional session title frame, before display
+and title are separated. Only a new host round may send again. On failure
+the host reports the first POST's HTTP status (if known) and a closed
+`Stage` category, never response text, headers or reasoning.
 
 [Deterministic seam regressions](../tests/Kora.Windows.IntegrationTests/Dependencies/CopilotSdkTurnRuntimeTests.Tools.cs) cover complete batches, clarification, denial, account loss and joined cancellation/disposal. This is not pinned-runtime scheduling/hold-duration proof or measured-budget enablement.
 [Settings and retry routing](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs) admits buffered tools through the [composed exact signed-in profile source](../src/Kora/ProviderProfileComposition.cs), as approved by [D13](Decision_Register.md#signed-in-copilot-conversation-tool-admission---2026-12-05-d13).
@@ -567,6 +598,8 @@ uses typed message/response mapping with the shared physical host gate. The
 [final request handler](../src/Kora.Windows/Dependencies/OllamaSdkRequestHandler.cs)
 adds mandatory `truncate=false`/`shift=false` controls missing from the package,
 rejects extra options/headers, and strips only empty SDK header/options objects.
+Only after verifying the selected model's metadata can the host add the
+[bounded ordinary chat context option](Local_Inference.md#native-tool-message-transport-boundary).
 Strict raw response validation runs before SDK decoding, so permissive field
 handling, generated defaults and response normalization cannot admit an answer.
 SDK and raw text must agree exactly; only observed raw usage is reported.

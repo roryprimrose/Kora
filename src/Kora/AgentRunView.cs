@@ -15,7 +15,7 @@ internal sealed partial class AgentRunView : UserControl, IDisposable
     internal event EventHandler? PresentationLost;
     internal ReviewContentsLink ContentsLink { get; } = new();
     internal TextBox Source { get; } = new() { PlaceholderText = "Full path to an existing user-owned .agent.md file", IsUndoEnabled = false };
-    internal TextBox Input { get; } = new() { AcceptsReturn = true, Height = 90, IsUndoEnabled = false };
+    internal TextBox Input { get; } = new() { AcceptsReturn = true, MinHeight = 44, MaxHeight = 90, IsUndoEnabled = false };
     internal TextBox Recommendation { get; } = new() { IsReadOnly = true, AcceptsReturn = true, Height = 110, IsUndoEnabled = false, IsVisible = false };
     internal ComboBox RecommendedSources { get; } = new() { HorizontalAlignment = HorizontalAlignment.Stretch, IsVisible = false };
     internal ComboBox Targets { get; } = new() { HorizontalAlignment = HorizontalAlignment.Stretch };

@@ -48,9 +48,11 @@ public sealed partial class MainViewModel
         internal Func<bool> SkillQuestionEligible { get; init; } = static () => false;
     }
 
-    public string ManualCallConfigurationStatus => manualCallControl is null
+    public bool HasManualCallControl => manualCallControl is not null;
+    public string ManualCallConfigurationStatus => !HasManualCallControl
         ? "Manual call controls are unavailable. Call protections remain active."
         : CallStateStatus;
+    public string ManualCallSettingsStatus => HasManualCallControl ? CallManualStatus : ManualCallConfigurationStatus;
     public Kora.Application.Infrastructure.AsyncCommand GetManualCallStatusCommand { get; }
     public Kora.Application.Infrastructure.AsyncCommand ResetManualCallCommand { get; }
 
@@ -342,6 +344,7 @@ public sealed partial class MainViewModel
                 OnPropertyChanged(nameof(AreSpokenApprovalsAllowedDuringCalls));
                 OnPropertyChanged(nameof(IsManualCallActive));
                 OnPropertyChanged(nameof(CallManualStatus));
+                OnPropertyChanged(nameof(ManualCallSettingsStatus));
                 OnPropertyChanged(nameof(ManualCallConfigurationStatus));
                 OnPropertyChanged(nameof(CallPolicyRevision));
                 OnPropertyChanged(nameof(AutomaticCallState));

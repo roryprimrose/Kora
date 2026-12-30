@@ -14,6 +14,18 @@ public sealed partial class SessionConversationService
     private readonly Dictionary<HostId<SessionIdentity>, ConversationCancellationLease> runningConversations = [];
     public event Action<ConversationExecutionStatus>? RunningConversationChanged;
 
+    public bool IsConversationWorking(SessionWorkspaceEntry entry)
+    {
+        if (!access.CanInspect || !entry.Authority.IsActive) { return false; }
+        lock (cancellationGate)
+        {
+            return runningConversations.TryGetValue(entry.Authority.SessionId, out var lease)
+                && lease.Target.Generation == entry.Authority.Generation
+                && lease.Status.Phase is ConversationExecutionPhase.Waiting or ConversationExecutionPhase.Running
+                    or ConversationExecutionPhase.Cancelling or ConversationExecutionPhase.Completing;
+        }
+    }
+
     public async Task<ConversationExecutionStatus?> ReadRunningConversationAsync(SessionWorkspaceEntry target,
         Func<bool> admitted, CancellationToken token)
     {
@@ -46,7 +58,8 @@ public sealed partial class SessionConversationService
     }
 
     private async Task<ConversationExecutionStatus> CancelRunningLeaseAsync(ConversationCancellationLease running,
-        ConversationCancellationTarget target, Func<bool> admitted, RequestOrigin origin, CancellationToken token)
+        ConversationCancellationTarget target, Func<bool> admitted, RequestOrigin origin, CancellationToken token,
+        SessionWorkspaceEntry? expectedSession = null)
     {
         var revision = access.ControlRevision;
         bool Live() => access.CanControl && access.ControlRevision == revision && admitted();
@@ -71,7 +84,8 @@ public sealed partial class SessionConversationService
                 var session = await store.ReadMetadataAsync(target.Request.SessionId, token).ConfigureAwait(false);
                 var task = await store.ReadTaskAsync(target.Request.SessionId, target.Request.TaskId, token).ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
-                if (!Current() || session.Authority.SessionId != target.Request.SessionId || !session.Authority.IsActive
+                if (!Current() || expectedSession is not null && session != expectedSession
+                    || session.Authority.SessionId != target.Request.SessionId || !session.Authority.IsActive
                     || session.Authority.Generation != target.Generation || task is null || !task.CurrentSource
                     || task.Generation != target.Generation || task.Task.Request != target.Request
                     || task.Task.Revision != target.TaskRevision

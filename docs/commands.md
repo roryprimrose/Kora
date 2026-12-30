@@ -44,7 +44,12 @@ without `/` or your assistant name, with or without an AI model. For example,
 `help`, `stop`, `stop listening`, `open setup` and `lock the machine` run their
 existing commands. Commands with effects keep their existing reviews and
 confirmations; type ordinary messages carefully. `/` and assistant-name commands
-still work. Kora keeps command replies in that session.
+still work. Kora keeps ordinary command replies in that session. [Automation reviews](#manage-automations) are temporary.
+
+You can ask **What can you do?** in a new session without choosing a model.
+If Kora can't confirm the help reply, reopen the session and check for it
+before asking again. For commands that can change something, also check the
+affected item before repeating the command.
 
 Only the complete phrase or alias matches; words inside a longer message do not
 become commands. Other text is sent to the session's model. If no model is on or
@@ -68,6 +73,28 @@ use native lists or readable-name routes elsewhere.
 [window and application tasks](commands-window-tasks.md),
 [settings and guidance tasks](commands-settings-tasks.md), and
 [information, system, model and skill tasks](commands-tasks.md).
+
+## Manage automations
+
+Outside a protected call, type one command in an active chat and choose **Send**. For voice, say your configured assistant name first, for example `Kora, list automations`. Dictating into the message box isn't a voice command.
+
+Use your PC's local time and include `am` or `pm`. For a different time zone or a specific future date, use [Workbench > Automations](sessions-window.md#schedule-a-prompt-with-automations).
+
+- `Remind me in 30 minutes to call John` asks Kora to remind you, not to make the call.
+- `Check builds at 2:30pm today` schedules one run if that time is still ahead.
+- `Check builds at 9:00am on weekdays` schedules Monday to Friday.
+- `Check builds at 3:00am every day` includes weekends.
+
+New automations use the active chat's model, or the new chat default if there's no active chat when you speak. Use `List automations` to find the exact saved name. For an automation named **Builds**, use:
+
+- `Edit automation Builds to Check tests at 9am on weekdays` to replace the prompt and schedule for future runs.
+- `Pause automation Builds` or `Resume automation Builds` to stop or restart future runs.
+- `Skip automation Builds` to skip the run shown in the review, or `Run automation Builds now` to request a run now.
+- `Delete automation Builds` to remove the automation without deleting its sessions.
+
+For each change, check the action, exact prompt, time and model. Within two minutes, use `Confirm automation` to apply it or `Cancel automation` to discard the review. Stay in the same chat and use the same input method. For voice, wait for the full readback, then say `Kora, confirm automation` or `Kora, cancel automation`. If Kora can't read it aloud, start again with **Send**.
+
+If `What did I miss?` lists a question as item 1, use `Open question 1` to open it in its original session. Opening it doesn't answer the question or approve anything.
 
 ## Find a setting
 
@@ -100,7 +127,7 @@ In a session's message box, start with your assistant name, for example `Kora, s
 - `show setting settings.speech-audio.output.windows-rate`
 - `show settings.appearance.presence.show`
 - `show settings for Reduced motion`
-- `view setting reading text size`
+- `view setting app text size` (also `view setting reading text size`)
 - `open setting playback volume`
 
 For activated voice, use the same command after your current assistant name.

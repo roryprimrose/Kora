@@ -114,10 +114,6 @@ public sealed class CompactSessionControllerTests
             controller.OpenCompact();
             compactOpens.Should().Be(2);
             compact!.DataContext.Should().BeSameAs(model);
-            var newRequests = 0;
-            controller.OpenNewRequest = () => newRequests++;
-            compact.FindControl<Button>("NewRequest")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            newRequests.Should().Be(1);
             model.ComposerBody.Should().Be("same native buffer, no duplicate state");
             await Task.Run(fixture.AdvanceLifecycleTargetAsync);
             workspace.IsVisible.Should().BeTrue();

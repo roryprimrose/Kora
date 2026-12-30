@@ -1,5 +1,9 @@
+using System.Diagnostics;
+
 using Avalonia;
 using Avalonia.Automation;
+using Avalonia.Automation.Peers;
+using Avalonia.Automation.Provider;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -107,6 +111,135 @@ public sealed class EvidenceRecordActionsTests
             }
         });
 
+    [Fact]
+    public Task AuditLogsKeyboardRouteIsTheRowMenuAndReadsTheInvokedRow() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var listener = WindowsDailyEvidenceReaderTests.Listen();
+            var trace = new TraceSnapshot(new string('a', 32), new string('b', 16), null,
+                ActivityTraceFlags.Recorded, "Kora.Application", "1", "session.request", ActivityKind.Internal);
+            var first = Record("Other event") with
+            {
+                Reference = new(EvidenceSource.AuthorityAudit, new(Guid.NewGuid())),
+                Audit = Audit(SecurityAuditOutcome.Succeeded),
+            };
+            var target = Record("Invoked event") with
+            {
+                Reference = new(EvidenceSource.AuthorityAudit, new(Guid.NewGuid())),
+                Audit = Audit(SecurityAuditOutcome.Succeeded),
+                Trace = trace,
+            };
+            var reader = new Reader([first, target]);
+            var model = new EvidenceViewModel(WindowsDailyEvidenceReaderTests.Service(reader), () => true,
+                NullLogger<EvidenceViewModel>.Instance, initialSource: EvidenceSource.AuthorityAudit);
+            var window = new EvidenceWindow(model) { Width = 390, Height = 520 };
+            window.Show();
+            try
+            {
+                await model.SearchAsync();
+                var list = window.FindControl<ListBox>("Records")!;
+                list.SelectedItem = first;
+                window.UpdateLayout();
+                var firstRow = list.ContainerFromItem(first)!;
+                firstRow.GetVisualDescendants().OfType<Button>().Should()
+                    .NotContain(button => string.Equals(button.Name, "RecordLogs", StringComparison.Ordinal));
+                Open(window, firstRow, "shift-f10");
+                firstRow.ContextMenu!.Items.OfType<MenuItem>().Select(item => item.Header).Should()
+                    .Contain("Copy details...").And.NotContain("View application logs");
+                firstRow.ContextMenu.Close();
+
+                var row = list.ContainerFromItem(target)!;
+                var logs = row.GetVisualDescendants().OfType<Button>().Single(button =>
+                    string.Equals(AutomationProperties.GetName(button), "View application logs", StringComparison.Ordinal));
+                row.Focus(NavigationMethod.Tab).Should().BeTrue();
+                window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                window.KeyRelease(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                logs.IsFocused.Should().BeFalse("Tab leaves the record list, so the icon is a pointer shortcut and the row menu is the keyboard route");
+
+                Open(window, row, "shift-f10");
+                var menu = row.ContextMenu!;
+                var items = menu.Items.OfType<MenuItem>().ToList();
+                items.Where(item => Equals(item.Header, "View application logs")).Should().ContainSingle();
+                var logsItem = items.Single(item => Equals(item.Header, "View application logs"));
+                reader.Calls.Should().Be(1, "opening the row menu does not read additional records");
+                list.SelectedItem.Should().BeSameAs(first, "opening the menu does not select the row");
+                for (var presses = 0; !logsItem.IsSelected && presses <= items.Count; presses++)
+                {
+                    window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+                    window.KeyRelease(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+                }
+                logsItem.IsSelected.Should().BeTrue("arrow keys move through the open row menu to the logs item");
+                menu.IsOpen.Should().BeTrue();
+                reader.Calls.Should().Be(1, "moving through the menu does not run any item");
+                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+                window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+                await window.View.RecordActionOperation;
+
+                reader.Calls.Should().Be(2);
+                reader.LastQuery.Should().BeEquivalentTo(new { Source = EvidenceSource.All, target.Host!.SessionId, trace.TraceId, trace.SpanId });
+                model.DestinationTitle.Should().Be("Application logs");
+                window.FindControl<Button>("Back")!.IsFocused.Should().BeTrue();
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
+    public Task RecordRowsAnnounceAConciseSafeNameInsteadOfTheSerializedRecord() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var listener = WindowsDailyEvidenceReaderTests.Listen();
+            var denied = Record("Denied change") with { Audit = Audit(SecurityAuditOutcome.Denied) };
+            var warning = Record("Disk check finished") with { Level = "Warning" };
+            var repeat = warning with { Reference = new(EvidenceSource.Log, new(Guid.NewGuid())),
+                CommittedUtc = warning.CommittedUtc!.Value.AddHours(-2) };
+            var records = new[] { denied, warning, repeat };
+            var serialized = records.Select(record => record.ToString()).ToArray();
+            var reader = new Reader(records);
+            var model = Model(reader);
+            var window = new EvidenceWindow(model) { Width = 1000, Height = 900 };
+            window.Show();
+            try
+            {
+                await model.SearchAsync();
+                window.UpdateLayout();
+                var list = window.FindControl<ListBox>("Records")!;
+                var names = new List<string>();
+                foreach (var record in records)
+                {
+                    var row = (ListBoxItem)list.ContainerFromItem(record)!;
+                    var peer = ControlAutomationPeer.CreatePeerForElement(row)!;
+                    var name = peer.GetName();
+                    name.Should().Be(ActivityDisplay.RowName(record, model.RecordStatement(record), starting: false));
+                    name.Should().Contain(ActivityDisplay.Result(record)).And.Contain(ActivityDisplay.Time(record))
+                        .And.NotContain(nameof(EvidenceRecord)).And.NotContain("{").And.NotContain("\n")
+                        .And.NotContain(record.Reference.Id.Value.ToString("D"))
+                        .And.NotContain(record.Host!.SessionId.Value.ToString("D"));
+                    name.Length.Should().BeLessThan(160, "the row name is a short summary, not the serialized record");
+                    row.GetVisualDescendants().Where(control => string.Equals(
+                        AutomationProperties.GetName(control), name, StringComparison.Ordinal))
+                        .Should().BeEmpty("the summary is announced once, on the row");
+                    names.Add(name);
+
+                    row.ClearValue(AutomationProperties.NameProperty);
+                    peer.GetName().Should().Contain(nameof(EvidenceRecord), "without a row name the peer falls back to the serialized record");
+                    AutomationProperties.SetName(row, name);
+
+                    peer.GetProvider<ISelectionItemProvider>()!.Select();
+                    list.SelectedItem.Should().BeSameAs(record, "the named row keeps its accessible selection action");
+                }
+                names.Should().OnlyHaveUniqueItems("rows with the same statement remain distinguishable by time");
+                names[0].Should().StartWith("A change to a conversation's AI settings was not allowed. Denied. ");
+
+                var repeatRow = list.ContainerFromItem(repeat)!;
+                Open(window, repeatRow, "shift-f10");
+                repeatRow.ContextMenu!.Items.OfType<MenuItem>().Select(item => item.Header).Should().Contain("Copy details...");
+                repeatRow.ContextMenu.Close();
+                records.Select(record => record.ToString()).Should().Equal(serialized, "presentation never changes the recorded evidence");
+                reader.Calls.Should().Be(1, "naming rows performs no additional reads");
+            }
+            finally { window.Close(); }
+        });
+
     [Theory]
     [InlineData("pointer")]
     [InlineData("shift-f10")]
@@ -124,6 +257,7 @@ public sealed class EvidenceRecordActionsTests
                 {
                     ["Password"] = new(EvidenceValueKind.Text, "private-secret"),
                     ["Recovery"] = new(EvidenceValueKind.Text, "untrusted recovery"),
+                    ["SecurityAudit"] = new(EvidenceValueKind.Boolean, "true"),
                 },
                 Scopes = [new Dictionary<string, EvidenceValue>(StringComparer.Ordinal)
                 { ["Path"] = new(EvidenceValueKind.Text, "private-path") }],
@@ -162,7 +296,8 @@ public sealed class EvidenceRecordActionsTests
                 window.FindControl<Button>("ConfirmRecordCopy")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await window.View.RecordActionOperation;
                 writes.Should().ContainSingle();
-                writes[0].Should().Contain("Statement: Second event").And.Contain("Category: Test")
+                writes[0].Should().Contain("Statement: Second event").And.Contain("Category: Unknown").And.NotContain("Category: Test")
+                    .And.Contain("Source: Diagnostic log").And.NotContain("Committed interaction audit").And.NotContain("SecurityAudit")
                     .And.Contain("Result: Information").And.Contain("Related to: Session activity")
                     .And.Contain("Record ID: " + target.Reference.Id.Value.ToString("D"))
                     .And.NotContain("First event").And.NotContain("private-secret").And.NotContain("untrusted recovery")
@@ -314,7 +449,7 @@ public sealed class EvidenceRecordActionsTests
             var records = new[]
             {
                 Record("The application could not finish this operation. This important explanation remains readable when the window is narrow, without truncating the statement or moving its contextual actions.") with { Host = null, Level = "Error" },
-                Record("Session warning") with { Level = "Warning" },
+                Record("Session warning") with { Level = "Warning", Category = "Kora.SessionsViewModel" },
                 Record("Requested") with { Audit = Audit(SecurityAuditOutcome.Requested) },
                 Record("Succeeded") with { Audit = Audit(SecurityAuditOutcome.Succeeded) },
                 Record("Unknown") with { Audit = Audit(SecurityAuditOutcome.Unknown) },
@@ -351,8 +486,10 @@ public sealed class EvidenceRecordActionsTests
                     var iconLeft = icon.TranslatePoint(default, list)!.Value.X;
                     var resultLeft = border.TranslatePoint(default, list)!.Value.X;
                     var labels = row.GetVisualDescendants().OfType<TextBlock>().ToArray();
-                    labels.Single(text => string.Equals(text.Name, "RecordCategory", StringComparison.Ordinal)).Text.Should()
-                        .Be(record.Audit is null ? "Test" : "Settings change");
+                    var category = labels.SingleOrDefault(text => string.Equals(text.Name, "RecordCategory", StringComparison.Ordinal));
+                    if (record.Audit is not null) { category!.Text.Should().Be("Settings change"); }
+                    else if (record.Category is "Kora.SessionsViewModel") { category!.Text.Should().Be("Conversations"); }
+                    else { category.Should().BeNull("an unknown logger must not masquerade as an application category"); }
                     labels.Single(text => string.Equals(text.Name, "RecordResult", StringComparison.Ordinal)).Text.Should()
                         .Be(record.Audit?.Outcome == SecurityAuditOutcome.Unknown ? "Unconfirmed" : record.Audit?.Outcome.ToString() ?? record.Level);
                     row.GetVisualDescendants().OfType<Expander>().Should().BeEmpty();
@@ -415,6 +552,82 @@ public sealed class EvidenceRecordActionsTests
                 if (width < 500) { wrapped.TextLayout.Height.Should().BeGreaterThan(wrapped.FontSize * 2); }
             }
             finally { window.Close(); }
+        });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task LogBandsFollowTheLevelAndAuditBandsStillFollowTheResult(bool dark) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var listener = WindowsDailyEvidenceReaderTests.Listen();
+            var log = Record("The action was recorded.");
+            var failed = log with { Outcome = HostOperationOutcome.Failed };
+            var completed = log with { Outcome = HostOperationOutcome.Completed };
+            var cases = new (EvidenceRecord Record, string Level, string? Result, string Brush)[]
+            {
+                (failed, "Information", "Failed", "KoraAccentBrush"),
+                (completed with { Level = "Critical" }, "Critical", "Completed", "KoraErrorBrush"),
+                (completed with { Level = "Error" }, "Error", "Completed", "KoraErrorBrush"),
+                (completed with { Level = "Warning" }, "Warning", "Completed", "KoraWarningBrush"),
+                (failed with { Level = "Debug" }, "Debug", "Failed", "KoraMutedForegroundBrush"),
+                (log with { Level = "Trace" }, "Trace", null, "KoraMutedForegroundBrush"),
+                (failed with { Level = null }, "Level not recorded", "Failed", "KoraMutedForegroundBrush"),
+                (log with { Level = null }, "Level not recorded", null, "KoraMutedForegroundBrush"),
+            };
+            var rows = cases.Select(test => test.Record with { Reference = new(EvidenceSource.Log, new(Guid.NewGuid())) }).ToArray();
+            var audit = completed with
+            {
+                Reference = new(EvidenceSource.AuthorityAudit, new(Guid.NewGuid())),
+                Level = "Warning",
+                Audit = Audit(SecurityAuditOutcome.Denied),
+            };
+            var reader = new Reader([.. rows, audit]);
+            var model = Model(reader);
+            model.Severity = null;
+            var theme = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+            var window = new EvidenceWindow(model) { Width = 390, Height = 1100, RequestedThemeVariant = theme };
+            window.Resources.MergedDictionaries.Add(new ResourceInclude(new Uri("avares://Kora/"))
+            { Source = new Uri("avares://Kora/Assets/ThemeResources.axaml") });
+            window.Show();
+            try
+            {
+                await model.SearchAsync();
+                window.UpdateLayout();
+                for (var i = 0; i < rows.Length; i++)
+                {
+                    var (record, level, result, brush) = cases[i];
+                    ActivityDisplay.Result(record).Should().Be(result ?? level, "the existing result text is kept unless it repeats the level");
+                    AssertRow(rows[i], result is null ? [level] : [level, result], brush);
+                }
+                reader.Calls.Should().Be(1);
+
+                model.ResetSearch(EvidenceSource.AuthorityAudit);
+                await model.SearchAsync();
+                window.UpdateLayout();
+                AssertRow(audit, ["Denied"], "KoraErrorBrush");
+                reader.Calls.Should().Be(2);
+            }
+            finally { window.Close(); }
+
+            void AssertRow(EvidenceRecord record, string[] labels, string brush)
+            {
+                var row = window.FindControl<ListBox>("Records")!.ContainerFromItem(record)!;
+                var band = row.GetVisualDescendants().OfType<Border>()
+                    .Single(control => string.Equals(control.Name, "RecordResultBorder", StringComparison.Ordinal));
+                band.BorderThickness.Left.Should().Be(3);
+                window.TryFindResource(brush, theme, out var expected).Should().BeTrue();
+                band.BorderBrush.Should().BeSameAs(expected);
+                var visible = row.GetVisualDescendants().OfType<TextBlock>().Where(text => text.IsEffectivelyVisible).ToArray();
+                visible.Single(text => string.Equals(text.Name, "RecordResult", StringComparison.Ordinal)).Text.Should()
+                    .Be(ActivityDisplay.Result(record), "the recorded result display is unchanged");
+                visible.Where(text => text.Name is "RecordLevel" or "RecordResult")
+                    .Select(text => text.Text).Should().Equal(labels);
+                var statement = visible.Single(text => string.Equals(text.Name, "RecordStatement", StringComparison.Ordinal)).Text!.TrimEnd('.');
+                var time = visible.Single(text => string.Equals(text.Name, "RecordTime", StringComparison.Ordinal)).Text!;
+                ControlAutomationPeer.CreatePeerForElement(row)!.GetName().Should()
+                    .Be(string.Join(". ", [statement, .. labels, time]) + ".");
+            }
         });
 
     private static SecurityAuditEvent Audit(SecurityAuditOutcome outcome) =>
@@ -481,10 +694,12 @@ public sealed class EvidenceRecordActionsTests
     private sealed class Reader(IReadOnlyList<EvidenceRecord> records) : IEvidenceReader
     {
         internal int Calls { get; private set; }
+        internal EvidenceQuery? LastQuery { get; private set; }
         public ValueTask<EvidenceReadBatch> ReadAsync(EvidenceQuery query, EvidenceReadCheckpoint? checkpoint,
             HostRequest request, DateTimeOffset now, CancellationToken cancellationToken)
         {
             Calls++;
+            LastQuery = query;
             var candidates = records.Select((record, index) => new EvidenceCandidate(
                 new(index + 1, record.Reference.Source, record.Reference.Id.Value.ToString("D"), -1), record)).ToArray();
             return ValueTask.FromResult(new EvidenceReadBatch(new(0, 0, 0, 0), candidates,

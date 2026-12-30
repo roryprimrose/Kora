@@ -201,7 +201,7 @@ internal sealed partial class CopilotAccountWindowController : IDisposable
     {
         var status = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
         var statusFeedback = new Kora.Controls.FeedbackActionsView { Model = main };
-        var code = new SelectableTextBlock { FontSize = 28, FontWeight = Avalonia.Media.FontWeight.SemiBold, IsVisible = false };
+        var code = new SelectableTextBlock { [!TextBlock.FontSizeProperty] = DesktopTypography.Size(28), FontWeight = Avalonia.Media.FontWeight.SemiBold, IsVisible = false };
         Avalonia.Automation.AutomationProperties.SetName(code, "GitHub sign-in code");
         var copyCode = new Button { Content = "Copy code" };
         var openGitHub = new Button { Content = "Open GitHub", IsEnabled = browser is not null };

@@ -12,6 +12,23 @@ namespace Kora.Application.UnitTests.Hosting;
 
 public sealed partial class SessionWorkspaceServiceTests
 {
+    [Fact]
+    public async Task SearchKeepsOnlyClarificationKeysForMatchingTurnsOutsideTheSerializedBody()
+    {
+        using var f = new ConversationFixture();
+        f.Messages = [Message(f, 1, "needle"), Message(f, 2, "other")];
+        var key = new Kora.Core.Interaction.HostQuestionKey(f.Messages[0].Request, new(Guid.NewGuid()), new(1));
+        f.AfterRead = page => page with
+        {
+            Clarifications = [key, new(HostRequest.Create(RequestOrigin.LocalUi), new(Guid.NewGuid()), new(1))],
+        };
+        using var root = HostActivity.BeginRoot(f.Request, HostActivityLayer.Application, HostOperation.Request);
+        var result = await f.Service.SearchConversationAsync(f.Session.SessionId, "needle", null, 25, f.Token);
+        result.Clarifications.Should().Equal(key);
+        System.Text.Encoding.UTF8.GetString(ConversationSearchPage.Serialize(result)).Should()
+            .NotContain(key.QuestionId.Value.ToString("D"));
+    }
+
     [Theory]
     [InlineData(ConversationSearchRole.All, "Unavailable", 2)]
     [InlineData(ConversationSearchRole.USER, "Unavailable", 1)]

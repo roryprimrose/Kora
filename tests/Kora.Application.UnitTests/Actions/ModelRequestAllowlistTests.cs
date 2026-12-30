@@ -38,7 +38,12 @@ public sealed class ModelRequestAllowlistTests
         allowlist.Admitted(preferences).Should().BeEmpty();
         preferences.SetCategoryEnabled(KoraMcpCatalog.ServerId, McpCapabilityCategory.Tools, true);
         allowlist.Admitted(preferences).Should().Equal(binding);
+        ModelRequestAllowlist.Default.Admitted(preferences).Should().Equal(
+            new ModelRequestAllowlist.Binding(SurfaceVisibilityTool.Id, SurfaceVisibilityTool.Id));
+        preferences.SetToolEnabled(KoraMcpCatalog.ServerId, SurfaceVisibilityTool.Id, false);
         ModelRequestAllowlist.Default.Admitted(preferences).Should().BeEmpty();
+        ModelRequestAllowlist.Default.AllowsTool(SurfaceVisibilityTool.Id, preferences).Should().BeFalse();
+        preferences.SetToolEnabled(KoraMcpCatalog.ServerId, SurfaceVisibilityTool.Id, true);
         foreach (var id in KoraMcpCatalog.ToolIds)
         { ModelRequestAllowlist.Default.AllowsTool(id, preferences).Should().BeTrue(); }
     }

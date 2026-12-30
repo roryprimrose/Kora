@@ -5,6 +5,7 @@ using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
+using Kora.Core.Storage;
 using Kora.Core.Tools;
 
 namespace Kora.Application.UnitTests.Dependencies;
@@ -140,7 +141,8 @@ public sealed partial class ModelTurnHostTests
     private sealed partial class Fixture
     {
         internal ModelTurnHost CopilotProfiles(ICopilotTurnRuntime runtime, HostedTransmissionReviewService reviews,
-            bool profileConfiguration = true, bool sessionStore = true, bool composeReviews = true)
+            bool profileConfiguration = true, bool sessionStore = true, bool composeReviews = true,
+            ISessionProviderProfileStore? profiles = null)
         {
             Time.ExpectedDeadline = CopilotTurnAuthorization.MaximumDuration;
             ProfileCatalogue.Status = ProviderCatalogueStatus.Current;
@@ -149,7 +151,7 @@ public sealed partial class ModelTurnHostTests
             var selection = ModelProviderSelection.OllamaCandidate with { Provider = ModelProviderIdentity.Copilot };
             var host = new ModelTurnHost(this, this, this, registry, this, this, Time,
                 [new(selection, Gates(selection), Time.Now.AddMinutes(5), new CopilotModelTurnAdapter(runtime, reviews, Time, Microsoft.Extensions.Logging.Abstractions.NullLogger<BoundedModelTurnAdapter>.Instance))],
-                ProviderConfiguration, profileConfiguration ? ProfileConfiguration : null, sessionStore ? this : null,
+                ProviderConfiguration, profileConfiguration ? ProfileConfiguration : null, sessionStore ? profiles ?? this : null,
                 hostedReviews: composeReviews ? reviews : null);
             ownedHosts.Add(host);
             return host;
@@ -174,7 +176,8 @@ public sealed partial class ModelTurnHostTests
         internal CapabilityReply? Version { get; private set; }
         internal CapabilityReply? Malicious { get; private set; }
         public async Task<CopilotTurnReply> RunAsync(ModelTurnProvenance provenance, ProviderProfileTuple profile,
-            ReadOnlyMemory<byte> context, Func<string, string, CancellationToken, ValueTask<CapabilityReply>> invokeTool,
+            ReadOnlyMemory<byte> context, Func<CancellationToken, ValueTask<bool>> current,
+            Func<string, string, CancellationToken, ValueTask<CapabilityReply>> invokeTool,
             Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admitTransmission, CancellationToken cancellationToken)
         {
             Calls++;

@@ -5,6 +5,7 @@ using AwesomeAssertions;
 using Kora.Application.Diagnostics;
 using Kora.Application.Hosting;
 using Kora.Core.Authorization;
+using Kora.Core.Authorization.SessionPermission;
 using Kora.Core.Diagnostics;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
@@ -20,6 +21,25 @@ namespace Kora.Windows.IntegrationTests.Storage;
 
 public sealed class WindowsSqliteSessionMetadataTests
 {
+    [WindowsFact]
+    public async Task NewChatReceiptMatchesTheCommittedPolicyAndEmptyPageAfterReopen()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await WindowsSqliteConversationTests.FinishInitial(f);
+        f.Store.BindSessionPermissionDefault(static () => SessionPermissionLevel.ModelReview);
+        var workspace = WindowsSqliteSessionWorkspaceTests.Service(f, new());
+        var receipt = await workspace.CreateAutomaticChatWithReceiptAsync(RequestOrigin.LocalUi, f.Token);
+        f.Reopen();
+        var session = receipt.Session.Authority.SessionId;
+        (await f.Store.ReadMetadataAsync(session, f.Token)).Should().Be(receipt.Session);
+        receipt.Permission.Level.Should().Be(SessionPermissionLevel.ModelReview);
+        (await f.Store.ReadSessionPermissionAsync(session, f.Token)).Should().Be(receipt.Permission);
+        var page = await f.Store.ReadConversationPageAsync(session, null, 25, f.Token);
+        page.Messages.Should().BeEmpty();
+        page.Should().BeEquivalentTo(receipt.Page);
+    }
+
     [WindowsFact]
     public async Task AutomaticNamesRequireTheirCurrentAuditMarkerAndPreserveAllLegacyAndManualNames()
     {
@@ -300,6 +320,27 @@ public sealed class WindowsSqliteSessionMetadataTests
         fixture.Reopen();
         var read = () => fixture.Store.ReadMetadataPageAsync(null, 25, fixture.Token).AsTask();
         await read.Should().ThrowAsync<InvalidDataException>();
+    }
+
+    [WindowsFact]
+    public async Task Cancelling_a_list_read_during_authority_validation_reports_cancellation()
+    {
+        using var fixture = new InteractionStorageFixture();
+        await fixture.InitializeAsync(named: false);
+        // Enough committed audit history for validation to reach SQLite's progress (cancellation) callback.
+        var service = WindowsSqliteSessionWorkspaceTests.Service(fixture, new());
+        for (var i = 0; i < 20; i++) { await service.CreateAsync(new("Listed"), RequestOrigin.LocalUi, fixture.Token); }
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(fixture.Token);
+        var validations = 0;
+        fixture.Reopen(new InteractionTransactionCheckpoint
+        {
+            AuthorityValidation = () => { validations++; cancellation.Cancel(); },
+        });
+
+        var read = () => fixture.Store.ReadMetadataPageAsync(null, 25, cancellation.Token).AsTask();
+
+        await read.Should().ThrowAsync<OperationCanceledException>();
+        validations.Should().Be(1);
     }
 
     [WindowsFact]

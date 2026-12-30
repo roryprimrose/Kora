@@ -1,18 +1,20 @@
 using System.Collections.Immutable;
 
 using Kora.Core.Auditing;
+using Kora.Core.Automations;
 using Kora.Core.Authorization.SessionPermission;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
+using Kora.Core.Providers;
 using Kora.Core.Storage;
 
 using Microsoft.Data.Sqlite;
 
 namespace Kora.Windows.Storage;
 
-public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversationStore
+public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversationStore, IScheduledConversationStore
 {
     public ValueTask<HostTaskRecord> RecordConversationCredentialRejectionAsync(HostRequest request,
         HostRevision generation, Func<bool> admitted, CancellationToken token)
@@ -127,7 +129,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
                 RequireFreshMetadataIntent(intent);
                 var session = RequireSession(connection, control.SessionId);
                 var previous = ReadConversationDraft(connection, control.SessionId);
-                if (control.Origin != RequestOrigin.LocalUi || control.InvocationId is not null || session.State != 0
+                if (control.Origin != RequestOrigin.LocalUi || control.InvocationId is not null
+                    || session.State != 0 && (session.State != 1 || !expected.AllowsArchivedClose(body))
                     || session.Authority != expected.Session || previous != expected.Draft
                     || expected.ExpectedTarget is { } target
                         && target != new SessionWorkspaceEntry(session.Authority, ReadMetadata(connection, control.SessionId))
@@ -160,6 +163,41 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
         HostRevision generation, long expectedMetadataRevision, string body, Func<bool> admitted, CancellationToken token) =>
         RetainConversationMessageCoreAsync(request, generation, expectedMetadataRevision, body, null, admitted, token);
 
+    public ValueTask<ConversationSubmissionReceipt> RetainScheduledConversationAsync(HostRequest request,
+        ProviderProfileTuple model, string body, Func<bool> admitted, CancellationToken token)
+    {
+        ProviderProfileRules.ValidateTuple(model);
+        if (request.Origin != RequestOrigin.Scheduled || request.InvocationId is not null
+            || !ProviderProfileRules.ActiveServices.Contains(model.Service))
+        { throw new InvalidOperationException("Scheduled creation requires a fresh scheduled request and a supported service."); }
+        return RetainConversationMessageCoreAsync(request, new(1), 1, body, null, admitted, token,
+            scheduled: SessionProviderBaseline.Capture(new(model.Service, [model])));
+    }
+
+    public ValueTask<bool> MatchesScheduledIssueAsync(HostId<SessionIdentity> session, ProviderProfileTuple model,
+        ModelTurnReason reason, CancellationToken token) => new(Task.Run(() =>
+    {
+        using var lease = database.AcquireReadLease(token);
+        using var connection = Open(created: false, token);
+        using var transaction = connection.BeginTransaction();
+        var matches = ReadSession(connection, session) is { State: 0 or 1 } retained
+            && ReadScheduledTerminal(connection, session) is { Execution: null, Outcome: ModelTurnOutcome.Unavailable } issue
+            && issue.Reason == reason && AutomationDispatchResult.Classify(issue) == AutomationRunStatus.Blocked
+            && ReadProviderBaseline(connection, session, retained.State)?.Read().For(model.Service) is { } original
+            && AutomationDraft.SamePinnedModel(original, model);
+        database.VerifyFiles();
+        token.ThrowIfCancellationRequested();
+        return matches;
+    }, token));
+
+    private static SecurityAuditInitiator ConversationInitiator(RequestOrigin origin) => origin switch
+    {
+        RequestOrigin.Scheduled => SecurityAuditInitiator.System,
+        RequestOrigin.ActivatedVoice => SecurityAuditInitiator.VoiceCommand,
+        RequestOrigin.LocalUi => SecurityAuditInitiator.TypedCommand,
+        _ => throw new InvalidDataException("Unrecognized conversation origin."),
+    };
+
     public ValueTask<ConversationSubmissionReceipt> RetainPendingConversationMessageAsync(HostRequest request,
         HostRevision generation, long expectedMetadataRevision, string body, IReadOnlyList<HostRequest> predecessors,
         Func<bool> admitted, CancellationToken token) =>
@@ -175,7 +213,9 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
         HostRevision generation, long expectedMetadataRevision, string body, IReadOnlyList<HostRequest>? predecessors,
         Func<bool> admitted, CancellationToken token, bool ordinaryText = false, ExpiredOrdinaryRequestSource? original = null,
         SessionPermissionPolicy? readbackPermission = null, AutomaticApprovalAudit? automaticApproval = null,
-        ConversationPathHead? retryHead = null, ConversationMessageReference? retrySource = null, Action<bool>? commitKind = null)
+        ConversationPathHead? retryHead = null, ConversationMessageReference? retrySource = null, Action<bool>? commitKind = null,
+        SessionProviderBaseline? scheduled = null, ConversationMessage? retryOriginal = null,
+        ConversationContinuation? continuation = null)
     {
         try { ConversationText.Validate(body, submission: true); }
         catch (ConversationCredentialException)
@@ -189,8 +229,21 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
             using var lease = database.AcquireReadLease(token);
             using var connection = Open(created: false, token);
             var intent = new HostTaskRecord(request, new(1), HostTaskState.IntentRecorded);
+            using var creation = scheduled is null ? null : connection.BeginTransaction();
+            if (scheduled is not null)
+            {
+                if (!admitted() || ReadSession(connection, request.SessionId) is not null)
+                { throw new InvalidOperationException("Scheduled work requires a new session and current ownership."); }
+                var create = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.SecurityApproval,
+                    "session.create", SecurityAuditOutcome.Succeeded, SecurityAuditInitiator.System, Id(request.TaskId));
+                using var creating = HostActivity.BeginAudit(request, create);
+                WriteNamedHostSession(connection, creation!, intent, create, request.SessionId,
+                    SessionName.Derive(body)?.Value ?? "Scheduled session", scheduled);
+                creating.Complete(HostOperationOutcome.Completed);
+            }
             var session = RequireSession(connection, request.SessionId);
-            if (request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice) || request.InvocationId is not null || session.State != 0
+            if (scheduled is null && request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+                || request.InvocationId is not null || session.State != 0
                 || session.Authority.Generation != generation
                 || (ReadMetadata(connection, request.SessionId)?.Revision.Value ?? 0) != expectedMetadataRevision || !admitted())
             { throw new InvalidOperationException("Submission requires the exact existing Active session and current private generation."); }
@@ -231,7 +284,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
                 var originalMessage = ReadConversationMessage(connection, retrySource.Request.RequestId);
                 if (request.Origin != RequestOrigin.LocalUi || request.InvocationId is not null || path.Head != retryHead
                     || index < 0 || originalMessage is null || ConversationMessageReference.From(originalMessage) != retrySource
-                    || !Same(originalMessage.Body, body))
+                    || originalMessage != retryOriginal)
                 { throw new InvalidOperationException("The reviewed active path or exact original prompt changed."); }
                 RequireRetrySource(connection, originalMessage);
                 foreach (var suffix in active.Skip(index + 1))
@@ -244,7 +297,13 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
                 retry = new(request, generation, path.Head.Ceiling + 1, retrySource,
                     index == 0 ? null : active[index - 1], path.Head);
             }
-            if (predecessors is null) { RequireDispositionIdle(connection, request.SessionId, request.TaskId); }
+            if (continuation is not null)
+            {
+                if (request.Origin != RequestOrigin.LocalUi || request.SessionId != continuation.Control.Target.Authority.SessionId
+                    || !IndependentMessageAllowed(connection, request, body, continuation))
+                { throw new InvalidOperationException("Only a different new message in the same idle conversation can continue."); }
+            }
+            else if (predecessors is null) { RequireDispositionIdle(connection, request.SessionId, request.TaskId); }
             else { RequirePendingConversationPredecessors(connection, request, generation, predecessors, retiring); }
             if (ReadTask(connection, request.TaskId) is not null)
             { throw new InvalidOperationException("A fresh host task identity is required for this original submission."); }
@@ -254,11 +313,10 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
             var message = new ConversationMessage(request, generation, count + 1, 1, time.GetUtcNow().ToUniversalTime(),
                 body, null, null) { OrdinaryText = ordinaryText, OriginalTextSource = original?.Message.Request };
             var audit = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.SecurityApproval, "conversation.submit",
-                SecurityAuditOutcome.Succeeded,
-                request.Origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.TypedCommand,
-                Id(request.TaskId));
+                SecurityAuditOutcome.Succeeded, ConversationInitiator(request.Origin), Id(request.TaskId));
             using var activity = HostActivity.BeginAudit(request, audit);
-            using var transaction = connection.BeginTransaction();
+            using var submission = creation is null ? connection.BeginTransaction() : null;
+            var transaction = creation ?? submission!;
             bool CommitAdmitted()
             {
                 if (readbackPermission is not null
@@ -291,6 +349,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
             WriteConversationMessage(connection, transaction, message, sequence);
             if (retry is not null)
             {
+                MarkSessionListChanged();
                 Execute(connection, transaction, "INSERT INTO conversation_retry_links VALUES($id,$session,$payload,$audit);",
                     ("$id", Id(request.RequestId)), ("$session", Id(request.SessionId)),
                     ("$payload", HostInteractionCodec.Encode(retry)), ("$audit", sequence));
@@ -331,6 +390,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
                 || expected is not null && expected != new SessionWorkspaceEntry(session.Authority, ReadMetadata(connection, request.SessionId)))
             { throw new InvalidOperationException("The retained request, task, session or terminal outcome conflicts; inspect without replay."); }
             var message = previous with { Revision = 2, Outcome = outcome, Reason = reason };
+            if (request.Origin == RequestOrigin.Scheduled) { MarkSessionListChanged(); }
             var completed = intent.Next(message.ExpectedTaskState);
             var terminalAudit = new SecurityAuditEvent(audit.CorrelationId, audit.Category, audit.ActionId,
                 outcome == ModelTurnOutcome.Cancelled ? SecurityAuditOutcome.Cancelled
@@ -341,8 +401,39 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
             WriteConversationMessage(connection, transaction, message, sequence);
             WindowsSqliteHostTaskStore.WriteTask(connection, transaction, completed);
             TouchActivity(connection, transaction, request.SessionId);
-            return new ConversationSubmissionReceipt(message, completed);
+            return TerminalReceipt(connection, message, completed);
         }, token, admitted, requireIdle: false);
+    }
+
+    private static ConversationSubmissionReceipt TerminalReceipt(SqliteConnection connection, ConversationMessage message,
+        HostTaskRecord completed) => new(message, completed)
+    {
+        Clarifications = ReadClarifications(connection, message.Request.SessionId, message.Sequence, message.Sequence),
+    };
+
+    private static ImmutableArray<Kora.Core.Interaction.HostQuestionKey> ReadClarifications(SqliteConnection connection,
+        HostId<SessionIdentity> session, long first, long last)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT q.question_id,q.request_id,q.session_id,q.revision,q.payload,q.audit_sequence
+            FROM host_questions q JOIN conversation_messages m ON m.request_id=q.request_id AND m.session_id=q.session_id
+            WHERE m.session_id=$session AND m.sequence BETWEEN $first AND $last
+                AND json_extract(q.payload,'$.Purpose') IN ('clarification',$model);
+            """;
+        command.Parameters.AddWithValue("$session", Id(session));
+        command.Parameters.AddWithValue("$first", first);
+        command.Parameters.AddWithValue("$last", last);
+        command.Parameters.AddWithValue("$model", LocalModelQuestionPolicy.Purpose);
+        using var reader = command.ExecuteReader();
+        var keys = ImmutableArray.CreateBuilder<Kora.Core.Interaction.HostQuestionKey>();
+        while (reader.Read())
+        {
+            var question = ReadQuestionRow(connection, reader);
+            if (question is { Proposal: null, DetailsOffer: null, Key.Request.InvocationId: null })
+            { keys.Add(question.Key); }
+        }
+        return keys.ToImmutable();
     }
 
     public ValueTask<ConversationPage> ReadConversationPageAsync(HostId<SessionIdentity> session,
@@ -400,7 +491,10 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
             }
             var last = rows.Count == 0 ? after : rows[^1].Sequence;
             var continuation = last < ceiling ? new ConversationCursor(session, authority.Generation, ceiling, last, headRevision) : null;
-            var page = new ConversationPage(authority, headRevision, ceiling, rows.ToImmutable(), continuation);
+            var page = new ConversationPage(authority, headRevision, ceiling, rows.ToImmutable(), continuation)
+            {
+                Clarifications = rows.Count == 0 ? [] : ReadClarifications(connection, session, after + 1, last),
+            };
             database.VerifyFiles();
             token.ThrowIfCancellationRequested();
             return page;

@@ -1,8 +1,12 @@
+using System.Diagnostics;
 using System.Security.AccessControl;
 using System.Security.Principal;
 
 using AwesomeAssertions;
 
+using Kora.Core.Hosting;
+using Kora.Core.Providers;
+using Kora.Core.Storage;
 using Kora.Windows.IntegrationTests.Audio;
 using Kora.Windows.Storage;
 
@@ -10,6 +14,110 @@ namespace Kora.Windows.IntegrationTests.Storage;
 
 public sealed class WindowsSqliteAuthorityWatermarkTests
 {
+    [WindowsFact]
+    public async Task Hosted_authority_rechecks_the_same_three_profiles_with_four_instead_of_seven_validated_opens()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        var request = f.Request;
+        var session = request.SessionId;
+        ISessionTaskProfileReader reader = f.Store;
+        var original = await reader.ReadSessionTaskProfileAsync(session, request.TaskId, f.Token);
+        f.Request = InteractionStorageFixture.OriginalUserRequest(session);
+        await f.RunAsync(async () =>
+        {
+            await f.Store.RecordControlIntentAsync(f.Request, f.Token);
+            await f.Store.CommitProviderProfile(f.Request, original.Profile, new(ProviderService.Copilot), static () => true, f.Token);
+        });
+        var expected = await f.Store.ReadProviderProfile(session, f.Token);
+        expected.Revision.Should().BeGreaterThan(original.Profile.Revision);
+        var current = await reader.ReadSessionTaskProfileAsync(session, request.TaskId, f.Token);
+        current.Session.Should().Be(original.Session);
+        current.Task.Should().BeEquivalentTo(original.Task);
+        current.Profile.Should().BeEquivalentTo(expected);
+        var validations = f.Store.AuthorityValidations;
+
+        async Task<double> Measure(bool combined)
+        {
+            var before = f.Store.AuthorityReceiptReads;
+            var start = Stopwatch.GetTimestamp();
+            for (var i = 0; i < 3; i++)
+            {
+                if (combined) { await reader.ReadSessionTaskProfileAsync(session, request.TaskId, f.Token); }
+                else
+                {
+                    await f.Store.ReadSessionTaskAsync(session, request.TaskId, f.Token);
+                    await f.Store.ReadProviderProfile(session, f.Token);
+                }
+            }
+            await f.Store.ReadSessionTaskAsync(session, request.TaskId, f.Token);
+            var elapsed = Stopwatch.GetElapsedTime(start);
+            (f.Store.AuthorityReceiptReads - before).Should().Be(combined ? 4 : 7);
+            f.Store.AuthorityValidations.Should().Be(validations);
+            return elapsed.TotalMilliseconds;
+        }
+
+        await Measure(false);
+        await Measure(true);
+        for (var i = 0; i < 8; i++)
+        {
+            var first = await Measure(i % 2 != 0);
+            var second = await Measure(i % 2 == 0);
+            TestContext.Current.TestOutputHelper!.WriteLine("Hosted check ms: separate={0:F3} combined={1:F3}",
+                i % 2 == 0 ? first : second, i % 2 == 0 ? second : first);
+        }
+    }
+
+    [WindowsFact]
+    public async Task Model_checkpoint_reads_the_same_session_and_task_with_one_fresh_receipt_instead_of_two()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        ISessionWorkspaceStore workspace = f.Store;
+        var request = f.Request;
+        await ReadAsync(f);
+        var before = f.Store.AuthorityReceiptReads;
+        var session = await workspace.ReadMetadataAsync(request.SessionId, f.Token);
+        var task = await workspace.ReadTaskAsync(request.SessionId, request.TaskId, f.Token);
+        var separate = f.Store.AuthorityReceiptReads;
+        (separate - before).Should().Be(2);
+
+        var pair = await workspace.ReadSessionTaskAsync(request.SessionId, request.TaskId, f.Token);
+        (f.Store.AuthorityReceiptReads - separate).Should().Be(1);
+        pair.Session.Should().Be(session);
+        pair.Task.Should().NotBeNull().And.BeEquivalentTo(task);
+
+        await WindowsSqliteSessionWorkspaceTests.FinishAsync(f, HostTaskState.Succeeded);
+        var updated = await workspace.ReadSessionTaskAsync(request.SessionId, request.TaskId, f.Token);
+        updated.Session.Should().Be(session);
+        updated.Task!.Task.State.Should().Be(HostTaskState.Succeeded);
+        updated.Task.Task.Revision.Should().NotBe(pair.Task!.Task.Revision);
+
+        f.Request = InteractionStorageFixture.NewRequest();
+        await f.AdmitAsync(newSession: true);
+        var foreign = await workspace.ReadSessionTaskAsync(request.SessionId, f.Request.TaskId, f.Token);
+        foreign.Session.Should().Be(session);
+        foreign.Task.Should().BeNull();
+        (await workspace.ReadSessionTaskAsync(request.SessionId, new(Guid.NewGuid()), f.Token)).Task.Should().BeNull();
+    }
+
+    [WindowsFact]
+    public async Task Interrupted_or_corrupt_model_checkpoint_never_returns_partial_authority()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        using var cancellation = new CancellationTokenSource();
+        f.Reopen(new InteractionTransactionCheckpoint { AuthorityValidation = cancellation.Cancel });
+        var request = f.Request;
+        var interrupted = () => f.Store.ReadSessionTaskAsync(request.SessionId, request.TaskId, cancellation.Token).AsTask();
+        await interrupted.Should().ThrowAsync<OperationCanceledException>();
+
+        var read = () => f.Store.ReadSessionTaskAsync(request.SessionId, request.TaskId, f.Token).AsTask();
+        (await read()).Task.Should().NotBeNull();
+        f.Mutate("DELETE FROM security_audit_events WHERE sequence=(SELECT max(sequence) FROM security_audit_events);");
+        await read.Should().ThrowAsync<InvalidDataException>();
+    }
+
     [WindowsFact]
     public async Task Byte_identical_verified_authority_is_reused_until_an_own_write_commits()
     {

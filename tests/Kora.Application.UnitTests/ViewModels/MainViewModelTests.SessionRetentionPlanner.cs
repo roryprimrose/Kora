@@ -179,6 +179,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.ProposedSessionArchiveDays = 2;
         fixture.ViewModel.ProposedSessionArchiveDays = 2;
         fixture.ViewModel.ProposedSessionDeleteDays = 2;
+        fixture.ViewModel.SessionRetentionPlanStatus.Should().BeEmpty();
         fixture.ViewModel.CanPreviewSessionRetention.Should().BeFalse();
         fixture.ViewModel.ProposedSessionDeleteDays = 3;
         fixture.ViewModel.CanPreviewSessionRetention.Should().BeTrue();
@@ -202,7 +203,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.PreviewSessionRetentionCommand.ExecuteAsync();
         fixture.ViewModel.SessionRetentionPlanStatus.Should().Contain("Unavailable").And.Contain("No count is available");
         await fixture.ViewModel.RefreshSessionRetentionCommand.ExecuteAsync();
-        fixture.ViewModel.SessionRetentionPlanStatus.Should().Be("The source or preference changed, so the preview was discarded. No policy or session changed.");
+        fixture.ViewModel.SessionRetentionPlanStatus.Should().Be("Checking the current limits discarded the previous preview. The preview did not change any sessions.");
         fixture.SessionPlanReader.Result = new(SessionRetentionPlanStatus.Complete, new(0, 0, 0, 0, 0, 0, 0, 0, 0), "stamp");
         await fixture.ViewModel.PreviewSessionRetentionCommand.ExecuteAsync();
         fixture.ViewModel.SessionRetentionPlanStatus.Should().Contain("Sessions checked: 0");

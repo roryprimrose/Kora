@@ -49,9 +49,17 @@
             IsEnabled="{Binding $parent[Window].DataContext.CanReviewModelMemoryProposal}"
             AutomationProperties.Name="Explicitly inspect this exact answer as one inert session-only memory proposal; separate acceptance and admission, never automatic learning" />
       </StackPanel>
-      <TextBlock Text="{Binding Outcome, TargetNullValue='Not finished yet. Open Details to check its progress.', StringFormat='Status: {0}'}" />
-      <TextBlock Text="{Binding Reason, StringFormat='Reason: {0}'}" />
-      <TextBlock Text="{Binding ExpectedTaskState, StringFormat='Task status: {0}'}" />
+      <TextBlock TextWrapping="Wrap" IsVisible="{Binding Text, RelativeSource={RelativeSource Self}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+        <TextBlock.Text>
+          <MultiBinding Converter="{x:Static local:ChatMessageActionConverter.Status}">
+            <Binding />
+            <Binding Path="$parent[Window]" />
+            <Binding Path="$parent[Window].DataContext" />
+            <Binding Path="$parent[Window].DataContext.RunningConversationSummary" />
+            <Binding Path="$parent[Window].DataContext.PendingConversationTurns" />
+          </MultiBinding>
+        </TextBlock.Text>
+      </TextBlock>
       <local:ClarificationExchangeView Workspace="{Binding $parent[Window].DataContext}" />
       <Button Name="OpenConversationDetail" Content="Details"
           IsEnabled="{Binding $parent[Window].DataContext.CanOpenConversationDetails}"
@@ -59,9 +67,6 @@
       <Button Name="ReadRequestAudit" Content="Show audit record"
           IsEnabled="{Binding $parent[Window].DataContext.CanReadConversation}"
           AutomationProperties.Name="Read committed audit evidence for this exact original message request and task; no replay or model call" />
-      <Button Name="ReviewOriginalMessageReuse" Content="Reuse this message in a new request"
-          IsEnabled="{Binding $parent[Window].DataContext.CanReviewOriginalMessageReuse}"
-          AutomationProperties.Name="Review complete exact retained original USER text and historical attribution; separate confirmation copies to New request memory only, never replay, HOST output, Save or Submit" />
     </StackPanel>
   </DataTemplate>
 </ResourceDictionary>

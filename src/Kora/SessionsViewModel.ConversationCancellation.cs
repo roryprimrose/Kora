@@ -41,18 +41,21 @@ internal sealed partial class SessionsViewModel
         && providers?.OnDeviceOnly(observation.Target.Request.SessionId) != true
             ? SlowOnDeviceText : string.Empty;
 
-    public string RunningConversationStatus => closed || !access.CanInspect ? string.Empty
-        : runningConversation is { Phase: ConversationExecutionPhase.Waiting or ConversationExecutionPhase.Running } observed
+    public string RunningConversationStatus => closed || !access.CanInspect
+        || runningConversation is { Phase: ConversationExecutionPhase.Waiting or ConversationExecutionPhase.Running } observed
             && conversation?.IsExecutionProgressCurrent(observed) != true
-            ? $"This may be out of date, and {AssistantNameDisplay.Current.Name} may still be working. Refresh the conversation to check."
-            : runningConversationStatus;
-    public bool ShowsRunningConversationStatus => !closed && access.CanInspect
-        && !string.Equals(RunningConversationStatus, routineRunningConversationStatus, StringComparison.Ordinal);
+        ? string.Empty : runningConversationStatus;
+    public bool ShowsRunningConversationStatus => RunningConversationStatus is { Length: > 0 } status
+        && !(conversationHeld && runningConversation?.Phase == ConversationExecutionPhase.Unconfirmed)
+        && !string.Equals(status, routineRunningConversationStatus, StringComparison.Ordinal);
+
+    internal bool HasMessageProgress(ConversationMessage message) => message.Outcome is null
+        && (conversationHeld && unconfirmedRequest == message.Request
+            || runningConversation?.Target.Request == message.Request && ShowsRunningConversationStatus
+            || CurrentPending?.Turns.Any(turn => turn.Submission.Message.Request == message.Request) == true);
 
     /// <summary>The plain chat description of running work; the full receipt stays in <see cref="RunningConversationStatus"/>.</summary>
     public string RunningConversationSummary => !ShowsRunningConversationStatus ? string.Empty
-        : runningConversation is { Phase: ConversationExecutionPhase.Waiting or ConversationExecutionPhase.Running } stale
-            && conversation?.IsExecutionProgressCurrent(stale) != true ? "Still working…"
         : runningConversation?.Phase switch
         {
             ConversationExecutionPhase.Waiting => "Waiting to start…",
@@ -64,7 +67,7 @@ internal sealed partial class SessionsViewModel
             } + SlowOnDeviceSuggestion(runningConversation),
             ConversationExecutionPhase.Cancelling => "Stopping…",
             ConversationExecutionPhase.Completing => "Finishing…",
-            ConversationExecutionPhase.Unconfirmed => "Couldn't confirm how this reply ended. Choose Check work before sending it again.",
+            ConversationExecutionPhase.Unconfirmed => "Kora couldn't confirm how this reply ended. Don't resend it. Choose Reload messages to see the latest saved result.",
             _ => RunningConversationStatus,
         };
     public bool CanRefreshRunningConversation => !closed && access.CanInspect && selected is { Authority.IsActive: true }
@@ -72,9 +75,7 @@ internal sealed partial class SessionsViewModel
     public bool CanCheckConversationWork => CanRefreshRunningConversation && CanRefreshPendingConversation && !checkingConversationWork;
     public bool NeedsConversationWorkCheck => CanRefreshRunningConversation && (conversationHeld || conversationSourceHeld
         || runningConversation?.Phase == ConversationExecutionPhase.Unconfirmed
-        || ShowsRunningConversationStatus && (runningConversation is null
-            || runningConversation.Phase is ConversationExecutionPhase.Waiting or ConversationExecutionPhase.Running
-                && conversation?.IsExecutionProgressCurrent(runningConversation) != true));
+        || runningConversation is null && ShowsRunningConversationStatus);
     public string ConversationWorkCheck => !closed && access.CanInspect && workCheckControl == access.ControlRevision
         ? conversationWorkCheck : string.Empty;
     public bool CanCancelRunningConversation => CanRefreshRunningConversation && access.CanControl
@@ -104,11 +105,14 @@ internal sealed partial class SessionsViewModel
             if (closed || !access.CanInspect || access.ControlRevision != revision || selectionEpoch != epoch
                 || answer.Target.Request.SessionId != selected?.Authority.SessionId
                 || answer.Target.Generation != selected.Authority.Generation || !answer.IsCurrent()) { return; }
+            var previous = provisionalAnswer?.Target.LeaseId == answer.Target.LeaseId
+                ? ProvisionalAnswer : string.Empty;
             provisionalAnswer = answer;
             provisionalEpoch = epoch;
             provisionalControl = revision;
+            if (string.Equals(previous, answer.Update.Answer, StringComparison.Ordinal)) { return; }
             OnPropertyChanged(nameof(ProvisionalAnswer));
-            OnPropertyChanged(nameof(HasProvisionalAnswer));
+            if (previous.Length == 0) { OnPropertyChanged(nameof(HasProvisionalAnswer)); }
         });
     }
 
@@ -119,6 +123,9 @@ internal sealed partial class SessionsViewModel
         var target = selected;
         void Present()
         {
+            if (!closed && access.CanInspect && access.ControlRevision == revision
+                && observation.Target.Request.SessionId != selected?.Authority.SessionId)
+            { NotifyOutputVisibility(); }
             if (closed || !access.CanInspect || access.ControlRevision != revision
                 || selectionEpoch != epoch || selected != target
                 || observation.Target.Request.SessionId != selected?.Authority.SessionId
@@ -159,6 +166,7 @@ internal sealed partial class SessionsViewModel
                 : string.Empty) + SlowOnDeviceSuggestion(observation);
             // The conversation status reports a terminal turn that produced no answer.
             if (observation.Phase == ConversationExecutionPhase.Terminal) { routineRunningConversationStatus = runningConversationStatus; }
+            NotifyOutputVisibility();
             NotifyConversationCancellation();
         }
         if (Dispatcher.UIThread.CheckAccess()) { Present(); }
@@ -232,14 +240,16 @@ internal sealed partial class SessionsViewModel
         if (pending.DispatchControl is not null && pending.Turns.IsEmpty) { summary += " No messages waiting to send."; }
         if (pending.Turns.Any(turn => turn.Phase == ConversationPendingPhase.Dispatching) && running is null)
         { summary += " A submitted request is still being processed."; }
-        if (work.Tasks.Any(task => task.Task.State is HostTaskState.Unknown or HostTaskState.Interrupted)
+        if (CurrentContinuation is not null) { summary += " " + UnconfirmedReplyGuidance; }
+        else if (work.Tasks.Any(task => task.Task.State is HostTaskState.Unknown or HostTaskState.Interrupted)
             || conversationHeld || conversationSourceHeld || running?.Phase == ConversationExecutionPhase.Unconfirmed)
         { summary += " Some outcomes are uncertain. Check the original messages before sending again."; }
+        if (pending.ManualHoldReason == ConversationDispatchHoldReason.OriginalUser)
+        { summary += " You paused sending. Choose Resume sending to let waiting messages start."; }
         if (!work.PendingQuestions.IsEmpty) { summary += " Check the questions waiting for you in this conversation."; }
         if (work.OmittedTasks != 0 || work.OmittedQuestions != 0 || work.OmittedQueueRecords != 0)
         { summary += " Some records weren't included."; }
-        return $"Checked this conversation at {LocalTimeDisplay.Format(work.ObservedAt)}. {summary} "
-            + "This doesn't confirm that all requests stopped. Use Activity > Read activity to check recorded outcomes.";
+        return $"Checked this conversation at {LocalTimeDisplay.Format(work.ObservedAt)}. {summary}";
     }
 
     private void PresentRunningInspection(ConversationExecutionStatus? observed)
@@ -317,6 +327,9 @@ internal sealed partial class SessionsViewModel
     {
         runningInspectionEpoch++;
         conversationWorkCheck = string.Empty;
+        independentMessageAdmission = null;
+        continuationRevision++;
+        unconfirmedRequest = null;
         pendingConversation = null;
         pendingConversationTurns = [];
         selectedPendingConversation = null;
@@ -342,6 +355,7 @@ internal sealed partial class SessionsViewModel
         OnPropertyChanged(nameof(RunningConversationSummary));
         OnPropertyChanged(nameof(CanCheckConversationWork));
         OnPropertyChanged(nameof(NeedsConversationWorkCheck));
+        OnPropertyChanged(nameof(UnconfirmedReplyGuidance));
         OnPropertyChanged(nameof(ConversationWorkCheck));
         OnPropertyChanged(nameof(CanRefreshRunningConversation));
         OnPropertyChanged(nameof(CanCancelRunningConversation));

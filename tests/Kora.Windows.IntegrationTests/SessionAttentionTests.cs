@@ -105,8 +105,9 @@ public sealed class SessionAttentionTests
                 await model.SelectAsync(model.Sessions[0]);
                 original.Should().BeNull("passive session inspection never stops work");
                 var button = window.FindControl<Button>("StopAllSubmittedWork")!;
-                ControlAutomationPeer.CreatePeerForElement(button)!.GetName().Should()
-                    .Contain("full host review").And.Contain("not just this page");
+                var buttonPeer = ControlAutomationPeer.CreatePeerForElement(button)!;
+                buttonPeer.GetName().Should().Be("Stop all work in every conversation");
+                buttonPeer.GetHelpText().Should().Contain("all conversations").And.Contain("Nothing stops until you confirm");
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var stopping = model.StopAllOperation;
                 original!().Should().BeTrue();
@@ -208,16 +209,22 @@ public sealed class SessionAttentionTests
 
                 model.MarkAttention(second, SessionAttentionReason.Reply);
                 model.MarkAttention(second, SessionAttentionReason.Question);
+                model.AttentionSessionCount.Should().Be(1);
+                model.AttentionOnly = true;
+                model.Sessions.Should().ContainSingle().Which.Should().Be(secondEntry);
+                model.AttentionOnly = false;
                 model.NeedsAttention(second).Should().BeTrue();
                 model.AttentionSummary.Should().Contain("Test conversation:").And.Contain("question waiting").And.Contain("answer ready");
 
                 await model.OpenNextAttentionAsync();
                 model.SelectedSessionRecord.Should().Be(secondEntry);
                 model.HasOtherSessionsNeedingAttention.Should().BeFalse("the open session is not another session");
+                model.AttentionSessionCount.Should().Be(1, "opening the session does not answer a question");
 
                 await model.OpenAsync(firstEntry);
                 model.NeedsAttention(second).Should().BeTrue("opening clears the finished reply, not a waiting question");
                 model.ClearAttention(second, SessionAttentionReason.Question);
+                model.AttentionSessionCount.Should().Be(0);
                 model.NeedsAttention(second).Should().BeFalse();
                 model.AttentionSummary.Should().BeEmpty();
 

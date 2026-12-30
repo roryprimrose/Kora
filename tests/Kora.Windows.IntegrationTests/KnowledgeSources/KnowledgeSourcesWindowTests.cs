@@ -273,6 +273,9 @@ public sealed class KnowledgeSourcesWindowTests
                 window.UpdateLayout();
                 try
                 {
+                    await Press(window, "Reload list");
+                    window.GetVisualDescendants().OfType<TextBlock>().Should().Contain(item =>
+                        item.Text != null && item.Text.Contains("You don't have any knowledge sources yet", StringComparison.Ordinal));
                     var name = window.GetVisualDescendants().OfType<TextBox>().Single(item =>
                         string.Equals(AutomationProperties.GetName(item), "Source name", StringComparison.Ordinal));
                     name.Text = "Nested";
@@ -389,14 +392,26 @@ public sealed class KnowledgeSourcesWindowTests
                 window.UpdateLayout();
                 try
                 {
-                    await Press(window, "Reload list");
                     var list = window.GetVisualDescendants().OfType<ListBox>().Single();
+                    list.ItemsSource.Should().BeNull();
+                    list.IsVisible.Should().BeFalse();
+                    IsShown(window, "Refresh selected source").Should().BeFalse();
+                    await Press(window, "Reload list");
+                    list.IsVisible.Should().BeTrue();
+                    IsShown(window, "Open selected source").Should().BeFalse();
+                    window.GetVisualDescendants().OfType<TextBlock>().Single(item =>
+                        string.Equals(AutomationProperties.GetName(item), "Knowledge sources status", StringComparison.Ordinal))
+                        .Text.Should().BeNull("a loaded list needs no confirmation banner");
                     list.SelectedIndex = 0;
+                    IsShown(window, "Open selected source").Should().BeTrue();
+                    IsShown(window, "Search").Should().BeFalse();
+                    IsShown(window, "Find excerpts").Should().BeFalse("answers aren't available in this window");
                     var preview = window.GetVisualDescendants().OfType<TextBox>().Single(item =>
                         string.Equals(AutomationProperties.GetName(item), "File contents", StringComparison.Ordinal));
                     preview.Text.Should().BeNull();
                     await Press(window, "Open selected source");
                     preview.Text.Should().Be("alpha synthetic notes");
+                    IsShown(window, "Search").Should().BeTrue();
                     var query = window.GetVisualDescendants().OfType<TextBox>().Single(item =>
                         string.Equals(AutomationProperties.GetName(item), "Words to search for in the open source", StringComparison.Ordinal));
                     query.Text = "alpha";
@@ -428,6 +443,41 @@ public sealed class KnowledgeSourcesWindowTests
                 finally { await window.StopAsync(); }
             }
             finally { Directory.Delete(originalDirectory, recursive: true); }
+        });
+
+    private static bool IsShown(Control window, string caption)
+    {
+        window.UpdateLayout();
+        return window.GetVisualDescendants().OfType<Button>()
+            .Single(button => string.Equals(button.Content?.ToString(), caption, StringComparison.Ordinal)).IsEffectivelyVisible;
+    }
+
+    [Fact]
+    public Task EmptyListExplainsHowToAddASourceAndShowsNoSourceActions() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent());
+            await fixture.InitializeAsync();
+            var store = new WindowsKnowledgeSourceStore(fixture);
+            var manager = new KnowledgeSourceManager(new WindowsLocalFileInspector(fixture), store, new Audit(), TimeProvider.System);
+            var window = new KnowledgeSourcesWindow(fixture.Main, manager);
+            window.Show();
+            try
+            {
+                window.GetVisualDescendants().OfType<TextBlock>().Single(item =>
+                    string.Equals(AutomationProperties.GetName(item), "Knowledge sources status", StringComparison.Ordinal))
+                    .Text.Should().Contain("select the Choose folder button").And.NotContain("choose Choose");
+                await Press(window, "Reload list");
+                window.GetVisualDescendants().OfType<TextBlock>().Single(item =>
+                    string.Equals(AutomationProperties.GetName(item), "Knowledge sources status", StringComparison.Ordinal))
+                    .Text.Should().Contain("You don't have any knowledge sources yet").And.Contain("select the Choose folder button")
+                    .And.NotContain("choose Choose");
+                window.GetVisualDescendants().OfType<ListBox>().Single().IsVisible.Should().BeFalse();
+                IsShown(window, "Open selected source").Should().BeFalse();
+                IsShown(window, "Search").Should().BeFalse();
+                IsShown(window, "Choose folder").Should().BeTrue();
+            }
+            finally { await window.StopAsync(); }
         });
 
     private static Task Press(Control window, string caption) =>

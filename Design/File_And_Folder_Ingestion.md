@@ -68,7 +68,7 @@ Invalid, denied, unavailable or retired use cannot fabricate a supported retaine
 Detach removes only the audited association. Session deletion inventories and invalidates that metadata without removing the independent registered source; association controls do not renew session/source retention or confer future read/model authority ([storage regressions](../tests/Kora.Windows.IntegrationTests/KnowledgeSources/SessionKnowledgeSourceBindingTests.cs)).
 Privacy withdrawal and closure revoke pending use and join cancellation-ignoring model work before releasing source ownership ([native regressions](../tests/Kora.Windows.IntegrationTests/KnowledgeSources/SessionKnowledgeSourceAnswerTests.cs)).
 
-This is bounded implementation, not provider/device enablement or qualification. Source/attachment limits, stored source bytes/indexes, global retention domains, model qualification, hosted-grounding prohibitions and explicit per-question consent are unchanged. See [the complete user operation](../docs/knowledge-sources.md#keep-one-documentation-revision-with-a-conversation).
+This is bounded implementation, not provider/device enablement or qualification. Source/attachment limits, stored source bytes/indexes, global retention domains, model qualification, hosted-grounding prohibitions and explicit per-question consent are unchanged. See [the complete user operation](../docs/knowledge-sources.md#keep-one-knowledge-source-with-a-conversation).
 
 ## Explicit volatile folder-grounded local answer implementation
 
@@ -110,38 +110,16 @@ The existing per-file whole-source/question/excerpt screening and one-shot conse
 remain mandatory before model disclosure. This bounded I increment enables no runtime,
 hosted destination, tools, new persistence, source purpose or named-source comparison.
 
-## Delivered passive native decoded-text measurement
+## Retired native decoded-text measurement
 
-The [native measurement partial](../src/Kora/LocalFilePreviewView.Measurement.cs)
-delegates pure counting to [Core `DecodedTextMeasurement`](../src/Kora.Core/Presentation/DecodedTextMeasurement.cs).
-Only the actual displayed immutable admitted item is measured: UTF-16 code units,
-Unicode scalars and strict UTF-8 re-encoding bytes. No normalization, replacement,
-line/word policy, model tokens, text quota or folder aggregate is inferred.
-Strict invalid UTF-16 retains only the known code-unit count; scalar and byte
-measurements are unavailable. Existing `LocalFilePolicy.Decode` admits only
-strict UTF-8 (not UTF-16 source files), strips one optional leading BOM and
-guarantees well-formed admitted display text. An actual remaining BOM counts.
-Original byte length is separately labelled from existing admitted metadata,
-never inferred from decoded text or presented as current filesystem/storage size.
-
-Measurement occurs once when binding each exact displayed source/item/revision,
-not from getters, queries, layout, timers or notifications. Publication rechecks
-the source object, unchanged display text, window generation and existing
-controller/read-channel predicate, plus the host's captured input, privacy,
-call and ownership lifetime. Source changes clear before replacement; retirement,
-reentrancy, privacy/host changes and closure clear old controls and references.
-Queued retirement is bound to its old control, not a replacement view.
-
-The same view covers volatile singleton/folder-item and already loaded retained
-historical inspection. No original-path or retained-store read, decoding,
-recapture, renewal, I/O, copy/edit/save action or new authority is introduced.
-Find, ranked retrieval, citations and retained historical read guards are unchanged.
-Counts and text remain native-only, outside conversation, speech, diagnostics,
-Activities, persistence and clipboard. This bounded I increment makes no storage
-completeness, installed accessibility, provider/model, E-enablement or Q-RC claim.
-See [user labels and scope](../docs/windows-and-tray.md#decodedadmitted-display-text-size),
-[portable measurement tests](../tests/Kora.Core.UnitTests/Presentation/DecodedTextMeasurementTests.cs)
-and [native tests](../tests/Kora.Windows.IntegrationTests/LocalFileTextMeasurementWindowTests.cs).
+The file preview no longer shows decoded-text statistics (UTF-16 code units,
+Unicode scalars, re-encoded UTF-8 bytes or original source bytes). It was passive
+technical feedback with no user decision attached, so it was removed in the UI/UX
+simplification. Do not reintroduce it without a new product decision.
+File admission is unchanged: `LocalFilePolicy.Decode` admits only strict UTF-8,
+strips one optional leading BOM and enforces the existing byte bound. Preview,
+exact text, wrapping, Literal Find, retrieval, citations and retained historical
+read guards are unchanged.
 
 ## Delivered Durable Single-File Session Attachment - 2026-10-10
 

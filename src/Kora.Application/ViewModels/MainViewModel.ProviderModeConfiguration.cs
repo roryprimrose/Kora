@@ -84,7 +84,7 @@ public sealed partial class MainViewModel
                 : null, settingsPage: true);
 
     /// <summary>
-    /// Runs one provider-mode command. A Settings page action shows its result in the page's status text and presents
+    /// Runs one provider-mode command. A Settings page action shows its result in the selector and presents
     /// only a change that wasn't saved; typed and spoken commands keep their exact readback.
     /// </summary>
     internal async Task ExecuteProviderModeCommandAsync(ProviderModeCommand command, SecurityAuditInitiator initiator,
@@ -128,7 +128,7 @@ public sealed partial class MainViewModel
             }
             if (!Eligible()) { throw new InvalidOperationException("Provider-mode host admission changed before presentation."); }
             SynchronizeProviderModeConfiguration();
-            // A Settings page result shows in the page's status text; typed and spoken commands present it here.
+            // The Settings selector shows the result; typed and spoken commands present it here.
             if (settingsPage) { return; }
             var result = ProviderModeCommandResult.Serialize(service.Get(callRevision,
                 command.Operation is AppearanceCommandOperation.Set or AppearanceCommandOperation.Reset ? saved ? "saved" : "denied" : "observed"));

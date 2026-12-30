@@ -41,6 +41,7 @@ internal sealed partial class RestrictedSqliteDatabase
     private readonly RestrictedSqliteMigration? conversationRetryMigration;
     private readonly RestrictedSqliteMigration? providerBaselineMigration;
     private readonly RestrictedSqliteMigration? savedScriptMigration;
+    private readonly RestrictedSqliteMigration? presentationMigration;
     private readonly Action<SqliteConnection>? migrationAdmission;
     private readonly int version;
 
@@ -68,7 +69,8 @@ internal sealed partial class RestrictedSqliteDatabase
         RestrictedSqliteMigration? providerProcessingMigration = null,
         RestrictedSqliteMigration? conversationRetryMigration = null,
         RestrictedSqliteMigration? providerBaselineMigration = null,
-        RestrictedSqliteMigration? savedScriptMigration = null)
+        RestrictedSqliteMigration? savedScriptMigration = null,
+        RestrictedSqliteMigration? presentationMigration = null)
     {
         directory = new RestrictedStorageDirectory(paths, includeKeys: false, partitionName: partition);
         databasePath = Path.Combine(directory.Root, fileName);
@@ -101,6 +103,7 @@ internal sealed partial class RestrictedSqliteDatabase
         this.conversationRetryMigration = conversationRetryMigration;
         this.providerBaselineMigration = providerBaselineMigration;
         this.savedScriptMigration = savedScriptMigration;
+        this.presentationMigration = presentationMigration;
         this.migrationAdmission = migrationAdmission;
         version = currentVersion ?? savedScriptMigration?.ToVersion ?? providerBaselineMigration?.ToVersion ?? conversationRetryMigration?.ToVersion ?? providerProcessingMigration?.ToVersion ?? conversationMessageMigration?.ToVersion ?? providerBindingMigration?.ToVersion ?? fileAccessMigration?.ToVersion ?? observationMigration?.ToVersion ?? screenshotMigration?.ToVersion ?? koraEntryMigration?.ToVersion ?? knowledgeSourceBindingMigration?.ToVersion ?? modelUsageMigration?.ToVersion ?? auditRetentionMigration?.ToVersion ?? sessionPermissionMigration?.ToVersion ?? answerReviewMigration?.ToVersion ?? conversationExecutionMigration?.ToVersion ?? conversationMigration?.ToVersion ?? queueOrderMigration?.ToVersion ?? providerProfileMigration?.ToVersion ?? attachmentMigration?.ToVersion ?? memoryMigration?.ToVersion ?? retentionMigration?.ToVersion ?? latestMigration?.ToVersion ?? finalMigration?.ToVersion
             ?? continuation?.ToVersion ?? migration?.ToVersion ?? 1;
@@ -184,19 +187,18 @@ internal sealed partial class RestrictedSqliteDatabase
 
     internal sealed class ReadIntegrityRetry
     {
-        internal bool Used { get; private set; }
+        private Attempt? winner;
+        internal bool Used => Volatile.Read(ref winner) is not null;
 
-        internal void Retry(SqliteConnection connection, TimeSpan timeout, TimeProvider? timeProvider,
-            CancellationToken cancellationToken)
+        internal sealed class Attempt(ReadIntegrityRetry request)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            Used = true;
-            ValidateIntegrity(connection, timeout, timeProvider, cancellationToken);
+            internal bool UsedByAnother => Volatile.Read(ref request.winner) is { } other && other != this;
+            internal bool TryClaim() => Interlocked.CompareExchange(ref request.winner, this, null) is null;
         }
     }
 
     internal SqliteConnection OpenReadOnly(TimeSpan integrityTimeout, TimeProvider? timeProvider,
-        CancellationToken cancellationToken, ReadIntegrityRetry? retry = null)
+        CancellationToken cancellationToken, ReadIntegrityRetry.Attempt? retry = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(integrityTimeout, TimeSpan.Zero);
         cancellationToken.ThrowIfCancellationRequested();
@@ -216,10 +218,10 @@ internal sealed partial class RestrictedSqliteDatabase
             ValidateSchema(connection, cancellationToken: cancellationToken);
             try { ValidateIntegrity(connection, integrityTimeout, timeProvider, cancellationToken); }
             catch (SqliteException exception) when (exception.SqliteErrorCode == SQLitePCL.raw.SQLITE_INTERRUPT
-                && retry is { Used: false })
+                && !cancellationToken.IsCancellationRequested && retry?.TryClaim() == true)
             {
                 // Restart only quick_check, never the schema, row validation, snapshot or query.
-                retry.Retry(connection, integrityTimeout, timeProvider, cancellationToken);
+                ValidateIntegrity(connection, integrityTimeout, timeProvider, cancellationToken);
             }
             VerifyFiles();
             cancellationToken.ThrowIfCancellationRequested();
@@ -427,7 +429,8 @@ internal sealed partial class RestrictedSqliteDatabase
         ApplyMigration(connection, providerProcessingMigration, conversationRetryMigration?.PreviousSchema ?? schema, token);
         ApplyMigration(connection, conversationRetryMigration, providerBaselineMigration?.PreviousSchema ?? schema, token);
         ApplyMigration(connection, providerBaselineMigration, savedScriptMigration?.PreviousSchema ?? schema, token);
-        ApplyMigration(connection, savedScriptMigration, schema, token);
+        ApplyMigration(connection, savedScriptMigration, presentationMigration?.PreviousSchema ?? schema, token);
+        ApplyMigration(connection, presentationMigration, schema, token);
     }
 
     private void ApplyMigration(SqliteConnection connection, RestrictedSqliteMigration? step,

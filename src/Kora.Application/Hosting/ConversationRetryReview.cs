@@ -14,17 +14,22 @@ public sealed class ConversationRetryReview
     internal ConversationRetryReview(SessionConversationService owner, SessionWorkspaceEntry target, ConversationMessage source,
         ConversationPathSnapshot path, ModelTurnHost.RetryProviderReview provider,
         ImmutableArray<ConversationHistorySelection> history, int omitted, int ineligible, DateTimeOffset expires,
-        Func<bool> current, ScopedInstructionUseBroker.InstructionContextReview? instruction, bool hostedTools, int laterCommandReplies)
+        Func<bool> current, ScopedInstructionUseBroker.InstructionContextReview? instruction, bool hostedTools, int laterCommandReplies,
+        string? editedBody)
     {
         Owner = owner; Target = target; Source = source; Path = path; Provider = provider;
         History = history; Omitted = omitted; Ineligible = ineligible; ExpiresAt = expires;
         this.current = current; Instruction = instruction;
         HostedTools = hostedTools;
         LaterCommandReplies = laterCommandReplies;
+        EditedBody = editedBody;
     }
     internal SessionConversationService Owner { get; }
     public SessionWorkspaceEntry Target { get; }
     public ConversationMessage Source { get; }
+    internal string? EditedBody { get; }
+    internal bool SameModel => EditedBody is null && Source.RetryModel is not null;
+    public string Body => EditedBody ?? Source.Body;
     internal ConversationPathSnapshot Path { get; }
     internal ModelTurnHost.RetryProviderReview Provider { get; }
     internal ImmutableArray<ConversationHistorySelection> History { get; }

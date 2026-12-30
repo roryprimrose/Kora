@@ -140,7 +140,8 @@ internal sealed class LocalWebPageInvocation(
             };
 
             var result = await action.ExecuteAsync(new(destination),
-                original.Origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.TypedCommand,
+                original.Origin == RequestOrigin.Scheduled ? SecurityAuditInitiator.System
+                    : original.Origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.TypedCommand,
                 Current, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             if (!await Current(destination, token).ConfigureAwait(false))

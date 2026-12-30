@@ -18,8 +18,58 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionsConversationTests
 {
-    [Fact]
-    public async Task NativeInstructionReviewSeparatelySubmitsActualLocalRetainedAnswerAndNeverChangesDefaultSend()
+    [Theory]
+    [InlineData("ReviewHistoryContext", false)]
+    [InlineData("OpenMixedContext", true)]
+    public async Task EmptyInstructionPickerDoesNotReplaceConversationFeedbackOrFollowAnotherPanel(string panel, bool existingFailure)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var source = new NativeInstructionSource();
+            var snapshot = source.Snapshot!;
+            var revisions = new InstructionRevisionCatalogue(f.Paths);
+            using var catalogue = new ArtifactCatalogue(revisions.Reconcile(
+                [snapshot.Document.Definition with { OwnedInstructionRevision = snapshot.Revision }]));
+            OwnedUse.SwitchOff(catalogue, snapshot);
+            var adapter = new MemoryAnswerAdapter();
+            await using var composition = new Composition(f, adapter: adapter, memoryContext: true,
+                instructionFactory: access => new(catalogue, revisions, source, f.Store, access, f.Time));
+            var model = composition.Model;
+            await using var hosted = await OpenHostedActionAsync(model);
+            await model.RefreshAsync();
+            await model.SelectAsync(model.Sessions.Single());
+            model.ComposerBody = "Earlier message";
+            await model.SubmitConversationAsync();
+            await model.ReadConversationAsync();
+            model.ComposerBody = "Keep this draft";
+            if (existingFailure) { model.ReportComposerCloseFailure(new InvalidOperationException()); }
+            var status = model.ConversationStatus;
+            await ChooseChatSource(hosted.Chat, "UseInstruction");
+            var empty = hosted.Chat.FindControl<TextBlock>("NoInstructions")!;
+            empty.IsEffectivelyVisible.Should().BeTrue();
+            empty.Text.Should().Contain("Cancel");
+            hosted.Chat.FindControl<ComboBox>("InstructionSelection")!.IsEffectivelyVisible.Should().BeFalse();
+            hosted.Chat.FindControl<Button>("ReviewInstruction")!.IsEffectivelyVisible.Should().BeFalse();
+            model.ConversationStatus.Should().Be(status);
+            await ChooseChatSource(hosted.Chat, panel);
+            if (existingFailure) { hosted.Review<ReviewedContextView>(); }
+            else { hosted.Review<ConversationHistoryView>(); }
+            empty.IsEffectivelyVisible.Should().BeFalse();
+            model.ConversationStatus.Should().Be(status);
+            model.ShowsConversationStatus.Should().Be(existingFailure);
+            model.ComposerBody.Should().Be("Keep this draft");
+            source.Reads.Should().Be(0);
+            adapter.Calls.Should().Be(1);
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NativeInstructionReviewSeparatelySubmitsActualLocalRetainedAnswerAndNeverChangesDefaultSend(bool available)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -31,7 +81,7 @@ public sealed partial class SessionsConversationTests
             var snapshot = source.Snapshot!;
             var catalogue = new ArtifactCatalogue(revisions.Reconcile(
                 [snapshot.Document.Definition with { OwnedInstructionRevision = snapshot.Revision }]));
-            await using var subject = new Composition(f, adapter: new InstructionAnswerAdapter(),
+            await using var subject = new Composition(f, adapter: new InstructionAnswerAdapter(available),
                 instructionFactory: access => new(catalogue, revisions, source, f.Store, access, f.Time));
             var model = subject.Model;
             await using var hosted = await OpenHostedActionAsync(model);
@@ -47,21 +97,42 @@ public sealed partial class SessionsConversationTests
             ClickHostedAction(chat, "ReviewInstruction");
             await chat.Operation;
             model.InstructionReviewText.Should().Contain(snapshot.Document.Text).And.Contain(model.ComposerBody);
+            model.InstructionReviewText.Should().Contain("two minutes");
+            model.ShowsConversationStatus.Should().BeFalse("review guidance belongs to the instruction panel");
             model.CanSubmitInstruction.Should().BeTrue();
             f.Count("conversation_messages").Should().Be(0);
+            var originalDecision = model.CaptureInstructionDecision();
             ClickHostedAction(chat, "SubmitInstruction");
             await chat.Operation;
-            model.ConversationStatus.Should().BeEmpty("a genuine retained answer is routine");
             var answer = model.ConversationMessages.Single();
-            answer.AssistantResponse!.Body.Should().Be("An actual retained local answer.");
+            if (available)
+            {
+                model.ConversationStatus.Should().BeEmpty("a genuine retained answer is routine");
+                answer.AssistantResponse!.Body.Should().Be("An actual retained local answer.");
+            }
+            else
+            {
+                answer.Outcome.Should().Be(ModelTurnOutcome.TimedOut);
+                answer.AssistantResponse.Should().BeNull();
+                model.ConversationStatus.Should().Be("The request timed out. The instruction doesn't apply to your next message.");
+            }
             (await f.Store.ReadConversationMessageAsync(f.Request.SessionId, answer.Request.RequestId, f.Token)).Should().Be(answer);
             model.CanSubmitInstruction.Should().BeFalse();
             model.InstructionReviewText.Should().NotContain(snapshot.Document.Text);
             f.Count("scoped_grants").Should().Be(0);
             f.Count("host_questions").Should().Be(0);
-            model.ComposerBody = "Next ordinary request";
-            await model.SubmitConversationAsync();
-            model.ConversationMessages[^1].AssistantResponse!.Body.Should().Be("An ordinary answer without instruction evidence.");
+            if (available)
+            {
+                model.ComposerBody = "Next ordinary request";
+                await model.SubmitConversationAsync();
+                model.ConversationMessages[^1].AssistantResponse!.Body.Should().Be("An ordinary answer without instruction evidence.");
+            }
+            else
+            {
+                answer.ExpectedTaskState.Should().Be(HostTaskState.Unknown);
+                await originalDecision();
+                f.Count("conversation_messages").Should().Be(1, "a timeout cannot replay the consumed instruction review");
+            }
             hosted.Revoke();
             await hosted.CloseOperation;
             model.InstructionChoices.Should().BeEmpty();
@@ -122,7 +193,7 @@ public sealed partial class SessionsConversationTests
             throw new NotSupportedException();
     }
 
-    private sealed class InstructionAnswerAdapter : IModelTurnAdapter
+    private sealed class InstructionAnswerAdapter(bool available = true) : IModelTurnAdapter
     {
         public Task<ModelProviderReply> RunAsync(ModelTurnProvenance provenance, ProviderProfileTuple? profile,
             ReadOnlyMemory<byte> context, Func<string, string, CancellationToken, ValueTask<CapabilityReply>> invokeTool,
@@ -134,6 +205,11 @@ public sealed partial class SessionsConversationTests
             {
                 wire.RootElement.GetProperty("Tools").GetArrayLength().Should().Be(0);
                 wire.RootElement.GetProperty("SystemPolicy").GetString().Should().Contain("lower-trust");
+                if (!available)
+                {
+                    return Task.FromResult(new ModelProviderReply(ModelTurnOutcome.TimedOut, provenance.Selection,
+                        Reason: ModelTurnReason.DeadlineExceeded));
+                }
             }
             return Task.FromResult(new ModelProviderReply(ModelTurnOutcome.Succeeded, provenance.Selection,
                 new(hasInstruction ? "An actual retained local answer." : "An ordinary answer without instruction evidence.", null)));

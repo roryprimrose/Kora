@@ -78,7 +78,7 @@ public sealed partial class DetailWindowControllerTests
         f.Views.Should().BeEmpty();
         f.Accessible = true;
         f.FailCreate = true;
-        f.Controller.OpenWebResult(content.Reference, null).Should().Contain("native controls or reading text size could not be confirmed")
+        f.Controller.OpenWebResult(content.Reference, null).Should().Contain("native controls or app text size could not be confirmed")
             .And.Contain("No viewer or private displayed content was kept.");
         f.Views.Should().BeEmpty();
         f.FailCreate = false;

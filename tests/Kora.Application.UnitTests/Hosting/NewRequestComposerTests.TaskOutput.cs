@@ -19,7 +19,7 @@ public sealed partial class NewRequestComposerTests
         TaskResponseMode mode, ResponseOutputMode configured)
     {
         using var f = new Fixture();
-        await f.Composer.Create();
+        await f.CreateSession();
         var commands = new SessionRequestCommandService(f.Workspace, f.Conversation, f.Access, TimeProvider.System);
         ConversationSubmissionReceipt? presented = null;
         TaskResponseOutputReview? output = null;
@@ -61,7 +61,7 @@ public sealed partial class NewRequestComposerTests
     public async Task OutputReviewRefusesUnsupportedOrRetiredScopeBeforeRetention(string change)
     {
         using var f = new Fixture();
-        await f.Composer.Create();
+        await f.CreateSession();
         var time = new RequestTime();
         var service = new SessionRequestCommandService(f.Workspace, f.Conversation, f.Access, time);
         if (change is not "missing-host")
@@ -114,7 +114,7 @@ public sealed partial class NewRequestComposerTests
     public async Task TaskOutputCannotPresentWithoutExactTerminalIdentityAndOriginalLiveAuthority(string fault)
     {
         using var f = new Fixture();
-        await f.Composer.Create();
+        await f.CreateSession();
         var receipt = await f.Conversation.SubmitAsync(f.Entry!, "original", () => true, TestContext.Current.CancellationToken);
         var host = true;
         var calls = 0;
@@ -159,7 +159,7 @@ public sealed partial class NewRequestComposerTests
     public async Task ConfirmedRetentionDoesNotGrantLateOrChangedOutputAuthority(string fault)
     {
         using var f = new Fixture();
-        await f.Composer.Create();
+        await f.CreateSession();
         var calls = 0;
         var output = new TaskResponseOutputReview(TaskResponseMode.VoiceOnly, ResponseOutputMode.Hybrid,
             () => true, (_, _, _, _) =>
@@ -201,7 +201,7 @@ public sealed partial class NewRequestComposerTests
     public async Task OneTaskOutputCannotBeAttachedToAMandatoryQuestionSubmission()
     {
         using var f = new Fixture();
-        await f.Composer.Create();
+        await f.CreateSession();
         var output = new TaskResponseOutputReview(TaskResponseMode.VoiceOnly, ResponseOutputMode.Hybrid, () => true,
             (_, _, _, _) => Task.CompletedTask);
         var operation = () => f.Conversation.SubmitAsync(f.Entry!, "original", () => true,

@@ -3,6 +3,7 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using AwesomeAssertions;
 using Kora.Core.Diagnostics;
+using Kora.Core.Hosting;
 using Kora.Windows.IntegrationTests.Audio;
 using Kora.Windows.Storage;
 
@@ -134,6 +135,8 @@ public sealed partial class WindowsSqliteEvidenceSinkTests
 
         reopened.Initialize();
 
+        var prepare = () => reopened.TryPrepareNext(null, TestContext.Current.CancellationToken);
+        prepare.Should().Throw<InvalidDataException>().WithMessage("*no longer matches its admitted digest*");
         var read = () => reopened.ReadSegments(set => set.Segments.Count, TestContext.Current.CancellationToken);
         read.Should().Throw<InvalidDataException>().WithMessage("*no longer matches its admitted digest*");
         var prune = () => reopened.PruneOrdinaryDiagnostics(DateTimeOffset.UtcNow, TestContext.Current.CancellationToken);
@@ -195,6 +198,108 @@ public sealed partial class WindowsSqliteEvidenceSinkTests
         var write = () => reopened.WriteDiagnostic(Bootstrap());
         write.Should().Throw<IOException>();
         File.ReadAllBytes(active).Should().Equal(before);
+    }
+
+    [WindowsFact]
+    public async Task Prepared_rows_are_reused_only_under_continuous_pins_and_never_replace_demand_admission()
+    {
+        using var paths = new OwnedStorageFixture();
+        using var listener = Listen();
+        var token = TestContext.Current.CancellationToken;
+        var seed = Bootstrap();
+        new WindowsSqliteEvidenceSink(paths).WriteDiagnostic(seed);
+        using (var cutover = new WindowsSegmentedEvidenceSink(paths)) { cutover.Initialize(); }
+        using (var store = new WindowsSegmentedEvidenceSink(paths))
+        {
+            store.Initialize();
+            store.TryPrepareNext(null, token).Should().BeTrue();
+            store.TryPrepareNext(null, token).Should().BeFalse();
+            var views = store.ReadSegments(set => set.Segments, token);
+            views.Select(v => v.Sink.PersistedReadOnlyValidationCount).Should().Equal(1L, 0L);
+            using var inspection = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+                HostActivityLayer.Application, HostOperation.Evidence);
+            var batch = await new WindowsSegmentedEvidenceReader(store).ReadAsync(new() { Source = EvidenceSource.Log },
+                null, inspection.Request, DateTimeOffset.UtcNow, token);
+            batch.Candidates.Should().ContainSingle().Which.Record.Reference.Id.Should().Be(seed.EvidenceId);
+            views.Select(v => v.Sink.PersistedReadOnlyValidationCount).Should().Equal(2L, 1L);
+            views.Select(v => v.Sink.PinnedRowValidationCount).Should().Equal(1L, 0L);
+            store.PruneOrdinaryDiagnostics(DateTimeOffset.UtcNow, token);
+            store.TryPrepareNext(null, token).Should().BeTrue("resealing invalidates proof even with no due rows");
+        }
+        using var reopened = new WindowsSegmentedEvidenceSink(paths);
+        reopened.Initialize();
+        reopened.TryPrepareNext(null, token).Should().BeTrue("a reopened store has no process-local validation proof");
+    }
+
+    [Theory]
+    [InlineData("write")]
+    [InlineData("audit")]
+    [InlineData("read")]
+    [InlineData("shutdown")]
+    public async Task In_flight_preparation_yields_during_integrity_and_releases_the_lease_without_proof(string operation)
+    {
+        using var paths = new OwnedStorageFixture();
+        using var listener = Listen();
+        var token = TestContext.Current.CancellationToken;
+        new WindowsSqliteEvidenceSink(paths).WriteDiagnostic(Bootstrap());
+        using (var original = new WindowsSegmentedEvidenceSink(paths)) { original.Initialize(); }
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        WaitHandle? interrupt = null;
+        var integrity = new ValidationClock(TimeSpan.Zero, _ =>
+        {
+            if (interrupt is { } signal && entered.TrySetResult())
+            {
+                signal.WaitOne(TimeSpan.FromSeconds(10)).Should().BeTrue("foreground work must interrupt the current unit");
+            }
+        });
+        using var store = new WindowsSegmentedEvidenceSink(paths, null, null, null, null,
+            WindowsSegmentedEvidenceSink.MaximumSegmentPages, WindowsSegmentedEvidenceSink.RotationPages, integrity);
+        store.Initialize();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var preparing = Task.Run(() => store.TryPrepareNext(handle => interrupt = handle, stop.Token), token);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
+        switch (operation)
+        {
+            case "write": store.WriteDiagnostic(Bootstrap()); break;
+            case "audit":
+                var audit = Audit();
+                using (var host = HostActivity.BeginAudit(Request(), audit)) { store.WriteAudit(new(Diagnostic(host), audit)); }
+                break;
+            case "read": store.ReadSegments(set => set.Segments.Count, token).Should().Be(2); break;
+            case "shutdown": await stop.CancelAsync(); break;
+        }
+        if (stop.IsCancellationRequested)
+        {
+            var join = async () => await preparing;
+            await join.Should().ThrowAsync<OperationCanceledException>();
+        }
+        else { (await preparing).Should().BeTrue(); }
+        store.TryPrepareNext(null, token).Should().BeTrue("the interrupted unit must be checked again");
+        store.TryPrepareNext(null, token).Should().BeFalse();
+    }
+
+    [WindowsFact]
+    public async Task Preparation_budget_expires_while_idle_without_checking_a_segment_or_blocking_disposal()
+    {
+        using var paths = new OwnedStorageFixture();
+        using var listener = Listen();
+        using var owner = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem),
+            HostActivityLayer.Application, HostOperation.Retention);
+        new WindowsSqliteEvidenceSink(paths).WriteDiagnostic(Bootstrap());
+        var timers = new List<Action>();
+        var clock = new InteractionStorageFixture.Clock
+        {
+            UseFrozenTimers = true,
+            OnTimerCreated = (callback, state, _) => timers.Add(() => callback(state)),
+        };
+        using var store = new WindowsSegmentedEvidenceSink(paths, timeProvider: clock);
+        store.Initialize();
+        var token = TestContext.Current.CancellationToken;
+        var pending = store.PrepareHistoryAsync(token);
+        pending.IsCompleted.Should().BeFalse();
+        timers[0]();
+        await pending.WaitAsync(token);
+        store.TryPrepareNext(null, token).Should().BeTrue();
     }
 
     [WindowsFact]

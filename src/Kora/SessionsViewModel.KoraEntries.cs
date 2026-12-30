@@ -110,33 +110,52 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
     private async Task SubmitChatCommandAsync(PromptSubmissionMode mode, bool dictated)
     {
         if (!CanSubmitConversation || runChatCommand is not { } run) { return; }
+        if (SettingsFeedbackModel?.IsRetiredNewRequestCommand(composerBody) == true)
+        {
+            conversationStatus = MainViewModel.RetiredNewRequestGuidance;
+            NotifyConversation();
+            return;
+        }
         var target = RequireSelected();
         var body = composerBody;
         var buffer = composerBufferRevision;
         var control = access.ControlRevision;
         var epoch = selectionEpoch;
         bool Live() => !closed && access.CanInspect && access.CanControl && access.ControlRevision == control;
-        bool SourceCurrent() => Live() && selectionEpoch == epoch && ReferenceEquals(selected, target)
+        // A passive work refresh rehydrates an equal record without changing the selection.
+        bool SourceCurrent() => Live() && selectionEpoch == epoch && selected == target
             && target.Authority.IsActive && composerBufferRevision == buffer
             && string.Equals(composerBody, body, StringComparison.Ordinal) && !conversationSourceHeld;
         var message = false;
         var command = captureChatCommand?.Invoke(body, SourceCurrent, dictated);
+        var stage = SessionFailureStage.Admission;
         conversationBusy = true;
         Notify();
         try
         {
             KoraEntryAdmission admission;
-            using (HostActivity.BeginRoot(new(new(Guid.NewGuid()), target.Authority.SessionId, new(Guid.NewGuid()),
+            using (var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), target.Authority.SessionId, new(Guid.NewGuid()),
                 RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Request))
-            { admission = await service.AdmitKoraEntryAsync(target, body, lifetime.Token); }
-            if (!SourceCurrent()) { throw new OperationCanceledException("The original chat command was retired."); }
+            {
+                try
+                {
+                    admission = await service.AdmitKoraEntryAsync(target, body, lifetime.Token);
+                    if (!SourceCurrent()) { throw new OperationCanceledException("The original chat command was retired."); }
+                    activity.Complete(HostOperationOutcome.Completed);
+                }
+                catch (OperationCanceledException) { activity.Complete(HostOperationOutcome.Cancelled); throw; }
+                catch { activity.Complete(HostOperationOutcome.Failed); throw; }
+            }
+            stage = SessionFailureStage.Operation;
             var result = await (command?.Invoke() ?? run(body));
             message = !result.IsCommand;
             if (!message)
             {
                 // The reply belongs to the chat the command was sent from, even if another chat is open now.
+                stage = SessionFailureStage.Retention;
                 var entry = await service.RetainKoraEntryAsync(admission, result.Retention, result.Outcome,
                     result.Title, result.Body, Live, lifetime.Token, RetainedSettingsLinks(result));
+                stage = SessionFailureStage.Presentation;
                 if (koraEntriesSession == target.Authority.SessionId) { koraEntries = koraEntries.Add(entry); }
                 if (selected == target && composerBufferRevision == buffer && string.Equals(composerBody, body, StringComparison.Ordinal))
                 {
@@ -149,8 +168,22 @@ internal sealed partial class SessionsViewModel : IChatReplyRecorder
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            Failure(logger, exception.GetType().Name);
-            conversationStatus = "The command failed or its result could not be kept. Check the original conversation and the affected item before repeating the command; its effect is not confirmed.";
+            OperationFailure(logger, SessionOperation.ChatCommand, stage, SessionFailureReason.Unknown, exception.GetType().Name);
+            if (!Live() || selected?.Authority.SessionId != target.Authority.SessionId) { return; }
+            SetConversationFailure(stage switch
+            {
+                SessionFailureStage.Admission when exception is KoraEntryCapacityException =>
+                    "This conversation is full. The command didn't run. Start a new session to use it.",
+                SessionFailureStage.Admission =>
+                    "I couldn't verify this conversation, so the command didn't run. Reopen the session and check your message before sending it.",
+                SessionFailureStage.Operation when exception is MainViewModel.ChatCommandBusyException =>
+                    "I'm busy, so the command didn't run. Wait for the current work to finish, then choose Send.",
+                SessionFailureStage.Presentation =>
+                    "The reply was saved but couldn't be displayed. Reopen this session to see it. Don't repeat the command.",
+                _ when SettingsFeedbackModel?.IsBuiltInHelp(body) == true =>
+                    "I couldn't confirm the help reply. Reopen this session to check for it. If it's missing, send the help command again. No model is needed.",
+                _ => "I couldn't confirm the command's result. Check the original conversation and the affected item before repeating it.",
+            });
         }
         finally
         {

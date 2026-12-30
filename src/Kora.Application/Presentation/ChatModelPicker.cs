@@ -67,7 +67,7 @@ internal static class ChatModelPicker
             {
                 var current = draft.Effective is { } effective && effective.Service == service && effective.Model == model.Id;
                 return (Marks(("Starting model", model.Id == appModel), ("Current", current)), current);
-            }, blocked);
+            }, draft.Observation, blocked);
             if (query.Length != 0 && pinned.Count == 0 && other.Count == 0) { continue; }
             var recovery = RecoveryAction.None;
             string? status;
@@ -165,7 +165,7 @@ internal static class ChatModelPicker
                 {
                     var current = snapshot.App.Service == service && saved?.Id == model.Id;
                     return (Marks(("For new chats", current), ("Saved for this provider", !current && saved?.Id == model.Id)), current);
-                });
+                }, snapshot.Observation);
             ChatModelRow Capture(ChatModelRow row) => row with
             {
                 Badges = SettingsText.Service(service) + (row.Badges.Length == 0 ? string.Empty : " · " + row.Badges),
@@ -217,9 +217,17 @@ internal static class ChatModelPicker
             ProviderProfileRules.Explain(service, null, snapshot.Observation, snapshot.ObservedAt));
     }
 
+    internal static IOrderedEnumerable<ProviderCatalogueModel> OrderForDisplay(IEnumerable<ProviderCatalogueModel> models,
+        ProviderCatalogueObservation? observation) =>
+        models.OrderBy(model => model.IsDeprecated)
+            .ThenByDescending(model => model.ReleasedAt ?? observation?.FirstSeen(model) ?? DateTimeOffset.MinValue)
+            .ThenBy(model => model.Label, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(model => model.Id.Value, StringComparer.Ordinal);
+
     private static (IReadOnlyList<ChatModelRow> Pinned, IReadOnlyList<ChatModelRow> Other) Sections(ProviderService service,
         IReadOnlyList<ProviderCatalogueModel> models, bool listable, PinnedModels? pins, string query,
-        Func<ProviderCatalogueModel, (string[] Marks, bool Current)> describe, string? blocked = null)
+        Func<ProviderCatalogueModel, (string[] Marks, bool Current)> describe, ProviderCatalogueObservation? observation = null,
+        string? blocked = null)
     {
         bool Matches(string label, ProviderChoiceId id) => query.Length == 0 || label.Contains(query, StringComparison.OrdinalIgnoreCase)
             || id.Value.Contains(query, StringComparison.OrdinalIgnoreCase);
@@ -240,7 +248,8 @@ internal static class ChatModelPicker
             if (!Matches(model?.Label ?? id.Value, id)) { continue; }
             pinned.Add(model is not null ? Row(model) : MissingPinRow(service, id, listable));
         }
-        var other = models.Where(model => !pinnedIds.Contains(model.Id) && Matches(model.Label, model.Id)).Select(Row).ToArray();
+        var other = OrderForDisplay(models.Where(model => !pinnedIds.Contains(model.Id) && Matches(model.Label, model.Id)), observation)
+            .Select(Row).ToArray();
         return (pinned, other);
     }
 

@@ -119,7 +119,7 @@ public sealed class DetailLiteralMatchRevealTests
             Required<Button>(window, "RevealMatch").IsEnabled.Should().BeFalse();
             Click(window, "RevealMatch");
             reader.SelectedText.Should().BeEmpty();
-            state.Status.Should().Contain("Reader reveal unavailable");
+            state.Status.Should().Contain("Choose a match in the message");
         }
         finally { window.ClearAndClose(); }
     });
@@ -138,9 +138,23 @@ public sealed class DetailLiteralMatchRevealTests
             var reader = Required<TextBox>(window, "ContentReader");
             reader.SelectionStart = 0;
             reader.SelectionEnd = "context".Length;
-            Required<TextBox>(window, "SearchInput").Text = "end";
+            var query = Required<TextBox>(window, "SearchInput");
+            query.Focus().Should().BeTrue();
+            query.Text = "end";
             reader.SelectedText.Should().Be("context");
             Required<Button>(window, "RevealMatch").IsEnabled.Should().BeFalse();
+
+            var continuous = Required<CheckBox>(window, "ReadingTextToggle");
+            continuous.IsChecked = false;
+            reader.IsVisible.Should().BeFalse();
+            reader.SelectedText.Should().BeEmpty();
+            continuous.IsChecked = true;
+            reader.SelectionStart = 0;
+            reader.SelectionEnd = "context".Length;
+            reader.SelectedText.Should().Be("context");
+            Required<CheckBox>(window, "SourceToggle").IsChecked = true;
+            reader.Text.Should().Be("context needle end");
+            reader.SelectedText.Should().BeEmpty("identical text in another projection is not the original selection");
         }
         finally { window.ClearAndClose(); }
     });
@@ -167,11 +181,12 @@ public sealed class DetailLiteralMatchRevealTests
             copy.Should().BeNull();
             Required<CheckBox>(window, "FindHostToggle").IsChecked = true;
             reader.SelectedText.Should().BeEmpty();
-            Required<TextBox>(window, "SearchInput").Text = "HOST";
+            Required<TextBox>(window, "SearchInput").Text = "Check work";
             Click(window, "FirstMatch");
+            state.MatchCount.Should().Be(1);
             Required<Button>(window, "RevealMatch").IsEnabled.Should().BeFalse();
             Click(window, "RevealMatch");
-            state.Status.Should().Contain("Separate HOST matches stay in their own observation");
+            state.Status.Should().Contain("Request status matches stay in the status note");
             reader.Text.Should().Be(message.Body);
             reader.SelectedText.Should().BeEmpty();
             Required<Button>(window, "CopySelection").IsEnabled.Should().BeFalse();

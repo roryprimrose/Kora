@@ -24,6 +24,7 @@ public sealed partial class MainViewModelTests
         model.ReplyStartSecondsInput.Should().Be("15");
         model.TrailingSilenceSecondsInput.Should().Be("1");
         model.MaximumCaptureSecondsInput.Should().Be("60");
+        model.IsMaximumCaptureInputInvalid.Should().BeFalse();
         model.CommandStartSecondsInput = "5";
         await model.ApplyCommandStartCommand.ExecuteAsync();
         f.CaptureTimingPreferences.Writes.Should().Be(0, "an unchanged value is not saved again");
@@ -32,21 +33,29 @@ public sealed partial class MainViewModelTests
         model.ReplyStartSecondsInput = "20";
         model.TrailingSilenceSecondsInput = "2";
         model.MaximumCaptureSecondsInput = "40";
+        model.IsCommandStartInputInvalid.Should().BeFalse();
+        model.IsReplyStartInputInvalid.Should().BeFalse();
+        model.IsTrailingSilenceInputInvalid.Should().BeFalse();
+        model.IsMaximumCaptureInputInvalid.Should().BeFalse();
+        var original = (model.ResponseTitle, model.ResponseBody);
         await model.ApplyCommandStartCommand.ExecuteAsync();
         await model.ApplyReplyStartCommand.ExecuteAsync();
         await model.ApplyTrailingSilenceCommand.ExecuteAsync();
         await model.ApplyMaximumCaptureCommand.ExecuteAsync();
 
         f.CaptureTimingPreferences.Value.Should().Be(new VoiceCaptureTiming(6, 20, 2, 40));
+        (model.ResponseTitle, model.ResponseBody).Should().Be(original);
         model.HasVoiceTimingReview.Should().BeFalse();
         model.MaximumCaptureSecondsInput.Should().Be("40");
         model.MaximumCaptureSecondsInput = "soon";
+        model.IsMaximumCaptureInputInvalid.Should().BeTrue();
         await model.ApplyMaximumCaptureCommand.ExecuteAsync();
         f.CaptureTimingPreferences.Value.Should().Be(new VoiceCaptureTiming(6, 20, 2, 40));
         model.MaximumCaptureSecondsInput.Should().Be("soon", "an invalid entry stays for correction and is never saved");
         await model.ResetVoiceTimingSettingsCommand.ExecuteAsync();
         f.CaptureTimingPreferences.Value.Should().Be(VoiceCaptureTiming.Default);
         model.MaximumCaptureSecondsInput.Should().Be("60");
+        model.IsMaximumCaptureInputInvalid.Should().BeFalse();
         f.Voice.StartCalls.Should().Be(0);
     }
 
@@ -111,16 +120,24 @@ public sealed partial class MainViewModelTests
         await f.ViewModel.InitializeAsync();
         f.ViewModel.SelectedSpeechInputResource = SpeechInputResource.WindowsManaged;
         f.ViewModel.SelectedSpeechInputResidency = SpeechInputResidency.CaptureLifetime;
+        var original = (f.ViewModel.ResponseTitle, f.ViewModel.ResponseBody);
 
         await f.ViewModel.ApplySpeechInputCommand.ExecuteAsync();
 
         f.InputPreferences.Value.Should().Be(SpeechInputSelection.Default);
+        (f.ViewModel.ResponseTitle, f.ViewModel.ResponseBody).Should().Be(original);
         f.ViewModel.HasSpeechInputReview.Should().BeFalse();
         f.ViewModel.BindSpeechInputNativeLifetime(static () => false);
         f.ViewModel.SelectedSpeechInputResource = SpeechInputResource.Cpu;
         await f.ViewModel.ApplySpeechInputCommand.ExecuteAsync();
         f.ViewModel.HasSpeechInputReview.Should().BeFalse();
         f.InputPreferences.Value.Should().Be(SpeechInputSelection.Default, "a refused change is never saved");
+        f.ViewModel.BindSpeechInputNativeLifetime(static () => true);
+        f.ViewModel.SelectedSpeechInputProfile = null;
+        var unchosen = () => f.ViewModel.ApplySpeechInputCommand.ExecuteAsync();
+        await unchosen.Should().ThrowAsync<InvalidOperationException>().WithMessage("Choose one exact known speech-input profile.");
+        f.ViewModel.HasSpeechInputReview.Should().BeFalse();
+        f.InputPreferences.Value.Should().Be(SpeechInputSelection.Default, "no profile is chosen to save");
         f.Voice.StartCalls.Should().Be(0);
         f.ViewModel.Dispose();
     }
@@ -256,13 +273,65 @@ public sealed partial class MainViewModelTests
     {
         var f = new Fixture(enableConversationExecution: true);
         await f.ViewModel.RefreshConversationExecutionCommand.ExecuteAsync();
+        f.ViewModel.ShowConversationExecutionStatus.Should().BeFalse();
         f.ViewModel.SelectedConversationExecutionLimit = f.ViewModel.ConversationExecutionLimits[0];
+        f.ViewModel.ShowConversationExecutionStatus.Should().BeTrue();
+        var original = f.ViewModel.ResponseBody;
 
         await f.ViewModel.ApplyConversationExecutionCommand.ExecuteAsync();
 
         f.ConversationExecutionPreferences.Writes.Should().Be(1);
+        f.ViewModel.ResponseBody.Should().Be(original, "neither automatic review nor save should replace the previous response");
         f.ViewModel.CanConfirmConversationExecution.Should().BeFalse();
         f.ViewModel.ConversationExecutionStatus.Should().NotContain("2 -> 1");
+        f.ViewModel.ShowConversationExecutionStatus.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Conversation_maximum_dropdown_keeps_a_call_change_failure_until_a_later_edit_saves()
+    {
+        var f = new Fixture(enableConversationExecution: true);
+        await f.ViewModel.RefreshConversationExecutionCommand.ExecuteAsync();
+        f.ViewModel.SelectedConversationExecutionLimit = f.ViewModel.ConversationExecutionLimits[0];
+        f.Audit.BeforeWrite = entry =>
+        {
+            if (entry.Outcome == Kora.Core.Auditing.SecurityAuditOutcome.Requested) { f.CallState.SetState(CallState.Unknown); }
+        };
+
+        await f.ViewModel.ApplyConversationExecutionCommand.ExecuteAsync();
+
+        f.ConversationExecutionPreferences.Writes.Should().Be(0);
+        f.ViewModel.ResponseBody.Should().Be("The cause is unknown. No safe recovery is currently available from this message.");
+        f.Audit.BeforeWrite = null;
+        f.CallState.SetState(CallState.Clear);
+        await f.ViewModel.ApplyConversationExecutionCommand.ExecuteAsync();
+        f.ConversationExecutionPreferences.Writes.Should().Be(1);
+        f.ViewModel.ResponseBody.Should().BeEmpty("the saved edit is visible in its control and retires its own notice");
+        f.Voice.StartCalls.Should().Be(0);
+        f.ViewModel.Dispose();
+    }
+
+    [Fact]
+    public async Task Conversation_maximum_dropdown_reports_a_denial_when_call_policy_closes_during_its_save()
+    {
+        var f = new Fixture(enableConversationExecution: true);
+        await f.ViewModel.RefreshConversationExecutionCommand.ExecuteAsync();
+        f.ViewModel.SelectedConversationExecutionLimit = f.ViewModel.ConversationExecutionLimits[0];
+        f.Audit.BeforeWrite = entry =>
+        {
+            if (entry.Outcome == Kora.Core.Auditing.SecurityAuditOutcome.Requested)
+            { ((Kora.Application.Communication.CallCommunicationPolicy)f.ViewModel.AuthorizationPolicyGate).Dispose(); }
+        };
+
+        await f.ViewModel.ApplyConversationExecutionCommand.ExecuteAsync();
+
+        f.ConversationExecutionPreferences.Writes.Should().Be(0);
+        f.ViewModel.ResponseBody.Should().StartWith("Conversation execution preference denied by current call/channel policy. Nothing was saved.");
+        f.Audit.Events.Last().Should().Match<Kora.Core.Auditing.SecurityAuditEvent>(entry =>
+            entry.ActionId == "configuration.conversation-execution-maximum"
+            && entry.Outcome == Kora.Core.Auditing.SecurityAuditOutcome.Denied);
+        f.Voice.StartCalls.Should().Be(0);
+        f.ViewModel.Dispose();
     }
 
     [Fact]

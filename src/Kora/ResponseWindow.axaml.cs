@@ -69,6 +69,7 @@ public sealed partial class ResponseWindow : Window
         }
         responseInactivity = new(timeProvider ?? TimeProvider.System);
         InitializeComponent();
+        HideSessionDetails.Bind(IsVisibleProperty, SessionWorkspace.DetailsVisibility);
         if (details is not null)
         {
             SessionWorkspace.ReopenHostDocumentAsync = (tab, admitted) =>

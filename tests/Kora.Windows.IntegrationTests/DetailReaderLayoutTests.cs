@@ -106,6 +106,7 @@ public sealed class DetailReaderLayoutTests
         window.Show();
         try
         {
+            using var typography = HeadlessTestApp.Typography.Bind(fixture.Main);
             fixture.Main.ReaderTextScalePercent = percent;
             await fixture.Main.AppearanceUpdate;
             var search = Required<TextBox>(window, "SearchInput");
@@ -137,13 +138,15 @@ public sealed class DetailReaderLayoutTests
             else { window.GetVisualDescendants().OfType<Expander>().Should().BeEmpty(); }
             search.Text.Should().Be(literal);
 
-            var metadata = Required<TextBlock>(window, "DigestLabel");
+            var metadata = Required<TextBlock>(window, "ProvenanceLabel");
+            metadata.Text.Should().Contain(content.Provenance);
             var chrome = metadata.GetVisualAncestors().OfType<ScrollViewer>().First();
             RevealWithKeyboard(window, metadata, chrome);
             AssertWithin(metadata, chrome);
 
             var close = Required<Button>(window, "CloseDetail");
             var actions = close.GetVisualAncestors().OfType<ScrollViewer>().First();
+            Required<Button>(window, "CopyAll").IsEffectivelyVisible.Should().Be(!finalized);
             RevealWithKeyboard(window, close, actions);
             AssertWithin(close, actions);
             actions.Offset.Y.Should().BeGreaterThan(0, "bounded chrome scrolls instead of consuming the reading area");
@@ -221,8 +224,9 @@ public sealed class DetailReaderLayoutTests
         for (var step = 0; step < 128; step++)
         {
             var position = target.TranslatePoint(default, viewport) ?? throw new InvalidOperationException("Detached native control.");
-            if (position.Y >= -1 && position.Y + target.Bounds.Height <= viewport.Bounds.Height + 1) { return; }
-            var up = position.Y < 0;
+            var bottom = position.Y + target.Bounds.Height;
+            var up = position.Y < -1 && (target.Bounds.Height <= viewport.Bounds.Height || bottom <= 0);
+            if (!up && bottom <= viewport.Bounds.Height + 1) { return; }
             var key = up ? Key.Up : Key.Down;
             var physical = up ? PhysicalKey.ArrowUp : PhysicalKey.ArrowDown;
             window.KeyPress(key, RawInputModifiers.None, physical, null);
@@ -235,7 +239,8 @@ public sealed class DetailReaderLayoutTests
     private static void AssertWithin(Control control, ScrollViewer viewport)
     {
         var position = control.TranslatePoint(default, viewport) ?? throw new InvalidOperationException("Detached native control.");
-        position.Y.Should().BeGreaterThanOrEqualTo(-1);
+        if (control.Bounds.Height <= viewport.Bounds.Height) { position.Y.Should().BeGreaterThanOrEqualTo(-1); }
+        else { (position.Y + control.Bounds.Height).Should().BePositive("the last line of a long label must be reachable"); }
         (position.Y + control.Bounds.Height).Should().BeLessThanOrEqualTo(viewport.Bounds.Height + 1);
         viewport.Bounds.Height.Should().BeGreaterThan(0);
     }

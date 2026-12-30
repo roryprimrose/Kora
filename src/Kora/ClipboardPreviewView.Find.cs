@@ -37,6 +37,7 @@ internal sealed partial class ClipboardPreviewView
             ContextMenu = null,
         };
         findQuery = query;
+        SearchClear.Attach(query, "Clear clipboard Find");
         query.AddHandler(TextBox.CopyingToClipboardEvent, BlockClipboardTransfer, RoutingStrategies.Direct | RoutingStrategies.Bubble | RoutingStrategies.Tunnel);
         query.AddHandler(TextBox.CuttingToClipboardEvent, BlockClipboardTransfer, RoutingStrategies.Direct | RoutingStrategies.Bubble | RoutingStrategies.Tunnel);
         query.AddHandler(TextBox.PastingFromClipboardEvent, BlockClipboardTransfer, RoutingStrategies.Direct | RoutingStrategies.Bubble | RoutingStrategies.Tunnel);

@@ -8,6 +8,7 @@ namespace Kora;
 internal sealed partial class SessionDeleteQuestion : UserControl
 {
     internal Action<Task>? TrackOperation { get; set; }
+    internal Func<SessionsViewModel, Task>? Confirm { get; set; }
     internal Control? ReturnFocus { get; set; }
 
     public SessionDeleteQuestion()
@@ -29,7 +30,7 @@ internal sealed partial class SessionDeleteQuestion : UserControl
         };
     }
 
-    private void FocusCancel()
+    internal void FocusCancel()
     {
         if (!IsEffectivelyVisible || DataContext is not SessionsViewModel { CanConfirmDisposition: true }) { return; }
         CancelSessionDelete.Focus(NavigationMethod.Tab);
@@ -49,7 +50,7 @@ internal sealed partial class SessionDeleteQuestion : UserControl
                 return Task.CompletedTask;
             }
             if (!confirm) { Cancel(); return Task.CompletedTask; }
-            var operation = model.ConfirmDispositionAsync();
+            var operation = Confirm?.Invoke(model) ?? model.ConfirmDispositionAsync();
             TrackOperation?.Invoke(operation);
             return operation;
         };

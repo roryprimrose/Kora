@@ -18,7 +18,8 @@ public interface ISessionConversationStore
         HostId<RequestIdentity> request, CancellationToken token) =>
         throw new InvalidOperationException("This store does not support attempt settlement.");
     ValueTask<ConversationRetryRetention> RetainConversationRetryAsync(HostRequest request, SessionWorkspaceEntry target,
-        ConversationPathHead expected, ConversationMessageReference source, Func<bool> admitted, CancellationToken token) =>
+        ConversationPathHead expected, ConversationMessageReference source, Func<bool> admitted, CancellationToken token,
+        string? editedBody = null) =>
         throw new InvalidOperationException("This store does not support atomic native retry.");
     ValueTask<ConversationSubmissionReceipt> CompleteSettledConversationExecutionAsync(HostRequest request,
         ModelTurnResult result, ConversationAttemptJoinProof proof, Func<bool> admitted, CancellationToken token) =>

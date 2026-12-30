@@ -2,6 +2,7 @@ using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using AwesomeAssertions;
 using Kora.Application.Configuration;
 using Kora.Application.Infrastructure;
@@ -37,6 +38,25 @@ public sealed class SpokenAlwaysApprovalsNativeTests
             var settings = window ?? throw new InvalidOperationException("Native Settings did not open.");
             try
             {
+                SetReviewVisibility(false);
+                settings.GetVisualDescendants().OfType<TextBlock>()
+                    .Where(block => block.IsEffectivelyVisible && block.Text != null
+                        && block.Text.StartsWith("Automatic call detection", StringComparison.Ordinal))
+                    .Should().ContainSingle()
+                    .Which.Text.Should().Be("Automatic call detection isn't available in this app instance.");
+                settings.GetVisualDescendants().OfType<TextBlock>()
+                    .Should().Contain(block => block.IsEffectivelyVisible
+                        && block.Text == "Manual call controls are unavailable. Call protections remain active.");
+
+                void SetReviewVisibility(bool pending)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    settings.UpdateLayout();
+                    settings.FindControl<Button>("ReviewSpokenAlwaysApprovals")!.IsEffectivelyVisible.Should().Be(!pending);
+                    settings.FindControl<Button>("ConfirmSpokenAlwaysApprovals")!.IsEffectivelyVisible.Should().Be(pending);
+                    settings.FindControl<Button>("CancelSpokenAlwaysApprovals")!.IsEffectivelyVisible.Should().Be(pending);
+                }
+
                 async Task Click(string name)
                 {
                     settings.UpdateLayout();
@@ -46,8 +66,10 @@ public sealed class SpokenAlwaysApprovalsNativeTests
                     await ((AsyncCommand)button.Command!).ExecuteAsync();
                 }
                 await Click("ReviewSpokenAlwaysApprovals");
-                f.Main.SpokenAlwaysApprovalsStatus.Should().Contain("perpetual");
+                SetReviewVisibility(true);
+                f.Main.SpokenAlwaysApprovalsStatus.Should().Contain("without asking again");
                 await Click(cancel ? "CancelSpokenAlwaysApprovals" : "ConfirmSpokenAlwaysApprovals");
+                SetReviewVisibility(false);
                 new LocalCallAwarePreferences(f, NullLogger<LocalCallAwarePreferences>.Instance).Load()
                     .Should().Be(new CallAwareSettings(true, false, false, !cancel));
                 f.Main.IsVoiceEnabled.Should().BeFalse();

@@ -208,7 +208,6 @@ internal sealed partial class CustomizationView
         bufferFindPanel.IsVisible = visible;
         GoToLineButton.IsVisible = visible;
         if (!visible) { CancelGoToLine(); }
-        bodyDictationHost.IsVisible = visible;
         SourceSizeStatus.IsVisible = visible;
     }
 

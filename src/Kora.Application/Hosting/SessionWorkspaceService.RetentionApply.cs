@@ -29,7 +29,7 @@ public sealed partial class SessionWorkspaceService
         if (receipt.Effect == SessionRetentionApplyEffect.Delete)
         { SessionRetired?.Invoke(receipt.Retention.State.SessionId); }
         else if (receipt.Effect == SessionRetentionApplyEffect.Archive)
-        { SessionLifecycleChanged?.Invoke(receipt.Retention.State.SessionId); }
+        { NotifyLifecycleChanged(receipt.Retention.State.SessionId, null); }
         if (receipt.Effect != SessionRetentionApplyEffect.DeadlinesOnly && localEvents is not null)
         { await localEvents.RetireSessionAsync(receipt.Retention.State.SessionId, CancellationToken.None).ConfigureAwait(false); }
         return receipt;

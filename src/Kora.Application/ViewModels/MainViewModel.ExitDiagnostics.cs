@@ -105,6 +105,7 @@ public sealed partial class MainViewModel
         ExitReason.SubmittedWorkPrivateReview,
     ];
 
+    // Each exit attempt keeps its first terminal outcome, even if presenting that outcome then fails.
     private sealed class ExitAttemptEvidence
     {
         internal ExitPhase Phase { get; set; }

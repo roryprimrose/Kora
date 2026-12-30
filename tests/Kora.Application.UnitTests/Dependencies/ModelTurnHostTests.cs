@@ -511,7 +511,7 @@ public sealed partial class ModelTurnHostTests : IDisposable
         fixture.Messages.Should().NotContain(m => m.Contains("request-secret", StringComparison.Ordinal));
     }
 
-    private sealed partial class Fixture : ISessionWorkspaceStore, ISessionWorkspaceAccess, ICapabilityHostAccess, ISessionProviderProfileStore,
+    private sealed partial class Fixture : ISessionWorkspaceStore, ISessionWorkspaceAccess, ICapabilityHostAccess, ISessionProviderProfileStore, ISessionTaskProfileReader,
         ISecurityAuditLog, IApplicationInfo, ILogger<ModelTurnHost>, ILogger<ModelProviderHandoffWorkflow>, IDisposable
     {
         internal HostRequest Request { get; set; }
@@ -537,6 +537,8 @@ public sealed partial class ModelTurnHostTests : IDisposable
         internal Func<Task>? BeforeRead { get; set; }
         internal Action<CancellationToken>? MetadataToken { get; set; }
         internal Func<Task>? BeforeTaskRead { get; set; }
+        internal int SessionTaskReads { get; private set; }
+        internal int CombinedProfileReads { get; private set; }
         internal Action? OnVersion { get; set; }
         internal bool AuditFailure { get; set; }
         internal List<SecurityAuditEvent> Audits { get; } = [];
@@ -546,7 +548,22 @@ public sealed partial class ModelTurnHostTests : IDisposable
         internal bool Inspect { get; set; } = true;
         internal bool? InspectOverride { get; set; }
         public bool CanInspect => InspectOverride ?? (CanControl && Inspect);
-        public bool CanControl { get; set; } = true;
+        public bool CanControl
+        {
+            get
+            {
+                if (RevokeControlAfterReads is { } remaining)
+                {
+                    RevokeControlAfterReads = remaining - 1;
+                    if (remaining <= 0) { canControl = false; RevokeControlAfterReads = null; }
+                }
+                return canControl;
+            }
+            set => canControl = value;
+        }
+        private bool canControl = true;
+        /// <summary>Withdraws private control after this many reads, as a desktop can without a control revision.</summary>
+        internal int? RevokeControlAfterReads { get; set; }
         public bool CanReviewApplicationExit { get; set; }
         public long ControlRevision { get; set; }
         internal string ObservedVersion { get; set; } = "1.0";
@@ -584,7 +601,8 @@ public sealed partial class ModelTurnHostTests : IDisposable
         internal Func<SessionProviderProfile>? ProfileRead { get; set; }
         public ValueTask<SessionProviderProfile> ReadProviderProfile(HostId<SessionIdentity> session, CancellationToken token)
         {
-            var result = ProfileRead?.Invoke() ?? new SessionProviderProfile(Session, SessionProfileRevision, SessionOverrides, SessionProfileHeld, HostedProcessing, SessionBaseline);
+            var result = ProfileRead is { } read ? read()
+                : new SessionProviderProfile(Session, SessionProfileRevision, SessionOverrides, SessionProfileHeld, HostedProcessing, SessionBaseline);
             AfterProfileRead?.Invoke();
             return ValueTask.FromResult(result);
         }
@@ -622,10 +640,11 @@ public sealed partial class ModelTurnHostTests : IDisposable
         }
         internal ModelTurnHost Qualified(ModelProviderSelection selection, ModelQualificationGate? evidence = null,
             bool composeProfileStoreOnly = false, McpCapabilityPreferences? capabilities = null, Func<bool>? remainsQualified = null,
-            Kora.Application.Screen.ScreenToolWorkflow? screenTools = null, TimeSpan? qualifiedFor = null)
+            Kora.Application.Screen.ScreenToolWorkflow? screenTools = null, TimeSpan? qualifiedFor = null,
+            IModelTurnAdapter? adapter = null)
         {
             var host = new ModelTurnHost(this, this, this, registry, this, this, Time,
-                [new(selection, evidence ?? Gates(selection), Time.Now.Add(qualifiedFor ?? TimeSpan.FromSeconds(30)), Adapter, remainsQualified)],
+                [new(selection, evidence ?? Gates(selection), Time.Now.Add(qualifiedFor ?? TimeSpan.FromSeconds(30)), adapter ?? Adapter, remainsQualified)],
                 sessionProfiles: composeProfileStoreOnly ? this : null, capabilities: capabilities,
                 builtInMcp: capabilities is null ? null : new Kora.Application.Mcp.KoraMcpServer(registry, capabilities),
                 screenTools: screenTools);
@@ -643,6 +662,19 @@ public sealed partial class ModelTurnHostTests : IDisposable
         {
             var turn = (await Host.AdmitAsync(ModelProviderSelection.OllamaCandidate, Context(), Token)).Turn!;
             return await Host.RunAsync(turn, token ?? Token);
+        }
+        public async ValueTask<(SessionWorkspaceEntry Session, HostTaskObservation? Task)> ReadSessionTaskAsync(
+            HostId<SessionIdentity> session, HostId<TaskIdentity> task, CancellationToken cancellationToken)
+        {
+            SessionTaskReads++;
+            return (await ReadMetadataAsync(session, cancellationToken), await ReadTaskAsync(session, task, cancellationToken));
+        }
+        public async ValueTask<(SessionWorkspaceEntry Session, HostTaskObservation? Task, SessionProviderProfile Profile)>
+            ReadSessionTaskProfileAsync(HostId<SessionIdentity> session, HostId<TaskIdentity> task, CancellationToken token)
+        {
+            CombinedProfileReads++;
+            var pair = await ReadSessionTaskAsync(session, task, token);
+            return (pair.Session, pair.Task, await ReadProviderProfile(session, token));
         }
         public async ValueTask<SessionWorkspaceEntry> ReadMetadataAsync(HostId<SessionIdentity> session, CancellationToken token)
         {
@@ -791,6 +823,7 @@ public sealed partial class ModelTurnHostTests : IDisposable
         internal long? Timestamp { get; set; }
         private TimerCallback? callback;
         private object? state;
+        private DateTimeOffset? deadlineAt;
         private TimerCallback? checkIn;
         internal int CheckInTimers { get; private set; }
         internal int SlowOnDeviceTimers { get; private set; }
@@ -812,10 +845,20 @@ public sealed partial class ModelTurnHostTests : IDisposable
             }
             this.callback = callback;
             this.state = state;
+            deadlineAt = Now + dueTime;
             new[] { ExpectedDeadline, AdditionalExpectedDeadline ?? ExpectedDeadline }.Should().Contain(dueTime);
             return new FakeTimer();
         }
         internal void FireDeadline() => callback!(state);
+        internal void AdvanceWithDeadline(TimeSpan elapsed)
+        {
+            Now += elapsed;
+            if (deadlineAt <= Now)
+            {
+                deadlineAt = null;
+                FireDeadline();
+            }
+        }
         internal void FireCheckIn() => checkIn!(null);
         private sealed class FakeTimer : ITimer
         {

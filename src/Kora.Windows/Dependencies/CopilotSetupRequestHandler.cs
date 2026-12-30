@@ -14,7 +14,8 @@ namespace Kora.Windows.Dependencies;
 /// </summary>
 internal sealed partial class CopilotSetupRequestHandler : CopilotRequestHandler
 {
-    private static readonly string[] CatalogueHosts =
+    internal const int MaximumResponseBytes = 4 * 1024 * 1024;
+    private static readonly string[] ApiHosts =
         ["api.githubcopilot.com", "api.individual.githubcopilot.com", "api.business.githubcopilot.com", "api.enterprise.githubcopilot.com"];
     private readonly HttpClient http;
     private readonly Action<string, string, string>? refused;
@@ -50,6 +51,9 @@ internal sealed partial class CopilotSetupRequestHandler : CopilotRequestHandler
         return await http.SendAsync(outgoing, HttpCompletionOption.ResponseContentRead, token).ConfigureAwait(false);
     }
 
+    // Setup and inference share exact host names, not methods, paths or disclosure authority.
+    internal static bool IsApiHost(string host) => ApiHosts.Contains(host, StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Names the first failed check for a refused request, or null for an admitted metadata or catalogue read.</summary>
     internal static string? RefusalOf(HttpRequestMessage request, string url) =>
         request.Method != HttpMethod.Get ? "method"
@@ -59,7 +63,7 @@ internal sealed partial class CopilotSetupRequestHandler : CopilotRequestHandler
         : !uri.IsDefaultPort ? "port"
         : uri.UserInfo.Length != 0 ? "user-info"
         : uri.Query.Length != 0 || uri.Fragment.Length != 0 ? "query"
-        : !CatalogueHosts.Contains(uri.Host, StringComparer.OrdinalIgnoreCase) ? "host"
+        : !IsApiHost(uri.Host) ? "host"
         : !CataloguePath().IsMatch(uri.AbsolutePath) ? "path " + RouteTemplate(uri.AbsolutePath)
         : request.Content is not (null or { Headers.ContentLength: 0 }) ? "body"
         : request.Headers.Contains("Cookie") || request.Headers.Contains("Proxy-Authorization") ? "credential-header"

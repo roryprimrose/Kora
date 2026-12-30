@@ -1,6 +1,22 @@
 # Conversation notices
 
-In the already-open conversation, choose **More session actions > Activity**. Choose **Refresh requests** to check work. Notices show when a request finishes, fails, has an unknown outcome or needs an answer.
+## Catch up in Sessions
+
+Open the Workbench and choose **Sessions**. The number counts each conversation once, even if several items need attention. Close search to see **Needs attention**. Select it to filter the list, check the reason beside each conversation and open the one you want.
+
+For a reply, notification or scheduled run, use **Choose a notification** in that conversation. Questions appear separately: open the original question and answer it there. Opening a question never approves anything.
+
+- **Read** shows the selected item. **Listen** asks Kora to read it aloud once. If speech is blocked, interrupted or too long, use **Read**. Neither action marks the item reviewed or runs the prompt again.
+- For **Reply may not have played** or **Scheduled result ready**, choose **Mark reviewed** when you're finished. A reply can appear here if speech couldn't start, stopped early or Kora couldn't confirm it finished. Other [answers not marked reviewed](sessions-window.md#answers-not-marked-reviewed) aren't automatically treated as missed.
+- For **Notification** or **Scheduled work didn't finish**, choose **Dismiss** to hide that item or **Snooze 15 minutes** to hide it temporarily. Neither changes the schedule or retries work. For a run that didn't finish, choose **Read** to check the reason before [managing the automation](sessions-window.md#manage-an-automation-and-check-a-run).
+
+When you click or press a key in the active conversation window after returning, Kora can show a short summary of new items. Unlocking alone doesn't trigger it. With [spoken notices enabled for this run](#optional-completion-voice-notices-for-this-run), Kora may say, for example, "You have three notifications. One needs an answer." It doesn't read the messages in the summary.
+
+The spoken summary needs the conversation where you enabled notices in front. It respects call protection, quiet hours, speech limits and your output settings. Use **Listen** for an individual item when it's safe to hear it.
+
+## Check notices in Activity
+
+In the Workbench, open the conversation and choose **More session actions > Activity**. Choose **Check work** to see the requests, then **Refresh requests** to update the list. Notices show when a request finishes, fails, has an unknown outcome or needs an answer.
 
 Hiding Sessions retires a pending notice refresh, including while its independent work snapshot is being published. Reopening does not revive that refresh or spend an unseen completion's delivery budget. Deliberately refresh again to observe the still-current original source; its expiry is unchanged.
 
@@ -52,17 +68,20 @@ is reported in the work panel's gap counts. Unknown is never inferred success.
 
 ## Optional completion voice notices for this run
 
-In **Activity**, choose **Spoken notices...**. Review what Kora may say, then choose **Speak when work finishes until exit**. This starts off and is separate from your reply mode and listening permission.
+Spoken notices start off. In **Sessions**, open **More session actions > Activity > Spoken notices...**. Keep the active conversation in front. You must have chosen **Enable listening** since starting Kora. If listening was restored automatically, turn it off and enable it again.
 
-An explicitly enabled voice conversation must already be active this run. Startup/unlock-restored push-to-talk readiness does not count: explicitly disable then enable listening first, and keep the exact active conversation foreground. If the required voice/session/output profile is unavailable, the operation stays visual.
+- **Speak when work finishes until exit** lets Kora say "Your conversation task is complete" and give a short [catch-up summary](#catch-up-in-sessions). It never reads notification text or answers.
+- **Speak completions and new AI notifications until exit** also lets Kora read new AI notifications from this conversation and new scheduled reminders. **People nearby may hear private details.** Only this on-screen choice enables that extra speech.
 
-For a new successfully committed ordinary conversation task, Kora may say only **Your conversation task is complete.** once during a gap. It never reads titles or answers, announces failures/questions, changes focus or activates the microphone. The normal passive visual notice remains.
+For the second choice, Kora can read a new notification only if you've clicked or pressed a key in that private conversation within the last 30 seconds. Kora says "AI notification:" followed by the whole message, or stays silent if it won't fit your speech limits. It doesn't start listening for an answer or mark the notification reviewed.
+
+Kora won't speak over a question or voice input. If an AI notification isn't spoken, use **Read** or **Listen** in [Sessions](#catch-up-in-sessions). Turning speech on doesn't read earlier notifications.
 
 Choose **Stop spoken notices** to turn them off. Call changes, turning off listening, locking the PC, losing private access or restarting Kora clear the choice. Unlocking doesn't restore it. Kora won't replay suppressed notices or announce work that finished before you turned this on.
 
 An independently reviewed [speak-once call exception](responses-and-calls.md) applies only to its exact requested response. Completion notices never use or consume that exception and remain suppressed during protected calls.
 
-This remains a bounded selected-session surface, not a general reminder scheduler or a watcher over every conversation. No live audio/provider qualification or new detector enablement is implied.
+**Activity** shows notices for the selected conversation. It's not a general reminder scheduler. Use [Automations](sessions-window.md#schedule-a-prompt-with-automations) to schedule a prompt or [Sessions](#catch-up-in-sessions) to catch up across conversations.
 
 ## Exact typed and spoken notice choices
 
@@ -111,7 +130,7 @@ cancel settings.speech-audio.quiet-hours.quiet-hours
 
 Use distinct days in `Mon,Tue,Wed,Thu,Fri,Sat,Sun` order. A zone such as `Australia/Sydney` replaces `UTC` explicitly; changing the Windows local zone does not change this choice. The starting day owns an overnight interval, start is inclusive and end is exclusive. Equal times are rejected. Repeated DST hours stay quiet when their local clock is inside the interval; skipped times create no replay.
 
-Off is the default. One confirmed device-local schedule survives restart, but it never enables completion-speech consent or listening. Quiet hours affect only otherwise-admitted proactive completion speech, checked again at synthesis and playback start. Visual completion notices and their fatigue receipts remain; suppressed speech is consumed and cannot replay when quiet ends.
+Off is the default. The schedule stays on this PC after restart. It never enables spoken notices or listening. Quiet hours silence automatic completion notices, catch-up summaries and new AI notifications. You can still see notices. Kora won't replay them when quiet hours end.
 
 The separate run-only **Quiet routine notices** choice still hides routine rows; scheduled quiet hours never toggle it. Ordinary requested answers, mandatory questions/approvals and existing call/privacy restrictions are unchanged.
 

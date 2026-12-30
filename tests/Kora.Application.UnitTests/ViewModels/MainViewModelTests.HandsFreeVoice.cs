@@ -17,7 +17,7 @@ public sealed partial class MainViewModelTests
     [Theory]
     [InlineData("Nova", "version")]
     [InlineData("Nova", "request")]
-    [InlineData("Nova", "new-request")]
+    [InlineData("Nova", "retired-draft")]
     [InlineData("Nova", "refine")]
     [InlineData("Nova", "restore")]
     [InlineData("Nova", "rename")]
@@ -81,12 +81,6 @@ public sealed partial class MainViewModelTests
         current.Binding.Generation.Should().NotBe(old.Binding.Generation);
         old.Result.TrySetResult(new("what version are you running", 1, old.Binding.Generation));
         var routed = new List<string>();
-        var navigated = 0;
-        fixture.ViewModel.NewRequestOpeningRequested += admitted =>
-        {
-            if (admitted()) { navigated++; }
-            return Task.FromResult(true);
-        };
         Kora.Core.Hosting.RequestOrigin? routedOrigin = null;
         bool? routedAdmission = null;
         string? instructionOperation = null;
@@ -110,7 +104,7 @@ public sealed partial class MainViewModelTests
         await current.CaptureStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
         var final = operation switch
         {
-            "request" => "read a fixture", "new-request" => "open new request",
+            "request" => "read a fixture", "retired-draft" => "open new request",
             "refine" => "instructions refine", "rename" => "instructions rename renamed",
             "restore" => "instructions restore",
             "recover-rename" => "instructions recover-rename",
@@ -133,7 +127,11 @@ public sealed partial class MainViewModelTests
                 routedOrigin.Should().Be(Kora.Core.Hosting.RequestOrigin.ActivatedVoice);
                 routedAdmission.Should().BeTrue();
             }
-            else if (operation is "new-request") { navigated.Should().Be(1); }
+            else if (operation is "retired-draft")
+            {
+                fixture.ViewModel.Transcript.Should().Contain("no longer available").And.Contain("New session");
+                routed.Should().BeEmpty();
+            }
             else if (operation is "details")
             {
                 details!.Preferences.Writes.Should().Be(0);

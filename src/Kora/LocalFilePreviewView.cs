@@ -132,7 +132,6 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
         Title = "Immutable complete local folder preview (untrusted plain text)";
         var body = Compose(Describe(revision.Review) + $"\nFolder revision: {revision.Reference.RevisionId:D}",
             null, revision.Files[0].Text);
-        ShowSourceMeasurement(body, isCurrent, revision.Files);
         var displayedContent = content;
         var files = new ComboBox
         {
@@ -178,7 +177,6 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
         var body = Compose(Describe(revision.Review) + $"\nRevision: {revision.RevisionId:D} / item: {revision.ItemId:D}\n"
             + $"SHA-256 (exact source bytes): {revision.Digest}\nAdmitted: {LocalTimeDisplay.Format(revision.AdmittedAt)}",
             null, revision.Text);
-        ShowSourceMeasurement(body, isCurrent, [revision]);
         SetFindSource(revision);
         ShowSearch(body, search, isCurrent, folder: false,
             _ => Task.FromResult<IReadOnlyList<LocalFileRevision>>([revision]), _ => { });
@@ -226,6 +224,7 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
                 + $"{LocalFileRetrievalPolicy.MaximumQueryUtf8Bytes} UTF-8 bytes / {LocalFileRetrievalPolicy.MaximumTerms} unique terms maximum",
         };
         queryBox = query;
+        SearchClear.Attach(query, folder ? "Clear folder search" : "Clear file search");
         AutomationProperties.SetName(query, folder ? "Search only this exact complete admitted local folder revision"
             : "Search only this exact admitted local file revision");
         var results = new NamedTextBlock { TextWrapping = TextWrapping.Wrap };
@@ -373,7 +372,6 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
             + $"Revision: {file.RevisionId:D} / item: {file.ItemId:D}\nSHA-256 of original bytes: {file.Digest}",
             null, file.Text, AttachmentDisclosure);
         attachmentAnswerBody = body;
-        ShowSourceMeasurement(body, isCurrent, [file]);
         SetFindSource(file);
         ShowSearch(body, search, isCurrent, folder: false, async token =>
         {
@@ -540,7 +538,6 @@ internal sealed partial class LocalFilePreviewView : UserControl, IDisposable
         ClearSourceWrapping();
         wrappingPanel = null;
         wrappingViewport = null;
-        ClearSourceMeasurement();
         ClearAnswer();
         ClearFolderAnswer();
         ClearAttachmentAnswer();

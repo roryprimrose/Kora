@@ -395,7 +395,7 @@ public sealed class WindowsSqliteSessionDispositionTests
     }
 
     [WindowsFact]
-    public async Task Nonterminal_unknown_and_unresolved_question_work_cannot_be_disposed_even_by_low_level_store()
+    public async Task Nonterminal_and_unknown_work_block_deletion_but_a_finished_tasks_question_is_inventoried()
     {
         foreach (var state in new[] { HostTaskState.IntentRecorded, HostTaskState.DispatchRecorded, HostTaskState.Unknown, HostTaskState.Succeeded })
         {
@@ -408,7 +408,13 @@ public sealed class WindowsSqliteSessionDispositionTests
             }
             if (state != HostTaskState.IntentRecorded) { await WindowsSqliteSessionWorkspaceTests.FinishAsync(fixture, state); }
             var act = () => fixture.Store.PreviewDispositionAsync(fixture.Request.SessionId, new(1), 1, fixture.Token).AsTask();
-            await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*blocked*");
+            if (state == HostTaskState.Succeeded)
+            {
+                (await act()).Questions.Should().Be(1);
+                (await fixture.Store.ReadQuestionsAsync(fixture.Request.SessionId, fixture.Token)).Single().Status
+                    .Should().Be(QuestionStatus.Pending, "preview cannot answer or discard the question");
+            }
+            else { await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*blocked*"); }
             (await fixture.Store.ReadSessionAsync(fixture.Request.SessionId, fixture.Token))!.Generation.Value.Should().Be(1);
         }
     }

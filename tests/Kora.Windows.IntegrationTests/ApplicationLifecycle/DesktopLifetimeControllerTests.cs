@@ -105,7 +105,7 @@ public sealed class DesktopLifetimeControllerTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public Task LifetimeShutdownStillRequiresReviewAndTheActualSubmittedWorkJoin(bool confirm) =>
+    public Task LifetimeShutdownWaitsForTheSubmittedWorkJoinOrTheExitFallback(bool confirm) =>
         HeadlessSession.RunAsync(async () =>
         {
             using var fixture = new NativeUxFixtureSession(ScratchParent());
@@ -117,6 +117,7 @@ public sealed class DesktopLifetimeControllerTests
             var shutdowns = 0;
             var closeObserved = false;
             var controllers = new List<IDisposable>();
+            var clock = new SessionsConversationTests.VirtualRetryClock();
             fixture.Main.BindSubmittedWorkShutdown((_, _, current) =>
                 Task.FromResult<ApplicationLifecycleShutdown?>(confirm
                     ? new(current, async () =>
@@ -125,10 +126,18 @@ public sealed class DesktopLifetimeControllerTests
                         await release.Task;
                         joined = true;
                     }, () => releasedReview = true)
-                    : null));
+                    : null), clock);
             using var lifetime = new DesktopLifetimeController(fixture.Main, () =>
             {
-                joined.Should().BeTrue("the lifetime binding cannot supply work-control authority or bypass physical joins");
+                if (confirm)
+                {
+                    joined.Should().BeTrue("the lifetime binding cannot supply work-control authority or bypass physical joins");
+                }
+                else
+                {
+                    clock.Elapsed.Should().BeGreaterThanOrEqualTo(TimeSpan.FromSeconds(10),
+                        "only the Exit fallback may close without an accepted stop");
+                }
                 shutdowns++;
                 foreach (var controller in controllers) { controller.Dispose(); }
             }, NullLogger<DesktopLifetimeController>.Instance);
@@ -156,8 +165,8 @@ public sealed class DesktopLifetimeControllerTests
                 try { await exiting; }
                 finally { fixture.Main.WindowActionRequested -= ObserveInstallerClose; }
             }
-            shutdowns.Should().Be(confirm ? 1 : 0);
-            closeObserved.Should().Be(confirm, "installer close observation must survive desktop lifetime disposal during shutdown");
+            shutdowns.Should().Be(1);
+            closeObserved.Should().BeTrue("installer close observation must survive desktop lifetime disposal during shutdown");
             joined.Should().Be(confirm);
             releasedReview.Should().Be(confirm);
             fixture.Voice.StartCalls.Should().Be(0);
@@ -167,28 +176,35 @@ public sealed class DesktopLifetimeControllerTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public Task StaleOrFailedSubmittedWorkJoinNeverShutsDownTheDesktop(bool failJoin) =>
+    public Task StaleOrFailedSubmittedWorkStopShutsDownTheDesktopOnlyAfterTheExitFallback(bool failJoin) =>
         HeadlessSession.RunAsync(async () =>
         {
             using var fixture = new NativeUxFixtureSession(ScratchParent());
             await fixture.InitializeAsync();
-            var current = true;
+            var clock = new SessionsConversationTests.VirtualRetryClock();
+            var attempts = 0;
+            var joins = 0;
+            var released = 0;
             var shutdowns = 0;
-            var released = false;
             fixture.Main.BindSubmittedWorkShutdown((_, _, _) =>
-                Task.FromResult<ApplicationLifecycleShutdown?>(new(() => current, () =>
+            {
+                attempts++;
+                return Task.FromResult<ApplicationLifecycleShutdown?>(new(() => failJoin, () =>
                 {
-                    if (failJoin) { throw new IOException("fixture physical join failure"); }
-                    current = false;
-                    return Task.CompletedTask;
-                }, () => released = true)));
-            using var lifetime = new DesktopLifetimeController(fixture.Main, () => shutdowns++,
-                NullLogger<DesktopLifetimeController>.Instance);
+                    joins++;
+                    throw new IOException("fixture physical join failure");
+                }, () => released++));
+            }, clock);
+            using var lifetime = new DesktopLifetimeController(fixture.Main, () =>
+            {
+                clock.Elapsed.Should().BeGreaterThanOrEqualTo(TimeSpan.FromSeconds(10));
+                shutdowns++;
+            }, NullLogger<DesktopLifetimeController>.Instance);
             await fixture.Main.ExitAsync();
-            shutdowns.Should().Be(0);
-            released.Should().BeTrue();
-            fixture.Main.ResponseTitle.Should().Be("Kora didn't close.");
-            fixture.Main.ResponseBody.Should().Be("It couldn't confirm that all requests have stopped, so the app stayed open. Check request outcomes in Sessions before closing again.");
+            shutdowns.Should().Be(1);
+            attempts.Should().BeGreaterThan(1);
+            joins.Should().Be(failJoin ? attempts : 0, "a lapsed review is prepared again instead of being joined");
+            released.Should().Be(attempts);
         });
 
     [Fact]

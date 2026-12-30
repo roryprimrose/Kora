@@ -2,7 +2,7 @@
 
 These settings are part of [All settings](settings.md). Opening a page or editing a field does not itself approve a download, an action or sending information to an AI service.
 
-To change how Kora looks, open [Application theme](setting:settings.appearance.theme-and-reading.theme), [Reading text size](setting:settings.appearance.theme-and-reading.reader-text-scale) or [Reduced motion](setting:settings.appearance.theme-and-reading.reduced-motion). To change how it sounds, see [speech and audio](#speech-and-audio). For meetings, see [calls](#calls).
+To change how Kora looks, open [Application theme](setting:settings.appearance.theme-and-reading.theme), [App text size](setting:settings.appearance.theme-and-reading.reader-text-scale) or [Reduced motion](setting:settings.appearance.theme-and-reading.reduced-motion). To change how it sounds, see [speech and audio](#speech-and-audio). For meetings, see [calls](#calls).
 
 ## Speech-to-text provider
 
@@ -51,7 +51,7 @@ After **normal successful completion**, already-observed text remains for
 uses the original deadline, not a new delay. Pinning never bypasses the immediate
 retirement rules above, and is never saved across responses or restart.
 
-In Settings, **Caption position** and **Keep captions after speech**
+Under **Settings > Responses > Captions**, **Caption position** and **Keep captions after speech**
 are separate rows. Change each value inline; its cog
 resets only that row. **Keep captions after speech** is a slider from **0-30
 seconds**; release the pointer or arrow key to save. **Caption screen** has its
@@ -68,7 +68,7 @@ shows its run-only scope. Invalid saved options are rejected, not defaulted.
 
 **Word emphasis is unavailable in this build:** Kora never estimates timings or highlights words based on a guess. If you have a saved preference, choose **Clear saved word emphasis** in the **Speech captions** cog menu or type `reset settings.responses.presentation.speech-text-word-emphasis`. This doesn't change caption mode, position or delay. A saved preference never replaces your keyboard/pointer selection. **PREVIOUS SPEECH** has no active word.
 
-**Caption screen — until Kora restarts** is available in **Settings > Responses** and the caption. Choose a connected screen and it applies straight away; the section's top-right cog offers **Use main screen** to reset to the current main screen.
+**Caption screen — until Kora restarts** is available under **Settings > Responses > Captions** and in the caption. Choose a connected screen and it applies straight away; the cog offers **Use main screen** to reset to the current main screen.
 Labels show ordinal, primary designation and safe working-area geometry; they are not durable display identities. No monitor choice is saved; restart returns to primary.
 
 Choosing while speech text is Off applies only to the next eligible caption; it does not enable captions or speak/capture. Choosing while eligible text is visible moves only that observed caption, keeping its original completion deadline and pin. The saved corner remains relative to the chosen display's current working area/DPI; tiny areas clip rather than spill.
@@ -112,15 +112,16 @@ acceptance.
 
 ## Appearance
 
-The tab groups **Appearance** controls first (theme, reader text scale, reduced motion and response-window behavior), followed by **Presence** controls (visibility, timeout and animation). Each field has a cog actions button at the top right of its card, inside the card padding. Clicking it opens **Reset setting**, affecting only that field.
+The tab groups **Appearance** controls first (theme, app text size, reduced motion and response-window behavior), followed by **Presence** controls (visibility, timeout and animation). Each field has a cog actions button at the top right of its card, inside the card padding. Clicking it opens **Reset setting**, affecting only that field.
 
 The existing controls and exact typed/activated-voice commands share one
 host-owned, typed appearance service. No model or network is needed. Enter
-**list appearance settings** to inspect the fourteen admitted options, units,
+**list appearance settings** to inspect the available options, units,
 defaults, bounds, scope and application timing.
 
 - `settings.appearance.theme-and-reading.theme` - Default: `system`. Values / units: `system`, `light`, `dark`
 - `settings.appearance.presence.show` - Default: `true`. Values / units: `true`, `false`
+- `settings.appearance.presence.always-show` - Default: `false` (**Hide when idle**). Choose `true` for **Always show**.
 - `settings.appearance.presence.presence-timeout` - Default: `10`. Values / units: 1-60 seconds
 - `settings.appearance.response-window.response-timeout` - Default: `5`. Values / units: 1-60 seconds
 - `settings.appearance.presence.presence-size` - Default: `360`. Values / units: 240-600 pixels
@@ -129,7 +130,7 @@ defaults, bounds, scope and application timing.
 - `settings.appearance.presence.movement-speed` - Default: `100`. Values / units: 25-200 percent
 - `settings.appearance.presence.speech-scaling` - Default: `true`. Values / units: `true`, `false` (visual sizing only)
 - `settings.appearance.presence.speech-scale-amount` - Default: `100`. Values / units: 0-200 percent
-- `settings.appearance.theme-and-reading.reader-text-scale` - Default: `100`. Values / units: 75-200 integer percent; applies to reading text, including Audit and Logs records
+- `settings.appearance.theme-and-reading.reader-text-scale` - Default: `100`. Values / units: 75-200 integer percent; applies to text throughout the app
 - `settings.appearance.presence.native-presence-renderer` - Default: `false`. Values / units: `false` = Avalonia; `true` = Native (experimental); an environment startup default applies only without a saved choice
 - `settings.appearance.theme-and-reading.reduced-motion` - Default: `false`. Values / units: `true` freezes presence particles; `false` follows Windows, never overrides Windows reduced motion
 - `settings.appearance.response-window.conversation-on-right` - Default: `false`. Values / units: `false` = conversation left of reviews and contents in the Workbench; `true` = conversation on the right (**Conversation side** in Settings)
@@ -215,7 +216,7 @@ Get distinguishes a saved preference from an unsaved domain default.
 Successful changes update all open visual surfaces without reopening them.
 Speech scaling changes only animation, not audio output or call policy.
 
-**Reading text size** shows a slider and its percentage, from **75% to 200%**. Release the pointer or arrow key to apply the whole-number percentage; its **Reset setting** action restores 100.
+**App text size** changes text throughout Kora, including headings, menus, buttons, search boxes, messages, previews and captions. Choose **75% to 200%**. Release the pointer or arrow key to apply the percentage. Choose **Reset setting** to restore the original sizes at **100%**.
 
 Sliders with large ranges show fewer graduation marks to keep them readable.
 You can still choose every whole-number value between those marks.
@@ -228,11 +229,11 @@ Voice requires the current configured assistant-name prefix ([command reference]
 It submits the existing revision-bound proposal; stale concurrent changes refuse, not overwrite or silently clamp.
 Number words and vague/selected-window requests are not inferred.
 
-**Reading text size** changes the text in Details, file and folder previews, saved attachment previews, clipboard previews, Audit and Logs records, and speech captions. It also scales highlighted passages in file previews. Each change uses the original text size as its starting point. It doesn't resize buttons, labels, search boxes, questions or warnings. It doesn't change the source or give permission to read, copy, export or save anything.
+You can still search Settings for **Reading text size** and use the same commands. Each change starts from the original sizes, including in open windows. It doesn't resize icons or images, change the source or give permission to read, copy, export or save anything.
 
 Unlike the older appearance options, reader-scale writes retain an unconfirmed marker until exact readback and the success audit complete. Invalid or unconfirmed state blocks new scaled readers with an explicit error; inspect saved evidence and audit receipts before repair, never blindly retry. The prior confirmed UI value is not evidence of successful persistence.
 
-If Kora can't read your preference or you lose access to the content, it clears the affected view without replaying speech. Text size doesn't turn on captions or change speech, window position, display choice or accessibility labels. It doesn't resize everything: compact conversations, previews, search controls, status text, images, diagrams and PDF or browser views keep their own sizes.
+If Kora can't read your preference or you lose access to the content, it clears the affected view without replaying speech. Text size doesn't turn on captions or change speech, window position, display choice or accessibility labels. It doesn't change Windows or other apps.
 
 Response pinning, topmost behavior and window placement retain their existing
 direct controls but are not registered: their shared-file writes are outside
@@ -253,15 +254,20 @@ documentation, and other Kora-owned visual surfaces.
 ### Independent visibility timeouts
 
 - **Presence timeout** - default **10 seconds**; range **1 to 60 seconds**,
-  in the **Presence** group under **Settings > Appearance**.
+  beneath **Presence visibility** under **Settings > Appearance > Presence**.
 - **Response timeout** - default **5 seconds**; range **1 to 60 seconds**,
   beneath **Response visibility** under **Settings > Appearance > Response window**.
 
 Both use sliders with the number of seconds beside them. Drag or use the arrow
 keys in one-second steps; release the pointer or key to save. **Always show**
-disables the response timeout slider without changing its saved value.
+disables only the matching timeout slider without changing its saved value.
 
-Presence hides automatically and without asking when it is idle or listening
+With **Show presence** on, set [Presence visibility](setting:settings.appearance.presence.always-show)
+to **Always show** to keep the dots visible at startup and while idle. You can
+still hide Kora. After a Windows lock, unlock the PC and choose **Show Kora**
+from the tray to reopen it.
+
+With **Hide when idle** (default), presence hides when it is idle or listening
 and no prompt needs attention. New Kora interaction restarts its timer.
 Active work, speech, approval/question prompts, recovery actions, grant editing,
 and unacknowledged failures prevent presence auto-hide. Once these finish,
@@ -407,11 +413,12 @@ for the full lifecycle and recovery rules.
 - `windows-sapi` - Built-in Windows provider; installed SAPI voices, no download
 - `kokoro` - Optional local assets, about 219 MiB; separate reviewed download and exact size/SHA-256 validation
 
-**Speech voice** has one selector containing ready installed voices from all
+In **Settings > Speech & audio > Output**, **Speech downloads** is next to
+**Speech voice**. The voice selector lists ready installed voices from all
 providers. Each entry identifies its provider; choosing a voice selects that
 provider automatically, without a separate provider selector.
-**Speech downloads** never changes selection; completing
-Download makes choices available immediately but does not select one.
+Choosing a provider in **Speech downloads** doesn't change your voice.
+After the download, the new voices are available immediately but none is selected for you.
 **Remove downloaded model** in the card's cog menu removes Kokoro assets only.
 See [provider workflow](voice-and-audio.md#speech-providers).
 

@@ -13,9 +13,10 @@ public sealed partial class MainViewModel
     private AsyncCommand? confirmSpokenAlwaysApprovals;
     private AsyncCommand? cancelSpokenAlwaysApprovals;
 
+    public bool HasSpokenAlwaysApprovalReview => spokenAlwaysApprovalReview is not null;
     public string SpokenAlwaysApprovalsStatus => spokenAlwaysApprovalReview is { } review
         ? review.Desired
-            ? "Review: enable spoken Always approvals during protected calls on this device. This permits perpetual exact-operation grants. Spoken approvals must also be enabled. Confirm this separate downgrade; authentication and privacy remain."
+            ? "Allow spoken Always approvals during protected calls on this device? A spoken Always approval can let Kora repeat that exact action without asking again. Spoken approvals must also be on. Required identity checks and privacy protections still apply."
             : "Review: disable spoken Always approvals during protected calls. Existing grants and session levels will not change."
         : communicationPolicy.Current.Settings.AllowSpokenAlwaysApprovalsDuringCalls
             ? "Spoken Always approvals during calls: On. The separate spoken-approvals setting, exact readback and mandatory authentication still apply."
@@ -29,7 +30,7 @@ public sealed partial class MainViewModel
             settingsOwnershipRevision(), Interlocked.Read(ref spokenAlwaysApprovalsNativeRevision),
             Interlocked.Increment(ref spokenAlwaysApprovalsReviewRevision),
             !communicationPolicy.Current.Settings.AllowSpokenAlwaysApprovalsDuringCalls);
-        OnPropertyChanged(nameof(SpokenAlwaysApprovalsStatus));
+        NotifySpokenAlwaysApprovalReview();
         return Task.CompletedTask;
     }, HandleCommandException);
 
@@ -40,7 +41,7 @@ public sealed partial class MainViewModel
         var review = spokenAlwaysApprovalReview
             ?? throw new InvalidOperationException("Review the exact device-local spoken Always change first.");
         spokenAlwaysApprovalReview = null;
-        OnPropertyChanged(nameof(SpokenAlwaysApprovalsStatus));
+        NotifySpokenAlwaysApprovalReview();
         bool Eligible() => review.CallRevision == CallPolicyRevision
             && review.PrivacyRevision == privacyObservation.Current.TopologyRevision
             && review.OwnershipRevision == settingsOwnershipRevision()
@@ -73,7 +74,13 @@ public sealed partial class MainViewModel
     {
         Interlocked.Increment(ref spokenAlwaysApprovalsReviewRevision);
         spokenAlwaysApprovalReview = null;
+        NotifySpokenAlwaysApprovalReview();
+    }
+
+    private void NotifySpokenAlwaysApprovalReview()
+    {
         OnPropertyChanged(nameof(SpokenAlwaysApprovalsStatus));
+        OnPropertyChanged(nameof(HasSpokenAlwaysApprovalReview));
     }
 
     private void RequireSpokenAlwaysNativeLifetime()

@@ -115,11 +115,17 @@ public sealed partial class SessionQueueService
             var queues = await ReadLifecycleQueuesAsync(token).ConfigureAwait(false);
             lock (causeGate)
             {
-                if (!Current() || revision != lifecycleRevision || !lifecycleHeld || epoch != lifecycleEpoch
-                    || !access.CanControl && !queues.IsEmpty)
+                if (!Current() || revision != lifecycleRevision || !lifecycleHeld || epoch != lifecycleEpoch)
                 {
                     LifecycleReviewRefused(logger, "WorkChanged");
                     throw new InvalidOperationException("Compatibility work changed while reviewing. No work was stopped.");
+                }
+                // Hidden work needs its own private review; it is refused as permanent, never retried or withdrawn.
+                if (!access.CanControl && !queues.IsEmpty)
+                {
+                    LifecycleReviewRefused(logger, "PrivateReviewRequired");
+                    throw new ApplicationLifecycleRefusedException(ApplicationLifecycleRefusal.PrivateReviewRequired,
+                        "Compatibility work requires its original private review. No work was stopped.");
                 }
                 return review = lifecycleReview = new(queues, revision, epoch, origin, expires, Current, ReleaseLifecycleReview);
             }

@@ -103,81 +103,6 @@ public sealed partial class SessionsConversationTests
         });
     }
 
-    [Fact]
-    public async Task NewRequestDraftWrappingPreservesFrozenSaveAndSubmitReviewsAndNeverChangesReadonlyBodies()
-    {
-        await HeadlessSession.RunAsync(async () =>
-        {
-            using var f = new InteractionStorageFixture();
-            await f.InitializeAsync();
-            await WindowsSqliteConversationTests.FinishInitial(f);
-            await using var composed = new Composition(f);
-            using var composer = composed.NewComposer();
-            var model = new NewRequestViewModel(composer);
-            var window = new NewRequestWindow(model, () => throw new InvalidOperationException("No navigation."),
-                _ => throw new InvalidOperationException("No native operation should fail."));
-            window.Show();
-            try
-            {
-                var editor = window.FindControl<TextBox>("NewRequestBody")!;
-                var choice = window.FindControl<CheckBox>("WrapDraftText")!;
-                choice.IsChecked.Should().BeTrue();
-                editor.TextWrapping.Should().Be(TextWrapping.Wrap);
-                await composer.Create();
-                editor.Text = "  \U0001f642e\u0301\t" + new string('x', 1800) + "\r\n exact end  ";
-                AssertDraftLayout(window, editor, choice);
-                composer.Review();
-                var original = composer.Body;
-                var reviewed = composer.ReviewedBody;
-                var target = composer.Target;
-                var creation = composer.Creation;
-                var status = composer.Status;
-                var readonlyBodies = window.GetVisualDescendants().OfType<TextBlock>()
-                    .Select(block => (Block: block, block.Text, block.TextWrapping)).ToArray();
-                var audit = WindowsSqliteConversationTests.AuditText(f);
-                var saved = await f.Store.ReadConversationDraftAsync(target!.Authority.SessionId, f.Token);
-                var retention = await f.Store.ReadRetentionAsync(target.Authority.SessionId, f.Token);
-                AssertDraftLayout(window, editor, choice);
-                composer.Body.Should().BeSameAs(original);
-                composer.ReviewedBody.Should().BeSameAs(reviewed);
-                composer.Target.Should().BeSameAs(target);
-                composer.Creation.Should().BeSameAs(creation);
-                composer.Submission.Should().BeNull();
-                composer.CanSubmit.Should().BeTrue();
-                composer.Dirty.Should().BeTrue();
-                composer.Status.Should().Be(status);
-                foreach (var snapshot in readonlyBodies)
-                {
-                    snapshot.Block.Text.Should().Be(snapshot.Text);
-                    snapshot.Block.TextWrapping.Should().Be(snapshot.TextWrapping);
-                }
-                WindowsSqliteConversationTests.AuditText(f).Should().Be(audit);
-                (await f.Store.ReadConversationDraftAsync(target.Authority.SessionId, f.Token)).Should().Be(saved);
-                (await f.Store.ReadRetentionAsync(target.Authority.SessionId, f.Token)).Should().Be(retention);
-                composed.Audit.Events.Should().BeEmpty();
-                f.Count("conversation_messages").Should().Be(0);
-                f.Count("host_questions").Should().Be(0);
-                AssertDraftEditing(window, editor, choice);
-                composer.CanSubmit.Should().BeFalse("only a real body edit retires review");
-                editor.Text = new string('x', 4097);
-                choice.IsChecked = false;
-                choice.IsChecked = true;
-                composer.Body.Length.Should().Be(4097);
-                editor.IsEnabled.Should().BeTrue();
-                editor.MaxLength.Should().Be(0);
-                editor.Text = "corrected native draft";
-                composer.Body.Should().Be("corrected native draft");
-                window.ClosePrivate();
-                var wrapping = editor.TextWrapping;
-                choice.IsChecked = false;
-                Dispatcher.UIThread.RunJobs();
-                editor.TextWrapping.Should().Be(wrapping);
-                composer.Body.Should().BeEmpty();
-            }
-            finally { window.ClosePrivate(); }
-        });
-    }
-
     private static void AssertDraftLayout(Window window, TextBox editor, CheckBox choice)
     {
         ControlAutomationPeer.CreatePeerForElement(choice)!.GetName().Should().Be("Wrap draft text");
@@ -251,8 +176,7 @@ public sealed partial class SessionsConversationTests
             await WindowsSqliteConversationTests.FinishInitial(f);
             await using var composed = new Composition(f);
             var model = composed.Model;
-            using var fresh = composed.NewComposer();
-            await fresh.Create();
+            var fresh = await composed.Workspace.CreateAutomaticChatAsync(Kora.Core.Hosting.RequestOrigin.LocalUi, f.Token);
             var owner = new SessionsPresentationOwner(model);
             var window = new CompactSessionWindow(model, owner);
             window.Show();
@@ -271,7 +195,7 @@ public sealed partial class SessionsConversationTests
                 switch (retirement)
                 {
                     case "source":
-                        await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == fresh.Target!.Authority.SessionId));
+                        await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == fresh.Authority.SessionId));
                         choice.IsChecked.Should().BeTrue();
                         model.ComposerBody.Should().BeEmpty();
                         editor.Text = "new source draft";

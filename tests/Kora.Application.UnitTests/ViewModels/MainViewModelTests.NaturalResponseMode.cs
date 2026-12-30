@@ -28,17 +28,24 @@ public sealed partial class MainViewModelTests
             if (route is "native")
             {
                 await fixture.ViewModel.RefreshResponseModeCommand.ExecuteAsync();
+                var previous = (fixture.ViewModel.ResponseTitle, fixture.ViewModel.ResponseBody);
                 fixture.ViewModel.SelectedResponseModeChoice = fixture.ViewModel.ResponseModeChoices.Single(choice => choice.Mode == mode);
                 await fixture.ViewModel.SaveResponseModeCommand.ExecuteAsync();
+                await fixture.ViewModel.PrepareResponseChoicesCommand.ExecuteAsync();
+                (fixture.ViewModel.ResponseTitle, fixture.ViewModel.ResponseBody).Should().Be(previous);
+                fixture.ViewModel.SelectedResponseModeChoice?.Mode.Should().Be(mode);
             }
             else if (route is "activated") { await fixture.RaiseActivatedTranscriptAsync("Nova, " + phrase, 1); }
             else { await fixture.RunAsync(route is "enum" ? "set settings.responses.output.default-mode to " + mode : "Nova, " + phrase); }
 
             fixture.OutputPreferences.SavedMode.Should().Be(mode, route);
             fixture.ViewModel.DefaultResponseMode.Should().Be(mode);
-            fixture.ViewModel.ResponseBody.Should().Contain("\"outcome\":\"saved\"")
-                .And.Contain("\"desired\":\"" + mode + "\"").And.Contain("\"effective\":\"" + mode + "\"")
-                .And.Contain("next eligible response only");
+            if (route is not "native")
+            {
+                fixture.ViewModel.ResponseBody.Should().Contain("\"outcome\":\"saved\"")
+                    .And.Contain("\"desired\":\"" + mode + "\"").And.Contain("\"effective\":\"" + mode + "\"")
+                    .And.Contain("next eligible response only");
+            }
             fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();
             var writes = fixture.Audit.Events.Where(item => string.Equals(item.ActionId, "configuration.response-output", StringComparison.Ordinal)).ToArray();
             writes.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Succeeded);

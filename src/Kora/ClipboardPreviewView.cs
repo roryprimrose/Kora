@@ -26,6 +26,7 @@ internal sealed partial class ClipboardPreviewView : UserControl, IClipboardPrev
         Owner = owner;
         this.reportFailure = reportFailure;
         this.typographyHost = typographyHost;
+        if (typographyHost is not null) { NativeReaderTypography.Bind(source, typographyHost); }
         presentation = new(this, owner, () => !closed && (typographyHost?.CanRevealPrivatePresentation ?? true));
         presentation.PresentationChanged += (_, _) => { if (!presentation.IsPresented) { ClearAndClose(); } };
         owner.Closed += OnOwnerClosed;
@@ -47,7 +48,6 @@ internal sealed partial class ClipboardPreviewView : UserControl, IClipboardPrev
         ClearQuestion();
         if (closed) { throw new InvalidOperationException("The original clipboard view retired. Capture and review a fresh snapshot."); }
         source.Text = snapshot.Text;
-        if (typographyHost is not null) { NativeReaderTypography.Bind(source, typographyHost); }
         AutomationProperties.SetName(source, "Clipboard snapshot plain text content");
         var reuseButton = new Button { Content = "Reuse this exact snapshot ID" };
         AutomationProperties.SetName(reuseButton, "Reuse this exact clipboard snapshot ID");
@@ -56,10 +56,10 @@ internal sealed partial class ClipboardPreviewView : UserControl, IClipboardPrev
         var revokeButton = new Button { Content = "Revoke and clear" };
         AutomationProperties.SetName(revokeButton, "Revoke and clear this clipboard snapshot");
         revokeButton.Command = new AsyncCommand(revoke, reportFailure);
-        var body = new DockPanel { Margin = new Avalonia.Thickness(16) };
         var chrome = new StackPanel { Spacing = 8 };
         var identity = new NamedTextBlock
         {
+            TextWrapping = TextWrapping.Wrap,
             Text = $"Snapshot: {snapshot.SnapshotId:D}\nSource: {snapshot.SourceId:D} / {ClipboardSnapshot.Format}\n"
                 + $"Read version: {snapshot.Version} / captured: {LocalTimeDisplay.Format(snapshot.CapturedAt)} / {snapshot.Utf8Bytes} UTF-8 bytes",
         };
@@ -111,21 +111,11 @@ internal sealed partial class ClipboardPreviewView : UserControl, IClipboardPrev
         if (questions is not null) { AddQuestion(content, snapshot, isCurrent, questions, sourceScrollViewer); }
         explanation.Bind(MaxWidthProperty, new Binding("Viewport.Width") { Source = sourceScrollViewer });
         AddSourceWrapping(chrome, snapshot, sourceScrollViewer);
-        if (Owner is ClipboardPreviewWindow)
-        {
-            DockPanel.SetDock(chrome, Dock.Top);
-            body.Children.Add(chrome);
-            body.Children.Add(sourceScrollViewer);
-            Content = body;
-        }
-        else
-        {
-            var layout = new Grid { Margin = body.Margin, RowDefinitions = new("2*,3*") };
-            layout.Children.Add(new ScrollViewer { Content = chrome });
-            Grid.SetRow(sourceScrollViewer, 1);
-            layout.Children.Add(sourceScrollViewer);
-            Content = layout;
-        }
+        var layout = new Grid { Margin = new Avalonia.Thickness(16), RowDefinitions = new("2*,3*") };
+        layout.Children.Add(new ScrollViewer { Content = chrome, Focusable = true });
+        Grid.SetRow(sourceScrollViewer, 1);
+        layout.Children.Add(sourceScrollViewer);
+        Content = layout;
         if (Owner is ResponseWindow primary)
         {
             primary.ShowSessions(expanded: true, preservePresentation: true);

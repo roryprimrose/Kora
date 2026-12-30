@@ -23,11 +23,11 @@ public sealed class CopilotRuntimeLocatorTests
     }
 
     [Theory]
-    [InlineData("1.0.113", CopilotRuntimeState.Unsupported)]
+    [InlineData("1.0.128", CopilotRuntimeState.Unsupported)]
     [InlineData("2.0.0", CopilotRuntimeState.Unsupported)]
     [InlineData(null, CopilotRuntimeState.Unsupported)]
-    [InlineData("1.0.114", CopilotRuntimeState.Ready)]
-    [InlineData("1.0.119-1", CopilotRuntimeState.Ready)]
+    [InlineData("1.0.129", CopilotRuntimeState.Ready)]
+    [InlineData("1.0.130-1", CopilotRuntimeState.Ready)]
     public async Task Only_a_1x_runtime_at_least_the_pinned_version_is_admitted(string? version, CopilotRuntimeState expected)
     {
         using var paths = new OwnedStorageFixture();
@@ -35,7 +35,7 @@ public sealed class CopilotRuntimeLocatorTests
         using var locator = Create(paths, [executable], version: version);
         var status = locator.Observe();
         status.State.Should().Be(expected);
-        if (version is "1.0.113")
+        if (version is "1.0.128")
         {
             status.Message.Should().Contain("too old").And.Contain("Update GitHub Copilot CLI");
             status.UpdatablePath.Should().Be(executable, "only a verified older 1.x CLI is offered its own update");
@@ -46,6 +46,25 @@ public sealed class CopilotRuntimeLocatorTests
             if (expected == CopilotRuntimeState.Unsupported) { status.Message.Should().Contain("isn't supported").And.Contain("winget install GitHub.Copilot"); }
         }
         ((await locator.ResolveAsync(Token)) is not null).Should().Be(expected == CopilotRuntimeState.Ready);
+    }
+
+    [Fact]
+    public async Task A_verified_older_portable_CLI_reports_the_update_without_granting_execution_or_creating_runtime_storage()
+    {
+        using var paths = new OwnedStorageFixture();
+        var executable = await Executable(paths);
+        var before = Directory.GetFileSystemEntries(paths.LocalRoot, "*", SearchOption.AllDirectories);
+        using var locator = Create(paths, [@"Q:\absent\GitHubCopilotCLI\copilot.exe", executable], version: "1.0.121");
+        var inspection = locator.Inspect();
+        inspection.State.Should().Be(CopilotRuntimeState.Unsupported);
+        inspection.UpdatablePath.Should().Be(executable);
+        var status = CopilotCliSetupService.Describe(locator.Observe());
+        status.Readiness.Should().Be(Kora.Core.Dependencies.DependencyReadiness.Incompatible);
+        status.Detail.Should().Contain("1.0.121").And.Contain("1.0.129").And.Contain("Settings > Models")
+            .And.Contain("Update GitHub Copilot CLI").And.NotContain(executable);
+        (await locator.ResolveAsync(Token)).Should().BeNull();
+        Directory.GetFileSystemEntries(paths.LocalRoot, "*", SearchOption.AllDirectories).Should().BeEquivalentTo(before);
+        await File.WriteAllTextAsync(executable, "not held for execution", Token);
     }
 
     [Fact]
@@ -107,7 +126,7 @@ public sealed class CopilotRuntimeLocatorTests
     }
 
     private static CopilotRuntimeLocator Create(OwnedStorageFixture paths, IReadOnlyList<string> candidates, TimeProvider? time = null,
-        Action<string>? verify = null, string? version = "1.0.119") =>
+        Action<string>? verify = null, string? version = "1.0.129") =>
         new(paths, time ?? TimeProvider.System, NullLogger<CopilotRuntimeLocator>.Instance, () => candidates,
             verify ?? (_ => { }), _ => version);
 

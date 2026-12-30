@@ -201,7 +201,7 @@ public sealed partial class SessionsProviderProfileTests
         foreach (var (name, enabled) in new[]
         {
             ("ChatDetailApply", "CanApplyChatDetail"), ("ReviewLocalRequestProfile", "CanReviewLocalRequestProfile"),
-            ("ReviewFailedLocalProfile", "CanReviewFailedLocalProfile"), ("ConfirmProviders", "CanConfirmProviders"),
+            ("ConfirmProviders", "CanConfirmProviders"),
         })
         {
             controls.Single(control => control.Attributes().Any(attribute => attribute.Name.LocalName is "Name" && string.Equals(attribute.Value, name, StringComparison.Ordinal)))

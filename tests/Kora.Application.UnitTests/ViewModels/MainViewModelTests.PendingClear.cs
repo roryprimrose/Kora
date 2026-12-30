@@ -1,6 +1,4 @@
-﻿using System.Text.Json;
-
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
 
 using Kora.Application.UnitTests.Dependencies;
 using Kora.Core.Conversation;
@@ -24,16 +22,17 @@ public sealed partial class MainViewModelTests
             var session = target.Authority.SessionId.Value.ToString("D");
             if (voice) { await f.RaiseActivatedTranscriptAsync("Kora, session pending clear " + session, 1); }
             else { await f.RunAsync("session pending clear " + session); }
-            using var json = JsonDocument.Parse(f.ViewModel.ResponseBody);
-            var id = json.RootElement.GetProperty("pendingClearReview").GetProperty("id").GetString();
-            f.ViewModel.PendingClearReviewText.Should().Contain("never-dispatched").And.NotContain("private pending B");
+            var id = DisplayedReviewId(f.ViewModel.ResponseBody, "pending", session);
+            f.ViewModel.ResponseBody.Should().Contain("Waiting requests: 2").And.Be(f.ViewModel.PendingClearReviewText);
+            f.ViewModel.PendingClearReviewText.Should().Contain("Cancel all the waiting requests listed below?")
+                .And.Contain("Running work").And.NotContain("private pending B");
             f.ViewModel.HasSessionOperationReview.Should().BeTrue();
             (await service.ReadPendingConversationAsync(target, () => true, TestContext.Current.CancellationToken))
                 .Turns.Count(item => item.Phase == ConversationPendingPhase.Pending).Should().Be(2);
             var decision = "session pending " + (cancel ? "cancel " : "confirm ") + session + " " + id;
             if (voice) { await f.ViewModel.CapturePendingClearDecision(!cancel)(); }
             else { await f.RunAsync(decision); }
-            f.ViewModel.ResponseBody.Should().Contain(cancel ? "review-discarded" : "reviewed-pending-cancelled");
+            f.ViewModel.ResponseBody.Should().Contain(cancel ? "review discarded" : "Cancellation confirmed. Saved state: Cancelled.");
             f.ViewModel.PendingClearReviewText.Should().BeEmpty();
             f.ViewModel.HasSessionOperationReview.Should().BeFalse();
             var remaining = await service.ReadPendingConversationAsync(target, () => true, TestContext.Current.CancellationToken);
@@ -41,7 +40,7 @@ public sealed partial class MainViewModelTests
             remaining.Turns.Should().ContainSingle(item => item.Phase == ConversationPendingPhase.Dispatching);
 
             await f.RunAsync(decision);
-            f.ViewModel.ResponseBody.Should().NotContain("\"outcome\":\"reviewed-pending-cancelled\"");
+            f.ViewModel.ResponseBody.Should().NotContain("Cancellation confirmed.");
         });
     }
 
@@ -65,8 +64,7 @@ public sealed partial class MainViewModelTests
             var review = "session pending clear " + session;
             if (voice) { await f.RaiseActivatedTranscriptAsync("Kora, " + review, 1); }
             else { await f.RunAsync(review); }
-            using var json = JsonDocument.Parse(f.ViewModel.ResponseBody);
-            var id = json.RootElement.GetProperty("pendingClearReview").GetProperty("id").GetString();
+            var id = DisplayedReviewId(f.ViewModel.ResponseBody, "pending", session);
             var confirm = "session pending confirm " + session + " " + id;
             if (loss is "edit-restore") { f.ViewModel.CommandText = "replacement"; f.ViewModel.CommandText = review; }
             if (loss is "unrelated") { await f.RunAsync("session help"); }

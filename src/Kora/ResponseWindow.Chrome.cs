@@ -28,6 +28,11 @@ public sealed partial class ResponseWindow
             : "M 0,0 L 10,0 L 10,10 L 0,10 Z");
     }
 
+    private void OnHideSessionDetails(object? sender, RoutedEventArgs args)
+    {
+        if (SessionWorkspace.DetailsVisible) { SessionWorkspace.HideDetailsAndRestoreFocus(); }
+    }
+
     private void OnMinimizeWorkbench(object? sender, RoutedEventArgs args) => WindowState = WindowState.Minimized;
     private void OnMaximizeWorkbench(object? sender, RoutedEventArgs args)
     {

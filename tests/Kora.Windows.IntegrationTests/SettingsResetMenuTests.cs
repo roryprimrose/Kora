@@ -205,8 +205,8 @@ public sealed class SettingsResetMenuTests
             .Where(attribute => attribute.Name.LocalName is "Command" or "ResetCommand"
                 && attribute.Value.StartsWith("{Binding Reset", StringComparison.Ordinal))
             .ToArray();
-        bindings.Should().HaveCount(61);
-        bindings.Select(attribute => attribute.Value).Distinct(StringComparer.Ordinal).Should().HaveCount(61);
+        bindings.Should().HaveCount(62);
+        bindings.Select(attribute => attribute.Value).Distinct(StringComparer.Ordinal).Should().HaveCount(62);
         bindings.Select(attribute => attribute.Value).Should().NotContain("{Binding ResetMutedOutputFallbackCommand}")
             .And.Contain("{Binding ResetCaptionEmphasisCommand}");
         bindings.Select(attribute => attribute.Value).Should().Contain(
@@ -215,7 +215,7 @@ public sealed class SettingsResetMenuTests
                 "{Binding ResetMarkdownDisplaySettingCommand}", "{Binding ResetEnterSubmitsCommand}"]);
         elements.Count(element =>
             string.Equals(element.Name.LocalName, nameof(SettingActionsButton), StringComparison.Ordinal))
-            .Should().Be(78);
+            .Should().Be(79);
         elements.Where(element => element.Name.LocalName is nameof(SettingActionsButton))
             .Select(element => AssistantNameXaml.Resolve(element.Attribute("SettingName")?.Value)).Should().Contain(
                 ["Ordinary turn check-in interval", "Conversations working at once",
@@ -268,10 +268,10 @@ public sealed class SettingsResetMenuTests
     }
 
     [Theory]
-    [InlineData("Appearance", 19, 19, 0)]
-    [InlineData("Speech & audio", 25, 24, 5)]
+    [InlineData("Appearance", 20, 20, 0)]
+    [InlineData("Speech & audio", 23, 22, 5)]
     [InlineData("Responses", 10, 9, 5)]
-    [InlineData("Sessions", 3, 3, 2)]
+    [InlineData("Sessions", 5, 5, 2)]
     [InlineData("Logging", 2, 2, 2)]
     [InlineData("Calls", 6, 5, 3)]
     [InlineData("Models", 3, 1, 2)]
@@ -316,6 +316,8 @@ public sealed class SettingsResetMenuTests
                     ("Responses", "settings.responses.presentation.speech-text-placement", "Caption position", fixture.Main.ResetCaptionPlacementCommand),
                     ("Responses", "settings.responses.presentation.speech-text-dismissal-delay", "Keep captions after speech", fixture.Main.ResetCaptionDelayCommand),
                     ("Responses", "settings.responses.presentation.speech-text-screen", "Caption screen", null),
+                    ("Sessions", "settings.speech-audio.input.enter-submits", "Enter sends the message", fixture.Main.ResetEnterSubmitsCommand),
+                    ("Sessions", "settings.speech-audio.input.submission-defaults", "Sending while an answer is running", fixture.Main.ResetPromptSubmissionCommand),
                     ("Sessions", "settings.sessions.retention.inactive-sessions", "Session inactivity retention", fixture.Main.ResetSessionRetentionCommand),
                     ("Models", "settings.providers.default-mode", "AI service preferences", null),
                     ("Models", "settings.providers.profile", "For new chats", null),

@@ -114,7 +114,7 @@ public sealed partial class ClaudeAccountBroker
                     ["output-limit=" + entry.OutputLimit.ToString(CultureInfo.InvariantCulture), "vision=" + (entry.Vision ? "image" : "none")]);
                 return new ProviderCatalogueModel(id, entry.Label,
                     new(ModelProviderIdentity.Claude, ProviderStableIdentity.Model(binding), revision), entry.Reasoning, context, binding,
-                    entry.Notice);
+                    entry.Notice) { ReleasedAt = entry.ReleasedAt, IsDeprecated = entry.IsDeprecated };
             }).ToArray();
             var now = time.GetUtcNow();
             var catalogue = new ProviderCapabilityCatalogue(ProviderService.Claude, ProviderCatalogueStatus.Current,
@@ -172,9 +172,9 @@ public sealed partial class ClaudeAccountBroker
     }
 
     private sealed record CatalogueEntry(string Id, string Label, IReadOnlyList<ProviderProfileOption> Reasoning,
-        int InputCeiling, int OutputLimit, bool Vision, int InputLimit, string? Notice);
+        int InputCeiling, int OutputLimit, bool Vision, int InputLimit, string? Notice, DateTimeOffset? ReleasedAt, bool IsDeprecated);
 
-    private static readonly string[] RetirementFormats = ["yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz"];
+    private static readonly string[] ModelDateFormats = ["yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz"];
 
     /// <summary>
     /// Reads active models, then deprecated models with a display-only retirement notice. Retired models are never
@@ -237,22 +237,30 @@ public sealed partial class ClaudeAccountBroker
                 // Absent or malformed image-input observations leave the model text-only.
                 var vision = caps.RawData.TryGetValue("image_input", out var image) && image.ValueKind == JsonValueKind.Object
                     && image.TryGetProperty("supported", out var supported) && supported.ValueKind == JsonValueKind.True;
+                var isDeprecated = lifecycle == ModelInfoLifecycle.Deprecated;
                 var entry = new CatalogueEntry(id, model.RawData["display_name"].ValueKind == JsonValueKind.Null ? id : model.DisplayName,
                     // The advertised context window caps a conversation's input ceiling; it isn't part of the profile's identity.
                     options, Math.Min(input, 8192), Math.Min(output, ModelReplySizes.MaximumOutputUtf8Bytes), vision, input,
-                    lifecycle == ModelInfoLifecycle.Deprecated ? RetirementNotice(model) : null);
-                (lifecycle == ModelInfoLifecycle.Active ? active : deprecated).Add(entry);
+                    isDeprecated ? RetirementNotice(model) : null, ReleaseTime(model), isDeprecated);
+                (isDeprecated ? deprecated : active).Add(entry);
             }
             if (!handler.HasMore) { return [.. active, .. deprecated]; }
         }
     }
+
+    // Anthropic uses the epoch for an unknown release. Only an explicit instant can order the picker.
+    private static DateTimeOffset? ReleaseTime(ModelInfo model) =>
+        model.RawData.TryGetValue("created_at", out var value) && value.ValueKind == JsonValueKind.String
+        && DateTimeOffset.TryParseExact(value.GetString(), ModelDateFormats, CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var released)
+        && released > DateTimeOffset.UnixEpoch ? released : null;
 
     // Lifecycle, not this date, is the retirement signal: an overdue date stays a notice and the clock is never read.
     // The SDK reads malformed dates as unscheduled, so the consumed raw value is parsed strictly here.
     private static string RetirementNotice(ModelInfo model)
     {
         if (!model.RawData.TryGetValue("retires_at", out var value) || value.ValueKind == JsonValueKind.Null) { return "Retiring"; }
-        if (value.ValueKind != JsonValueKind.String || !DateTimeOffset.TryParseExact(value.GetString(), RetirementFormats,
+        if (value.ValueKind != JsonValueKind.String || !DateTimeOffset.TryParseExact(value.GetString(), ModelDateFormats,
             CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var retires))
         { throw new InvalidDataException("Malformed model retirement date."); }
         return "Retiring " + retires.UtcDateTime.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);

@@ -21,16 +21,17 @@ public sealed partial class SessionConversationService
         var control = access.ControlRevision;
         if (!access.CanInspect || !admitted()) { throw new InvalidOperationException("Private history inspection is unavailable."); }
         var path = await conversations.ReadConversationPathAsync(target.Authority.SessionId, token).ConfigureAwait(false);
-        if (!access.CanInspect || access.ControlRevision != control || !admitted()
-            || path.Head.Generation != target.Authority.Generation
-            || await store.ReadMetadataAsync(target.Authority.SessionId, token).ConfigureAwait(false) != target)
+        if (!access.CanInspect || access.ControlRevision != control || !admitted())
         { throw new InvalidOperationException("The exact private conversation path changed."); }
+        if (path.Head.Generation != target.Authority.Generation
+            || await store.ReadMetadataAsync(target.Authority.SessionId, token).ConfigureAwait(false) != target)
+        { throw new SubmissionTargetChangedException(); }
         _ = path.Active;
         return path;
     }
 
     public async Task<ConversationRetryReview> ReviewNativeRetryAsync(SessionWorkspaceEntry target,
-        ConversationMessage source, Func<bool> admitted, CancellationToken token)
+        ConversationMessage source, Func<bool> admitted, CancellationToken token, string? editedBody = null)
     {
         RequireOriginalSource(HostActivity.RequireCurrent().Request.Origin);
         if (HostActivity.RequireCurrent().Request.Origin != RequestOrigin.LocalUi || !target.Authority.IsActive)
@@ -39,8 +40,15 @@ public sealed partial class SessionConversationService
         bool Live() => access.CanInspect && access.CanControl && access.ControlRevision == control && admitted();
         var path = await ReadActivePathAsync(target, Live, token).ConfigureAwait(false)
             ?? throw new InvalidOperationException("UnsupportedProducer: native history retry is unavailable in this store.");
-        if (!path.IsActive(source) || source.Outcome is null)
+        if (!path.IsActive(source) || source.Outcome is null or ModelTurnOutcome.Unknown || source.Request.Origin == RequestOrigin.Scheduled)
         { throw new InvalidOperationException("Select a current, completed USER prompt. Running work must finish before retry."); }
+        var sameModel = editedBody is null && source is { Execution: not null, IsConfirmedFailure: true };
+        if (sameModel && source.RetryModel is null)
+        { throw new InvalidOperationException("UnsupportedProducer: the exact original model was not recorded. Send a new message instead."); }
+        if (sameModel && (source.Generation != target.Authority.Generation || source.Sequence != path.Head.Ceiling))
+        { throw new InvalidOperationException("Only the latest failed prompt can be retried without changing later history."); }
+        var body = editedBody ?? source.Body;
+        ConversationText.Validate(body, submission: true);
         if (await conversations.ReadConversationMessageAsync(target.Authority.SessionId, source.Request.RequestId, token).ConfigureAwait(false) != source)
         { throw new InvalidOperationException("The exact original prompt changed."); }
         var task = await store.ReadTaskAsync(target.Authority.SessionId, source.Request.TaskId, token).ConfigureAwait(false);
@@ -65,7 +73,8 @@ public sealed partial class SessionConversationService
         {
             var message = await conversations.ReadConversationMessageAsync(target.Authority.SessionId, later.Request.RequestId, token).ConfigureAwait(false);
             var laterTask = await store.ReadTaskAsync(target.Authority.SessionId, later.Request.TaskId, token).ConfigureAwait(false);
-            if (ConversationMessageReference.From(message) != later || laterTask?.Task.IsTerminal != true)
+            if (ConversationMessageReference.From(message) != later || laterTask?.Task.IsTerminal != true
+                || message.Outcome == ModelTurnOutcome.Unknown)
             { throw new InvalidOperationException("MissingCompleteJoin: a later message is still running or unconfirmed. Finish it or use its separate Stop review."); }
             if (message.Execution is null)
             {
@@ -84,26 +93,28 @@ public sealed partial class SessionConversationService
         }
         RequireIdleRetryLane(target);
         var host = turns as ModelTurnHost ?? throw new InvalidOperationException("UnsupportedProducer: the current model owner cannot retry.");
-        var provider = await host.ReviewCurrentRetryProviderAsync(target, Live, token).ConfigureAwait(false);
-        var toolProfile = provider.Selection.Provider == ModelProviderIdentity.Copilot && copilotToolAdmission is not null
+        var provider = await host.ReviewCurrentRetryProviderAsync(target, Live, token, sameModel ? source : null).ConfigureAwait(false);
+        var toolProfile = !sameModel && provider.Selection.Provider == ModelProviderIdentity.Copilot && copilotToolAdmission is not null
             ? await copilotToolAdmission.ResolveAsync(target.Authority, token).ConfigureAwait(false) : null;
         if (toolProfile is not null && toolProfile != provider.Profile)
         { throw new InvalidOperationException("The current Copilot tool profile changed during retry review."); }
-        var hostedTools = provider.Selection.Provider == ModelProviderIdentity.Claude || toolProfile is not null;
+        var hostedTools = !sameModel && (provider.Selection.Provider == ModelProviderIdentity.Claude || toolProfile is not null);
         var instruction = provider.Selection.Provider == ModelProviderIdentity.Ollama && sessionInstructionScopes is not null
-            ? await sessionInstructionScopes.PrepareRequestAsync(target, source.Body, RequestOrigin.LocalUi, token).ConfigureAwait(false) : null;
+            ? await sessionInstructionScopes.PrepareRequestAsync(target, body, RequestOrigin.LocalUi, token).ConfigureAwait(false) : null;
         var selections = await SelectActiveHistoryAsync(path, source.Sequence, provider.Selection.Provider,
-            source.Body, HostActivity.RequireCurrent().Request, instruction, hostedTools, token).ConfigureAwait(false);
+            body, HostActivity.RequireCurrent().Request, instruction, hostedTools, token,
+            sameModel ? ModelToolMode.None : ModelToolMode.InteractiveConversation, sameModel ? provider.Profile : null,
+            isRetry: true).ConfigureAwait(false);
         var entries = await conversations.ReadKoraEntriesAsync(target.Authority.SessionId, token).ConfigureAwait(false);
         if (entries.Length != path.Head.KoraCeiling)
         { throw new InvalidOperationException("The command-reply timeline changed during retry review."); }
         var removedAnchors = path.Active.Skip(path.Active.IndexOf(ConversationMessageReference.From(source))).Select(item => item.Sequence).ToHashSet();
         var removedEntries = entries.Count(entry => removedAnchors.Contains(entry.AfterMessageSequence));
         var current = await ReadActivePathAsync(target, Live, token).ConfigureAwait(false);
-        if (current?.Head != path.Head || !Live())
+        if (current?.Head != path.Head || !Live() || sameModel && removedEntries != 0)
         { instruction?.Retire(); throw new InvalidOperationException("The disclosed conversation path changed during review."); }
         return new(this, target, source, path, provider, selections.History, selections.Omitted, selections.Ineligible,
-            time.GetUtcNow().AddSeconds(60), Live, instruction, hostedTools, removedEntries);
+            time.GetUtcNow().AddSeconds(60), Live, instruction, hostedTools, removedEntries, editedBody);
     }
 
     private void RequireIdleRetryLane(SessionWorkspaceEntry target, ConversationRetryReview? submitting = null)
@@ -115,6 +126,7 @@ public sealed partial class SessionConversationService
                 || workspace.ObserveNameControl(target.Authority.SessionId).Pending
                 || conversationLanes.TryGetValue(target.Authority.SessionId, out var lane)
                     && (lane.Entries.Any(item => submitting is null || !ReferenceEquals(item.NativeRetry, submitting))
+                        || submitting is { SameModel: true } && lane.Paused && lane.FailedPromptPause != submitting.Source.Request
                         || lane.ManualHoldReason != ConversationDispatchHoldReason.None)
                 || titleCommits.Contains(target.Authority.SessionId))
             { throw new InvalidOperationException("This session still owns running, pending or reviewed work. Finish or separately stop that work before retry."); }
@@ -122,6 +134,13 @@ public sealed partial class SessionConversationService
     }
 
     public async Task<ConversationSubmissionReceipt> ConfirmNativeRetryAsync(ConversationRetryReview review,
+        CancellationToken token)
+    {
+        var submitted = await StartNativeRetryAsync(review, token).ConfigureAwait(false);
+        return (await submitted.Completion.WaitAsync(token).ConfigureAwait(false)).RequireReceipt();
+    }
+
+    internal async Task<ConversationQueuedSubmission> StartNativeRetryAsync(ConversationRetryReview review,
         CancellationToken token)
     {
         review.Consume(this, time.GetUtcNow());
@@ -142,23 +161,23 @@ public sealed partial class SessionConversationService
             if (review.Instruction is { } instruction) { await instruction.ValidateSourceAsync(cancellation).ConfigureAwait(false); }
         }
         await Validate(token).ConfigureAwait(false);
-        var submitted = await SubmitQueuedCoreAsync(review.Target, review.Source.Body, () => review.Current, Validate,
+        return await SubmitQueuedCoreAsync(review.Target, review.Body, () => review.Current, Validate,
             null, RequestOrigin.LocalUi, false, () => review.Accepted = true, null, token, nativeRetry: review).ConfigureAwait(false);
-        return (await submitted.Completion.WaitAsync(token).ConfigureAwait(false)).RequireReceipt();
     }
 
     private async Task<(ImmutableArray<ConversationHistorySelection> History, int Omitted, int Ineligible)>
         SelectActiveHistoryAsync(ConversationPathSnapshot path, long before, ModelProviderIdentity provider, string body,
         HostRequest request, ScopedInstructionUseBroker.InstructionContextReview? instruction, bool hostedTools, CancellationToken token,
-        ModelToolMode localMode = ModelToolMode.InteractiveConversation)
+        ModelToolMode localMode = ModelToolMode.InteractiveConversation, Kora.Core.Providers.ProviderProfileTuple? retryProfile = null,
+        bool isRetry = false)
     {
         var selected = new List<ConversationHistorySelection>();
         var omitted = 0;
         var ineligible = 0;
         var now = time.GetUtcNow();
-        var empty = BuildPathContext(request, body, [], provider, now, instruction, preview: true, hostedTools, localMode);
+        var empty = BuildPathContext(request, body, [], provider, now, instruction, preview: true, isRetry, hostedTools, localMode);
         var budget = provider == ModelProviderIdentity.Claude && turns is ModelTurnHost historyHost
-            ? await historyHost.PrepareClaudeHistoryInputBudgetAsync(empty, static () => null, token).ConfigureAwait(false) : null;
+            ? await historyHost.PrepareClaudeHistoryInputBudgetAsync(empty, static () => null, token, retryProfile: retryProfile).ConfigureAwait(false) : null;
         var inputLimit = provider == ModelProviderIdentity.Claude && hostedTools ? ClaudeToolHistoryInputUtf8Bytes
             : ModelContextEnvelope.MaximumInputUtf8Bytes;
         if (budget is not null && await budget.Measure(empty, token).ConfigureAwait(false) > inputLimit)
@@ -170,7 +189,8 @@ public sealed partial class SessionConversationService
             { throw new InvalidOperationException("An earlier history source changed."); }
             foreach (var role in new[] { ConversationHistoryRole.Assistant, ConversationHistoryRole.User })
             {
-                var eligible = message.Outcome is not null && (role != ConversationHistoryRole.Assistant || message.AssistantResponse is not null);
+                var eligible = message.Outcome is not null && (role != ConversationHistoryRole.Assistant || message.AssistantResponse is not null)
+                    && message is not { Outcome: ModelTurnOutcome.Unknown, Execution.Selection.Provider: ModelProviderIdentity.Copilot };
                 if (provider != ModelProviderIdentity.Ollama)
                 {
                     eligible &= message.Outcome == ModelTurnOutcome.Succeeded
@@ -183,7 +203,7 @@ public sealed partial class SessionConversationService
                     || Encoding.UTF8.GetByteCount(text) > ModelContextEnvelope.MaximumInputUtf8Bytes)
                 { omitted++; continue; }
                 var candidate = selected.Append(new(message, role)).OrderBy(item => item.Message.Sequence).ThenBy(item => item.Role).ToArray();
-                var context = BuildPathContext(request, body, candidate, provider, now, instruction, preview: true, hostedTools, localMode);
+                var context = BuildPathContext(request, body, candidate, provider, now, instruction, preview: true, isRetry, hostedTools, localMode);
                 if (context.Serialize().Length > (context.Constraints?.InputUtf8Bytes ?? ModelContextEnvelope.MaximumInputUtf8Bytes))
                 { omitted++; continue; }
                 if (context.Evidence.Length != candidate.Length + (instruction is null ? 0 : 1)
@@ -192,22 +212,22 @@ public sealed partial class SessionConversationService
                 selected = [.. candidate];
             }
         }
-        var final = BuildPathContext(request, body, selected, provider, now, instruction, preview: true, hostedTools, localMode);
+        var final = BuildPathContext(request, body, selected, provider, now, instruction, preview: true, isRetry, hostedTools, localMode);
         final.RequireCompleteInputLimit();
         return ([.. selected], omitted, ineligible);
     }
 
     private ModelContextEnvelope BuildPathContext(HostRequest request, string body,
         IReadOnlyList<ConversationHistorySelection> history, ModelProviderIdentity provider, DateTimeOffset now,
-        ScopedInstructionUseBroker.InstructionContextReview? instruction, bool preview, bool hostedTools = false,
+        ScopedInstructionUseBroker.InstructionContextReview? instruction, bool preview, bool isRetry, bool hostedTools = false,
         ModelToolMode localMode = ModelToolMode.InteractiveConversation)
     {
         if (provider != ModelProviderIdentity.Ollama)
         {
             var hosted = new HostedConversationHistoryContext(request, body, now, now.Add(HostedTurnAuthorization.MaximumDuration),
                 hostedTools ? ModelToolMode.InteractiveConversation : ModelToolMode.None,
-                hostedTools ? ResourceConstraints(provider, includeScript: provider != ModelProviderIdentity.Copilot)
-                    ?? (provider == ModelProviderIdentity.Copilot ? CopilotConversationConstraints : null) : null);
+                // Only retry review previews hosted tools, and a retry always has explicit constraints.
+                hostedTools ? ResourceConstraints(provider, includeScript: provider != ModelProviderIdentity.Copilot, isRetry: isRetry) : null);
             var restricted = mcpConfiguration?.RestrictTools(hosted.Context) ?? hosted.Context;
             if (!ReferenceEquals(restricted, hosted.Context))
             { hosted = new(request, body, now, hosted.Context.ExpiresAt, restricted.ToolMode, restricted.Constraints); }
@@ -222,14 +242,14 @@ public sealed partial class SessionConversationService
             guidance = context.Evidence.Single();
         }
         var mode = instruction is null ? localMode : ModelToolMode.None;
-        var constraints = mode == ModelToolMode.InteractiveConversation ? ResourceConstraints(ModelProviderIdentity.Ollama) : null;
+        var constraints = mode == ModelToolMode.InteractiveConversation ? ResourceConstraints(ModelProviderIdentity.Ollama, isRetry: isRetry) : null;
         var local = preview
             ? new ModelContextEnvelope(request, guidance is null ? LocalConversationPathContext.Policy : LocalConversationPathContext.InstructionPolicy, body,
                 guidance is null ? evidence : evidence.Append(guidance), now, now.AddSeconds(15), mode, constraints)
             : LocalConversationPathContext.Create(request, body, history, now, now.AddSeconds(15), mode, constraints, guidance);
         if (guidance is not null) { return local; }
         var policy = ConversationPolicy + " " + local.SystemPolicy;
-        if (constraints is not null) { policy += " " + ResourcePolicy(constraints); }
+        if (constraints?.Version == 3) { policy += " " + ResourcePolicy(constraints); }
         return new(request, policy, body, local.Evidence, local.CreatedAt, local.ExpiresAt, mode, constraints);
     }
 
@@ -267,14 +287,14 @@ public sealed partial class SessionConversationService
                     ?? throw new InvalidOperationException("Active history is unavailable.");
                 var original = await conversations.ReadConversationMessageAsync(request.SessionId, request.RequestId, cancellation).ConfigureAwait(false);
                 var selection = await SelectActiveHistoryAsync(actual, original.Sequence, provider, body, request, instruction,
-                    false, cancellation, localMode).ConfigureAwait(false);
+                    false, cancellation, localMode, isRetry: pending?.IsRetry == true).ConfigureAwait(false);
                 history = selection.History;
                 omitted = selection.Omitted;
                 ineligible = selection.Ineligible;
             }
             await Revalidate(cancellation).ConfigureAwait(false);
             var context = BuildPathContext(request, body, history, provider, time.GetUtcNow(), instruction,
-                preview: false, localMode: localMode);
+                preview: false, isRetry: pending?.IsRetry == true, localMode: localMode);
             usage = new(history.Length, omitted, ineligible);
             return target.Metadata?.NameSource == SessionNameSource.FirstPrompt ? ConversationTitleProposal.Request(context) : context;
         }

@@ -17,7 +17,7 @@ Right-click the tray icon and choose **New session** to start a fresh Chat. To r
 Use [Settings](settings.md) to change how Kora works. Links to individual settings open the control without changing it.
 
 - [Choose a microphone or speaker](voice-and-audio.md), [switch between text and speech](responses-and-calls.md#response-modes) or [keep responses private during calls](responses-and-calls.md#manual-call-mode-and-call-settings).
-- [Show Kora again](windows-and-tray.md#tray-icon), change [Response visibility](setting:settings.appearance.response-window.always-show) or adjust [Reading text size](setting:settings.appearance.theme-and-reading.reader-text-scale).
+- [Show Kora again](windows-and-tray.md#tray-icon), change [Response visibility](setting:settings.appearance.response-window.always-show) or adjust [App text size](setting:settings.appearance.theme-and-reading.reader-text-scale).
 - [Change appearance, speech and call settings](settings-appearance-and-voice.md), [understand the moving dots](presence-states.md) or [use accessibility features](presence-accessibility.md).
 - Find commands for [files, records, calls and devices](commands-records-and-devices.md), [windows and apps](commands-window-tasks.md), [settings and guidance](commands-settings-tasks.md) or [system information, models and skills](commands-tasks.md).
 
@@ -26,6 +26,7 @@ Use [Settings](settings.md) to change how Kora works. Links to individual settin
 A **session** is a conversation and its work. Kora keeps unsent text separate for each conversation. Closing a conversation or exiting Kora saves that text privately for when you return. Selecting a session doesn't send a message or approve anything.
 
 - [Read and send messages](sessions-window.md), [choose where a request goes](session-routing.md) or [check dictation availability](session-dictation.md#availability).
+- [Schedule a prompt with Automations](sessions-window.md#schedule-a-prompt-with-automations) to start a new session once, daily or on weekdays.
 - [Find a question waiting for you](waiting-questions.md), [understand a notice](conversation-notices.md) or [choose which actions need approval](session-permission-levels.md).
 - [Choose what to include in an answer](reviewed-context.md), [save a preference for later conversations](profile-memory.md) or [review a suggested memory](model-memory-proposals.md).
 - [Save and search a copy of a folder](knowledge-sources.md), [ask about a folder](folder-answers.md) or [inspect activity records](evidence-answers.md).

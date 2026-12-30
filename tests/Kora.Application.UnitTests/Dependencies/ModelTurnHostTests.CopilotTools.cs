@@ -133,8 +133,10 @@ public sealed partial class ModelTurnHostTests
             : fault is "foreign-transmission" or "foreign-reply" or "undercharged" or "overcharged" or "unknown-tool" ? 1 : 0);
         transport.Disposed.Should().Be(fault is not ("missing-runtime" or "missing-transport" or "wrong-policy" or "stream" or "tool-free-question"));
         adapter.IsQuiescent.Should().BeTrue();
-        if (fault is "missing-runtime" or "missing-transport")
+        if (fault is "missing-runtime")
         { result.Reason.Should().Be(ModelTurnReason.UnregisteredModel); }
+        if (fault is "missing-transport")
+        { result.Reason.Should().Be(ModelTurnReason.CopilotSessionUnavailable); }
         if (fault is "success")
         {
             f.Audits.Where(item => string.Equals(item.ActionId, "model.copilot.transmission", StringComparison.Ordinal))
@@ -286,7 +288,8 @@ public sealed partial class ModelTurnHostTests
         private bool opened;
         public bool IsQuiescent => !opened || Transport is null || Transport.Disposed;
         public Task<CopilotTurnReply> RunAsync(ModelTurnProvenance provenance, ProviderProfileTuple profile,
-            ReadOnlyMemory<byte> context, Func<string, string, CancellationToken, ValueTask<CapabilityReply>> invokeTool,
+            ReadOnlyMemory<byte> context, Func<CancellationToken, ValueTask<bool>> current,
+            Func<string, string, CancellationToken, ValueTask<CapabilityReply>> invokeTool,
             Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admitTransmission, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("The canonical bridge cannot fall back to the legacy runtime.");
         public Task<IModelToolTransport?> OpenToolTurnAsync(ModelTurnProvenance provenance, ProviderProfileTuple profile,

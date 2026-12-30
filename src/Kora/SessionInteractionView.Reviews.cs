@@ -84,6 +84,7 @@ internal sealed partial class SessionInteractionView
             observedModel?.SetChatNoticeSurfaceOpen(false);
         };
         EnableCompletionNotices.Click += async (_, _) => await Run(model => model.EnableCompletionNoticesAsync());
+        EnableNotificationSpeech.Click += async (_, _) => await Run(model => model.EnableNotificationSpeechAsync());
         DisableCompletionNotices.Click += async (_, _) => await Run(model => model.DisableCompletionNoticesAsync());
         FindActivity.IsCheckedChanged += (_, _) =>
         {
@@ -126,7 +127,7 @@ internal sealed partial class SessionInteractionView
         {
             var current = CaptureChatSource();
             return () => current() && observedModel?.CanCompose == true
-                ? Run(model => model.OpenKnowledgeSourceAsync(current)) : Task.CompletedTask;
+                ? Run(model => model.OpenKnowledgeSourceAsync(current, TopLevel.GetTopLevel(this) as Window)) : Task.CompletedTask;
         });
         BindLifecycleButton(ShowRetention, async (model, current) =>
         {
@@ -136,15 +137,6 @@ internal sealed partial class SessionInteractionView
             await model.RefreshRetentionAsync();
         });
         CloseRetention.Click += (_, _) => CloseRetentionPanel();
-        NativeSessionGesture.Bind(ReadExactRetention, () =>
-        {
-            var model = observedModel;
-            var source = model?.CaptureListSearchVoiceAdmission();
-            var visible = auditPresentation?.Capture();
-            return () => model is { CanReadListedRetention: true } && ReferenceEquals(observedModel, model)
-                && ReadExactRetention.IsEffectivelyVisible && source?.Invoke() == true && visible?.Invoke() == true
-                ? Operation = ReadListedRetentionAsync(model, source) : Task.CompletedTask;
-        });
         NativeSessionGesture.Bind(KeepSession, () => CaptureDecision(model => model.CaptureRetentionPreview(true)));
         NativeSessionGesture.Bind(OrdinaryRetention, () => CaptureDecision(model => model.CaptureRetentionPreview(false)));
         NativeSessionGesture.Bind(ReviewRetentionApply, () =>
@@ -187,17 +179,6 @@ internal sealed partial class SessionInteractionView
         });
         NativeSessionGesture.Bind(ConfirmPendingCancellation, () => CaptureDecision(model => model.CaptureQueueDecision(true)));
         NativeSessionGesture.Bind(DiscardPendingCancellation, () => CaptureDecision(model => model.CaptureQueueDecision(false)));
-    }
-
-    private async Task ReadListedRetentionAsync(SessionsViewModel model, Func<bool> source)
-    {
-        ShowReviewTarget(activity: false);
-        if (!source() || !ReferenceEquals(observedModel, model) || !IsConversationPresented || !model.CanReadListedRetention) { return; }
-        var revision = ConversationPresentationRevision;
-        await model.ReadExactRetentionAsync(fromList: true);
-        if (ReferenceEquals(observedModel, model) && IsConversationPresented && revision == ConversationPresentationRevision
-            && model.CanRefreshRetention && model.SelectedSessionRecord is null)
-        { RevealRetention(); }
     }
 
     private Func<Task> CaptureWorkDecision(bool remove)

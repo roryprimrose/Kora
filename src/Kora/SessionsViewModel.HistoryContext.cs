@@ -20,6 +20,11 @@ internal sealed partial class SessionsViewModel
     public IReadOnlyList<HistoryContextCandidate> HistoryContextCandidates =>
         HistoryContextCurrent && historyContextOpen ? historyContextCandidates : [];
     public string HistoryContextReviewText => historyContextReview?.Text ?? string.Empty;
+    public string HistoryContextGuidance => CanConfirmHistoryContext
+        ? "Check the earlier messages and your question before sending. Nothing has been sent yet."
+        : HasModelHistoryContext && historyContextSelection.Length == 0
+            ? "Choose which earlier messages to use. Your unsent message is unchanged."
+            : string.Empty;
     internal bool HasHistoryContext => historyContextOpen && HistoryContextCurrent;
     public bool CanOpenHistoryContext => CanCompose && ConversationMessages.Any(message => message.Outcome is not null);
     public bool CanSelectHistoryContext => CanCompose && historyContextOpen && HistoryContextCurrent;
@@ -73,7 +78,6 @@ internal sealed partial class SessionsViewModel
             : await conversation!.ReviewModelHistoryContextAsync(source, historyContextSelection, Original, lifetime.Token);
         if (!Original()) { review.Dispose(); throw new OperationCanceledException("Original history selection or new request changed."); }
         historyContextReview = review;
-        conversationStatus = "Check the earlier messages you chose and your new message below, then confirm to send. Nothing has been sent yet.";
     }, origin: modelHistorySource?.Origin ?? historyFollowUpOrigin ?? RequestOrigin.LocalUi);
 
     public Task ConfirmHistoryContextAsync() => RunConversationAsync(async (_, live) =>
@@ -92,7 +96,7 @@ internal sealed partial class SessionsViewModel
             RememberUnsent();
             PublishConversationCompletion(receipt.Message);
             conversationStatus = receipt.Message.AssistantResponse is null
-                ? $"{AssistantNameDisplay.Current.Name} didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
+                ? TerminalConversationStatus(receipt)
                 : string.Empty;
         }
         finally { ClearHistoryContext(); }
@@ -129,7 +133,7 @@ internal sealed partial class SessionsViewModel
 
     private void NotifyHistoryContext()
     {
-        foreach (var name in new[] { nameof(HistoryContextCandidates), nameof(HistoryContextReviewText), nameof(CanOpenHistoryContext),
+        foreach (var name in new[] { nameof(HistoryContextCandidates), nameof(HistoryContextReviewText), nameof(HistoryContextGuidance), nameof(CanOpenHistoryContext),
             nameof(CanSelectHistoryContext), nameof(CanReviewHistoryContext), nameof(CanConfirmHistoryContext),
             nameof(CanOpenModelHistoryContext), nameof(ModelHistoryContextQuestion), nameof(HistoryContextQuestion),
             nameof(HasHistoryFollowUpVoice) })

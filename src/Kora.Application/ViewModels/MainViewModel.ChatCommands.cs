@@ -45,8 +45,10 @@ public sealed partial class MainViewModel
         ArgumentNullException.ThrowIfNull(text);
         var trimmed = text.TrimStart();
         if (string.IsNullOrWhiteSpace(trimmed)) { return false; }
-        if (IsPrefixedChatCommand(trimmed)
+        if (IsRetiredNewRequestCommand(trimmed)
+            || IsPrefixedChatCommand(trimmed)
             || commandRouter.Match(trimmed, AssistantName).IsMatch
+            || SurfaceVisibilityCommand.Parse(trimmed, AssistantName) is not null
             || WorkspaceSurfaceCommand.Parse(trimmed, AssistantName)?.Target is WorkspaceSurfaceTarget.ActivityHistory
                 or WorkspaceSurfaceTarget.TodaysDeniedActions or WorkspaceSurfaceTarget.RecentDiagnostics
                 or WorkspaceSurfaceTarget.AuditHistory) { return true; }
@@ -61,6 +63,24 @@ public sealed partial class MainViewModel
         var trimmed = text.TrimStart();
         return !string.IsNullOrWhiteSpace(trimmed)
             && (trimmed.StartsWith('/') || commandRouter.IsActivationPrefixed(trimmed, AssistantName));
+    }
+
+    internal const string RetiredNewRequestGuidance =
+        "The separate unsaved draft is no longer available. To start a saved conversation, choose New session.";
+
+    internal bool IsRetiredNewRequestCommand(string text) => RetiredNewRequestCommand.Matches(text, AssistantName);
+
+    internal bool IsBuiltInHelp(string text) => commandRouter.Match(text, AssistantName).Command?.Action == BuiltInAction.ShowHelp;
+
+    internal sealed class ChatCommandBusyException(string name)
+        : InvalidOperationException($"{name} is busy. The command was not run.");
+
+    private void ReportRetiredNewRequestCommand()
+    {
+        if (!IsHostInputEligible) { return; }
+        RequireCurrentChatCommand();
+        Transcript = RetiredNewRequestGuidance;
+        CaptureChatCommandReply(AssistantState.Information, "New session", RetiredNewRequestGuidance, marksCurrentResponse: false);
     }
 
     /// <summary>Artifact slash-command suggestions for text being typed in a chat.</summary>
@@ -98,7 +118,7 @@ public sealed partial class MainViewModel
         ArgumentNullException.ThrowIfNull(sourceCurrent);
         if (!IsChatCommand(text)) { return ChatCommandResult.NotACommand; }
         if (!sourceCurrent()) { throw new OperationCanceledException("The original chat command was retired."); }
-        if (!CanRunTypedText(text)) { throw new InvalidOperationException($"{AssistantName} is busy. The command was not run."); }
+        if (!CanRunTypedText(text)) { throw new ChatCommandBusyException(AssistantName); }
         var capture = new ChatCommandCapture(releaseUnmatched: true, keptInChat: true)
         { SourceCurrent = sourceCurrent, TypedActivityOpening = opening };
         chatCommandCapture.Value = capture;
@@ -116,7 +136,7 @@ public sealed partial class MainViewModel
     // A spoken command's reply is kept in the current chat; requests routed to a session are that session's own messages.
     private async Task HandleRecognizedVoiceTranscriptAsync(
         VoiceTranscriptEventArgs eventArgs, ManualCallInput manualInput, ResponseReadInput responseReadInput,
-        Func<bool> reviewEligibility, Func<bool> newRequestEligibility, CurrentResponseInput currentResponseInput,
+        Func<bool> reviewEligibility, CurrentResponseInput currentResponseInput,
         PendingQuestionCapture questionTarget, Kora.Application.Definitions.CustomizationVoiceTarget? editorTarget,
         ForegroundConversationTarget? foregroundTarget, SpeechInterruptionInput? speechInput)
     {
@@ -127,7 +147,7 @@ public sealed partial class MainViewModel
         try
         {
             await HandleRecognizedVoiceTranscriptCoreAsync(eventArgs, manualInput, responseReadInput, reviewEligibility,
-                newRequestEligibility, currentResponseInput, questionTarget, editorTarget, foregroundTarget, speechInput);
+                currentResponseInput, questionTarget, editorTarget, foregroundTarget, speechInput);
         }
         finally { chatCommandCapture.Value = null; }
         if (admission is null || capture.State is null || capture.Routed) { return; }

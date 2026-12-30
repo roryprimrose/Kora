@@ -13,8 +13,16 @@ public sealed class CopilotFinalRequestHandlerTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    [Fact]
-    public async Task Exact_final_body_headers_account_and_identity_are_reviewed_before_any_network_send()
+    [Theory]
+    [InlineData("https://api.githubcopilot.com/chat/completions")]
+    [InlineData("https://api.githubcopilot.com/responses")]
+    [InlineData("https://api.individual.githubcopilot.com/chat/completions")]
+    [InlineData("https://api.individual.githubcopilot.com/responses")]
+    [InlineData("https://api.business.githubcopilot.com/chat/completions")]
+    [InlineData("https://api.business.githubcopilot.com/responses")]
+    [InlineData("https://api.enterprise.githubcopilot.com/chat/completions")]
+    [InlineData("https://api.enterprise.githubcopilot.com/responses")]
+    public async Task Exact_final_body_headers_account_and_identity_are_reviewed_before_any_network_send(string destination)
     {
         using var network = new Network();
         using var http = new HttpClient(network);
@@ -25,13 +33,14 @@ public sealed class CopilotFinalRequestHandlerTests
         CopilotTransmission? reviewed = null;
         var handler = new CopilotFinalRequestHandler(http, provenance, profile, "sdk-session", () => true,
             (transmission, _) => { reviewed = transmission; return new(approval.Task); }, Token);
-        using var request = Request();
+        using var request = Request(destination);
         request.Headers.Authorization = new("Bearer", "synthetic-credential");
         request.Headers.Add("X-Request-Metadata", "review-me");
         var send = handler.SendFinalAsync(request, "sdk-session", null, request.RequestUri!.AbsoluteUri, Token);
         reviewed.Should().NotBeNull();
         reviewed!.Provenance.Should().BeSameAs(provenance);
         reviewed.Profile.Should().Be(profile);
+        reviewed.Destination.AbsoluteUri.Should().Be(destination);
         Encoding.UTF8.GetString(reviewed.Body.AsSpan()).Should().Be("{\"model\":\"model-1\",\"messages\":[\"original\",\"tool-reply\"]}");
         reviewed.Headers.Should().ContainKey("X-Request-Metadata").WhoseValue.Should().Be("review-me");
         reviewed.Headers.Should().NotContainKey("Authorization");
@@ -45,8 +54,32 @@ public sealed class CopilotFinalRequestHandlerTests
         using var response = await send;
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         network.Sends.Should().Be(1);
+        network.Destination.Should().Be(reviewed.Destination);
         network.Body.Should().Equal(reviewed.Body);
         network.Metadata.Should().Be("review-me");
+    }
+
+    [Theory]
+    [InlineData("https://api.enterprise.githubcopilot.com.example/responses")]
+    [InlineData("https://other.business.githubcopilot.com/chat/completions")]
+    [InlineData("https://api.individual.githubcopilot.com./responses")]
+    [InlineData("https://api.other.githubcopilot.com/responses")]
+    [InlineData("https://api.business.githubcopilot.com:8443/responses")]
+    [InlineData("https://other@api.individual.githubcopilot.com/responses")]
+    [InlineData("https://api.enterprise.githubcopilot.com/models")]
+    [InlineData("https://api.business.githubcopilot.com/v1/responses")]
+    public async Task Unapproved_plan_destinations_cannot_enter_review_or_send(string destination)
+    {
+        using var network = new Network();
+        using var http = new HttpClient(network);
+        var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), HostRequest.Create(RequestOrigin.LocalUi),
+            ModelProviderSelection.CopilotCandidate);
+        var handler = new CopilotFinalRequestHandler(http, provenance, Profile(), "sdk-session", () => true,
+            (_, _) => throw new InvalidOperationException("An unapproved destination reached final review."), Token);
+        using var request = Request(destination);
+        await Assert.ThrowsAsync<CopilotEgressDeniedException>(() =>
+            handler.SendFinalAsync(request, "sdk-session", null, destination, Token));
+        network.Sends.Should().Be(0);
     }
 
     [Theory]
@@ -94,6 +127,28 @@ public sealed class CopilotFinalRequestHandlerTests
             string.Equals(failure, "subagent", StringComparison.Ordinal) ? "parent" : null, destination, Token));
         network.Sends.Should().Be(0);
         handler.Denied.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Later_callbacks_cannot_replace_the_first_failed_check_or_reopen_the_gate()
+    {
+        using var network = new Network();
+        using var http = new HttpClient(network);
+        var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), HostRequest.Create(RequestOrigin.LocalUi),
+            ModelProviderSelection.CopilotCandidate);
+        var reviews = 0;
+        var handler = new CopilotFinalRequestHandler(http, provenance, Profile(), "sdk-session", () => true,
+            (_, _) => { reviews++; return ValueTask.FromResult(true); }, Token);
+        using var blocked = Request("https://api.githubcopilot.com/responses?private=value");
+        using var later = Request("https://api.githubcopilot.com/responses");
+        await Assert.ThrowsAsync<CopilotEgressDeniedException>(() =>
+            handler.SendFinalAsync(blocked, "sdk-session", null, blocked.RequestUri!.AbsoluteUri, Token));
+        await Assert.ThrowsAsync<CopilotEgressDeniedException>(() =>
+            handler.SendFinalAsync(later, "sdk-session", null, later.RequestUri!.AbsoluteUri, Token));
+        handler.FirstRefusal.Should().Be(CopilotFinalRequestHandler.Refusal.Query);
+        reviews.Should().Be(0);
+        handler.ModelCalls.Should().Be(0);
+        network.Sends.Should().Be(0);
     }
 
     [Fact]
@@ -206,11 +261,13 @@ public sealed class CopilotFinalRequestHandlerTests
     private sealed class Network : HttpMessageHandler
     {
         internal int Sends { get; private set; }
+        internal Uri? Destination { get; private set; }
         internal byte[]? Body { get; private set; }
         internal string? Metadata { get; private set; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Sends++;
+            Destination = request.RequestUri;
             Body = await request.Content!.ReadAsByteArrayAsync(cancellationToken);
             Metadata = request.Headers.TryGetValues("X-Request-Metadata", out var values) ? values.Single() : null;
             return new(HttpStatusCode.OK) { Content = new StringContent("synthetic-http-response") };

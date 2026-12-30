@@ -22,7 +22,7 @@ internal sealed class SessionDetailView : IDetailView
     {
         this.host = host;
         this.state = state;
-        Reader = new(state, result, copy, typographyHost);
+        Reader = new(state, result, copy, typographyHost, showCloseButton: false);
         Reader.CloseRequested += (_, _) => ClearAndClose();
     }
 

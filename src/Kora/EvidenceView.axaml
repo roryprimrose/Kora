@@ -10,10 +10,10 @@
   <UserControl.Styles>
     <StyleInclude Source="/Controls/ActivityWorkspaceStyles.axaml" />
     <Style Selector="ToggleButton.scope-picker">
-      <Setter Property="MinHeight" Value="32" />
-      <Setter Property="FontSize" Value="13" />
-      <Setter Property="Padding" Value="10,4" />
-      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="FontSize" Value="{DynamicResource KoraSize13}" />
+      <Setter Property="Padding" Value="4,0" />
+      <Setter Property="CornerRadius" Value="4" />
       <Setter Property="Background" Value="{DynamicResource KoraSurfaceBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource KoraForegroundBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource KoraBorderBrush}" />
@@ -26,6 +26,13 @@
     <Style Selector="ToggleButton.scope-picker:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.scope-picker:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource KoraSurfaceBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource KoraAccentBrush}" />
+    </Style>
+    <Style Selector="Button.filter-action">
+      <Setter Property="Width" Value="32" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
     <Style Selector="ListBoxItem">
       <Setter Property="BorderThickness" Value="1" />
@@ -75,7 +82,7 @@
   <ScrollViewer x:Name="HeaderViewport" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
   <StackPanel Spacing="8">
     <StackPanel Classes.standalone-heading="{Binding !IsLinked}" Spacing="8">
-      <TextBlock Text="{Binding DestinationTitle}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding DestinationTitle}" FontSize="{DynamicResource KoraSize20}" FontWeight="SemiBold" TextWrapping="Wrap" />
       <TextBlock Text="{Binding DestinationDescription}" TextWrapping="Wrap"
                  IsVisible="{Binding DestinationDescription, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
     </StackPanel>
@@ -111,7 +118,7 @@
         <StackPanel Spacing="4" Margin="0,0,10,6">
           <TextBlock Text="Scope" />
           <Panel>
-          <ToggleButton x:Name="ScopeChoice" Classes="scope-picker" Width="220"
+          <ToggleButton x:Name="ScopeChoice" Classes="scope-picker" Width="180"
                         AutomationProperties.Name="{Binding SelectedScope.Label, StringFormat='Scope: {0}'}">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
               <TextBlock Text="{Binding SelectedScope.Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
@@ -145,17 +152,17 @@
         <StackPanel Spacing="4" Margin="0,0,10,6">
           <TextBlock Text="When" />
           <ComboBox x:Name="TimePeriod" Classes="activity-input" ItemsSource="{Binding Periods}" SelectedItem="{Binding Period, Mode=TwoWay}"
-                    MinWidth="144" AutomationProperties.Name="When, local time" />
+                    MinWidth="112" AutomationProperties.Name="When, local time" />
         </StackPanel>
         <StackPanel Spacing="4" Margin="0,0,10,6" IsVisible="{Binding IsLogs}">
           <TextBlock Text="Minimum level" />
           <ComboBox x:Name="Level" Classes="activity-input" ItemsSource="{Binding Severities}" SelectedItem="{Binding Severity}" PlaceholderText="Any level"
-                    MinWidth="140" AutomationProperties.Name="Minimum level" />
+                    MinWidth="112" AutomationProperties.Name="Minimum level" />
         </StackPanel>
         <StackPanel Spacing="4" Margin="0,0,10,6" IsVisible="{Binding IsAudit}">
           <TextBlock Text="Result" />
           <ComboBox x:Name="AuditResult" Classes="activity-input" ItemsSource="{Binding AuditOutcomes}" SelectedItem="{Binding AuditOutcome}" PlaceholderText="Any result"
-                    MinWidth="150" AutomationProperties.Name="Recorded audit result" />
+                    MinWidth="112" AutomationProperties.Name="Recorded audit result" />
         </StackPanel>
       </WrapPanel>
       <StackPanel x:Name="SearchInput" Grid.Column="1" Spacing="4" Margin="0,0,0,6" VerticalAlignment="Top">
@@ -163,19 +170,19 @@
         <TextBox x:Name="SearchText" Classes="activity-input" Text="{Binding SafeText}" PlaceholderText="{Binding SearchHint}" HorizontalAlignment="Stretch"
                  ContextMenu="{x:Null}" ContextFlyout="{x:Null}" AutomationProperties.Name="{Binding SearchLabel}">
           <TextBox.InnerRightContent>
-            <Button x:Name="ResetFilters" Classes="compact-action action-icon input-clear" Padding="0"
-                    IsVisible="{Binding SafeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                    ToolTip.Tip="Clear search text" AutomationProperties.Name="Clear search text">
-              <Path Data="M 3,3 L 13,13 M 13,3 L 3,13" />
-            </Button>
+            <Button x:Name="ResetFilters" />
           </TextBox.InnerRightContent>
         </TextBox>
       </StackPanel>
       <StackPanel x:Name="SearchActions" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Bottom" Spacing="8" Margin="10,0,0,6">
-        <Button x:Name="Search" Classes="primary action-icon" Height="32" IsEnabled="{Binding CanQuery}" AutomationProperties.Name="Refresh saved activity">
-          <StackPanel Orientation="Horizontal" Spacing="6"><Path Data="M 13,6 A 5,5 0 1 0 13,11 M 13,2 L 13,6 L 9,6" /><TextBlock Text="Refresh" /></StackPanel>
+        <Button x:Name="Search" Classes="filter-action action-icon" IsEnabled="{Binding CanQuery}"
+                ToolTip.Tip="Refresh saved activity" AutomationProperties.Name="Refresh saved activity">
+          <Path Data="M 14,8 A 6,6 0 1 1 12,3.5 L 14,5.5 M 14,1.5 L 14,5.5 L 10,5.5" />
         </Button>
-        <Button x:Name="RestoreFilters" Content="Reset filters" Height="32" IsEnabled="{Binding CanQuery}" />
+        <Button x:Name="RestoreFilters" Classes="filter-action action-icon" IsEnabled="{Binding CanQuery}"
+                ToolTip.Tip="Reset filters" AutomationProperties.Name="Reset filters">
+          <Path Data="M 1,2 L 15,2 L 9.5,8 L 9.5,11.5 L 6.5,13 L 6.5,8 Z M 11,10 L 15,14 M 15,10 L 11,14" />
+        </Button>
       </StackPanel>
     </Grid>
     <WrapPanel IsVisible="{Binding ShowCustomPeriod}">

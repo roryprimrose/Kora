@@ -55,7 +55,7 @@ public sealed partial class SessionsConversationTests
             factory.OpenResult.SetResult(native);
             await using var capture = new WindowsVoiceRecognitionService(NullLogger<WindowsVoiceRecognitionService>.Instance,
                 privacy, factory, VoiceCaptureLimits.Default);
-            await using var dictation = new ComposerDictationService(new NewRequestControllerTests.QualifiedDictationCapture(capture),
+            await using var dictation = new ComposerDictationService(new QualifiedDictationCapture(capture),
                 new AvaloniaUiDispatcher(), () => new(new("mic", "Synthetic"), 1, 1, 1, 1, 1),
                 NullLogger<ComposerDictationService>.Instance);
             model.BindDictation(dictation);
@@ -159,7 +159,7 @@ public sealed partial class SessionsConversationTests
             factory.OpenResult.SetResult(native);
             await using var capture = new WindowsVoiceRecognitionService(NullLogger<WindowsVoiceRecognitionService>.Instance,
                 privacy, factory, VoiceCaptureLimits.Default);
-            await using var dictation = new ComposerDictationService(new NewRequestControllerTests.QualifiedDictationCapture(capture),
+            await using var dictation = new ComposerDictationService(new QualifiedDictationCapture(capture),
                 new AvaloniaUiDispatcher(), () => new(new("mic", "Synthetic"), 1, 1, 1, 1, 1),
                 NullLogger<ComposerDictationService>.Instance);
             model.BindDictation(dictation);

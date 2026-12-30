@@ -71,7 +71,7 @@ public sealed partial class DocumentationView : UserControl, IDisposable
 
         NavigationPanel.ItemsSource = pages;
         DocumentationFilter.TextChanged += OnSearchChanged;
-        ClearDocumentationSearch.Click += OnClearSearch;
+        SearchClear.Attach(DocumentationFilter, "Clear documentation search", button: ClearDocumentationSearch);
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
         owner.Closed += OnClosed;
         UpdateTitle();
@@ -86,7 +86,6 @@ public sealed partial class DocumentationView : UserControl, IDisposable
     {
         var query = DocumentationFilter.Text ?? string.Empty;
         pressedResult = null;
-        ClearDocumentationSearch.IsEnabled = query.Length != 0;
         searchTerms = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         var matches = searchTerms.Length == 0 ? pages : pageLinks
@@ -96,12 +95,6 @@ public sealed partial class DocumentationView : UserControl, IDisposable
         NavigationPanel.SelectedItem = currentPage;
         NoMatchingPages.IsVisible = matches.Count == 0;
         if (matches.Count > 0) { NavigationPanel.ScrollIntoView(0); }
-    }
-
-    private void OnClearSearch(object? sender, RoutedEventArgs args)
-    {
-        DocumentationFilter.Text = string.Empty;
-        DocumentationFilter.Focus();
     }
 
     private bool CanNavigate => !disposed && IsEffectivelyVisible && ReferenceEquals(TopLevel.GetTopLevel(this), owner)
@@ -169,7 +162,8 @@ public sealed partial class DocumentationView : UserControl, IDisposable
             var text = ReadableText(section);
             if (section.HeadingId is not null)
             {
-                heading = DocumentPanel.Children[index] as TextBlock;
+                heading = DocumentPanel.Children[index] is GuideParagraph paragraph
+                    ? paragraph.Text : DocumentPanel.Children[index] as TextBlock;
                 matched.Clear();
             }
             foreach (var term in terms)
@@ -219,10 +213,13 @@ public sealed partial class DocumentationView : UserControl, IDisposable
         for (var index = 0; index < controls.Count; index++)
         {
             var control = controls[index];
+            if (control is CodeHighlighting.NativeCodeBlock code) { DesktopTypography.BindDocument(code.Reader); }
+            if (control is TextBlock paragraph) { DesktopTypography.BindDocument(paragraph); }
             if (!result.IsFallback && control is TextBlock text)
             {
                 var section = result.Sections[index];
-                if (section.GuideLinks.Count > 0) { AddLinks(text, section, page); }
+                if (section.GuideLinks.Count > 0 || section.GuideListPrefix.Length > 0)
+                { control = CreateParagraph(text, section, page); }
                 if (ReferenceEquals(target, section)) { headingControl = text; }
             }
             DocumentPanel.Children.Add(control);
@@ -245,14 +242,18 @@ public sealed partial class DocumentationView : UserControl, IDisposable
         }
     }
 
-    private void AddLinks(TextBlock text, NativeTextSection section, UserDocumentationPage page)
+    private GuideParagraph CreateParagraph(TextBlock text, NativeTextSection section, UserDocumentationPage page)
     {
+        var paragraph = new GuideParagraph(text, section.GuideListPrefix);
         var inlines = new InlineCollection();
-        var offset = 0;
+        var offset = section.GuideListPrefix.Length;
+        var omitted = offset;
         foreach (var link in section.GuideLinks)
         {
             inlines.Add(section.Text[offset..link.Start]);
             var label = section.Text[link.Start..link.LabelEnd];
+            var start = link.Start - omitted;
+            omitted += link.End - link.LabelEnd;
             offset = link.End;
             var destination = link.ResolvePage(page, pages);
             var id = link.SettingId;
@@ -261,15 +262,8 @@ public sealed partial class DocumentationView : UserControl, IDisposable
                 inlines.Add(label);
                 continue;
             }
-            var button = new HyperlinkButton
-            {
-                Content = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, TextDecorations = TextDecorations.Underline },
-                FontSize = text.FontSize,
-                Padding = new(0),
-                BorderThickness = new(0),
-                MinHeight = 0,
-                MinWidth = 0,
-            };
+            var run = new Run(label) { TextDecorations = TextDecorations.Underline };
+            var button = paragraph.AddLink(run, start, label.Length);
             AutomationProperties.SetName(button, id is null ? label : "Open setting: " + label);
             button.Click += (_, _) =>
             {
@@ -279,11 +273,12 @@ public sealed partial class DocumentationView : UserControl, IDisposable
                 else if (id is not null && SettingNavigation.IsCompleted)
                 { SettingNavigation = OpenSettingAsync(button, page, label, id); }
             };
-            inlines.Add(button);
+            inlines.Add(run);
         }
         inlines.Add(section.Text[offset..]);
         text.Text = null;
         text.Inlines = inlines;
+        return paragraph;
     }
 
     private async Task OpenSettingAsync(HyperlinkButton button, UserDocumentationPage page, string label, string id)
@@ -341,7 +336,6 @@ public sealed partial class DocumentationView : UserControl, IDisposable
         if (disposed) { return; }
         disposed = true;
         DocumentationFilter.TextChanged -= OnSearchChanged;
-        ClearDocumentationSearch.Click -= OnClearSearch;
         DocumentationFilter.Text = string.Empty;
         pageLinks.Clear();
         DocumentPanel.Children.Clear();

@@ -163,6 +163,8 @@ public sealed partial class MainViewModelTests
         await fixture.RunAsync("set spoken summary word limit to 40");
         fixture.ViewModel.ResponseTitle.Should().Be("The speech setting was not changed.");
         fixture.ViewModel.SpeechSettingStatus.Should().Be("The speech-setting change failed or its saved outcome could not be confirmed. Check the current saved setting and audit records before making another change.");
+        fixture.ViewModel.SpeechSummaryNote.Should().Be(fixture.ViewModel.SpeechSettingStatus);
+        fixture.ViewModel.HasSpeechSettingError.Should().BeFalse();
         fixture.Preferences.SummaryLimits.Should().BeNull();
         fixture.Preferences.SaveException = null;
         fixture.Dispatcher.BeforeInvoke = () => fixture.CallState.SetState(CallState.Active);

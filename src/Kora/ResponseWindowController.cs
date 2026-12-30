@@ -26,6 +26,12 @@ public sealed partial class ResponseWindowController : IDisposable, ICurrentResp
     private Action? openEvidence;
     private Action? openLogs;
     private Action? openCustomizations;
+    private Action? openAutomations;
+    internal Action? OpenAutomations
+    {
+        get => openAutomations;
+        set { openAutomations = value; window?.BindAutomationNavigation(value); }
+    }
     internal Action? OpenCustomizations
     {
         get => openCustomizations;
@@ -75,6 +81,7 @@ public sealed partial class ResponseWindowController : IDisposable, ICurrentResp
         opened.BindPermissionNavigation(OpenPermissionGrants);
         opened.BindEvidenceNavigation(OpenEvidence, OpenLogs);
         opened.BindCustomizationNavigation(OpenCustomizations);
+        opened.BindAutomationNavigation(OpenAutomations);
         ObserveAutomaticDetailsWindow(opened);
         if (confirmedPlacement is { } placement) { opened.SeedPlacement(placement); }
         opened.Closed += (_, _) =>
@@ -116,6 +123,17 @@ public sealed partial class ResponseWindowController : IDisposable, ICurrentResp
         if (disposed || window is not { IsVisible: true } current || !admitted()) { return false; }
         current.HideResponse();
         return !current.IsVisible;
+    }
+
+    internal bool SetWindowVisible(bool visible, Func<bool> admitted)
+    {
+        if (disposed || !admitted()) { return false; }
+        if (!visible) { return window is not { IsVisible: true } || Dismiss(admitted); }
+        PrepareDetailsHost?.Invoke();
+        var current = EnsureWindow();
+        if (!admitted()) { return false; }
+        current.ShowResponse(restoreMinimized: true, openChat: false);
+        return ReferenceEquals(current, window) && current.IsVisible && current.WindowState != Avalonia.Controls.WindowState.Minimized;
     }
 
     public async Task<bool> OpenDetailsAsync(AdmittedDetailContent content, Func<bool> admitted)

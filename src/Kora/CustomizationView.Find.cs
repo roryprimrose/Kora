@@ -59,6 +59,7 @@ internal sealed partial class CustomizationView
         BufferFindPrevious.Click += OnBufferFindPrevious;
         BufferFindClear.Click += OnBufferFindClear;
         BufferFindQuery.PropertyChanged += OnBufferFindQueryChanged;
+        SearchClear.Attach(BufferFindQuery, "Clear Find in this file");
         BufferFindQuery.AddHandler(TextBox.CopyingToClipboardEvent, BlockBufferFindTransfer);
         BufferFindQuery.AddHandler(TextBox.CuttingToClipboardEvent, BlockBufferFindTransfer);
         BufferFindQuery.AddHandler(TextBox.PastingFromClipboardEvent, BlockBufferFindTransfer);

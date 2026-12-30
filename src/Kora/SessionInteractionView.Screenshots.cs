@@ -63,7 +63,12 @@ internal sealed partial class SessionInteractionView
         DetailsContent.Content = content;
         PresentDocumentTabs();
         RevealDetails();
-        if (splitBeforeExpansion is null) { ToggleDetailsExpansion(); }
+        // Give the full image the available width without replacing the user's document split.
+        if (!IsNarrow)
+        {
+            ReadingPanes.ColumnDefinitions[0].Width = new(ConversationPane.MinWidth);
+            ReadingPanes.ColumnDefinitions[2].Width = new(1, GridUnitType.Star);
+        }
         if (!admitted())
         {
             HideDetails();

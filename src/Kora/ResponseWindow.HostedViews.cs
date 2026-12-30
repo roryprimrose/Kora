@@ -16,6 +16,12 @@ public sealed partial class ResponseWindow
     private Action? openEvidence;
     private Action? openLogs;
     private Action? openCustomizations;
+    private Action? openAutomations;
+    internal void BindAutomationNavigation(Action? open)
+    {
+        openAutomations = open;
+        UpdateActivityNavigation();
+    }
     internal void BindCustomizationNavigation(Action? open)
     {
         openCustomizations = open;
@@ -52,7 +58,8 @@ public sealed partial class ResponseWindow
             return;
         }
         // Presenting the view before a hidden window is shown avoids laying out and showing the compact chat first.
-        ShowWorkbench(expanded: true, activate: true, preservePresentation: false, present: () => PresentHostedView(activity, view));
+        ShowWorkbench(expanded: true, activate: true, preservePresentation: false,
+            present: () => PresentHostedView(activity, view), openChat: activity != WorkbenchActivity.Automations);
         if (sessionWindowClosed || !IsExpanded || !IsVisible || !viewModel.CanRevealPrivatePresentation)
         { throw new InvalidOperationException("The requested workbench view could not be presented."); }
         UpdateLayout();
@@ -107,6 +114,7 @@ public sealed partial class ResponseWindow
     {
         WorkbenchActivities.IsVisible = IsExpanded;
         SessionsActivity.IsEnabled = ActiveActivity != WorkbenchActivity.Sessions;
+        AutomationsActivity.IsEnabled = openAutomations is not null && ActiveActivity != WorkbenchActivity.Automations;
         SettingsActivity.IsEnabled = ActiveActivity != WorkbenchActivity.Settings;
         HelpActivity.IsEnabled = ActiveActivity != WorkbenchActivity.Help;
         PermissionsActivity.IsEnabled = openPermissionGrants is not null && ActiveActivity != WorkbenchActivity.Permissions;
@@ -116,7 +124,7 @@ public sealed partial class ResponseWindow
         var (rail, icon, title, subtitle) = ActiveActivity switch
         {
             WorkbenchActivity.Sessions => (SessionsActivity, SessionsIcon, "Sessions", "Start or continue a conversation."),
-            WorkbenchActivity.NewRequest => (SessionsActivity, SessionsIcon, "New request", "Start a separate conversation."),
+            WorkbenchActivity.Automations => (AutomationsActivity, AutomationsIcon, "Automations", "Schedule a prompt to run in a new session."),
             WorkbenchActivity.Attachments => (SessionsActivity, SessionsIcon, "Attachments", "Find attachment details across sessions."),
             WorkbenchActivity.Permissions => (PermissionsActivity, PermissionsIcon, "Permissions", "Saved permissions apply across conversations on this device."),
             WorkbenchActivity.Audit => (AuditActivity, AuditIcon, "Audit", "Requests, decisions and recorded outcomes."),
@@ -131,6 +139,7 @@ public sealed partial class ResponseWindow
             _ => throw new InvalidOperationException("The workbench activity has no navigation destination."),
         };
         SessionsActivity.Classes.Set(ActiveActivityClass, rail == SessionsActivity);
+        AutomationsActivity.Classes.Set(ActiveActivityClass, rail == AutomationsActivity);
         PermissionsActivity.Classes.Set(ActiveActivityClass, rail == PermissionsActivity);
         AuditActivity.Classes.Set(ActiveActivityClass, rail == AuditActivity);
         LogsActivity.Classes.Set(ActiveActivityClass, rail == LogsActivity);
@@ -157,6 +166,13 @@ public sealed partial class ResponseWindow
     private void OnSessionsActivity(object? sender, RoutedEventArgs args) =>
         HostRequestRunner.Run(RequestOrigin.LocalUi, viewModel.ShowSessions,
             HostActivityLayer.Desktop, HostOperation.Presentation);
+    private void OnAutomationsActivity(object? sender, RoutedEventArgs args)
+    {
+        if (sessionWindowClosed || !viewModel.CanRevealPrivatePresentation || !AutomationsActivity.IsEnabled) { return; }
+        HostRequestRunner.Run(RequestOrigin.LocalUi, () =>
+            (openAutomations ?? throw new InvalidOperationException("Automations navigation is not bound."))(),
+            HostActivityLayer.Desktop, HostOperation.Presentation);
+    }
     private void OnSettingsActivity(object? sender, RoutedEventArgs args) =>
         HostRequestRunner.Run(RequestOrigin.LocalUi, viewModel.ShowSettings,
             HostActivityLayer.Desktop, HostOperation.Presentation);

@@ -82,12 +82,13 @@ public sealed partial class KoraMcpServerTests
     }
 
     [Fact]
-    public async Task Empty_production_bindings_preserve_current_discovery_and_dispatch()
+    public async Task Bound_visibility_does_not_widen_raw_discovery_and_dispatch()
     {
         using var fixture = new Fixture();
         using var root = Root();
         var caller = fixture.Registry.Admit(CapabilityLane.Execution);
-        ModelRequestAllowlist.Default.Admitted(fixture.Preferences).Should().BeEmpty();
+        ModelRequestAllowlist.Default.Admitted(fixture.Preferences).Should().Equal(
+            new ModelRequestAllowlist.Binding(SurfaceVisibilityTool.Id, SurfaceVisibilityTool.Id));
         using var discovery = JsonDocument.Parse(fixture.Server.HandleRequest(caller, Discovery, Token));
         discovery.RootElement.GetProperty("result").GetProperty("tools").EnumerateArray()
             .Select(tool => tool.GetProperty("name").GetString()).Should()

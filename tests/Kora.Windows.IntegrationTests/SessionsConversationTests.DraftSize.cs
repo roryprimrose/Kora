@@ -54,13 +54,13 @@ public sealed partial class SessionsConversationTests
                 workspaceFeedback.IsEffectivelyVisible.Should().BeTrue();
                 AssertShared("9 UTF-8 bytes; 5 Unicode scalars", 6);
                 source.Text = new string('x', 4097);
-                AssertShared("Input shape: over limit", 4097);
+                AssertShared("Draft over limit", 4097);
                 model.ComposerBody.Should().HaveLength(4097);
                 source.Text = "\ud800";
                 AssertShared("Malformed Unicode", 1);
                 model.ComposerBody.Should().Be("\ud800");
                 other.Text = " \t\r\n";
-                AssertShared("Submit shape: empty/whitespace", 4);
+                AssertShared("Enter a message that isn't blank.", 4);
                 var changes = 0;
                 model.PropertyChanged += (_, _) => changes++;
                 var dirty = model.ComposerDirty;
@@ -127,54 +127,4 @@ public sealed partial class SessionsConversationTests
         Dispatcher.UIThread.RunJobs();
     }
 
-    [Fact]
-    public async Task NewRequestMetricsFollowOnlyEditableBodyAndReadsPreserveFrozenReview()
-    {
-        await HeadlessSession.RunAsync(async () =>
-        {
-            using var f = new InteractionStorageFixture();
-            await f.InitializeAsync();
-            await WindowsSqliteConversationTests.FinishInitial(f);
-            await using var composed = new Composition(f);
-            using var composer = composed.NewComposer();
-            var model = new NewRequestViewModel(composer);
-            var window = new NewRequestWindow(model, () => Task.CompletedTask, _ => { });
-            window.Show();
-            try
-            {
-                var input = window.FindControl<TextBox>("NewRequestBody")!;
-                var feedback = window.FindControl<NamedTextBlock>("DraftSizeFeedback")!;
-                input.MaxLength.Should().Be(0);
-                input.Text = new string('x', 4097);
-                composer.Body.Length.Should().Be(4097);
-                feedback.Text.Should().Contain("over limit");
-                input.Text = "\udc00";
-                composer.Body.Should().Be("\udc00");
-                feedback.Text.Should().Contain("Malformed Unicode");
-                input.Text = "\ud83d\ude42";
-                await composer.Create();
-                composer.Review();
-                var frozen = composer.ReviewedBody;
-                var changes = 0;
-                model.PropertyChanged += (_, _) => changes++;
-                model.DraftSizeFeedback.Should().Contain("4 UTF-8 bytes; 1 Unicode scalars")
-                    .And.Contain("2 UTF-16 code units");
-                ControlAutomationPeer.CreatePeerForElement(feedback)!.GetName().Should()
-                    .Contain("4 UTF-8 bytes").And.Contain("Current editable New request draft");
-                changes.Should().Be(0);
-                composer.ReviewedBody.Should().Be(frozen);
-                composer.CanSubmit.Should().BeTrue();
-                input.Text = string.Empty;
-                feedback.Text.Should().Contain("0 UTF-8 bytes; 0 Unicode scalars")
-                    .And.Contain("Submit shape: empty/whitespace");
-                composed.Access.ControlRevision++;
-                composer.CanSubmit.Should().BeFalse();
-                feedback.Text.Should().Be(model.DraftSizeFeedback);
-                composed.Access.CanInspect = false;
-                model.DraftSizeFeedback.Should().Contain("unavailable");
-            }
-            finally { window.ClosePrivate(); }
-            model.DraftSizeFeedback.Should().Contain("unavailable");
-        });
-    }
 }

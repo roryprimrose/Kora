@@ -210,7 +210,9 @@ public sealed class AuditRetentionConfigurationService(
         {
             proposal = null;
             state = state with { Effective = null, Source = "unavailable", Revision = checked(state.Revision + 1),
-                Recovery = "Audit preference or admission/evidence is unconfirmed. Required new audit commits and authority mutations are held, not defaulted to 90. Inspect saved state/receipts before explicit repair and refresh; no retry, replay or deletion." };
+                Recovery = "Security record storage is unconfirmed. The number shown may not be saved. New security records and changes that require them are on hold. "
+                    + "Check the saved setting and audit records before any repair, then " + Presentation.SettingsText.RefreshFromActionsMenu
+                    + ". Nothing is retried, replayed or deleted." };
             policy.HoldUnavailable();
             Publish();
         }

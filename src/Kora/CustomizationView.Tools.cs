@@ -29,23 +29,38 @@ internal sealed partial class CustomizationView
     private Action? manageCapability;
     private Action? capabilityPermissions;
     private Action<McpDisplayedServer>? reviewServer;
+    private Action<McpDisplayedServer, McpAccessAction>? changeMcpAccess;
+    private Action? cancelMcpAccess;
+    private bool mcpAccessPending;
     private IReadOnlyList<McpDisplayedServer> capabilityServers = [];
     private bool capabilityPrivacyClosed;
     private bool capabilitySnapshotActive;
     private readonly Button manageCapabilityButton = new() { Content = "Review selected server capabilities", IsVisible = false };
     private readonly Button capabilityPermissionsButton = new() { Content = "Saved permissions", IsVisible = false };
     private readonly TextBlock capabilitySelection = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap, IsVisible = false };
+    private readonly Button cancelMcpAccessButton = new() { Content = "Cancel MCP access", IsVisible = false };
 
     internal void SetCapabilityMetadata(IReadOnlyList<McpDisplayedServer> servers, Action manage,
-        Action? permissions = null, Action<McpDisplayedServer>? review = null)
+        Action? permissions = null, Action<McpDisplayedServer>? review = null,
+        Action<McpDisplayedServer, McpAccessAction>? changeAccess = null, Action? cancelAccess = null)
     {
         if (capabilityPrivacyClosed) { return; }
         capabilitySnapshotActive = servers.Count > 0;
         manageCapability = manage;
         capabilityPermissions = permissions;
         reviewServer = review;
+        changeMcpAccess = changeAccess;
+        cancelMcpAccess = cancelAccess;
         capabilityServers = servers;
         capabilityRows.SetSnapshot(servers.SelectMany(server => server.Rows));
+        RenderCapabilityMetadata();
+    }
+
+    internal void SetMcpAccessPending(bool pending)
+    {
+        if (capabilityPrivacyClosed) { return; }
+        mcpAccessPending = pending;
+        cancelMcpAccessButton.IsEnabled = pending;
         RenderCapabilityMetadata();
     }
 
@@ -57,10 +72,18 @@ internal sealed partial class CustomizationView
         CapabilityCategory.SelectionChanged += (_, _) => run("Filter");
         manageCapabilityButton.Click += (_, _) => manageCapability?.Invoke();
         capabilityPermissionsButton.Click += (_, _) => capabilityPermissions?.Invoke();
+        cancelMcpAccessButton.Click += (_, _) =>
+        {
+            if (!cancelMcpAccessButton.IsEnabled || !mcpAccessPending) { return; }
+            cancelMcpAccessButton.IsEnabled = false;
+            Status.Text = "MCP access cancellation requested. Kora is waiting for the operation to stop.";
+            cancelMcpAccess?.Invoke();
+        };
         browseTop.Children.Add(CapabilityCategory);
         browseTop.Children.Add(capabilitySelection);
         browseTop.Children.Add(manageCapabilityButton);
         browseTop.Children.Add(capabilityPermissionsButton);
+        browseTop.Children.Add(cancelMcpAccessButton);
         var panel = new StackPanel { Spacing = 8 };
         panel.Children.Add(CapabilityCount);
         panel.Children.Add(capabilityCatalogue);
@@ -74,6 +97,7 @@ internal sealed partial class CustomizationView
         CapabilityCategory.IsVisible = visibleCategory;
         capabilityCatalogue.IsVisible = visibleCategory;
         CapabilityCount.IsVisible = visibleCategory;
+        cancelMcpAccessButton.IsVisible = Kind == CustomizationKind.McpServer && mcpAccessPending && cancelMcpAccess is not null;
         if (!visibleCategory)
         {
             manageCapabilityButton.IsVisible = capabilityPermissionsButton.IsVisible = capabilitySelection.IsVisible = false;
@@ -105,11 +129,32 @@ internal sealed partial class CustomizationView
                 edit.Click += (_, _) => reviewServer?.Invoke(server);
                 rows.Children.Add(edit);
             }
+            if (server.UnavailableReason is null && server.AccessStatus is { } status && changeMcpAccess is not null)
+            {
+                rows.Children.Add(new TextBlock
+                {
+                    Text = McpAccessPresentation.StatusText(status, server.IsEffective && view.ServerIncluded),
+                    TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+                });
+                if (server.AccessAction is { } action)
+                {
+                    var caption = McpAccessPresentation.ActionLabel(action);
+                    var access = new Button { Content = caption, IsEnabled = !mcpAccessPending };
+                    AutomationProperties.SetName(access, caption + " for " + view.ServerName);
+                    access.Click += (_, _) =>
+                    {
+                        if (!capabilityPrivacyClosed && !mcpAccessPending && access.IsEffectivelyVisible
+                            && ReferenceEquals(TopLevel.GetTopLevel(access), owner))
+                        { changeMcpAccess?.Invoke(server, action); }
+                    };
+                    rows.Children.Add(access);
+                }
+            }
             if (!view.HasInventory)
             {
                 rows.Children.Add(new TextBlock
                 {
-                    Text = "Capabilities unknown. Use Review MCP options in Sessions to discover them.",
+                    Text = "No capabilities have been discovered for this server. Open Tools in a conversation and choose Manage server capabilities.",
                     TextWrapping = Avalonia.Media.TextWrapping.Wrap,
                 });
             }
@@ -193,6 +238,10 @@ internal sealed partial class CustomizationView
         manageCapability = null;
         capabilityPermissions = null;
         reviewServer = null;
+        changeMcpAccess = null;
+        cancelMcpAccess = null;
+        mcpAccessPending = false;
+        cancelMcpAccessButton.IsVisible = false;
         capabilityServers = [];
         CapabilityCategory.SelectedIndex = 0;
     }

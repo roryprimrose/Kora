@@ -16,6 +16,63 @@ namespace Kora.Application.UnitTests.Dependencies;
 public sealed partial class ModelTurnHostTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CancellingOnlyTheAdapterQuestionReachesTheExactPresenter(bool duringValidation)
+    {
+        using var f = new Fixture();
+        using var root = f.Root();
+        using var question = new CancellationTokenSource();
+        var adapter = new ChildQuestionAdapter(question.Token);
+        var host = f.Qualified(ModelProviderSelection.OllamaCandidate, adapter: adapter);
+        var context = f.Context(toolMode: ModelToolMode.None);
+        await using var turn = (await host.AdmitAsync(ModelProviderSelection.OllamaCandidate, context, Token)).Turn!;
+        turn.ConversationTarget = new(f.Session, f.Metadata);
+        var presented = false;
+        if (duringValidation)
+        {
+            f.MetadataToken = token =>
+            {
+                if (!adapter.Asking) { return; }
+                question.Cancel();
+                token.IsCancellationRequested.Should().BeTrue();
+            };
+        }
+        turn.QuestionContinuation = new(f.Questions, (_, _, _, _, _, token) =>
+        {
+            presented = true;
+            question.Cancel();
+            token.ThrowIfCancellationRequested();
+            throw new InvalidOperationException("Question cancellation didn't reach the presenter.");
+        }, f.Request, f.Session.Generation, context.ExpiresAt, static () => true, f.Time);
+        await host.Invoking(owner => owner.RunAsync(turn, Token)).Should().ThrowAsync<OperationCanceledException>();
+        presented.Should().Be(!duringValidation);
+        Token.IsCancellationRequested.Should().BeFalse();
+        host.IsQuiescent.Should().BeTrue();
+    }
+
+    private sealed class ChildQuestionAdapter(CancellationToken question) : IModelTurnAdapter, IModelQuestionTurnAdapter
+    {
+        internal bool Asking { get; private set; }
+
+        public Task<ModelProviderReply> RunAsync(ModelTurnProvenance provenance, Kora.Core.Providers.ProviderProfileTuple? profile,
+            ReadOnlyMemory<byte> context, Func<string, string, CancellationToken, ValueTask<CapabilityReply>> invokeTool,
+            CancellationToken cancellationToken) => throw new InvalidOperationException("Expected a question turn.");
+
+        public async Task<ModelProviderReply> RunWithQuestionAsync(ModelTurnProvenance provenance,
+            Kora.Core.Providers.ProviderProfileTuple? profile, ReadOnlyMemory<byte> context,
+            Func<string, string, CancellationToken, ValueTask<CapabilityReply>> invokeTool,
+            Func<CancellationToken, ValueTask<ModelTurnReason>> validateContinuation,
+            Func<ModelClarificationQuestion, CancellationToken, Task<ModelQuestionAnswerMessage>> ask,
+            CancellationToken cancellationToken)
+        {
+            Asking = true;
+            await ask(new(new("Choose", ["Compact", "Detailed"])), question);
+            throw new InvalidOperationException("A cancelled question cannot resume this turn.");
+        }
+    }
+
+    [Theory]
     [InlineData("tools")]
     [InlineData("missing-target")]
     [InlineData("unsupported-adapter")]

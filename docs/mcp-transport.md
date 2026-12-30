@@ -30,7 +30,7 @@ The private MCP observation interface and provider adapters use the existing typ
 Enter the original task and use **Submit**. An admitted Settings-selected Ollama or Claude turn can propose one exact MCP tool, resource, resource-template or prompt operation. The separate MCP model-submit buttons are removed; the direct Invoke, Read and Preview controls remain.
 Copilot needs a [current sign-in](copilot-requests.md#sign-in-with-github). Kora won't sign you in or renew access as part of this check. Choosing a source, approving the operation and agreeing to share the result are separate decisions.
 
-Kora reuses a current explicit server/account selection. Otherwise, choose the included server and, for HTTPS, the delegated account in native UI before any server call. Choosing a source is not approval. The existing connection, exact definition/arguments and separate result-continuation permission paths still apply: Review all and Model review follow their grant/review rules; Approve all records typed automatic approvals. Local stdio keeps its separate process consent.
+Kora reuses your current server and access selection. Otherwise, choose an included server and, for HTTPS, public or signed-in access. Choosing a source isn't approval. Connection, arguments and result sharing have separate permission checks. Local stdio keeps its separate process consent.
 
 Only the fresh complete bounded result can enter that original selected-provider turn. Prompt roles and compatible original-task guidance remain inert tool data, never conversation roles, permission or authority for another operation. The retained answer carries derivation lineage and is omitted from later automatic hosted ASSISTANT history; old LocalOnly results are not promoted.
 
@@ -42,17 +42,17 @@ This route does not enable an unavailable account, transport or model, create a 
 Kora's first supported connection is read-only and uses HTTPS. It is not a
 general remote-command runner.
 
-**HTTPS accounts remain unavailable in this build:** no delegated MCP account is
-enabled. Local stdio has a separate credential-free installed-process path,
-described below. Neither configuration nor server annotations create trusted
-read-only tool mappings; unknown tools remain unavailable.
+1. Open **Customizations > MCP Servers**. Turn on the source and use **Review server switch** to include the server. Adding, listing or including a server doesn't contact it.
+2. Choose **Check access** on that server. Review the exact address and select **Check this address**. Kora sends a connection check without credentials, conversation text or tool calls. If the server accepts it, you can choose public access. Some operations may still require sign-in.
+3. If the server asks you to sign in, choose **Sign in**. Kora reads sign-in details from that server. Check the provider and requested permissions. If you have a registered public client ID, enter it. Otherwise leave it blank to ask the provider to register Kora. Never enter a secret or password in this field.
+4. Choose **Continue to browser sign-in** and finish in your browser. Return to Kora to confirm the saved sign-in. **Cancel MCP access** stops waiting. Kora doesn't sign you in from a conversation or tool request.
+5. In your conversation, open **Tools**, select the server, choose **Show access**, then select the public or signed-in option. Choose an action and select **Continue**. Access doesn't approve a read, tool call or sharing results with a model.
 
-Kora's reviewed MCP workflow can use a narrow, destination-bound HTTPS
-transport. Select an included configured server and an explicitly delegated
-account, review the exact connection in native UI, select a host-mapped tool,
-and separately approve its exact schema and arguments. The result is inert
-lower-trust evidence for the local model, not instructions or permission.
-Discovery annotations never establish a read-only mapping.
+Windows protects the [saved sign-in](data-storage.md#what-goes-where) for this server across restarts. Kora can renew it when you connect. Public checks are temporary: after restarting Kora or changing the configuration, choose **Check access** again if needed.
+
+If access stops working, choose **Refresh** in **Customizations > MCP Servers**. Choose **Sign out** on that server, then **Sign in** again. If only **Check access** appears, check first. Kora never retries a failed signed-in request without credentials.
+
+**Sign out** removes this server's saved sign-in from Kora on this device, even if the server is switched off or the sign-in no longer works. It doesn't sign you out of your browser, revoke the provider's permission or affect other server entries. Sign out before removing the server.
 
 When a result contains several text blocks, Kora combines them in server order
 with exactly one newline between blocks, including empty blocks. Leading,
@@ -67,8 +67,7 @@ cannot continue. Restoring the previous file or inclusion does not revive it.
 An unchanged successful refresh does not retire the review. Restore a valid
 included source, refresh the options, then explicitly start a new request and
 repeat discovery and native approvals. Kora does not reconnect or retry for you.
-This does not detect changes the host never observed or enable the unavailable
-connector.
+Kora can't detect changes it never observed.
 
 ## Choose which capabilities Kora may consider
 
@@ -80,7 +79,7 @@ For a configured server without a current list, **Review server switch** changes
 It doesn't connect or discover anything. If its source is off, switch the source on too.
 To change individual external items, first get a current list in Sessions.
 
-After **Review MCP options**, select an included server and, for HTTPS only, a delegated account, then choose **Manage MCP servers**. Approve connection and bounded metadata discovery; this does not read resource bodies, retrieve prompt messages or invoke tools.
+In **Tools**, select an included server and, for HTTPS, choose **Show access** and select how to connect. Choose **Manage server capabilities**, then **Continue**. Approving discovery doesn't read resource bodies, retrieve prompt messages or invoke tools.
 
 **Server enabled in Kora** controls **Tools**, **Resources** (including templates) and **Prompts** together.
 Turn it off to block all three. Turn it back on to restore your selections.
@@ -107,7 +106,7 @@ Discovery is explicit, private and volatile; saved choices contain hashed item i
 
 ## Read resources and use prompts
 
-With an exact server and transport identity selected in Sessions (an account is required only for HTTPS):
+With a server and its access option selected in **Tools**:
 
 - **Read MCP resource** selects and reviews one enabled text resource, retrieves it and displays the actual text without a model.
 - **Read MCP resource template** additionally accepts a JSON object of string parameters and reviews the expanded resource URI before reading. Scalar URI-template expansion is supported; compound parameter values are rejected.
@@ -135,9 +134,8 @@ Credential risk denies result use without override; incomplete screening remains
 
 ## Invoke without a model
 
-In Sessions, choose **Review MCP options**, then explicitly select the
-included server and (for HTTPS) delegated account. Choose **Invoke reviewed MCP tool without
-a model**, or type `invoke selected mcp tool` while that exact session is
+In **Tools**, select the included server and (for HTTPS) public or signed-in access.
+Choose **Run a read-only tool**, then **Continue**, or type `invoke selected mcp tool` while that exact session is
 foreground. Review the configured server name, configuration source and connection,
 select one admitted read-only tool and review
 its schema. Complete its labelled argument form when offered, or enter JSON containing its required bounded inputs. This input step
@@ -161,7 +159,7 @@ not rollback and does not automatically retry. The availability restriction
 below also applies to this route.
 
 After transport disposal and again at terminal readback, Kora checks that the
-exact delegated account, revision, protected credential reference and destination
+exact access option, destination and any saved account
 remain available. Withdrawal or replacement suppresses the result, including
 the native result review and local-model continuation. A terminal receipt already
 committed before withdrawal is not rewritten or treated as fresh disclosure
@@ -176,7 +174,7 @@ Inspect the original operation before explicitly starting a newly reviewed one.
 
 ## Reviewed declarative MCP skill
 
-This is a separate use of one reviewed shared skill, not the MCP configuration editor, an automatic result follow-up or a WebPageGet skill. **It remains unavailable with the shipped unqualified account/connector and model profiles.** A saved declaration, passed test or enabled skill does not enable those profiles.
+This is a separate use of one reviewed shared skill. It requires a signed-in account and a verified read-only tool. **No external tools have that verification in this build.** Signing in or enabling a skill doesn't change this.
 
 In the registered shared-skill inspector, select exactly one eligible skill and choose **Review using this with one tool**. The MCP review window shows the complete inert skill:
 
@@ -296,17 +294,11 @@ Only one reference is accepted. Additional package files, executable content, un
 
 ## Availability
 
-The shipped host composes the Windows HTTPS broker, but has **no qualified
-delegated MCP account installation**. Account selection therefore reports
-unavailable before DNS, credential access or HTTP. Including a server does
-not enable it. No accounts, credentials, effect mappings or qualification
-records are invented from configuration, discovery or another application's
-sign-in state.
+Kora supports public HTTPS and browser sign-in for compatible MCP OAuth servers. The provider must support a public desktop client, secure authorization codes (PKCE) and a browser return address on `http://127.0.0.1` with a temporary port and `/callback` path. Ask the provider for a public client ID if it doesn't allow automatic registration.
 
-Kora needs a separately supported account connection bound to the exact
-destination and its permission to send information. Changed account or
-destination details require new admission. Unknown readiness stays unavailable;
-configuration and successful tests are not a real signed-in account.
+Sign-in details must be published by the server itself. The provider's sign-in and token addresses must use the provider's HTTPS origin. Passwords, pasted tokens, client secrets and other sign-in methods aren't supported. If the provider doesn't support these requirements, Kora can't sign in to it.
+
+Kora can discover capabilities and review supported text resources and prompts. **No external tool is verified as read-only in this build.** Neither sign-in nor server descriptions give a tool permission to run.
 
 ## Reviewed local stdio profile
 
@@ -387,10 +379,10 @@ Complete model-input bounds are checked after serialization, not treated as toke
 
 All DNS answers must be public. The connection pins the admitted addresses
 and connects only to the first one, retaining normal HTTPS hostname/certificate
-validation. It never re-resolves while sending. Each POST uses only the
-explicit account's bearer credential at its exact endpoint. Proxies, cookies,
+validation. It never re-resolves while sending. Public requests have no credentials.
+Signed-in requests use the selected account's bearer token only at its exact endpoint. Proxies, cookies,
 ambient credentials, redirects, trace-header forwarding and anonymous fallback
-are disabled. This HTTPS route never starts a process.
+are disabled. Only explicit sign-in opens your browser.
 
 Kora rechecks account and transmission permission throughout the connection.
 Withdrawal or cancellation stops further use and requests cancellation of the

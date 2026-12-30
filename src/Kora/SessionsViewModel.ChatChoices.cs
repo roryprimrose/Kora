@@ -567,6 +567,12 @@ internal sealed partial class SessionsViewModel
                 return ($"{name} models are turned off. Turn them on in Settings > Models or choose an available model in this chat's model picker. Nothing was sent. Your message is still here.",
                     "settings.models", "Open Settings > Models");
             }
+            if (draft.EffectiveService == ProviderService.Copilot
+                && SettingsFeedbackModel?.CopilotCliDependency is { Readiness: DependencyReadiness.Incompatible } cli)
+            {
+                return ("Not sent. " + cli.Detail + " Your message is still here.",
+                    "settings.models.github-copilot.account", "Open GitHub Copilot settings");
+            }
             return draft.Availability == ProviderSelectionAvailability.Available ? null
                 : ("I couldn't answer because " + ModelSelectionText.Reason(draft.EffectiveService, draft.Availability)
                     + ". " + ModelSelectionText.ChatRecovery(draft.EffectiveService, draft.Availability)

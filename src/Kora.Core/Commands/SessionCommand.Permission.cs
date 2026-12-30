@@ -31,7 +31,7 @@ public sealed partial record SessionCommand
         static SessionCommand Invalid() => new(SessionCommandOperation.Invalid, Error: PermissionSyntax);
         if (Encoding.UTF8.GetByteCount(input) > MaximumInputBytes || input.Any(char.IsControl)) { return Invalid(); }
         if (parts.Length == 3 && parts[2].Equals("help", StringComparison.OrdinalIgnoreCase))
-        { return new(SessionCommandOperation.Help); }
+        { return new(SessionCommandOperation.Help) { HelpText = "Choose a conversation in Sessions and use session permission status selected to check its approval rules." }; }
         if (parts.Length is not (4 or 5)) { return Invalid(); }
         try
         {

@@ -33,14 +33,8 @@ internal sealed partial class SessionInteractionView
         {
             if (!TaskOutputOptions.IsVisible) { return; }
             TaskOutputOptions.IsVisible = false;
-            if (IsConversationPresented) { SessionComposer.Focus(); }
+            if (IsConversationPresented) { FocusConversationInput(); }
         };
-        NativeSessionGesture.Bind(ReviewUnsent, () =>
-        {
-            var current = CaptureChatSource();
-            var review = observedModel?.CaptureComposerRequestReview(current);
-            return () => current() && review is not null ? Operation = review() : Task.CompletedTask;
-        });
         NativeSessionGesture.Bind(DiscardComposer, () =>
         {
             var model = observedModel;
@@ -54,10 +48,8 @@ internal sealed partial class SessionInteractionView
             var current = CaptureChatSource();
             return () => current() ? Run(model => model.ReadConversationAsync(admitted: current, repairTitle: false)) : Task.CompletedTask;
         });
-        NativeSessionGesture.Bind(ConfirmFailedRetry, () => CaptureDecision(model => model.CaptureFailedRetryDecision()));
         NativeSessionGesture.Bind(ConfirmExpiredOrdinary, () => CaptureDecision(model => model.CaptureExpiredOrdinaryDecision(true)));
         NativeSessionGesture.Bind(SubmitInstruction, () => CaptureDecision(model => model.CaptureInstructionDecision()));
-        CancelFailedRetry.Click += (_, _) => observedModel?.CancelFailedRetry();
         CancelExpiredOrdinary.Click += (_, _) => observedModel?.CancelExpiredOrdinary();
         CancelAnswerRead.Click += (_, _) => observedModel?.CancelAnswerRead();
         ClearInstruction.Click += (_, _) => CloseInstruction();
@@ -138,13 +130,6 @@ internal sealed partial class SessionInteractionView
             case "ReadSelectedAnswer":
                 await model.ReadSelectedAnswerAsync();
                 break;
-            case "ReviewFailedRetry":
-                await model.ReviewFailedRetryAsync(current);
-                if (current() && model.CanConfirmFailedRetry) { FailedRetryReview.BringIntoView(); FailedRetryReview.Focus(); }
-                break;
-            case "TryOnDevice":
-                await OpenRequestModelAsync(model, failed: true);
-                break;
             case "ReviewExpiredOrdinary":
                 if (!model.CanReviewExpiredOrdinary) { model.ReportSessionLifecycleStale(); return; }
                 await model.ReviewExpiredOrdinaryAsync(current);
@@ -173,7 +158,8 @@ internal sealed partial class SessionInteractionView
                 await model.RefreshInstructionsAsync();
                 if (chatReviewOwner != model || !IsConversationPresented) { return; }
                 InstructionPanel.IsVisible = true;
-                InstructionSelection.Focus();
+                if (model.InstructionChoices.Count == 0) { ClearInstruction.Focus(); }
+                else { InstructionSelection.Focus(); }
                 return;
             }
             if (TopLevel.GetTopLevel(this) is not ResponseWindow owner || !IsConversationPresented)

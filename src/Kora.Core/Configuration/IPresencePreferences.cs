@@ -8,6 +8,8 @@ public interface IPresencePreferences
 
     bool? LoadPresenceDisplayEnabled();
 
+    bool? LoadPresenceAlwaysShow();
+
     int? LoadPresenceTimeoutSeconds();
 
     int? LoadPresenceSizePixels();
@@ -25,6 +27,8 @@ public interface IPresencePreferences
     PresencePosition? LoadPresencePosition();
 
     void SavePresenceDisplayEnabled(bool value);
+
+    void SavePresenceAlwaysShow(bool value);
 
     void SavePresenceTimeoutSeconds(int seconds);
 

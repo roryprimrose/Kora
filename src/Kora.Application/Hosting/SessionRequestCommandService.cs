@@ -46,8 +46,8 @@ public sealed partial class SessionRequestCommandService(
         }
     }
 
-    internal void BindTaskResponseOutput(Func<Kora.Core.Voice.TaskResponseMode, RequestOrigin, TaskResponseOutputReview> review) =>
-        conversation.BindTaskResponseOutput(review);
+    internal void BindTaskResponseOutput(Func<Kora.Core.Voice.TaskResponseMode, RequestOrigin, TaskResponseOutputReview> review,
+        Func<bool>? voiceExpected = null) => conversation.BindTaskResponseOutput(review, voiceExpected);
 
     public void Retire()
     {
@@ -156,6 +156,13 @@ public sealed partial class SessionRequestCommandService(
                     || (target.Metadata?.Revision.Value ?? 0) != command.MetadataRevision || !Live()
                     || command.RequestForegroundTarget && target != foregroundTarget!.Entry)
                 { throw new InvalidOperationException("Review requires the exact current Active session, generation and metadata revision."); }
+                ConversationPendingSnapshot? queue = null;
+                if (command is { RequestFailedMessage: not null, RequestLocalProfile: not null })
+                {
+                    queue = await conversation.ReadPendingConversationAsync(target, Live, token).ConfigureAwait(false);
+                    if (queue.DispatchControl is null || queue.Paused || queue.ManualHoldReason != ConversationDispatchHoldReason.None)
+                    { throw new SessionConversationService.RetryDispatchChangedException(); }
+                }
                 var review = new SessionRequestReview(Guid.NewGuid(), target, body, origin, time.GetUtcNow().AddSeconds(60),
                     command.RequestProvider)
                 {
@@ -185,7 +192,6 @@ public sealed partial class SessionRequestCommandService(
                 }
                 ModelTurnHost.RetryProviderReview? retryProvider = null;
                 Func<bool>? bareCurrent = null;
-                ConversationPendingSnapshot? queue = null;
                 if (command.RequestExpiredMessage is { } expired)
                 {
                     bareCurrent = conversation.ReviewBareOrdinaryRequest(target);
@@ -300,7 +306,7 @@ public sealed partial class SessionRequestCommandService(
                         Revalidate, [previous.Cause], previous.Review.Origin,
                         accepted: () => { lock (gate) { accepted = true; } }, taskOutput: output).ConfigureAwait(false)
                     : previous.LocalProfile is { } alternate && previous.Review.FailedSource is not null
-                    ? await conversation.SubmitFailedLocalProfileAsync(previous.Review, alternate, OriginalLive, Revalidate,
+                    ? await conversation.SubmitFailedLocalProfileAsync(previous.Review, alternate, previous.Queue!.DispatchControl!, OriginalLive, Revalidate,
                         [previous.Cause], () => { lock (gate) { accepted = true; } }, token).ConfigureAwait(false)
                     : previous.LocalProfile is { } local
                     ? await conversation.SubmitLocalRequestProfileAsync(local, OriginalLive, Revalidate,
@@ -344,7 +350,7 @@ public sealed partial class SessionRequestCommandService(
             }
 
             activity.Complete(HostOperationOutcome.Completed);
-            if (previous.Review.OfferDetailsOnce && previous.DetailsAdmission is { } detailLive
+            if (!receipt.VisibilityRequested && previous.Review.OfferDetailsOnce && previous.DetailsAdmission is { } detailLive
                 && detailLive() && receipt.Message.AssistantResponse is not null && receipt.Task.IsTerminal)
             {
                 lock (gate)

@@ -1,17 +1,144 @@
 using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using Avalonia.VisualTree;
 
 using AwesomeAssertions;
 
+using Kora.Application.Infrastructure;
+using Kora.Application.ViewModels;
+using Kora.Application.Voice;
 using Kora.Core.Customizations;
 using Kora.NativeUxFixture;
+
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kora.Windows.IntegrationTests.ArtifactDiscovery;
 
 public sealed partial class CustomizationWindowTests
 {
+    [Fact]
+    public Task FailedListStaysUnknownAcrossFiltersUntilAnExplicitRefreshAndDoesNotShowUnrelatedDictation() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = OwnedSession();
+            await f.InitializeAsync();
+            var service = f.Main.BindComposerDictation(NullLogger<ComposerDictationService>.Instance);
+            await using var host = OwnedHost.Create(f, service);
+            using var opened = Window.WindowOpenedEvent.AddClassHandler<CustomizationWindow>((_, _) => host.OwnsHost = false);
+            host.Controller.Open();
+            await host.Controller.WaitForOperation();
+            var window = host.Window!;
+            window.FilterSummary.Text.Should().Contain("couldn't be loaded").And.Contain("Refresh");
+            window.Status.Text.Should().BeNullOrEmpty("a failed read isn't an uncertain save");
+            window.Editor.IsVisible.Should().BeFalse();
+            window.Request.IsVisible.Should().BeFalse();
+            service.Retire("Unrelated composer revocation");
+            window.View.BodyDictation!.Controls.Children.OfType<TextBlock>().Single().Text.Should().BeNullOrEmpty();
+            host.OwnsHost = true;
+            window.Search.Text = "not in this list";
+            window.FilterSummary.Text.Should().Contain("couldn't be loaded");
+            window.GetLogicalDescendants().OfType<Expander>().Where(item => item.Classes.Contains("content-group"))
+                .Should().BeEmpty();
+            Click(window, "Refresh");
+            await host.Controller.WaitForOperation();
+            window.FilterSummary.Text.Should().Be("0 of 1 artifacts");
+            window.ClearFilter.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.FilterSummary.Text.Should().Be("1 of 1 artifacts");
+            window.Editor.IsVisible.Should().BeFalse();
+            service.IsActive.Should().BeFalse();
+        });
+
+    [Fact]
+    public Task EmptyCategoryOffersAddRatherThanClearEvenWithAFilter() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = OwnedSession();
+            await f.InitializeAsync();
+            var window = new CustomizationWindow(_ => { }, f.Main);
+            try
+            {
+                window.Show();
+                window.FilterSummary.Text.Should().Contain("hasn't loaded").And.Contain("Refresh");
+                window.Kind = CustomizationKind.Agent;
+                window.Search.Focus().Should().BeTrue();
+                window.SetVoiceCaptureAvailable(false);
+                window.PushToTalkButton.IsEffectivelyVisible.Should().BeFalse();
+                window.Search.Text = "test";
+                window.ShowSources([], _ => false, _ => false, _ => { }, (_, _) => { });
+                window.FilterSummary.Text.Should().Contain("Add").And.NotContain("0 of 0");
+                window.GetLogicalDescendants().OfType<TextBlock>().Where(block =>
+                    block.Text?.Contains("No artifacts", StringComparison.Ordinal) == true)
+                    .Should().ContainSingle().Which.Text.Should().Contain("Add").And.NotContain("Clear");
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
+    public Task EditorVoiceControlsAndDictationWarningAreOnlyShownForEditableText() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = OwnedSession();
+            await f.InitializeAsync();
+            await using var host = OwnedHost.Create(f);
+            await host.Write(CustomizationKind.Instruction, "example", OwnedHost.Text(CustomizationKind.Instruction, "example", "Body"));
+            await host.Run("instructions edit example");
+            var window = host.Window!;
+            var source = window.View.ShownSource!;
+            var warning = window.View.BodyDictation!.Controls.Children.OfType<TextBlock>().Single();
+            window.PushToTalkButton.IsEffectivelyVisible.Should().BeTrue();
+            warning.IsEffectivelyVisible.Should().BeTrue();
+            warning.Text.Should().Contain("Dictation isn't available").And.Contain("microphone is off");
+
+            window.SetSource(source with { IsReadOnly = true }, false);
+            window.SetVoiceCaptureAvailable(false);
+            window.PushToTalkButton.IsEffectivelyVisible.Should().BeFalse();
+            warning.IsEffectivelyVisible.Should().BeFalse();
+            window.SetSource(source, false);
+            warning.IsEffectivelyVisible.Should().BeTrue();
+            window.SetSource(null, false);
+            window.Search.Focus().Should().BeTrue();
+            window.PushToTalkButton.IsEffectivelyVisible.Should().BeFalse();
+            warning.IsEffectivelyVisible.Should().BeFalse();
+        });
+
+    [Fact]
+    public Task NarrowLocationsShowDistinctFullPathsAndKeepTheMatchingActions() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = OwnedSession();
+            await f.InitializeAsync();
+            var window = new CustomizationWindow(_ => { }, f.Main) { Width = 900, Kind = CustomizationKind.Agent };
+            try
+            {
+                window.Show();
+                const string prefix = @"C:\Profiles\Shared\Documents\Customizations\VeryLongDirectoryNameWithoutSpaces\";
+                static AsyncCommand Command() => new(() => Task.CompletedTask, exception => Assert.Fail(exception.Message));
+                ArtifactSourceRow[] rows = [new(prefix + "first", Command(), Command()), new(prefix + "second", Command(), Command())];
+                var list = window.View.Locations.GetLogicalDescendants().OfType<ItemsControl>().Single();
+                list.ItemsSource = rows;
+                window.UpdateLayout();
+                foreach (var row in rows)
+                {
+                    var controls = list.GetVisualDescendants().OfType<Control>().Where(control => ReferenceEquals(control.DataContext, row));
+                    var path = controls.OfType<TextBlock>().Single(block => string.Equals(block.Text, row.Path, StringComparison.Ordinal));
+                    path.Bounds.Width.Should().BePositive().And.BeLessThan(380);
+                    path.TextLayout.TextLines.Count.Should().BeGreaterThan(1);
+                    path.TextLayout.Width.Should().BeLessThanOrEqualTo(path.Bounds.Width + 0.5);
+                    path.TextLayout.Height.Should().BeLessThanOrEqualTo(path.Bounds.Height + 0.5);
+                    ControlAutomationPeer.CreatePeerForElement(path)!.GetName().Should().Be(row.Path);
+                    var actions = controls.OfType<Button>().ToArray();
+                    actions.Single(button => string.Equals(AutomationProperties.GetName(button), "Change " + row.Path, StringComparison.Ordinal))
+                        .Command.Should().BeSameAs(row.EditCommand);
+                    actions.Single(button => string.Equals(AutomationProperties.GetName(button), "Remove " + row.Path, StringComparison.Ordinal))
+                        .Command.Should().BeSameAs(row.RemoveCommand);
+                }
+            }
+            finally { window.Close(); }
+        });
+
     [Theory]
     [InlineData(CustomizationKind.Instruction)]
     [InlineData(CustomizationKind.Skill)]
@@ -95,9 +222,10 @@ public sealed partial class CustomizationWindowTests
                 AutomationProperties.GetName(Switches()[0]).Should().Be("Use Archive records");
                 uses.Should().BeEmpty();
                 Expect("no such artifact", 0);
-                window.GetLogicalDescendants().OfType<Expander>().Should().OnlyContain(group =>
-                    ((StackPanel)group.Content!).Children.OfType<TextBlock>()
-                        .Single().Text == "No matching artifacts");
+                window.GetLogicalDescendants().OfType<Expander>().Should().BeEmpty();
+                window.GetLogicalDescendants().OfType<TextBlock>().Where(block =>
+                    block.Text?.Contains("No artifacts", StringComparison.Ordinal) == true)
+                    .Should().ContainSingle().Which.Text.Should().Contain("match this filter").And.Contain("Clear");
                 window.ClearFilter.IsEnabled.Should().BeTrue();
                 window.ClearFilter.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 window.Search.Text.Should().BeEmpty();

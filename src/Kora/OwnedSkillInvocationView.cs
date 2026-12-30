@@ -15,7 +15,7 @@ internal sealed class OwnedSkillInvocationView : UserControl, IDisposable
     internal event EventHandler? PresentationLost;
     internal ReviewContentsLink ContentsLink { get; } = new();
     internal TextBox Instructions { get; } = ReadOnly("Complete exact saved owned skill package", 200);
-    internal TextBox Request { get; } = new() { AcceptsReturn = true, IsUndoEnabled = false, Height = 100 };
+    internal TextBox Request { get; } = new() { AcceptsReturn = true, IsUndoEnabled = false, MinHeight = 44, MaxHeight = 100 };
     internal TextBox Address { get; } = new() { IsUndoEnabled = false };
     internal ComboBox Targets { get; } = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     internal TextBox Confirmation { get; } = ReadOnly("Complete serialized local context preview", 200);

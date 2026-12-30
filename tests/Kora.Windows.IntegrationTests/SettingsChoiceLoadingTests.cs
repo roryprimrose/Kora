@@ -2,6 +2,7 @@ using System.Reflection;
 
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.LogicalTree;
@@ -598,6 +599,9 @@ public sealed class SettingsChoiceLoadingTests
                 f.Main.ProviderServiceChoices.Select(choice => choice.Service).Should()
                     .Equal(ProviderService.Unset, ProviderService.Local, ProviderService.Copilot, ProviderService.Claude);
                 browser.ShowFilter("Models");
+                // Returning to Models from a section prepares its choices again; model changes wait for that to finish.
+                await window.View.ProviderChoicesOperation;
+                Dispatcher.UIThread.RunJobs();
                 browser.IsSettingVisible("settings.models.claude.account").Should().BeTrue();
                 f.Main.HostedModelsEnabled = false;
                 await f.Main.PreferenceUpdate;
@@ -908,8 +912,13 @@ public sealed class SettingsChoiceLoadingTests
                 var input = grid.Children.Single(control => Grid.GetColumn(control) == 1);
                 var cog = grid.Children.OfType<SettingActionsButton>().Single();
                 var originalInputRow = Grid.GetRow(input);
+                var choice = input as ComboBox ?? input.GetLogicalDescendants().OfType<ComboBox>().First();
                 owner.UpdateLayout();
-                input.Bounds.Width.Should().Be(300);
+                if (input is not ComboBox) { input.Bounds.Width.Should().Be(300, "the control column keeps its width for status text"); }
+                choice.Bounds.Width.Should().BeInRange(112, 200, "short choices start compact and grow only to fit their label");
+                var normalChoiceWidth = choice.Bounds.Width;
+                choice.TranslatePoint(new Point(choice.Bounds.Width, 0), grid)!.Value.X.Should().BeApproximately(cog.Bounds.Left - 16, 0.5,
+                    "short choices end at the cog edge of their column");
                 var normalTitleWidth = title.Bounds.Width;
                 var normalDescriptionWidth = description.Bounds.Width;
 
@@ -926,6 +935,7 @@ public sealed class SettingsChoiceLoadingTests
                     control.Bounds.Bottom.Should().BeLessThanOrEqualTo(grid.Bounds.Height);
                 }
                 input.Bounds.Intersects(cog.Bounds).Should().BeFalse();
+                choice.Bounds.Width.Should().BeGreaterThan(normalChoiceWidth, "a stacked choice uses the full row width");
                 AutomationProperties.GetName(Choice(view, id is "settings.appearance.theme-and-reading.theme" ? "Application theme"
                     : id is "settings.responses.presentation.speech-text" ? "Speech caption mode" : "Response mode during calls"))
                     .Should().NotBeNullOrWhiteSpace();
@@ -935,10 +945,163 @@ public sealed class SettingsChoiceLoadingTests
                 owner.UpdateLayout();
                 grid.ColumnDefinitions[1].Width.Value.Should().Be(300,
                     $"the restored card width is {grid.Bounds.Width} and browser width is {view.Bounds.Width}");
-                input.Bounds.Width.Should().Be(300);
+                choice.Bounds.Width.Should().Be(normalChoiceWidth);
+                choice.TranslatePoint(new Point(choice.Bounds.Width, 0), grid)!.Value.X.Should().BeApproximately(cog.Bounds.Left - 16, 0.5);
                 Grid.GetRow(input).Should().Be(originalInputRow);
                 title.Bounds.Width.Should().Be(normalTitleWidth);
                 description.Bounds.Width.Should().Be(normalDescriptionWidth);
+            }
+            finally { owner.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task Settings_inputs_are_compact_at_the_cog_edge_without_shrinking_setting_text()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new NativeUxFixtureSession(Environment.CurrentDirectory);
+            await f.InitializeAsync();
+            var owner = new Window { Width = 1040, Height = 760 };
+            using var controller = new SettingsWindowController(f.Main, NullLogger<SettingsWindowController>.Instance);
+            controller.BindWorkbench(() => owner, view => { owner.Content = view; owner.Show(); });
+            try
+            {
+                f.Main.ShowSettings();
+                var view = controller.CurrentView!;
+                foreach (var (id, name, width) in new[]
+                {
+                    ("settings.appearance.theme-and-reading.theme", "Application theme", 112d),
+                    ("settings.speech-audio.input.name", "Assistant name", 144d),
+                    ("settings.speech-audio.input.command-start-wait", "Wait for a command to start in seconds", 104d),
+                })
+                {
+                    view.ShowFilter(id);
+                    Dispatcher.UIThread.RunJobs();
+                    owner.UpdateLayout();
+                    var input = view.GetLogicalDescendants().OfType<TemplatedControl>().Single(control => control.IsEffectivelyVisible
+                        && string.Equals(AutomationProperties.GetName(control), name, StringComparison.Ordinal));
+                    var grid = input.GetLogicalAncestors().OfType<Grid>().First();
+                    var cog = grid.Children.OfType<SettingActionsButton>().Single();
+                    input.Bounds.Width.Should().Be(width, $"{name} needs no more width than its value");
+                    input.Bounds.Height.Should().Be(24, $"{name} keeps a 24-unit target");
+                    input.GetVisualDescendants().OfType<Border>().Should().Contain(border =>
+                        border.Bounds.Size == input.Bounds.Size && border.BorderThickness == new Thickness(1));
+                    input.FontSize.Should().Be(12);
+                    input.TranslatePoint(new Point(input.Bounds.Width, 0), grid)!.Value.X.Should().BeApproximately(cog.Bounds.Left - 16, 0.5,
+                        $"{name} ends at the cog edge of its column");
+                    grid.Children.OfType<TextBlock>().Single(text => text.Classes.Contains("settings-title")).FontSize.Should().Be(14);
+                    grid.GetLogicalDescendants().OfType<TextBlock>().Where(text => text.Classes.Contains("settings-description"))
+                        .Should().NotBeEmpty().And.OnlyContain(text => text.FontSize == 12, "setting descriptions keep their size");
+                }
+
+                var nameInput = view.GetLogicalDescendants().OfType<TextBox>()
+                    .Single(control => string.Equals(AutomationProperties.GetName(control), "Assistant name", StringComparison.Ordinal));
+                var nameGrid = nameInput.GetLogicalAncestors().OfType<Grid>().First();
+                view.ShowFilter("settings.speech-audio.input.name");
+                owner.Width = 560;
+                Dispatcher.UIThread.RunJobs();
+                owner.UpdateLayout();
+                nameGrid.Classes.Should().Contain("narrow-settings-card");
+                nameInput.Bounds.Width.Should().BeGreaterThan(200, "a stacked name entry uses the full row width");
+                nameInput.Bounds.Intersects(nameGrid.Children.OfType<SettingActionsButton>().Single().Bounds).Should().BeFalse();
+            }
+            finally { owner.Close(); }
+        });
+    }
+
+    [Theory]
+    [InlineData(560)]
+    [InlineData(1040)]
+    public async Task Settings_text_scales_in_place_and_new_editors_fit_their_card(int width)
+    {
+        var output = TestContext.Current.TestOutputHelper!;
+        await HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new NativeUxFixtureSession(Environment.CurrentDirectory);
+            await f.InitializeAsync();
+            f.Main.ReaderTextScalePercent = 75;
+            await f.Main.AppearanceUpdate;
+            using var typography = HeadlessTestApp.Typography.Bind(f.Main);
+            var owner = new Window { Width = width, Height = 760 };
+            using var controller = new SettingsWindowController(f.Main, NullLogger<SettingsWindowController>.Instance);
+            controller.BindWorkbench(() => owner, view => { owner.Content = view; owner.Show(); });
+            try
+            {
+                f.Main.ShowSettings();
+                var view = controller.CurrentView!;
+                var browser = view.FindControl<SettingsBrowser>("SettingsTabs")!;
+                browser.SelectedIndex = 0;
+                var search = browser.SearchField;
+                var theme = Choice(view, "Application theme");
+                var startup = view.FindControl<CheckBox>("LogonStartupToggle")!;
+                var grid = (Grid)theme.Parent!;
+                var title = grid.Children.OfType<TextBlock>().Single(control => control.Classes.Contains("settings-title"));
+                var description = grid.GetLogicalDescendants().OfType<TextBlock>().Single(text => text.Classes.Contains("settings-description"));
+                var page = view.FindControl<SettingsPage>("AppearanceTab")!.GetLogicalDescendants()
+                    .OfType<TextBlock>().Single(block => block.Text is "Appearance");
+                Measure(75);
+                f.Main.ReaderTextScalePercent = 200;
+                await f.Main.AppearanceUpdate;
+                Measure(200);
+                await f.Main.ResetReaderTextScaleCommand.ExecuteAsync();
+                await f.Main.AppearanceUpdate;
+                Measure(100);
+
+                void Measure(int percent)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    owner.UpdateLayout();
+                    using (owner.CaptureRenderedFrame()) { }
+                    var factor = percent / 100d;
+                    output.WriteLine($"{width} at {percent}%: search {search.Bounds.Size}, dropdown {theme.Bounds.Size}, title {title.FontSize}, description {description.FontSize}");
+                    page.FontSize.Should().Be(28 * factor);
+                    browser.SectionTree.GetVisualDescendants().OfType<TextBlock>().Single(block => block.Text is "Appearance")
+                        .FontSize.Should().Be(14 * factor);
+                    title.FontSize.Should().Be(14 * factor);
+                    description.FontSize.Should().Be(12 * factor);
+                    description.LineHeight.Should().Be(17 * factor);
+                    search.FontSize.Should().Be(12 * factor);
+                    search.GetVisualDescendants().OfType<TextBlock>().Single(block => block.Name is "PART_Placeholder")
+                        .FontSize.Should().Be(search.FontSize);
+                    var square = startup.GetVisualDescendants().OfType<Border>().Single(border => border.Name is "NormalRectangle");
+                    theme.FontSize.Should().Be(12 * factor);
+                    var selected = theme.GetVisualDescendants().OfType<TextBlock>().Single(block => block.Text is "System");
+                    selected.FontSize.Should().Be(theme.FontSize);
+                    var inset = selected.TranslatePoint(default, theme)!.Value.X;
+                    output.WriteLine($"Checkbox {square.Bounds.Size}, target {startup.Bounds.Size}, selected value inset {inset}");
+                    foreach (var input in new TemplatedControl[] { theme, search })
+                    {
+                        input.Bounds.Height.Should().BeGreaterThanOrEqualTo(Math.Max(24, input.FontSize * 1.2));
+                        input.TranslatePoint(new Point(input.Bounds.Width, 0), owner)!.Value.X.Should().BeLessThanOrEqualTo(width);
+                    }
+                    theme.Bounds.Intersects(grid.Children.OfType<SettingActionsButton>().Single().Bounds).Should().BeFalse();
+                    theme.BringIntoView();
+                    owner.UpdateLayout();
+                    theme.IsDropDownOpen = true;
+                    Dispatcher.UIThread.RunJobs();
+                    owner.UpdateLayout();
+                    var rows = theme.GetRealizedContainers().OfType<ComboBoxItem>().ToArray();
+                    rows.Should().HaveCount(theme.ItemCount);
+                    rows.Should().ContainSingle(row => row.IsSelected);
+                    foreach (var row in rows)
+                    {
+                        var label = row.GetVisualDescendants().OfType<TextBlock>().Single();
+                        var left = label.TranslatePoint(default, row)!.Value.X;
+                        output.WriteLine($"Popup selected={row.IsSelected}: {row.Bounds.Size}, left inset {left}, font {label.FontSize}");
+                        left.Should().BeInRange(8, 10);
+                        row.Bounds.Height.Should().BeGreaterThanOrEqualTo(24);
+                        label.Bounds.Height.Should().BeLessThanOrEqualTo(row.Bounds.Height);
+                    }
+                    theme.IsDropDownOpen = false;
+                    square.Bounds.Size.Should().Be(new Size(14, 14));
+                    startup.Bounds.Height.Should().BeGreaterThanOrEqualTo(28);
+                    inset.Should().BeInRange(8, 10);
+                    var size = search.Bounds.Size;
+                    search.Focus().Should().BeTrue();
+                    search.Text = "asdfsadf";
+                    SearchClearInteraction.Click(owner, search, size, "Clear settings search");
+                }
             }
             finally { owner.Close(); }
         });

@@ -1306,7 +1306,8 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.AppearancePreferences.SavedPresenceTimeoutSeconds.Should().Be(15);
         fixture.ViewModel.ResponseTimeoutSeconds.Should().Be(ResponseWindowSettings.DefaultTimeoutSeconds);
         fixture.AppearancePreferences.SavedResponseTimeoutSeconds.Should().BeNull();
-        changedProperties.Should().Equal(WithUndoNotifications(nameof(MainViewModel.PresenceTimeoutSeconds)));
+        changedProperties.Should().Equal(WithUndoNotifications(
+            nameof(MainViewModel.PresenceTimeoutSecondsInput), nameof(MainViewModel.PresenceTimeoutSeconds)));
         AssertAuditPair(
             fixture,
             SecurityAuditCategory.ConfigurationWrite,
@@ -1359,7 +1360,8 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.AppearancePreferences.SavedResponseTimeoutSeconds.Should().Be(8);
         fixture.ViewModel.PresenceTimeoutSeconds.Should().Be(PresenceSettings.DefaultTimeoutSeconds);
         fixture.AppearancePreferences.SavedPresenceTimeoutSeconds.Should().BeNull();
-        changedProperties.Should().Equal(WithUndoNotifications(nameof(MainViewModel.ResponseTimeoutSeconds)));
+        changedProperties.Should().Equal(WithUndoNotifications(
+            nameof(MainViewModel.ResponseTimeoutSecondsInput), nameof(MainViewModel.ResponseTimeoutSeconds)));
         AssertAuditPair(
             fixture,
             SecurityAuditCategory.ConfigurationWrite,
@@ -1439,8 +1441,10 @@ public sealed partial class MainViewModelTests : IDisposable
         };
         try
         {
-            fixture.ViewModel.PresenceTimeoutSeconds = 15;
+            fixture.ViewModel.PresenceTimeoutSecondsInput = 15;
             await presenceEntered.Task.WaitAsync(token);
+            fixture.ViewModel.PresenceTimeoutSecondsInput.Should().Be(15);
+            fixture.ViewModel.ResponseTimeoutSecondsInput.Should().Be(ResponseWindowSettings.DefaultTimeoutSeconds);
             var firstWrite = fixture.ViewModel.AppearanceUpdate;
             firstWrite.IsCompleted.Should().BeFalse();
             fixture.ViewModel.PresenceTimeoutSeconds.Should().Be(PresenceSettings.DefaultTimeoutSeconds);
@@ -1453,8 +1457,8 @@ public sealed partial class MainViewModelTests : IDisposable
             if (queueDuringFirstWrite)
             {
                 // The immediate dispatcher has no UI context: hold the worker while native inputs enqueue.
-                fixture.ViewModel.ResponseTimeoutSeconds = 8;
-                fixture.ViewModel.PresenceTimeoutSeconds = 20;
+                fixture.ViewModel.ResponseTimeoutSecondsInput = 8;
+                fixture.ViewModel.PresenceTimeoutSecondsInput = 20;
                 fixture.ViewModel.AppearanceUpdate.Should().BeSameAs(firstWrite);
             }
             else
@@ -1469,6 +1473,8 @@ public sealed partial class MainViewModelTests : IDisposable
             }
             releasePresence.Set();
             await responseEntered.Task.WaitAsync(token);
+            fixture.ViewModel.PresenceTimeoutSecondsInput.Should().Be(queueDuringFirstWrite ? 20 : 15);
+            fixture.ViewModel.ResponseTimeoutSecondsInput.Should().Be(8);
             fixture.ViewModel.AppearanceUpdate.IsCompleted.Should().BeFalse();
             fixture.AppearancePreferences.SavedPresenceTimeoutSeconds.Should().Be(15);
             fixture.AppearancePreferences.SavedResponseTimeoutSeconds.Should().BeNull();
@@ -2161,6 +2167,7 @@ public sealed partial class MainViewModelTests : IDisposable
     public async Task Applying_a_name_updates_identity_surfaces_routing_and_audit_without_logging_the_value()
     {
         var fixture = await Fixture.CreateInitializedAsync();
+        var original = (fixture.ViewModel.ResponseTitle, fixture.ViewModel.ResponseBody);
 
         fixture.ViewModel.AssistantNameInput = "  Nova  Prime ";
         await fixture.ViewModel.ApplyAssistantNameCommand.ExecuteAsync();
@@ -2168,8 +2175,7 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.ViewModel.AssistantName.Should().Be("Nova Prime");
         fixture.ViewModel.AssistantNameInput.Should().Be("Nova Prime");
         fixture.ViewModel.CommandText.Should().Be("Nova Prime, what can you do?");
-        fixture.ViewModel.ResponseTitle.Should().Be("My name is now Nova Prime.");
-        fixture.ViewModel.ResponseBody.Should().NotContain("Kora");
+        (fixture.ViewModel.ResponseTitle, fixture.ViewModel.ResponseBody).Should().Be(original);
         fixture.ViewModel.Commands.Should().Contain(command =>
             command.CanonicalPhrase == "show nova prime");
         fixture.NamePreferences.SavedName.Should().Be("Nova Prime");
@@ -2263,10 +2269,13 @@ public sealed partial class MainViewModelTests : IDisposable
 
         await fixture.ViewModel.SetAssistantNameAsync("Nova!");
         await fixture.ViewModel.SetAssistantNameAsync("Supported Commands");
+        fixture.ViewModel.ResponseTitle.Should().Be("The assistant name is invalid.");
+        fixture.ViewModel.HasResponseActions.Should().BeTrue();
         await fixture.ViewModel.SetAssistantNameAsync("Kora");
 
         fixture.ViewModel.AssistantName.Should().Be("Kora");
-        fixture.ViewModel.ResponseTitle.Should().Be("The assistant name is invalid.");
+        fixture.ViewModel.ResponseTitle.Should().BeEmpty();
+        fixture.ViewModel.HasResponseActions.Should().BeFalse();
         fixture.Audit.Events.Where(item => string.Equals(
                 item.ActionId,
                 "configuration.assistant-name",
@@ -2324,7 +2333,8 @@ public sealed partial class MainViewModelTests : IDisposable
         await fixture.ViewModel.ApplyAssistantNameCommand.ExecuteAsync();
 
         fixture.ViewModel.CommandText.Should().Be("help");
-        fixture.ViewModel.AssistantNameSettingStatus.Should().Be("The current name is Nova.");
+        fixture.ViewModel.AssistantNameInput.Should().Be("Nova");
+        fixture.ViewModel.AssistantNameSettingStatus.Should().BeEmpty();
         fixture.ViewModel.ApplyAssistantNameCommand.CanExecute(null).Should().BeFalse();
 
         fixture.ViewModel.AssistantNameInput = "Atlas";
@@ -5725,6 +5735,7 @@ public sealed partial class MainViewModelTests : IDisposable
             "local.inference", "Local model inference (Ollama)",
             DependencyReadiness.Missing, "Not installed.");
         await fixture.ViewModel.InitializeAsync();
+        await fixture.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
         fixture.LocalModel.Failure = new IOException("download failed");
 
         await fixture.ViewModel.InstallLocalModelAsync();
@@ -5853,6 +5864,7 @@ public sealed partial class MainViewModelTests : IDisposable
         var fixture = new Fixture();
         fixture.Voice.Microphones = [new MicrophoneDevice("0", "First")];
         await fixture.ViewModel.InitializeAsync();
+        await fixture.ViewModel.DependencyStartupCheck.WaitAsync(TestContext.Current.CancellationToken);
         var title = fixture.ViewModel.ResponseTitle;
         var body = fixture.ViewModel.ResponseBody;
         fixture.Voice.Microphones = [new MicrophoneDevice("1", "Replacement")];
@@ -6552,7 +6564,8 @@ public sealed partial class MainViewModelTests : IDisposable
             Kora.Core.Providers.IProviderCapabilityCatalogue? providerProfileCatalogue = null,
             Func<Kora.Core.Providers.ProviderProfileTuple, Kora.Core.Providers.ProviderCapabilityCatalogue,
                 Kora.Core.Providers.ProviderProfileTuple?>? legacyProviderUpgrade = null,
-            SpeechInputSelection? initialSpeechInput = null)
+            SpeechInputSelection? initialSpeechInput = null,
+            Action<SessionRetentionConfigurationService, FakeSessionRetentionPreferences>? prepareSessionRetention = null)
         {
             Catalog = new BuiltInCommandCatalog();
             CaptionPreferences.LoadFailure = captionReadFailure;
@@ -6627,6 +6640,7 @@ public sealed partial class MainViewModelTests : IDisposable
             DiagnosticConfiguration = enableDiagnosticRetention ? new(DiagnosticPreferences, DiagnosticPolicy, DiagnosticAdmission, Audit) : null;
             SessionRetentionConfiguration = enableSessionRetention
                 ? new(SessionRetentionPreferences, new(), DiagnosticAdmission, Audit) : null;
+            prepareSessionRetention?.Invoke(SessionRetentionConfiguration!, SessionRetentionPreferences);
             var auditStore = new Kora.Application.UnitTests.Configuration.AudioControlTestStore();
             AuditAdmission = new(auditStore, auditStore, new HostTaskCoordinator(auditStore));
             AuditPreferences.ReadFailure = auditRetentionReadFailure;
@@ -7919,6 +7933,8 @@ public sealed partial class MainViewModelTests : IDisposable
 
         public bool? PresenceDisplayEnabled { get; set; }
 
+        public bool? PresenceAlwaysShow { get; set; }
+
         public int? PresenceTimeoutSeconds { get; set; }
 
         public int? ResponseTimeoutSeconds { get; set; }
@@ -8020,6 +8036,14 @@ public sealed partial class MainViewModelTests : IDisposable
             ThrowIfSaveFails();
             SavedPresenceDisplayEnabled = value;
             PresenceDisplayEnabled = value;
+        }
+
+        public bool? LoadPresenceAlwaysShow() => PresenceAlwaysShow;
+
+        public void SavePresenceAlwaysShow(bool value)
+        {
+            ThrowIfSaveFails();
+            PresenceAlwaysShow = value;
         }
 
         public int? LoadPresenceTimeoutSeconds()

@@ -27,6 +27,15 @@ task and required audit. No second control session/task or approval is invented.
 Cancellation/timeout after dispatch conservatively retains Unknown certainty;
 source/commit uncertainty cannot publish an answer and dispatched restart is
 Unknown without replay. No runtime is newly qualified or effect dispatch enabled.
+[Explicit session management](Decision_Register.md#manage-historical-conversations-and-stop-on-mark-done---2026-12-29)
+does not require retrying a [verified historical attempt](Security_Data_Flows.md#native-history-retry-boundaries).
+Only deliberate native Mark done stops the captured answer and cancels waiting
+messages. It waits for terminal receipts. Neither this nor a subsequent Restore
+changes earlier outcomes, replays work or permits automatic archive or deletion.
+When a prior native Copilot dispatch recovers without an answer, the exact
+recovery record can support those explicit actions. An independent message
+requires its own gesture and [fresh admission](Security_Data_Flows.md#native-history-retry-boundaries);
+the earlier request stays Unknown and is never sent as automatic context.
 
 Unsent conversation text is input, not pending execution or a saved document.
 It is saved when its conversation closes or Kora exits and restored when next

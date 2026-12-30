@@ -21,7 +21,6 @@ public sealed partial class MainViewModelTests
     [InlineData("claude", nameof(ExitPhase.ClaudePreparation), nameof(ExitReason.OwnerNotConfirmed))]
     [InlineData("authoring", nameof(ExitPhase.SkillAuthoring), nameof(ExitReason.OwnerNotConfirmed))]
     [InlineData("editor", nameof(ExitPhase.EditorPreparation), nameof(ExitReason.OwnerNotConfirmed))]
-    [InlineData("submitted", nameof(ExitPhase.SubmittedWorkPreparation), nameof(ExitReason.OwnerNotConfirmed))]
     public async Task ExitDiagnosticsIdentifiesTheActualNegativeOwnerWithoutInventingCancellation(
         string boundary, string phase, string reason)
     {
@@ -37,9 +36,6 @@ public sealed partial class MainViewModelTests
             case "claude": f.ViewModel.BindClaudeShutdown(() => Task.FromResult(false)); break;
             case "authoring": f.ViewModel.BindOwnedSkillAuthoring(null, () => Task.FromResult(false)); break;
             case "editor": f.ViewModel.BindCustomizationShutdown(() => Task.FromResult(false)); break;
-            case "submitted":
-                f.ViewModel.BindSubmittedWorkShutdown((_, _, _) => Task.FromResult<ApplicationLifecycleShutdown?>(null));
-                break;
         }
         log.Entries.Clear();
         var request = HostRequest.Create(RequestOrigin.LocalUi);
@@ -62,11 +58,6 @@ public sealed partial class MainViewModelTests
             f.ViewModel.TrayInputStatus.Should().Be(
                 "Claude hasn't finished its sign-in or request. Wait for its outcome before closing the app again.");
         }
-        if (boundary is "submitted")
-        {
-            f.ViewModel.ResponseBody.Should().Be(
-                "The requests review did not confirm that closing can continue. Review the current closing notice.");
-        }
     }
 
     [Theory]
@@ -74,10 +65,6 @@ public sealed partial class MainViewModelTests
     [InlineData("bundled", true, nameof(ExitPhase.BundledActions))]
     [InlineData("conversation", false, nameof(ExitPhase.ConversationPreparation))]
     [InlineData("conversation", true, nameof(ExitPhase.ConversationPreparation))]
-    [InlineData("submitted", false, nameof(ExitPhase.SubmittedWorkPreparation))]
-    [InlineData("submitted", true, nameof(ExitPhase.SubmittedWorkPreparation))]
-    [InlineData("join", false, nameof(ExitPhase.SubmittedWorkJoin))]
-    [InlineData("join", true, nameof(ExitPhase.SubmittedWorkJoin))]
     [InlineData("agent", false, nameof(ExitPhase.AgentRun))]
     [InlineData("agent", true, nameof(ExitPhase.AgentRun))]
     public async Task ExitDiagnosticsPreservesExceptionAndCancellationSemanticsWithoutPrivateMessages(
@@ -90,11 +77,6 @@ public sealed partial class MainViewModelTests
         {
             case "bundled": f.ViewModel.BindBundledActions(null, () => Task.FromException(failure)); break;
             case "conversation": f.ViewModel.BindConversationShutdown(() => Task.FromException<bool>(failure)); break;
-            case "submitted": f.ViewModel.BindSubmittedWorkShutdown((_, _, _) => throw failure); break;
-            case "join":
-                f.ViewModel.BindSubmittedWorkShutdown((_, _, current) => Task.FromResult<ApplicationLifecycleShutdown?>(
-                    new(current, () => Task.FromException(failure), () => { })));
-                break;
             case "agent": f.ViewModel.BindAgentShutdown(() => Task.FromException(failure)); break;
         }
 
@@ -110,42 +92,6 @@ public sealed partial class MainViewModelTests
         f.ViewModel.TrayInputStatus.Should().NotContain(privateContent);
         f.WindowActions.Should().NotContain(WindowAction.Close);
         f.Events.Should().NotContain("process.restart");
-    }
-
-    [Fact]
-    public async Task ExitDiagnosticsRecordsTheConsumedWorkValidationNotAnIgnoredNestedCheck()
-    {
-        var (f, log) = await ExitEvidenceFixtureAsync();
-        var current = true;
-        f.ViewModel.BindConversationShutdown(() => Task.FromResult(true), () => current);
-        f.ViewModel.BindSubmittedWorkShutdown((_, _, admitted) =>
-        {
-            current = false;
-            admitted().Should().BeFalse("this optional observation is deliberately ignored by the fake owner");
-            current = true;
-            return Task.FromResult<ApplicationLifecycleShutdown?>(new(() => false, () => Task.CompletedTask, () => { }));
-        });
-
-        await f.ViewModel.ExitAsync();
-
-        AssertExitEvidence(log, ExitPhase.BeforeWorkJoinValidation, ExitReason.SubmittedWorkNotCurrent);
-        f.WindowActions.Should().NotContain(WindowAction.Close);
-    }
-
-    [Fact]
-    public async Task ExitDiagnosticsKeepsTheActualPostJoinRejectionInsteadOfTheSyntheticExceptionFallback()
-    {
-        var (f, log) = await ExitEvidenceFixtureAsync();
-        var current = true;
-        f.ViewModel.BindSubmittedWorkShutdown((_, _, _) => Task.FromResult<ApplicationLifecycleShutdown?>(
-            new(() => current, () => { current = false; return Task.CompletedTask; }, () => { })));
-
-        await f.ViewModel.ExitAsync();
-
-        AssertExitEvidence(log, ExitPhase.AfterWorkJoinValidation, ExitReason.SubmittedWorkNotCurrent);
-        f.ViewModel.TrayInputStatus.Should().Be(
-            "Closing stopped because the submitted-work checks are no longer current. Review the current closing notice.");
-        f.WindowActions.Should().NotContain(WindowAction.Close);
     }
 
     [Fact]
@@ -221,29 +167,25 @@ public sealed partial class MainViewModelTests
         f.WindowActions.Should().NotContain(WindowAction.Close);
     }
 
-    [Theory]
-    [InlineData(ApplicationLifecycleRefusal.SourceNotCurrent, nameof(ExitReason.SubmittedWorkSourceNotCurrent))]
-    [InlineData(ApplicationLifecycleRefusal.ReviewActive, nameof(ExitReason.SubmittedWorkReviewActive))]
-    [InlineData(ApplicationLifecycleRefusal.ConversationsClosed, nameof(ExitReason.SubmittedWorkClosed))]
-    [InlineData(ApplicationLifecycleRefusal.UnconfirmedEarlierWork, nameof(ExitReason.SubmittedWorkUnconfirmed))]
-    [InlineData(ApplicationLifecycleRefusal.TitleCommitRunning, nameof(ExitReason.SubmittedWorkTitleCommit))]
-    [InlineData(ApplicationLifecycleRefusal.ClearHeld, nameof(ExitReason.SubmittedWorkClearHeld))]
-    [InlineData(ApplicationLifecycleRefusal.SubmissionNotSettled, nameof(ExitReason.SubmittedWorkNotSettled))]
-    [InlineData(ApplicationLifecycleRefusal.PrivateReviewRequired, nameof(ExitReason.SubmittedWorkPrivateReview))]
-    public async Task ExitDiagnosticsNamesTheClosedSubmittedWorkRefusalWithoutChangingTheUserMessage(
-        ApplicationLifecycleRefusal refusal, string reason)
+    [Fact]
+    public async Task ExitDiagnosticsKeepsTheRejectionWhenShowingItsNoticeFails()
     {
-        const string privateContent = "private-refusal-detail";
         var (f, log) = await ExitEvidenceFixtureAsync();
-        f.ViewModel.BindSubmittedWorkShutdown((_, _, _) => throw new ApplicationLifecycleRefusedException(refusal, privateContent));
+        f.ViewModel.BindClaudeShutdown(() => Task.FromResult(false));
+        var thrown = false;
+        f.ViewModel.PropertyChanged += (_, args) =>
+        {
+            if (thrown || !string.Equals(args.PropertyName, nameof(MainViewModel.ResponseBody), StringComparison.Ordinal)) { return; }
+            thrown = true;
+            throw new InvalidOperationException("presentation failed");
+        };
 
         await f.ViewModel.ExitAsync();
 
-        AssertExitEvidence(log, ExitPhase.SubmittedWorkPreparation, Enum.Parse<ExitReason>(reason),
-            ExitOutcome.Failed, nameof(ApplicationLifecycleRefusedException));
-        log.Entries.Single(entry => entry.Event.Id == 125).Fields.Values.Should().NotContain(privateContent);
-        f.ViewModel.TrayInputStatus.Should().NotContain(privateContent);
+        thrown.Should().BeTrue();
+        AssertExitEvidence(log, ExitPhase.ClaudePreparation, ExitReason.OwnerNotConfirmed);
         f.WindowActions.Should().NotContain(WindowAction.Close);
+        f.Events.Should().NotContain("process.restart");
     }
 
     private static async Task<(Fixture Fixture, QueuePreparationLog Log)> ExitEvidenceFixtureAsync()

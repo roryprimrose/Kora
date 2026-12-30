@@ -4,8 +4,8 @@ namespace Kora;
 
 internal sealed partial class SessionsViewModel
 {
-    private enum SessionOperation { Unknown, RefreshList, NextPage, SelectConversation, CreateConversation, RenameConversation, ChangeLifecycle, ReadHistory, ReadEvidence }
-    private enum SessionFailureStage { Admission, Operation, Presentation }
+    private enum SessionOperation { Unknown, RefreshList, NextPage, SelectConversation, CreateConversation, RenameConversation, ChangeLifecycle, ReadHistory, ReadEvidence, ChatCommand }
+    private enum SessionFailureStage { Admission, Operation, Presentation, Retention }
     private enum SessionFailureReason { Unknown, PrivateAccessUnavailable }
 
     [LoggerMessage(313, LogLevel.Error, "Native Sessions workspace failed; exception type {ExceptionType}.")]
@@ -14,6 +14,9 @@ internal sealed partial class SessionsViewModel
     [LoggerMessage(316, LogLevel.Error, "Conversation operation {SessionOperation} failed during {Stage}; reason {Reason}; exception type {ExceptionType}.")]
     private static partial void OperationFailure(ILogger logger, SessionOperation sessionOperation,
         SessionFailureStage stage, SessionFailureReason reason, string exceptionType);
+
+    [LoggerMessage(317, LogLevel.Information, "Session action stopped because check {StaleCheck} no longer matched.")]
+    private static partial void SessionLifecycleStale(ILogger logger, SessionLifecycleStaleCheck staleCheck);
 
     private static SessionOperation FailureOperation(string caller) => caller switch
     {

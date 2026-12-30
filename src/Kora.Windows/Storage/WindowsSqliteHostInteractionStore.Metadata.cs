@@ -15,13 +15,18 @@ public sealed partial class WindowsSqliteHostInteractionStore
     {
         using var lease = database.AcquireReadLease(cancellationToken);
         using var connection = Open(created: false, cancellationToken);
-        var record = RequireSession(connection, session);
-        if (record.State == 2) { throw new InvalidOperationException("Removed sessions are not browsable."); }
-        var entry = new SessionWorkspaceEntry(record.Authority, ReadMetadata(connection, session));
+        var entry = ReadWorkspaceEntry(connection, session);
         database.VerifyFiles();
         cancellationToken.ThrowIfCancellationRequested();
         return entry;
     }, cancellationToken));
+
+    private static SessionWorkspaceEntry ReadWorkspaceEntry(SqliteConnection connection, HostId<SessionIdentity> session)
+    {
+        var record = RequireSession(connection, session);
+        if (record.State == 2) { throw new InvalidOperationException("Removed sessions are not browsable."); }
+        return new(record.Authority, ReadMetadata(connection, session));
+    }
 
     private void MigrateMetadata(SqliteConnection connection, SqliteTransaction transaction, CancellationToken token)
     {
@@ -75,15 +80,18 @@ public sealed partial class WindowsSqliteHostInteractionStore
     public ValueTask<SessionWorkspaceEntry> CreateNamedSessionAsync(HostRequest request, SessionName name,
         Func<bool> canControl, CancellationToken cancellationToken) =>
         CreateNamedSessionCoreAsync(request, name, SessionNameSource.Protected, "session.create.named",
-            canControl, cancellationToken);
+            canControl, static (_, session) => session, cancellationToken);
 
-    public ValueTask<SessionWorkspaceEntry> CreateAutomaticSessionAsync(HostRequest request,
+    public ValueTask<NewChatReceipt> CreateAutomaticSessionAsync(HostRequest request,
         Func<bool> canControl, CancellationToken cancellationToken) =>
         CreateNamedSessionCoreAsync(request, new(SessionName.Default), SessionNameSource.AutomaticPlaceholder,
-            "session.title.placeholder", canControl, cancellationToken);
+            "session.title.placeholder", canControl,
+            static (connection, session) => new NewChatReceipt(session, new(session.Authority, 0, 0, [], null),
+                ReadSessionPermission(connection, session.Authority)), cancellationToken);
 
-    private ValueTask<SessionWorkspaceEntry> CreateNamedSessionCoreAsync(HostRequest request, SessionName name,
-        SessionNameSource source, string action, Func<bool> canControl, CancellationToken cancellationToken)
+    private ValueTask<T> CreateNamedSessionCoreAsync<T>(HostRequest request, SessionName name,
+        SessionNameSource source, string action, Func<bool> canControl,
+        Func<SqliteConnection, SessionWorkspaceEntry, T> receipt, CancellationToken cancellationToken)
     {
         RequireMetadataControl(request, name, canControl);
         return RunHostMutationAsync(request, action, (connection, transaction, intent, audit) =>
@@ -102,7 +110,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             WriteSession(connection, transaction, authority, 0, sequence);
             WriteMetadata(connection, transaction, metadata, sequence);
             WriteProviderBaseline(connection, transaction, authority.SessionId, baseline, sequence);
-            return new SessionWorkspaceEntry(authority, metadata);
+            return receipt(connection, new(authority, metadata));
         }, cancellationToken, canControl);
     }
 

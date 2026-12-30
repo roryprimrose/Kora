@@ -4,6 +4,8 @@ using Avalonia.Interactivity;
 using AwesomeAssertions;
 
 using Kora.Application.Dependencies;
+using Kora.Application.Presentation;
+using Kora.Core.Commands;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
@@ -257,7 +259,8 @@ public sealed partial class SessionsConversationTests
                 model.ComposerBody = "  Original e\u0301🙂\r\nend  ";
                 await window.OpenRequestModelAsync();
                 model.CanReviewLocalRequestProfile.Should().BeFalse();
-                model.LocalRequestModel = model.LocalRequestModels[0];
+                model.LocalRequestModels.Select(item => item.Label).Should().Equal("Synthetic next model", "Synthetic original model");
+                model.LocalRequestModel = model.LocalRequestModels.Single(item => item.Id.Value is "model");
                 model.LocalRequestReasoning = model.LocalRequestReasonings[^1];
                 model.LocalRequestContext = model.LocalRequestContexts[^1];
                 model.CanReviewLocalRequestProfile.Should().BeTrue();
@@ -327,46 +330,69 @@ public sealed partial class SessionsConversationTests
             await native.InitializeAsync();
             native.Main.BindSessionCommands(composed.Workspace,
                 new(composed.Workspace, composed.Conversation, composed.Access, f.Time));
-            const string body = "Original once request";
-            var input = "session request once " + f.Request.SessionId.Value.ToString("D")
+            var previous = await f.Store.ReadProviderProfile(f.Request.SessionId, f.Token);
+            var session = f.Request.SessionId.Value;
+            const string body = "Original once request: {\"text\":\"MiXeD  content\"}";
+            var input = "session request once " + session.ToString("D")
                 + " 1 1 account 1 model effort-next window-next -- " + body;
             if (voice)
             {
                 native.Main.BindVoiceOwnershipGate(() => true);
                 await native.Main.SetVoiceConsentAsync(true);
                 var reviewed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                native.Main.PropertyChanged += (_, args) =>
+                void OnReviewChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
                 {
-                    if (args.PropertyName is nameof(native.Main.ResponseBody) && native.Main.ResponseBody.Contains("localRequestProfile", StringComparison.Ordinal))
+                    if (args.PropertyName is nameof(native.Main.ResponseBody) && native.Main.ResponseTitle is "Session command review.")
                     { reviewed.TrySetResult(); }
-                };
-                await native.Main.BeginPushToTalkCommand.ExecuteAsync();
-                await native.Main.EndPushToTalkCommand.ExecuteAsync();
-                native.Voice.PublishTranscript("Kora, " + input);
-                await reviewed.Task.WaitAsync(TimeSpan.FromSeconds(20), f.Token);
+                }
+                native.Main.PropertyChanged += OnReviewChanged;
+                try
+                {
+                    await native.Main.BeginPushToTalkCommand.ExecuteAsync();
+                    await native.Main.EndPushToTalkCommand.ExecuteAsync();
+                    native.Voice.PublishTranscript("Kora, " + input);
+                    await reviewed.Task.WaitAsync(TimeSpan.FromSeconds(20), f.Token);
+                }
+                finally { native.Main.PropertyChanged -= OnReviewChanged; }
             }
             else
             {
                 native.Main.CommandText = input;
                 await native.Main.RunTypedCommand.ExecuteAsync();
             }
-            native.Main.ResponseBody.Should().Contain("localRequestProfile").And.Contain("This request only");
+            native.Main.ResponseTitle.Should().Be("Session command review.");
+            var review = native.Main.ResponseBody;
+            review.Should().Contain($"Conversation: Test conversation | ID: {session:D}")
+                .And.Contain($"Provider: Local | original channel: {composed.Audit.ExpectedOrigin}")
+                .And.Contain("This request only: account account, catalogue revision 1, model model, reasoning effort-next, context window-next.")
+                .And.Contain("No preferences change").And.Contain("Nothing submitted yet.")
+                .And.Contain(LocalTimeDisplay.Format(f.Time.GetUtcNow().AddSeconds(60)))
+                .And.EndWith("Complete original message:\n" + body);
+            var confirm = review.Split('\n').Single(line => line.StartsWith("Confirm: ", StringComparison.Ordinal));
+            var command = SessionCommand.Parse(confirm["Confirm: ".Length..], "Kora")!;
+            command.Operation.Should().Be(SessionCommandOperation.RequestConfirm);
+            command.SessionId.Should().Be(session);
+            command.RequestReviewId.Should().NotBeNull().And.NotBe(Guid.Empty);
+            review.Should().Contain($"Discard: session request cancel {session:D} {command.RequestReviewId:D}");
             adapter.Profiles.Should().BeEmpty();
+            f.Count("conversation_messages").Should().Be(0);
             if (revokeVoice) { await native.Main.SetVoiceConsentAsync(false); }
             native.Main.CommandText = "session request confirm";
             await native.Main.RunTypedCommand.ExecuteAsync();
+            (await f.Store.ReadProviderProfile(f.Request.SessionId, f.Token)).Should().Be(previous);
+            new Kora.Application.Configuration.LocalProviderProfilePreferences(f.Paths).Load().Should().BeNull();
             if (revokeVoice)
             {
                 adapter.Profiles.Should().BeEmpty();
                 f.Count("conversation_messages").Should().Be(0);
                 return;
             }
-            adapter.Profiles.Single()!.Context.Value.Should().Be("window-next");
+            adapter.Profiles.Single().Should().Be(new ProviderProfileTuple(ProviderService.Local, new("account"), new(1),
+                new("model"), new("effort-next"), new("window-next")));
             var message = (await f.Store.ReadConversationPageAsync(f.Request.SessionId, null, 25, f.Token)).Messages.Single();
             message.Body.Should().Be(body);
             message.Request.Origin.Should().Be(voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
             message.AssistantResponse!.Body.Should().Be("Genuine chosen local answer");
-            new Kora.Application.Configuration.LocalProviderProfilePreferences(f.Paths).Load().Should().BeNull();
         });
     }
 

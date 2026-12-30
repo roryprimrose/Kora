@@ -101,7 +101,8 @@ An item that can't be used shows the reason instead of a switch. Select the item
 itself to inspect it in the editor.
 
 Below the list, **Locations** shows the folders (or, for **MCP Servers**, the
-configuration files) Kora searches for the selected type. Choose **Add directory**
+configuration files) Kora searches for the selected type. Long paths wrap so you
+can see the full folder or file name. Choose **Add directory**
 to pick a folder in the standard Windows folder picker, or **Add file** to pick an
 MCP configuration `.json` file. Point at a row to show its icons: the pencil picks a
 different folder or file to replace it, and remove stops Kora looking there without
@@ -122,9 +123,14 @@ multi-line values, isn't used; the other items still work.
 
 Use **Filter artifacts** to narrow the selected category as you type. Matching is
 case-insensitive across names, source paths and source groups, and typing
-**Disabled** finds items that are switched off; surrounding whitespace is ignored. The count shows matching
-and total artifacts for that category. **Clear** restores its full list, and the
+**Disabled** finds items that are switched off; surrounding whitespace is ignored.
+If the category has any artifacts, the count shows how many match out of the
+total. **Clear** restores its full list, and the
 filter stays in place when you switch categories without discarding editor text.
+
+If the list couldn't load, check the source locations and choose **Refresh**.
+An empty category has no listed artifacts yet. Enter a new ID and choose **Add**
+to create one. Select an artifact to see its editor.
 
 Filtering uses already-listed metadata, not artifact bodies or MCP tool schemas;
 it never reads a definition, connects to a server or invokes a tool.
@@ -392,7 +398,7 @@ only to the displayed routing decision and expires with it. An unrelated capture
 changed item, privacy, ownership or call policy cannot renew the original request.
 An uncertain or unrelated request opens **Choose voice target**: explicitly
 choose refinement/discussion of this artifact, or **Cancel**. For another
-artifact, a session or a New request, cancel and use its explicit route; Kora
+artifact or a session, cancel and use its explicit route; Kora
 never forwards a rejected editor utterance automatically.
 
 You can answer this exact clarification with its buttons, or select **Answer by
@@ -441,6 +447,8 @@ Ambiguous names require native source selection.
 4. Separately select **Save disabled and excluded**. Only verified atomic publication and exact readback report success.
    The entry is catalogued but disabled and independently excluded; no connection, discovery, account, tool or model operation occurs.
 
+To use the entry, turn on its source, include the server with **Review server switch**, then [check access and sign in if needed](mcp-transport.md#external-read-only-https-servers). Choose **Sign out** before removing a signed-in server to delete its saved sign-in from this device.
+
 The host chooses only its roaming `Mcp\mcp.json`, never a supplied path. A missing managed file is created with a `servers` object.
 Existing `servers` or `mcpServers` JSON/JSONC is writable only with that sole root property;
 compatible BOM/comments/format and unrelated entry bytes remain unchanged.
@@ -456,7 +464,7 @@ Kora does not claim rollback or automatically retry.
 
 Save does not reinclude a removed customization root. Separate existing current-source inclusion, discovery and use reviews are still required;
 disabling/re-enabling cannot revive an earlier review or grant.
-Authentication, delegated-account and connector qualification remain unavailable.
+Use the [server's access controls](mcp-transport.md#external-read-only-https-servers) separately. Voice can't sign you in or out.
 After filling the native fields, say **Kora, save this MCP server** (using the current assistant name). Kora speaks only the entry name and endpoint host, with the disabled/excluded effect and no connection, account or tool approval. Say **Kora, Continue to separate Save confirmation**, then after the second readback **Kora, Save disabled and excluded**.
 Each stage needs its exact separate reply; generic "yes" does not save. **Kora, Cancel customization review** cancels. Changed fields/source, privacy, owner or call state retire the review; forbidden speech refuses spoken confirmation. Native buttons remain available.
 

@@ -13,7 +13,7 @@ public sealed partial class MainViewModel
 {
     private VoiceCaptureTimingConfigurationService? captureTiming;
     private sealed record TimingReview(VoiceCaptureTiming Proposed, long Revision, long CallRevision,
-        RequestOrigin Origin, SecurityAuditInitiator Initiator, Func<bool> Eligible);
+        RequestOrigin Origin, SecurityAuditInitiator Initiator, Func<bool> Eligible, string? InlineOption);
     private TimingReview? timingReview;
     private bool timingWriting;
     private string selectedVoiceTimingOption = VoiceCaptureTiming.CommandStartId;
@@ -29,15 +29,18 @@ public sealed partial class MainViewModel
         get => voiceTimingSeconds;
         set { if (SetProperty(ref voiceTimingSeconds, value)) { timingReview = null; NotifyVoiceTiming(); } }
     }
+    private const string UnreadableTiming = "The saved capture timings couldn't be read, so voice capture is off. Check the timing settings under Speech & audio before changing them.";
+    private string SpeechInputIssue => speechInputConfiguration?.Get().Effective is not null ? string.Empty
+        : "Speech input isn't ready yet. Check the speech input profile and components in Settings > Speech & audio.";
     public string VoiceTimingStatus
     {
         get
         {
             var snapshot = captureTiming?.Get();
-            if (snapshot?.Timing is null)
-            { return "The saved capture timings couldn't be read, so voice capture is off. Check the timing settings under Speech & audio before changing them."; }
-            return (snapshot.Value.IsSaved ? "Changes apply the next time you speak." : "Using the default timings.")
-                + (speechInputConfiguration?.Get().Effective is not null ? string.Empty : " Speech input isn't ready yet. Check the speech input profile and components in Settings > Speech & audio.");
+            if (snapshot?.Timing is null) { return UnreadableTiming; }
+            var status = snapshot.Value.IsSaved ? "Changes apply the next time you speak." : "Using the default timings.";
+            var issue = SpeechInputIssue;
+            return issue.Length > 0 ? status + " " + issue : status;
         }
     }
     public string VoiceTimingReviewStatus => timingReview is { } review
@@ -65,8 +68,12 @@ public sealed partial class MainViewModel
             new(AppearanceCommandOperation.Set, ReviewDecision: false), SecurityAuditInitiator.LocalUser));
     }
 
-    internal async Task ExecuteVoiceCaptureTimingAsync(VoiceCaptureTimingCommand command, SecurityAuditInitiator initiator,
-        CancellationToken cancellationToken = default)
+    internal Task ExecuteVoiceCaptureTimingAsync(VoiceCaptureTimingCommand command, SecurityAuditInitiator initiator,
+        CancellationToken cancellationToken = default) =>
+        ExecuteVoiceCaptureTimingAsync(command, initiator, inlineEdit: false, cancellationToken);
+
+    private async Task ExecuteVoiceCaptureTimingAsync(VoiceCaptureTimingCommand command, SecurityAuditInitiator initiator,
+        bool inlineEdit, CancellationToken cancellationToken = default)
     {
         if (command.ReviewDecision == false) { timingReview = null; NotifyVoiceTiming(); return; }
         if (disposed || timingWriting || !timingSuggestionWork.IsCompleted || !IsCallMutationHostEligible || IsResponseInteractionPending
@@ -74,8 +81,9 @@ public sealed partial class MainViewModel
         { Transcript = "To change capture timings, finish the pending question or approval and use the unlocked window that owns Settings."; return; }
         var service = captureTiming;
         var origin = OriginalOrigin(initiator);
+        var inlineOption = command.ReviewDecision == true ? timingReview?.InlineOption : inlineEdit ? command.Option : null;
         if (service?.Get() is not { Timing: { } current } snapshot)
-        { ShowFailure("Capture timing unavailable.", VoiceTimingStatus); return; }
+        { TimingFailure("Capture timing unavailable.", VoiceTimingStatus); return; }
         try
         {
             if (command.Operation == AppearanceCommandOperation.Clarify)
@@ -85,12 +93,13 @@ public sealed partial class MainViewModel
                 var review = timingReview;
                 timingReview = null;
                 if (review is null || !review.Eligible() || origin != review.Origin)
-                { ShowFailure("Capture timing review expired.", "Use the original channel and review again; no preference changed."); return; }
+                { TimingFailure("Capture timing review expired.", "Use the original channel and review again; no preference changed."); return; }
                 timingWriting = true;
                 NotifyVoiceTiming();
                 var accepted = await service.SetAsync(review.Proposed, review.Revision, review.CallRevision,
                     review.Origin, review.Initiator, communicationPolicy, review.Eligible, cancellationToken);
-                if (!accepted) { ShowFailure("Capture timing denied.", "Current call/channel policy refused the change; no timing preference changed."); return; }
+                if (!accepted) { TimingFailure("Capture timing denied.", "Current call/channel policy refused the change; no timing preference changed."); return; }
+                if (inlineOption is not null && CompleteSettingsEdit(initiator, inlineOption)) { return; }
                 ShowInformation("Capture timing saved.", DescribeVoiceTiming(true, review.Proposed));
             }
             else if (command.Operation is AppearanceCommandOperation.Set or AppearanceCommandOperation.Reset)
@@ -113,8 +122,9 @@ public sealed partial class MainViewModel
                     && SelectedMicrophone == microphone && MicrophoneTopologyRevision == topology
                     && (initiator != SecurityAuditInitiator.LocalUser || ReferenceEquals(native, speechInputNativeLifetime) && native());
                 if (communicationPolicy.CheckMutation(origin, CallPolicyRevision, Eligible) is not null)
-                { ShowFailure("Capture timing denied.", "Current call/channel policy refused the proposal; no preference changed."); return; }
-                timingReview = new(proposed, snapshot.Revision, CallPolicyRevision, origin, initiator, Eligible);
+                { TimingFailure("Capture timing denied.", "Current call/channel policy refused the proposal; no preference changed."); return; }
+                timingReview = new(proposed, snapshot.Revision, CallPolicyRevision, origin, initiator, Eligible, inlineEdit ? command.Option : null);
+                if (inlineEdit) { return; }
                 ShowInformation("Review capture timing.", DescribeVoiceTiming(snapshot.IsSaved, current) + Environment.NewLine + VoiceTimingReviewStatus
                     + Environment.NewLine + VoiceCaptureTimingCommand.Syntax);
             }
@@ -124,9 +134,15 @@ public sealed partial class MainViewModel
             or InvalidOperationException or ArgumentException or OperationCanceledException)
         {
             ApplicationLog.Error(logger, exception, "Changing capture timing");
-            ShowFailure("Capture timing not confirmed.", "The cause is unknown. No safe recovery is currently available from this message." + Environment.NewLine + VoiceTimingStatus);
+            TimingFailure("Capture timing not confirmed.", "The cause is unknown. No safe recovery is currently available from this message." + Environment.NewLine + VoiceTimingStatus);
         }
         finally { timingWriting = false; NotifyVoiceTiming(); }
+
+        void TimingFailure(string title, string body)
+        {
+            if (inlineOption is null) { ShowFailure(title, body); }
+            else { ShowSettingFailure(initiator, inlineOption, title, body); }
+        }
     }
 
     // Typed and spoken replies report the exact timings; the Settings status stays short because the fields show them.

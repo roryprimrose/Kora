@@ -1,0 +1,139 @@
+<UserControl
+    x:Class="Kora.AutomationsView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <UserControl.Styles>
+    <Style Selector="TextBlock">
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.heading">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,6,0,0" />
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="ComboBox TextBlock">
+      <Setter Property="TextWrapping" Value="NoWrap" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+  </UserControl.Styles>
+  <ScrollViewer x:Name="Viewport" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+      AutomationProperties.Name="Automations">
+    <!-- Anchored at the pane header's gutter; code sets the right margin so the body stretches up to 800. -->
+    <Grid x:Name="BodyFrame" Margin="30,8,30,16">
+    <StackPanel x:Name="Body" Spacing="10">
+      <TextBlock x:Name="Feedback" AutomationProperties.LiveSetting="Polite" Focusable="True"
+          IsVisible="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <StackPanel x:Name="Overview" Spacing="10">
+        <WrapPanel ItemSpacing="8" LineSpacing="6">
+          <Button x:Name="NewAutomation" Classes="primary" Content="New automation" />
+          <Button x:Name="RefreshList" Content="Refresh" AutomationProperties.Name="Refresh automations" />
+        </WrapPanel>
+        <TextBlock x:Name="EmptyList" IsVisible="False"
+            Text="No automations yet. Choose New automation to schedule a prompt." />
+        <ListBox x:Name="Schedules" MaxHeight="212" IsVisible="False" AutomationProperties.Name="Saved automations">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <StackPanel Spacing="2">
+                <TextBlock FontWeight="SemiBold" Text="{Binding Entry.Draft.Name}" />
+                <TextBlock Text="{Binding State}" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <StackPanel x:Name="Details" IsVisible="False" Spacing="8">
+          <TextBlock x:Name="ModelIssue" AutomationProperties.LiveSetting="Polite" />
+          <WrapPanel ItemSpacing="6" LineSpacing="6">
+            <Button x:Name="RunNow" Content="Run now" />
+            <Button x:Name="Skip" Content="Skip next" />
+            <Button x:Name="PauseResume" Content="Pause" />
+            <Button x:Name="EditAutomation" Content="Edit" />
+            <Button x:Name="ChangeModel" Content="Change model" />
+            <Button x:Name="DeleteAutomation" Content="Delete" />
+          </WrapPanel>
+          <SelectableTextBlock x:Name="SavedDetails" TextWrapping="Wrap" />
+          <TextBlock Classes="heading" Text="Run history" />
+          <TextBlock x:Name="NoRuns" Text="No runs recorded for this automation." />
+          <ItemsControl x:Name="History" AutomationProperties.Name="Run history">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <WrapPanel ItemSpacing="8" Margin="0,2">
+                  <TextBlock Text="{Binding Summary}" VerticalAlignment="Center" />
+                  <Button Content="Open session" Classes="response-link" Click="OnOpenSession"
+                      IsVisible="{Binding HasSession}" AutomationProperties.Name="{Binding LinkLabel}" />
+                </WrapPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </StackPanel>
+      <StackPanel x:Name="Editor" IsVisible="False" Spacing="6">
+        <TextBlock Classes="heading" Text="Name" />
+        <TextBox x:Name="AutomationName" AutomationProperties.Name="Automation name" />
+        <TextBlock Classes="heading" Text="Prompt" />
+        <TextBlock Text="Include everything a new session needs. It won't inherit this chat's messages or attachments." />
+        <TextBox x:Name="Prompt" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" MaxHeight="300"
+            ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Prompt for each new session" />
+        <TextBlock Classes="heading" Text="Schedule" />
+        <ComboBox x:Name="Frequency" AutomationProperties.Name="Schedule">
+          <ComboBoxItem x:Name="Elapsed" Content="Once, after a delay" />
+          <ComboBoxItem x:Name="Absolute" Content="Once, on a date" />
+          <ComboBoxItem x:Name="EveryDay" Content="Daily" />
+          <ComboBoxItem x:Name="Weekdays" Content="Weekdays (Monday to Friday)" />
+        </ComboBox>
+        <StackPanel x:Name="DelayFields" Spacing="4">
+          <TextBlock Text="Minutes from when you choose Review" />
+          <TextBox x:Name="Minutes" AutomationProperties.Name="Delay in minutes" />
+        </StackPanel>
+        <StackPanel x:Name="ClockFields" Spacing="4">
+          <WrapPanel ItemSpacing="10" LineSpacing="6">
+            <StackPanel x:Name="DateFields" Spacing="4">
+              <TextBlock Text="Date" />
+              <CalendarDatePicker x:Name="RunDate" AutomationProperties.Name="Run date" />
+            </StackPanel>
+            <StackPanel Spacing="4">
+              <TextBlock Text="Time" />
+              <TimePicker x:Name="RunTime" AutomationProperties.Name="Run time" />
+            </StackPanel>
+          </WrapPanel>
+          <TextBlock Text="Time zone" />
+          <ComboBox x:Name="Zone" AutomationProperties.Name="Schedule time zone" />
+          <TextBlock x:Name="ZoneExplanation"
+              Text="The time stays in this zone when you travel. Kora skips a time the clock jumps over and uses the first occurrence of a repeated time." />
+        </StackPanel>
+        <TextBlock Classes="heading" Text="Model for future runs" />
+        <TextBlock Text="This choice stays with the automation, even if your new chat defaults change. Existing sessions won't change." />
+        <TextBlock Text="Service" />
+        <ComboBox x:Name="Service" AutomationProperties.Name="AI service" />
+        <WrapPanel ItemSpacing="8" LineSpacing="4">
+          <Button x:Name="RefreshModels" Content="Check availability" />
+          <TextBlock VerticalAlignment="Center" Text="Checks this service's models and account on this PC." />
+        </WrapPanel>
+        <TextBlock x:Name="ModelHelp" AutomationProperties.LiveSetting="Polite" />
+        <TextBlock x:Name="ModeWarning" AutomationProperties.LiveSetting="Polite"
+            IsVisible="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <TextBlock Text="Model" />
+        <ComboBox x:Name="Model" AutomationProperties.Name="Model" />
+        <TextBlock x:Name="ModelNotice" />
+        <TextBlock Text="Effort" />
+        <ComboBox x:Name="Effort" AutomationProperties.Name="Effort" />
+        <TextBlock Text="Context size" />
+        <ComboBox x:Name="ContextSize" AutomationProperties.Name="Context size" />
+        <WrapPanel ItemSpacing="8" LineSpacing="6" Margin="0,8,0,0">
+          <Button x:Name="Review" Content="Review" Classes="primary" />
+          <Button x:Name="CancelEdit" Content="Cancel" />
+        </WrapPanel>
+      </StackPanel>
+      <StackPanel x:Name="Confirmation" IsVisible="False" Spacing="12">
+        <TextBlock x:Name="Consequence" Classes="heading" Focusable="True" />
+        <SelectableTextBlock x:Name="ReviewText" TextWrapping="Wrap" />
+        <WrapPanel ItemSpacing="8" LineSpacing="6">
+          <Button x:Name="Confirm" Classes="primary" />
+          <Button x:Name="Back" Content="Cancel" />
+        </WrapPanel>
+      </StackPanel>
+    </StackPanel>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

@@ -437,7 +437,7 @@ public sealed partial class MainViewModelTests
         fixture.FeedbackPreferences.Value.Should().Be(InCallFeedbackMode.Voice);
         await fixture.ViewModel.ResetInCallFeedbackCommand.ExecuteAsync();
         fixture.FeedbackPreferences.Value.Should().BeNull();
-        fixture.ViewModel.InCallFeedbackStatus.Should().Contain("Using the default");
+        fixture.ViewModel.InCallFeedbackStatus.Should().Contain("Not currently applied.").And.NotContain("Using the default");
         fixture.Voice.StartCalls.Should().Be(starts);
         await fixture.RunAsync("set settings.speech-audio.input.name to Nova");
         fixture.TextToSpeech.ClearSpokenResponse();

@@ -21,6 +21,8 @@ public sealed partial class SessionWorkspaceService(
     public event Action<HostTaskObservation>? WaitingTaskCancelled;
     public event Action<HostId<SessionIdentity>>? SessionRetired;
     public event Action<HostId<SessionIdentity>>? SessionLifecycleChanged;
+    internal event Action<HostId<SessionIdentity>, WorkSessionAuthorization?>? LifecyclePresentationChanged;
+    internal Func<WorkSessionAuthorization, Func<bool>>? CaptureLifecycleInput { get; set; }
     public event Action<HostId<SessionIdentity>>? SessionMetadataChanging;
     private readonly Lock nameControlGate = new();
     private readonly Dictionary<HostId<SessionIdentity>, (long Revision, int Pending)> nameControls = [];
@@ -93,11 +95,20 @@ public sealed partial class SessionWorkspaceService(
             (request, eligible) => store.CreateNamedSessionAsync(request, name, eligible, token), token,
             activityLinks: activityLinks);
 
-    public Task<SessionWorkspaceEntry> CreateAutomaticChatAsync(RequestOrigin origin, CancellationToken token,
+    public async Task<SessionWorkspaceEntry> CreateAutomaticChatAsync(RequestOrigin origin, CancellationToken token,
         IEnumerable<ActivityLink>? activityLinks = null) =>
-        ControlAsync(new(Guid.NewGuid()), origin,
-            (request, eligible) => store.CreateAutomaticSessionAsync(request, eligible, token), token,
-            activityLinks: activityLinks);
+        (await CreateAutomaticChatWithReceiptAsync(origin, token, activityLinks).ConfigureAwait(false)).Session;
+
+    public Task<NewChatReceipt> CreateAutomaticChatWithReceiptAsync(RequestOrigin origin, CancellationToken token,
+        IEnumerable<ActivityLink>? activityLinks = null) =>
+        ControlAsync(new(Guid.NewGuid()), origin, async (request, eligible) =>
+        {
+            var receipt = await store.CreateAutomaticSessionAsync(request, eligible, token).ConfigureAwait(false);
+            if (receipt.Session.Authority.SessionId != request.SessionId)
+            { throw new InvalidDataException("The creation receipt belongs to a different session."); }
+            receipt.Permission.Validate(receipt.Session.Authority);
+            return receipt;
+        }, token, activityLinks: activityLinks);
 
     internal Task<SessionWorkspaceEntry> SetAutomaticNameAsync(SessionWorkspaceEntry expected, SessionName name,
         SessionNameSource source, string? prompt, Core.Conversation.ConversationMessage? answer,
@@ -231,14 +242,25 @@ public sealed partial class SessionWorkspaceService(
         }
     }
 
+    internal Task<bool> HasExplicitLifecycleHoldAsync(SessionWorkspaceEntry target, CancellationToken token, bool forDeletion = false) =>
+        ReadAsync(() => store.HasExplicitLifecycleHoldAsync(target, token, forDeletion), token);
+
     public async Task<WorkSessionAuthorization> ChangeLifecycleAsync(HostId<SessionIdentity> session,
         HostRevision expectedGeneration, bool active, RequestOrigin origin, CancellationToken token)
     {
+        var current = CaptureLifecycleInput?.Invoke(new(session, expectedGeneration, !active));
         var result = await ControlAsync(session, origin,
-            (request, eligible) => store.ChangeIdleLifecycleAsync(request, expectedGeneration, active, eligible, token), token).ConfigureAwait(false);
+            (request, eligible) => store.ChangeIdleLifecycleAsync(request, expectedGeneration, active, eligible, token), token,
+            current).ConfigureAwait(false);
         InvalidateWorkOverview(session);
-        SessionLifecycleChanged?.Invoke(session);
+        NotifyLifecycleChanged(session, result);
         return result;
+    }
+
+    private void NotifyLifecycleChanged(HostId<SessionIdentity> session, WorkSessionAuthorization? successor)
+    {
+        LifecyclePresentationChanged?.Invoke(session, successor);
+        SessionLifecycleChanged?.Invoke(session);
     }
 
     internal Task<MemoryCommandResult> ExecuteMemoryControlAsync(HostId<SessionIdentity> session, RequestOrigin origin,

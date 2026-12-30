@@ -59,13 +59,15 @@ internal sealed partial class SessionsViewModel
     public IReadOnlyList<McpServerConfigurationSummary> McpServers => HasCurrentMcpOptions ? mcpServers : [];
     public IReadOnlyList<McpAccountChoice> McpAccounts => HasCurrentMcpOptions ? mcpAccounts : [];
     public bool IsMcpActive => mcpCancellation is not null;
-    public bool NeedsMcpAccounts => SelectedMcpServer?.Transport is "http" && McpAccounts.Count == 0;
+    public bool NeedsMcpAccounts => SelectedMcpServer?.IsHttps == true && McpAccounts.Count == 0;
     public bool CanChooseMcpAction => SelectedMcpServer?.Transport is "stdio"
         || SelectedMcpServer?.Transport is "http" && SelectedMcpAccount is not null;
     public string McpOptionsHint => mcpOptionsIssue ?? (SelectedMcpServer?.Transport switch
     {
         "stdio" => "This server runs a program on your PC without a sandbox. Review the program and its access before you allow it.",
-        "http" => "An online server needs a separate account for its HTTPS address. Choosing an account doesn't connect.",
+        "http" when SelectedMcpServer?.IsHttps != true => "Kora requires HTTPS. Choose a server with a secure address.",
+        "http" when NeedsMcpAccounts => "Choose Show access to see how to connect. To check access or sign in, open Customizations > MCP Servers.",
+        "http" => "Choose how to access this server, then choose an action. Choosing access doesn't connect.",
         _ => "Choose an included MCP server. Choosing a server doesn't connect or run a tool.",
     });
     public string McpResultText => HasCurrentMcpOptions && mcpResult is { } result
@@ -181,17 +183,17 @@ internal sealed partial class SessionsViewModel
     private async Task LoadMcpAccountsAsync(Func<bool> live)
     {
         var current = CaptureMcpSelection();
-        const string unavailable = "No account is available for this HTTPS connection. Choose another server or close Tools. Nothing connected.";
+        const string unavailable = "No access is ready for this server. In Customizations > MCP Servers, choose Check access or Sign in.";
         IReadOnlyList<McpAccountChoice> accounts;
-        try { accounts = await conversation!.ReadMcpAccountsAsync(lifetime.Token); }
+        try { accounts = await conversation!.ReadMcpAccountsAsync(lifetime.Token, SelectedMcpServer?.Id); }
         catch (Exception exception) when (exception is InvalidOperationException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
             if (!live() || !current()) { throw new OperationCanceledException("The account request is no longer current.", exception); }
-            throw new McpOptionsException("Couldn't load accounts for HTTPS. Choose another server or close Tools. Nothing connected.", exception);
+            throw new McpOptionsException("Couldn't read saved HTTPS access. Check the server in Customizations > MCP Servers. Nothing connected.", exception);
         }
         if (!live() || !current()) { return; }
         mcpAccounts = accounts;
-        mcpOptionsIssue = accounts.Count == 0 ? unavailable : null;
+        mcpOptionsIssue = McpAccounts.Count == 0 ? unavailable : null;
         OnPropertyChanged(nameof(McpAccounts));
         NotifyMcpChoices();
     }

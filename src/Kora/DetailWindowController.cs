@@ -181,7 +181,8 @@ public sealed partial class DetailWindowController : IDisposable
             result = PublishContent(content, owner, prepared, result, activateOnly, () => acknowledged = true);
             if (!acknowledged) { throw new InvalidOperationException(result); }
             conversationValidation?.Start();
-            return result;
+            return prepared.State.RenderState == DetailRenderState.SourceFallback
+                ? prepared.Document.Status : string.Empty;
         }
         catch (Exception exception)
         {
@@ -496,12 +497,12 @@ public sealed partial class DetailWindowController : IDisposable
             viewModel?.LogSettingsFeedbackFailure(exception);
             var epoch = sourceEpoch;
             SettingsFeedbackActions? feedback = null;
-            feedback = new([new(ResponseActionKind.OpenSettings, "Check Reading text size",
+            feedback = new([new(ResponseActionKind.OpenSettings, "Check App text size",
                 "settings.appearance.theme-and-reading.reader-text-scale")],
                 () => !disposed && epoch == sourceEpoch && CanAccess(content)
                     && ReferenceEquals(OpenFailureFeedback, feedback));
             OpenFailureFeedback = feedback;
-            return "Details cannot open because the native controls or reading text size could not be confirmed. No viewer or private displayed content was kept. Check Reading text size and reopen the current source.";
+            return "Details cannot open because the native controls or app text size could not be confirmed. No viewer or private displayed content was kept. Check App text size and reopen the current source.";
         }
         if (!CanAccess(content) || state.Generation != generation || state.Content is null)
         {

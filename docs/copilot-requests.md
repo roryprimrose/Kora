@@ -23,12 +23,14 @@ Kora looks only in the two places winget installs it
 (`%LocalAppData%\GitHubCopilotCLI\copilot.exe`, then the winget portable package
 folder). It never searches PATH, uses environment overrides or asks you for a
 path. Kora runs the CLI only when it is signed by **GitHub, Inc.** and is
-version **1.0.114** or later in 1.x,
+version **1.0.129** or later in 1.x,
 and checks both again after installing or updating. A CLI that isn't signed by
 GitHub, or isn't a 1.x release, is never run, even to update it; reinstall it with
 `winget install GitHub.Copilot`. Discovery reads the file and its signature
 without running it. Installing or
-updating doesn't sign in or send anything.
+updating doesn't sign in or send anything. Updating the CLI also changes the
+version available to other apps that use that installation. A supported version
+is required but doesn't guarantee that Copilot will answer.
 
 ## Sign in with GitHub
 
@@ -88,7 +90,17 @@ The exact command `sign in settings.providers.default-service` (typed or spoken)
 this window for the desired service; every sign-in step still needs your clicks.
 ## Hosted sends are automatic
 
-Choosing Copilot in Settings is the decision to send. Kora transmits each final
+When you submit a Copilot request, Kora may first check GitHub's service
+information and model list using your selected account. These checks don't
+send your message, conversation history, files or tool results. Kora checks
+the actual model request separately before sending it.
+
+If Kora says it couldn't start a GitHub Copilot session, the message wasn't sent to the model. Check the CLI and your sign-in under **Settings > Models > GitHub Copilot**. You can also choose a different model in the chat.
+
+If Kora can't confirm a reply, the model may have received the message. Check the [conversation and waiting messages](sessions-window.md#when-a-message-has-no-reply) before considering a new request. Resuming a paused queue doesn't resend the failed message.
+
+When you choose Copilot and send a message, GitHub may route it to the
+Copilot service for your signed-in account's plan. Kora transmits each final
 request automatically, without a byte-review window, at every session permission
 level. The host still captures and bounds the final bytes and checks the exact
 destination, account/model and session for each send, including a subsequent

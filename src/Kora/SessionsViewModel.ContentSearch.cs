@@ -15,6 +15,7 @@ internal sealed partial class SessionsViewModel
     private readonly SemaphoreSlim contentReader = new(1, 1);
     private string contentQuery = string.Empty;
     private ImmutableArray<ContentSessionMatch> contentSessions = [];
+    private SessionWorkspaceEntry? selectedTitleResult;
     private ImmutableArray<ContentOccurrence> contentOccurrences = [];
     private int contentOrdinal = -1;
     private long contentEpoch;
@@ -43,6 +44,7 @@ internal sealed partial class SessionsViewModel
         set
         {
             if (!CanEditContentQuery || string.Equals(value, ContentQuery, StringComparison.Ordinal)) { return; }
+            if (rowDeleteTarget is not null) { CancelSidebarLifecycleReviews(); }
             RetireContentSearch();
             contentSearchUsed = true;
             contentControl = access.ControlRevision;
@@ -67,7 +69,8 @@ internal sealed partial class SessionsViewModel
         && contentOccurrences[contentOrdinal].Target == selected ? contentOccurrences[contentOrdinal] : null;
     public string ContentMatchPosition => SelectedContentOccurrence is null ? string.Empty
         : $"Match {contentOrdinal + 1} of {contentOccurrences.Length}";
-    public SessionWorkspaceEntry? SelectedListSession => HasContentSearch ? SelectedContentOccurrence?.Target : selected;
+    public SessionWorkspaceEntry? SelectedListSession => HasContentSearch
+        ? SelectedContentOccurrence?.Target ?? selectedTitleResult : selected;
     public bool CanPreviousContentMatch => SelectedContentOccurrence is not null && !contentOpening && contentOrdinal > 0;
     public bool CanNextContentMatch => SelectedContentOccurrence is not null && !contentOpening
         && contentOrdinal + 1 < contentOccurrences.Length;
@@ -89,6 +92,7 @@ internal sealed partial class SessionsViewModel
         contentCancellation?.Cancel();
         contentNavigationCancellation?.Cancel();
         contentSessions = [];
+        selectedTitleResult = null;
         contentOccurrences = [];
         contentOrdinal = -1;
         ClearLocatedCommand(keepVisible: !closed && access.CanInspect && contentControl == access.ControlRevision
@@ -118,7 +122,7 @@ internal sealed partial class SessionsViewModel
             try
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(150), contentSearchTime ?? TimeProvider.System, cancellation.Token);
-                var lexical = new SessionHistorySearch(query);
+                var search = new SessionContentSearch(query);
                 SessionListSearchCursor? cursor = null;
                 do
                 {
@@ -130,9 +134,10 @@ internal sealed partial class SessionsViewModel
                     { throw new InvalidDataException("Content search metadata did not advance."); }
                     foreach (var target in page.Records)
                     {
-                        var first = await FindContentSessionAsync(target, query, lexical, Live, cancellation.Token);
+                        var first = await FindContentSessionAsync(target, search, Live, cancellation.Token);
                         RequireContentCurrent(Live, cancellation.Token);
-                        if (first is not null)
+                        if (first is not null || target.Metadata is { } metadata
+                            && search.MatchesText(metadata.Name.Value, cancellation.Token))
                         {
                             contentSessions = contentSessions.Add(new(target, first));
                             NotifyContentSearch();
@@ -178,20 +183,20 @@ internal sealed partial class SessionsViewModel
         if (!live()) { throw new OperationCanceledException("Private content search was retired."); }
     }
 
-    private async Task<ContentStamp?> FindContentSessionAsync(SessionWorkspaceEntry target, string query,
-        SessionHistorySearch lexical, Func<bool> live, CancellationToken token)
+    private async Task<ContentStamp?> FindContentSessionAsync(SessionWorkspaceEntry target, SessionContentSearch search,
+        Func<bool> live, CancellationToken token)
     {
-        var user = await ReadContentAsync(cancel => conversation!.SearchAsync(target.Authority.SessionId,
-            query, null, 1, cancel, ConversationSearchRole.USER), token);
+        var user = await ReadContentAsync(cancel => conversation!.SearchContentAsync(target.Authority.SessionId,
+            search, null, 1, ConversationSearchRole.USER, cancel), token);
         RequireContentCurrent(live, token);
         if (user.Session != target.Authority) { throw new ConversationSnapshotChangedException(); }
         ContentStamp? first = user.Messages.IsEmpty ? null : ContentStamp.From(user.Messages[0], ContentField.User,
             user.Ceiling, user.HeadRevision);
         if (first is null && user.Ceiling > 0)
         {
-            var assistant = await ReadContentAsync(cancel => conversation!.SearchAsync(target.Authority.SessionId,
-                query, ContentCursor(target, query, ConversationSearchRole.ASSISTANT, user.Ceiling, user.HeadRevision),
-                1, cancel, ConversationSearchRole.ASSISTANT), token);
+            var assistant = await ReadContentAsync(cancel => conversation!.SearchContentAsync(target.Authority.SessionId,
+                search, ContentCursor(target, search, ConversationSearchRole.ASSISTANT, user.Ceiling, user.HeadRevision),
+                1, ConversationSearchRole.ASSISTANT, cancel), token);
             RequireContentCurrent(live, token);
             if (assistant.Session != target.Authority || assistant.Ceiling != user.Ceiling || assistant.HeadRevision != user.HeadRevision)
             { throw new ConversationSnapshotChangedException(); }
@@ -211,7 +216,7 @@ internal sealed partial class SessionsViewModel
                     if (entry.AfterMessageSequence > user.Ceiling) { throw new ConversationSnapshotChangedException(); }
                     foreach (var field in CommandFields)
                     {
-                        if (lexical.MatchesText(CommandText(entry, field), token))
+                        if (search.MatchesText(CommandText(entry, field), token))
                         { found ??= ContentStamp.From(entry, field, user.Ceiling, user.HeadRevision); }
                     }
                 }
@@ -223,10 +228,10 @@ internal sealed partial class SessionsViewModel
         return first;
     }
 
-    private static ConversationSearchCursor? ContentCursor(SessionWorkspaceEntry target, string query,
+    private static ConversationSearchCursor? ContentCursor(SessionWorkspaceEntry target, SessionContentSearch search,
         ConversationSearchRole role, long ceiling, long head) => ceiling == 0 ? null
         : new(new(target.Authority.SessionId, target.Authority.Generation, ceiling, 0, head),
-            new ConversationSearch(query, role).Digest, role);
+            new ConversationSearch(role, search).Digest, role);
 
     private async Task ValidateContentTargetAsync(SessionWorkspaceEntry target, Func<bool> live, CancellationToken token)
     {
@@ -265,15 +270,27 @@ internal sealed partial class SessionsViewModel
             new(Guid.NewGuid()), RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Request);
         try
         {
-            var occurrences = await ReadContentOccurrencesAsync(match, Live, cancellation.Token);
+            ImmutableArray<ContentOccurrence> occurrences = [];
+            if (match.First is { } first)
+            { occurrences = await ReadContentOccurrencesAsync(target, first, Live, cancellation.Token); }
+            else { await ValidateContentTargetAsync(target, Live, cancellation.Token); }
             RequireContentCurrent(Live, cancellation.Token);
             await contentReader.WaitAsync(cancellation.Token);
-            try { await SelectExactAsync(target.Authority.SessionId, Live, cancellation.Token); }
+            try
+            {
+                await SelectExactAsync(target.Authority.SessionId, Live, cancellation.Token, expected: target);
+                RequireContentCurrent(Live, cancellation.Token);
+                if (selected != target) { throw new ConversationSnapshotChangedException(); }
+                if (match.First is null)
+                {
+                    await ReadConversationAsync(admitted: Live, repairTitle: false);
+                    RequireContentCurrent(Live, cancellation.Token);
+                    selectedTitleResult = target;
+                }
+            }
             finally { contentReader.Release(); }
-            RequireContentCurrent(Live, cancellation.Token);
-            if (selected != target || occurrences.IsEmpty) { throw new ConversationSnapshotChangedException(); }
             contentOccurrences = occurrences;
-            await PlaceContentOccurrenceAsync(0, Live, cancellation.Token);
+            if (!occurrences.IsEmpty) { await PlaceContentOccurrenceAsync(0, Live, cancellation.Token); }
             activity.Complete(HostOperationOutcome.Completed);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -289,31 +306,29 @@ internal sealed partial class SessionsViewModel
         }
     }
 
-    private async Task<ImmutableArray<ContentOccurrence>> ReadContentOccurrencesAsync(ContentSessionMatch match,
+    private async Task<ImmutableArray<ContentOccurrence>> ReadContentOccurrencesAsync(SessionWorkspaceEntry target, ContentStamp first,
         Func<bool> live, CancellationToken token)
     {
-        var target = match.Target;
-        var query = contentQuery;
-        var lexical = new SessionHistorySearch(query);
+        var search = new SessionContentSearch(contentQuery);
         var results = new List<ContentOccurrence>();
         foreach (var role in new[] { ConversationSearchRole.USER, ConversationSearchRole.ASSISTANT })
         {
-            if (match.First.Ceiling == 0) { continue; }
-            var cursor = ContentCursor(target, query, role, match.First.Ceiling, match.First.HeadRevision);
+            if (first.Ceiling == 0) { continue; }
+            var cursor = ContentCursor(target, search, role, first.Ceiling, first.HeadRevision);
             do
             {
-                var page = await ReadContentAsync(cancel => conversation!.SearchAsync(target.Authority.SessionId,
-                    query, cursor, 25, cancel, role), token);
+                var page = await ReadContentAsync(cancel => conversation!.SearchContentAsync(target.Authority.SessionId,
+                    search, cursor, 25, role, cancel), token);
                 RequireContentCurrent(live, token);
-                if (page.Session != target.Authority || page.Ceiling != match.First.Ceiling
-                    || page.HeadRevision != match.First.HeadRevision
+                if (page.Session != target.Authority || page.Ceiling != first.Ceiling
+                    || page.HeadRevision != first.HeadRevision
                     || page.Next is { } next && cursor is { } previous && next.Conversation.After <= previous.Conversation.After)
                 { throw new ConversationSnapshotChangedException(); }
                 foreach (var message in page.Messages)
                 {
                     var field = role == ConversationSearchRole.USER ? ContentField.User : ContentField.Assistant;
                     var text = field == ContentField.User ? message.Body : message.AssistantResponse!.Body;
-                    results.AddRange(lexical.FindTextMatches(text, token).Select(span =>
+                    results.AddRange(search.FindTextMatches(text, token).Select(span =>
                         new ContentOccurrence(target, message, null, field, span, page.Ceiling, page.HeadRevision)));
                 }
                 cursor = page.Next;
@@ -327,11 +342,11 @@ internal sealed partial class SessionsViewModel
             foreach (var entry in commands)
             {
                 ValidateContentEntry(target, entry, token);
-                if (entry.AfterMessageSequence > match.First.Ceiling) { throw new ConversationSnapshotChangedException(); }
+                if (entry.AfterMessageSequence > first.Ceiling) { throw new ConversationSnapshotChangedException(); }
                 foreach (var field in CommandFields)
                 {
-                    found.AddRange(lexical.FindTextMatches(CommandText(entry, field), token).Select(span =>
-                        new ContentOccurrence(target, null, entry, field, span, match.First.Ceiling, match.First.HeadRevision)));
+                    found.AddRange(search.FindTextMatches(CommandText(entry, field), token).Select(span =>
+                        new ContentOccurrence(target, null, entry, field, span, first.Ceiling, first.HeadRevision)));
                 }
             }
             return found;
@@ -339,7 +354,7 @@ internal sealed partial class SessionsViewModel
         RequireContentCurrent(live, token);
         results.AddRange(commandOccurrences);
         await ValidateContentTargetAsync(target, live, token);
-        if (!results.Any(occurrence => occurrence.Stamp == match.First))
+        if (!results.Any(occurrence => occurrence.Stamp == first))
         { throw new ConversationSnapshotChangedException(); }
         return [.. results.OrderBy(row => row.Message?.Sequence ?? row.Command!.AfterMessageSequence)
             .ThenBy(row => row.Command is null ? 0 : 1).ThenBy(row => row.Command?.Sequence ?? 0)
@@ -467,6 +482,7 @@ internal sealed partial class SessionsViewModel
         if (!closed && contentEpoch == epoch)
         {
             RevokeLocatedContent(target.Authority.SessionId);
+            selectedTitleResult = null;
             contentOccurrences = [];
             contentOrdinal = -1;
             contentSessions = [];
@@ -541,6 +557,7 @@ internal sealed partial class SessionsViewModel
 
     private void NotifyContentSearch()
     {
+        if (selectedTitleResult != selected) { selectedTitleResult = null; }
         if (!contentOccurrences.IsEmpty && contentOccurrences[0].Target != selected)
         {
             contentOccurrences = [];
@@ -554,6 +571,8 @@ internal sealed partial class SessionsViewModel
             contentQuery = string.Empty;
             if (hadSearch && !closed)
             { contentSearchStatus = "Private access changed, so the search was cleared. Enter your search again when sessions are available."; }
+            // The cleared search now belongs to the current access, so later notifications don't retire it again.
+            if (!closed && access.CanInspect) { contentControl = access.ControlRevision; }
         }
         var previous = notifying;
         notifying = true;
@@ -562,7 +581,7 @@ internal sealed partial class SessionsViewModel
             foreach (var name in new[] { nameof(ContentQuery), nameof(ContentQueryInvalid), nameof(HasContentSearch),
                 nameof(CanEditContentQuery), nameof(CanFilterContentSessions), nameof(ContentSearchStatus), nameof(CanCancelContentSearch), nameof(Sessions),
                 nameof(SelectedContentOccurrence), nameof(SelectedListSession), nameof(ContentMatchPosition), nameof(CanPreviousContentMatch), nameof(CanNextContentMatch),
-                nameof(CanNext), nameof(DisplayedConversationMessages), nameof(HasDisplayedConversationContent), nameof(LeadingKoraEntries) })
+                nameof(HasNextSessionsPage), nameof(CanNext), nameof(DisplayedConversationMessages), nameof(HasDisplayedConversationContent), nameof(LeadingKoraEntries) })
             { OnPropertyChanged(name); }
         }
         finally { notifying = previous; }
@@ -577,7 +596,7 @@ internal sealed partial class SessionsViewModel
         internal static ContentStamp From(KoraConversationEntry entry, ContentField field, long ceiling, long head) =>
             new(entry.Request, entry.Generation, entry.Sequence, 1, field, ceiling, head);
     }
-    private sealed record ContentSessionMatch(SessionWorkspaceEntry Target, ContentStamp First);
+    private sealed record ContentSessionMatch(SessionWorkspaceEntry Target, ContentStamp? First);
     internal sealed record ContentOccurrence(SessionWorkspaceEntry Target, ConversationMessage? Message,
         KoraConversationEntry? Command, ContentField Field, SessionHistorySearch.TextMatch Span, long Ceiling, long HeadRevision)
     {

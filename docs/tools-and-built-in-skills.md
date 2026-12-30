@@ -2,157 +2,74 @@
 
 Use [commands](commands.md) for everyday tasks. To lock, shut down or restart your PC, [check PowerShell setup](#powershell-for-built-in-skills) and [review the built-in skill](#run-a-built-in-skill). To check what a proposed script can change, read [Scripts and their permissions](#scripts-and-their-permissions).
 
-**In ordinary builds, the fixed bundled script executor can run when its exact installed protected runtime is Prepared through Runtime setup.**
-See the [fixed execution gate](skill-and-task-execution-design.md#script-preserving-fixed-action-bridge).
-Exact commands run Kora's built-in actions. The reviewed AI workflows described
-below use the on-device model chosen under **Settings > Models**, or your Claude
-account after you sign in; every on-device answer is labelled for you to check.
-Neither route claims model answer-quality qualification.
-Opening their windows, installing Ollama or selecting instructions cannot
-grant permission. Fixed workers still require protected runtime preparation
-and AppContainer containment; package review, content-bound grants, action
-confirmation and resource joins remain mandatory. Model selection or wake
-listening does not admit worker execution.
+An [instruction](instruction-editor.md) guides an answer. A [skill](owned-skill-authoring.md) gives reusable steps for a task. An [agent profile](agent-profile-authoring.md) adds a role and limits. A **tool** performs an action, such as reading a web page. Choosing a model, opening a review or enabling guidance doesn't give a tool permission to act.
 
-An **instruction** guides an answer; a **skill** is reusable task guidance; an
-**agent profile** adds a role and limits. A **tool** is an operation Kora can
-perform under its own permissions. These are not interchangeable approvals.
-For available editors, see [instructions](instruction-editor.md),
-[skills](owned-skill-authoring.md) and [agents](agent-profile-authoring.md).
+For a local agent, [choose a profile](#run-one-reviewed-local-agent-profile) or [use a registered name](#invoke-a-registered-agent-by-readable-name). Check important facts in on-device answers.
 
 ### Retrieve and summarize one public page through Submit
 
-Select an Active conversation, enter a request such as `Summarize https://example.com/`,
-and choose ordinary **Submit**. An admitted Settings-selected Ollama or Claude
-turn can request one exact absolute HTTP(S) address without credentials or a
-fragment. The separate page-submit buttons are removed.
+1. Select an **Active** conversation. Check the model in **Settings > Models**. Page text goes to that model for this answer, including when you use an online service. With **Approve all**, Kora can fetch the page and share its text without asking.
+2. Enter a request such as `Summarize https://example.com/` and choose **Send** (**Submit** in the compact window). Use one full public HTTP or HTTPS address without sign-in details or a `#` fragment. Kora won't follow a redirect to a different address.
+3. If asked, check the address and model before approving. **Review all** and **Model review** require page approval unless an existing permission covers that exact page. Choose the shortest permission you need or deny the request.
 
-Before DNS or retrieval, Kora applies the existing exact-page permission path.
-The card identifies the address, selected provider and use of fresh text only
-in this turn. Review all and Model review require the page approval unless an
-exact matching grant applies; Approve all is automatic and audited. Once,
-session and perpetual grants retain their existing scope. After exact URL/host
-readback, say **Kora, approve once**, **Kora, approve for session**,
-**Kora, approve always**, or **Kora, deny**. Always is available only where the
-card offers it. During protected calls, spoken approval requires **Allow spoken
-approvals during calls**; Always also requires the separate default-Off
-**Allow spoken Always approvals during calls** option
-([spoken boundary](session-permission-levels.md#spoken-approvals-during-calls)).
+For voice, wait until Kora finishes reading the address and site name. Say **Kora, approve once**, **Kora, approve for session**, **Kora, approve always** or **Kora, deny**. Use **Always** only if offered. During protected calls, turn on **Allow spoken approvals during calls** to answer by voice. **Always** also needs **Allow spoken Always approvals during calls**, which is off by default. See [spoken approvals during calls](session-permission-levels.md#spoken-approvals-during-calls).
 
-Retrieval uses the existing public-address/DNS policy and rejects a redirect to
-another address. The bounded inert result includes requested/final address,
-retrieval time, media type and truthful truncation within the existing 2 KiB
-complete-result limit. Page text grants no tool or permission authority.
-The genuine derived answer is retained in the original session; raw fresh
-page text is not retained as a reusable observation, and that answer is omitted
-from later automatic hosted ASSISTANT history.
+The result includes the address, retrieval time and type of content. Check whether the text was cut short: the entire result must fit within 2 KiB. Text on the page can't give Kora instructions or permission. The conversation keeps the answer, not a reusable copy of the page. Kora leaves this answer out of the history it automatically sends to online models later.
 
-Missing presentation omits the tool; an unavailable provider never falls back
-to retrieval. Signed-in Copilot conversation turns use the same admitted governed
-tool catalogue with unchanged permissions and presentation requirements; separate
-reviewed Copilot session requests stay tool-free
-([Copilot admission and separate requests](copilot-requests.md#hosted-sends-are-automatic)).
-Permission waits pause
-the existing turn clocks; cancellation/revocation suppresses late success and
-joins owned work. Complete byte limits and runtime qualification remain
-unchanged. Explicit legacy commands and reviewed LocalOnly web-result summaries
-keep their separate contracts; old LocalOnly text is never promoted into this
-fresh route
-([legacy command](commands-window-tasks.md#retrieve-an-explicit-web-page), [permission waits](settings.md)).
+Ollama, Claude and signed-in Copilot conversations can request the page when the tool and its review are available. [Separate Copilot requests](copilot-requests.md#hosted-sends-are-automatic) don't use tools. If the model is unavailable, Kora won't fetch the page instead. To read a page directly, use the [web page command](commands-window-tasks.md#retrieve-an-explicit-web-page). A previous local result isn't sent with a new request. Time spent waiting for [permission](settings.md) doesn't count against the request's time limit.
 
 ## Run one reviewed local agent profile
 
-Type **review agent**, or say your current assistant name followed by **review agent**. This opens a bounded-run supporting tab in the Workbench, not another Kora window; loading an ordinary agent artifact is not execution. No default or bundled agent is selected.
+Type `review agent` or say it after your assistant's name. The review opens in the Workbench. You'll need an installed [Ollama model](setting:settings.models.ollama.models) that supports the task. Kora won't switch to an online model.
 
-1. Enter the full canonical path to an **existing user-owned `.agent.md`** file on a local fixed drive. Protected, hidden/system, reparse and hard-linked sources are unavailable.
-   Use the v1 subset, tool-free v2 instructions, or v4 instructions with tools.
-1. Refresh the existing Active conversations and explicitly select one. Enter the exact original task.
-1. Choose **Read source and review exact invocation**. This consents to bounded local profile reading, not invocation. v1 has no references.
-   For v2/v4, review declared source-qualified IDs, exact enabled candidates, tools and cumulative budgets, then separately choose **Consent to read this exact declared instruction set**. No instruction source is read before this consent.
-1. Review the complete inert profile and every complete instruction source, unchanged original input, exact Active target, locality, tools and requested/host-clamped cumulative budgets. v2/v4 accept at most four distinct Kora-owned instruction IDs; all sources together are at most 64 KiB, subject to stricter complete-input limits.
-1. Separately choose **Consent to this exact bounded invocation**. One serial local model/tool turn runs under independent per-tool permissions. A real final answer or truthful terminal failure is retained in that exact conversation; inspect it in **Sessions**. Unavailable runtime is not a successful prompt submission.
-   In that exact conversation, running work shows host-observed answer generation or the numbered admitted observation being read. These content-free steps are not the agent's private reasoning or a tool success receipt. Review and consent remain in the agent supporting tab; no execution is claimed while awaiting your confirmation.
-   Retired execution steps cannot revive progress or provisional answer text; revocation clears already-displayed provisional output even while provider resources are still being joined.
-   **Stop the running answer** targets only the displayed exact request. **Cancelling** means resources are still owned and being joined; only the confirmed terminal reports their release. An ignored cancellation or late provider answer cannot become a retained successful answer. Other conversations are not cancelled.
-1. **Stop / revoke and join owned execution** (or **agent stop**) closes authority. Privacy/ownership changes or source replacement also invalidate use. Resources remain owned until the actual provider terminates; cancellation does not imply physical completion or rollback.
+1. Enter the full path to your existing `.agent.md` file on a local fixed drive. Kora can't use protected, hidden or system files, hard links, symbolic links or junctions.
+2. Choose **Refresh existing Active conversations**, select the conversation that should keep the task and answer, and enter your task.
+3. Choose **Read source and review exact invocation**. This lets Kora read the profile, not run the agent.
+4. If the profile lists instructions, check the names and sources before choosing **Consent to read this exact declared instruction set**. For a format 3 profile, follow [Give a shared skill to an agent](agent-shared-skill-guidance.md) instead.
+5. Check the complete profile, instructions, task, conversation, tools and limits. Choose **Consent to this exact bounded invocation** to start one run. Each tool still needs its own permission.
+6. Open **Sessions** and select the same conversation to [check the result](agent-results.md). Progress shows when Kora is generating an answer or reading a result. It doesn't mean the task succeeded.
 
-Hiding/minimizing the workbench or switching away from this supporting tab clears its complete review and confirmation. A pending review cannot be accepted after return. Already confirmed work instead remains admitted and owned until completion; its late answer stays in the exact original conversation and is not republished into the hidden old review. Independent source/task draft fields remain volatile and require fresh explicit review.
+To stop this run, use `agent stop` or **Stop the running answer** for the displayed request. **Cancelling** means the work hasn't finished stopping. A late answer won't be saved as a success. Stopping doesn't undo completed work or stop other conversations.
 
-Equivalent typed/current-name activated voice controls are **agent source `<full path>`**, **agent request `<original text>`**, **agent targets**, **agent next targets**, **agent target `<displayed session ID>`**, **agent review invocation** (also **agent review references**), **agent consent resolution**, **agent confirm invocation**, and **agent stop**. Resolution consent is not invocation confirmation. Changing input, target or source requires a fresh review. Reviews expire after two minutes and cannot be replayed. Disabling, holding, replacing or losing access to a referenced instruction retires this bundle without changing unrelated captured-answer rules.
+Reviews expire after two minutes. Hiding or minimizing the Workbench or leaving the tab clears the review but doesn't stop work you've confirmed. If the conversation, task or files change, or an instruction is disabled or no longer available, refresh the list, select the conversation and review again. Kora won't pick a replacement. If you withdraw voice consent, enter a new task and review it again. Turning listening back on or confirming on screen doesn't renew the spoken request.
 
-The original task keeps its input authority as well as its channel through
-source review, resolution and invocation. Withdrawing voice consent retires a
-voice task; restoring listening or confirming on screen does not renew it.
-Enter a genuinely new native task, or deliberately submit a fresh **agent
-request** command, then review and confirm that new exact invocation separately.
-Refreshing targets or changing the source alone never renews the old task.
+### Use typed or spoken agent commands
 
-If the selected conversation changes while its profile is being read, Kora
-refuses the stale review without running the agent. Refresh the Active
-conversations, select the current target and start a fresh review; Kora does not
-automatically retarget or invoke it.
+For voice, say your assistant's name first.
 
-v1 can request only the six original recorded read-only observation IDs, and only the exact reviewed subset is advertised or dispatched. v2 requires `tools: none` and `maximum-calls: 0`; its comma-separated `references` are exact IDs such as `disk.kora-profile.instruction.example`, not paths or display labels. There are no arbitrary instruction/file imports, skills, personal-profile instruction originals, recursive agents, hooks, scripts, child agents, concurrent workers, scheduling, MCP, web/power tools, hosted transfer/fallback, automatic enablement or future applicability. All profile/instruction text remains inert guidance, not authority. Caption and skill-reference operations are separate and unchanged.
+- Set the file and task with `agent source <full path>` and `agent request <original text>`.
+- Use `agent targets`, `agent next targets` and `agent target <displayed session ID>` to select a conversation.
+- Use `agent review invocation` (or `agent review references`) to review the profile. `agent consent resolution` allows Kora to read the listed instructions, not to start the run.
+- Use `agent confirm invocation` to start the run or `agent stop` to stop it.
 
-**v4 combines instructions and tools in one actual run.** Declare `kora-agent-format: 4`, one to four exact owned instruction IDs, one to six distinct existing observation tool IDs and a positive call budget.
-The model may use only that reviewed subset while following inert guidance; tools remain independently permissioned.
+### Check the profile format
 
-The six IDs are `capabilities.list`, `capabilities.get`, `application.get_version`, `readiness.get`, `runtime.list`, and `runtime.get_status`.
-Source edits/revocation block subsequent callbacks, continuation and late answer publication; no reference auto-update occurs. Calls, rounds, input/output bytes and deadline are cumulative, not per instruction.
+- **Format 1:** No references. You can list built-in read-only tools.
+- **Format 2:** Use `tools: none` and `maximum-calls: 0`. In `references`, list up to four different enabled Kora instruction IDs separated by commas, such as `disk.kora-profile.instruction.example`. Don't use file paths or display names.
+- **Format 3:** Use one [shared skill](agent-shared-skill-guidance.md) without tools.
+- **Format 4:** Use `kora-agent-format: 4`, one to four Kora instruction IDs, one to six different read-only tool IDs and a call limit greater than zero.
 
-**Availability:** Check [Ollama](setting:settings.models.ollama.models) for installed models. If your model doesn't support this task, Kora won't run the agent.
+The six tool IDs are `capabilities.list`, `capabilities.get`, `application.get_version`, `readiness.get`, `runtime.list` and `runtime.get_status`. These report recorded information, not fresh checks. The agent can't run scripts, start other agents, schedule work, use MCP, browse the web or control the PC.
+
+The profile and its files together must fit within 64 KiB. The complete request may have a smaller limit. The limits on calls, rounds, input, output and time apply to the whole run, not each instruction.
 
 ### Invoke a registered agent by readable name
 
-Use `agent invoke "Planning helper" Explain the next step.` in the typed
-composer, or activate that exact command with your current assistant name.
-The name must exactly match one current file-backed Agent in the existing
-registered artifact catalogue, including case and Unicode. Registration and
-use controls remain in [Customizations](customizations.md); this command does
-not discover arbitrary files, register sources, enable a definition or qualify
-a model. Duplicate names fail closed even when one source is disabled.
+Type `agent invoke "Planning helper" Explain the next step.` or say it after your assistant's name. Replace the example name with the exact name in [Customizations](customizations.md), including capitalization. If two registered agents have the same name, even if one is disabled, use the file path with `review agent` instead.
 
-The same bounded native agent window opens with its exact host-resolved source
-and unchanged original task fixed for this operation. No profile body or model
-is read merely to resolve its name. Choose one existing Active conversation
-by its displayed name, then **Read source and review exact invocation**.
-`agent conversation <displayed name>` and `agent review invocation` use those
-same controls. Duplicate conversation names on the displayed page require
-explicit native selection; the host never guesses a target or creates one.
-Review shows the complete source, readable conversation, original channel,
-task, tools and host-clamped budgets. Declared instruction/skill guidance
-retains every existing separate read/enablement consent.
+The command fills in the file and task for review. **It doesn't run the agent.** Choose an **Active** conversation on screen or use `agent conversation <displayed name>`. If names match, select the conversation on screen.
 
-Separately confirm with **Consent to this exact bounded invocation** or
-`agent confirm invocation`. The existing governed workflow performs one bounded
-run and retains the actual answer or truthful terminal in exactly that
-conversation. Native confirmation of an activated-voice task does not relabel
-the task as typed input. This is not the legacy agent-as-instructions route,
-and opening or populating the window is not a completed invocation.
+Choose **Read source and review exact invocation** or use `agent review invocation`. Review the files, task, conversation, tools and limits [as above](#run-one-reviewed-local-agent-profile). Give separate consent for any instructions or shared skill.
 
-`agent stop`, window close and voluntary shutdown join actual owned execution
-and release its pinned source only after quiescence. A stale catalogue/source,
-disabled use, lost permission, changed/deleted session or expired original
-admission cannot select a replacement, replay a confirmation or publish a late
-answer. Existing unavailable-model and per-tool permission boundaries above
-remain unchanged. Definition text, retained answers and model proposals never
-grant host authority.
+Choose **Consent to this exact bounded invocation** or use `agent confirm invocation` to start one run. Confirming on screen doesn't turn a spoken request into a typed one. Check **Sessions** for the answer or status in the conversation you selected.
 
 ## Asking Kora to do something
 
-For an ambiguous conversational request, ordinary **Submit** with an admitted local or Claude model and `ask_user` enabled can clarify once, use admitted observations and retain the actual answer in the original conversation. The separate observation/clarification controls remain during the integration. See the [complete interaction and unavailable boundaries](responses-and-calls.md#conversation-clarification). A choice is not approval, permission, source consent or a reusable grant.
+Type a [command](getting-started.md#use-typed-commands) or hold push-to-talk and say your assistant's name followed by the command. Exact commands take priority. Outside a conversation, if Kora doesn't recognize the command, it won't send it to a model.
 
-Type a command or hold push-to-talk and use the configured assistant name.
-Exact phrases take precedence; unmatched requests outside session routing reject
-without sending.
-A clarification answer is not approval. See
-[Getting started](getting-started.md#use-typed-commands).
+When you send a message to an on-device model or Claude with `ask_user` enabled, Kora can [ask one clarifying question](responses-and-calls.md#conversation-clarification). Your answer explains what you want. It doesn't approve an action or let Kora read files.
 
-Non-prompt artifact commands such as `/lock`, `/restart` and `/shutdown` reject
-immediately; they no longer select instructions for a fallback model request.
-Prompt-template artifacts and shared-profile skill registration/inspection
-retain their separate workflows. See
-[artifact commands](commands-tasks.md#run-skills-and-artifacts).
+`/lock`, `/restart` and `/shutdown` don't run skills or send a model request. Use [Run a built-in skill](#run-a-built-in-skill) instead. See [artifact commands](commands-tasks.md#run-skills-and-artifacts) for prompt templates.
 
 ## 1. Application and help
 
@@ -160,9 +77,7 @@ retain their separate workflows. See
 local-version queries. Hide does not mute or cancel. Application restart is not
 Windows restart. See [application commands](commands.md).
 
-The six-ID [read-only host registry](commands-records-and-devices.md#read-only-host-discovery)
-returns bounded recorded facts; it does not run fresh probes, qualify a runtime
-or expose the complete planned model catalogue.
+The [six read-only tools](commands-records-and-devices.md#read-only-host-discovery) show recorded information. They don't run new checks or turn anything on.
 
 ## 2. Session, activity, progress, and readiness
 
@@ -226,38 +141,22 @@ changes require a new eligible UI request, not a later approval click.
 
 ## 8. Skill discovery, registry, and authoring
 
-**Current:** bundled immutable package inspection, explicit artifact instruction
-selection, and bounded native shared-profile registration/inspection/recheck/
-withdrawal. See [shared-profile commands](commands-tasks.md#inspect-shared-profile-skills-locally).
+Use [shared-profile commands](commands-tasks.md#inspect-shared-profile-skills-locally) to register, inspect, recheck or remove a shared source. Search by name or description and check whether the skill is available and compatible. Inspecting a skill doesn't enable or run it. Built-in files are read-only. You can [edit your own instructions](instruction-editor.md) and review them separately before use.
 
-The passive inspectors retain name/description search, availability/compatibility and ordinary loaded metadata order.
-Digest query fields are retired.
-Source identity, exact digests, provenance and integrity are still displayed and validated internally; browsing does not grant execution or trust.
+**Order** starts at **Source order**. Choose **Name ascending (ordinal)** or **Name descending (ordinal)** to sort by name. Missing names come last. Changing the order clears your selection but keeps your filters. Choose **Search** and select the item again. **Clear** restores the original order. Leaving the view, hiding it or minimizing the Workbench clears the file text and selection. Inspect the source again when you return.
 
-Both inspectors now use the shared workbench. Hide, minimize or leaving the view clears source text, selection and identity Find; return and explicitly inspect again. Shared source withdrawal uses a separate review tab, while choosing a folder remains an OS picker. Neither navigation nor restoration renews read consent or invocation authority.
+To review a named skill by voice, choose **Hear exact inspection scope and answer read consent by voice**. Listen for the source name and which files Kora will read. The search covers your saved packages and the `SKILL.md` files in every registered shared folder. Say **Read skill source \<label\>** or **Cancel reading skill source \<label\>** with the full name. This doesn't allow Kora to read extra files or run the skill.
 
-**Order** defaults to **Source order**. Choose **Name ascending (ordinal)** or **Name descending (ordinal)** for ordinal names, unknown names last in both directions, with exact canonical identity ascending as the tie-break. All existing filters still apply; incompatible rows are not hidden by ordering.
-
-Order edits clear selection/private source panes without reading, discovering or rechecking; choose **Search** and explicitly reselect. **Clear** also restores Source order. Ordering is volatile presentation, not authority, catalogue completeness or runtime enablement.
-
-**Current bounded:** [native owned-instruction editing](instruction-editor.md),
-exact Save/Delete review, Reload/Overwrite/Cancel conflicts and separate reviewed
-explicit use of the saved revision. Profile originals and other kinds remain read-only.
-
-**Current bounded:** [reviewed instruction-only shared skill invocation](commands-tasks.md#reviewed-instruction-only-shared-skill-invocation) separately enables one exact compatible single-file revision for a volatile local-only, zero-tool request in one existing Active conversation. Registration/inspection alone grants no invocation authority.
-
-**Current bounded:** [one model-selected registered skill](customizations.md#complete-a-task-with-one-model-selected-registered-skill) can complete the unchanged original task after an explicit bounded metadata-only local selector, separate native source-read/revision review, separate enablement and distinct invocation confirmation.
-It reuses that same shared-skill executor, not an agent runtime; required inputs, companions, references, scripts, tools and hosted transmission are unavailable in this route.
-
-Named-skill inspection also offers **Hear exact inspection scope and answer read consent by voice** alongside the unchanged native consent control. The question reads back the requested literal source label and the complete scope: all bounded saved owned packages and the `SKILL.md` files in every already registered shared root. Say the complete **Read skill source \<label\>** or **Cancel reading skill source \<label\>** answer; no file count is invented and no content is read to prepare the question. Inspection never registers a root, reads references, enables a revision or invokes a task.
+- [Use an instruction-only shared skill](commands-tasks.md#reviewed-instruction-only-shared-skill-invocation) for one on-device request in an existing Active conversation. Check and enable the exact file, then confirm the request. No tools run.
+- [Let the model suggest one registered skill](customizations.md#complete-a-task-with-one-model-selected-registered-skill) from its listing. Check the source on screen before enabling it and confirming your original task. This choice can't use skills that need extra inputs, files, scripts or tools. Nothing is sent to an online model.
 
 After opening the retained attachment catalogue and reviewing all visible AND-composed filters, typed `search attachment catalogue` or its current assistant-name activated-voice equivalent runs that metadata search. It does not open a catalogue, change filters, read file contents or navigate to a retained attachment. Results remain on screen and are never spoken; stale presentation or invalid filters require a fresh review.
 
-**Current bounded:** the separate [reviewed one-tool shared skill invocation](commands-tasks.md#reviewed-one-tool-shared-skill-invocation) supports one declarative revision and one or two distinct explicit page destinations, each requiring its own host-authorized WebPageGet call. Source-read consent, local model-context enablement and exact action permission stay separate; matching This session/Always action grants can be reused. Results remain in the original local session; unqualified local profiles remain unavailable. No bundled page skill or script execution is added.
+To use web pages, [review a shared skill that uses one tool](commands-tasks.md#reviewed-one-tool-shared-skill-invocation). Choose one or two different public addresses. Permission to read the skill, permission to use it with the on-device model and permission to fetch each page are separate. An existing **This session** or **Always** permission can cover the same page. Results stay in the original conversation.
 
 ### Two-source comparison skill example
 
-Place this single declarative file in a `two-source-comparison` folder as `SKILL.md` under a source you explicitly register through the shared-source inspector. It declares only the existing host page tool; the reviewed workflow still owns exact source admission, target selection, finite destinations, budgets and separate consent. The example is not automatically installed or enabled.
+To compare two pages, save this example as `SKILL.md` in a `two-source-comparison` folder under a shared source you've registered. It uses only the web page tool. Saving the file doesn't enable it.
 
 ```markdown
 ---
@@ -275,12 +174,7 @@ Do not claim a two-source comparison if either source is missing or failed.
 Do not choose another destination, retry, execute code or request another tool.
 ```
 
-Select this exact source revision, an existing Active conversation, the unchanged comparison question and two explicit distinct URLs. Review the complete instructions and finite invocation, separately enable and confirm, then separately approve each physical page action. Only the genuine model answer or truthful terminal completes the operation; ordinary one-source use remains available by omitting the second URL ([commands](commands-tasks.md#reviewed-one-tool-shared-skill-invocation)).
-
-**Planned:** broader tool-dependent skill enablement/invocation, conversational skill/instruction
-authoring and agent profiles. Saving or loading a definition is not executable
-trust. [Execution design](skill-and-task-execution-design.md) describes the
-future boundary.
+Select the saved version and an **Active** conversation. Enter your question and both addresses. Review all the instructions and the request, enable the skill, then confirm the request. Check each address before approving it if asked. Read the answer or status in the conversation. For a skill that needs only one page, omit the second address. See [commands](commands-tasks.md#reviewed-one-tool-shared-skill-invocation) and [what a skill can run](skill-and-task-execution-design.md).
 
 ## 9. Content presentation and viewing
 
@@ -319,12 +213,9 @@ See [maintenance commands](commands-records-and-devices.md#exact-cached-release-
 
 ## 13. Built-in skills
 
-In ordinary builds, the three bundled packages are inspectable and their instructions selectable. Fixed script actions can run when the exact installed protected runtime is **Prepared** through Runtime setup and the invocation passes its independent execution gate.
-The [fixed execution implementation](skill-and-task-execution-design.md#script-preserving-fixed-action-bridge) binds complete original multi-file packages, separate grants, current source authority and joined resources; a package name or model choice is not approval.
-Review includes the manifest, entry script, every shared helper and combined script-set hash; changing any declared source invalidates the exact binding.
+Lock, shutdown and restart use built-in scripts. You can inspect their files before setting up PowerShell. To run them, the protected copy of PowerShell must be **Prepared** and Kora must be able to block access to your files and network. If the copy is missing, changed or not prepared, Kora won't use another way to run the skill.
 
-Fixed workers require protected runtime preparation and AppContainer containment; package review, content-bound grants, action confirmation and resource joins remain mandatory. Model selection or wake listening does not admit worker execution.
-This admits only these fixed scripts, not arbitrary scripts or shell commands; scripts a model writes use the separate [script host](#scripts-and-their-permissions). A missing, changed or unprepared runtime keeps execution and grants unavailable, without a native fallback.
+Review the skill description, script and every helper file. Permission applies only to those files. If any change, review them again. Choosing a model or turning on listening doesn't approve a skill. [Review and confirmation](skill-and-task-execution-design.md#script-preserving-fixed-action-bridge) apply only to these built-in actions, not arbitrary scripts or shell commands. [Scripts a model writes](#scripts-and-their-permissions) have separate permissions.
 
 ### Run a built-in skill
 
@@ -340,18 +231,9 @@ set up and prepared.
 
 ### PowerShell for built-in skills
 
-The built-in skills run in a locked-down worker that uses the PowerShell installed
-in Program Files; Kora never searches PATH or downloads PowerShell. Before a
-built-in skill can run, prepare that PowerShell for it: open **Settings >
-Readiness** and, in the PowerShell card's actions menu, choose **Prepare for
-built-in skills**. Kora shows exactly which files it will register, then you
-choose **Approve exact registration operation** or **Decline** in the card.
-**Check built-in skill setup**, **Verify for built-in skills** and **Forget
-built-in skill registration** are in the same menu, and the
-[spoken commands](commands-window-tasks.md#window-and-application-tasks) work
-while that page is shown.
-Preparing a runtime never approves a skill, grants an action or confirms a
-computer power effect.
+1. Open **Settings > Readiness**. In the PowerShell actions menu, choose **Check built-in skill setup**. Built-in skills need a protected PowerShell 7 installation in Program Files. Installing PowerShell alone isn't enough.
+2. Choose **Prepare for built-in skills**. Check the files Kora will register, then choose **Approve exact registration operation** or **Decline**. Preparation doesn't approve a skill or confirm a shutdown or restart.
+3. Choose **Verify for built-in skills** to check the installation. If setup was interrupted or the result is uncertain, use **Check built-in skill setup** before making another change. To remove the registration, choose **Forget built-in skill registration**. You can also use [spoken commands](commands-window-tasks.md#window-and-application-tasks) while this page is open.
 
 You can also say or type `open skill runtime setup`, or
 `open skill runtime setup for lock`, `open skill runtime setup for shutdown`
@@ -362,29 +244,21 @@ review and confirmation
 
 ### Lock the machine
 
-**Current:** voluntary direct and model-proposed Lock share exact package review and grants, without named-action permission reuse or a legacy native-lock fallback. Execution requires the exact protected runtime to be Prepared. Fresh grants use mandatory complete script review, preserving the original request channel. See [exact lock behavior](commands-tasks.md#lock-windows).
+Whether you [ask to lock Windows](commands-tasks.md#lock-windows) or a model suggests it, the same script review and permission apply. Permission for an action named Lock isn't enough. To give new permission, review all the files on screen. If you asked by voice, the same call restrictions still apply.
 
-**Current when admitted:** shared content-bound admission, a durable
-control-session binding and a truthful request-accepted receipt. It targets the current
-Windows session only, not another user, remote computer, unlock or timer.
+Lock affects only your current Windows session. There's no countdown. Kora can report that Windows accepted the request, not that the screen locked.
 
 ### Shut down the computer
 
-**Ordinary builds:** available only with the exact Prepared contained runtime and the independent [fixed execution gate](skill-and-task-execution-design.md#script-preserving-fixed-action-bridge).
-Without package admission and separate power confirmation, **No operating-system shutdown request is sent.**
+Save your work in other apps first. Kora can't save it for you. Check which work in Kora will stop. After [reviewing the skill](skill-and-task-execution-design.md#script-preserving-fixed-action-bridge), confirm separately within 30 seconds using the same method you used to ask. On screen, choose **Confirm shutdown**.
 
-**Current when admitted:** exact script/grant review, active-work handling, fresh confirmation
-within 30 seconds and a 30-second host countdown with pre-effect revalidation.
-An OS-accepted request may no longer be cancellable; Kora cannot save other
-applications' documents or promise completed shutdown.
+You can cancel during the 30-second countdown. Without permission for the script and separate confirmation, Kora won't ask Windows to shut down. Once Windows accepts the request, you may not be able to cancel. Acceptance doesn't guarantee shutdown.
 
 ### Restart the computer
 
-**Ordinary builds:** available only with the exact Prepared contained runtime and the same independent [fixed execution gate](skill-and-task-execution-design.md#script-preserving-fixed-action-bridge).
-Without package admission and separate power confirmation, **No operating-system restart request is sent.**
+This restarts Windows, not just Kora. Save your work first. Interrupted work may not resume. Restart needs [its own script permission and confirmation](skill-and-task-execution-design.md#script-preserving-fixed-action-bridge), even if you approved shutdown.
 
-**Current when admitted:** the same power safeguards with a distinct restart task/grant.
-This is not **restart Kora** and does not promise interrupted work will resume.
+Check the affected work and confirm within 30 seconds using the same method you used to ask. On screen, choose **Confirm computer restart**. You can cancel during the 30-second countdown. Kora won't ask Windows to restart without both approvals. Once Windows accepts the request, cancellation and completion aren't guaranteed.
 
 ### Scripts and their permissions
 
@@ -491,10 +365,7 @@ policy prevents the interpretation from completing, use the native card
 
 ### Read-only integration skill
 
-**Planned and unselected:** one admitted read-only MCP integration skill.
-No GitHub, Azure DevOps or deployment connector is available merely because
-it is a candidate. Source/account/read scope and result transmission need
-their own admission.
+Kora doesn't include a skill for reading GitHub, Azure DevOps or deployment data. Adding an MCP server doesn't approve a connection, access to an account or sharing results with a model. See [MCP availability](mcp-transport.md#availability).
 
 ## 14. Persistent sessions, history, and shared questions
 

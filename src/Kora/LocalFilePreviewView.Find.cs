@@ -26,7 +26,6 @@ internal sealed partial class LocalFilePreviewView
         SetWrappingSource(file);
         ClearFind(clearQuery: true);
         findSource = file;
-        SetMeasurementSource(file);
     }
 
     private void ShowFind(DockPanel body, Func<bool> current,
@@ -39,6 +38,7 @@ internal sealed partial class LocalFilePreviewView
                 + $"{LocalFileRetrievalPolicy.MaximumQueryUtf8Bytes} UTF-8 bytes maximum",
         };
         findQuery = query;
+        SearchClear.Attach(query, "Clear file Find");
         AutomationProperties.SetName(query, "Literal Find in the currently displayed exact original file only");
         query.PropertyChanged += (_, args) =>
         {

@@ -114,18 +114,29 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
         {
             throw new InvalidDataException("The evidence segment inventory is empty or ambiguous.");
         }
-        var readers = new List<SegmentReader>();
+        var readers = new SegmentReader[views.Count];
         try
         {
-            foreach (var view in views)
+            var phases = new ReadPhase[views.Count];
+            var failedIndex = 0;
+            try
             {
-                token.ThrowIfCancellationRequested();
-                var ceiling = prior?.Segments.Single(segment => string.Equals(segment.Id, view.Id, StringComparison.Ordinal)).Ceiling;
-                if (view.AuditBase < 0 || ceiling?.Segmented is not null)
+                EvidenceSegmentReadSet.CheckSegments(views.Count, index =>
                 {
-                    throw new InvalidDataException("The evidence segment offset or ceiling is invalid.");
-                }
-                readers.Add(new(view, ceiling, query, checkpoint?.After, request, ref phase, retry, token));
+                    var view = views[index];
+                    var ceiling = prior?.Segments[index].Ceiling;
+                    if (view.AuditBase < 0 || ceiling?.Segmented is not null)
+                    {
+                        throw new InvalidDataException("The evidence segment offset or ceiling is invalid.");
+                    }
+                    readers[index] = new(view, ceiling, query, checkpoint?.After, request, ref phases[index],
+                        retry is null ? null : new(retry), EvidenceSegmentReadSet.ParallelChecks(views.Count), token);
+                }, out failedIndex, token);
+            }
+            catch
+            {
+                phase = phases[failedIndex];
+                throw;
             }
             var snapshot = checkpoint?.Snapshot ?? new EvidenceSnapshot(0, 0, 0, 0,
                 Segmented: new(SegmentedEvidenceSnapshot.CurrentVersion, set.StoreIdentity, set.InventoryGeneration,
@@ -183,7 +194,7 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
         }
         finally
         {
-            foreach (var reader in readers) { reader.Dispose(); }
+            foreach (var reader in readers) { reader?.Dispose(); }
         }
     }
 
@@ -234,19 +245,20 @@ public sealed partial class WindowsSegmentedEvidenceReader : IEvidenceReader
 
         internal SegmentReader(EvidenceSegmentReadView view, EvidenceSnapshot? ceiling, EvidenceQuery query,
             EvidencePosition? after, HostRequest request, ref ReadPhase phase,
-            RestrictedSqliteDatabase.ReadIntegrityRetry? retry, CancellationToken token)
+            RestrictedSqliteDatabase.ReadIntegrityRetry.Attempt? retry, bool parallelSegments, CancellationToken token)
         {
             phase = ReadPhase.Admission;
             View = view;
             lease = view.Sink.AcquireReadLease(token);
             try
             {
-                phase = retry is { Used: true } ? ReadPhase.ValidationAfterEarlierRetry : ReadPhase.Validation;
-                try { Connection = view.Sink.OpenReadOnly(initialAdmission: false, token, retry); }
+                phase = ReadPhase.Validation;
+                try { Connection = view.Sink.OpenReadOnly(initialAdmission: false, token, retry, view.VerifiedSeal, parallelizeRows: !parallelSegments); }
                 catch (IOException exception) when (exception.InnerException is SqliteException sqlite
                     && sqlite.SqliteErrorCode == SQLitePCL.raw.SQLITE_INTERRUPT)
                 {
                     token.ThrowIfCancellationRequested();
+                    if (retry is { UsedByAnother: true }) { phase = ReadPhase.ValidationAfterEarlierRetry; }
                     throw new EvidenceValidationInterruptedException(exception);
                 }
                 try

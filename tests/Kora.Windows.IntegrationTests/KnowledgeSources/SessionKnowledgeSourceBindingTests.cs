@@ -3,12 +3,17 @@ using System.Text.Json;
 using System.Reflection;
 using System.Diagnostics;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Kora.Application.Hosting;
 using Kora.Application.Infrastructure;
 using Kora.Application.KnowledgeSources;
 using Kora.Application.ViewModels;
 using Kora.Application.Context;
+using Kora.Application.Dependencies;
 using Kora.Core.Context;
 using Kora.Core.Dependencies;
 using Kora.KnowledgeSources;
@@ -45,14 +50,14 @@ public sealed class SessionKnowledgeSourceBindingTests
                 parent.Show();
                 var sources = new SessionKnowledgeSourceController(native.Main, () => parent,
                     () => SourceWorkflow(native), native.Time);
-                using var sessions = new SessionsWindowController(native.Main, native.Sessions, native.Evidence,
+                await using var sessions = new SessionsWindowController(native.Main, native.Sessions, native.Evidence,
                     native.Access, NullLogger<SessionsViewModel>.Instance, knowledgeSources: sources);
                 sessions.Bind();
                 Window? shown = null;
                 ResponseWindow? workspace = null;
                 using var notification = Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
                 {
-                    if (window.Title is "Documentation source for this conversation") { shown = window; }
+                    if (window.Title is "Knowledge source for this conversation") { shown = window; }
                     if (window is ResponseWindow selected) { workspace = selected; }
                 });
                 sessions.Open();
@@ -118,14 +123,14 @@ public sealed class SessionKnowledgeSourceBindingTests
                 parent.Show();
                 var sources = new SessionKnowledgeSourceController(native.Main, () => parent,
                     () => SourceWorkflow(native), native.Time);
-                using var sessions = new SessionsWindowController(native.Main, native.Sessions, native.Evidence,
+                await using var sessions = new SessionsWindowController(native.Main, native.Sessions, native.Evidence,
                     native.Access, NullLogger<SessionsViewModel>.Instance, knowledgeSources: sources);
                 sessions.Bind();
                 var shown = 0;
                 ResponseWindow? workspace = null;
                 using var notification = Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
                 {
-                    if (window.Title is "Documentation source for this conversation") { shown++; }
+                    if (window.Title is "Knowledge source for this conversation") { shown++; }
                     if (window is ResponseWindow selected) { workspace = selected; }
                 });
                 if (boundary is not "hidden") { sessions.Open(); }
@@ -160,6 +165,99 @@ public sealed class SessionKnowledgeSourceBindingTests
                 }
             });
         });
+
+    [Fact]
+    public Task ChatMenuOpensTheSourceWindowOverSessionsWhilePresenceIsHidden() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            await using var native = new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent());
+            await native.InitializeAsync();
+            native.Main.BindClipboardOwnershipGate(static () => true);
+            await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, async () =>
+            {
+                var target = await native.Sessions.CreateAsync(new("Menu conversation"), RequestOrigin.LocalUi, native.Token);
+                var retention = await native.Interactions.ReadRetentionAsync(target.Authority.SessionId, native.Token);
+                // Production owns this controller with the presence window, which is hidden while Sessions is expanded.
+                var presence = new Window();
+                var admission = new ForbiddenAdmission();
+                await using var conversation = new SessionConversationService(native.Interactions, native.Interactions,
+                    native.Sessions, native.Access, admission, native.Time, NullLogger<SessionConversationService>.Instance);
+                var sources = new SessionKnowledgeSourceController(native.Main, () => presence,
+                    () => SourceWorkflow(native), native.Time);
+                await using var sessions = new SessionsWindowController(native.Main, native.Sessions, native.Evidence,
+                    native.Access, NullLogger<SessionsViewModel>.Instance, conversation: conversation, knowledgeSources: sources);
+                sessions.Bind();
+                var shown = new TaskCompletionSource<Window>(TaskCreationOptions.RunContinuationsAsynchronously);
+                ResponseWindow? workspace = null;
+                using var notification = Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
+                {
+                    if (window.Title is SessionKnowledgeSourceController.WindowTitle) { shown.TrySetResult(window); }
+                    if (window is ResponseWindow selected) { workspace = selected; }
+                });
+                sessions.Open();
+                var chat = workspace!.SessionView;
+                var model = (SessionsViewModel)chat.DataContext!;
+                try
+                {
+                    await model.SelectExactAsync(target.Authority.SessionId, static () => true, native.Token);
+                    await model.ReadConversationAsync();
+                    model.ComposerBody = "unsent question";
+                    Dispatcher.UIThread.RunJobs();
+                    model.CanCompose.Should().BeTrue(model.ConversationStatus);
+
+                    await model.OpenKnowledgeSourceAsync(static () => true, presence);
+                    model.Status.Should().Be(SessionsViewModel.KnowledgeSourceSurfaceHidden);
+                    shown.Task.IsCompleted.Should().BeFalse();
+                    model.SelectedSessionRecord.Should().Be(target);
+
+                    chat.FindControl<ToggleButton>("ChatMenuButton")!.IsChecked = true;
+                    Dispatcher.UIThread.RunJobs();
+                    var button = chat.FindControl<Button>("ConversationKnowledgeSource")!;
+                    foreach (var group in button.GetLogicalAncestors().OfType<Expander>()) { group.IsExpanded = true; }
+                    Dispatcher.UIThread.RunJobs();
+                    button.IsEffectivelyVisible.Should().BeTrue();
+                    button.IsEffectivelyEnabled.Should().BeTrue();
+                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var window = await shown.Task.WaitAsync(TimeSpan.FromSeconds(30), native.Token);
+
+                    window.Owner.Should().BeSameAs(workspace);
+                    window.IsVisible.Should().BeTrue();
+                    window.GetVisualDescendants().OfType<TextBlock>().Select(item => item.Text)
+                        .Should().Contain(text => text != null && text.Contains("Menu conversation", StringComparison.Ordinal));
+                    chat.Operation.IsCompleted.Should().BeFalse();
+                    model.SelectedSessionRecord.Should().Be(target);
+                    model.ComposerBody.Should().Be("unsent question");
+                    (await native.Interactions.ReadBinding(target.Authority.SessionId, native.Token)).Should().BeNull();
+                    (await native.Interactions.ReadRetentionAsync(target.Authority.SessionId, native.Token)).Should().Be(retention);
+                    (await native.Interactions.ReadConversationPageAsync(target.Authority.SessionId, null, 25, native.Token))
+                        .Messages.Should().BeEmpty();
+                    sources.Close();
+                    await chat.Operation;
+                    model.SelectedSessionRecord.Should().Be(target);
+                    model.ComposerBody.Should().Be("unsent question");
+                    admission.Calls.Should().Be(0);
+                }
+                finally
+                {
+                    sources.Close();
+                    await chat.Operation;
+                    workspace?.Close();
+                    presence.Close();
+                }
+            });
+        });
+
+    private sealed class ForbiddenAdmission : IModelTurnAdmission
+    {
+        internal int Calls { get; private set; }
+        public bool IsQuiescent => true;
+        public Task<ModelTurnAdmission> AdmitAsync(ModelTurnChoice choice, ModelContextEnvelope context,
+            ModelHandoffReview? review, CancellationToken token)
+        {
+            Calls++;
+            throw new InvalidOperationException("Opening the knowledge source window must not ask a model.");
+        }
+    }
 
     private static SessionKnowledgeSourceWorkflow SourceWorkflow(NativeUxFixtureSession native)
     {
@@ -211,7 +309,7 @@ public sealed class SessionKnowledgeSourceBindingTests
                 var shown = new TaskCompletionSource<Window>(TaskCreationOptions.RunContinuationsAsynchronously);
                 using var notification = Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
                 {
-                    if (window.Title is "Documentation source for this conversation") { shown.TrySetResult(window); }
+                    if (window.Title is "Knowledge source for this conversation") { shown.TrySetResult(window); }
                 });
                 var opening = controller.OpenAsync(target, () => true, native.Token);
                 try
@@ -256,6 +354,178 @@ public sealed class SessionKnowledgeSourceBindingTests
                 finally { controller.Close(); await opening; parent.Close(); }
             });
         });
+
+    [Fact]
+    public Task WindowShowsOnlyActionsForCurrentLinkStateWithoutReadingOrAsking() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var listener = new ActivityListener
+            {
+                ShouldListenTo = source => source.Name.StartsWith("Kora.", StringComparison.Ordinal),
+                Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+            };
+            ActivitySource.AddActivityListener(listener);
+            await HostRequestRunner.RunAsync(RequestOrigin.LocalUi, async () =>
+            {
+                await using var native = new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent());
+                await native.InitializeAsync();
+                native.Main.BindClipboardOwnershipGate(static () => true);
+                using var originals = new OwnedStorageFixture();
+                await File.WriteAllTextAsync(Path.Combine(originals.LocalRoot, "notes.md"), "private document content", native.Token);
+                var store = new WindowsKnowledgeSourceStore(native);
+                using var registration = new KnowledgeSourceManager(new WindowsLocalFileInspector(native), store, native.Audit, native.Time);
+                var review = await registration.ReviewAsync("Team notes", originals.LocalRoot, null, () => true, native.Token);
+                var captured = await registration.CaptureAsync(review.ReviewId, () => true, native.Token);
+                await registration.PublishAsync(captured, () => true, native.Token);
+                var target = await native.Sessions.CreateAsync(new("Alpha conversation"), RequestOrigin.LocalUi, native.Token);
+                var parent = new Window();
+                parent.Show();
+                var unlinkClock = new UnlinkClock();
+                var controller = new SessionKnowledgeSourceController(native.Main, () => parent, () => SourceWorkflow(native), unlinkClock);
+                TaskCompletionSource<Window> shown = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                using var notification = Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
+                {
+                    if (window.Title is SessionKnowledgeSourceController.WindowTitle) { shown.TrySetResult(window); }
+                });
+                var opening = controller.OpenAsync(target, () => true, native.Token);
+                try
+                {
+                    var window = await shown.Task.WaitAsync(TimeSpan.FromSeconds(30), native.Token);
+                    var choices = window.GetVisualDescendants().OfType<ComboBox>().Single();
+                    await WaitUntil(() => choices.ItemCount == 1, native.Token);
+                    window.UpdateLayout();
+                    StatusText(window).Should().Contain("No knowledge source is linked").And.Contain("Review link");
+                    Visible(window).Should().BeEquivalentTo("Close");
+                    choices.IsVisible.Should().BeTrue();
+                    DetailBox(window).IsVisible.Should().BeFalse();
+
+                    choices.SelectedIndex = 0;
+                    StatusText(window).Should().Contain("Choose Review link to check Team notes");
+                    Visible(window).Should().BeEquivalentTo("Review link", "Close");
+                    await PressButton(window, "Review link");
+                    Visible(window).Should().BeEquivalentTo("Link source", "Close");
+                    DetailBox(window).IsVisible.Should().BeTrue();
+                    (await native.Interactions.ReadBinding(target.Authority.SessionId, native.Token)).Should().BeNull();
+
+                    await PressButton(window, "Link source");
+                    (await native.Interactions.ReadBinding(target.Authority.SessionId, native.Token)).Should().NotBeNull();
+                    StatusText(window).Should().Contain("Knowledge source linked: Team notes");
+                    Visible(window).Should().BeEquivalentTo("Open linked source", "Review unlink", "Close");
+                    choices.IsVisible.Should().BeFalse();
+                    var linked = await native.Interactions.ReadBinding(target.Authority.SessionId, native.Token);
+                    var registeredSource = (await store.ListAsync(native.Token)).Single();
+                    var retention = await native.Interactions.ReadRetentionAsync(target.Authority.SessionId, native.Token);
+
+                    await PressButton(window, "Review unlink");
+                    Visible(window).Should().BeEquivalentTo("Unlink source", "Cancel unlink", "Close");
+                    unlinkClock.Offset += TimeSpan.FromMinutes(2);
+                    await PressButton(window, "Unlink source");
+                    StatusText(window).Should().Contain("expired").And.Contain("still linked").And.Contain("Review unlink");
+                    Visible(window).Should().BeEquivalentTo("Open linked source", "Review unlink", "Close");
+                    (await native.Interactions.ReadBinding(target.Authority.SessionId, native.Token)).Should().BeEquivalentTo(linked);
+                    (await store.ListAsync(native.Token)).Single().Should().BeEquivalentTo(registeredSource);
+                    (await native.Interactions.ReadRetentionAsync(target.Authority.SessionId, native.Token)).Should().Be(retention);
+
+                    await PressButton(window, "Review unlink");
+                    unlinkClock.Offset -= TimeSpan.FromMinutes(1);
+                    await PressButton(window, "Unlink source");
+                    StatusText(window).Should().Contain("no longer current").And.NotContain("expired").And.Contain("Review unlink");
+                    Visible(window).Should().BeEquivalentTo("Open linked source", "Review unlink", "Close");
+                    (await native.Interactions.ReadBinding(target.Authority.SessionId, native.Token)).Should().BeEquivalentTo(linked);
+                    (await store.ListAsync(native.Token)).Single().Should().BeEquivalentTo(registeredSource);
+                    (await native.Interactions.ReadRetentionAsync(target.Authority.SessionId, native.Token)).Should().Be(retention);
+
+                    await PressButton(window, "Review unlink");
+                    await PressButton(window, "Cancel unlink");
+                    StatusText(window).Should().Contain("Unlink cancelled").And.Contain("still linked");
+                    Visible(window).Should().BeEquivalentTo("Open linked source", "Review unlink", "Close");
+                    window.IsVisible.Should().BeTrue();
+                    (await native.Interactions.ReadBinding(target.Authority.SessionId, native.Token)).Should().BeEquivalentTo(linked);
+                    (await store.ListAsync(native.Token)).Single().Should().BeEquivalentTo(registeredSource);
+                    (await native.Interactions.ReadRetentionAsync(target.Authority.SessionId, native.Token)).Should().Be(retention);
+
+                    // An opened preview survives question edits; unlink review retires it and expiry restores an exact reopen.
+                    await PressButton(window, "Open linked source");
+                    DetailBox(window).Text.Should().Contain("private document content");
+                    Visible(window).Should().BeEquivalentTo("Find excerpts", "Review unlink", "Close");
+                    QuestionBox(window).Text = "What is private?";
+                    StatusText(window).Should().Contain("Question changed");
+                    DetailBox(window).Text.Should().Contain("private document content");
+                    DetailBox(window).IsVisible.Should().BeTrue();
+                    Visible(window).Should().BeEquivalentTo("Find excerpts", "Review unlink", "Close");
+                    await PressButton(window, "Review unlink");
+                    DetailBox(window).IsVisible.Should().BeFalse();
+                    Visible(window).Should().BeEquivalentTo("Unlink source", "Cancel unlink", "Close");
+                    unlinkClock.Offset += TimeSpan.FromMinutes(2);
+                    await PressButton(window, "Unlink source");
+                    StatusText(window).Should().Contain("expired").And.Contain("still linked");
+                    DetailBox(window).IsVisible.Should().BeFalse();
+                    Visible(window).Should().BeEquivalentTo("Open linked source", "Review unlink", "Close");
+                    await PressButton(window, "Open linked source");
+                    DetailBox(window).Text.Should().Contain("private document content");
+                    Visible(window).Should().BeEquivalentTo("Find excerpts", "Review unlink", "Close");
+                    (await native.Interactions.ReadBinding(target.Authority.SessionId, native.Token)).Should().BeEquivalentTo(linked);
+                    (await store.ListAsync(native.Token)).Single().Should().BeEquivalentTo(registeredSource);
+                    (await native.Interactions.ReadRetentionAsync(target.Authority.SessionId, native.Token)).Should().Be(retention);
+
+                    await PressButton(window, "Review unlink");
+                    await PressButton(window, "Unlink source");
+                    (await native.Interactions.ReadBinding(target.Authority.SessionId, native.Token)).Should().BeNull();
+                    StatusText(window).Should().Contain("Knowledge source unlinked");
+                    (await store.ListAsync(native.Token)).Single().Should().BeEquivalentTo(registeredSource);
+                    (await native.Interactions.ReadRetentionAsync(target.Authority.SessionId, native.Token)).Should().Be(retention);
+
+                    choices.SelectedIndex = 0;
+                    await PressButton(window, "Review link");
+                    await PressButton(window, "Link source");
+                    controller.Close();
+                    await opening;
+
+                    await registration.DisableAsync((await store.ListAsync(native.Token)).Single(), () => true, native.Token);
+                    shown = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                    opening = controller.OpenAsync(target, () => true, native.Token);
+                    window = await shown.Task.WaitAsync(TimeSpan.FromSeconds(30), native.Token);
+                    await WaitUntil(() => StatusText(window).Length > 0, native.Token);
+                    window.UpdateLayout();
+                    StatusText(window).Should().Contain("Team notes, was turned off").And.Contain("no longer works");
+                    Visible(window).Should().BeEquivalentTo("Review unlink", "Close");
+                }
+                finally { controller.Close(); await opening; parent.Close(); }
+            });
+        });
+
+    private static string StatusText(Window window) => window.GetVisualDescendants().OfType<TextBlock>()
+        .Single(item => string.Equals(Avalonia.Automation.AutomationProperties.GetName(item), "Knowledge source status", StringComparison.Ordinal)).Text ?? string.Empty;
+
+    private static TextBox DetailBox(Window window) => window.GetVisualDescendants().OfType<TextBox>()
+        .Single(item => string.Equals(Avalonia.Automation.AutomationProperties.GetName(item), "Source details", StringComparison.Ordinal));
+
+    private static TextBox QuestionBox(Window window) => window.GetVisualDescendants().OfType<TextBox>()
+        .Single(item => string.Equals(Avalonia.Automation.AutomationProperties.GetName(item), "Question about the linked source", StringComparison.Ordinal));
+
+    private static string[] Visible(Window window) => [.. window.GetVisualDescendants().OfType<Button>()
+        .Where(button => button.IsEffectivelyVisible).Select(button => (string)button.Content!)];
+
+    private static Task PressButton(Window window, string caption) => ((AsyncCommand)window.GetVisualDescendants().OfType<Button>()
+        .Single(button => string.Equals(button.Content as string, caption, StringComparison.Ordinal)).Command!).ExecuteAsync();
+
+    private static async Task WaitUntil(Func<bool> condition, CancellationToken token)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > deadline) { throw new TimeoutException("The knowledge source window did not reach the expected state."); }
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, token);
+        }
+    }
+
+    private sealed class UnlinkClock : TimeProvider
+    {
+        public TimeSpan Offset { get; set; }
+
+        public override DateTimeOffset GetUtcNow() => System.GetUtcNow() + Offset;
+    }
 
     private sealed class NoAnswerRunner : IModelContextRunner
     {

@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Media;
@@ -223,13 +224,18 @@ public sealed class CodeHighlightingTests
         var window = new Window { Content = block, RequestedThemeVariant = ThemeVariant.Light };
         window.Show();
         await block.Pending;
-        block.Status.Should().Contain("Highlighted");
+        block.HighlightOutcome.Should().Be(CodeHighlightOutcome.Highlighted);
+        block.Status.Should().BeEmpty();
+        block.PlainToggle.IsVisible.Should().BeTrue();
+        block.PlainToggle.Content.Should().Be("Plain code (C#)");
+        AutomationProperties.GetName(block.Reader).Should().Be(code.Text);
         InlineText(block.Reader).Should().Be(code.Text);
         var light = ((Run)block.Reader.Inlines!.First()).Foreground;
         window.RequestedThemeVariant = ThemeVariant.Dark;
         ((Run)block.Reader.Inlines!.First()).Foreground.Should().NotBe(light);
         block.PlainToggle.IsChecked = true;
         block.Reader.Text.Should().Be(code.Text);
+        block.Status.Should().BeEmpty();
         result.Source.Should().Be(source);
         block.PlainToggle.IsChecked = false;
         InlineText(block.Reader).Should().Be(code.Text);
@@ -237,6 +243,27 @@ public sealed class CodeHighlightingTests
         await block.JoinAsync();
         block.Reader.Text.Should().BeEmpty();
         block.Status.Should().Contain("retired");
+    });
+
+    [Fact]
+    public Task DiagramGuideShowsOnlyTheLiteralSampleBeforeAndAfterHighlighting() => HeadlessSession.RunAsync(async () =>
+    {
+        var guide = new EmbeddedUserDocumentationProvider().GetPages()
+            .Single(page => string.Equals(page.Id, "diagrams", StringComparison.Ordinal)).Markdown;
+        var block = MarkdownDocumentRenderer.Render(guide).OfType<NativeCodeBlock>().Single();
+        var window = new Window { Content = block };
+        try
+        {
+            block.Children.Where(child => child.IsVisible).Should().Equal(block.Reader);
+            window.Show();
+            await block.Pending;
+            block.Children.Where(child => child.IsVisible).Should().Equal(block.Reader);
+            var literal = block.Reader.Text!;
+            literal.Should().StartWith("```mermaid").And.Contain("A[Start] --> B[Finish]");
+            guide.Should().Contain(literal);
+            AutomationProperties.GetName(block.Reader).Should().Be(literal);
+        }
+        finally { window.Close(); await block.JoinAsync(); }
     });
 
     [Fact]
@@ -248,15 +275,35 @@ public sealed class CodeHighlightingTests
         var window = new Window { Content = block };
         window.Show();
         await block.Pending;
-        block.Status.Should().Contain("Unsupported").And.Contain("plain");
+        block.HighlightOutcome.Should().Be(CodeHighlightOutcome.Unsupported);
+        block.Children.Where(child => child.IsVisible).Should().Equal(block.Reader);
         block.Reader.Text.Should().Be("$secret\n");
         window.Close();
         await block.JoinAsync();
         var large = renderer.Render("```cs\n" + new string('a', 32769) + "\n```");
         var largeBlock = (NativeCodeBlock)MarkdownDocumentRenderer.CreateControls(large).Single();
         largeBlock.Reader.Should().BeOfType<SelectableTextBlock>();
-        largeBlock.Status.Should().Contain("ViewLimit").And.Contain("plain");
+        largeBlock.HighlightOutcome.Should().Be(CodeHighlightOutcome.ViewLimit);
+        largeBlock.Children.Where(child => child.IsVisible).Should().Equal(largeBlock.Reader);
+        largeBlock.Reader.Text.Should().Be(large.Sections.Single().Code!.Text);
         renderer.Render("```mermaid\ngraph TD; A-->B\n```").IsFallback.Should().BeTrue();
+    });
+
+    [Fact]
+    public Task InvalidUnicodeKeepsAVisibleFidelityWarning() => HeadlessSession.RunAsync(async () =>
+    {
+        var block = new NativeCodeBlock(new("\ud800", CodeLanguage.CSharp), new TextBlock());
+        var window = new Window { Content = block };
+        try
+        {
+            window.Show();
+            await block.Pending;
+            block.HighlightOutcome.Should().Be(CodeHighlightOutcome.InvalidUnicode);
+            block.Reader.Text.Should().Be("\ud800");
+            block.Children.OfType<TextBlock>().Should().Contain(text => text.IsVisible
+                && text.Text != null && text.Text.Contains("may not display correctly", StringComparison.Ordinal));
+        }
+        finally { window.Close(); await block.JoinAsync(); }
     });
 
     [Fact]

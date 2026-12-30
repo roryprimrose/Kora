@@ -55,12 +55,15 @@ public sealed class SettingsTextTests
         SettingsText.Describe(new ResponseModeCommandResult("observed", null, 1, 1,
             ResponseOutputMode.Hybrid, ResponseOutputMode.Hybrid, ResponseOutputMode.Hybrid, "saved", true))
             .Should().Be("Text and speech. Saved on this device.");
+        SettingsText.Describe(new ResponseModeCommandResult("observed", null, 1, 1,
+            null, ResponseOutputMode.VisualOnly, ResponseOutputMode.VisualOnly, "observed", true))
+            .Should().Be("Text only. Current setting on this device.");
         SettingsText.Describe(new ProviderModeCommandResult("observed", null, 1, 1,
             null, ModelProviderMode.LocalOnly, "default", true))
             .Should().Be("On-device only for new sessions. Using the default.");
         SettingsText.Describe(new InCallFeedbackCommandResult("observed", null, 1, 1,
             null, InCallFeedbackMode.UI, "observed", true) { Applied = false, MandatoryVisual = false })
-            .Should().Be("Text only. Current setting on this device. Not currently applied.");
+            .Should().Be("Text only. Not currently applied.");
     }
 
     [Fact]
@@ -242,6 +245,8 @@ public sealed class SettingsTextTests
         };
         SettingsText.Describe(state).Should().Contain("Speech only").And.Contain("current call")
             .And.Contain("full response must remain on screen");
+        SettingsText.Describe(state, InCallFeedbackMode.Voice)
+            .Should().Be("Applies to the current call. The full response must remain on screen.");
     }
 
     [Fact]
@@ -301,14 +306,15 @@ public sealed class SettingsTextTests
     }
 
     [Fact]
-    public void Captions_distinguish_off_on_and_unavailable()
+    public void CaptionNotesOnlyExplainUnavailableSettingsAndOptions()
     {
         var state = new SpeechTextState("observed", 1, null, SpeechTextMode.Off, "default", true, null);
-        SettingsText.Describe(state).Should().Be("Captions are off. Using the default.");
+        SettingsText.Describe(state).Should().BeEmpty();
         SettingsText.Describe(state with { SavedCaptionOptions = SpeechCaptionOptions.Default,
-            EffectiveCaptionOptions = SpeechCaptionOptions.Default }).Should().Be("Captions are off. Using the default.");
-        SettingsText.Describe(state with { Effective = SpeechTextMode.CurrentUtterance })
-            .Should().Be("Show the words I speak. Using the default.");
+            EffectiveCaptionOptions = SpeechCaptionOptions.Default }).Should().BeEmpty();
+        SettingsText.Describe(state with { Effective = SpeechTextMode.CurrentUtterance, Source = "saved" }).Should().BeEmpty();
+        SettingsText.Describe(state with { SavedCaptionOptions = new(SpeechCaptionPlacement.BottomRight, 5, true) })
+            .Should().StartWith("Word emphasis is saved but unavailable.");
         SettingsText.Describe(state with { Effective = SpeechTextMode.CurrentSentence, Source = "saved",
             SavedCaptionOptions = new(SpeechCaptionPlacement.BottomRight, 5, true) })
             .Should().Contain("Sentence captions are saved but unavailable. The complete answer remains on screen.")

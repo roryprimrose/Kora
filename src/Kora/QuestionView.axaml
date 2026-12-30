@@ -15,7 +15,7 @@
         <TextBlock x:Name="TargetLabel" TextWrapping="Wrap" />
       </Expander>
     </StackPanel>
-    <TextBlock x:Name="PromptLabel" Grid.Row="1" TextWrapping="Wrap" FontSize="20" />
+    <TextBlock x:Name="PromptLabel" Grid.Row="1" TextWrapping="Wrap" FontSize="{DynamicResource KoraSize20}" />
     <Grid Grid.Row="2" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="8">
     <ScrollViewer MaxHeight="280" HorizontalScrollBarVisibility="Disabled">
       <StackPanel x:Name="ChoicePanel" Spacing="8" />
@@ -24,11 +24,11 @@
         TabIndex="40" AutomationProperties.Name="Bounded text answer - unsubmitted draft" />
     <Grid Grid.Row="2" RowDefinitions="*,Auto,Auto,Auto" RowSpacing="8">
       <TextBox x:Name="ExactReview" IsReadOnly="True" IsUndoEnabled="False"
-          MinHeight="100" MaxHeight="240"
+          MinHeight="60" MaxHeight="240"
           AcceptsReturn="True" TextWrapping="Wrap" ContextMenu="{x:Null}" ContextFlyout="{x:Null}"
           TabIndex="50" AutomationProperties.Name="Immutable exact host record review - not approval or execution" />
       <TextBox x:Name="ClipboardAnswerReview" IsReadOnly="True" IsUndoEnabled="False" IsVisible="False"
-          MinHeight="100" MaxHeight="240"
+          MinHeight="60" MaxHeight="240"
           AcceptsReturn="True" TextWrapping="Wrap" ContextMenu="{x:Null}" ContextFlyout="{x:Null}"
           TabIndex="59" AutomationProperties.Name="Complete immutable clipboard answer review and provenance - unsubmitted" />
       <TextBox x:Name="PolicyExplanation" Grid.Row="1" IsReadOnly="True" IsUndoEnabled="False"

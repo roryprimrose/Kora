@@ -200,9 +200,9 @@ Space, or use its native toggle automation. Structured Markdown and its separate
 code-block wrapping are unchanged.
 
 This is a view-only choice, not a saved setting. Text, selection and literal Find
-stay unchanged when toggling it. In integrated session Details, **Hide details**
+stay unchanged when toggling it. The **Hide details** icon in the title bar
 clears text and Find but remembers wrapping with that exact item's reading
-position. Explicit **Show details** rechecks access before restoring the projection,
+position. The `show details` command rechecks access before restoring the projection,
 wrapping and scroll position. Other new readers start wrapped. Losing source/private
 access clears the reader; a remembered position cannot bypass normal admission.
 Wrapping grants no copy permission and reads no additional source.
@@ -309,12 +309,12 @@ nothing. When you later send an ordinary on-device message, Kora includes recent
 eligible USER and ASSISTANT messages from that conversation's active path, even
 if you have never used Retry. Earlier messages are included whole, within the
 input limit. If some context is left out, the completion notice says how much
-was too large or unavailable. Use **Review earlier messages for a follow-up**
+was too large or unavailable. Choose **Use earlier messages...**
 to choose earlier context explicitly. Online services retain their separate
 history eligibility and send-approval rules; local-only content is not made
 eligible for an online service by changing the model.
 
-In Sessions, explicitly read the selected conversation, then choose **Review earlier messages for a follow-up**. Select whole earlier USER and/or finalized ASSISTANT messages from that observed page, write the new request, and choose **Review follow-up**. Read the complete review before separately confirming one local-only tool-free follow-up.
+In the Workbench, open the conversation and choose **More session actions > What Kora uses to answer > Use earlier messages...**. Select whole earlier USER and/or finalized ASSISTANT messages from that observed page, write the new request, and choose **Review follow-up**. Read the complete review before separately confirming one local-only tool-free follow-up.
 
 By voice, say the configured activation name followed by `context follow-up open`.
 The numbered earlier-message selection opens without taking focus. Use
@@ -525,10 +525,10 @@ Configure these controls in the **Appearance** group under **Settings > Appearan
 - **Escape hides Kora** - **Never** (default), **Chat window**, **Workbench**, or **Both**; only otherwise unhandled Escape hides the selected presentation, without cancelling work;
 - **Response timeout** - the number-only seconds input below visibility sets the Chat window's 1-60 second inactivity interval, default **5 seconds**, and is disabled for **Always show**.
 
-Presence has a separate **Presence timeout** setting in the **Presence** group under **Settings > Appearance**, default **10 seconds**. It automatically hides after
-inactivity while idle or listening without a pending prompt, but remains
-visible for work, speech, and required attention. **Always show** applies only
-to the response window.
+Under **Settings > Appearance > Presence**, choose **Always show** or **Hide when idle**
+for the dots separately. **Hide when idle** uses **Presence timeout** (default
+**10 seconds**). The dots stay visible during work, speech and requests that
+need your attention.
 
 Responses can include underlined action links below their message. These links
 invoke only the specific in-app action attached to the current response, such
@@ -686,7 +686,7 @@ timing still require separately approved acceptance.
 
 ## Reviewed session memory conversation
 
-In Chat, choose **More session actions > Memories... > This conversation**. Open a saved memory that's turned on and enter a question. **Review question and selection** shows the complete value, category, scope and question; it doesn't authorize model use. For a question using 1 to 16 account memories, [choose them separately](profile-memory.md#explicitly-use-in-a-later-conversation).
+In the Workbench, choose **More session actions > What Kora uses to answer > Memories... > This conversation**. Open a saved memory that's turned on and enter a question. **Review question and selection** shows the complete value, category, scope and question; it doesn't authorize model use. For a question using 1 to 16 account memories, [choose them separately](profile-memory.md#explicitly-use-in-a-later-conversation).
 
 **Get answer on this device** separately authorizes one answer without tools using that exact reviewed request. The full serialized input must fit 32768 UTF-8 bytes; nothing is truncated. Reviews expire after two minutes.
 A genuine final answer is displayed as ASSISTANT and retained through the existing conversation path; unavailable or denied HOST status is not an answer. Unqualified providers remain unavailable.

@@ -17,7 +17,7 @@ public sealed class SessionRetentionPlannerService : IDisposable
     private readonly SessionRetentionConfigurationService configuration;
     private readonly TimeProvider time;
     private readonly Lock gate = new();
-    private SessionRetentionPlannerState state = new("No session-retention preview is available. The proposed policy and all sessions are unchanged.");
+    private SessionRetentionPlannerState state = new(string.Empty);
     private SessionRetentionConfigurationObservation? observed;
     private Func<bool>? eligible;
     private CancellationTokenSource? scan;
@@ -173,7 +173,7 @@ public sealed class SessionRetentionPlannerService : IDisposable
 
     public void Retire(string reason)
     {
-        lock (gate) { RetireLocked(reason); }
+        lock (gate) { RetireLocked(eligible is null ? state.Status : reason); }
         Changed?.Invoke(this, EventArgs.Empty);
     }
 

@@ -20,6 +20,8 @@ internal sealed partial class KnowledgeSourcesView : IKnowledgeSourceQuestionVoi
     private readonly ComboBox embeddingModels = new() { MinWidth = 240 };
     private readonly StackPanel answerLinks = new() { Spacing = 4 };
     private readonly StackPanel answerChoices = new() { Spacing = 4 };
+    private readonly StackPanel answerSection = new() { Spacing = 6 };
+    private readonly StackPanel semanticSection = new() { Spacing = 6 };
     private KnowledgeSourceAnswerReview? retrievedAnswer;
     private KnowledgeSourceAnswerReview? answerReview;
     private CancellationTokenSource? answerCancellation;
@@ -35,15 +37,21 @@ internal sealed partial class KnowledgeSourcesView : IKnowledgeSourceQuestionVoi
         Closed += (_, _) => host.UnbindKnowledgeSourceQuestionVoice(this);
         AutomationProperties.SetName(answerQuestion, "Question about the selected sources");
         AutomationProperties.SetName(answerStatus, "Answer status");
-        body.Children.Add(answerQuestion);
-        body.Children.Add(new TextBlock
+        answerSection.Children.Add(new TextBlock
+        {
+            Text = "Ask about the selected sources",
+            FontWeight = FontWeight.SemiBold,
+        });
+        answerSection.Children.Add(answerQuestion);
+        answerSection.Children.Add(new TextBlock
         {
             Text = "To ask a question, select one or two ready sources in the list (Ctrl+click to add a second). "
                 + "Refresh, turn off, remove and open work on one source at a time.",
             TextWrapping = TextWrapping.Wrap,
         });
-        body.Children.Add(Button("Find excerpts", PrepareAnswerAsync));
-        body.Children.Add(new TextBlock
+        answerSection.Children.Add(Button("Find excerpts", PrepareAnswerAsync));
+        answerSection.Children.Add(semanticSection);
+        semanticSection.Children.Add(new TextBlock
         {
             Text = "Optional Markdown search by meaning: load the installed models, select an embedding model, then choose "
                 + "Find similar excerpts locally. This sends your question and all sections of the selected saved sources "
@@ -53,7 +61,7 @@ internal sealed partial class KnowledgeSourcesView : IKnowledgeSourceQuestionVoi
                 + "Exact token budgeting is unavailable without a verified tokenizer; existing character and byte limits still apply.",
             TextWrapping = TextWrapping.Wrap,
         });
-        body.Children.Add(Button("Load installed embedding model choices", async () =>
+        semanticSection.Children.Add(Button("Load installed embedding model choices", async () =>
         {
             if (answers is null) { throw new InvalidOperationException("Local semantic search is unavailable."); }
             embeddingModels.ItemsSource = await answers.ListEmbeddingModelsAsync(lifetime.Token);
@@ -64,10 +72,12 @@ internal sealed partial class KnowledgeSourcesView : IKnowledgeSourceQuestionVoi
             new TextBlock { Text = model?.Name ?? string.Empty });
         AutomationProperties.SetName(embeddingModels, "Local embedding model for Markdown search");
         embeddingModels.SelectionChanged += (_, _) => RetireAnswer();
-        body.Children.Add(embeddingModels);
-        body.Children.Add(Button("Find similar excerpts locally", () => PrepareAnswerAsync(
+        semanticSection.Children.Add(embeddingModels);
+        semanticSection.Children.Add(Button("Find similar excerpts locally", () => PrepareAnswerAsync(
             embeddingModels.SelectedItem as LocalMarkdownEmbeddingModel
                 ?? throw new InvalidOperationException("Load installed model choices and select a local embedding model first."))));
+        answerSection.IsVisible = false;
+        body.Children.Add(answerSection);
         body.Children.Add(answerStatus);
         body.Children.Add(answerChoices);
         body.Children.Add(answerLinks);
@@ -80,6 +90,16 @@ internal sealed partial class KnowledgeSourcesView : IKnowledgeSourceQuestionVoi
                 entryCurrent = null;
             }
         };
+    }
+
+    // Selection metadata only: deciding which controls apply never opens or reads a source.
+    private void UpdateAnswerActions(KnowledgeSource[] selected)
+    {
+        answerSection.IsVisible = answers is not null && selected.Length is 1 or 2
+            && selected.All(item => item.State == KnowledgeSourceState.Enabled);
+        semanticSection.IsVisible = answerSection.IsVisible && selected.Any(item => item.Folder.Files.Any(file =>
+            file.CanonicalPath.EndsWith(".md", StringComparison.OrdinalIgnoreCase)
+            || file.CanonicalPath.EndsWith(".markdown", StringComparison.OrdinalIgnoreCase)));
     }
 
     internal Task OpenAnswerAsync(KnowledgeSourceAnswerCommand command, Func<bool> current)

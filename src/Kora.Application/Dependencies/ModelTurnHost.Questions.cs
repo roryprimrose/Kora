@@ -58,20 +58,21 @@ public sealed partial class ModelTurnHost
             (id, input, toolToken) => InvokeToolAsync(turn, id, input, token, toolToken),
             continuationToken => RevalidateAdapterContinuationAsync(turn, continuationToken), async (question, questionToken) =>
             {
-                questionToken.ThrowIfCancellationRequested();
-                token.ThrowIfCancellationRequested();
+                using var questionLifetime = CancellationTokenSource.CreateLinkedTokenSource(token, questionToken);
+                var current = questionLifetime.Token;
+                current.ThrowIfCancellationRequested();
                 if (capabilities?.IsToolEnabled(Kora.Core.Mcp.KoraMcpCatalog.ServerId, ModelToolProtocol.AskUserToolName) == false)
                 { throw new InvalidOperationException("The Kora clarification tool is disabled."); }
                 var useRevision = capabilities?.Revision;
-                if (!turn.IsRunning || await RevalidateAdapterContinuationAsync(turn, token).ConfigureAwait(false) != ModelTurnReason.None
+                if (!turn.IsRunning || await RevalidateAdapterContinuationAsync(turn, current).ConfigureAwait(false) != ModelTurnReason.None
                     || !string.Equals(capabilities?.Revision, useRevision, StringComparison.Ordinal))
                 { throw new InvalidOperationException("Exact original conversation admission changed before clarification."); }
-                var reply = await questions.AskAsync(question.Question, token).ConfigureAwait(false);
-                questionToken.ThrowIfCancellationRequested();
-                token.ThrowIfCancellationRequested();
-                if (!turn.IsRunning || await RevalidateAdapterContinuationAsync(turn, token).ConfigureAwait(false) != ModelTurnReason.None
+                var reply = await questions.AskAsync(question.Question, current).ConfigureAwait(false);
+                current.ThrowIfCancellationRequested();
+                if (!turn.IsRunning || await RevalidateAdapterContinuationAsync(turn, current).ConfigureAwait(false) != ModelTurnReason.None
                     || !string.Equals(capabilities?.Revision, useRevision, StringComparison.Ordinal))
                 { throw new InvalidOperationException("Exact original conversation admission changed after clarification."); }
+                current.ThrowIfCancellationRequested();
                 return new(question, reply.Question.Draft!, reply.Question.AnswerChannel!.Value);
             }, token);
     }

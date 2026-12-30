@@ -14,7 +14,7 @@ public sealed partial class AdaptiveInteractionTests
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
-    public async Task BackToConversationFocusesTheExactMessageWithoutClosingOrExecuting(int index)
+    public async Task HidingDetailsRevealsTheExactMessageAmongIdenticalMessagesWithoutExecuting(int index)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -41,16 +41,12 @@ public sealed partial class AdaptiveInteractionTests
             reader.FindControl<Button>("FirstMatch")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var calls = f.Admission.Calls;
             view.FindControl<TabControl>("ConversationTabs")!.SelectedIndex = 1;
-            var back = view.FindControl<Button>("BackToConversation");
-            back.Should().NotBeNull("the approved Details interaction includes an exact-origin return control");
-            back!.IsEnabled.Should().BeTrue();
-            back.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            f.Window.FindControl<Button>("HideSessionDetails")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
             ConversationOrigin(view, original).IsFocused.Should().BeTrue();
-            view.DetailsVisible.Should().BeTrue("returning changes focus, not the pane layout or content");
-            view.GetVisualDescendants().OfType<DetailContentView>().Single().Should().BeSameAs(reader);
-            search.Text.Should().Be("message");
-            reader.FindControl<TextBox>("ContentReader")!.Text.Should().Be(original.Body);
+            view.DetailsVisible.Should().BeFalse();
+            search.Text.Should().BeNullOrEmpty();
+            reader.FindControl<TextBox>("ContentReader")!.Text.Should().BeEmpty();
             f.Model.ComposerBody.Should().Be("keep independent unsent input");
             f.Model.SelectedSessionRecord.Should().Be(f.Conversation);
             f.Model.ConversationMessages.Should().HaveCount(2);
@@ -79,9 +75,9 @@ public sealed partial class AdaptiveInteractionTests
             f.Window!.UpdateLayout();
             var view = f.Window.SessionView;
             var reader = view.GetVisualDescendants().OfType<DetailContentView>().Single();
-            var back = view.FindControl<Button>("BackToConversation")!;
+            var hide = f.Window.FindControl<Button>("HideSessionDetails")!;
             if (typed) { await f.Run("hide details"); }
-            else { view.FindControl<Button>("HideSessionDetails")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
+            else { hide.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
             ConversationOrigin(view, original).IsFocused.Should().BeTrue();
             view.DetailsVisible.Should().BeFalse();
             reader.FindControl<TextBox>("ContentReader")!.Text.Should().BeEmpty();
@@ -93,8 +89,8 @@ public sealed partial class AdaptiveInteractionTests
             f.Window.UpdateLayout();
             var composer = view.FindControl<TextBox>("SessionComposer")!;
             composer.Focus().Should().BeTrue();
-            back.IsEnabled.Should().BeFalse();
-            back.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            hide.IsEffectivelyVisible.Should().BeFalse();
+            hide.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             composer.IsFocused.Should().BeTrue("a delayed old return cannot choose a replacement origin");
             f.Model.SelectedSessionRecord.Should().Be(next);
             f.Model.ComposerBody.Should().Be("other conversation input");
@@ -104,7 +100,7 @@ public sealed partial class AdaptiveInteractionTests
     }
 
     [Fact]
-    public async Task ChooserHasNoMessageOriginUntilAnExactItemIsOpened()
+    public async Task ChooserHasNoReturnActionAndHidingAnExactItemRestoresItsOrigin()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -119,11 +115,12 @@ public sealed partial class AdaptiveInteractionTests
             Dispatcher.UIThread.RunJobs();
             var view = f.Window!.SessionView;
             await view.ShowAvailableDetailsAsync(f.Model);
-            var back = view.FindControl<Button>("BackToConversation")!;
-            back.IsEnabled.Should().BeFalse("a chooser is not an admitted message result");
+            view.FindControl<Button>("BackToConversation")!.IsEffectivelyVisible.Should().BeFalse();
             view.GetVisualDescendants().OfType<DetailContentView>().Should().BeEmpty();
-            await f.Model.OpenConversationDetailAsync(f.Model.ConversationMessages.Single());
-            back.IsEnabled.Should().BeTrue();
+            var original = f.Model.ConversationMessages.Single();
+            await f.Model.OpenConversationDetailAsync(original);
+            f.Window.FindControl<Button>("HideSessionDetails")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            ConversationOrigin(view, original).IsFocused.Should().BeTrue();
             f.Admission.Calls.Should().Be(1);
         });
     }
@@ -139,12 +136,10 @@ public sealed partial class AdaptiveInteractionTests
             await f.Run("select the first session");
             (await f.Model.ReadEvidenceDetailsAsync(Kora.Core.Diagnostics.EvidenceSource.Log)).Should().BeTrue(f.Model.Status);
             var view = f.Window!.SessionView;
-            var back = view.FindControl<Button>("BackToConversation")!;
-            back.IsEnabled.Should().BeFalse();
-            view.FindControl<TextBlock>("DetailNavigationStatus")!.Text.Should().Contain("no message");
-            back.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            view.FindControl<Button>("BackToConversation")!.IsEffectivelyVisible.Should().BeFalse();
+            view.FindControl<TextBlock>("DetailNavigationStatus")!.IsEffectivelyVisible.Should().BeFalse();
             view.DetailsVisible.Should().BeTrue();
-            view.FindControl<Button>("HideSessionDetails")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            f.Window.FindControl<Button>("HideSessionDetails")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             view.FindControl<TextBox>("SessionComposer")!.IsFocused.Should().BeTrue(
                 "without an originating message, hiding Details returns keyboard focus to the message box");
             f.Admission.Calls.Should().Be(0);

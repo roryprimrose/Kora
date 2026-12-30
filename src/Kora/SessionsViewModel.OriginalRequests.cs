@@ -10,7 +10,7 @@ internal sealed partial class SessionsViewModel
             || selected.Authority.Generation != receipt.Message.Generation) { return; }
         if (!PublishConversationCompletion(receipt.Message)) { return; }
         conversationStatus = receipt.Message.AssistantResponse is null
-            ? $"{AssistantNameDisplay.Current.Name} didn't answer this message (" + receipt.Message.Outcome + ", " + receipt.Message.Reason + ")."
+            ? TerminalConversationStatus(receipt)
             : string.Empty;
         NotifyConversation();
     }

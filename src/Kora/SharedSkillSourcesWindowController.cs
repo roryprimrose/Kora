@@ -283,7 +283,11 @@ internal sealed partial class SharedSkillSourcesWindowController(
             return false;
         }
         opened.Activate();
-        if (refresh) { _ = RunAsync(RefreshAsync); }
+        if (refresh)
+        {
+            if (opened.IsNativePresented) { _ = RunAsync(RefreshAsync); }
+            else { opened.Report("Choose Refresh to load shared skill folders."); }
+        }
         return true;
     }
 

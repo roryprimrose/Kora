@@ -215,6 +215,7 @@ public sealed partial class MainViewModelTests
             [AppearanceOption.ReaderTextScale] = fixture.ViewModel.ResetReaderTextScaleCommand,
             [AppearanceOption.ResponseTimeout] = fixture.ViewModel.ResetResponseTimeoutCommand,
             [AppearanceOption.PresenceDisplay] = fixture.ViewModel.ResetPresenceDisplayCommand,
+            [AppearanceOption.PresenceAlwaysShow] = fixture.ViewModel.ResetPresenceAlwaysVisibleCommand,
             [AppearanceOption.NativePresenceRenderer] = fixture.ViewModel.ResetPresenceRendererCommand,
             [AppearanceOption.PresenceTimeout] = fixture.ViewModel.ResetPresenceTimeoutCommand,
             [AppearanceOption.PresenceSize] = fixture.ViewModel.ResetPresenceSizeCommand,
@@ -236,12 +237,16 @@ public sealed partial class MainViewModelTests
             await fixture.RunAsync($"Kora, set {descriptor.Id} to {text}");
             fixture.ViewModel.State.Should().Be(AssistantState.Success);
             fixture.ViewModel.ResponseBody.Should().Contain($"{descriptor.Id} = {text}");
+            var reply = (fixture.ViewModel.ResponseTitle, fixture.ViewModel.ResponseBody);
             await resets[descriptor.Option].ExecuteAsync();
+            (fixture.ViewModel.ResponseTitle, fixture.ViewModel.ResponseBody).Should().Be(reply, "a Settings reset is not a command reply");
+            await fixture.RunAsync($"get {descriptor.Id}");
             fixture.ViewModel.ResponseBody.Should().Contain($"{descriptor.Id} = {AppearanceCommand.Format(descriptor.Default)}");
         }
         notified.Should().Contain(nameof(fixture.ViewModel.ThemeMode))
             .And.Contain(nameof(fixture.ViewModel.IsReducedMotionEnabled))
             .And.Contain(nameof(fixture.ViewModel.IsPresenceDisplayEnabled))
+            .And.Contain(nameof(fixture.ViewModel.SelectedPresenceVisibility))
             .And.Contain(nameof(fixture.ViewModel.IsNativePresenceRenderer))
             .And.Contain(nameof(fixture.ViewModel.PresenceTimeoutSeconds))
             .And.Contain(nameof(fixture.ViewModel.ResponseTimeoutSeconds))

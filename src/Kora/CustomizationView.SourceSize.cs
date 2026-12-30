@@ -13,7 +13,7 @@ namespace Kora;
 // How big the text in the source box is, against the largest file Kora saves.
 internal sealed partial class CustomizationView
 {
-    internal readonly NamedTextBlock SourceSizeStatus = new() { TextWrapping = TextWrapping.Wrap, FontSize = 11, Opacity = 0.8 };
+    internal readonly NamedTextBlock SourceSizeStatus = new() { TextWrapping = TextWrapping.Wrap, [!TextBlock.FontSizeProperty] = DesktopTypography.Size(11), Opacity = 0.8 };
 
     private void BindSourceSize()
     {

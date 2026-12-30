@@ -39,7 +39,7 @@ using static Kora.NativeUxFixture.FixtureBoundaries;
 namespace Kora.Windows.IntegrationTests;
 
 [Collection(nameof(HeadlessUiTestGroup))]
-public sealed class DesktopBootstrapIntegrationTests
+public sealed partial class DesktopBootstrapIntegrationTests
 {
     [Fact]
     public Task Privacy_held_exit_joins_production_work_owners_without_revealing_hidden_presentation() =>

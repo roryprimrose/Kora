@@ -103,7 +103,6 @@ internal sealed partial class SessionsPresentationOwner
         surface.Closing += Closing;
         surface.Closed += Closed;
         surface.AddHandler(Button.ClickEvent, conversationDetailClick);
-        surface.AddHandler(Button.ClickEvent, OnOriginalMessageReuse);
         surface.AddHandler(Button.ClickEvent, OnAppearanceSuggestion);
         surface.AddHandler(Button.ClickEvent, OnSpeechSummarySuggestion);
         surface.AddHandler(Button.ClickEvent, OnPlaybackVolumeSuggestion);
@@ -111,6 +110,8 @@ internal sealed partial class SessionsPresentationOwner
         surface.AddHandler(Avalonia.Input.InputElement.KeyDownEvent, OnRegisteredSettingReviewKeyDown,
             Avalonia.Interactivity.RoutingStrategies.Tunnel);
         surface.AddHandler(Button.ClickEvent, OnModelMemoryProposal);
+        surface.AddHandler(Avalonia.Input.InputElement.PointerPressedEvent, OnDeliberateReturn, RoutingStrategies.Tunnel);
+        surface.AddHandler(Avalonia.Input.InputElement.KeyDownEvent, OnDeliberateReturn, RoutingStrategies.Tunnel);
         refresh.Start();
     }
 
@@ -137,6 +138,28 @@ internal sealed partial class SessionsPresentationOwner
     }
 
     private void Activated(object? sender, EventArgs args) => active = sender as Window;
+
+    private void OnDeliberateReturn(object? sender, RoutedEventArgs args)
+    {
+        if (revoked || closing || !ReferenceEquals(sender, active)) { return; }
+        _ = ObserveDeliberateReturnAsync();
+    }
+
+    private async Task ObserveDeliberateReturnAsync()
+    {
+        try
+        {
+            var current = CaptureForegroundSourceEligibility();
+            if (!current()) { return; }
+            requestCommands?.ObservePrivateSessionInput(current);
+            if (!model.HasNewAttention) { return; }
+            // Let the input that revealed the conversation reach its own action before starting an attention refresh.
+            await Dispatcher.Yield(DispatcherPriority.Background);
+            if (current() && model.CanRead && model.HasNewAttention) { await model.HighlightAttentionAsync(current); }
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        { model.ReportDetailPresentationFailure(exception); }
+    }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
         Justification = "Avalonia routed Click requires void; failures route to the session model's logged recovery status.")]
@@ -239,13 +262,14 @@ internal sealed partial class SessionsPresentationOwner
         surface.Closing -= Closing;
         surface.Closed -= Closed;
         surface.RemoveHandler(Button.ClickEvent, conversationDetailClick);
-        surface.RemoveHandler(Button.ClickEvent, OnOriginalMessageReuse);
         surface.RemoveHandler(Button.ClickEvent, OnAppearanceSuggestion);
         surface.RemoveHandler(Button.ClickEvent, OnSpeechSummarySuggestion);
         surface.RemoveHandler(Button.ClickEvent, OnPlaybackVolumeSuggestion);
         surface.RemoveHandler(Button.ClickEvent, OnRegisteredSettingSuggestion);
         surface.RemoveHandler(Avalonia.Input.InputElement.KeyDownEvent, OnRegisteredSettingReviewKeyDown);
         surface.RemoveHandler(Button.ClickEvent, OnModelMemoryProposal);
+        surface.RemoveHandler(Avalonia.Input.InputElement.PointerPressedEvent, OnDeliberateReturn);
+        surface.RemoveHandler(Avalonia.Input.InputElement.KeyDownEvent, OnDeliberateReturn);
         ForgetForegroundSurface(surface);
         surfaces.Remove(surface);
         if (replyPresenters.Remove(surface, out var replyPresentation)) { replyPresentation.Dispose(); }

@@ -51,8 +51,6 @@ internal sealed partial class SessionsViewModel
                     ? new[] { new HistoryContextCandidate(new(row, ConversationHistoryRole.User)) }
                     : new[] { new HistoryContextCandidate(new(row, ConversationHistoryRole.User)),
                         new HistoryContextCandidate(new(row, ConversationHistoryRole.Assistant)) }).ToArray();
-            conversationStatus = $"Choose which earlier messages {AssistantNameDisplay.Current.Name} can use. Nothing is chosen or sent yet. "
-                + "Your unsent message is unchanged.";
         }, origin: origin);
 
     internal async Task OpenModelHistoryContextVoiceAsync(Func<bool> admitted)

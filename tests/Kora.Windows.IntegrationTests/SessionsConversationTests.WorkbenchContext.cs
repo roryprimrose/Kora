@@ -60,6 +60,8 @@ public sealed partial class SessionsConversationTests
                 view.FindControl<Button>("Review")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await view.Operation;
                 model.CanConfirmHistoryContext.Should().BeTrue(model.ConversationStatus);
+                model.HistoryContextGuidance.Should().Contain("Nothing has been sent");
+                model.ShowsConversationStatus.Should().BeFalse();
                 extraWindows.Should().Be(0);
                 if (string.Equals(boundary, "confirm", StringComparison.Ordinal))
                 {
@@ -86,6 +88,7 @@ public sealed partial class SessionsConversationTests
                     model.CanConfirmHistoryContext.Should().BeFalse();
                     model.HistoryContextCandidates.Should().BeEmpty();
                     model.HistoryContextReviewText.Should().BeEmpty();
+                    model.HistoryContextGuidance.Should().BeEmpty();
                     await model.ConfirmHistoryContextAsync();
                     adapter.Calls.Should().Be(1);
                     f.Count("conversation_messages").Should().Be(1);
@@ -141,12 +144,18 @@ public sealed partial class SessionsConversationTests
                 Dispatcher.UIThread.RunJobs();
                 var view = window.FindControl<ContentControl>("NativeReviewContent")!
                     .GetVisualDescendants().OfType<ReviewedContextView>().Single();
+                view.FindControl<Button>("ConfirmMixedContext")!.IsVisible.Should().BeFalse();
+                view.FindControl<Button>("CancelMixedContext")!.IsVisible.Should().BeFalse();
                 foreach (var item in model.MixedHistoryChoices) { view.FindControl<ListBox>("MixedHistory")!.SelectedItems!.Add(item); }
                 view.FindControl<ListBox>("MixedMemories")!.SelectedItems!.Add(model.MixedMemoryChoices.Single());
                 view.FindControl<ComboBox>("MixedInstruction")!.SelectedItem = model.MixedInstructionChoices.Single();
                 view.FindControl<Button>("ReviewMixedContext")!.Command!.Execute(null);
                 await view.Operation;
                 model.CanConfirmMixedContext.Should().BeTrue(model.ConversationStatus);
+                model.MixedGuidance.Should().Contain("Nothing has been sent");
+                model.ShowsConversationStatus.Should().BeFalse();
+                view.FindControl<Button>("ConfirmMixedContext")!.IsVisible.Should().BeTrue();
+                view.FindControl<Button>("CancelMixedContext")!.IsVisible.Should().BeTrue();
                 model.MixedReviewText.Should().Contain("original mixed request").And.Contain(snapshot.Document.Text);
                 var before = adapter.Calls;
                 if (!confirm)
@@ -157,6 +166,7 @@ public sealed partial class SessionsConversationTests
                     model.CanConfirmMixedContext.Should().BeFalse();
                     model.MixedHistoryChoices.Should().BeEmpty();
                     model.MixedReviewText.Should().BeEmpty();
+                    model.MixedGuidance.Should().BeEmpty();
                 }
                 await model.ConfirmMixedContextAsync();
                 adapter.Calls.Should().Be(before + (confirm ? 1 : 0));

@@ -190,9 +190,12 @@ public sealed partial class SessionsViewModelTests
         source.Should().Contain("DynamicResource").And.Contain("AutomationProperties.Name")
             .And.Contain("Mark done").And.Contain("Restore session");
         document.Descendants().Should().NotContain(element => element.Name.LocalName == "WebView");
-        document.Descendants().Where(element => element.Name.LocalName is "SelectableTextBlock")
+        var selectable = document.Descendants().Where(element => element.Name.LocalName is "SelectableTextBlock").ToArray();
+        selectable.Where(element => !string.Equals((string?)element.Attribute("Text"), "{Binding AttentionText}", StringComparison.Ordinal))
             .Select(element => (string?)element.Attribute("Name")).Should().BeEquivalentTo(["ContentTitleText", "ContentReplyText"],
-                "only the existing command title and reply are selectable, never a private review");
+                "only the command title, reply and selected notification text are selectable, never a private review");
+        selectable.Should().ContainSingle(element => (string?)element.Attribute("Text") == "{Binding AttentionText}")
+            .Which.Ancestors().Should().Contain(element => (string?)element.Attribute("IsVisible") == "{Binding HasSelectedAttention}");
         var memory = Read("ChatMemoryView.axaml");
         memory.Should().Contain("ChatMemoryRows").And.Contain("InspectedMemoryText").And.Contain("ConfirmForget")
             .And.Contain("ChatMemoryReview").And.Contain("ConfirmQuestion").And.NotContain("MemoryDetail");
@@ -240,7 +243,7 @@ public sealed partial class SessionsViewModelTests
         source.Should().Contain("selection is passive").And.Contain("CanReadMemories").And.Contain("ReviewModelMemoryProposal")
             .And.Contain("NewConversation").And.Contain("ConfirmSessionRename").And.Contain("CancelSessionRename");
         source.Should().Contain("HistoryQuery").And.Contain("CanHistory").And.Contain("CanNextHistory")
-            .And.Contain("Past records are read-only");
+            .And.Contain("They're read-only; you can't answer or approve anything here");
         var code = Read("SessionInteractionView.Reviews.cs");
         code.Should().Contain("SelectWorkRecord").And.Contain("Key.Escape").And.NotContain("SubmitAsync")
             .And.NotContain("ApproveAsync").And.NotContain("Clipboard").And.NotContain("Reasoner");

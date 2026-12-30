@@ -30,11 +30,14 @@ public sealed partial class SessionConversationService
         if (pending?.NativeRetry is { } native)
         {
             return native.Provider.Selection.Provider == ModelProviderIdentity.Ollama
-                ? await SubmitActivePathAsync(target, body, admitted, beforeRetain, links, origin, pending, native.Path, token).ConfigureAwait(false)
+                ? await SubmitActivePathAsync(target, body, admitted, beforeRetain, links, origin, pending, native.Path, token,
+                    native.SameModel ? ModelToolMode.None : ModelToolMode.InteractiveConversation).ConfigureAwait(false)
                 : await SubmitHostedHistoryAsync(target, body, admitted, beforeRetain, links, origin,
                     native.Provider.Selection.Provider == ModelProviderIdentity.Copilot ? ConversationProviderRoute.Copilot
                         : ConversationProviderRoute.Claude, pending, token).ConfigureAwait(false);
         }
+        var retry = pending?.Retry;
+        localRequestProfile ??= retry?.LocalProfile;
         if (SupportsNativeRetry)
         {
             var path = await ReadActivePathAsync(target, admitted, token).ConfigureAwait(false);
@@ -57,8 +60,6 @@ public sealed partial class SessionConversationService
             return await SubmitCoreAsync(target, body, admitted, beforeRetain, links, origin,
                 CreateFresh, ModelTurnChoice.Local, token, pending: pending, requestSessionTitle: true).ConfigureAwait(false);
         }
-        var retry = pending?.Retry;
-        localRequestProfile ??= retry?.LocalProfile;
         if (retry is not null && localRequestProfile is null && retry.Source.Provider.Provider != ModelProviderIdentity.Ollama)
         {
             var provider = retry.Source.Provider.Provider;
@@ -71,7 +72,7 @@ public sealed partial class SessionConversationService
             }
             return await SubmitCoreAsync(target, body, admitted, beforeRetain, links, origin,
                 (request, now) => new(request, Policy, body, [], now, now.Add(HostedTurnAuthorization.MaximumDuration),
-                    provider == ModelProviderIdentity.Claude ? ModelToolMode.InteractiveConversation : ModelToolMode.None),
+                    ModelToolMode.InteractiveConversation, RetryConversationConstraints),
                 ModelTurnChoice.Hosted, token, copilot: provider == ModelProviderIdentity.Copilot,
                 claude: provider == ModelProviderIdentity.Claude, pending: pending, requestSessionTitle: true).ConfigureAwait(false);
         }

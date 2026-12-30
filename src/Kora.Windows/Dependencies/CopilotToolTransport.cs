@@ -7,10 +7,13 @@ namespace Kora.Windows.Dependencies;
 /// <summary>Strict projection of one buffered Copilot physical exchange; this parser grants no execution authority.</summary>
 internal static class CopilotToolTransport
 {
-    internal static ModelAssistantMessage Parse(byte[] bytes, string path, string? mediaType, ModelToolRequest request)
+    internal static (ModelAssistantMessage Message, int NativeBytes) Parse(
+        byte[] bytes, string path, string? mediaType, ModelToolRequest request)
     {
         try
         {
+            if (path is not "/responses" && bytes.Length > request.Budget.OutputUtf8Bytes)
+            { throw new InvalidDataException("Copilot chat completion exceeds the current exchange."); }
             if (string.Equals(mediaType, "text/event-stream", StringComparison.OrdinalIgnoreCase))
             { return ParseStream(bytes, path, request); }
             if (!string.Equals(mediaType, "application/json", StringComparison.OrdinalIgnoreCase))
@@ -18,7 +21,7 @@ internal static class CopilotToolTransport
             using var document = Read(bytes);
             return path switch
             {
-                "/chat/completions" => ParseChoice(document.RootElement.GetProperty("choices"), request),
+                "/chat/completions" => (ParseChoice(document.RootElement.GetProperty("choices"), request), bytes.Length),
                 "/responses" => ParseResponse(document.RootElement, request),
                 _ => throw new InvalidDataException("Copilot response endpoint is not admitted."),
             };
@@ -53,16 +56,24 @@ internal static class CopilotToolTransport
         return Answer(message.GetProperty("content").GetString(), request);
     }
 
-    private static ModelAssistantMessage ParseResponse(JsonElement root, ModelToolRequest request)
+    private static (ModelAssistantMessage Message, int NativeBytes) ParseResponse(JsonElement root, ModelToolRequest request)
     {
         if (root.GetProperty("status").GetString() is not "completed")
         { throw new InvalidDataException("Copilot response is incomplete."); }
+        // The completed output is authoritative. SSE also carries progress, repeated deltas and envelope metadata.
+        var output = root.GetProperty("output");
+        var nativeBytes = Encoding.UTF8.GetByteCount(output.GetRawText());
+        if (nativeBytes > request.Budget.OutputUtf8Bytes)
+        { throw new InvalidDataException("Copilot output exceeds the current exchange."); }
         var calls = new List<(string, string, string)>();
         var text = new StringBuilder();
-        foreach (var item in root.GetProperty("output").EnumerateArray())
+        foreach (var item in output.EnumerateArray())
         {
             switch (item.GetProperty("type").GetString())
             {
+                case "reasoning":
+                    ValidateReasoning(item);
+                    break;
                 case "function_call":
                     calls.Add((item.GetProperty("call_id").GetString()!, item.GetProperty("name").GetString()!,
                         item.GetProperty("arguments").GetString()!));
@@ -81,7 +92,22 @@ internal static class CopilotToolTransport
                 default: throw new InvalidDataException("Copilot returned an unsupported output item.");
             }
         }
-        return calls.Count == 0 ? Answer(text.ToString(), request) : ProjectCalls(calls, request);
+        return (calls.Count == 0 ? Answer(text.ToString(), request) : ProjectCalls(calls, request), nativeBytes);
+    }
+
+    private static void ValidateReasoning(JsonElement item)
+    {
+        if (item.EnumerateObject().Any(field => field.Name is not ("type" or "id" or "status" or "summary" or "content" or "encrypted_content"))
+            || string.IsNullOrWhiteSpace(item.GetProperty("id").GetString())
+            || item.TryGetProperty("status", out var status) && status.GetString() is not (null or "completed")
+            || item.TryGetProperty("encrypted_content", out var encrypted) && encrypted.ValueKind is not (JsonValueKind.Null or JsonValueKind.String)
+            || !TextBlocks(item.GetProperty("summary"), "summary_text")
+            || item.TryGetProperty("content", out var content) && content.ValueKind != JsonValueKind.Null && !TextBlocks(content, "reasoning_text"))
+        { throw new InvalidDataException("Copilot returned an invalid reasoning item."); }
+
+        static bool TextBlocks(JsonElement blocks, string type) => blocks.EnumerateArray().All(block =>
+            block.EnumerateObject().Count() == 2 && string.Equals(block.GetProperty("type").GetString(), type, StringComparison.Ordinal)
+            && block.GetProperty("text").ValueKind == JsonValueKind.String);
     }
 
     private static ModelAssistantMessage ProjectCalls(IReadOnlyCollection<(string Id, string Name, string Arguments)> calls,
@@ -122,7 +148,7 @@ internal static class CopilotToolTransport
         ModelToolProtocol.ParseAssistant(JsonSerializer.SerializeToUtf8Bytes(new { kind = "answer", answer = text }),
             context: request.Context);
 
-    private static ModelAssistantMessage ParseStream(byte[] bytes, string path, ModelToolRequest request)
+    private static (ModelAssistantMessage Message, int NativeBytes) ParseStream(byte[] bytes, string path, ModelToolRequest request)
     {
         var text = new UTF8Encoding(false, true).GetString(bytes).Replace("\r\n", "\n", StringComparison.Ordinal);
         var frames = text.Split("\n\n", StringSplitOptions.RemoveEmptyEntries);
@@ -130,15 +156,17 @@ internal static class CopilotToolTransport
         var calls = new SortedDictionary<int, (string Id, string Name, StringBuilder Arguments)>();
         string? finish = null;
         var done = false;
-        ModelAssistantMessage? completed = null;
+        (ModelAssistantMessage Message, int NativeBytes)? completed = null;
         foreach (var frame in frames)
         {
             var data = string.Join("\n", frame.Split('\n')
                 .Where(line => line.StartsWith("data:", StringComparison.Ordinal))
                 .Select(line => line[5..].TrimStart(' ')));
             if (data.Length == 0) { continue; }
-            if (done || completed is not null) { throw new InvalidDataException("Copilot sent content after completion."); }
+            if (done) { throw new InvalidDataException("Copilot sent content after the stream terminator."); }
+            // A transport terminator may follow response.completed, but cannot replace it.
             if (string.Equals(data, "[DONE]", StringComparison.Ordinal)) { done = true; continue; }
+            if (completed is not null) { throw new InvalidDataException("Copilot sent content after completion."); }
             using var document = Read(Encoding.UTF8.GetBytes(data));
             var root = document.RootElement;
             if (string.Equals(path, "/responses", StringComparison.Ordinal))
@@ -193,12 +221,12 @@ internal static class CopilotToolTransport
             if (choice.TryGetProperty("finish_reason", out var reason) && reason.ValueKind != JsonValueKind.Null)
             { finish = reason.GetString(); }
         }
-        if (completed is not null) { return completed; }
-        if (!done) { throw new InvalidDataException("Copilot stream did not complete."); }
-        if (finish is "stop" && calls.Count == 0) { return Answer(answer.ToString(), request); }
+        if (completed is { } terminal) { return terminal; }
+        if (!done || path is "/responses") { throw new InvalidDataException("Copilot stream did not complete."); }
+        if (finish is "stop" && calls.Count == 0) { return (Answer(answer.ToString(), request), bytes.Length); }
         if (finish is not "tool_calls" || calls.Keys.Where((index, ordinal) => index != ordinal).Any())
         { throw new InvalidDataException("Copilot stream did not return one complete batch."); }
-        return ProjectCalls(calls.Values.Select(call => (call.Id, call.Name, call.Arguments.ToString())).ToArray(), request);
+        return (ProjectCalls(calls.Values.Select(call => (call.Id, call.Name, call.Arguments.ToString())).ToArray(), request), bytes.Length);
     }
 
     internal static bool ResultsMatch(CopilotTransmission transmission, ModelToolRequest request)
@@ -303,5 +331,6 @@ internal static class CopilotToolTransport
         { foreach (var item in element.EnumerateArray()) { Unique(item); } }
     }
 
-    private static string Name(string capability) => "kora_" + capability.Replace('.', '_');
+    private static string Name(string capability) => string.Equals(capability, Kora.Core.Tools.NotifyUserTool.Id, StringComparison.Ordinal)
+        ? capability : "kora_" + capability.Replace('.', '_');
 }

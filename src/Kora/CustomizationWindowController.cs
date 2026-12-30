@@ -37,6 +37,7 @@ internal sealed partial class CustomizationWindowController(
     private Action<CustomizationView>? presentWorkbench;
     private CancellationTokenSource? lifetime;
     private IReadOnlyList<CustomizationSource> sources = [];
+    private bool sourcesLoaded;
     private readonly Dictionary<string, CustomizationSnapshot> bundled = new(StringComparer.Ordinal);
     private CustomizationSource? source;
     private CustomizationSource? registeredOriginal;
@@ -127,6 +128,8 @@ internal sealed partial class CustomizationWindowController(
         try
         {
             sources = [];
+            sourcesLoaded = false;
+            opened.ShowSourceListMessage("Loading customizations...");
             Interlocked.Increment(ref capabilityPresentationRevision);
             ClearCapabilityMetadata();
             opened.Status.Text = "Reading current registered MCP metadata. The previous lookup result has been retired.";
@@ -134,6 +137,7 @@ internal sealed partial class CustomizationWindowController(
             RequireCurrent(Current, token);
             sources = [.. bundled.Values.Select(snapshot => snapshot.Source), .. disk];
             RefreshCapabilityMetadata();
+            sourcesLoaded = true;
             return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
@@ -141,7 +145,10 @@ internal sealed partial class CustomizationWindowController(
         {
             CustomizationFailed(logger, exception.GetType().Name);
             if (ReferenceEquals(window, opened))
-            { opened.Status.Text = "Registered MCP metadata unavailable or retired. No complete inventory, absence or previous found result is claimed; explicitly retry after inspecting the source."; }
+            {
+                ShowListFailure(opened);
+                opened.Status.Text = "Registered MCP metadata unavailable or retired. No complete inventory, absence or previous found result is claimed; explicitly retry after inspecting the source.";
+            }
             return false;
         }
         finally { busy = false; }
@@ -205,7 +212,10 @@ internal sealed partial class CustomizationWindowController(
         window.Destination.SelectionChanged += (_, _) => InputChanged();
         window.Kinds.SelectionChanged += (_, _) => InputChanged();
         window.PresentationLost += () =>
-        { RetireVoiceTarget(); RetirePromptAuthoring(); selectedCancellation?.Cancel(); };
+        {
+            RetireVoiceTarget(); RetirePromptAuthoring(); selectedCancellation?.Cancel();
+            if (window?.IsNativePresented != true) { CancelMcpAccess(); }
+        };
         window.Activated += (_, _) => PublishVoiceTarget();
         // Activated can precede IsActive; also observe the committed foreground state.
         window.Closing += OnClosing;
@@ -280,6 +290,7 @@ internal sealed partial class CustomizationWindowController(
             _ => main.CaptureInstructionEditorEligibility(),
         };
         bool Current() => ReferenceEquals(window, opened) && Eligible() && originalInput() && main.CallPolicyRevision == call;
+        if (action is "Refresh") { sourcesLoaded = false; }
         try
         {
             if (!Current()) { throw new InvalidOperationException("Customization privacy, host or call admission changed."); }
@@ -354,16 +365,21 @@ internal sealed partial class CustomizationWindowController(
             activity.Complete(Kora.Core.Diagnostics.HostOperationOutcome.Completed);
         }
         catch (OperationCanceledException)
-        { if (ReferenceEquals(window, opened)) { opened.Status.Text = "Operation cancelled. Inspect any attempted save before another operation; recovery may be needed."; } }
+        {
+            if (ReferenceEquals(window, opened) && action is not "Refresh")
+            { opened.Status.Text = "Operation cancelled. Inspect any attempted save before another operation; recovery may be needed."; }
+        }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
             or InvalidOperationException or ArgumentException or NotSupportedException)
         {
             CustomizationFailed(logger, exception.GetType().Name);
-            if (ReferenceEquals(window, opened)) { opened.Status.Text = "The customization operation did not finish. Its result may be uncertain. Inspect the current item and any destination before a fresh review; no completion or undo is confirmed."; }
+            if (action is "Refresh") { sourcesLoaded = false; }
+            else if (ReferenceEquals(window, opened)) { opened.Status.Text = "The customization operation did not finish. Its result may be uncertain. Inspect the current item and any destination before a fresh review; no completion or undo is confirmed."; }
             else { main.ReportHostInteractionFailure("The customization operation did not finish. Its result may be uncertain. Inspect the item and any destination before a fresh review; no completion or undo is confirmed."); }
         }
         finally
         {
+            if (!sourcesLoaded && ReferenceEquals(window, opened)) { ShowListFailure(opened); }
             spokenReviewLifetime?.Dispose();
             spokenReviewLifetime = null;
             writeAnswer = null;
@@ -376,6 +392,7 @@ internal sealed partial class CustomizationWindowController(
         draftRevision++;
         window?.ValidationStatus.Text = string.Empty;
         selectedCancellation?.Cancel();
+        CancelMcpAccess();
         RetirePromptAuthoring();
         if (!voiceHandoff) { RetireVoiceTarget(); }
         window?.CancelReview();
@@ -485,22 +502,37 @@ internal sealed partial class CustomizationWindowController(
 
     private async Task Refresh(Func<bool> current, CancellationToken token)
     {
+        sourcesLoaded = false;
+        window?.ShowSourceListMessage("Loading customizations...");
         listedLocations = LocationsSignature();
         var disk = await management.List(current, token);
+        RequireCurrent(current, token);
         bundled.Clear();
         foreach (var snapshot in BuiltInCustomizations.Load()) { bundled.Add(snapshot.Source.Id, snapshot); }
         sources = [.. bundled.Values.Select(snapshot => snapshot.Source), .. disk];
         RefreshCapabilityMetadata();
+        sourcesLoaded = true;
         RenderSources();
         if (window is { } opened) { opened.Status.Text = string.Empty; }
     }
 
+    private void ShowListFailure(CustomizationView opened)
+    {
+        sourcesLoaded = false;
+        opened.ShowSourceListMessage("The list couldn't be loaded. In the active, unlocked window, check the source locations and choose Refresh.");
+    }
+
     private void RenderSources()
     {
-        window?.SetCapabilityMetadata(displayedServers.Values.ToArray(), () => Start("Mcp capabilities"),
-            OpenCapabilityPermissions is null ? null : () => Start("Capability permissions"), ReviewServer);
-        window?.ShowSources(sources, management.IsDisabled, management.IsChangedOutside, _ => Start("Select"), RequestUse);
+        RenderCapabilitySnapshot();
+        if (sourcesLoaded)
+        { window?.ShowSources(sources, management.IsDisabled, management.IsChangedOutside, _ => Start("Select"), RequestUse); }
     }
+
+    private void RenderCapabilitySnapshot() =>
+        window?.SetCapabilityMetadata(displayedServers.Values.ToArray(), () => Start("Mcp capabilities"),
+            OpenCapabilityPermissions is null ? null : () => Start("Capability permissions"), ReviewServer,
+            StartMcpAccess, CancelMcpAccess);
 
     private void RequestUse(CustomizationSource item, bool enabled)
     {
@@ -751,7 +783,7 @@ internal sealed partial class CustomizationWindowController(
         ShowDraft(); RenderSources();
         window!.Status.Text = reloaded
             ? source.Kind == CustomizationKind.McpServer
-                ? "Saved atomically and exact readback verified. Catalogued; disabled and independently excluded. Separate existing inclusion, discovery and use reviews are required. Authentication and connector qualification remain unavailable. No connection, account, tool or model operation occurred."
+                ? "Saved atomically and verified. The server is disabled and independently excluded. Turn on the source, include the server, then choose Check access. No connection, account, tool or model operation occurred."
                 : "Saved. Its switch is unchanged. Saving doesn't run anything."
             : $"Saved, but {AssistantNameDisplay.Current.Name} couldn't read its definitions again, so none from your folders can be used until the file problem is fixed.";
         return true;
@@ -1121,6 +1153,11 @@ internal sealed partial class CustomizationWindowController(
         }
         if (args.PropertyName is nameof(MainViewModel.CommandText) or nameof(MainViewModel.CallPolicyRevision))
         { RetirePromptAuthoring(); selectedCancellation?.Cancel(); CancelOwnedReviews(); }
+        if (args.PropertyName is nameof(MainViewModel.CallPolicyRevision))
+        {
+            if (Dispatcher.UIThread.CheckAccess()) { CancelMcpAccess(); }
+            else { Dispatcher.UIThread.Post(CancelMcpAccess); }
+        }
         if (args.PropertyName is nameof(MainViewModel.PowerShellDependency)) { ShowBuiltInSkillRun(); }
         if (args.PropertyName is nameof(MainViewModel.CallPolicyRevision) && !Eligible()) { OnPrivacyClosed(sender, EventArgs.Empty); }
     }
@@ -1136,6 +1173,7 @@ internal sealed partial class CustomizationWindowController(
         if (closing || args.Cancel || !busy && !Dirty() && bodyDictation?.IsPending != true) { return; }
         args.Cancel = true;
         if (selectedCancellation is not null) { StopSelected(); }
+        CancelMcpAccess();
         if (!busy) { active = CloseReviewed(); }
     }
     private async Task CloseReviewed()
@@ -1147,7 +1185,7 @@ internal sealed partial class CustomizationWindowController(
     {
         if (window is null) { return true; }
         if (!await ReleaseBodyDictation()) { return false; }
-        if (busy) { if (selectedCancellation is not null) { StopSelected(); } window.CancelReview(); return false; }
+        if (busy) { if (selectedCancellation is not null) { StopSelected(); } CancelMcpAccess(); window.CancelReview(); return false; }
         try
         {
             using var activity = HostActivity.BeginOperation(Kora.Core.Diagnostics.HostActivityLayer.Desktop,
@@ -1172,7 +1210,7 @@ internal sealed partial class CustomizationWindowController(
         var retiredWindow = window;
         window = null; source = null; baseline = null; deletionRecoverySource = null; skillAdaptation = null; adaptationCatalogue = null;
         ClearOwnedState();
-        draft = []; selectedFile = null; sources = []; bundled.Clear();
+        draft = []; selectedFile = null; sources = []; sourcesLoaded = false; bundled.Clear();
         externalInventories.Clear(); displayedServers.Clear();
         Interlocked.Increment(ref capabilityPresentationRevision);
         retiredWindow?.ClearPrivateText();

@@ -19,7 +19,7 @@ When a qualified capture implementation and current consented push-to-talk
 readiness are available:
 
 1. Select the exact **Active** session. Its own unsent input is the only target.
-2. **Dictate session message...** belongs to the separate Compact conversation window, not the regular Chat window. The Chat microphone is **Push to talk**, not literal dictation. The dictation window identifies the selected conversation. **Hold to dictate** in [New request](sessions-window.md#new-request-with-a-fresh-session) targets only that unsaved draft.
+2. **Dictate session message...** belongs to the separate Compact conversation window, not the regular Chat window. The Chat microphone is **Push to talk**, not literal dictation. The dictation window identifies the selected conversation.
 3. Hold **Hold to dictate** with the pointer, or focus it and hold Space or Enter.
    A normal button click/automation Invoke is not a capture gesture.
    With supported hypothesis observation, the read-only **Provisional—may change**

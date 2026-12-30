@@ -17,7 +17,7 @@ internal sealed class NamedSkillInvocationView : UserControl, IDisposable
     internal TextBox Instructions { get; } = ReadOnly("Complete exact selected skill source and instructions", 200);
     internal ReviewContentsLink ContentsLink { get; } = new();
     internal ComboBox Targets { get; } = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
-    internal TextBox Request { get; } = new() { AcceptsReturn = true, IsUndoEnabled = false, Height = 100 };
+    internal TextBox Request { get; } = new() { AcceptsReturn = true, IsUndoEnabled = false, MinHeight = 44, MaxHeight = 100 };
     internal TextBox Confirmation { get; } = ReadOnly("Exact named skill invocation preview", 180);
     internal TextBlock Status { get; } = new() { TextWrapping = TextWrapping.Wrap };
     internal Button Confirm { get; } = new() { Content = "Confirm exact invocation once", IsEnabled = false };

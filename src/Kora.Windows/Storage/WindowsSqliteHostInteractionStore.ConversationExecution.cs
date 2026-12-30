@@ -119,6 +119,8 @@ public sealed partial class WindowsSqliteHostInteractionStore
                 SubmittedContext = result.SubmittedContext,
                 ResourceLineage = result.ResourceLineage,
             };
+            if (message.IsConfirmedFailure && proof is { Effects: ConversationAttemptEffects.NoConsequentialDispatch, RetryModel: { } model })
+            { message = message with { RetryModel = model }; }
             message.Validate();
             var completed = intent.Next(message.ExpectedTaskState);
             ConversationAttemptSettlement? settlement = null;
@@ -146,7 +148,8 @@ public sealed partial class WindowsSqliteHostInteractionStore
                     ("$payload", HostInteractionCodec.Encode(settlement)), ("$audit", sequence));
             }
             TouchActivity(connection, transaction, request.SessionId);
-            return new ConversationSubmissionReceipt(message, completed);
+            if (message.HasAssistantResponse || request.Origin == RequestOrigin.Scheduled) { MarkSessionListChanged(); }
+            return TerminalReceipt(connection, message, completed);
         }, token, () =>
         {
             if (proof is not null) { proof.Require(result.Provenance!, proof.Generation, new(2)); }

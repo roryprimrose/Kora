@@ -53,9 +53,10 @@ public sealed partial class AttachmentCatalogueWindowTests
                 model.CopyStatuses.Select(choice => choice.ToString()).Should().Equal(
                     AnyCopyLabel.Concat(Enum.GetValues<AttachmentCopyStatus>().Select(value => value.ToString())));
                 picker.SelectedItem.Should().Be(model.CopyStatuses[0], "Any must be a real visibly selected item, not a nullable binding");
-                foreach (var control in new Control[] { picker, minimum, maximum })
+                foreach (var (control, name) in new (Control, string)[] { (picker, "Copy status"),
+                    (minimum, "Smallest size in bytes, optional"), (maximum, "Largest size in bytes, optional") })
                 {
-                    ControlAutomationPeer.CreatePeerForElement(control)!.GetName().Should().Contain("performs no read");
+                    ControlAutomationPeer.CreatePeerForElement(control)!.GetName().Should().Be(name);
                     control.Focus();
                     control.IsFocused.Should().BeTrue();
                 }
@@ -103,10 +104,9 @@ public sealed partial class AttachmentCatalogueWindowTests
                     await model.Refresh();
                     seen.Last().CopyStatus.Should().Be(choice.Status);
                 }
-                model.Status.Should().Contain("More saved slots remain");
+                model.Status.Should().Be("No matches on this page, but more saved attachments remain to check. Choose Next page to keep looking.");
                 await model.Refresh(next: true);
-                model.Status.Should().Contain("No saved metadata matches these filters on this page")
-                    .And.Contain("not a total for all attachments");
+                model.Status.Should().Be("No more matches. This is the last page. Choose Search to start again from the first page.");
                 picker.SelectedItem = model.CopyStatuses[0];
                 foreach (var invalid in InvalidByteBounds)
                 {
@@ -117,22 +117,27 @@ public sealed partial class AttachmentCatalogueWindowTests
                         field.Text = invalid;
                         var calls = seen.Count;
                         model.CanSearch.Should().BeFalse();
-                        model.CopyAndBytesHint.Should().Contain("Invalid");
+                        field.Classes.Contains("invalid").Should().BeTrue();
+                        model.Status.Should().StartWith(ReferenceEquals(field, minimum) ? "Smallest size must be a whole number of bytes from 0 to 262144"
+                            : "Largest size must be a whole number of bytes from 0 to 262144");
                         field.Focus();
                         field.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
                         await model.Refresh();
                         seen.Count.Should().Be(calls);
-                        model.Status.Should().Contain("The attachment list could not be read. No empty result is confirmed.")
-                            .And.NotContain("InvalidDataException");
+                        model.Status.Should().NotContain("InvalidDataException");
                     }
                 }
                 minimum.Text = "2";
                 maximum.Text = "1";
                 model.CanSearch.Should().BeFalse();
+                maximum.Classes.Contains("invalid").Should().BeTrue();
+                minimum.Classes.Contains("invalid").Should().BeFalse();
+                model.Status.Should().Be("Smallest size can't be more than Largest size. Change one of them, then choose Search.");
                 minimum.Text = "";
                 maximum.Text = "";
                 model.CopyStatus = new((AttachmentCopyStatus)99);
                 model.CanSearch.Should().BeFalse();
+                model.Status.Should().Be("Choose a copy status from the list before searching.");
                 await model.Refresh();
                 model.CopyStatus = null!;
                 model.CanSearch.Should().BeFalse();
@@ -142,8 +147,8 @@ public sealed partial class AttachmentCatalogueWindowTests
                 model.MaximumBytesText = "262144";
                 fail = true;
                 await model.Refresh();
-                model.Status.Should().Contain("The attachment list could not be read. No empty result is confirmed.")
-                    .And.NotContain("IOException").And.NotContain("PRIVATE_BYTES_QUERY_SENTINEL");
+                model.Status.Should().StartWith("Kora couldn't read the saved attachment list, so nothing is shown.")
+                    .And.Contain("Choose Search").And.NotContain("IOException").And.NotContain("PRIVATE_BYTES_QUERY_SENTINEL");
                 model.Records.Should().BeEmpty();
                 logger.Messages.Should().OnlyContain(message => !message.Contains("PRIVATE_BYTES_QUERY_SENTINEL", StringComparison.Ordinal));
                 model.Revoke();
@@ -184,11 +189,12 @@ public sealed partial class AttachmentCatalogueWindowTests
                 model.CanNavigate.Should().BeFalse();
                 model.SelectedDetails.Should().NotContain("\"StoredBytes\"");
                 window.UpdateLayout();
-                Text(window).Should().Contain("no size claim").And.NotContain("Stored original bytes: 0");
+                Text(window).Should().Contain("Size: not available (attachment removed)").And.NotContain("Size: 0 bytes");
                 model.MaximumBytesText = "0";
                 await model.Refresh();
                 model.Records.Should().BeEmpty();
-                model.Status.Should().Contain("No saved metadata matches these filters on this page");
+                model.Status.Should().Be("No attachments match these filters. Change the filters in More filters and sorting, then choose Search.");
+                ShouldShowNoEmptyList(window);
             }
             finally { window.Close(); }
         });

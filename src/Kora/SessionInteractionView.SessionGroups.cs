@@ -1,10 +1,18 @@
+using System.ComponentModel;
+
+using Avalonia;
 using Avalonia.Automation;
+using Avalonia.Collections;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 
+using Kora.Application.ViewModels;
+using Kora.Controls;
+using Kora.Core.Presentation;
 using Kora.Core.Storage;
 
 namespace Kora;
@@ -21,6 +29,65 @@ internal sealed partial class SessionInteractionView
 
     internal ListBox SessionListFor(SessionWorkspaceEntry entry) =>
         entry.Authority.IsActive ? ActiveSessionList : DoneSessionList;
+
+    internal void BindSidebarMotion(Window owner, MainViewModel main, IMotionPreferenceSource source)
+    {
+        var motion = new PresenceMotionBinding(enabled => SessionSidebar.Classes.Set("row-motion", enabled), source,
+            action => Dispatcher.UIThread.Post(action),
+            error => main.ReportHostInteractionFailure(error, "Session animation is off",
+                "Kora couldn't read the Windows animation setting. Working sessions still show their status."));
+        motion.SetReducedMotion(main.IsReducedMotionEnabled);
+        Visual[] visibilitySources = [];
+        main.PropertyChanged += OnPreferenceChanged;
+        SessionSidebar.AttachedToVisualTree += OnSidebarAttached;
+        SessionSidebar.DetachedFromVisualTree += OnSidebarDetached;
+        owner.PropertyChanged += OnWindowChanged;
+        owner.Closed += OnClosed;
+        if (SessionSidebar.IsAttachedToVisualTree()) { ObserveVisibility(); }
+
+        void UpdateMotion() => motion.SetEligible(visibilitySources.Length > 0 && visibilitySources.All(visual => visual.IsVisible)
+            && owner.WindowState != WindowState.Minimized && ReferenceEquals(TopLevel.GetTopLevel(SessionSidebar), owner));
+        void ObserveVisibility()
+        {
+            visibilitySources = [SessionSidebar, .. SessionSidebar.GetVisualAncestors()];
+            foreach (var visual in visibilitySources) { visual.PropertyChanged += OnVisibilityChanged; }
+            UpdateMotion();
+        }
+        void StopObservingVisibility()
+        {
+            foreach (var visual in visibilitySources) { visual.PropertyChanged -= OnVisibilityChanged; }
+            visibilitySources = [];
+        }
+        void OnSidebarAttached(object? sender, VisualTreeAttachmentEventArgs args) => ObserveVisibility();
+        void OnSidebarDetached(object? sender, VisualTreeAttachmentEventArgs args)
+        {
+            StopObservingVisibility();
+            UpdateMotion();
+        }
+        void OnVisibilityChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
+        {
+            if (args.Property == IsVisibleProperty) { UpdateMotion(); }
+        }
+        void OnWindowChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
+        {
+            if (args.Property == Window.WindowStateProperty) { UpdateMotion(); }
+        }
+        void OnPreferenceChanged(object? sender, PropertyChangedEventArgs args)
+        {
+            if (string.Equals(args.PropertyName, nameof(MainViewModel.IsReducedMotionEnabled), StringComparison.Ordinal))
+            { motion.SetReducedMotion(main.IsReducedMotionEnabled); }
+        }
+        void OnClosed(object? sender, EventArgs args)
+        {
+            owner.Closed -= OnClosed;
+            owner.PropertyChanged -= OnWindowChanged;
+            SessionSidebar.AttachedToVisualTree -= OnSidebarAttached;
+            SessionSidebar.DetachedFromVisualTree -= OnSidebarDetached;
+            StopObservingVisibility();
+            main.PropertyChanged -= OnPreferenceChanged;
+            motion.Dispose();
+        }
+    }
 
     internal void RestoreSessionGroups(bool active, bool done)
     {
@@ -127,16 +194,34 @@ internal sealed partial class SessionInteractionView
 
         static void SetRows(ListBox list, SessionWorkspaceEntry[] rows)
         {
-            if (list.Items.Count == rows.Length
-                && list.Items.Cast<SessionWorkspaceEntry>().Zip(rows).All(pair => ReferenceEquals(pair.First, pair.Second)))
-            { return; }
-            list.ItemsSource = rows;
+            if (list.ItemsSource is not AvaloniaList<SessionWorkspaceEntry> existing)
+            {
+                list.ItemsSource = new AvaloniaList<SessionWorkspaceEntry>(rows);
+                return;
+            }
+            // Preserve realized containers, focus and selection when a row moves between groups.
+            for (var index = existing.Count - 1; index >= 0; index--)
+            {
+                if (!rows.Any(row => ReferenceEquals(row, existing[index]))) { existing.RemoveAt(index); }
+            }
+            for (var index = 0; index < rows.Length; index++)
+            {
+                if (index < existing.Count && ReferenceEquals(existing[index], rows[index])) { continue; }
+                var from = existing.IndexOf(rows[index]);
+                if (from < 0) { existing.Insert(index, rows[index]); }
+                else { existing.Move(from, index); }
+            }
         }
     }
 
     private void MoveBetweenGroups(ListBox source, KeyEventArgs args)
     {
-        if (args.KeyModifiers != KeyModifiers.None || observedModel?.CanPresentDetails != true
+        if (observedModel?.CanRead != true)
+        {
+            if (args.Key != Key.Tab) { args.Handled = true; }
+            return;
+        }
+        if (args.KeyModifiers != KeyModifiers.None
             || args.Source is not Avalonia.Visual visual
             || !visual.GetSelfAndVisualAncestors().OfType<ListBoxItem>().Any()) { return; }
         if (args.Key == Key.Down && source == ActiveSessionList && source.SelectedIndex == source.ItemCount - 1

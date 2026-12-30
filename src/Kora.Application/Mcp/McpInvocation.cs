@@ -214,7 +214,8 @@ internal sealed partial class McpInvocation(
         await ValidateAsync(token).ConfigureAwait(false);
         var requested = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.ProtectedOperation,
             "mcp.exchange", SecurityAuditOutcome.Requested,
-            original.Origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.TypedCommand,
+            original.Origin == RequestOrigin.Scheduled ? SecurityAuditInitiator.System
+                : original.Origin == RequestOrigin.ActivatedVoice ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.TypedCommand,
             original.SessionId.Value.ToString("D"));
         audit.Write(requested);
         try
@@ -264,7 +265,7 @@ internal sealed partial class McpInvocation(
         if (descriptor is not null) { await configuration.ValidateCurrentAsync(descriptor, token).ConfigureAwait(false); }
         if (validateSource is not null) { await validateSource(token).ConfigureAwait(false); }
         if (identity.Account is { } delegated && (resultContinuation is not null || contentContinuation is not null)
-            && !(await broker.ReadAccountsAsync(token).ConfigureAwait(false)).Any(choice => choice.Reference == delegated))
+            && !(await broker.ReadServerAccountsAsync(serverId, token).ConfigureAwait(false)).Any(choice => choice.Reference == delegated))
         { throw new InvalidOperationException("The separately reviewed result's delegated account is no longer available."); }
         // A faulted connection can only finish without content; session, source and grants still require current authority.
         if (connection is not null && !connectionFaulted)
@@ -558,7 +559,7 @@ internal sealed partial class McpInvocation(
     private async Task ValidateAccountAsync(CancellationToken token)
     {
         if (identity.Account is not { } account) { return; }
-        var accounts = await broker.ReadAccountsAsync(token).ConfigureAwait(false);
+        var accounts = await broker.ReadServerAccountsAsync(serverId, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         if (!accounts.Any(choice => choice.Reference == account))
         { throw new InvalidOperationException("The exact MCP result's delegated account is no longer available."); }

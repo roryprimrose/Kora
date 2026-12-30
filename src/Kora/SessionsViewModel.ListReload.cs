@@ -14,6 +14,7 @@ namespace Kora;
 // open conversation stays in the list.
 internal sealed partial class SessionsViewModel
 {
+    private const string SessionListReadFailure = "Sessions could not be read. The cause is unknown. No current list is confirmed. Refresh the session list before choosing another operation.";
     private Guid? listPageAfter;
     private bool listReloadPending;
     private ListReloadTrigger? pendingListReloadTrigger;
@@ -75,7 +76,7 @@ internal sealed partial class SessionsViewModel
     // A reload waits while another operation is running; that operation requests it again when it finishes.
     internal async Task ReloadListAsync()
     {
-        if (!listReloadPending || listReloading || busy || closed || !access.CanInspect || listSearchMode || HasContentSearch) { return; }
+        if (!listReloadPending || listReloading || busy || protectingComposer || closed || !access.CanInspect) { return; }
         var trigger = pendingListReloadTrigger ?? ListReloadTrigger.Native;
         pendingListReloadTrigger = null;
         listReloadPending = false;
@@ -86,9 +87,17 @@ internal sealed partial class SessionsViewModel
             HostActivityLayer.Desktop, HostOperation.Request, trigger.Links);
         try
         {
+            if (listSearchMode || HasContentSearch)
+            {
+                await RefreshAttentionAsync();
+                if (!closed && access.CanInspect) { NotifyAttention(); }
+                activity.Complete(HostOperationOutcome.Completed);
+                return;
+            }
             var page = await service.ReadListAsync(listPageAfter, 25, lifetime.Token);
+            await RefreshAttentionAsync();
             if (closed || !access.CanInspect || listSearchMode || HasContentSearch) { activity.Complete(HostOperationOutcome.Cancelled); return; }
-            if (busy || !ReferenceEquals(source, sessions))
+            if (busy || protectingComposer || !ReferenceEquals(source, sessions))
             {
                 pendingListReloadTrigger ??= trigger;
                 listReloadPending = true;
@@ -97,6 +106,7 @@ internal sealed partial class SessionsViewModel
             }
             sessions = KeepOpenSession(page);
             Notify(conversation: false);
+            await ReadNewChatDetailsAsync();
             activity.Complete(HostOperationOutcome.Completed);
             // A reload after removal or a cleared search may leave sessions listed with none open.
             _ = SelectChatWhenClearedAsync(trigger);
@@ -106,6 +116,12 @@ internal sealed partial class SessionsViewModel
         {
             activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
             Failure(logger, exception.GetType().Name);
+            if (exception is not OperationCanceledException && !closed && access.CanInspect && !busy && !listReloadPending
+                && !listSearchMode && !HasContentSearch && ReferenceEquals(source, sessions) && status.Length == 0)
+            {
+                status = SessionListReadFailure;
+                OnPropertyChanged(nameof(Status));
+            }
         }
         finally
         {
@@ -115,15 +131,16 @@ internal sealed partial class SessionsViewModel
         }
     }
 
-    // The open conversation keeps its row, and the same row object, so the selection and composer stay attached.
+    // Keep unchanged row objects for the sidebar. A new page still invalidates gestures captured against the old one.
     private SessionPage<SessionWorkspaceEntry> KeepOpenSession(SessionPage<SessionWorkspaceEntry> page)
     {
-        if (selected is not { } open) { return page; }
-        for (var index = 0; index < page.Records.Length; index++)
+        var open = selected;
+        var rows = page.Records.Select(row =>
         {
-            if (page.Records[index].Authority.SessionId == open.Authority.SessionId)
-            { return new(page.Records.SetItem(index, open), page.Next); }
-        }
-        return new([open, .. page.Records], page.Next);
+            var current = open is not null && row.Authority.SessionId == open.Authority.SessionId ? open : row;
+            return sessions?.Records.FirstOrDefault(previous => previous == current) ?? current;
+        });
+        return open is not null && !page.Records.Any(row => row.Authority.SessionId == open.Authority.SessionId)
+            ? new([open, .. rows], page.Next) : new([.. rows], page.Next);
     }
 }

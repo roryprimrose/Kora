@@ -162,9 +162,7 @@ public sealed partial class SessionConversationService
                 token.ThrowIfCancellationRequested();
                 foreach (var entry in pending)
                 {
-                    entry.PendingCancellationCurrent = CancellationCurrent;
-                    entry.PendingCancellationTarget = review.Target;
-                    entry.CancelRequested = true;
+                    RequestPendingCancellation(entry, review.Target, CancellationCurrent);
                 }
                 requested = true;
                 lane.Pulse();

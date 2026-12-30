@@ -341,7 +341,7 @@ public sealed partial class CopilotAccountBroker
             }
             using var files = new CopilotVolatileSessionFiles(approved.WorkingDirectory);
             using var http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false })
-            { MaxResponseContentBufferSize = 4 * 1024 * 1024 };
+            { MaxResponseContentBufferSize = CopilotSetupRequestHandler.MaximumResponseBytes };
             ICopilotSdkClient? client = null;
             string login;
             IList<Model> models;

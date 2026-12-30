@@ -11,6 +11,8 @@ public static class KoraMcpCatalog
     public static IReadOnlyList<CapabilityDescriptor> Descriptors { get; } = Array.AsReadOnly(
         ReadOnlyCapabilityCatalog.Descriptors
             .Append(SettingsNavigationTool.Descriptor)
+            .Append(SurfaceVisibilityTool.Descriptor)
+            .Append(NotifyUserTool.Descriptor)
             .Concat(ProviderSettingsTools.Descriptors)
             .Concat(CustomizationDiscoveryTools.Descriptors)
             .Concat(SessionDiscoveryTool.Descriptors)

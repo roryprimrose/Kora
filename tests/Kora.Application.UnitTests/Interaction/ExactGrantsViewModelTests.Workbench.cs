@@ -17,26 +17,17 @@ namespace Kora.Application.UnitTests.Interaction;
 public sealed partial class ExactGrantsViewModelTests
 {
     [Fact]
-    public async Task PermissionSectionsExplainHowToRequestEachTypeAndCountOnlyAfterAVerifiedRead()
+    public async Task PermissionSectionsAppearOnlyWithEntriesAndCountOnlyAfterAVerifiedRead()
     {
         await using var f = new Fixture(managementView: true);
         var choices = f.State.PermissionTypes;
-        choices.Select(choice => (choice.ToString(), choice.SectionName, choice.RequestHint ?? string.Empty, choice.HasRequestHint))
-            .Should().Equal(
-                ("All types", "All types", string.Empty, false),
-                ("File access", "File access", "Script file and folder requests aren’t available yet.", true),
-                ("Websites", "Websites", string.Empty, false),
-                ("Skills", "Skills", "Start a skill that needs permission.", true),
-                ("Scripts", "Scripts", "Review a script before it runs.", true),
-                ("Programs", "Programs", "A script must request a program.", true),
-                ("Tools", "Tools", "Request an action that uses a tool.", true),
-                ("MCP servers", "MCP servers", "Request an action that uses an MCP server.", true),
-                ("Agents", "Agents", string.Empty, false),
-                ("Instructions", "Instructions", string.Empty, false),
-                ("Prompts", "Prompts", string.Empty, false),
-                ("Other actions", "Other actions", string.Empty, false));
+        choices.Select(choice => choice.SectionName).Should().Equal("All types", "File access", "Websites", "Skills",
+            "Scripts", "Programs", "Tools", "MCP servers", "Agents", "Instructions", "Prompts", "Other actions");
+        choices.Should().OnlyContain(choice => !choice.ShowSection);
         await f.State.RefreshAsync(f.Token);
         choices.Single(choice => choice.Label is "Tools").SectionName.Should().Be("Tools (0)");
+        choices.Where(choice => choice.ShowSection).Should().OnlyContain(choice => !choice.Rows.IsEmpty)
+            .And.NotBeEmpty();
     }
 
     [Theory]

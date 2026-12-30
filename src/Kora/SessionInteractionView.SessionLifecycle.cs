@@ -15,17 +15,19 @@ internal sealed partial class SessionInteractionView
     {
         BindSessionRowActions();
         BindLifecycleButton(ConversationPermissions, OpenConversationPermissionsAsync);
-        BindLifecycleButton(SelectedSessionPermissions, OpenConversationPermissionsAsync);
-        foreach (var button in new[] { MarkSessionDone, ChatMarkSessionDone, ResumeSession, ChatResumeSession, ResumeDoneConversation })
-        {
-            var active = button != MarkSessionDone && button != ChatMarkSessionDone;
-            BindLifecycleButton(button, (model, current) =>
-                model.ChangeNativeLifecycleAsync(model.SelectedSessionRecord!, active, current));
-        }
-        BindLifecycleButton(DeleteSession, ShowDeleteQuestionAsync);
+        BindLifecycleButton(ChatMarkSessionDone, (model, current, running) =>
+            model.ChangeNativeLifecycleAsync(model.SelectedSessionRecord!, active: false, current, running));
+        BindLifecycleButton(ResumeDoneConversation, (model, current) =>
+            model.ChangeNativeLifecycleAsync(model.SelectedSessionRecord!, active: true, current));
         BindLifecycleButton(ChatDeleteSession, ShowDeleteQuestionAsync);
         DeleteQuestion.TrackOperation = operation => Operation = operation;
         DeleteQuestion.ReturnFocus = ConversationScroll;
+        RowDeleteQuestion.TrackOperation = DeleteQuestion.TrackOperation;
+        RowDeleteQuestion.Confirm = ConfirmRowDeletionAsync;
+        SessionLayout.GotFocus += (_, _) =>
+        {
+            if (RowDeleteQuestion.IsEffectivelyVisible) { RowDeleteQuestion.FocusCancel(); }
+        };
         AttachedToVisualTree += (_, _) =>
         {
             ObserveLifecycleModel();
@@ -48,10 +50,22 @@ internal sealed partial class SessionInteractionView
         PresentationChanged += (_, _) =>
         {
             lifecyclePresentation?.Refresh();
-            if (!IsConversationPresented) { observedModel?.CancelSidebarLifecycleReviews(); }
+            if (observedModel?.HasRowDeleteReview == true ? !IsSessionSidebarPresented : !IsConversationPresented)
+            { observedModel?.CancelSidebarLifecycleReviews(); }
         };
         ConversationTabs.SelectionChanged += (_, _) => observedModel?.CancelSidebarLifecycleReviews();
         DataContextChanged += (_, _) => ObserveLifecycleModel();
+    }
+
+    private async Task ConfirmRowDeletionAsync(SessionsViewModel model)
+    {
+        var presented = lifecyclePresentation?.Capture();
+        await model.ConfirmRowDeleteAsync();
+        if (!ReferenceEquals(observedModel, model) || presented?.Invoke() != true
+            || !model.CanRead || model.HasSessionDeleteReview) { return; }
+        if (model.SelectedListSession is { } selected && SessionListFor(selected).ContainerFromItem(selected) is { } row
+            && row.IsEffectivelyVisible && row.Focus(NavigationMethod.Tab)) { return; }
+        if (IsSessionSidebarPresented && model.Sessions.Count == 0) { NewConversation.Focus(NavigationMethod.Tab); }
     }
 
     private void ObserveLifecycleModel()
@@ -85,12 +99,16 @@ internal sealed partial class SessionInteractionView
         await model.ReviewNativeDeleteAsync(Presented);
     }
 
-    private void BindLifecycleButton(Button button, Func<SessionsViewModel, Func<bool>, Task> action)
+    private void BindLifecycleButton(Button button, Func<SessionsViewModel, Func<bool>, Task> action) =>
+        BindLifecycleButton(button, (model, current, _) => action(model, current));
+
+    private void BindLifecycleButton(Button button, Func<SessionsViewModel, Func<bool>, Kora.Application.Hosting.SessionConversationService.MarkDoneTarget?, Task> action)
     {
         NativeSessionGesture.Bind(button, () =>
         {
             var model = observedModel;
             var target = model?.SelectedSessionRecord;
+            var running = button == ChatMarkSessionDone ? model?.CaptureMarkDoneTarget(target) : null;
             var navigation = model?.CaptureDraftPresentationEligibility();
             var input = model?.SessionLifecycleInputRevision;
             lifecyclePresentation?.Refresh();
@@ -103,7 +121,7 @@ internal sealed partial class SessionInteractionView
                 if (!Current() || revision != ConversationPresentationRevision || input != model!.SessionLifecycleInputRevision)
                 { model?.ReportSessionLifecycleStale(); return Task.CompletedTask; }
                 CloseSessionRename();
-                return Operation = action(model, Current);
+                return Operation = action(model, Current, running);
             };
         });
     }

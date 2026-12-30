@@ -3,8 +3,16 @@
 ## Native history retry boundaries
 
 Retry is fresh native original-user intent, not historical execution authority.
-The consolidated transaction derives the original body and exact active cutoff,
-compares message/path/Kora-entry heads and retains one new intent plus immutable
+The optional retry choice on an ordinary, settled, nonconsequential failed
+native message holds only model and option IDs and the existing opaque
+account-bound model digest. It lives and expires with that private message,
+not in logs, credentials, permissions or grants. Missing metadata stays absent
+on prior records. Only the current failed tail with no later command can use
+the one-click same-model route. It has no tool access; session policy, exact
+provider resolution, current admission and hosted transmission checks still apply.
+Retry uses the original body; Edit uses the exact separately reviewed replacement.
+Both validate the original record and active cutoff in the consolidated transaction,
+compare message/path/Kora-entry heads and retain one new intent plus immutable
 lineage and typed audit. An existing commit is inspection-only, never a second
 physical dispatch. Accepted failures retain their new path; uncertain readback
 holds the exact attempt without automatic rollback or resubmission.
@@ -13,10 +21,50 @@ Complete settlement is issued only by the exact resource owner after every owned
 provider/callback/binding joins. Read-only source-validation leases survive
 physical I/O closure until the final authority check and terminal retention;
 execution stays closed throughout. The stored fact is historical occupancy evidence,
-not a live token after restart. Only exact verified nonconsequential Unknown
-attempts retired by an admitted cut become nonblocking; unrelated, unjoined or
-uncertain consequential work remains held. Original task states and audit remain
-truthful. Active-path lookup does not hydrate inactive message bodies.
+not a live token after restart. For ordinary queue admission and automatic retention, only
+exact verified nonconsequential Unknown attempts retired by an admitted cut
+become nonblocking. Original task states and audit remain truthful. Active-path
+lookup does not hydrate inactive message bodies.
+
+For [explicit Done, Restore and reviewed deletion](Decision_Register.md#manage-historical-conversations-and-stop-on-mark-done---2026-12-29),
+an active-path terminal conversation message with an Unknown task needs no retry
+cut when its authenticated settlement proves complete join and no consequential
+dispatch. Verify the original request, session, task, execution, run, message
+generation and terminal revision. A later generation must still contain that
+exact message on the same session's active path. The advisory check grants no
+authority: recheck all holds and current admission at the guarded commit.
+For a legacy message without settlement, require a different recorded run and
+the exact original submit and execution changes. Require either the normal
+non-Unknown answer trail or a system recovery audit binding the original
+dispatched native Copilot message and task to Unknown / ProviderOutcome.
+Recovery establishes no local owner, not a provider result. Reject tool
+invocations, grants, missing previously audited settlements and unexpected
+activity. This classification is not a join, retry or retention receipt.
+
+For a **different native message** following an unconfirmed Copilot reply,
+automatically inspect the exact private Active session, lane and host resource
+ownership. Require an empty lane and no manual hold. Check all durable peers
+and questions, not just the visible page. Each blocking peer must be that
+verified recovered reply or an exact joined, nonconsequential unconfirmed
+Copilot reply. Reject matching prompts (including case and whitespace changes)
+and recheck the durable set at acceptance and before dispatch. A previously
+queued message cannot inherit that decision. Only an explicit new submission
+may release the empty lane's own failure pause. Keep the old prompt out of
+automatic context, preserve its Unknown audit and retain the normal model,
+permission and transmission checks. No retry, replay or background cleanup.
+
+Explicit lifecycle changes may close questions from finished tasks and withdraw
+a pending host Details offer. Recheck that no pending question survives at commit.
+Reviewed deletion inventories leftover questions without answering them.
+Live work, unrelated Unknowns, missing or conflicting proof
+and uncertain effects still block. Neither elapsed time nor an empty running
+list is evidence of settlement.
+
+Native Mark done pins the session, control revision, running lease and waiting
+set before acting. Hold dispatch, use the audited cancellation paths and join
+the actual running work before cancelling the captured waiting originals.
+Every cancellation requires its own terminal readback. Changed sources or
+partial failure do not authorize Done or imply rollback.
 
 Fresh repeat-effect review derives from the trusted database retry root and its
 invocation descendants, not a model field or caller-settable proposal flag.
@@ -124,7 +172,7 @@ existing policy. [Controlled-barrier regressions](../tests/Kora.Application.Unit
 exercise authority withdrawal, late callbacks and recovery without a real provider.
 
 The [native conversation foundation](Interaction_And_Sessions.md#delivered-exact-session-conversationcomposer-foundation--2026-10-12)
-stores exact explicitly submitted user content in the private session authority. Unsent input is saved only when its conversation view closes or Kora exits, in the same session's private store and retention; credential-like text is refused rather than saved. Opening the conversation restores it.
+stores exact explicitly submitted user content in the private session authority. Unsent input is saved only when its conversation view closes or Kora exits, in the same session's private store and retention; credential-like text is refused rather than saved. Opening an Active conversation restores it. While Done, only the [exact carried input](Decision_Register.md#keep-unsent-text-through-done-and-restore---2026-12-27) can be saved at close. A Done read grants no draft-write authority.
 The 100-message session bound is not an aggregate storage quota. Nothing silently evicts unexpired content or required audit ([unsent input](../src/Kora/SessionsViewModel.Unsent.cs), [read-only recovery](../src/Kora.Application/Hosting/SessionWorkspaceService.Conversation.cs)).
 
 Frozen body/source and fresh task intent share one physical COMMIT with typed
@@ -1244,10 +1292,12 @@ grants through the same authoritative consume/admission/dispatch path, without
 fabricating a new question. Fresh consent offers Once/This session/Always;
 automatic session permission modes cannot supply this external disclosure
 consent. Page bindings retain the exact destination but not an original request
-identity. MCP bindings retain stage/tool, source revision, delegated account,
+identity. MCP bindings retain stage/tool, source revision, public or delegated access identity,
 schema and exact arguments. Connection consent still requires local UI when
 fresh consent is needed. Runtime authentication, source/currentness, privacy,
 revocation and mandatory gates remain independent of saved consent.
+
+The [HTTPS access workflow](Commands_Tools_And_Skills.md#first-https-read-only-execution-profile) requires separate native review before a credential-free access check or provider authorization. [Access actions](../src/Kora.Application/Hosting/SessionConversationService.McpAccess.cs) and [refresh](../src/Kora.Windows/Mcp/WindowsMcpAccounts.cs) audit the host-derived server ID and outcome, not endpoints, codes or tokens.
 
 For the local MCP stdio profile, launch and cleanup are separately bound native
 LocalUi/Once operations, not reusable HTTPS disclosure grants. The authoritative
@@ -1843,6 +1893,18 @@ Kora validates task targets and ledger revisions, and revalidates policy/context
 Queued tasks do not inherit another task's approval token.
 Queue confirmations and clarification prompts have distinct IDs from action approvals.
 
+### Scheduled session authority
+
+A [schedule](Work_Management.md#scheduled-sessions) authorizes starting the reviewed prompt, not its requested effects. Bind the user decision to the local owner and exact definition. Identify scheduled dispatch as such, never as fresh voice or UI input. Block dispatch on unknown ownership, disconnected or unknown Windows state, invalid saved data or missing required audit.
+
+Each new run follows the [ordinary session decision order](Session_Permission_Levels.md#levels-and-decision-order) for local and hosted models alike. Recheck current restrictions and [exact grants](Session_Permission_Levels.md#grant-and-consent-semantics) at each operation. An applicable Always grant can cover a skill or MCP call; a previous Once or another session's grant cannot.
+
+Model choice is not action permission. Disclose the online destination and unattended processing when choosing a hosted model. Revalidate account, provider, source permissions, consent and the [actual outgoing request](Decision_Register.md#settings-routed-single-submit-and-automatic-hosted-disclosure---2026-11-27) at send time. A tool grant cannot authorize a new disclosure.
+
+On a locked, awake machine only admitted unattended work may proceed. Never simulate user presence or bypass authentication. Hold the affected step for the user where a valid wait is possible; otherwise report the blocker. Preserve [microphone closure](#locked-session-microphone-policy) and [output privacy](Proactive_Interaction.md#delivery-policy).
+
+Keep the definition in private device-local storage until deleted, independently of its creating chat. Remove its prompt on deletion; retain run history and attention only under their owning session's [retention policy](#retention-defaults). Keep required duplicate-prevention and reconciliation evidence content-free. Neither audit nor diagnostics is a copy of the prompt or reply.
+
 ### Management Power Proposal Authority
 
 `computer.propose_shutdown` and `computer.propose_restart` admit M/E only to
@@ -2055,10 +2117,50 @@ and the [staged roadmap](Implementation_Roadmap.md#r02-windows-containment-follo
 - Use supported OAuth/delegated authentication with least privilege.
 - Never ask the model to handle raw sign-in secrets.
 - Store credentials in an OS-protected facility, not SQLite or extension manifests. Hosted model provider sign-in uses Windows Credential Manager generic credentials persisted for the current user on this computer and protected by per-user DPAPI ([owner](../src/Kora.Windows/Credentials/WindowsCredentialManagerStore.cs), [decision](Decision_Register.md#persistent-provider-sign-in---2026-12-03)). One strictly validated, versioned record per provider is the only persisted copy; malformed records require sign-in again rather than a default. Other processes running as the same Windows user can read these entries.
+- [MCP credential storage](../src/Kora.Windows/Mcp/WindowsMcpCredentialStore.cs) atomically replaces a local record per source-qualified server under `Mcp\Credentials`. [Current-user DPAPI](../src/Kora.Windows/Mcp/WindowsMcpCredentialStore.Protection.cs) binds the protected bytes to that slot. Same-user processes are not isolated. Deleting conversations, grants or a declaration is not sign-out; sign out before removing the server.
 - Credentials are entered only in original native UI. Sign-in, automatic use, refresh, rejection and sign-out are audited without credential content. A definitive provider rejection deletes the saved credential and requires sign-in again; transient failures keep it. For [Copilot renewal refusal](Runtime_Provider_Feasibility.md), only the original native **Sign in with GitHub** action authorizes retiring the exact refused credential before starting a new device flow. The refusal alone does not revoke the user account.
 - Pass a credential only to the approved destination-specific component.
 - Sign-out and account switching invalidate live sessions, cached content, and grant applicability to the changed identity; they do not remove perpetual grant records.
 - A server using user identity is still an external data processor.
+
+### Copilot turn startup
+
+Under the [turn startup decision](Decision_Register.md#copilot-turn-startup-reads---2026-12-29),
+only an original local UI or activated voice turn may use the verified, single-account
+SDK client's [startup handler](../src/Kora.Windows/Dependencies/CopilotFinalRequestHandler.Startup.cs).
+Scheduled, host-system, invocation, foreign-session and subagent requests have no
+such permission. A sessionless catalogue read is expected before session creation;
+an SDK session ID, if present, must match the exact turn. Neither the SDK nor
+its headers establish host authority. Recheck the live host turn, session, device,
+permissions, sources and exact account lease before dispatch and on response.
+Keep the same session permission generation, revision and level across these
+checks, independently of any automatic approval for a later model request.
+
+Only the [setup allowlist](../src/Kora.Windows/Dependencies/CopilotSetupRequestHandler.cs)
+applies: bodyless authenticated HTTPS GET for `/meta` or the supported `/models`
+routes on approved Copilot API hosts. Rebuild the request using the owned
+client's service bearer. Preserve its single Copilot SDK or CLI integration ID,
+single `X-GitHub-Api-Version` date, leading Copilot product/version from
+`User-Agent` and single Copilot product/version values for `Editor-Version`
+and `Editor-Plugin-Version` so the service can return the matching catalogue.
+Do not forward arbitrary SDK headers, comments, identifiers for requests or
+sessions, cookies, query or user content. No redirects, proxy or sockets.
+Bound the response to the setup limit.
+Close admission and join outstanding reads before inference or releasing ownership.
+These checks remain within the audited model turn. They never count as a model
+call, answer, tool result or approval. Each physical model POST retains independent
+exact destination, account, content and permission checks and transmission audit.
+Under the [plan-specific inference decision](Decision_Register.md#copilot-plan-specific-inference-origins---2026-12-30),
+the verified SDK may route the signed-in account to any of the four
+[exact Copilot API hosts](../src/Kora.Windows/Dependencies/CopilotSetupRequestHandler.cs).
+The [final gate](../src/Kora.Windows/Dependencies/CopilotFinalRequestHandler.cs)
+accepts only HTTPS POST on the default port to `/chat/completions` or `/responses`
+without user info, query or fragment. Kora never rewrites the destination.
+
+When the Copilot gate refuses a request, it records the first failed check as
+a fixed category and the number of model calls attempted. Later callbacks
+cannot reopen the gate or replace that category. This diagnostic does not
+include any request values or replace a transmission audit.
 
 ## Retention Defaults
 
@@ -2252,7 +2354,7 @@ The deletion contract must remove or rewrite owned recoverable content without d
 The delivered [native exact-ID logical disposition](Interaction_And_Sessions.md#delivered-bounded-exact-id-logical-disposition---2026-10-08)
 completes owned SQLite content removal, not general backup or forensic erasure. It requires a host-held single-use
 preview and fresh LocalUi confirmation, unchanged admission, exact generation/
-metadata/live-record revision and no live/Unknown work or pending questions.
+metadata/live-record revision and no live work, [unresolved Unknowns](#native-history-retry-boundaries) or pending questions.
 Addressed live name/question (including drafts/answers)/observation/wait/scoped-grant rows are
 removed; history and session-owned reviewed-memory bodies are redacted atomically.
 Secure deletion is enabled before every disposition's addressed-content mutation,
@@ -2406,6 +2508,18 @@ tampering, deletion or replacement through SQLite is detected at the next
 open. A same-user raw-byte writer racing validation is covered by the
 unchanged residual same-user full-control assumption. See the
 [decision](Decision_Register.md#verified-authority-validation-reuse---2026-11-29).
+
+At each model admission or continuation check, the Windows store reads the
+session metadata and its task observation together under one exclusive lease,
+validated open and read transaction. A missing or foreign task cannot authorize
+the turn. When a Copilot continuation also needs a profile from that same
+store, the adjacent profile read shares the transaction. Separate stores,
+request-profile reviews and asynchronous consumer source checks keep their
+separate reads. Each checkpoint still validates the held state, active
+generation and exact captured model against the current catalogue. No snapshot
+is retained across checks: after external work, the next check opens and
+validates the store again. Permission, source and transmission checks and
+audit writes remain separate.
 
 The frozen retired task database is fully re-checked (lease, file security
 and content receipt) at most every 10 minutes while a name-based observation

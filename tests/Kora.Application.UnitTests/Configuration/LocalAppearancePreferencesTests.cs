@@ -219,6 +219,16 @@ public sealed class LocalAppearancePreferencesTests : IDisposable
     }
 
     [Fact]
+    public void Invalid_presence_visibility_does_not_fall_back_to_idle_hiding()
+    {
+        var directory = Path.Combine(root, "Preferences");
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, "presence-always-show.txt"), "1");
+        var load = CreatePreferences().LoadPresenceAlwaysShow;
+        load.Should().Throw<InvalidDataException>();
+    }
+
+    [Fact]
     public void SaveThemeMode_atomically_replaces_and_loads_the_preference()
     {
         var preferences = CreatePreferences();

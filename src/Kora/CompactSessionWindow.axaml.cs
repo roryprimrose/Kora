@@ -6,7 +6,6 @@ namespace Kora;
 internal sealed partial class CompactSessionWindow : Window
 {
     internal event EventHandler? SessionsRequested;
-    internal event EventHandler? NewRequestRequested;
     internal Task ConversationOperation { get; private set; } = Task.CompletedTask;
     internal Task ConversationCancellationOperation { get; private set; } = Task.CompletedTask;
 
@@ -17,7 +16,6 @@ internal sealed partial class CompactSessionWindow : Window
         _ = new NativeDraftWrapping(this, ConversationComposer, WrapDraftText, model, model.CaptureDraftPresentationEligibility);
         owner.Attach(this);
         Sessions.Click += (_, _) => SessionsRequested?.Invoke(this, EventArgs.Empty);
-        NewRequest.Click += (_, _) => NewRequestRequested?.Invoke(this, EventArgs.Empty);
         ReadConversation.Click += async (_, _) => await (ConversationOperation = model.ReadConversationAsync());
         NewConversationUpdates.Click += async (_, _) =>
         {
@@ -32,6 +30,7 @@ internal sealed partial class CompactSessionWindow : Window
         NextConversationSearch.Click += async (_, _) => await (ConversationOperation = model.SearchConversationAsync(next: true));
         CancelConversationSearch.Click += (_, _) => model.ClearConversationSearch();
         ClearConversationSearch.Click += (_, _) => model.ClearConversationSearch();
+        SearchClear.Attach(ConversationQuery, "Clear conversation search", model.ClearConversationSearch);
         foreach (var field in new[] { ConversationQuery, ConversationSubmittedFrom, ConversationSubmittedThrough })
         {
             field.KeyDown += async (_, args) =>
@@ -55,8 +54,14 @@ internal sealed partial class CompactSessionWindow : Window
             await (ConversationOperation = model.ShowRemainingWorkAsync(presenter.Capture()));
         };
         DiscardComposer.Click += async (_, _) => await (ConversationOperation = model.DiscardComposerBufferAsync());
-        SubmitConversation.Click += async (_, _) => await (ConversationOperation = model.SubmitConversationAsync());
-        PromptSubmissionMenu.Attach(SubmitOptions, mode => ConversationOperation = model.SubmitConversationAsync(mode));
+        async Task Submit(Kora.Core.Conversation.PromptSubmissionMode? mode)
+        {
+            using var owner = new NativeViewLifetime(ConversationComposer, this, model.CaptureDraftPresentationEligibility());
+            var source = owner.Capture();
+            await model.SubmitConversationAsync(mode, presented: () => owner.IsActive && source());
+        }
+        SubmitConversation.Click += async (_, _) => await (ConversationOperation = Submit(null));
+        PromptSubmissionMenu.Attach(SubmitOptions, mode => ConversationOperation = Submit(mode));
         NativeComposerSubmitBinding.Bind(ConversationComposer, SubmitConversation, () => model.EnterSubmitsPrompt);
         RefreshRunningConversation.Click += async (_, _) => await model.RefreshRunningConversationAsync();
         CancelRunningConversation.Click += async (_, _) =>

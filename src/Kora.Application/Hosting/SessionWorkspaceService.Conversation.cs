@@ -46,13 +46,15 @@ public sealed partial class SessionWorkspaceService
         }, token);
 
     /// <summary>Saves, or clears when empty, one session's unsent text so it survives Kora closing.</summary>
-    internal async Task SaveUnsentAsync(WorkSessionAuthorization session, string body, Func<bool> admitted, CancellationToken token)
+    internal async Task SaveUnsentAsync(WorkSessionAuthorization session, string body, Func<bool> admitted, CancellationToken token,
+        WorkSessionAuthorization? archivedFrom = null)
     {
         var saved = await ReadAsync(() => Conversations.ReadConversationDraftAsync(session.SessionId, token), token).ConfigureAwait(false);
         if (saved.Session != session)
         { throw new InvalidOperationException("The session changed, so its unsent message can't be saved."); }
         var desired = body.Length == 0 ? null : body;
         if (string.Equals(saved.Draft.Body, desired, StringComparison.Ordinal)) { return; }
+        if (archivedFrom is not null) { saved = saved.ForArchivedClose(archivedFrom, desired); }
         await ControlAsync(session.SessionId, RequestOrigin.LocalUi,
             (request, eligible) => Conversations.CommitConversationDraftAsync(request, saved, desired, eligible, token),
             token, admitted, existingSubject: true, terminalCommitted: true).ConfigureAwait(false);
@@ -115,7 +117,7 @@ public sealed partial class SessionWorkspaceService
             DetailSensitivity.DisclosureConfirmationRequired,
             submittedContext ? "What Kora used for this answer"
                 : observation is not null ? "Observed " + observation.CapabilityId
-                : assistant ? "Retained complete ASSISTANT answer" : "Retained original USER message",
+                : assistant ? "Saved assistant answer" : "Your original message",
             observation is not null ? "Original local host observation at " + LocalTimeDisplay.Format(observation.ObservedAt)
                 + "; not current truth, execution, context, speech, export or clipboard authority."
                 : "Historical private immutable conversation source; not current execution, an approval or clipboard authority.",

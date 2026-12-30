@@ -132,7 +132,7 @@ public sealed partial class SessionsConversationTests
                     stored.Outcome.Should().Be(ModelTurnOutcome.Cancelled);
                     model.ConversationMessages.Single().Outcome.Should().Be(ModelTurnOutcome.Cancelled);
                     model.RunningConversationStatus.Should().Contain("Finished: Cancelled");
-                    model.ConversationStatus.Should().Contain("Kora didn't answer this message");
+                    model.ConversationStatus.Should().Contain("cancelled").And.Contain("Check work before sending");
                     model.ComposerBody.Should().BeEmpty();
                 }
             }

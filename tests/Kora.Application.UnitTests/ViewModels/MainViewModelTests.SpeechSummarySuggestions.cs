@@ -1,7 +1,5 @@
 ﻿using System.Collections.Concurrent;
 using System.ComponentModel;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 
 using AwesomeAssertions;
 using Kora.Application.Configuration;
@@ -21,11 +19,6 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
-    private static readonly JsonSerializerOptions SpeechReceiptJson = new(JsonSerializerDefaults.Web)
-    {
-        Converters = { new JsonStringEnumConverter() },
-    };
-
     [Fact]
     public async Task SpeechSuggestionWithoutPinnedReceiptNeverSelectsAnAnswerOrConsumesPendingQuestion()
     {
@@ -100,8 +93,7 @@ public sealed partial class MainViewModelTests
         if (voice) { await fixture.RaiseActivatedTranscriptAsync("Kora, " + review, 1); }
         else { await fixture.RunAsync(review); }
         fixture.ViewModel.ResponseTitle.Should().Be("Session command review.");
-        using var json = JsonDocument.Parse(fixture.ViewModel.ResponseBody);
-        return "session request confirm " + id + " " + json.RootElement.GetProperty("requestReview").GetProperty("id").GetString();
+        return "session request confirm " + id + " " + DisplayedReviewId(fixture.ViewModel.ResponseBody, "request", id);
     }
 
     private static async Task SubmitSpeechSuggestion(Fixture fixture, SessionCommandStore store, bool voice, bool expectRetained = true)
@@ -397,11 +389,10 @@ public sealed partial class MainViewModelTests
             : ["Session command retained.", "Voice consent declined or withdrawn."];
         notifications.Select(item => item.Title).Should().Equal(expectedTitles);
         var commandResponse = notifications.Single(item => string.Equals(item.Title, "Session command retained.", StringComparison.Ordinal));
-        using var result = JsonDocument.Parse(commandResponse.Body);
-        result.RootElement.GetProperty("outcome").GetString().Should().Be("retained");
-        var receipt = result.RootElement.GetProperty("requestSubmission").Deserialize<ConversationSubmissionReceipt>(SpeechReceiptJson);
-        receipt.Should().Be(pinnedReceipt);
         pinnedReceipt.Should().NotBeNull();
+        commandResponse.Body.Should().Contain(pinnedReceipt!.Message.Request.RequestId.Value.ToString("D"))
+            .And.Contain(pinnedReceipt.Task.Request.TaskId.Value.ToString("D")).And.Contain(pinnedReceipt.Message.Body)
+            .And.Contain("Host: Succeeded").And.Contain("Task: Succeeded | revision 3").And.EndWith(model.Answer);
         pinnedReceipt!.Message.Request.Origin.Should().Be(RequestOrigin.ActivatedVoice);
         pinnedReceipt.Message.Request.SessionId.Should().Be(target.Authority.SessionId);
         pinnedReceipt.Message.Generation.Should().Be(target.Authority.Generation);

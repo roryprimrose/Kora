@@ -1,86 +1,33 @@
 # Independent local agent runs
 
-Running two local agents at the same time is unavailable by default. Opening two panels doesn't start two agents. Each task needs a [suitable on-device model](settings.md#models) and its own review.
+Use two panels to prepare separate tasks for different existing Active conversations. Running both at once is unavailable by default. Wait for the first run to finish before confirming the second. Each needs a [suitable on-device model](settings.md#models).
 
-Open **Independent agents** by typing `independent agents`, or say the same
-command with the current assistant name. This operation uses at most two
-independent runs in **different existing Active conversations**. It does not
-create sessions, delegate work, chain agents, or run multiple tasks within one
-conversation.
-
-Both run panels share one supporting tab in the Workbench, not another
-Kora window.
+Type `independent agents` or say it after your assistant's name. Both panels open in one Workbench tab. Opening the tab doesn't start either task or create a conversation.
 
 ## Review and confirm each run separately
 
-1. Select **Run 1** or **Run 2**.
-2. Refresh Active conversations and explicitly select the intended conversation.
-   Names are for selection; ambiguous names require native selection.
-3. Enter the path to an existing user-owned local text-to-text `.agent.md`
-   profile and the original task. Independent runs accept only tool-free
-   profiles with `tools: none` and `maximum-calls: 0`.
-4. Choose **Consent to read profile and review**. No model is invoked yet.
-5. If the profile declares Kora-owned instructions, review the declared IDs and
-   enabled candidates, then separately consent to reading those instructions.
-6. Read the complete profile, resolved instructions and original task, then
-   separately confirm using
-   **Confirm this exact invocation** once for this run.
+1. Choose **Run 1** or **Run 2**.
+2. Choose **Refresh Active conversations** and select the conversation that should keep the task and answer. If names match, select the conversation on screen.
+3. Enter the full path to your local `.agent.md` file and the task. Use a format 1 or 2 text profile with `tools: none` and `maximum-calls: 0`. For tools or shared skill guidance, review one agent instead. See [Tools and built-in skills](tools-and-built-in-skills.md).
+4. Choose **Consent to read profile and review**. This lets Kora read the file, not start the agent.
+5. If the profile lists instructions, check which ones it names before choosing **Consent to read declared instructions**.
+6. Check the complete profile, instructions, task and conversation. To start, separately confirm with **Confirm this exact invocation**.
 
-Repeat independently for the other run with a different Active conversation.
-No review, source-read consent, invocation confirmation, task or answer is
-shared between the runs. Profiles and instructions are inert guidance, never
-permissions. See [tools and built-in skills](tools-and-built-in-skills.md).
+Repeat for the other panel with a different conversation. Neither run can use the other's permission, task or answer. Kora won't switch to an online model.
 
-## Capacity and truthful results
+## Check progress or stop a run
 
-Production concurrent capacity is **unavailable by default**. Existing serial
-provider qualification, per-turn transports and configuration do not qualify
-concurrency. A second overlapping invocation remains resource-blocked unless
-the host has an explicit current local capacity qualification for that exact
-provider/profile. Hosted and ordinary requests remain serial. No provider
-fallback or automatic retry occurs.
+Choose **Status** in the relevant panel. If Kora is busy with the other run, wait for it to finish. Kora doesn't retry automatically. For an unconfirmed result, check the original conversation in **Sessions** before submitting anything else.
 
-Each admitted run keeps its own volatile agent session and serial bounded
-continuation. Changing the execution library does not approve a model or
-increase concurrent capacity.
+Use `agent run 1 stop` or `agent run 2 stop` to stop just that run. The model may stay busy until it actually stops. A late answer won't appear. Stopping a run or changing its file, task or conversation clears that panel's review and result. It doesn't delete an answer already saved in the conversation. Review and confirm any changed task again.
 
-An allocated tab or an invocation request is not proof of provider execution.
-Status reports the actual retained outcome or an unavailable, resource-blocked,
-revoked, cancelled or unconfirmed operation. A genuine answer is retained only
-in its selected conversation; inspect that conversation after an unconfirmed
-operation before making any fresh request.
+Leaving the tab, hiding the Workbench or minimizing it clears both reviews but doesn't stop confirmed work. Check **Sessions** for the answers when you return.
 
-## Select, stop and close
-
-Changing a run's source, task or target revokes only that review. **Stop** joins
-that run's workflow and pinned source resources without stopping the other run.
-The prior result and terminal status are retired from that run's panel, including
-on repeated **Status** requests. Any retained answer stays in its original
-conversation; open that conversation explicitly to inspect it. Review and
-confirm the edited source, task and target afresh to obtain their own result.
-A provider that ignores cancellation keeps its resource slot until it actually
-finishes; its late answer cannot restore publication authority.
-
-Explicit **independent agents close**, privacy/call/ownership closure and application exit revoke
-both runs and join all actual resources. A cancellation request is not proof of
-successful resource release. Closure failures are reported, not treated as
-successful cancellation.
-
-Hiding/minimizing the workbench or leaving this supporting review clears both
-displayed reviews and confirmation controls. Unconfirmed reviews retire; already
-confirmed runs continue to own their admitted work independently. Their late answers
-stay only in their distinct original conversations, not in restored old panels.
-Hiding is not Stop, and returning does not renew either review.
-
-Run entries and unsent input are volatile. Explicitly closing this operation clears their private
-presentation buffers; it does not autosave tasks or create restart recovery.
-Retained conversations follow the separate
-[privacy and retention policy](privacy-safety-and-logs.md).
+Use `independent agents close` to stop both runs and clear their panels. Exiting Kora or losing access because of privacy, call or Windows session restrictions also stops both. Kora does not autosave unsent tasks from these panels. Saved conversations follow the [privacy and retention policy](privacy-safety-and-logs.md).
 
 ## Typed and activated-voice commands
 
-Use the current assistant name for activated voice. Replace `1` with `2` for
-the other run:
+For voice, say your assistant's name first. Replace `1` with `2` for the other run. Use your own conversation name, file path and task. Use `next` for another page of conversations and `resolve` only if the profile lists instructions.
 
 ```text
 independent agents
@@ -97,8 +44,3 @@ agent run 1 status
 agent run 1 stop
 independent agents close
 ```
-
-`resolve` is used only for a reviewed profile declaring instructions.
-These commands share the native controls' original-input, review and
-confirmation guards. They do not grant model-generated commands, ambient
-speech, stale queued input or pending approvals a route to execution.

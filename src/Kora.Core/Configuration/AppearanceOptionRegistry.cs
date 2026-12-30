@@ -11,6 +11,9 @@ public static class AppearanceOptionRegistry
             new(AppearanceOption.PresenceDisplay, "settings.appearance.presence.show", "Presence display",
                 AppearanceValueType.Toggle, "boolean", new AppearanceValue.Toggle(PresenceSettings.DefaultDisplayEnabled),
                 null, null, "configuration.presence-display"),
+            new(AppearanceOption.PresenceAlwaysShow, "settings.appearance.presence.always-show", "Always show presence",
+                AppearanceValueType.Toggle, "boolean", new AppearanceValue.Toggle(PresenceSettings.DefaultAlwaysShow),
+                null, null, "configuration.presence-always-show"),
             new(AppearanceOption.PresenceTimeout, "settings.appearance.presence.presence-timeout", "Presence timeout",
                 AppearanceValueType.Number, "seconds", new AppearanceValue.Number(PresenceSettings.DefaultTimeoutSeconds),
                 PresenceSettings.MinimumTimeoutSeconds, PresenceSettings.MaximumTimeoutSeconds, "configuration.presence-timeout"),
@@ -35,7 +38,7 @@ public static class AppearanceOptionRegistry
             new(AppearanceOption.SpeechScaleAmount, "settings.appearance.presence.speech-scale-amount", "Presence speech scale amount",
                 AppearanceValueType.Number, "percent", new AppearanceValue.Number(PresenceSettings.DefaultSpeechScaleAmountPercent),
                 PresenceSettings.MinimumSpeechScaleAmountPercent, PresenceSettings.MaximumSpeechScaleAmountPercent, "configuration.presence-speech-scale-amount"),
-            new(AppearanceOption.ReaderTextScale, "settings.appearance.theme-and-reading.reader-text-scale", "Native reader text scale",
+            new(AppearanceOption.ReaderTextScale, "settings.appearance.theme-and-reading.reader-text-scale", "App text size",
                 AppearanceValueType.Number, "percent", new AppearanceValue.Number(ReaderTextScaleSettings.DefaultPercent),
                 ReaderTextScaleSettings.MinimumPercent, ReaderTextScaleSettings.MaximumPercent, "configuration.reader-text-scale"),
             new(AppearanceOption.NativePresenceRenderer, "settings.appearance.presence.native-presence-renderer", "Native presence renderer",
@@ -66,6 +69,7 @@ public static class AppearanceOptionRegistry
                 ApplicationThemeSettings.Validate(theme.Value);
                 return;
             case (AppearanceOption.PresenceDisplay, AppearanceValue.Toggle):
+            case (AppearanceOption.PresenceAlwaysShow, AppearanceValue.Toggle):
             case (AppearanceOption.SpeechScaling, AppearanceValue.Toggle):
             case (AppearanceOption.NativePresenceRenderer, AppearanceValue.Toggle):
             case (AppearanceOption.ReducedMotion, AppearanceValue.Toggle):

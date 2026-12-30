@@ -12,7 +12,7 @@ namespace Kora.Windows.IntegrationTests;
 /// off-screen for runtime accessibility measurement (automation names, keyboard focus, DPI scaling).
 /// This deliberately never runs Kora's real composition root (<c>Program.cs</c>/<c>App.axaml.cs</c>),
 /// so instance-ownership coordination, privacy/consent gating and device-local settings persistence
-/// never execute. Only the stock FluentTheme is loaded; Kora's own <c>{DynamicResource}</c> palette
+/// never execute. Only FluentTheme and desktop typography are loaded; Kora's own <c>{DynamicResource}</c> palette
 /// brushes resolve to Avalonia's unset/fallback values here, which is acceptable because these
 /// runtime checks assert automation-tree names, keyboard focus reachability and DPI-scale rendering
 /// stability, not actual pixel colour values (contrast ratios are verified separately, statically,
@@ -22,6 +22,8 @@ namespace Kora.Windows.IntegrationTests;
 /// </summary>
 public sealed class HeadlessTestApp : Avalonia.Application
 {
+    internal static DesktopTypography Typography => ((HeadlessTestApp)Current!).typography;
+    private readonly DesktopTypography typography = new();
     internal static AvaloniaHeadlessPlatformOptions Options { get; } = new()
     {
         UseHeadlessDrawing = false,
@@ -30,6 +32,11 @@ public sealed class HeadlessTestApp : Avalonia.Application
     public override void Initialize()
     {
         Styles.Add(new FluentTheme());
+        Styles.Add(new Avalonia.Markup.Xaml.Styling.StyleInclude(new Uri("avares://Kora/"))
+        {
+            Source = new Uri("avares://Kora/Controls/DesktopTextStyles.axaml"),
+        });
+        Resources.MergedDictionaries.Add(typography.Resources);
     }
 
     /// <summary>

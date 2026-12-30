@@ -1,3 +1,4 @@
+using Kora.Application.Configuration;
 using Kora.Application.Dependencies;
 using Kora.Application.Diagnostics;
 using Kora.Application.Infrastructure;
@@ -23,7 +24,7 @@ public sealed partial class MainViewModel
     private long wakeWordOperationRevision;
     private DiagnosticIssueContext? wakeWordDiagnosticIssue;
     private SettingsFeedbackActions? wakeWordFailureFeedback;
-    private enum WakeWordSetupStage { InspectingData, PreparingData, VerifyingData, SelectingProfile }
+    private enum WakeWordSetupStage { InspectingData, PreparingData, VerifyingData, SelectingProfile, ReviewingProfile }
 
     public AsyncCommand TurnWakeWordOnCommand { get; private set; } = null!;
     public AsyncCommand TurnWakeWordOffCommand { get; private set; } = null!;
@@ -166,7 +167,7 @@ public sealed partial class MainViewModel
             { throw new InvalidOperationException("The automatic-listening setup request changed."); }
             stage = WakeWordSetupStage.SelectingProfile;
             var selected = await SelectWakeWordProfileForOriginalOnAsync(service, originalInput.Revision,
-                origin, callRevision, Current, request =>
+                origin, callRevision, Current, Review, request =>
                 {
                     if (ReferenceEquals(request, HostActivity.Current?.Request))
                     { choiceScope = DiagnosticIssueContext.Scope.Capture(); }
@@ -175,6 +176,16 @@ public sealed partial class MainViewModel
             EndWakeWordChange(operation, null, failed: false);
             // A successful selection commits exactly the next revision, so an unchanged revision is still this wake-on choice.
             start = Current() && service.Get().Revision == checked(originalInput.Revision + 1) && HasVoiceConsent;
+
+            async Task<bool> Review(SpeechInputProfileReview review, CancellationToken token)
+            {
+                stage = WakeWordSetupStage.ReviewingProfile;
+                // Confirmation notifies desktop subscribers, so run it in the same UI dispatch as the review.
+                var confirmed = await ReviewSpeechInputAsync(review, Current,
+                    () => CompleteSpeechInputReview(Current(), SecurityAuditInitiator.LocalUser), inlineEdit: true, token);
+                if (confirmed) { stage = WakeWordSetupStage.SelectingProfile; }
+                return confirmed;
+            }
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException
             or InvalidOperationException or HttpRequestException or TimeoutException or OperationCanceledException)
@@ -184,12 +195,13 @@ public sealed partial class MainViewModel
                 WakeWordSetupStage.InspectingData => "Inspecting wake speech data",
                 WakeWordSetupStage.PreparingData => "Preparing wake speech data",
                 WakeWordSetupStage.VerifyingData => "Verifying wake speech data",
+                WakeWordSetupStage.ReviewingProfile => "Reviewing the automatic listening choice",
                 _ => "Confirming automatic listening",
             });
             if (operation != wakeWordOperationRevision) { return; }
             if (setupScope is not null)
             {
-                wakeWordDiagnosticIssue = new(setupScope, choiceScope, stage == WakeWordSetupStage.SelectingProfile,
+                wakeWordDiagnosticIssue = new(setupScope, choiceScope, stage is WakeWordSetupStage.SelectingProfile or WakeWordSetupStage.ReviewingProfile,
                     () => !disposed && source() && CanRevealPrivatePresentation
                         && operation == wakeWordOperationRevision && wakeWordFailed);
             }
@@ -198,7 +210,10 @@ public sealed partial class MainViewModel
                 WakeWordSetupStage.InspectingData => $"{AssistantName} couldn't check the speech data. Automatic listening is not ready. Keep typing.",
                 WakeWordSetupStage.PreparingData => $"{AssistantName} couldn't finish preparing the speech data. Automatic listening is not ready. Keep typing.",
                 WakeWordSetupStage.VerifyingData => $"{AssistantName} couldn't confirm the speech data is ready. Keep typing.",
-                _ => $"Speech data passed its checks, but {AssistantName} couldn't confirm automatic listening. Keep typing.",
+                WakeWordSetupStage.ReviewingProfile => $"Speech data passed its checks, but {AssistantName} couldn't finish reviewing your choice. "
+                    + "The change wasn't saved. Keep Settings open and select Listen for \"Kora\" again.",
+                _ => $"Speech data passed its checks, but {AssistantName} couldn't confirm automatic listening. "
+                    + "Check Settings > Readiness before changing it again. You can still type.",
             };
             EndWakeWordChange(operation, message + (setupScope is null || DiagnosticsRequested is null
                 ? " Related diagnostic records aren't available in this app view."
@@ -209,26 +224,18 @@ public sealed partial class MainViewModel
     }
 
     private async Task<bool> SelectWakeWordProfileForOriginalOnAsync(
-        Kora.Application.Configuration.SpeechInputConfigurationService service, long expectedRevision,
-        RequestOrigin origin, long callRevision, Func<bool> eligible, Action<HostRequest> requestObserved)
+        SpeechInputConfigurationService service, long expectedRevision,
+        RequestOrigin origin, long callRevision, Func<bool> eligible,
+        Func<SpeechInputProfileReview, CancellationToken, Task<bool>> review, Action<HostRequest> requestObserved)
     {
         if (speechInputActive || !eligible()) { return false; }
         speechInputActive = true;
         OnPropertyChanged(nameof(CanChangeSpeechInputNative));
         try
         {
-            async Task<bool> Review(Kora.Application.Configuration.SpeechInputProfileReview review, CancellationToken token)
-            {
-                var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                var operation = ReviewSpeechInputAsync(review, eligible, ready, token);
-                await Task.WhenAny(ready.Task, operation);
-                if (!operation.IsCompleted && ready.Task.IsCompletedSuccessfully)
-                { CompleteSpeechInputReview(eligible(), SecurityAuditInitiator.LocalUser); }
-                return await operation;
-            }
             var selected = await service.SelectAsync(SpeechInputProfileCatalogue.NativeWakeSelection,
                 expectedRevision, callRevision, origin, SecurityAuditInitiator.LocalUser, communicationPolicy,
-                eligible, CancellationToken.None, Review, requestObserved);
+                eligible, CancellationToken.None, review, requestObserved);
             if (selected)
             {
                 SelectedSpeechInputProfile = SpeechInputProfileCatalogue.NativeWakeProfile;

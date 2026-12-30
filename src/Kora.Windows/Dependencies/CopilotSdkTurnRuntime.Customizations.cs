@@ -18,9 +18,9 @@ public sealed partial class CopilotSdkTurnRuntime
     {
         ArgumentNullException.ThrowIfNull(selection);
         ArgumentNullException.ThrowIfNull(sourceCurrent);
-        return RunCoreAsync(provenance, profile, context,
+        return RunCoreAsync(provenance, profile, context, sourceCurrent,
             static (_, _, _) => ValueTask.FromResult(new CapabilityReply(CapabilityOutcome.Denied, "selected-copilot-is-tool-free")),
-            admitTransmission, null, cancellationToken, selection, sourceCurrent);
+            admitTransmission, null, cancellationToken, selection);
     }
 
 #pragma warning disable MCPSDK001 // Pinned native ephemeral skill provider; no discovery roots or native tools.

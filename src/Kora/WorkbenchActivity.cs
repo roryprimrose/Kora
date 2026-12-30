@@ -3,7 +3,6 @@ namespace Kora;
 internal enum WorkbenchActivity
 {
     Sessions,
-    NewRequest,
     SharedSkills,
     AgentEditor,
     SkillEditor,
@@ -15,4 +14,5 @@ internal enum WorkbenchActivity
     Permissions,
     Customizations,
     Help,
+    Automations,
 }

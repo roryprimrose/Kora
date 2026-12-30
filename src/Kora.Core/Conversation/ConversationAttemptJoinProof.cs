@@ -22,6 +22,7 @@ public sealed class ConversationAttemptJoinProof
     public HostRevision Generation { get; }
     public HostRevision DispatchRevision { get; }
     public ConversationAttemptEffects Effects { get; }
+    public ConversationRetryModel? RetryModel { get; internal init; }
     public void Require(ModelTurnProvenance execution, HostRevision generation, HostRevision dispatchRevision)
     {
         if (Execution != execution || Generation != generation || DispatchRevision != dispatchRevision

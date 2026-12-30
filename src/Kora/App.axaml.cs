@@ -13,6 +13,7 @@ using Kora.Application;
 using Kora.Application.Maintenance;
 using Kora.Core.Configuration;
 using Kora.Core.Hosting;
+using Kora.Core.Platform;
 using Kora.Core.Diagnostics;
 using Kora.Application.Hosting;
 using Kora.Application.Configuration;
@@ -39,7 +40,6 @@ public sealed partial class App : Avalonia.Application
     private Kora.KnowledgeSources.KnowledgeSourcesController? knowledgeSources;
     private PromptParameterController? promptParameters;
     private SessionsWindowController? sessionsWindow;
-    private NewRequestWindowController? newRequestWindow;
     private WorkspaceSurfaceCommandController? workspaceSurfaceCommands;
     private ClipboardPreviewWindowController? clipboardWindow;
     private CopilotAccountWindowController? copilotAccountWindow;
@@ -48,6 +48,8 @@ public sealed partial class App : Avalonia.Application
     private AttachmentCatalogueWindowController? attachmentCatalogue;
     private MaintenanceWindowController? maintenanceWindow;
     private MainViewModel? viewModel;
+    private readonly DesktopTypography typography = new();
+    private IDisposable? typographyBinding;
     // The Readiness observation of PowerShell 7, kept here so conversation turns can read it off the UI thread.
     private volatile bool powerShellReady;
     private GlobalPushToTalkBinding? globalPushToTalk;
@@ -73,6 +75,8 @@ public sealed partial class App : Avalonia.Application
     // Ownership gates run from background timers until shutdown completes, after the service container is disposed,
     // so they keep the bridge instance instead of resolving it on every call.
     private DesktopInstanceOwnershipBridge? ownershipBridge;
+    private AutomationScheduler? automations;
+    private IWindowsPrivacyObservationService? automationPrivacy;
     private DesktopInstanceOwnershipBridge OwnershipBridge =>
         ownershipBridge ??= Services.GetRequiredService<DesktopInstanceOwnershipBridge>();
 
@@ -80,6 +84,7 @@ public sealed partial class App : Avalonia.Application
     {
         StartupTimings?.Mark(StartupPhase.AvaloniaPlatformSetup);
         AvaloniaXamlLoader.Load(this);
+        Resources.MergedDictionaries.Add(typography.Resources);
         StartupTimings?.Mark(StartupPhase.ApplicationXamlLoad);
     }
 
@@ -109,6 +114,7 @@ public sealed partial class App : Avalonia.Application
             AssistantNameDisplay.Current.Update(viewModel.AssistantName);
             assistantWindowTitles ??= AssistantWindowTitles.Install(() => desktop.Windows, AssistantNameDisplay.Current);
             ApplyThemeMode(viewModel.ThemeMode);
+            typographyBinding = typography.Bind(viewModel);
             logger = Services.GetRequiredService<ILogger<App>>();
             BindHandoffPresentation(viewModel);
             DesktopLog.Information(logger, "Initializing the Kora desktop application");
@@ -154,10 +160,35 @@ public sealed partial class App : Avalonia.Application
                 viewModel,
                 Services.GetRequiredService<ILogger<ResponseWindowController>>(), detailWindow,
                 Services.GetRequiredService<Kora.Core.Configuration.IWorkbenchPlacementPreferences>());
+            responseWindow.OpenAutomations = () =>
+            {
+                var access = Services.GetRequiredService<Kora.Core.Storage.ISessionWorkspaceAccess>();
+                if (!access.CanInspect || sessionsWindow is not { } sessions)
+                { hostViewModel.ReportPrivateWindowUnavailable("Automations", OwnershipBridge.IsReady); return; }
+                var owner = responseWindow.PrepareWorkbenchOwner();
+                var modes = Services.GetRequiredService<ProviderModeConfigurationService>();
+                owner.ShowHostedView(WorkbenchActivity.Automations, new AutomationsView(owner, hostViewModel,
+                    Services.GetRequiredService<Kora.Core.Automations.IAutomationService>(), access,
+                    Services.GetRequiredService<Kora.Core.Providers.IProviderProfilePreferences>(),
+                    Services.GetRequiredService<Kora.Core.Providers.IProviderCapabilityCatalogue>(),
+                    () => modes.WithInitialMode((mode, _) => mode),
+                    Services.GetRequiredService<TimeProvider>(), sessions.OpenAutomationRun));
+            };
             settingsWindow.BindWorkbench(responseWindow.PrepareWorkbenchOwner,
                 view => responseWindow.ShowHostedView(WorkbenchActivity.Settings, view));
             Services.GetRequiredService<Kora.Application.Dependencies.ModelTurnHost>()
                 .BindSettingsNavigation(viewModel.ShowSettingFilterAsync);
+            viewModel.BindVisibilityPresenter((action, admitted) => action switch
+            {
+                Kora.Core.Commands.SurfaceVisibility.ShowPresence or Kora.Core.Commands.SurfaceVisibility.HidePresence =>
+                    presenceWindows.IsAvailable && desktop.MainWindow is MainWindow presence
+                        && presence.SetPresenceVisible(action == Kora.Core.Commands.SurfaceVisibility.ShowPresence, admitted),
+                Kora.Core.Commands.SurfaceVisibility.ShowWindow or Kora.Core.Commands.SurfaceVisibility.HideWindow =>
+                    responseWindow.SetWindowVisible(action == Kora.Core.Commands.SurfaceVisibility.ShowWindow, admitted),
+                _ => throw new ArgumentOutOfRangeException(nameof(action)),
+            });
+            Services.GetRequiredService<Kora.Application.Dependencies.ModelTurnHost>()
+                .BindVisibility(viewModel.PresentModelVisibilityAsync);
             documentationWindow.BindWorkbench(responseWindow.PrepareWorkbenchOwner,
                 view => responseWindow.ShowHostedView(WorkbenchActivity.Help, view));
             BindExactGrants(viewModel);
@@ -364,30 +395,21 @@ public sealed partial class App : Avalonia.Application
             responseWindow.PrepareDetailsHost = sessionsWindow.PrepareDetailsHost;
             viewModel.BindSessionRetentionCommands(Services.GetRequiredService<SessionRetentionCommandService>(),
                 sessionsWindow.OpenRetentionReviewAsync);
-            newRequestWindow = new(viewModel, Services.GetRequiredService<SessionWorkspaceService>(),
-                Services.GetRequiredService<Kora.Core.Storage.ISessionWorkspaceAccess>(),
-                () => Services.GetRequiredService<NewRequestComposer>(), sessionsWindow,
-                Services.GetRequiredService<IUiDispatcher>());
-            newRequestWindow.BindDictation(Services.GetRequiredService<ILogger<Kora.Application.Voice.ComposerDictationService>>());
-            newRequestWindow.Bind();
-            newRequestWindow.BindWorkbench(responseWindow.PrepareWorkbenchOwner,
-                view => responseWindow.ShowHostedView(WorkbenchActivity.NewRequest, view));
             sessionsWindow.CreateInteraction = (state, owner) =>
             {
                 var primary = responseWindow.PrepareSessions(state, owner);
-                primary.SessionView.BindChatActions(newRequestWindow.Open, attachmentCatalogue.Open);
+                primary.SessionView.BindAttachmentCatalogue(attachmentCatalogue.Open);
+                primary.SessionView.BindSidebarMotion(primary, hostViewModel, Services.GetRequiredService<Func<Kora.Core.Presentation.IMotionPreferenceSource>>()());
                 conversationQuestionWorkbench = primary;
                 questionWindow.BindSessionWorkbench(primary);
                 return primary;
             };
             BindSessionRouting(viewModel);
-            ConversationShutdownGuard.Bind(viewModel, newRequestWindow, sessionsWindow, sessionRouting, evidenceWindow);
+            ConversationShutdownGuard.Bind(viewModel, sessionsWindow, sessionRouting, evidenceWindow);
             BindApplicationLifecycle(viewModel, nativeQuestions);
             sessionsWindow.ConversationQuestions = questionWindow;
-            sessionsWindow.OpenNewRequest = newRequestWindow.Open;
             sessionsWindow.OpenPermissionGrants = (target, name, admitted) => exactGrants?.Open(target, admitted, name);
             sessionsWindow.SynchronizePermissionGrants = () => exactGrants?.SynchronizeSessionAdmission();
-            sessionsWindow.ReviewOriginalMessageReuse = newRequestWindow.ReviewOriginalReuseAsync;
             workspaceSurfaceCommands = new(viewModel,
                 Services.GetRequiredService<Kora.Core.Storage.ISessionWorkspaceAccess>(),
                 sessionsWindow);
@@ -400,14 +422,11 @@ public sealed partial class App : Avalonia.Application
             var sessionRetention = Services.GetRequiredService<SessionRetentionService>();
             Services.GetRequiredService<SessionWorkspaceService>().BindRetention(sessionRetention);
             sessionRetention.Revoking += sessionsWindow.RevokeSession;
-            sessionRetention.Revoking += newRequestWindow.RevokeSession;
             sessionRetention.Revoking += session => Avalonia.Threading.Dispatcher.UIThread.Invoke(() => detailWindow.RevokeSession(session));
             sessionRetention.Revoking += viewModel.RevokeSessionPresentation;
             sessionRetention.Revoking += session => attachmentWindow?.RevokeSession(session);
             var memories = Services.GetRequiredService<Kora.Application.Memory.MemoryManagementService>();
             sessionRetention.Revoking += memories.ExpireSession;
-            Services.GetRequiredService<SessionWorkspaceService>().SessionLifecycleChanged += viewModel.RevokeSessionPresentation;
-            Services.GetRequiredService<SessionWorkspaceService>().SessionRetired += viewModel.RevokeSessionPresentation;
             Services.GetRequiredService<SessionWorkspaceService>().SessionRetired += Services.GetRequiredService<Kora.Application.Dependencies.ModelTurnHost>().ForgetMetrics;
             sessionRetention.Revoking += Services.GetRequiredService<Kora.Application.Dependencies.ModelTurnHost>().ForgetMetrics;
             sessionRetention.Failed += viewModel.ReportSessionRetentionFailure;
@@ -417,7 +436,7 @@ public sealed partial class App : Avalonia.Application
                 Services.GetRequiredService<ConversationSearchCommandService>(),
                 Services.GetRequiredService<SessionPermissionCommandService>());
             viewModel.BindRemainingWork(Services.GetRequiredService<SessionRemainingWorkCommandService>(),
-                Services.GetRequiredService<SessionConversationService>());
+                Services.GetRequiredService<SessionConversationService>(), SessionRevocation(viewModel.RevokeSessionPresentation));
             viewModel.BindSpeechSummarySuggestions(Services.GetRequiredService<SessionConversationService>(),
                 Services.GetRequiredService<TimeProvider>());
             viewModel.BindPresenceActivity(Services.GetRequiredService<SessionConversationService>());
@@ -537,6 +556,11 @@ public sealed partial class App : Avalonia.Application
                 });
             // Device changes seen before desktop ownership was ready are checked now.
             StartProviderCatalogue(host);
+            automations = Services.GetRequiredService<AutomationScheduler>();
+            automationPrivacy = Services.GetRequiredService<IWindowsPrivacyObservationService>();
+            automationPrivacy.Changed += OnAutomationPrivacyChanged;
+            OwnershipBridge.AdmissionChanged += OnAutomationAdmissionChanged;
+            automations.Start();
             host.RetryDeferredMicrophoneRefresh();
             desktopLifetime = new(viewModel, () => desktop.Shutdown(),
                 Services.GetRequiredService<ILogger<DesktopLifetimeController>>());
@@ -559,6 +583,10 @@ public sealed partial class App : Avalonia.Application
         base.OnFrameworkInitializationCompleted();
     }
 
+    // Remaining work owns the subscriptions. Deliver revocation on the UI thread before the caller observes completion.
+    internal static Action<HostId<SessionIdentity>> SessionRevocation(Action<HostId<SessionIdentity>> revoke) =>
+        session => Avalonia.Threading.Dispatcher.UIThread.Invoke(() => revoke(session));
+
     private async Task ApplyStartupPresentationAsync()
     {
         var host = viewModel ?? throw new InvalidOperationException("The startup presentation host is unavailable.");
@@ -580,12 +608,28 @@ public sealed partial class App : Avalonia.Application
         Services.GetRequiredService<MaintenanceViewModel>().InitializeConfiguredChecks();
     }
 
+    private void OnAutomationPrivacyChanged(object? sender, WindowsPrivacyChangedEventArgs args)
+    {
+        if (args.Previous.SessionState != args.Current.SessionState || args.Reason.HasFlag(WindowsPrivacyChangeReason.Power))
+        { automations?.RequestCheck(); }
+    }
+
+    private void OnAutomationAdmissionChanged(object? sender, EventArgs args) => automations?.RequestCheck();
+
     private void OnDesktopExit(object? sender, ControlledApplicationLifetimeExitEventArgs eventArgs)
         => HostRequestRunner.Run(RequestOrigin.HostSystem, DisposeDesktopControllers,
             HostActivityLayer.Desktop, HostOperation.Recovery);
 
     internal void DisposeDesktopControllers()
     {
+        if (automationPrivacy is not null)
+        {
+            automationPrivacy.Changed -= OnAutomationPrivacyChanged;
+            automationPrivacy = null;
+            OwnershipBridge.AdmissionChanged -= OnAutomationAdmissionChanged;
+        }
+        // Program joins this same shutdown task before disposing the provider or releasing ownership.
+        if (automations is not null) { _ = automations.StopAsync(); automations = null; }
         UnbindProviderCatalogue();
         globalPushToTalk?.Dispose();
         GlobalPttQuiescence = globalPushToTalk?.Quiescence ?? GlobalPttQuiescence;
@@ -612,6 +656,8 @@ public sealed partial class App : Avalonia.Application
         if (viewModel is not null)
         {
             viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            typographyBinding?.Dispose();
+            typographyBinding = null;
             viewModel.PrivacyClosureRequested -= OnPrivacyClosureRequested;
             viewModel = null;
         }
@@ -655,8 +701,6 @@ public sealed partial class App : Avalonia.Application
         sessionRouting = null;
         sessionsWindow?.Dispose();
         sessionsWindow = null;
-        newRequestWindow?.Dispose();
-        newRequestWindow = null;
         attachmentCatalogue?.Dispose();
         attachmentCatalogue = null;
         attachmentWindow?.Dispose();

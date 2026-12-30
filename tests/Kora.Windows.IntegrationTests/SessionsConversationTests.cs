@@ -24,6 +24,8 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed partial class SessionsConversationTests
 {
+    private const string ModelUnavailableStatus = "The selected model wasn't available. Check the available models in Settings > Models.";
+
     [Fact]
     public async Task NativeComposerActualProductionHostRetainsExactMessageAndReportsUnavailableWithoutLegacyRuntimeFallback()
     {
@@ -44,11 +46,14 @@ public sealed partial class SessionsConversationTests
             model.CanSubmitConversation.Should().BeTrue();
             ClickHostedAction(hosted.Chat, "SubmitMessage");
             await hosted.Chat.Operation;
-            model.ConversationStatus.Should().Contain("Unavailable").And.Contain("UnregisteredModel");
+            model.ConversationStatus.Should().Be(ModelUnavailableStatus);
             hosted.Chat.FindControl<TextBlock>("ConversationStatusMessage")!.Text.Should().Be(model.ConversationStatus);
             model.ComposerBody.Should().BeEmpty();
             composer.Text.Should().BeNullOrEmpty();
-            (await f.Store.ReadConversationPageAsync(f.Request.SessionId, null, 25, f.Token)).Messages.Single().Body.Should().Be(body);
+            var saved = (await f.Store.ReadConversationPageAsync(f.Request.SessionId, null, 25, f.Token)).Messages.Single();
+            saved.Body.Should().Be(body);
+            saved.Outcome.Should().Be(ModelTurnOutcome.Unavailable);
+            saved.Reason.Should().Be(ModelTurnReason.UnregisteredModel);
             composed.Audit.Events.Should().NotBeEmpty();
             f.Count("host_questions").Should().Be(0);
             f.Count("scoped_grants").Should().Be(0);
@@ -165,7 +170,7 @@ public sealed partial class SessionsConversationTests
         model.ComposerBody = "corrected original message";
         await model.SubmitConversationAsync();
         f.Count("conversation_messages").Should().Be(1);
-        model.ConversationStatus.Should().Contain("Unavailable");
+        model.ConversationStatus.Should().Be(ModelUnavailableStatus);
     }
 
     [Fact]
@@ -248,14 +253,12 @@ public sealed partial class SessionsConversationTests
         internal ModelProviderHandoffWorkflow? HandoffWorkflow { get; }
         internal Kora.Application.Memory.MemoryManagementService Memories =>
             memories ?? throw new InvalidOperationException("Memory context was not composed for this fixture.");
-        internal NewRequestComposer NewComposer() => new(Workspace, Conversation, Access, NullLogger<NewRequestComposer>.Instance);
 
         internal Composition(InteractionStorageFixture f,
             Func<Kora.Core.Presentation.AdmittedDetailContent, Func<bool>,
                 Func<CancellationToken, Task<Kora.Core.Presentation.AdmittedDetailContent>>, CancellationToken, Task<string>>? openDetail = null,
             ISessionWorkspaceStore? conversationReader = null,
             Action<HostId<SessionIdentity>>? revokeDetails = null,
-            Func<SessionWorkspaceEntry, Kora.Core.Conversation.ConversationMessage, Func<bool>, CancellationToken, Task<string>>? reuseOriginal = null,
             IModelTurnAdapter? adapter = null, AppearanceConfigurationService? appearance = null,
             Func<ISessionWorkspaceAccess, ScopedInstructionUseBroker>? instructionFactory = null,
             bool memoryContext = false,
@@ -278,7 +281,9 @@ public sealed partial class SessionsConversationTests
             Kora.Core.Scripts.IScriptHost? scriptHost = null,
             Action<Kora.Application.Scripts.ConversationScriptTool>? conversationScript = null,
             Func<ProviderProfileTuple, ProviderCapabilityCatalogue, ProviderProfileTuple?>? upgradeLegacyThinking = null,
-            ModelProviderSelection? localSelection = null, TimeProvider? contentSearchTime = null)
+            ModelProviderSelection? localSelection = null, TimeProvider? contentSearchTime = null,
+            ICopilotConversationToolAdmission? copilotToolAdmission = null,
+            Func<HostedTransmissionReviewService, IModelProviderRegistrationSource>? providerFactory = null)
         {
             var workspace = workspaceReader is null ? WindowsSqliteSessionWorkspaceTests.Service(f, Access)
                 : new SessionWorkspaceService(workspaceReader, new(f.Tasks), Access, NullLogger<SessionWorkspaceService>.Instance);
@@ -304,7 +309,10 @@ public sealed partial class SessionsConversationTests
                     : new(ProviderService.Copilot, [CopilotCatalogue.Profile]));
             }
             Reviews = new(Audit, f.Time);
-            turns = localFirst
+            turns = providerFactory is not null
+                ? new(f.Store, Access, boundary, registry, Audit, NullLogger<ModelTurnHost>.Instance, f.Time,
+                    [], mode, profiles, f.Store, providerFactory(Reviews), hostedReviews: Reviews)
+                : localFirst
                 ? new(f.Store, Access, boundary, registry, Audit, NullLogger<ModelTurnHost>.Instance, f.Time,
                     [new(ModelProviderSelection.OllamaCandidate,
                         ModelQualificationGate.LocalCandidateSelection | ModelQualificationGate.IntegratedHost,
@@ -354,7 +362,7 @@ public sealed partial class SessionsConversationTests
                 webPageAction: pageTransport is null ? null : new(pageTransport, Audit),
                 mcpConfiguration: mcpConfiguration, mcpBroker: mcpBroker, mcpEffects: mcpEffects,
                 explicitTaskCoordinator: new(f.Tasks), metadataTool: metadataTool, conversationPageTool: pageTool,
-                conversationMcpTool: mcpTool, conversationScriptTool: scriptTool);
+                conversationMcpTool: mcpTool, conversationScriptTool: scriptTool, copilotToolAdmission: copilotToolAdmission);
             Conversation = conversation;
             if (management)
             {
@@ -382,7 +390,6 @@ public sealed partial class SessionsConversationTests
             Model = new(workspace, new DurableEvidenceQuery(new WindowsSqliteEvidenceReader(sink), Access, f.Time,
                 NullLogger<DurableEvidenceQuery>.Instance), Access, NullLogger<SessionsViewModel>.Instance,
                 memories: memories, conversation: conversation, openConversationDetail: openDetail, revokeConversationDetails: revokeDetails,
-                reviewOriginalMessageReuse: reuseOriginal,
                 reviewAppearanceSuggestion: appearance is null ? null : (message, eligible, validate, token) =>
                     AppearanceSuggestionReview.ReviewAsync(appearance, message, eligible, validate, token),
                 confirmAppearanceSuggestion: appearance is null ? null : (review, token) => review.ConfirmAsync(token),

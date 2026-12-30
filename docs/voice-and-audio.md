@@ -24,6 +24,11 @@ alone does not start automatic listening. Everything is processed on this PC;
 audio is never sent anywhere.
 
 - The wake word only works while the assistant name is **Kora**.
+- If the speech data passed its checks but Kora couldn't finish reviewing
+  your choice, the change wasn't saved. Keep **Settings** open and select
+  **Listen for "Kora"** again. You don't need to remove the speech data.
+- If Kora can't confirm whether automatic listening is on, check **Settings >
+  Readiness** before changing it again. You can still type.
 - Each time Kora starts with the setting on, it checks the speech data first.
   Downloaded data is not yet verified for the new running app. Automatic capture
   waits for that check. If it fails, the saved choice stays selected but the
@@ -172,7 +177,7 @@ Only the listed chords are supported; other editing, navigation and system combi
 
 ## Speech capture timing
 
-In **Settings > Speech & audio**, enter decimal **seconds** using a dot in **Wait for a command to start**, **Wait for a reply to start**, **Silence that ends speech** or **Longest speech**. Each value applies when you press Enter or leave the field; an invalid value is not saved. **Reset setting** in a field's cog restores only that field's default.
+In **Settings > Speech & audio > Capture timing**, enter **seconds** in **Wait for a command to start**, **Wait for a reply to start**, **Silence that ends speech** or **Longest speech**. Use a dot for a fraction. Each value applies when you press Enter or leave the field. A value with a red border is invalid and is not saved. **Reset setting** in a field's cog restores only that field's default.
 
 - `settings.speech-audio.input.command-start-wait` - Default: 5 seconds. Supported bounds: 2-10 seconds
 - `settings.speech-audio.input.reply-start-wait` - Default: 15 seconds. Supported bounds: 5-60 seconds
@@ -227,7 +232,7 @@ Inspect preference and audit evidence before explicit repair/restart; do not rem
 
 ## Local speech setup comparison
 
-Kora doesn't show a comparison control when there are no supported setups to compare. Installing Windows speech recognition won't enable it. To check whether Kora can hear you, [choose a microphone](#microphone-selection) and use the microphone test instead.
+**Compare speech recognition setups** appears under **Settings > Speech & audio > Input** only when there are supported setups to compare. Installing Windows speech recognition won't enable it. To check whether Kora can hear you, [choose a microphone](#microphone-selection) and use the microphone test instead.
 
 ## Microphone selection
 
@@ -304,11 +309,9 @@ listening** closes input for the current run without withdrawing saved consent.
 
 ### Exact stop listening
 
-The separate [New request literal dictation gesture](sessions-window.md#new-request-with-a-fresh-session)
-does not use the command router. In that explicitly armed buffer, even "stop
-listening" is inert draft content; use native Cancel dictation or Disable
-listening to revoke capture. Literal dictation remains unavailable until its
-capture/transcriber is qualified and does not change consent or listening.
+[Literal session dictation](session-dictation.md) does not run voice commands.
+During dictation, even "stop listening" is treated as message text. Use **Cancel
+dictation** or **Disable listening** to stop capture.
 
 Type exact `stop listening` or `disable listening`, optionally prefixed by the current assistant name. Already activated voice accepts the same phrases; this does not add ambient listening or a wake detector.
 
@@ -464,8 +467,8 @@ does not require a model, account, or network connection.
 of Kora, but its model and voices are not installed or downloaded by default.
 To enable it:
 
-1. Open **Settings > Speech & audio**.
-2. Review **Kokoro** under **Speech provider assets (review only)**.
+1. Open **Settings > Speech & audio > Output**.
+2. Review **Kokoro** under **Speech downloads**.
 3. Select **Download**.
 4. Leave Kora running while it downloads, verifies, installs, and prepares
    approximately 219 MiB of assets.

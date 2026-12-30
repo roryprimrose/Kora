@@ -61,7 +61,7 @@ public sealed partial class AdaptiveInteractionTests
             offset.Y.Should().BeGreaterThan(0);
             var calls = f.Admission.Calls;
 
-            view.FindControl<Button>("HideSessionDetails")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            f.Window.FindControl<Button>("HideSessionDetails")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             reader.Text.Should().BeEmpty();
             reader.SelectedText.Should().BeEmpty();
             view.DetailsVisible.Should().BeFalse();
@@ -130,6 +130,8 @@ public sealed partial class AdaptiveInteractionTests
             await f.Model.OpenConversationDetailAsync(messages[0]);
             f.Window.IsExpanded.Should().BeTrue();
             view.DetailsVisible.Should().BeTrue();
+            var banner = view.FindControl<Border>("ConversationStatusLine")!;
+            banner.IsVisible.Should().BeFalse("the open pane is its own confirmation");
             f.Window.MinWidth.Should().Be(320, "narrow workbench layouts switch between session and Details");
             f.Window.UpdateLayout();
             var firstReader = view.GetVisualDescendants().OfType<DetailContentView>().Single();
@@ -137,8 +139,13 @@ public sealed partial class AdaptiveInteractionTests
             view.FindControl<TextBox>("SessionComposer")!.IsEffectivelyVisible.Should().BeTrue();
             view.FindControl<GridSplitter>("DetailsDivider")!.IsVisible.Should().BeTrue();
 
+            f.Model.ReportComposerCloseFailure(new IOException("Synthetic close failure"));
+            var failure = f.Model.ConversationStatus;
             await f.Model.OpenConversationDetailAsync(messages[1]);
             f.Window.UpdateLayout();
+            banner.IsVisible.Should().BeTrue();
+            f.Model.IsConversationStatusFailure.Should().BeTrue();
+            f.Model.ConversationStatus.Should().Be(failure);
             firstReader.FindControl<TextBox>("ContentReader")!.Text.Should().BeEmpty();
             var secondReader = view.GetVisualDescendants().OfType<DetailContentView>().Single();
             secondReader.FindControl<TextBox>("ContentReader")!.Text.Should().Be(messages[1].Body);
@@ -151,9 +158,10 @@ public sealed partial class AdaptiveInteractionTests
             var split = view.FindControl<Grid>("ReadingPanes")!;
             split.ColumnDefinitions[0].Width = new(2, GridUnitType.Star);
             split.ColumnDefinitions[2].Width = new(1, GridUnitType.Star);
-            view.FindControl<Button>("HideSessionDetails")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            f.Window.FindControl<Button>("HideSessionDetails")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             secondReader.FindControl<TextBox>("ContentReader")!.Text.Should().BeEmpty();
             view.DetailsVisible.Should().BeFalse();
+            view.FindControl<TextBlock>("ConversationStatusMessage")!.Text.Should().Be(failure);
             f.Model.CanShowDetails.Should().BeTrue();
             f.Model.ComposerBody.Should().Be("keep this unsent");
 

@@ -197,6 +197,8 @@ Only decoded assistant-content snapshots from the bounded native Ollama NDJSON d
 
 Snapshots remain volatile, inert plain text, without Markdown detail routing, automatic speech, persistence or content logging. Publication awaits the receiving view and revalidates exact host turn, source, session/task generation, private control and native view lifetime. Stop targets that conversation's displayed running task independently of the busy composer; cancellation retires provisional text but does not claim rollback or resource termination ([host fences](../src/Kora.Application/Dependencies/ModelTurnHost.Questions.cs), [native lifetime](../src/Kora/SessionsViewModel.ConversationCancellation.cs), [native regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.Streaming.cs)).
 
+The [receiving view model](../src/Kora/SessionsViewModel.ConversationCancellation.cs) shows the first admitted snapshot without a batching delay. Within the same visible answer, only changed text notifies bindings; repeated snapshots still pass admission. [Headless Submit tests](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.Streaming.cs) check the bound text before completion and after Stop.
+
 An earlier request's deferred execution notifications cannot clear a subsequent
 request's current provisional pane or replace its displayed Stop target in the
 same session. Retirement remains bound to the exact host request and lease;
@@ -233,7 +235,7 @@ After an explicit conversation Read or Search, the [shared native row](../src/Ko
 
 The [canonical resolver](../src/Kora.Application/Hosting/SessionWorkspaceService.Conversation.cs) admits only the actual exact-session retained record: immutable request/task/sequence, record revision, original generation/time and byte-exact USER body. [RetainedConversation](../src/Kora.Core/Presentation/AdmittedDetailContent.cs) is a distinct typed origin, not `FinalizedResponse`, history receipts or model authority.
 
-The existing [viewer controller](../src/Kora/DetailWindowController.cs) renders inert plain text, with the separate typed HOST outcome/reason/task state in [native chrome](../src/Kora/DetailWindow.axaml.cs). The body SHA-256 and reference/revision stay immutable. Reopening deduplicates the same snapshot under native-text-v1's existing eight-viewer/source/search limits; conflicts never follow newer content.
+The existing [viewer controller](../src/Kora/DetailWindowController.cs) renders inert plain text. [Message Details](../src/Kora/DetailContentView.axaml.cs) shows the source caption and local submission time, then the exact message. A separate request status follows the body. The transcript and Details share [plain-language outcomes](../src/Kora.Application/Presentation/ConversationMessageStatus.cs): a timeout does not prove that work stopped, and checking work does not retry it. The original outcome, reason, task state, body SHA-256 and reference/revision remain unchanged. The reader keeps model labels, source fallback warnings and operation failures visible without routine renderer messages or unavailable copy controls. Reopening deduplicates the same snapshot under native-text-v1's existing eight-viewer/source/search limits; conflicts never follow newer content.
 
 Exact storage/session/source/private/control/owner checks run at resolution and final publication. Only explicitly opened records receive bounded passive source revalidation. Selection/source loss, session disposition/retention, privacy and disposal revoke content/search and fence delayed publication. Retained Done stays Done without Resume or meaningful activity renewal.
 
@@ -243,7 +245,7 @@ This route grants no clipboard/export authority: exact-source, selection and aut
 
 ### Native admitted-text literal Find
 
-The existing Detail window now exposes **Find first / Next / Previous / Cancel Find / Clear literal Find** over only its frozen in-memory displayed text. Exact source and continuous semantic text remain distinct projections; switching source resets navigation. Retained original USER is unchanged, with a separate explicit **Find separate typed HOST observation** target for the already displayed native observation, never a combined or generated body.
+In Details, type in **Find** (Ctrl+F) to reveal **Find first** and **Clear Find**. **Cancel Find** appears with a result count, and **Next** and **Previous** appear when a match can be navigated. Only frozen in-memory displayed text is searched. Exact source and continuous semantic text remain distinct projections; switching source resets navigation. **Find in request status** searches only the displayed status note, including its label, never the original message or hidden outcome codes.
 
 [Viewer state](../src/Kora.Application/Presentation/DetailViewerState.cs) uses the canonical [SnapshotLiteralFind.FindCounted](../src/Kora.Core/Context/SnapshotLiteralFind.cs) policy shared by clipboard/local-file Find: case-sensitive unchanged spaces, nonempty well-formed one-line query, at most 256 UTF-16 characters / 512 strict UTF-8 bytes, complete nonoverlapping count and **no wrap**. Previous follows the same forward nonoverlapping sequence, not an overlapping alternative. Invalid queries are rejected visibly, not normalized or shortened. One inert bounded span, end-exclusive UTF-16 location and selected ordinal (for example, **Match 2 of 5**) are exposed. Direction exhaustion hides the match but retains its cursor and ordinal for reverse navigation.
 
@@ -661,9 +663,9 @@ new audit authority remain unavailable.
 The confirmed device-local [reader text scale](#bounded-native-reader-text-scale)
 also applies to admitted selected-record details. New windows and live confirmed changes
 use each control's original font size/line height, not cumulative scaling.
-Filters, result navigation, provenance labels, status/errors, controls,
-accessible names and window dimensions retain their typography. Incomplete
-pages retain baseline typography; replacement, source/private closure,
+Filters, result navigation, provenance labels, status/errors and controls
+follow the desktop scale independently of record admission. Accessible names
+and window dimensions are not scaled. Replacement, source/private closure,
 failure/cancellation and close retire scaled content state, including
 late callbacks. Unavailable preference evidence explicitly retires the reader,
 never silently substitutes 100. Serialization bytes, content-owned line breaks,
@@ -705,8 +707,28 @@ Selected Audit details are one event-specific summary with useful recorded
 reason, decision or consequence only; missing reasons have no placeholder.
 Approval receipts do not become execution-completion claims. Supporting
 metadata and every typed changed-item reference remain on demand.
+Describe the operation that the receipt covers: accepting a message, preparing
+an attempt, saving a reply and accepting cancellation are different events.
+For a refusal, name what was blocked rather than saying that the safety check
+itself was denied. A diagnostic can explain a known reason or a next step
+only from facts belonging to that event. Keep unknown action codes, logger
+names, clock ticks and unrecognized field values out of ordinary captions.
+Counts and timings describe the recorded step, not the complete request.
 Logs distinguish messages, operation outcomes and audit copies, without
 inferring impact/cause or safe recovery from arbitrary diagnostic properties.
+Finished spans describe a step, not success of the user action. **Application logs**
+keeps the clicked **Selected audit** summary, recorded decision and supported
+reason separate from both the original Back page and the diagnostic results.
+A committed audit is not a row in **All**. Identify its recording step only
+when the host, audit correlation, approval and exact trace/span match the
+committed provenance. A diagnostic audit copy requires the matching typed
+logger event and exact trace instead. Neither `policy.evaluate` nor timing
+establishes a policy decision. Keep the returned rows in order with their
+own counts, selection and copy actions; never insert a receipt or look it up
+again to fill a gap.
+Known diagnostics can use bounded event-specific wording when properties are
+withheld; a shared event ID alone is not identity. Session evidence uses the
+same statements and local timestamps, not a serialized page as its summary.
 Existing admitted **Review problem report** remains available when supported.
 
 **AuthorityAudit** is a separate opt-in source for the real schema-v3
@@ -1056,6 +1078,26 @@ Semantic expansion is UTF-8-budgeted while building, including repeated
 reference-link destinations, before any control or joined projection is
 published.
 
+### Chat Markdown
+
+The plain composer, stored message and provisional answer stay separate from
+the read-only [chat projection](../src/Kora/MarkdownDocumentRenderer.cs).
+Preview, sent messages and completed answers use the host-selected
+`native-chat-v1` Markdig profile. It combines CommonMark text with pipe tables,
+task lists, double-tilde strikethrough and automatic web links. This is not a
+general HTML or GitHub renderer. Raw HTML and image syntax are inert text;
+no destination, task, renderer or resource can be activated by chat content.
+Mermaid fences show code alongside the formatted prose. Drawing still requires
+the explicit [Details action](#mermaid).
+
+The [chat table](../src/Kora/ChatMarkdownTable.cs) uses wrapping native cells,
+header relationships, column alignment, reading text size and horizontal
+scrolling, without sorting or editing. It shares the table, structure and
+semantic text limits below. A parsed table with ragged or over-limit cells
+falls back to the whole source rather than silently dropping data. Code
+examples aren't table delimiters. Chat does not enable other profiles in
+Details, Help or grant reviews. See the [chat regressions](../tests/Kora.Windows.IntegrationTests/ChatMarkdownTests.cs).
+
 ### Embedded Help navigation
 
 Only the [Help reader](../src/Kora/DocumentationView.axaml.cs) turns parsed
@@ -1232,8 +1274,8 @@ Rich-content presentation adds these independently controlled roles within that 
    merge renderer permissions or browser isolation boundaries.
 
 Showing/hiding content does not cancel work, mute the microphone or dismiss native
-interaction controls. Show/Hide details changes the Details pane's visibility;
-the conversation and composer stay visible whenever Details is shown.
+interaction controls. The conversation and composer stay beside Details when
+both panes fit; the narrow layout provides a **Conversation** return action.
 The resizable split and minimum expanded-window width follow the
 [workspace contract](UI_Workspace_And_Windows.md#integrated-session-content-pane---2026-10-25).
 Approvals, safety warnings, and unresolved errors remain separate trusted host panels, not optional captions or content inside a webpage.
@@ -1274,7 +1316,8 @@ through content inheriting authority from a base web page:
 ```text
 +----------------------------------------------------------------+
 | Native title / session / origin / revision / sensitivity        |
-| [Back to message] [Rendered | Source] [Search] [Hide details]     |
+| Window controls                                  [Hide details] |
+| [Back to message] [Rendered | Source] [Search]                  |
 |----------------------------------------------------------------|
 | Passive content viewport: text, Markdown, static HTML, source    |
 | Local in-document navigation only; no authoritative controls     |
@@ -1290,25 +1333,23 @@ or mutate that chrome. Opening the same immutable reference activates its
 existing session-bound view. Explicit comparison, where supported, preserves
 distinct immutable references without requiring separate windows; comparison
 and detachable windows are not part of the first integrated increment.
-Native **Expand details** gives the existing pane the surplus reading width,
-leaving the conversation/composer at its existing minimum. **Restore split**
-recovers the prior user-chosen column lengths, including star proportions.
-The divider remains keyboard/pointer resizable. These controls reuse the same
-reader, selection, Find and admitted source; they do not resolve content again,
-resize the window or submit work. Hide, replacement and session/private retirement
-discard the temporary expansion before remembering the ordinary split.
+The title bar's **Hide details** pane icon appears next to the workbench collapse
+control only while Details is visible. When both panes fit, the divider supports
+pointer dragging and keyboard resizing. Resizing retains the same reader,
+selection, Find and admitted source without resolving content again, resizing
+the window or submitting work.
 This is native implementation evidence, not installed accessibility qualification
-([regressions](../tests/Kora.Windows.IntegrationTests/AdaptiveInteractionTests.DetailExpansion.cs)).
+([regressions](../tests/Kora.Windows.IntegrationTests/AdaptiveInteractionTests.DetailsPane.cs)).
 New revisions never silently replace a viewer's
 current item. A user-requested refresh resolves and displays a new immutable
 revision with the change made visible.
 
-The pane opens from an explicit per-message Open details link, native Show details,
+The pane opens from an explicit per-message Open details link, `show details`,
 an admitted exact voice request/accepted offer, or a configured automatic-detail
 preference for an eligible finalized response. Show is disabled without available
 detail references for the selected session; checking metadata is not permission to
 read bodies or scan logs. Each message's links bind its own immutable result(s),
-not a session-wide "latest details" slot. Native Show restores an explicitly chosen
+not a session-wide "latest details" slot. Show restores an explicitly chosen
 reference or offers the known-reference chooser under the workspace contract.
 Log/audit links use the [session-command evidence route](UI_Workspace_And_Windows.md#session-command-log-and-audit-details),
 with source/query scope, typed authority labels and independent retention intact.
@@ -1809,8 +1850,9 @@ Explicit recovery selects only future eligible text; it cannot repair preference
 
 The confirmed device-local [reader text scale](#bounded-native-reader-text-scale)
 also applies to the actual observed caption content TextBox, in new and open
-native windows, from its original typography. Caption labels, Pin/Unpin, display
-selection/status, accessible names and native geometry remain independent.
+native windows, from its original typography. Caption labels, Pin/Unpin and
+display controls use the desktop scale; accessible names and display placement
+remain independent.
 Unavailable reader preference evidence explicitly retires the caption; late
 frames cannot restore it. This changes only the former caption typography
 exclusion, not caption enablement, speech, identity, privacy/call gates or pin
@@ -2099,8 +2141,11 @@ semantics; color alone never communicates a change.
 
 Tokenization runs off the UI thread where practical, is cancellable by render
 generation, and has byte, line, token, nesting, time, and memory bounds.
-Pathological or unsupported input falls back to selectable monospace plain
-text with the language/failure status visible. Do not run unbounded regular
+Markdown code blocks show the language on the **Plain code** toggle when
+highlighting is available. Plain, unsupported or over-budget blocks retain
+the exact monospace text without a renderer status or inactive toggle.
+Keep encoding warnings, highlighting failures and timeouts, source fallback
+or truncation notices and clipboard restrictions visible. Do not run unbounded regular
 expressions or create one native control per token for large files; virtualize
 lines and incrementally publish only generation-matching results. A
 highlighter exception cannot crash the viewer or discard the exact source.
@@ -2260,13 +2305,13 @@ Original typed input or current-name-prefixed activated voice uses the same admi
 The existing revision-bound proposal refuses concurrent changes rather than overwriting or recalculating. No clamp, guessed value, selected-window inference or new policy layer is introduced
 ([proposal](../src/Kora.Application/Configuration/AppearanceConfigurationService.cs), [exact examples](../docs/commands-settings-tasks.md#natural-exact-app-theme-and-native-reader-text-scale)).
 
-Only content typography scales: shared DetailWindow Rendered blocks, exact Source and continuous text; native original file/folder and retained attachment source bodies; exact source citation/literal-match spans; native volatile clipboard snapshot source body; admitted selected-record Evidence details; currently observed native speech-caption content text. Newly created windows inherit the confirmed preference. Repeated changes apply against each control's original font/line-height, never cumulatively ([binding](../src/Kora/NativeReaderTypography.cs), [detail](../src/Kora/DetailWindow.axaml.cs), [file](../src/Kora/LocalFilePreviewView.cs), [span](../src/Kora/LocalFilePreviewView.Citations.cs), [clipboard](../src/Kora/ClipboardPreviewView.cs), [Evidence](../src/Kora/EvidenceView.axaml.cs), [caption](../src/Kora/SpeechCaptionWindow.axaml.cs)).
+**App text size** scales all Kora-rendered text in open and new windows. The [desktop palette](../src/Kora/DesktopTypography.cs) derives fonts and line heights from the original 100% values, never from a previous scale. This includes navigation, headings, input and placeholder text, previews, dialogs, menus, tooltips, buttons, status, consent and search. Compact and full [chat](../src/Kora/ChatMarkdownBlock.cs) share the percentage, including built-in replies (13 at 100%), Markdown, code and tables. Admitted [readers](../src/Kora/NativeReaderTypography.cs), [Evidence](../src/Kora/EvidenceView.axaml.cs) and [captions](../src/Kora/SpeechCaptionWindow.axaml.cs) retain their own single application of that percentage and their existing admission checks.
 
-Trusted chrome, consent/approval/question controls, search inputs/results, provenance/citation locations, errors and renderer status retain their own typography and scrolling. This does not scale entire windows or transform content. Immutable source strings/bytes, search offsets and citations are not rewritten; content access, copy/export, caption enablement, call policy, permissions and persistence consent remain separate ([detail shell](../src/Kora/DetailWindow.axaml), [file reader](../src/Kora/LocalFilePreviewView.cs), [clipboard reader](../src/Kora/ClipboardPreviewView.cs)).
+Trusted controls and provenance remain separate from content and scroll independently when needed. This does not zoom windows, icons or images. Immutable source strings/bytes, search offsets and citations are not rewritten; content access, copy/export, caption enablement, call policy, permissions and persistence consent remain separate ([detail shell](../src/Kora/DetailWindow.axaml), [file reader](../src/Kora/LocalFilePreviewView.cs), [clipboard reader](../src/Kora/ClipboardPreviewView.cs)).
 
 The preference is device-local atomic state under application data paths, with strict integer validation and pending evidence until exact readback and successful audit. Malformed, unknown, externally changed or unconfirmed evidence fails explicitly; it is not silently treated as 100. Existing preference files/migrations remain unchanged ([store](../src/Kora.Application/Configuration/LocalReaderTextScalePreferences.cs), [workflow](../src/Kora.Application/Configuration/AppearanceConfigurationService.cs)).
 
-Excluded: inline guide/grant previews, compact response/conversation lists, Evidence filters/query fields/result navigation/provenance/status and incomplete pages, search/attachment catalogues, caption labels/Pin/Unpin/display selector/status/chrome, browser/generated HTML/Mermaid/PDF/image renderers, model/runtime interfaces and inferred voice commands. Caption scaling preserves exact text, response/playback/generation/segment identity, native geometry/display selection, original pin/dismissal lifetime and retirement. Preference/privacy/source/call/window closure, replacement, interruption, failure/cancellation and late callbacks clear stale scaled content. This is **not global text scaling**. Full accessibility, real hardware, Windows DPI/display and assistive-technology acceptance remain open; deterministic headless checks qualify only these bounded native readers.
+Windows-owned chrome, external applications and text embedded in image pixels are outside Kora typography. Caption scaling preserves exact text, response/playback/generation/segment identity, native geometry/display selection, original pin/dismissal lifetime and retirement. Preference/privacy/source/call/window closure, replacement, interruption, failure/cancellation and late callbacks clear stale scaled content. Deterministic headless checks do not qualify installed accessibility, real hardware, Windows DPI/display or assistive technology.
 
 The broader proposed registry includes:
 

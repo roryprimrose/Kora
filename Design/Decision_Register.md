@@ -16,6 +16,79 @@ The named owner is a role until an individual is assigned.
 A decision is not complete because an implementation was started; its evidence and affected documents must be updated together.
 An Accepted direction status records the agreed behavior, not completed contracts, tested enforcement, or release readiness. Remaining schema/integration/proof work stays open until its acceptance evidence passes.
 
+## Manage historical conversations and stop on Mark done - 2026-12-29
+
+**Accepted.** A deliberate native **Mark done** stops the exact current answer
+and cancels the captured waiting messages in that session without another
+prompt. Keep their text and truthful cancellation history. Restore never sends
+them. Do not apply that stop to browsing, commands, Restore, Delete or retention.
+Keep the independent clear and deletion reviews.
+
+This supersedes the earlier timeout restriction for explicit session management.
+[Verified historical turns](Security_Data_Flows.md#native-history-retry-boundaries)
+do not require a retry before Done, Restore or reviewed deletion, including in
+reopened sessions. This is not evidence of task success or permission to execute.
+See [the interaction contract](Interaction_And_Sessions.md) and
+[native lifecycle regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.NativeRetry.cs).
+
+## Explicit Done and Restore after verified timeouts - 2026-12-27
+
+**Superseded for explicit session management by the [December 29 decision](#manage-historical-conversations-and-stop-on-mark-done---2026-12-29).** Do not require a retry to mark a session Done or restore it
+when the original timed-out request has a verified record that all its work
+ended and no consequential action was dispatched. This applies only to
+explicit lifecycle changes, not new requests, retry, deletion or retention.
+Keep the original timeout, Unknown outcome and audit. Do not replay the
+request, revive permissions or abandon other work. Missing evidence,
+including older timeouts without a complete record, still blocks the change.
+
+See the [proof boundary](Security_Data_Flows.md#native-history-retry-boundaries)
+and [SQLite lifecycle regressions](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.NativeRetry.cs).
+
+## Keep unsent text through Done and Restore - 2026-12-27
+
+**Accepted.** Ordinary unsent text is not a reason to block or confirm **Mark
+done** or **Restore session**. Keep the exact text with its conversation.
+Done is read-only. Restore makes the text editable again without sending it,
+replaying work or reviving permissions. Other conversations, including any
+automatically selected replacement, keep their own input.
+
+The [close and exit rule](#unsent-text-survives-closing-kora---2026-12-03)
+still applies while Done. Changing lifecycle does not save text early. Existing
+privacy, retention, deletion, uncertain-send and live-work protections and
+original-channel reviews still apply. See the [interaction contract](Interaction_And_Sessions.md#session-local-unsent-input-and-legacy-compatibility---2026-10-21)
+and [route regressions](../tests/Kora.Windows.IntegrationTests/SessionComposerLifecycleTests.cs).
+
+## Short ordinary delete question - 2026-12-27
+
+The product owner found the ordinary delete question too verbose ("They just
+want the session gone") and chose the barest form, with no unsent-message
+warning.
+
+- A delete review opened from a session's **Delete session** icon or
+  **Delete session...** menu shows only `Delete "name"? You can't undo this.`
+  with **Cancel** (initially focused) and **Delete**. Escape cancels. It shows
+  no inventory, retention text or unsent-message warning.
+- End-user Help ([Sessions](../docs/sessions-window.md#what-deleting-a-session-removes-and-keeps))
+  discloses what deletion removes, independent retention, exports, provider
+  copies and the lack of forensic erasure.
+- The exact typed/voice `review session disposition` review, spoken readback,
+  typed confirmation and the separate stop-and-delete review are unchanged.
+  Exact target revalidation, single-use preview and audit are unchanged.
+
+[Interaction and sessions](Interaction_And_Sessions.md) owns the contract;
+[SessionsViewModel.SessionLifecycle](../src/Kora/SessionsViewModel.SessionLifecycle.cs)
+selects the ordinary presentation.
+
+## Scheduled sessions and missed replies - 2026-12-27
+
+**Accepted direction, not a claim of availability or qualification.** Under [product admission](MVP_Scope.md#feature-admission), let users schedule permissioned conversations and recover missed output from any session. For example, schedule a daily 3 am build report, then ask "What did I miss?" and "Why did they fail?" without creating a second chat.
+
+Only the host can claim a due occurrence once, establish session authority, protect output while locked and route a reply back to the right work. The build query itself belongs to an admitted tool, skill or MCP integration under the [placement rule](Extensibility.md#placement-rule). This does not reinstate timer utilities or the retired fixed-job queue.
+
+The smallest useful path is to review and save one prompt, time and model, start an independent session, and recover the actual result or reason it could not run. Recurrence uses the same [scheduled session contract](Work_Management.md#scheduled-sessions) and [unattended authority](Security_Data_Flows.md#scheduled-session-authority).
+
+Acceptance requires both [session-owned attention](Proactive_Interaction.md#session-owned-attention) and [implicit handoff](Interaction_And_Sessions.md#transient-management-interactions): prove no duplicate dispatch, locked disclosure, inferred acknowledgement, grant transfer or extra visible management chat. A saved schedule, a timer callback or successful speech alone proves none of these.
+
 ## Interrupted-run recovery is automatic - 2026-12-17
 
 The product owner requested automated recovery "without the user even having to
@@ -214,6 +287,29 @@ be seamless inside Kora, and approved these choices:
 
 [Runtime discovery](Runtime_Provider_Feasibility.md#device-flow-sign-in-and-runtime-discovery---2026-12-03)
 and the [user guide](../docs/copilot-requests.md) own the details.
+
+## Copilot turn startup reads - 2026-12-29
+
+The product owner approved the same constrained Copilot service metadata and
+model catalogue reads used in setup for an explicitly user-initiated hosted
+turn. This is separate from setup and does not authorize background activity
+or model content. The [startup boundary](Security_Data_Flows.md#copilot-turn-startup)
+closes and joins before inference. Exact per-send checks and audit remain
+mandatory. This decision does not authorize replay or live provider testing.
+
+## Copilot plan-specific inference origins - 2026-12-30
+
+The product owner confirmed that choosing GitHub Copilot and sending the supplied
+context covers the verified SDK's [plan-specific route](https://docs.github.com/en/copilot/how-tos/administer-copilot/manage-for-organization/manage-access/manage-network-access)
+for the signed-in account, without another disclosure prompt. In addition to
+`api.githubcopilot.com`, the exact hosts `api.individual.githubcopilot.com`,
+`api.business.githubcopilot.com` and `api.enterprise.githubcopilot.com` are
+approved for the same HTTPS POST paths `/chat/completions` and `/responses`.
+
+This is a separate inference decision, not authority derived from catalogue
+access. No wildcard, redirect, endpoint rewrite, account substitution or
+automatic replay is authorized. Preserve [per-send checks and audit](Security_Data_Flows.md#copilot-turn-startup)
+for the exact SDK-selected destination, profile, session and final request.
 
 ## Voice call activation and remaining native boundaries - 2026-12-06 (voice D14)
 
@@ -779,7 +875,9 @@ The product owner directed: "Kora should persist the unsent message and restore 
 | U3 | **Approved, implemented:** exit asks to discard only text Kora couldn't save, such as credential-like text, which is refused rather than written. A held conversation without unsent text no longer blocks exit. |
 | U4 | **Approved, implemented:** saved text uses the existing audited draft table, session retention and removal; audit records stay content-free. The read-only **Recover existing legacy text** button is removed because restoring is automatic. |
 
-This is not per-keystroke autosave or draft management: forced termination and mandatory privacy, ownership or OS shutdown can still lose text typed since the last save. The isolated **New request** composer has no session yet and keeps its Discard/Cancel review.
+This is not per-keystroke autosave or draft management: forced termination and mandatory privacy, ownership or OS shutdown can still lose text typed since the last save.
+
+The later decision to retire the [standalone unsaved draft](Interaction_And_Sessions.md#new-conversation-and-the-retired-unsaved-draft) does not change how conversation text is saved or restored. There is no replacement unsaved mode, migration, or purge.
 
 ## Field-enabled Kora wake word - 2026-12-02
 
@@ -955,7 +1053,7 @@ selected session's chat.
 | W5 | **Approved, implemented:** compact shows the selected chat and passive, session-labelled attention for another session's question, approval or terminal outcome. Choosing attention selects that exact session before its question or approval becomes interactive; no other session's actionable card appears above the current composer. The separate current-interaction surface, its command box and microphone remain removed. App-wide prompts remain inline; opening another view does not switch back, and privacy withdraws a hidden question until it is explicitly reopened. The Sessions icon shows a waiting-question dot. With no selection, compact opens the most recently used Active chat. |
 | W6 | **Approved:** the chat microphone is push-to-talk only, shown only while wake-word listening is off for any reason. The primary chat no longer offers literal dictation. An unassigned global push-to-talk hotkey is simply disabled. |
 | W7 | **Approved:** the chat shows the complete assistant answer (rendered Markdown), not only its brief; **Full answer** still opens the interactive detail view. |
-| W8 | **Approved:** **+** starts a new chat in place by committing one empty Active session named "New chat" and opening it; the separate New request window remains for its other routes. |
+| W8 | **Approved:** **+** starts a new chat in place by committing one empty Active session named "New chat" and opening it. The separate unsaved draft was later retired. |
 | W9 | **Approved, chat and voice replies implemented; model context deferred:** Kora's replies to commands become entries in the session conversation, not temporary notes. In typed chat, exact built-in command phrases and aliases run with or without a prefix, whether or not a model is available; `/` and assistant-name commands remain supported. Exact registered bundled prompt selections open their review form only. Other artifacts keep their prefix requirement. Voice is unchanged. Replies to commands not typed in a chat go to the current chat. Commands typed in a chat and spoken commands keep [Kora's reply in the chat](Security_Data_Flows.md#kora-chat-entries-w9-storage-foundation). Offering Kora entries as labelled KORA history context (excluding diagnostic, audit and permission-grant replies) is **deferred**: only Help and Version replies would qualify, and the safety requirements recorded there outweigh that value. Kora entries are never model context until a reply type worth sharing exists. |
 | W10 | **Approved, implemented:** Kora messages that are not a reply to a command (for example failures, readiness or background status) appear on a dismissible status line above the chat's message box and are not kept in the conversation. The status line keeps its offers and task controls (actions, web results, read proposal, details, cancel and stop speaking). It follows the existing **Always show** setting and response timeout; dismissing hides only the current message. |
 

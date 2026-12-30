@@ -1,6 +1,5 @@
-using System.Text;
-
 using Kora.Application.Diagnostics;
+using Kora.Application.Presentation;
 using Kora.Core.Commands;
 using Kora.Core.Conversation;
 using Kora.Core.Hosting;
@@ -14,8 +13,7 @@ public sealed partial class MainViewModel
     public bool HasPendingClearReview => pendingClearSnapshot is not null;
     public bool HasSessionOperationReview => HasPendingClearReview || HasForegroundRequestReview || HasDetailsQuestion;
     public string PendingClearReviewText => pendingClearSnapshot is { } snapshot
-        ? Encoding.UTF8.GetString(SessionCommandResult.Serialize(
-            new("review", Kora.Application.Hosting.SessionConversationService.PendingClearImpact) { PendingClearReview = snapshot }))
+        ? SessionRequestText.PendingReview(snapshot)
         : string.Empty;
 
     private void SetPendingClearReview(ConversationPendingClearSnapshot? snapshot)
@@ -49,7 +47,7 @@ public sealed partial class MainViewModel
                 { PendingClearReviewId = snapshot.Id };
                 var result = await (sessionRequests ?? throw new InvalidOperationException("The canonical ordinary pending-clear service is unavailable."))
                     .ExecuteAsync(command, snapshot.Origin, Current, CancellationToken.None);
-                if (Current()) { ShowInformation("Pending-only clear " + result.Outcome + ".", Encoding.UTF8.GetString(SessionCommandResult.Serialize(result))); }
+                if (Current()) { ShowInformation("Pending-only clear " + result.Outcome + ".", SessionCommandText.Format(command, result)); }
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {

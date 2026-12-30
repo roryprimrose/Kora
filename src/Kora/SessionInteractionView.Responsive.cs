@@ -9,10 +9,16 @@ internal sealed partial class SessionInteractionView
     private bool narrowSidebarRequested;
     private bool previouslyNarrow;
     private bool compactPresentation;
+    internal static readonly DirectProperty<SessionInteractionView, bool> IsCompactPresentationProperty =
+        AvaloniaProperty.RegisterDirect<SessionInteractionView, bool>(nameof(IsCompactPresentation), view => view.compactPresentation);
+
+    /// <summary>True while the small conversation view hides the sidebar, Activity and session actions.</summary>
+    public bool IsCompactPresentation => compactPresentation;
+
     internal void SetCompactPresentation(bool compact)
     {
         if (compactPresentation == compact) { return; }
-        compactPresentation = compact;
+        SetAndRaise(IsCompactPresentationProperty, ref compactPresentation, compact);
         narrowSidebarRequested = false;
         if (compact) { ConversationTabs.SelectedItem = ConversationTab; }
         RetireResponsivePresentation();
@@ -25,6 +31,7 @@ internal sealed partial class SessionInteractionView
     internal void UpdateResponsiveLayout()
     {
         var narrow = IsNarrow;
+        if (narrow && !previouslyNarrow) { RememberSplit(); }
         var sidebar = !compactPresentation && (!narrow || narrowSidebarRequested);
         var sidebarChanged = SessionSidebar.IsVisible != sidebar;
         SessionSidebar.IsVisible = sidebar;
@@ -52,8 +59,10 @@ internal sealed partial class SessionInteractionView
         ConversationPane.IsVisible = !narrow || !DetailsVisible;
         DetailsDivider.IsVisible = DetailsVisible && !narrow;
         ShowChatPane.IsVisible = DetailsVisible && narrow;
-        ExpandSessionDetails.IsVisible = !narrow || !HasConversationPermissions;
+        RefreshReturnNavigation();
         DetailsPane.MinWidth = narrow ? 0 : 400;
+        ReadingPanes.ColumnDefinitions[0].MinWidth = DetailsDivider.IsVisible ? ConversationPane.MinWidth : 0;
+        ReadingPanes.ColumnDefinitions[2].MinWidth = DetailsDivider.IsVisible ? DetailsPane.MinWidth : 0;
         if (narrow || previouslyNarrow)
         {
             ReadingPanes.ColumnDefinitions[0].Width = narrow && DetailsVisible ? new GridLength(0) : conversationWidth;

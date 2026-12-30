@@ -19,6 +19,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests
     public async Task SelectedNativeConsumptionAndExactFinalContentAreRequired(bool skill, bool preload, bool include)
     {
         var fixture = new Fixture { ToolMode = ModelToolMode.None };
+        fixture.Client.BeforeModels = token => ReadStartupAsync(fixture, "/models", token);
         var selection = new CopilotCustomizationSelection(skill, "exact-source", "revision-1", "reviewed",
             "Reviewed instructions", "Use the exact reviewed native instructions.", "Use the exact reviewed native instructions.");
         var reviews = 0;
@@ -74,7 +75,8 @@ public sealed partial class CopilotSdkTurnRuntimeTests
         var succeeds = include && (!skill || preload);
         result.Outcome.Should().Be(succeeds ? ModelTurnOutcome.Succeeded : ModelTurnOutcome.DeniedEgress);
         reviews.Should().Be(succeeds ? 1 : 0);
-        fixture.Network.Sends.Should().Be(succeeds ? 1 : 0);
+        fixture.Network.Sends.Should().Be(succeeds ? 2 : 1);
+        Handler(fixture).ModelCalls.Should().Be(succeeds ? 1 : 0);
         fixture.Runtime.IsQuiescent.Should().BeTrue();
     }
 

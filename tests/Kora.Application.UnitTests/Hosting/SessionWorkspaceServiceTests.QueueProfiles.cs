@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 
 using Kora.Application.Hosting;
+using Kora.Application.Presentation;
 using Kora.Core.Commands;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
@@ -144,6 +145,35 @@ public sealed partial class SessionWorkspaceServiceTests
         bounded.QueueDispatch!.Should().Contain(receipt => receipt.ResultAvailableByExactStatus && receipt.Result == null);
         bounded.QueueDispatch.Should().Contain(receipt => receipt.Result != null && !receipt.ResultAvailableByExactStatus);
         SessionQueueService.BoundDispatchResults(new("committed", "empty") { QueueDispatch = [] }).QueueDispatch.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(SessionQueueReadProfile.Version, "1.0.0")]
+    [InlineData(SessionQueueReadProfile.Capabilities, "Capabilities (6 of 7)")]
+    [InlineData(SessionQueueReadProfile.Readiness, "Readiness (0 of 0)")]
+    [InlineData(SessionQueueReadProfile.Runtimes, "Runtimes (0 of 0)")]
+    [InlineData(SessionQueueReadProfile.Capability, "Limits:")]
+    [InlineData(SessionQueueReadProfile.RuntimeStatus, "not observed")]
+    public async Task Queue_status_shows_the_saved_read_without_a_machine_envelope_or_replay(SessionQueueReadProfile profile, string expected)
+    {
+        using var f = new Fixture();
+        await using var queue = f.QueueService();
+        var entry = new SessionQueueEntry(f.Request, new(1), new(1), 1, SessionQueueState.Pending,
+            Guid.NewGuid(), 1, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddMinutes(30),
+            RecordVersion: profile is SessionQueueReadProfile.Capability or SessionQueueReadProfile.RuntimeStatus
+                ? SessionQueueEntry.TargetedReadRecordVersion : SessionQueueEntry.FixedReadRecordVersion,
+            PendingLifetimeMinutes: 30, Profile: profile, Target: FixedTarget(profile));
+        f.QueueRows.Add(entry);
+        var list = f.QueueCommand(SessionCommandOperation.QueueList);
+        var listed = await queue.ExecuteCommandAsync(list, RequestOrigin.LocalUi, () => true, f.Token);
+        SessionCommandText.Format(list, listed).Should().Contain(entry.Request.TaskId.Value.ToString("D")).And.Contain("queue status");
+        f.QueueRows[0] = entry.Admit(new(2), 2, DateTimeOffset.UnixEpoch, 5) with
+        { State = SessionQueueState.Succeeded, Revision = new(3), Result = FixedReply(profile) };
+        f.QueueRows[0].ValidateStoredResult();
+        var status = new SessionCommand(SessionCommandOperation.QueueStatus, f.Request.SessionId.Value) { TaskId = entry.Request.TaskId.Value };
+        var observed = await queue.ExecuteCommandAsync(status, RequestOrigin.LocalUi, () => true, f.Token);
+        SessionCommandText.Format(status, observed).Should().Contain(expected).And.Contain("Succeeded").And.NotContain("\"queueEntry\":");
+        f.QueueActions.Should().Be(0);
     }
 
     private static CapabilityReply FixedReply(SessionQueueReadProfile profile) => profile switch

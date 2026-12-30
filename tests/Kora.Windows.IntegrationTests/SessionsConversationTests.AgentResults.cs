@@ -122,22 +122,39 @@ public sealed partial class SessionsConversationTests
                 return "Exact retained agent observation opened";
             }, adapter: unusedAdapter);
             var model = restarted.Model;
+            var other = await restarted.Workspace.CreateAsync(new("Other conversation"), RequestOrigin.LocalUi, f.Token);
             await model.RefreshAsync();
-            await model.SelectAsync(model.Sessions.Single());
+            await model.SelectAsync(other);
+            model.CanCompose.Should().BeTrue();
             model.ComposerBody = "Unrelated unsent recovery text";
+            model.ComposerBody.Should().Be("Unrelated unsent recovery text");
+            var done = model.Sessions.Single(row => row.Authority.SessionId == retained.Request.SessionId);
+            await model.SelectAsync(done);
+            done.Authority.IsActive.Should().BeFalse();
+            done.Authority.Generation.Value.Should().Be(retained.Generation.Value + 1);
+            model.CanCompose.Should().BeFalse();
+            model.ComposerBody = "Not an admitted edit";
+            model.ComposerBody.Should().BeEmpty();
             await model.ReadConversationAsync();
             var clock = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
-            var audit = WindowsSqliteConversationTests.AuditText(f);
             var tasks = await f.Store.ReadTaskPageAsync(f.Request.SessionId, null, 25, f.Token);
             var owner = new SessionsPresentationOwner(model);
             var sessions = new ChatTestWindow(model, owner);
             sessions.Show();
             try
             {
-                sessions.GetVisualDescendants().OfType<Button>().Single(button =>
-                    string.Equals(button.Name, "OpenObservedResult", StringComparison.Ordinal))
-                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await sessions.Chat.Operation;
+                await SettleVisibleOutputAsync(sessions, model, f, retained.Request.SessionId);
+                var audit = WindowsSqliteConversationTests.AuditText(f);
+                async Task OpenObservationAsync()
+                {
+                    sessions.UpdateLayout();
+                    sessions.GetVisualDescendants().OfType<Button>().Single(button =>
+                        string.Equals(button.Name, "OpenObservedResult", StringComparison.Ordinal))
+                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await sessions.Chat.Operation;
+                }
+
+                await OpenObservationAsync();
                 var detail = openedDetails.Should().ContainSingle().Subject;
                 detail.Source.Should().Be(retained.Observations!.Items[0].ResultJson);
                 detail.Origin.Should().Be(DetailContentOrigin.RetainedLocalObservation);
@@ -146,8 +163,23 @@ public sealed partial class SessionsConversationTests
                 viewer.CompleteRender(viewer.Generation, detail.Source, "Native observation only", false).Should().BeTrue();
                 viewer.CanInteractWithFinalDocument.Should().BeFalse();
                 viewer.TryGetCopySource(true, true, out _).Should().BeFalse();
-                model.SelectedSessionRecord!.Authority.IsActive.Should().BeFalse();
+                model.SelectedSessionRecord.Should().Be(done);
+                model.CanCompose.Should().BeFalse();
+                model.ComposerDirty.Should().BeFalse();
+                model.ComposerBody.Should().BeEmpty();
+                await model.SelectAsync(other);
+                viewer.Content.Should().BeNull();
+                model.SelectedSessionRecord.Should().Be(other);
                 model.ComposerBody.Should().Be("Unrelated unsent recovery text");
+                await model.SelectAsync(done);
+                await model.ReadConversationAsync();
+                await OpenObservationAsync();
+                openedDetails.Should().HaveCount(2);
+                openedDetails[1].IsSameSnapshot(detail).Should().BeTrue();
+                viewer = new DetailViewerState(openedDetails[1], sourceLive);
+                viewer.CompleteRender(viewer.Generation, detail.Source, "Native observation only", false).Should().BeTrue();
+                model.SelectedSessionRecord.Should().Be(done);
+                model.ComposerBody.Should().BeEmpty();
                 (await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token)).Should().Be(clock);
                 (await f.Store.ReadTaskPageAsync(f.Request.SessionId, null, 25, f.Token)).Should().BeEquivalentTo(tasks);
                 (await f.Store.ReadConversationMessageAsync(f.Request.SessionId, retained.Request.RequestId, f.Token))

@@ -1,5 +1,6 @@
 using Kora.Application.Configuration;
 using Kora.Application.Infrastructure;
+using Kora.Core;
 using Kora.Core.Auditing;
 using Kora.Core.Configuration;
 using Kora.Core.Diagnostics;
@@ -16,6 +17,43 @@ public sealed partial class MainViewModel
     private readonly Dictionary<string, string> voiceTimingInputs = new(StringComparer.Ordinal);
     private DetailPresentationMode? pendingDetailPresentation;
     private MarkdownDisplayMode? pendingMarkdownDisplay;
+    private (string Id, long Revision)? settingIssue;
+
+    // A confirmed Settings edit is visible in its control. Only retire a notice still owned by that edit.
+    private bool CompleteSettingsEdit(SecurityAuditInitiator initiator, string id)
+    {
+        if (initiator != SecurityAuditInitiator.LocalUser) { return false; }
+        if (settingIssue is { } issue && string.Equals(issue.Id, id, StringComparison.Ordinal)
+            && issue.Revision == Interlocked.Read(ref webResponseRevision))
+        {
+            PresentResponse(AssistantState.Information, string.Empty, string.Empty, requestWindow: false, refreshOutput: false,
+                sourceAssigned: () => settingIssue = null);
+        }
+        return true;
+    }
+
+    private Action? TrackSettingIssue(SecurityAuditInitiator initiator, string id) =>
+        initiator == SecurityAuditInitiator.LocalUser
+            ? () => settingIssue = (id, Interlocked.Read(ref webResponseRevision)) : null;
+
+    private void ShowSettingFailure(SecurityAuditInitiator initiator, string id, string title, string body,
+        IReadOnlyList<ResponseAction>? actions = null) =>
+        PresentResponse(AssistantState.Failure, title, body, actions: actions, sourceAssigned: TrackSettingIssue(initiator, id));
+
+    private void PresentSettingResult(SecurityAuditInitiator initiator, string id, AppearanceCommandOperation operation,
+        bool confirmed, string title, string body, bool revealWindow = false)
+    {
+        if (confirmed && CompleteSettingsEdit(initiator, id)) { return; }
+        PresentResponse(AssistantState.Information, title, body, refreshOutput: false,
+            sourceAssigned: operation is AppearanceCommandOperation.Set or AppearanceCommandOperation.Reset
+                ? TrackSettingIssue(initiator, id) : null);
+        if (revealWindow)
+        {
+            forceVisualResponse = true;
+            NotifyOutputPolicyChanged();
+            if (CanRevealPrivatePresentation) { WindowActionRequested?.Invoke(this, WindowAction.Show); }
+        }
+    }
 
     public string CommandStartSecondsInput
     {
@@ -40,6 +78,11 @@ public sealed partial class MainViewModel
         get => VoiceTimingInput(VoiceCaptureTiming.MaximumCaptureId);
         set => SetVoiceTimingInput(VoiceCaptureTiming.MaximumCaptureId, value);
     }
+
+    public bool IsCommandStartInputInvalid => IsVoiceTimingInputInvalid(VoiceCaptureTiming.CommandStartId);
+    public bool IsReplyStartInputInvalid => IsVoiceTimingInputInvalid(VoiceCaptureTiming.ReplyStartId);
+    public bool IsTrailingSilenceInputInvalid => IsVoiceTimingInputInvalid(VoiceCaptureTiming.TrailingSilenceId);
+    public bool IsMaximumCaptureInputInvalid => IsVoiceTimingInputInvalid(VoiceCaptureTiming.MaximumCaptureId);
 
     public AsyncCommand ApplyCommandStartCommand { get; private set; } = null!;
     public AsyncCommand ApplyReplyStartCommand { get; private set; } = null!;
@@ -153,10 +196,17 @@ public sealed partial class MainViewModel
         NotifyVoiceTimingInputs();
     }
 
+    private bool IsVoiceTimingInputInvalid(string id)
+    {
+        if (!voiceTimingInputs.TryGetValue(id, out var input)) { return false; }
+        try { _ = VoiceCaptureTiming.Default.With(id, input); return false; }
+        catch (ArgumentException) { return true; }
+    }
+
     private async Task ApplyVoiceTimingAsync(string id)
     {
         if (!voiceTimingInputs.TryGetValue(id, out var seconds)) { return; }
-        await ExecuteVoiceCaptureTimingAsync(new(AppearanceCommandOperation.Set, id, seconds), SecurityAuditInitiator.LocalUser);
+        await ExecuteVoiceCaptureTimingAsync(new(AppearanceCommandOperation.Set, id, seconds), SecurityAuditInitiator.LocalUser, inlineEdit: true);
         if (timingReview is not null)
         {
             await ExecuteVoiceCaptureTimingAsync(new(AppearanceCommandOperation.Set, ReviewDecision: true), SecurityAuditInitiator.LocalUser);
@@ -169,7 +219,7 @@ public sealed partial class MainViewModel
     {
         foreach (var id in VoiceCaptureTimingCommand.OptionIds)
         {
-            await ExecuteVoiceCaptureTimingAsync(new(AppearanceCommandOperation.Reset, id), SecurityAuditInitiator.LocalUser);
+            await ExecuteVoiceCaptureTimingAsync(new(AppearanceCommandOperation.Reset, id), SecurityAuditInitiator.LocalUser, inlineEdit: true);
             if (timingReview is null) { return; }
             await ExecuteVoiceCaptureTimingAsync(new(AppearanceCommandOperation.Set, ReviewDecision: true), SecurityAuditInitiator.LocalUser);
         }
@@ -179,7 +229,7 @@ public sealed partial class MainViewModel
 
     private async Task ResetVoiceTimingAsync(string id)
     {
-        await ExecuteVoiceCaptureTimingAsync(new(AppearanceCommandOperation.Reset, id), SecurityAuditInitiator.LocalUser);
+        await ExecuteVoiceCaptureTimingAsync(new(AppearanceCommandOperation.Reset, id), SecurityAuditInitiator.LocalUser, inlineEdit: true);
         if (timingReview is null) { return; }
         await ExecuteVoiceCaptureTimingAsync(new(AppearanceCommandOperation.Set, ReviewDecision: true), SecurityAuditInitiator.LocalUser);
         voiceTimingInputs.Remove(id);
@@ -192,6 +242,10 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(ReplyStartSecondsInput));
         OnPropertyChanged(nameof(TrailingSilenceSecondsInput));
         OnPropertyChanged(nameof(MaximumCaptureSecondsInput));
+        OnPropertyChanged(nameof(IsCommandStartInputInvalid));
+        OnPropertyChanged(nameof(IsReplyStartInputInvalid));
+        OnPropertyChanged(nameof(IsTrailingSilenceInputInvalid));
+        OnPropertyChanged(nameof(IsMaximumCaptureInputInvalid));
     }
 
     private static decimal SavedSeconds(VoiceCaptureTiming timing, string id) => id switch
@@ -204,7 +258,7 @@ public sealed partial class MainViewModel
 
     private async Task ApplySpeechInputAsync()
     {
-        await SaveSpeechInputCommand.ExecuteAsync();
+        await SaveSpeechInputAsync(inlineEdit: true);
         if (HasSpeechInputReview) { await ConfirmSpeechInputCommand.ExecuteAsync(); }
     }
 
@@ -278,10 +332,10 @@ public sealed partial class MainViewModel
     private async Task ApplyConversationExecutionAsync()
     {
         await ExecuteConversationExecutionCommandAsync(
-            new(ConversationExecutionOperation.Review, SelectedConversationExecutionLimit), SecurityAuditInitiator.LocalUser);
+            new(ConversationExecutionOperation.Review, SelectedConversationExecutionLimit), SecurityAuditInitiator.LocalUser, inlineEdit: true);
         if (conversationExecution?.Review is not null)
         {
-            await ExecuteConversationExecutionCommandAsync(new(ConversationExecutionOperation.Confirm), SecurityAuditInitiator.LocalUser);
+            await ExecuteConversationExecutionCommandAsync(new(ConversationExecutionOperation.Confirm), SecurityAuditInitiator.LocalUser, inlineEdit: true);
         }
     }
 
@@ -302,6 +356,11 @@ public sealed partial class MainViewModel
     // A changed storage limit shows its effect under the field straight away, using the existing read-only previews.
     private void OnSettingDraftChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
+        if (SliderInputName(args.PropertyName) is { } input)
+        {
+            OnPropertyChanged(input);
+            return;
+        }
         switch (args.PropertyName)
         {
             case nameof(SelectedSessionArchiveDays) or nameof(SelectedSessionDeleteDays):
@@ -322,4 +381,12 @@ public sealed partial class MainViewModel
                 break;
         }
     }
+
+    private static string? SliderInputName(string? property) => property switch
+    {
+        nameof(ReaderTextScalePercent) => nameof(ReaderTextScalePercentInput),
+        nameof(ResponseTimeoutSeconds) => nameof(ResponseTimeoutSecondsInput),
+        nameof(PresenceTimeoutSeconds) => nameof(PresenceTimeoutSecondsInput),
+        _ => null,
+    };
 }

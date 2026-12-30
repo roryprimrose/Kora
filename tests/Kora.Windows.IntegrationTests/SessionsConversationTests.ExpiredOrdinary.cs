@@ -9,6 +9,7 @@ using Kora.Controls;
 using Kora.Core.Commands;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
 using Kora.Windows.IntegrationTests.Storage;
@@ -395,7 +396,13 @@ public sealed partial class SessionsConversationTests
         pending.Position.Should().Be(1);
         f.Time.Now = f.Time.Now.AddSeconds(15);
         active.Release();
-        await first.Completion;
+        var earlier = (await first.Completion).RequireReceipt().Message;
+        // Keeps a later view from saving this answer as seen while a test is counting audits.
+        using (HostActivity.BeginRoot(earlier.Request, HostActivityLayer.Desktop, HostOperation.Presentation))
+        {
+            var current = await f.Store.ReadMetadataAsync(target.Authority.SessionId, f.Token);
+            (await f.Store.MarkOutputVisibleAsync(current, earlier, static () => true, f.Token)).Should().BeTrue();
+        }
         var result = (await pending.Completion).RequireReceipt();
         result.Message.OrdinaryText.Should().BeTrue();
         result.Message.Outcome.Should().Be(ModelTurnOutcome.Denied);

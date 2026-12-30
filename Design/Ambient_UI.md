@@ -105,7 +105,7 @@ their own owners ([presence binding](../src/Kora/MainWindow.axaml.cs),
 
 | State | Colour family | Motion | Persistence |
 |---|---|---|---|
-| Idle / Wake Listening | None on presence surface | None | Presence hidden; wake-listening status remains visible in tray/status UI |
+| Idle / Wake Listening | When visible, the current presence state | Follows the current state | Hides after inactivity by default; Presence visibility can keep it visible. Wake-listening status remains visible in tray/status UI |
 | Capturing Command | Sea glass / teal | Attentive wandering; other concepts gently breathe | Visible throughout wake-activated or optional PTT capture |
 | Transcribing / preparing / calculating | Lavender | Independent darting in the presence; orbital motion in other concepts | Until preparation completes |
 | Clarification / approval wait | Warm amber | Almost still | Until resolved, cancelled, or expired |
@@ -139,7 +139,7 @@ replaced. The coral colour alone is not an explanation of the failure.
 Native state changes cross-fade between the current and target state colours rather
 than replacing the palette in one frame. Showing and hiding the presence also
 fades over a short interval; a request to show it again cancels a pending hide.
-Native presence also automatically hides after 10 seconds of inactivity when
+By default, native presence automatically hides after 10 seconds of inactivity when
 idle, listening, or showing a completed result without required attention.
 The timer does not depend on microphone capture being active. Busy or executing
 work, speech, pending approvals/questions, response actions, grant editing, and
@@ -153,7 +153,12 @@ response, settings, approval, or other interactive surfaces. Presence timeout
 device-local settings, each adjustable from 1 to 60 seconds.
 Showing or interacting with a surface restarts its deadline; repeated status
 notifications alone do not extend an existing presence deadline. Response
-**Always show** does not pin presence. Legacy shared timeout values are
+**Always show** does not pin presence. The independent **Presence visibility**
+choice defaults to **Hide when idle**. **Always show** keeps enabled dots visible
+at startup and while idle, cancelling an idle fade without changing the saved
+timeout. Returning to **Hide when idle** starts a fresh eligible interval.
+Explicit hide, private presentation admission and renderer failures still win.
+Legacy shared timeout values are
 retained for the response window, while the new presence setting defaults to 10.
 
 The compact native response suspends ordinary inactivity auto-hide while its

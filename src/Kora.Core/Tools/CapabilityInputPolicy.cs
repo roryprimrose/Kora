@@ -27,6 +27,17 @@ public static class CapabilityInputPolicy
             if (duplicates) { return new("duplicate-input-field"); }
             if (document.RootElement.ValueKind != JsonValueKind.Object) { return new("invalid-input"); }
             var fields = document.RootElement.EnumerateObject().ToArray();
+            if (descriptor.Input == CapabilityInputShape.SurfaceVisibility)
+            {
+                if (fields.Length == 1 && fields[0].NameEquals("action") && fields[0].Value.ValueKind == JsonValueKind.String)
+                {
+                    foreach (var action in SurfaceVisibilityTool.Actions)
+                    {
+                        if (fields[0].Value.ValueEquals(SurfaceVisibilityTool.Name(action))) { return new(null, Visibility: action); }
+                    }
+                }
+                return new("invalid-visibility-action");
+            }
             if (descriptor.Input == CapabilityInputShape.Notification)
             {
                 return fields.Length == 1 && fields[0].NameEquals("message")

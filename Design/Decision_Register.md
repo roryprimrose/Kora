@@ -297,6 +297,20 @@ or model content. The [startup boundary](Security_Data_Flows.md#copilot-turn-sta
 closes and joins before inference. Exact per-send checks and audit remain
 mandatory. This decision does not authorize replay or live provider testing.
 
+## Copilot plan-specific inference origins - 2026-12-30
+
+The product owner confirmed that choosing GitHub Copilot and sending the supplied
+context covers the verified SDK's [plan-specific route](https://docs.github.com/en/copilot/how-tos/administer-copilot/manage-for-organization/manage-access/manage-network-access)
+for the signed-in account, without another disclosure prompt. In addition to
+`api.githubcopilot.com`, the exact hosts `api.individual.githubcopilot.com`,
+`api.business.githubcopilot.com` and `api.enterprise.githubcopilot.com` are
+approved for the same HTTPS POST paths `/chat/completions` and `/responses`.
+
+This is a separate inference decision, not authority derived from catalogue
+access. No wildcard, redirect, endpoint rewrite, account substitution or
+automatic replay is authorized. Preserve [per-send checks and audit](Security_Data_Flows.md#copilot-turn-startup)
+for the exact SDK-selected destination, profile, session and final request.
+
 ## Voice call activation and remaining native boundaries - 2026-12-06 (voice D14)
 
 The product owner approved these pass-36 sweep decisions and clarified the

@@ -194,12 +194,12 @@ public sealed class BoundedSurfaceAccessibilityTests
                 cycle.Select(control => ControlAutomationPeer.CreatePeerForElement(control)!.GetName())
                     .Should().BeEquivalentTo(
                         "Search settings", "Appearance", "App text size percentage", "Reduced motion", "Show animated presence", "Application theme",
-                        "Response visibility", "Response timeout in seconds", "Keep responses on top", "Escape hides Kora", "Conversation side", "Animation mode", "Presence timeout in seconds",
+                        "Response visibility", "Response timeout in seconds", "Keep responses on top", "Escape hides Kora", "Conversation side", "Animation mode", "Presence visibility", "Presence timeout in seconds",
                         "Presence size in pixels", "Dot size percent", "Dot density percent", "Movement speed percent",
                         "Scale presence with speech playback", "Speech scale amount percent",
                         "Application theme actions", "App text size actions", "Reduced motion actions", "Response visibility actions",
                         "Hide responses after actions", "Keep responses on top actions", "Escape hides Kora actions", "Conversation side actions", "Show presence actions", "Animation mode actions",
-                        "Presence timeout actions", "Presence size actions", "Dot size actions", "Dot density actions",
+                        "Presence visibility actions", "Presence timeout actions", "Presence size actions", "Dot size actions", "Dot density actions",
                         "Movement speed actions", "Speech sizing actions", "Speech scale amount actions");
                 cycle.Should().ContainSingle(control => control is TreeViewItem);
                 ReadCycle(window, first, reverse).Should().Equal(cycle);
@@ -230,11 +230,11 @@ public sealed class BoundedSurfaceAccessibilityTests
                 window.UpdateLayout();
                 var actions = window.GetVisualDescendants().OfType<SettingActionsButton>()
                     .Where(action => action.IsEffectivelyVisible).ToArray();
-                actions.Should().HaveCount(19);
+                actions.Should().HaveCount(20);
                 actions.Select(action => action.SettingName).Should().Equal(
                     "Start Kora when you sign in", "When Kora starts",
                     "Application theme", "App text size", "Reduced motion", "Response visibility",
-                    "Hide responses after", "Keep responses on top", "Escape hides Kora", "Conversation side", "Show presence", "Animation mode", "Presence timeout",
+                    "Hide responses after", "Keep responses on top", "Escape hides Kora", "Conversation side", "Show presence", "Animation mode", "Presence visibility", "Presence timeout",
                     "Presence size", "Dot size", "Dot density", "Movement speed", "Speech sizing", "Speech scale amount");
                 foreach (var action in actions)
                 {

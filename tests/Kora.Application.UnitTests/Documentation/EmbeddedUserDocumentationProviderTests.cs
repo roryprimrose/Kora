@@ -632,7 +632,11 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .Skip(1)
             .ToArray();
 
-        sections.Should().HaveCount(commands.Count + 30);
+        sections.Should().HaveCount(commands.Count + 31);
+        var surfaces = sections.Single(section => section.StartsWith(
+            "Show or hide just the dots or the window", StringComparison.Ordinal));
+        foreach (var phrase in Kora.Core.Commands.SurfaceVisibilityCommand.FixedPhrases)
+        { surfaces.Should().Contain("**" + phrase + "**"); }
         var sessionModelSuggestion = sections.Single(section => section.StartsWith(
             "Review a model's suggestion for this session", StringComparison.Ordinal));
         sessionModelSuggestion.Should().Contain("`Review model suggestion`")
@@ -877,7 +881,8 @@ public sealed class EmbeddedUserDocumentationProviderTests
             && !ReferenceEquals(section, sharedInvocation)
             && !ReferenceEquals(section, webPage) && !ReferenceEquals(section, conversationSearch)
             && !ReferenceEquals(section, attachment)
-            && !ReferenceEquals(section, checkIn)).ToArray();
+            && !ReferenceEquals(section, checkIn)
+            && !ReferenceEquals(section, surfaces)).ToArray();
         for (var index = 0; index < commands.Count; index++)
         {
             var phrases = Regex.Matches(

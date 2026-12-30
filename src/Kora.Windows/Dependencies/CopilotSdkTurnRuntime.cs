@@ -151,7 +151,8 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                             && await SelectionCurrent(token).ConfigureAwait(false);
                         callbackActivity.Complete(admitted ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
                         return admitted;
-                    }, callbacks.Token, startupCurrent: StartupCheck(provenance, authorityCurrent, Live, () => account));
+                    }, callbacks.Token, startupCurrent: StartupCheck(provenance, authorityCurrent, Live, () => account))
+                { StartupFailure = status => CatalogueReadFailed(logger, (int)status) };
                 client = createClient(new()
                 {
                     Mode = CopilotClientMode.Empty,
@@ -230,6 +231,7 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                             {
                                 Name = name, MarshalResult = MarshalToolResult,
                                 Description = isNotification ? NotifyUserTool.Policy
+                                    : string.Equals(descriptor.Id, SurfaceVisibilityTool.Id, StringComparison.Ordinal) ? SurfaceVisibilityTool.Policy
                                     : ScreenTools.FindExact(descriptor.Id) is not null ? ScreenTools.Description(descriptor.Id) : null,
                             });
                         }).ToArray();
@@ -313,6 +315,11 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                 : operation == RpcOperation.Send ? new(ModelTurnOutcome.Unknown)
                 : new(ModelTurnOutcome.Unavailable) { Reason = ModelTurnReason.CopilotSessionUnavailable };
         }
+        catch (InvalidOperationException exception) when (ReferenceEquals(pending?.Exception?.InnerException, exception))
+        {
+            callbacks.Token.ThrowIfCancellationRequested();
+            result = new(SessionFailure(requestHandler!, exception));
+        }
         catch (Exception exception) when (requestHandler?.Denied == true)
         {
             TransmissionDenied(logger, exception.GetType().Name);
@@ -369,6 +376,7 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                 if (stopped) { Volatile.Write(ref occupied, 0); }
                 else { Volatile.Write(ref stopFailed, true); StopUnconfirmed(logger); }
                 if (!stopped || !cancellationCompleted) { activity.Complete(HostOperationOutcome.Failed); }
+                if (requestHandler is { Denied: true }) { RequestBlocked(logger, requestHandler.FirstRefusal, requestHandler.ModelCalls); }
             }
         }
         var tokenUsage = session?.GetTokenUsage(requestHandler?.ModelCalls ?? 0);
@@ -381,6 +389,14 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
             : result.Outcome == ModelTurnOutcome.Cancelled ? HostOperationOutcome.Cancelled
             : result.Outcome == ModelTurnOutcome.Unknown ? HostOperationOutcome.Unknown : HostOperationOutcome.Failed);
         return result with { TokenUsage = tokenUsage };
+    }
+
+    // SendAndWaitAsync wraps completion RPC errors and can also report a session abort without an inner RPC.
+    // Only classify the owned send task's failure, never another exception from host admission or cleanup.
+    private ModelTurnOutcome SessionFailure(CopilotFinalRequestHandler handler, InvalidOperationException exception)
+    {
+        if (exception.InnerException is RemoteRpcException rpc) { RpcFailed(logger, RpcOperation.Send, rpc.ErrorCode); }
+        return handler is { Denied: true, ModelCalls: 0 } ? ModelTurnOutcome.DeniedEgress : ModelTurnOutcome.Unknown;
     }
 
     private Func<CancellationToken, ValueTask<bool>> StartupCheck(ModelTurnProvenance provenance,
@@ -461,7 +477,7 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
             CreateSessionFsProvider = _ => files,
         },
         Skills = new() { Enabled = false, IncludedBuiltinSkills = [], Directories = [] },
-        GitHub = new() { TelemetryEnabled = false },
+        GitHub = new() { TelemetryEnabled = false, Capi = new() { EnableWebSocketResponses = false } },
         Experiments = new() { EnableExperimentalMode = false },
         Filesystem = new() { TrackFileChanges = false, AdditionalDirectories = [] },
         Mcp = new() { Servers = new Dictionary<string, McpServerConfig>(StringComparer.Ordinal), DisabledServers = ["github"] },

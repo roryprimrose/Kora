@@ -34,6 +34,45 @@ public sealed partial class CopilotSdkTurnRuntimeTests
     }
 
     [Theory]
+    [InlineData("GitHubCopilotCLI/1.0.129", "GitHubCopilotCLI/1.0.129")]
+    [InlineData("copilot/1.0.129 (win32) term/unknown", "copilot/1.0.129")]
+    public async Task Turn_catalogue_preserves_the_SDK_client_identity_but_not_unrelated_headers(string agent, string product)
+    {
+        var fixture = new Fixture();
+        using var root = fixture.Root();
+        fixture.Client.BeforeModels = token => ReadStartupAsync(fixture, "/models", token, request =>
+        {
+            request.Headers.Add("Copilot-Integration-Id", "copilot-sdk");
+            request.Headers.Add("Editor-Version", "copilot-cli/1.0.129");
+            request.Headers.Add("X-GitHub-Api-Version", "2026-08-01");
+            request.Headers.UserAgent.ParseAdd(agent);
+            request.Headers.Add("Editor-Plugin-Version", "private-text/1.0.0");
+            request.Headers.Add("X-Request-Id", "private-request");
+        });
+        fixture.Network.Respond = (request, _) =>
+        {
+            if (request.Method == HttpMethod.Get)
+            {
+                request.Headers.Select(header => header.Key).Should().BeEquivalentTo(
+                    "Authorization", "Connection", "Copilot-Integration-Id", "Editor-Version", "User-Agent", "X-GitHub-Api-Version");
+                request.Headers.GetValues("Copilot-Integration-Id").Should().Equal("copilot-sdk");
+                request.Headers.GetValues("Editor-Version").Should().Equal("copilot-cli/1.0.129");
+                request.Headers.GetValues("X-GitHub-Api-Version").Should().Equal("2026-08-01");
+                request.Headers.UserAgent.ToString().Should().Be(product);
+            }
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            { Content = new StringContent(fixture.Network.Body, Encoding.UTF8, fixture.Network.MediaType) });
+        };
+        var scenario = new ToolScenario(fixture, 0, "json");
+        await using var transport = await scenario.Open();
+        scenario.Reviews.Should().Be(0);
+        var result = await transport!.CompleteAsync(scenario.Request([]), Token);
+        result.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        scenario.Reviews.Should().Be(1);
+        fixture.Network.Sends.Should().Be(2);
+    }
+
+    [Theory]
     [InlineData(false, true)]
     [InlineData(true, true)]
     [InlineData(false, false)]
@@ -41,7 +80,19 @@ public sealed partial class CopilotSdkTurnRuntimeTests
     {
         var fixture = new Fixture(stream ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi) { ToolMode = ModelToolMode.None };
         using var root = fixture.Root();
-        RequireCatalogue(fixture);
+        fixture.Client.BeforeAuthenticate = token => ReadStartupAsync(fixture, "/meta", token, request =>
+        {
+            request.Headers.Add("X-GitHub-Api-Version", "2026-08-01");
+            request.Headers.Add("X-GitHub-Api-Version", "2026-09-01");
+        });
+        fixture.Client.BeforeModels = token => ReadStartupAsync(fixture, "/v1/models", token, request =>
+        {
+            request.Headers.Add("Copilot-Integration-Id", "unrecognized-client");
+            request.Headers.Add("Editor-Version", "copilot-cli/1.0.129");
+            request.Headers.Add("Editor-Version", "copilot-cli/1.0.130");
+            request.Headers.Add("X-GitHub-Api-Version", "2026-08-01 private-text");
+            request.Headers.UserAgent.ParseAdd("unrecognized/1.0.129 (private-comment)");
+        });
         var reads = new List<string>();
         byte[]? reviewed = null;
         byte[]? transmitted = null;

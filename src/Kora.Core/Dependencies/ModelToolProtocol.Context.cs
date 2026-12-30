@@ -12,6 +12,7 @@ public static partial class ModelToolProtocol
     internal const int ConversationResourceContextVersion = 3;
     private static readonly IReadOnlyList<CapabilityDescriptor> ConversationTools = Array.AsReadOnly(
         ReadOnlyCapabilityCatalog.Descriptors.Append(SettingsNavigationTool.Descriptor)
+            .Append(SurfaceVisibilityTool.Descriptor)
             .Append(NotifyUserTool.Descriptor).Concat(ScreenTools.Descriptors).ToArray());
     private static readonly JsonSerializerOptions ContextOptions = new()
     {

@@ -332,10 +332,12 @@ public sealed partial class SessionLifecycleSidebarTests
             Dispatcher.UIThread.RunJobs();
             f.Model.SelectedSessionRecord.Should().Be(f.Other);
             await f.Choose(row.ContextMenu!, "Delete session...");
-            f.Model.SelectedSessionRecord.Should().Be(f.Target);
-            f.Model.HasSessionDeleteReview.Should().BeTrue(f.Model.Status);
+            f.Model.SelectedSessionRecord.Should().Be(f.Other);
+            f.Model.HasRowDeleteReview.Should().BeTrue(f.Model.Status);
+            f.Model.SessionDeletePrompt.Should().Be("Delete \"" + f.Target.Metadata!.Name.Value + "\"?");
             await f.Click("CancelSessionDelete");
             f.Model.HasSessionDeleteReview.Should().BeFalse();
+            row.IsFocused.Should().BeTrue();
             var sessions = await f.ReadMetadata();
             sessions.Records.Should().Contain(f.Target).And.Contain(f.Other);
         });
@@ -877,7 +879,7 @@ public sealed partial class SessionLifecycleSidebarTests
     }
 
     [Fact]
-    public async Task Narrow_list_has_no_dead_end_paging_and_row_delete_reveals_chat_with_cancel_focused()
+    public async Task Narrow_list_has_no_dead_end_paging_and_row_delete_keeps_the_list_with_cancel_focused()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -903,8 +905,9 @@ public sealed partial class SessionLifecycleSidebarTests
             Dispatcher.UIThread.RunJobs();
             await f.Choose(row.ContextMenu!, "Delete session...");
             await f.Settle();
-            f.View.IsConversationPresented.Should().BeTrue();
-            chatActions.IsEffectivelyVisible.Should().BeTrue();
+            f.View.IsConversationPresented.Should().BeFalse();
+            f.View.IsSessionSidebarPresented.Should().BeTrue();
+            chatActions.IsEffectivelyVisible.Should().BeFalse();
             f.Model.SelectedSessionRecord.Should().Be(f.Done);
             f.Model.HasSessionDeleteReview.Should().BeTrue();
             f.DeleteQuestion.FindControl<Button>("CancelSessionDelete")!.IsFocused.Should().BeTrue();
@@ -1350,7 +1353,8 @@ public sealed partial class SessionLifecycleSidebarTests
         internal Task PlacementOperation => responses!.PlacementOperation;
         internal ResponseWindow Window { get; private set; } = null!;
         internal SessionInteractionView View => Window.SessionView;
-        internal SessionDeleteQuestion DeleteQuestion => View.FindControl<SessionDeleteQuestion>("DeleteQuestion")!;
+        internal SessionDeleteQuestion DeleteQuestion => View.FindControl<SessionDeleteQuestion>(
+            Model.HasRowDeleteReview ? "RowDeleteQuestion" : "DeleteQuestion")!;
         internal SessionsViewModel Model => (SessionsViewModel)View.DataContext!;
         internal Popup Menu => View.FindControl<Popup>("SessionSwitcherMenu")!;
         internal SessionWorkspaceEntry Target { get; private set; } = null!;

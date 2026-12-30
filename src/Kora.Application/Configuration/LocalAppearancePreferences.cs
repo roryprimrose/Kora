@@ -15,6 +15,7 @@ public sealed class LocalAppearancePreferences : IAppearancePreferences
     private const string ReducedMotionFileName = "appearance-reduced-motion-enabled.txt";
     private const string ConversationOnRightFileName = "appearance-conversation-on-right.txt";
     private const string PresenceDisplayEnabledFileName = "presence-display-enabled.txt";
+    private const string PresenceAlwaysShowFileName = "presence-always-show.txt";
     private const string PresenceTimeoutFileName = "presence-inactivity-timeout-seconds.txt";
     private const string ResponseTimeoutFileName = "response-timeout-seconds.txt";
     private const string LegacyResponseTimeoutFileName = "presence-timeout-seconds.txt";
@@ -141,6 +142,12 @@ public sealed class LocalAppearancePreferences : IAppearancePreferences
             value.ToString(CultureInfo.InvariantCulture));
         ApplicationLog.Information(logger, "Saved the presence display preference");
     }
+
+    public bool? LoadPresenceAlwaysShow() =>
+        LoadBooleanPreference(PresenceAlwaysShowFileName, "presence visibility");
+
+    public void SavePresenceAlwaysShow(bool value) =>
+        store.WriteText(PresenceAlwaysShowFileName, value.ToString(CultureInfo.InvariantCulture));
 
     public int? LoadPresenceTimeoutSeconds() =>
         LoadIntegerPreference(

@@ -87,6 +87,8 @@ public static class VoiceActionCatalogue
         { PendingReason = "Existing show MCP servers overlaps CustomizationCommand; conversation choices also receive a reserved-family Invalid from SessionCommand. Dispatch precedence is unchanged." },
         Describe("clipboard.review_question", Target.FocusedSurface | Target.PendingDecision, Risk.ReadDisclosureOrMutation,
             ViewModel, nameof(ClipboardQuestionVoiceCommand), ClipboardQuestionVoiceCommand.FixedPhrases),
+        Describe(Kora.Core.Tools.SurfaceVisibilityTool.Id, Target.Application, Risk.NavigationOrStop,
+            ViewModel, nameof(SurfaceVisibilityCommand), SurfaceVisibilityCommand.FixedPhrases),
         Describe("presentation.find", Target.FocusedSurface, Risk.NavigationOrStop,
             ViewModel, nameof(LiteralFindVoiceCommand), LiteralFindVoiceCommand.FixedPhrases),
         Describe("clipboard.review_copy", Target.FocusedSurface | Target.PendingDecision, Risk.ReadDisclosureOrMutation,

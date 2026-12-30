@@ -220,9 +220,10 @@ inspect unfinished or uncertain requests. Checking doesn't stop work or clear
 an uncertain outcome.
 
 To delete a session from the list, choose **Delete session...** from its row
-menu. Done sessions also have a **Delete session** icon. To delete the
+menu. Done sessions also have a **Delete session** icon. A confirmation
+appears over the list without switching conversations. To delete the
 conversation you have open, choose **More session actions > Delete session...**.
-Kora opens that conversation and asks **Delete "name"? You can't undo this.**
+In either case, Kora asks **Delete "name"? You can't undo this.**
 Choose **Delete** to delete it, or **Cancel** or **Escape** to keep the
 conversation and its unsent message.
 

@@ -178,6 +178,17 @@ public sealed partial class App : Avalonia.Application
                 view => responseWindow.ShowHostedView(WorkbenchActivity.Settings, view));
             Services.GetRequiredService<Kora.Application.Dependencies.ModelTurnHost>()
                 .BindSettingsNavigation(viewModel.ShowSettingFilterAsync);
+            viewModel.BindVisibilityPresenter((action, admitted) => action switch
+            {
+                Kora.Core.Commands.SurfaceVisibility.ShowPresence or Kora.Core.Commands.SurfaceVisibility.HidePresence =>
+                    presenceWindows.IsAvailable && desktop.MainWindow is MainWindow presence
+                        && presence.SetPresenceVisible(action == Kora.Core.Commands.SurfaceVisibility.ShowPresence, admitted),
+                Kora.Core.Commands.SurfaceVisibility.ShowWindow or Kora.Core.Commands.SurfaceVisibility.HideWindow =>
+                    responseWindow.SetWindowVisible(action == Kora.Core.Commands.SurfaceVisibility.ShowWindow, admitted),
+                _ => throw new ArgumentOutOfRangeException(nameof(action)),
+            });
+            Services.GetRequiredService<Kora.Application.Dependencies.ModelTurnHost>()
+                .BindVisibility(viewModel.PresentModelVisibilityAsync);
             documentationWindow.BindWorkbench(responseWindow.PrepareWorkbenchOwner,
                 view => responseWindow.ShowHostedView(WorkbenchActivity.Help, view));
             BindExactGrants(viewModel);
@@ -416,8 +427,6 @@ public sealed partial class App : Avalonia.Application
             sessionRetention.Revoking += session => attachmentWindow?.RevokeSession(session);
             var memories = Services.GetRequiredService<Kora.Application.Memory.MemoryManagementService>();
             sessionRetention.Revoking += memories.ExpireSession;
-            Services.GetRequiredService<SessionWorkspaceService>().SessionLifecycleChanged += viewModel.RevokeSessionPresentation;
-            Services.GetRequiredService<SessionWorkspaceService>().SessionRetired += viewModel.RevokeSessionPresentation;
             Services.GetRequiredService<SessionWorkspaceService>().SessionRetired += Services.GetRequiredService<Kora.Application.Dependencies.ModelTurnHost>().ForgetMetrics;
             sessionRetention.Revoking += Services.GetRequiredService<Kora.Application.Dependencies.ModelTurnHost>().ForgetMetrics;
             sessionRetention.Failed += viewModel.ReportSessionRetentionFailure;
@@ -427,7 +436,7 @@ public sealed partial class App : Avalonia.Application
                 Services.GetRequiredService<ConversationSearchCommandService>(),
                 Services.GetRequiredService<SessionPermissionCommandService>());
             viewModel.BindRemainingWork(Services.GetRequiredService<SessionRemainingWorkCommandService>(),
-                Services.GetRequiredService<SessionConversationService>());
+                Services.GetRequiredService<SessionConversationService>(), SessionRevocation(viewModel.RevokeSessionPresentation));
             viewModel.BindSpeechSummarySuggestions(Services.GetRequiredService<SessionConversationService>(),
                 Services.GetRequiredService<TimeProvider>());
             viewModel.BindPresenceActivity(Services.GetRequiredService<SessionConversationService>());
@@ -573,6 +582,10 @@ public sealed partial class App : Avalonia.Application
 
         base.OnFrameworkInitializationCompleted();
     }
+
+    // Remaining work owns the subscriptions. Deliver revocation on the UI thread before the caller observes completion.
+    internal static Action<HostId<SessionIdentity>> SessionRevocation(Action<HostId<SessionIdentity>> revoke) =>
+        session => Avalonia.Threading.Dispatcher.UIThread.Invoke(() => revoke(session));
 
     private async Task ApplyStartupPresentationAsync()
     {

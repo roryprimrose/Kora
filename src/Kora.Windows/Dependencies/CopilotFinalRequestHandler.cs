@@ -21,12 +21,23 @@ internal sealed partial class CopilotFinalRequestHandler : CopilotRequestHandler
     private readonly Func<Uri, HttpResponseMessage, CancellationToken, Task>? observeResponse;
     private readonly Lock imageGate = new();
     private readonly List<byte[]> deliveredImages = [];
-    private int denied;
+    internal enum Refusal
+    {
+        None, Startup, LateRead, WebSocket, NotReady, Retired, MissingSession, ForeignSession, Subagent,
+        Method, UrlMismatch, Scheme, Port, UserInfo, Query, Fragment, Host, Path, HostHeader, CredentialHeader,
+        MissingBearer, MissingContent, BodyLimit, BodyBuffer, InvalidJson, ModelMismatch, Review,
+    }
+
+    private int firstRefusal;
     private int successfulTransmission;
     private int modelCalls;
-    internal bool Denied => Volatile.Read(ref denied) != 0;
+    internal Refusal FirstRefusal => (Refusal)Volatile.Read(ref firstRefusal);
+    internal bool Denied => FirstRefusal != Refusal.None;
     internal bool HasSuccessfulTransmission => Volatile.Read(ref successfulTransmission) != 0;
     internal int ModelCalls => Volatile.Read(ref modelCalls);
+    internal enum ResponseStage { AwaitingHeaders, Buffering, HttpError, Validating, Accepted }
+    internal ResponseStage FirstResponseStage { get; private set; }
+    internal int? FirstStatusCode { get; private set; }
 
     internal CopilotFinalRequestHandler(HttpClient http, ModelTurnProvenance provenance, ProviderProfileTuple profile,
         string sessionId, Func<bool> live, Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admit,
@@ -59,23 +70,30 @@ internal sealed partial class CopilotFinalRequestHandler : CopilotRequestHandler
         {
             return await SendStartupAsync(request, sdkSessionId, parentAgentId, url, token).ConfigureAwait(false);
         }
-        if (!Volatile.Read(ref inferenceReady) || Denied || !live() || !string.Equals(sdkSessionId, sessionId, StringComparison.Ordinal)
-            || parentAgentId is not null || request.Method != HttpMethod.Post || request.RequestUri is not { } uri
-            || !string.Equals(url, uri.AbsoluteUri, StringComparison.Ordinal)
-            || !AllowedDestination(uri) || request.Content is null || request.Headers.Contains("Cookie")
-            || request.Headers.Contains("Proxy-Authorization") || request.Headers.Contains("X-Api-Key")
-            || !string.Equals(request.Headers.Authorization?.Scheme, "Bearer", StringComparison.OrdinalIgnoreCase)
-            || string.IsNullOrWhiteSpace(request.Headers.Authorization?.Parameter)
-            || request.Headers.Host is { } host && !string.Equals(host, uri.Host, StringComparison.OrdinalIgnoreCase))
-        {
-            throw Reject();
-        }
+        if (!Volatile.Read(ref inferenceReady)) { throw Reject(Refusal.NotReady); }
+        if (Denied || !live()) { throw Reject(Refusal.Retired); }
+        if (string.IsNullOrEmpty(sdkSessionId)) { throw Reject(Refusal.MissingSession); }
+        if (!string.Equals(sdkSessionId, sessionId, StringComparison.Ordinal)) { throw Reject(Refusal.ForeignSession); }
+        if (parentAgentId is not null) { throw Reject(Refusal.Subagent); }
+        if (request.Method != HttpMethod.Post) { throw Reject(Refusal.Method); }
+        if (request.RequestUri is not { IsAbsoluteUri: true } uri || !string.Equals(url, uri.AbsoluteUri, StringComparison.Ordinal))
+        { throw Reject(Refusal.UrlMismatch); }
+        var destination = DestinationRefusal(uri);
+        if (destination != Refusal.None) { throw Reject(destination); }
+        if (request.Content is null) { throw Reject(Refusal.MissingContent); }
+        if (request.Headers.Contains("Cookie") || request.Headers.Contains("Proxy-Authorization") || request.Headers.Contains("X-Api-Key"))
+        { throw Reject(Refusal.CredentialHeader); }
+        if (!string.Equals(request.Headers.Authorization?.Scheme, "Bearer", StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrWhiteSpace(request.Headers.Authorization?.Parameter))
+        { throw Reject(Refusal.MissingBearer); }
+        if (request.Headers.Host is { } host && !string.Equals(host, uri.Host, StringComparison.OrdinalIgnoreCase))
+        { throw Reject(Refusal.HostHeader); }
         // Buffer with a hard bound before review. Never forward streams, attachments, credentials, redirects or a changed body.
         var images = DeliveredImages();
         var limit = CopilotTransmission.MaximumTextBodyBytes + images.Sum(image => image.Length + CopilotTransmission.ImageFramingBytes);
-        if (request.Content.Headers.ContentLength > limit) { throw Reject(); }
+        if (request.Content.Headers.ContentLength > limit) { throw Reject(Refusal.BodyLimit); }
         try { await request.Content.LoadIntoBufferAsync(limit, token).ConfigureAwait(false); }
-        catch (HttpRequestException exception) { throw Reject(exception); }
+        catch (HttpRequestException exception) { throw Reject(Refusal.BodyBuffer, exception); }
         var bytes = await request.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
         var imageBytes = 0;
         foreach (var group in images.GroupBy(image => Encoding.ASCII.GetString(image), StringComparer.Ordinal))
@@ -83,14 +101,14 @@ internal sealed partial class CopilotFinalRequestHandler : CopilotRequestHandler
             imageBytes += Math.Min(Occurrences(bytes, group.First()), group.Count()) * group.First().Length;
         }
         if (bytes.Length - imageBytes > CopilotTransmission.MaximumTextBodyBytes)
-        { throw Reject(); }
+        { throw Reject(Refusal.BodyLimit); }
         using var document = ParseBody(bytes);
         if (document.RootElement.ValueKind != JsonValueKind.Object
             || document.RootElement.EnumerateObject().Count(item => string.Equals(item.Name, "model", StringComparison.Ordinal)) != 1
             || !document.RootElement.TryGetProperty("model", out var model)
             || model.ValueKind != JsonValueKind.String || !string.Equals(model.GetString(), profile.Model.Value, StringComparison.Ordinal))
         {
-            throw Reject();
+            throw Reject(Refusal.ModelMismatch);
         }
         using var outgoing = new HttpRequestMessage(HttpMethod.Post, uri)
         {
@@ -107,39 +125,50 @@ internal sealed partial class CopilotFinalRequestHandler : CopilotRequestHandler
         var transmission = new CopilotTransmission(provenance, profile, uri, bytes, headers);
         if (!await admit(transmission, token).ConfigureAwait(false) || Denied || !live())
         {
-            throw Reject();
+            throw Reject(Refusal.Review);
         }
         token.ThrowIfCancellationRequested();
-        Interlocked.Increment(ref modelCalls);
-        var response = await http.SendAsync(outgoing, HttpCompletionOption.ResponseContentRead, token).ConfigureAwait(false);
-        if (response.IsSuccessStatusCode)
+        var first = Interlocked.Increment(ref modelCalls) == 1;
+        var response = await http.SendAsync(outgoing, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+        try
         {
-            try
+            if (first)
             {
-                if (observeResponse is not null) { await observeResponse(uri, response, token).ConfigureAwait(false); }
-                Interlocked.Exchange(ref successfulTransmission, 1);
+                FirstStatusCode = (int)response.StatusCode;
+                FirstResponseStage = ResponseStage.Buffering;
             }
-            catch
+            await response.Content.LoadIntoBufferAsync(http.MaxResponseContentBufferSize, token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            if (!response.IsSuccessStatusCode)
             {
-                response.Dispose();
-                throw;
+                if (first) { FirstResponseStage = ResponseStage.HttpError; }
+                return response;
             }
+            if (first) { FirstResponseStage = ResponseStage.Validating; }
+            if (observeResponse is not null) { await observeResponse(uri, response, token).ConfigureAwait(false); }
+            if (first) { FirstResponseStage = ResponseStage.Accepted; }
+            Interlocked.Exchange(ref successfulTransmission, 1);
+            return response;
         }
-        return response;
+        catch
+        {
+            response.Dispose();
+            throw;
+        }
     }
 
     protected override Task<CopilotWebSocketHandler> OpenWebSocketAsync(CopilotRequestContext ctx) =>
-        Task.FromException<CopilotWebSocketHandler>(Reject());
+        Task.FromException<CopilotWebSocketHandler>(Reject(Refusal.WebSocket));
 
     private JsonDocument ParseBody(byte[] bytes)
     {
         try { return JsonDocument.Parse(bytes); }
-        catch (JsonException exception) { throw Reject(exception); }
+        catch (JsonException exception) { throw Reject(Refusal.InvalidJson, exception); }
     }
 
-    private CopilotEgressDeniedException Reject(Exception? exception = null)
+    private CopilotEgressDeniedException Reject(Refusal reason, Exception? exception = null)
     {
-        Interlocked.Exchange(ref denied, 1);
+        Interlocked.CompareExchange(ref firstRefusal, (int)reason, 0);
         return new(exception);
     }
 
@@ -174,10 +203,14 @@ internal sealed partial class CopilotFinalRequestHandler : CopilotRequestHandler
         return count;
     }
 
-    internal static bool AllowedDestination(Uri uri) =>
-        uri.IsAbsoluteUri && string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal) && uri.IsDefaultPort && uri.UserInfo.Length == 0
-        && uri.Query.Length == 0 && uri.Fragment.Length == 0
-        && string.Equals(uri.Host, "api.githubcopilot.com", StringComparison.OrdinalIgnoreCase)
-        && uri.AbsolutePath is "/chat/completions" or "/responses";
+    private static Refusal DestinationRefusal(Uri uri) =>
+        !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal) ? Refusal.Scheme
+        : !uri.IsDefaultPort ? Refusal.Port
+        : uri.UserInfo.Length != 0 ? Refusal.UserInfo
+        : uri.Query.Length != 0 ? Refusal.Query
+        : uri.Fragment.Length != 0 ? Refusal.Fragment
+        : !CopilotSetupRequestHandler.IsApiHost(uri.Host) ? Refusal.Host
+        : uri.AbsolutePath is not ("/chat/completions" or "/responses") ? Refusal.Path
+        : Refusal.None;
 }
 #pragma warning restore MCPSDK001

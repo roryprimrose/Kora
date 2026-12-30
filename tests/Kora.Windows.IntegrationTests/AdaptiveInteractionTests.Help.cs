@@ -1,9 +1,14 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Markup.Xaml.Styling;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -13,6 +18,8 @@ using Kora.Application.Documentation;
 using Kora.Controls;
 
 using Microsoft.Extensions.Logging.Abstractions;
+
+using SkiaSharp;
 
 namespace Kora.Windows.IntegrationTests;
 
@@ -281,6 +288,90 @@ public sealed partial class AdaptiveInteractionTests
         });
 
     [Fact]
+    public Task Help_links_share_the_paragraph_baseline_wrap_and_keep_one_target_per_label() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            using var typography = HeadlessTestApp.Typography.Bind(f.Native.Main);
+            const string label = "choose a microphone or speaker and change how you hear Kora during calls and while working with other applications";
+            const string body = "First, " + label + ", then read more.";
+            var guide = new Guide("# Start\n\n- First, [" + label + "](audio.md), then [read more](#start).");
+            var window = new DocumentationWindow(guide, f.Native.Main) { Width = 860, RequestedThemeVariant = ThemeVariant.Dark };
+            window.Resources.MergedDictionaries.Add(new ResourceInclude(new Uri("avares://Kora/"))
+            { Source = new Uri("avares://Kora/Assets/ThemeResources.axaml") });
+            try
+            {
+                window.Show();
+                var panel = window.FindControl<StackPanel>("DocumentPanel")!;
+                var item = panel.Children.Last();
+                var text = item.GetVisualDescendants().OfType<SelectableTextBlock>().Single();
+                var marker = item.GetVisualDescendants().OfType<TextBlock>().Single(block => block.Text is "\u2022");
+                var buttons = item.GetVisualDescendants().OfType<HyperlinkButton>().ToArray();
+                buttons.Select(AutomationProperties.GetName).Should().Equal(label, "read more");
+                var link = text.Inlines!.OfType<Run>().Single(run => run.Text is label);
+                var first = body.IndexOf(label, StringComparison.Ordinal);
+                Point Centre(Rect range) => text.TranslatePoint(range.Center, window)!.Value;
+
+                for (var percent = 100; percent <= 200; percent += 100)
+                {
+                    f.Native.Main.ReaderTextScalePercent = percent;
+                    await f.Native.Main.AppearanceUpdate;
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+                    using var frame = window.CaptureRenderedFrame();
+                    frame.Should().NotBeNull();
+                    text.Inlines!.Text.Should().Be(body);
+                    text.FontSize.Should().Be(14 * percent / 100d);
+                    link.FontSize.Should().Be(text.FontSize);
+                    link.FontFamily.Should().Be(text.FontFamily);
+                    link.FontWeight.Should().Be(text.FontWeight);
+                    text.TextLayout.TextLines.Should().OnlyContain(line => Math.Abs(line.Height - text.LineHeight) < 0.01);
+                    var baseline = text.TextLayout.TextLines[0].Baseline;
+                    marker.TranslatePoint(new Point(0, marker.TextLayout.TextLines[0].Baseline), text)!.Value.Y
+                        .Should().BeApproximately(baseline, 0.5);
+                    marker.Bounds.Right.Should().BeLessThan(text.Bounds.Left);
+                    var ranges = text.TextLayout.HitTestTextRange(first, label.Length).ToArray();
+                    ranges.Should().HaveCountGreaterThan(1);
+                    ranges[0].Left.Should().BePositive();
+                    ranges[1].Left.Should().BeApproximately(0, 0.1);
+                    window.TryGetResource("KoraAccentBrush", window.ActualThemeVariant, out var accent).Should().BeTrue();
+                    link.Foreground.Should().BeSameAs(accent);
+                    window.MouseMove(Centre(ranges[^1]));
+                    buttons[0].IsPointerOver.Should().BeTrue();
+                    link.TextDecorations!.Single().StrokeThicknessUnit.Should().Be(TextDecorationUnit.FontRenderingEmSize);
+                    var comma = Centre(text.TextLayout.HitTestTextRange(first + label.Length, 1).Single());
+                    window.MouseMove(comma);
+                    buttons.Should().OnlyContain(button => !button.IsPointerOver);
+                    link.TextDecorations.Should().BeSameAs(TextDecorations.Underline);
+                    window.MouseDown(comma, MouseButton.Left);
+                    window.MouseUp(comma, MouseButton.Left);
+                    panel.Children.Last().Should().BeSameAs(item);
+                    window.RequestedThemeVariant = ThemeVariant.Light;
+                }
+                buttons[0].Focus(NavigationMethod.Tab).Should().BeTrue();
+                using (var frame = window.CaptureRenderedFrame())
+                using (var stream = new MemoryStream())
+                {
+                    frame!.Save(stream, PngBitmapEncoderOptions.Default);
+                    stream.Position = 0;
+                    using var pixels = SKBitmap.Decode(stream);
+                    var accent = link.Foreground.Should().BeAssignableTo<ISolidColorBrush>().Which.Color;
+                    var range = text.TextLayout.HitTestTextRange(first, label.Length).First();
+                    var top = text.TranslatePoint(new Point(range.Center.X, range.Top), window)!.Value;
+                    pixels.GetPixel((int)(top.X * window.RenderScaling), (int)(top.Y * window.RenderScaling))
+                        .Should().Be(new SKColor(accent.R, accent.G, accent.B, accent.A),
+                            "the keyboard outline should follow the link, not the whole paragraph");
+                }
+                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+                window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+                window.FindControl<ListBox>("NavigationPanel")!.SelectedIndex.Should().Be(1);
+                f.Admission.Calls.Should().Be(0);
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
     public Task Help_reader_reflows_with_window_width_and_keyboard_navigation_wraps_long_titles() =>
         HeadlessSession.RunAsync(async () =>
         {
@@ -312,7 +403,9 @@ public sealed partial class AdaptiveInteractionTests
                 paragraph.Bounds.Width.Should().BeGreaterThan(1100);
                 paragraph.Bounds.Height.Should().BeLessThan(narrowHeight);
                 paragraph.Text.Should().Contain("Read this").And.Contain("line" + Environment.NewLine + "break");
-                panel.Children.OfType<TextBlock>().Should().Contain(block => block.Text == "- First item");
+                var item = panel.GetVisualDescendants().OfType<SelectableTextBlock>()
+                    .Single(block => block.Inlines?.Text is "First item");
+                item.Bounds.X.Should().BePositive("wrapped list text must start after the marker gutter");
             }
             finally { window.Close(); }
         });
@@ -399,9 +492,9 @@ public sealed partial class AdaptiveInteractionTests
         public UserDocumentationPage GetStartPage() => pages[0];
     }
 
-    private sealed class Guide : IUserDocumentationProvider
+    private sealed class Guide(string markdown = "# Trusted help\nOnly embedded guidance.") : IUserDocumentationProvider
     {
-        private readonly UserDocumentationPage page = new("start", "Start", "# Trusted help\nOnly embedded guidance.");
+        private readonly UserDocumentationPage page = new("start", "Start", markdown);
         public int PageReads { get; private set; }
         public IReadOnlyList<UserDocumentationPage> GetPages()
         {

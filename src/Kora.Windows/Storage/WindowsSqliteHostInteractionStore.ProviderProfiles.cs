@@ -10,7 +10,7 @@ using Microsoft.Data.Sqlite;
 
 namespace Kora.Windows.Storage;
 
-public sealed partial class WindowsSqliteHostInteractionStore : ISessionProviderProfileStore
+public sealed partial class WindowsSqliteHostInteractionStore : ISessionProviderProfileStore, ISessionTaskProfileReader
 {
     private const string ProviderProfileAction = "session.provider-profile";
     private readonly ConcurrentDictionary<HostId<SessionIdentity>, byte> heldProviderProfiles = new();
@@ -144,12 +144,34 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionProvider
         {
             using var lease = database.AcquireReadLease(token);
             using var connection = Open(created: false, token);
-            var row = ReadProviderProfileRow(connection, session);
-            database.VerifyFiles();
-            if (providerProfilePreferences is not null && row.Baseline is null)
-            { throw new InvalidDataException("This session has no captured provider defaults; live preferences cannot replace them."); }
-            return row with { Held = row.Held || heldProviderProfiles.ContainsKey(session) };
+            return ReadCurrentProviderProfile(connection, session);
         }, token));
+    }
+
+    public ValueTask<(SessionWorkspaceEntry Session, HostTaskObservation? Task, SessionProviderProfile Profile)>
+        ReadSessionTaskProfileAsync(HostId<SessionIdentity> session, HostId<TaskIdentity> task, CancellationToken token)
+    {
+        session.Validate();
+        task.Validate();
+        return new(Task.Run(() =>
+        {
+            using var lease = database.AcquireReadLease(token);
+            using var connection = Open(created: false, token);
+            using var transaction = connection.BeginTransaction(deferred: true);
+            var (entry, observation) = ReadSessionTask(connection, session, task, token);
+            var profile = ReadCurrentProviderProfile(connection, session);
+            token.ThrowIfCancellationRequested();
+            return (entry, observation, profile);
+        }, token));
+    }
+
+    private SessionProviderProfile ReadCurrentProviderProfile(SqliteConnection connection, HostId<SessionIdentity> session)
+    {
+        var row = ReadProviderProfileRow(connection, session);
+        database.VerifyFiles();
+        if (providerProfilePreferences is not null && row.Baseline is null)
+        { throw new InvalidDataException("This session has no captured provider defaults; live preferences cannot replace them."); }
+        return row with { Held = row.Held || heldProviderProfiles.ContainsKey(session) };
     }
 
     public ValueTask<SessionProviderProfile> CommitProviderProfile(HostRequest request, SessionProviderProfile expected,

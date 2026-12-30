@@ -298,8 +298,8 @@
   </UserControl.Styles>
   <UserControl.Resources>
     <DataTemplate x:Key="SessionSidebarRow">
-      <Grid ColumnDefinitions="22,*,Auto" Background="Transparent">
-        <Panel Classes="session-indicator" Width="16" Height="22" VerticalAlignment="Top" HorizontalAlignment="Left"
+      <Grid ColumnDefinitions="22,*,Auto" RowDefinitions="Auto,Auto" Background="Transparent">
+        <Panel Classes="session-indicator" Width="16" VerticalAlignment="Center" HorizontalAlignment="Left"
             IsHitTestVisible="False" DataContext="{Binding $parent[ListBoxItem].Tag}">
           <Path Classes="row-permission" Stroke="{DynamicResource KoraWarningBrush}"
               Data="M 8,1 L 14,3.5 V 7 C 14,11 11,13.5 8,15 C 5,13.5 2,11 2,7 V 3.5 Z M 8,5 V 8 M 8,10.5 V 10.7"
@@ -321,14 +321,13 @@
           <Ellipse Classes="row-quiet" Width="4" Height="4" Fill="{DynamicResource KoraMutedForegroundBrush}"
               IsVisible="{Binding Kind, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static local:SessionRowKind.Quiet}}" />
         </Panel>
-        <StackPanel Grid.Column="1" Spacing="1">
-          <TextBlock Classes="session-title" Classes.unseen="{Binding $parent[ListBoxItem].Tag.HasUnseenOutput, FallbackValue=False}"
-              Text="{Binding Metadata.Name.Value, TargetNullValue={x:Static hosting:SessionName.Default}, FallbackValue={x:Static hosting:SessionName.Default}}"
-              MinHeight="22" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-          <TextBlock Classes="muted session-reason" FontSize="{DynamicResource KoraSize11}" TextWrapping="Wrap" Text="{Binding $parent[ListBoxItem].Tag.Reason}"
-              IsVisible="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-        </StackPanel>
-        <Panel Grid.Column="2" Width="26" Height="22" VerticalAlignment="Top" IsVisible="{Binding Authority.IsActive}">
+        <TextBlock Grid.Column="1" Classes="session-title" Classes.unseen="{Binding $parent[ListBoxItem].Tag.HasUnseenOutput, FallbackValue=False}"
+            Text="{Binding Metadata.Name.Value, TargetNullValue={x:Static hosting:SessionName.Default}, FallbackValue={x:Static hosting:SessionName.Default}}"
+            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <TextBlock Grid.Row="1" Grid.Column="1" Margin="0,1,0,0" Classes="muted session-reason" FontSize="{DynamicResource KoraSize11}"
+            TextWrapping="Wrap" Text="{Binding $parent[ListBoxItem].Tag.Reason}"
+            IsVisible="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <Panel Grid.Column="2" Width="26" Height="22" VerticalAlignment="Center" IsVisible="{Binding Authority.IsActive}">
         <Button Classes="icon row-done" Classes.active="{Binding Authority.IsActive}"
             Width="22" Height="22" MinWidth="22" MinHeight="22" HorizontalAlignment="Right" VerticalAlignment="Top"
             IsEnabled="{Binding $parent[UserControl].DataContext.CanControlSessionRows}"
@@ -338,7 +337,7 @@
           </Border>
         </Button>
         </Panel>
-        <StackPanel Grid.Column="2" Width="52" Height="22" Orientation="Horizontal" VerticalAlignment="Top"
+        <StackPanel Grid.Column="2" Width="52" Height="22" Orientation="Horizontal" VerticalAlignment="Center"
             IsVisible="{Binding !Authority.IsActive}">
           <Button Classes="icon row-restore" Width="22" Height="22" MinWidth="22" MinHeight="22" Margin="4,0,0,0"
               IsEnabled="{Binding $parent[UserControl].DataContext.CanControlSessionRows}"
@@ -517,7 +516,9 @@
       </StackPanel>
     </DataTemplate>
   </UserControl.Resources>
-  <Grid x:Name="SessionLayout" Margin="12" ColumnDefinitions="230,Auto,*" ColumnSpacing="10">
+  <Grid>
+  <Grid x:Name="SessionLayout" Margin="12" ColumnDefinitions="230,Auto,*" ColumnSpacing="10"
+      IsHitTestVisible="{Binding !ShowRowDeleteOverlay, FallbackValue=True}">
     <Grid x:Name="SessionSidebar" RowDefinitions="Auto,*,Auto" RowSpacing="8">
       <StackPanel Spacing="8">
       <Grid ColumnDefinitions="*,Auto">
@@ -551,7 +552,8 @@
         <StackPanel>
           <Expander x:Name="ActiveSessionGroup" Header="Active" Classes="content-group workbench-section session-group"
               IsExpanded="True" HorizontalAlignment="Stretch" AutomationProperties.Name="Active sessions">
-            <controls:ScrollableListBox x:Name="ActiveSessionList" Classes="session-rows" IsEnabled="{Binding CanRead}"
+            <controls:ScrollableListBox x:Name="ActiveSessionList" Classes="session-rows" IsEnabled="{Binding SessionRowsEnabled}"
+                IsHitTestVisible="{Binding CanRead}"
                 ItemTemplate="{StaticResource SessionSidebarRow}" SelectedItem="{Binding SelectedListSession, Mode=OneWay}"
                 ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                 AutomationProperties.Name="Active sessions on this page">
@@ -560,7 +562,8 @@
           </Expander>
           <Expander x:Name="DoneSessionGroup" Header="Done" Classes="content-group workbench-section session-group"
               IsExpanded="True" HorizontalAlignment="Stretch" AutomationProperties.Name="Done sessions">
-            <controls:ScrollableListBox x:Name="DoneSessionList" Classes="session-rows" IsEnabled="{Binding CanRead}"
+            <controls:ScrollableListBox x:Name="DoneSessionList" Classes="session-rows" IsEnabled="{Binding SessionRowsEnabled}"
+                IsHitTestVisible="{Binding CanRead}"
                 ItemTemplate="{StaticResource SessionSidebarRow}" SelectedItem="{Binding SelectedListSession, Mode=OneWay}"
                 ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                 AutomationProperties.Name="Done sessions on this page">
@@ -999,7 +1002,7 @@
         <StackPanel Spacing="4">
           <!-- App-wide questions and permission prompts are moved here by the window; selection never retargets them. -->
           <ContentControl x:Name="QuestionHost" IsVisible="False" />
-          <local:SessionDeleteQuestion x:Name="DeleteQuestion" IsVisible="{Binding HasSessionDeleteReview, FallbackValue=False}" />
+          <local:SessionDeleteQuestion x:Name="DeleteQuestion" IsVisible="{Binding HasInlineDeleteReview, FallbackValue=False}" />
           <StackPanel x:Name="CompletionNotices" IsVisible="False" Spacing="4">
             <TextBlock Text="{Binding CompletionNoticeDisclosure}" TextWrapping="Wrap" />
             <TextBlock Text="{Binding SessionNoticeDisclosure}" TextWrapping="Wrap" />
@@ -1293,7 +1296,8 @@
               IsVisible="{Binding !IsDoneConversation}">
             <TextBox x:Name="SessionComposer" Classes="session-composer" Text="{Binding ComposerBody, Mode=TwoWay}"
                 AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="160"
-                IsEnabled="{Binding CanCompose}" PlaceholderText="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Message this session, or start with / for a {0} command'}"
+                IsEnabled="{Binding ComposerEditorEnabled}" IsReadOnly="{Binding !CanCompose}"
+                PlaceholderText="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Message this session, or start with / for a {0} command'}"
                 AutomationProperties.Name="Unsent message for the selected conversation" />
             <ToggleButton x:Name="PreviewMarkdown" Grid.Column="1" Classes="chip" VerticalAlignment="Top"
                 Content="Preview" IsEnabled="{Binding CanCompose}" ToolTip.Tip="Preview Markdown as you type"
@@ -1440,9 +1444,9 @@
                   AutomationProperties.Name="Stop this answer">
                 <PathIcon Data="M 3,3 L 13,3 L 13,13 L 3,13 Z" />
               </Button>
-              <Button x:Name="SubmitMessage" Classes="icon composer-action" ToolTip.Tip="Send (Settings default)"
+              <Button x:Name="SubmitMessage" Classes="icon composer-action" ToolTip.Tip="Send to this conversation"
                   IsVisible="{Binding !IsDoneConversation}"
-                  IsEnabled="{Binding CanSubmitConversation}" AutomationProperties.Name="Send to this conversation using the Settings default">
+                  IsEnabled="{Binding CanSubmitConversation}" AutomationProperties.Name="Send to this conversation">
                 <PathIcon Data="M 1,1 L 15,8 L 1,15 L 3,8 Z" />
               </Button>
               <Button x:Name="SubmitOptions" Classes="icon composer-action" ToolTip.Tip="Send options: queue, or stop the running answer and send"
@@ -1473,5 +1477,18 @@
       <ContentControl Grid.Row="1" x:Name="DetailsContent" />
     </Grid>
     </Grid>
+  </Grid>
+  <Border Background="#40000000" IsVisible="{Binding ShowRowDeleteOverlay, FallbackValue=False}" Padding="12">
+    <Border Background="{DynamicResource KoraWindowBackgroundBrush}" BorderBrush="{DynamicResource KoraBorderBrush}"
+        BorderThickness="1" CornerRadius="10" MaxWidth="420" VerticalAlignment="Center" ClipToBounds="True">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+        <Grid>
+          <local:SessionDeleteQuestion x:Name="RowDeleteQuestion" IsVisible="{Binding HasRowDeleteReview, FallbackValue=False}" />
+          <TextBlock x:Name="RowDeleteProgress" Text="{Binding RowDeleteProgressText}" TextWrapping="Wrap"
+              Margin="16" AutomationProperties.LiveSetting="Polite" IsVisible="{Binding HasRowDeleteProgress, FallbackValue=False}" />
+        </Grid>
+      </ScrollViewer>
+    </Border>
+  </Border>
   </Grid>
 </UserControl>

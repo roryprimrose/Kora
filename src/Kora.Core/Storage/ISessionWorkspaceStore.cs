@@ -17,6 +17,11 @@ public interface ISessionWorkspaceStore
     ValueTask<SessionWorkspaceEntry> ReadMetadataAsync(HostId<SessionIdentity> session, CancellationToken cancellationToken);
     ValueTask<HostTaskObservation?> ReadTaskAsync(HostId<SessionIdentity> session, HostId<TaskIdentity> task,
         CancellationToken cancellationToken);
+    /// <summary>Reads both inputs to one authority check. A missing or foreign task is never associated with the session.</summary>
+    async ValueTask<(SessionWorkspaceEntry Session, HostTaskObservation? Task)> ReadSessionTaskAsync(
+        HostId<SessionIdentity> session, HostId<TaskIdentity> task, CancellationToken cancellationToken) =>
+        (await ReadMetadataAsync(session, cancellationToken).ConfigureAwait(false),
+            await ReadTaskAsync(session, task, cancellationToken).ConfigureAwait(false));
     ValueTask<HostTaskObservation> CancelWaitingTaskAsync(HostRequest control, HostTaskCancellationTarget target,
         Func<bool> canControl, CancellationToken cancellationToken);
     ValueTask<SessionWorkspaceEntry> CreateNamedSessionAsync(HostRequest request, SessionName name,

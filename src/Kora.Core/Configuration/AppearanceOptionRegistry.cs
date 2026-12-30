@@ -11,6 +11,9 @@ public static class AppearanceOptionRegistry
             new(AppearanceOption.PresenceDisplay, "settings.appearance.presence.show", "Presence display",
                 AppearanceValueType.Toggle, "boolean", new AppearanceValue.Toggle(PresenceSettings.DefaultDisplayEnabled),
                 null, null, "configuration.presence-display"),
+            new(AppearanceOption.PresenceAlwaysShow, "settings.appearance.presence.always-show", "Always show presence",
+                AppearanceValueType.Toggle, "boolean", new AppearanceValue.Toggle(PresenceSettings.DefaultAlwaysShow),
+                null, null, "configuration.presence-always-show"),
             new(AppearanceOption.PresenceTimeout, "settings.appearance.presence.presence-timeout", "Presence timeout",
                 AppearanceValueType.Number, "seconds", new AppearanceValue.Number(PresenceSettings.DefaultTimeoutSeconds),
                 PresenceSettings.MinimumTimeoutSeconds, PresenceSettings.MaximumTimeoutSeconds, "configuration.presence-timeout"),
@@ -66,6 +69,7 @@ public static class AppearanceOptionRegistry
                 ApplicationThemeSettings.Validate(theme.Value);
                 return;
             case (AppearanceOption.PresenceDisplay, AppearanceValue.Toggle):
+            case (AppearanceOption.PresenceAlwaysShow, AppearanceValue.Toggle):
             case (AppearanceOption.SpeechScaling, AppearanceValue.Toggle):
             case (AppearanceOption.NativePresenceRenderer, AppearanceValue.Toggle):
             case (AppearanceOption.ReducedMotion, AppearanceValue.Toggle):

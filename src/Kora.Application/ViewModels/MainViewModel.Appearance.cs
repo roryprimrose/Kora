@@ -191,6 +191,7 @@ public sealed partial class MainViewModel
     public AsyncCommand ResetResponseWindowTopmostCommand { get; }
     public AsyncCommand ResetEscapeHidesKoraCommand { get; }
     public AsyncCommand ResetPresenceDisplayCommand { get; }
+    public AsyncCommand ResetPresenceAlwaysVisibleCommand { get; }
     public AsyncCommand ResetPresenceRendererCommand { get; }
     public AsyncCommand ResetPresenceTimeoutCommand { get; }
     public AsyncCommand ResetPresenceSizeCommand { get; }
@@ -251,6 +252,10 @@ public sealed partial class MainViewModel
                 case (AppearanceOption.PresenceDisplay, AppearanceValue.Toggle boolean):
                     if (SetProperty(ref isPresenceDisplayEnabled, boolean.Value, nameof(IsPresenceDisplayEnabled)))
                         OnPropertyChanged(nameof(PresenceDisplayDescription));
+                    break;
+                case (AppearanceOption.PresenceAlwaysShow, AppearanceValue.Toggle boolean):
+                    if (SetProperty(ref isPresenceAlwaysVisible, boolean.Value, nameof(IsPresenceAlwaysVisible)))
+                        OnPropertyChanged(nameof(SelectedPresenceVisibility));
                     break;
                 case (AppearanceOption.PresenceTimeout, AppearanceValue.Number integer):
                     SetProperty(ref presenceTimeoutSeconds, integer.Value, nameof(PresenceTimeoutSeconds)); break;

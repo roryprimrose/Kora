@@ -16,6 +16,10 @@ public sealed class ModelTurn : IAsyncDisposable
     private Task? toolIoClosure;
     private int ioDisposed;
     internal bool ConsequentialToolDispatched { get; set; }
+    private int visibilityRequested;
+    internal bool VisibilityRequested => Volatile.Read(ref visibilityRequested) != 0;
+    internal bool IsConversationRetry { get; set; }
+    internal bool TryRequestVisibility() => Interlocked.Exchange(ref visibilityRequested, 1) == 0;
     internal string? RecordedNotice { get; set; }
     internal Hosting.ScheduledConversation? Scheduled { get; init; }
     internal CancellationToken ToolIoToken => toolIoCancellation.Token;
@@ -165,6 +169,11 @@ public sealed class ModelTurn : IAsyncDisposable
     internal RuntimeResourceAllocator.Lease? ResourceLease { get; set; }
     internal bool ResourceDispatched { get; set; }
     internal Kora.Application.Hosting.ConversationQuestionContinuation? QuestionContinuation { get; set; }
+    // Offering ask_user in ordinary Ollama or Copilot chat does not make the entire turn a clarification.
+    // The question itself still enforces its original expiry before presentation and consumption.
+    internal bool RequiresFixedTurnForQuestions => QuestionContinuation is not null
+        && (Context.ToolMode != ModelToolMode.InteractiveConversation
+            || Provenance.Selection.Provider is not (ModelProviderIdentity.Ollama or ModelProviderIdentity.Copilot));
     internal Func<ModelAnswerUpdate, CancellationToken, ValueTask>? PublishAnswer { get; set; }
     internal Func<CancellationToken, ValueTask<ModelTurnReason>>? ValidateAnswerCommit { get; set; }
     internal LocalRequestProfileReview? RequestProfileReview { get; set; }

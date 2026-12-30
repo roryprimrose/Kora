@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Security.Cryptography;
 
 using AwesomeAssertions;
 
@@ -75,6 +76,73 @@ public sealed class WindowsOllamaRuntimeResolverTests
         await Refused(new() { ExitDuringHash = true }, ProcessProof.Check.ProcessLifetime);
     }
 
+    [Fact]
+    public async Task Each_executable_proof_reads_the_entire_image_in_fewer_operations_and_detects_a_changed_tail()
+    {
+        var image = new byte[1024 * 1024 + 137];
+        image[^1] = 1;
+        await using var baseline = new CountingImage(image);
+        var digest = await SHA256.HashDataAsync(baseline, Token);
+        var platform = new ListenerPlatform { Image = image };
+
+        var first = await ProcessProof.ObserveAsync(null, Token, platform);
+        first.Identity!.ExecutableSha256.Should().Be(Convert.ToHexString(digest));
+        var verified = platform.LastImage!;
+        baseline.Stats.BytesRead.Should().Be(image.Length);
+        verified.BytesRead.Should().Be(image.Length);
+        verified.Reads.Should().BeLessThan(baseline.Stats.Reads);
+        TestContext.Current.TestOutputHelper!.WriteLine("Executable bytes per proof: {0}; reads including EOF: {1} direct, {2} buffered.",
+            image.Length, baseline.Stats.Reads, verified.Reads);
+        verified.Disposed.Should().BeTrue();
+
+        image[^1] = 2;
+        var changed = await ProcessProof.ObserveAsync(first.Identity, Token, platform);
+        changed.Stage.Should().Be(ProcessProof.Check.Digest);
+        changed.Identity.Should().BeNull();
+        platform.LastImage.Should().NotBeSameAs(verified);
+        platform.LastImage!.BytesRead.Should().Be(image.Length);
+        platform.LastImage.Disposed.Should().BeTrue();
+        platform.Handles.Should().OnlyContain(handle => handle.IsClosed);
+    }
+
+    [Fact]
+    public async Task Cancellation_during_an_executable_read_releases_the_image_and_process_without_issuing_identity()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var platform = new ListenerPlatform { Image = new byte[1024 * 1024], OnRead = cancellation.Cancel };
+        var observe = () => ProcessProof.ObserveAsync(null, cancellation.Token, platform);
+        await observe.Should().ThrowAsync<OperationCanceledException>();
+        platform.LastImage!.Disposed.Should().BeTrue();
+        platform.Handles.Should().ContainSingle().Which.IsClosed.Should().BeTrue();
+    }
+
+    private sealed class ImageReadStats
+    {
+        internal int Reads;
+        internal int BytesRead;
+        internal bool Disposed;
+    }
+
+    private sealed class CountingImage(byte[] bytes, Action? onRead = null) : MemoryStream(bytes, writable: false)
+    {
+        internal ImageReadStats Stats { get; } = new();
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var read = await base.ReadAsync(buffer, cancellationToken);
+            Stats.Reads++;
+            Stats.BytesRead += read;
+            onRead?.Invoke();
+            return read;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            Stats.Disposed = true;
+        }
+    }
+
     private sealed class ListenerPlatform : ProcessProof.IPlatform
     {
         public string InstalledPath => @"C:\fake\ollama.exe";
@@ -88,6 +156,8 @@ public sealed class WindowsOllamaRuntimeResolverTests
         internal bool ReplaceDuringHash;
         internal bool ExitDuringHash;
         internal int ExecutableReads;
+        internal ImageReadStats? LastImage;
+        internal Action? OnRead;
         internal readonly List<SafeProcessHandle> Handles = [];
 
         public byte[] Listeners(uint family) => family switch
@@ -116,7 +186,9 @@ public sealed class WindowsOllamaRuntimeResolverTests
             path.Should().Be(InstalledPath);
             ExecutableReads++;
             if (ReplaceDuringHash) { ListenerPid = 4343; }
-            return new MemoryStream(Image, writable: false);
+            var image = new CountingImage(Image, OnRead);
+            LastImage = image.Stats;
+            return image;
         }
     }
 

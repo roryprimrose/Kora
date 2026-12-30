@@ -288,6 +288,8 @@ internal static partial class ActivityDisplay
             (windows + "CopilotSdkTurnRuntime", 2, "StopUnconfirmed") => "Kora couldn't confirm GitHub Copilot stopped. Copilot is unavailable. Choose another model.",
             (windows + "CopilotSdkTurnRuntime", 5, "ImagesWithheld") => "Kora withheld screenshots from GitHub Copilot. Check that the selected model accepts images.",
             (windows + "CopilotSdkTurnRuntime", 6, "ToolExchangeDenied") => "Kora refused a tool request from GitHub Copilot.",
+            (windows + "CopilotSdkTurnRuntime", 8, "CatalogueReadFailed") => "GitHub Copilot couldn't return its model list. Check GitHub Copilot in Settings > Models or choose another model.",
+            (windows + "CopilotSdkTurnRuntime", 9, "RequestBlocked") => "Kora blocked a GitHub Copilot request. Check the message outcome before sending again.",
             (windows + "CopilotSdkTurnRuntime", 3, "TransmissionDenied") => "Kora blocked the final transmission to GitHub Copilot.",
             (windows + "CopilotSdkTurnRuntime", 4, "LeaseRenewalFailed") => "Kora couldn't renew access to the GitHub Copilot account. Check Settings > Models.",
             (windows + "WindowsOllamaRuntimeObservation", 2, "ProcessVerificationFailed") => "Kora couldn't verify the running Ollama service.",

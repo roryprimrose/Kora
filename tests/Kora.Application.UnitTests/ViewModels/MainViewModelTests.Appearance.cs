@@ -215,6 +215,7 @@ public sealed partial class MainViewModelTests
             [AppearanceOption.ReaderTextScale] = fixture.ViewModel.ResetReaderTextScaleCommand,
             [AppearanceOption.ResponseTimeout] = fixture.ViewModel.ResetResponseTimeoutCommand,
             [AppearanceOption.PresenceDisplay] = fixture.ViewModel.ResetPresenceDisplayCommand,
+            [AppearanceOption.PresenceAlwaysShow] = fixture.ViewModel.ResetPresenceAlwaysVisibleCommand,
             [AppearanceOption.NativePresenceRenderer] = fixture.ViewModel.ResetPresenceRendererCommand,
             [AppearanceOption.PresenceTimeout] = fixture.ViewModel.ResetPresenceTimeoutCommand,
             [AppearanceOption.PresenceSize] = fixture.ViewModel.ResetPresenceSizeCommand,
@@ -245,6 +246,7 @@ public sealed partial class MainViewModelTests
         notified.Should().Contain(nameof(fixture.ViewModel.ThemeMode))
             .And.Contain(nameof(fixture.ViewModel.IsReducedMotionEnabled))
             .And.Contain(nameof(fixture.ViewModel.IsPresenceDisplayEnabled))
+            .And.Contain(nameof(fixture.ViewModel.SelectedPresenceVisibility))
             .And.Contain(nameof(fixture.ViewModel.IsNativePresenceRenderer))
             .And.Contain(nameof(fixture.ViewModel.PresenceTimeoutSeconds))
             .And.Contain(nameof(fixture.ViewModel.ResponseTimeoutSeconds))

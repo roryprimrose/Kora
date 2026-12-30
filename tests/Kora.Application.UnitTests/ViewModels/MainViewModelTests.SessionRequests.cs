@@ -472,6 +472,7 @@ public sealed partial class MainViewModelTests
     {
         internal ConversationMessage? RequestMessage { get; set; }
         internal int RequestRetentions { get; private set; }
+        internal bool VisibilityRequested { get; set; }
         public ValueTask<ConversationSubmissionReceipt> RetainConversationMessageAsync(HostRequest request, HostRevision generation,
             long expectedMetadataRevision, string body, Func<bool> admitted, CancellationToken token)
         {
@@ -488,7 +489,8 @@ public sealed partial class MainViewModelTests
             admitted().Should().BeTrue();
             RequestMessage = RequestMessage! with { Revision = 2, Outcome = outcome, Reason = reason };
             TaskResult = TaskResult! with { Task = TaskResult.Task.Next(RequestMessage.ExpectedTaskState) };
-            return ValueTask.FromResult(new ConversationSubmissionReceipt(RequestMessage, TaskResult.Task));
+            return ValueTask.FromResult(new ConversationSubmissionReceipt(RequestMessage, TaskResult.Task)
+            { VisibilityRequested = VisibilityRequested });
         }
         public ValueTask<HostTaskRecord> RecordConversationCredentialRejectionAsync(HostRequest request, HostRevision generation,
             Func<bool> admitted, CancellationToken token) => throw new NotSupportedException();

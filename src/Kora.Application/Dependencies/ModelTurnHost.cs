@@ -6,6 +6,7 @@ using Kora.Core.Auditing;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
+using Kora.Core.Providers;
 using Kora.Core.Storage;
 using Kora.Core.Tools;
 
@@ -29,6 +30,7 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
     private readonly ProviderProfileConfigurationService? providerProfileConfiguration;
     private readonly SessionProviderProfileConfigurationService? sessionModels;
     private readonly ISessionProviderProfileStore? sessionProfiles;
+    private readonly ISessionTaskProfileReader? sessionTaskProfiles;
     private readonly IModelProviderRegistrationSource? registrationSource;
     private readonly HostedTransmissionReviewService? hostedReviews;
     private readonly RuntimeResourceAllocator resources;
@@ -95,6 +97,7 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         this.providerModeConfiguration = providerModeConfiguration;
         this.providerProfileConfiguration = providerProfileConfiguration;
         this.sessionProfiles = sessionProfiles;
+        sessionTaskProfiles = ReferenceEquals(workspace, sessionProfiles) ? workspace as ISessionTaskProfileReader : null;
         this.registrationSource = registrationSource;
         this.hostedReviews = hostedReviews;
         this.conversationExecution = conversationExecution;
@@ -158,8 +161,7 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
             }
             else
             {
-                var session = await workspace.ReadMetadataAsync(current.Request.SessionId, cancellationToken).ConfigureAwait(false);
-                var task = await workspace.ReadTaskAsync(current.Request.SessionId, current.Request.TaskId,
+                var (session, task) = await workspace.ReadSessionTaskAsync(current.Request.SessionId, current.Request.TaskId,
                     cancellationToken).ConfigureAwait(false);
                 var registration = registrations.SingleOrDefault(item => item.Selection == selection);
                 var wire = context!.Serialize();
@@ -457,6 +459,7 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         }
         var useRevision = capabilities?.Revision;
         var isNotification = string.Equals(id, NotifyUserTool.Id, StringComparison.Ordinal);
+        var isVisibility = string.Equals(id, SurfaceVisibilityTool.Id, StringComparison.Ordinal);
         if (isNotification || MaintenanceTools.FindExact(id) is not null || ProviderSettingsTools.FindExact(id) is not null)
         { turn.ConsequentialToolDispatched = true; }
         turn.PublishExecutionStep?.Invoke(Kora.Core.Conversation.ConversationExecutionStep.ReadingObservation);
@@ -482,6 +485,9 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
                             && access.ControlRevision == turn.ControlRevision && !toolToken.IsCancellationRequested,
                         toolToken).ConfigureAwait(false)
                 : new(CapabilityOutcome.Unavailable, "screen-tools-unavailable")
+            :
+            isVisibility
+            ? await SetVisibilityAsync(turn, input, toolToken).ConfigureAwait(false)
             :
             string.Equals(id, SettingsNavigationTool.Id, StringComparison.Ordinal)
             ? await ShowSettingAsync(turn, input, toolToken).ConfigureAwait(false)
@@ -567,7 +573,7 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         }
         // Fresh resources, scripts and screen tools have their own retention; old observations cannot promote their results.
         if (turn.RetainsLocalObservations && !string.Equals(id, SettingsNavigationTool.Id, StringComparison.Ordinal)
-            && !isNotification
+            && !isNotification && !isVisibility
             && !string.Equals(id, SessionMetadataTool.Id, StringComparison.Ordinal)
             && !string.Equals(id, Kora.Core.Scripts.ConversationScriptTool.Id, StringComparison.Ordinal)
             && reply.ResourceUse is null
@@ -586,15 +592,22 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         return reply;
     }
 
-    private async ValueTask<ModelTurnReason> RevalidateProfileAsync(ModelTurn turn, CancellationToken token)
+    private async ValueTask<ModelTurnReason> RevalidateProfileAsync(ModelTurn turn, CancellationToken token,
+        SessionProviderProfile? observed = null)
     {
         if (turn.RequestProfileReview is { } requestProfile
             && !await requestProfile.IsCurrentAsync(token).ConfigureAwait(false))
         { return ModelTurnReason.PolicyChanged; }
         if (turn.Profile is not { } profile) { return ModelTurnReason.None; }
+        return await ValidateSelectedProfileAsync(turn, profile, observed, token).ConfigureAwait(false);
+    }
+
+    private async ValueTask<ModelTurnReason> ValidateSelectedProfileAsync(ModelTurn turn, ProviderProfileTuple profile,
+        SessionProviderProfile? observed, CancellationToken token)
+    {
         if (sessionProfiles is null || providerProfileConfiguration is null)
         { return ModelTurnReason.SessionNotAdmitted; }
-        var observed = await sessionProfiles.ReadProviderProfile(turn.Provenance.Request.SessionId, token).ConfigureAwait(false);
+        observed ??= await sessionProfiles.ReadProviderProfile(turn.Provenance.Request.SessionId, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         if (observed.Held || observed.Session.SessionId != turn.Provenance.Request.SessionId
             || !observed.Session.IsActive || observed.Session.Generation != turn.SessionGeneration)
@@ -605,7 +618,8 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
             ? ModelTurnReason.None : ModelTurnReason.UnregisteredModel;
     }
 
-    private async ValueTask<ModelTurnReason> RevalidateContinuationAsync(ModelTurn turn, CancellationToken token)
+    private async ValueTask<ModelTurnReason> RevalidateContinuationAsync(ModelTurn turn, CancellationToken token,
+        Func<SessionProviderProfile?, ValueTask<ModelTurnReason>>? finalProfileCheck = null)
     {
         if (!await CustomizationDiscoveryCurrent(turn, token).ConfigureAwait(false))
         { return ModelTurnReason.ToolResultRejected; }
@@ -613,13 +627,13 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         { return ModelTurnReason.SessionNotAdmitted; }
         if (!await ResourceSourcesCurrentAsync(turn, token).ConfigureAwait(false))
         { return ModelTurnReason.SessionNotAdmitted; }
-        var reason = await RevalidateAsync(turn, token).ConfigureAwait(false);
-        if (reason != ModelTurnReason.None) { return reason; }
-        reason = await RevalidateProfileAsync(turn, token).ConfigureAwait(false);
-        return reason != ModelTurnReason.None ? reason : await RevalidateAsync(turn, token).ConfigureAwait(false);
+        var reason = await RevalidateAsync(turn, token, observed => RevalidateProfileAsync(turn, token, observed))
+            .ConfigureAwait(false);
+        return reason != ModelTurnReason.None ? reason : await RevalidateAsync(turn, token, finalProfileCheck).ConfigureAwait(false);
     }
 
-    private async ValueTask<ModelTurnReason> RevalidateAsync(ModelTurn turn, CancellationToken token)
+    private async ValueTask<ModelTurnReason> RevalidateAsync(ModelTurn turn, CancellationToken token,
+        Func<SessionProviderProfile?, ValueTask<ModelTurnReason>>? validateProfile = null)
     {
         if (turn.RetirementReason is var retired && retired != ModelTurnReason.None) { return retired; }
         if (turn.ResourceLease is { } resource && !resources.IsCurrent(resource))
@@ -630,10 +644,27 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         if (reason != ModelTurnReason.None) { return reason; }
         if (!Eligible(turn.ControlRevision, turn.Scheduled) || !ConsumerAdmissionCurrent(turn) || !CapabilityUseCurrent(turn))
         { return ModelTurnReason.HostAdmissionClosed; }
-        var session = await workspace.ReadMetadataAsync(turn.Provenance.Request.SessionId, token).ConfigureAwait(false);
-        var task = await workspace.ReadTaskAsync(turn.Provenance.Request.SessionId, turn.Provenance.Request.TaskId,
-            token).ConfigureAwait(false);
-        await ValidateConsumerSourceAsync(turn, token).ConfigureAwait(false);
+        var request = turn.Provenance.Request;
+        SessionWorkspaceEntry session;
+        HostTaskObservation? task;
+        SessionProviderProfile? observed = null;
+        // Only adjacent reads share a transaction. Never carry a profile across an external source check.
+        if (validateProfile is not null && turn.Profile?.Service == ProviderService.Copilot && sessionTaskProfiles is { } reader
+            && turn.RequestProfileReview is null && ConsumerSource(turn) is null)
+        {
+            (session, task, observed) = await reader.ReadSessionTaskProfileAsync(request.SessionId, request.TaskId, token)
+                .ConfigureAwait(false);
+            if (observed is null) { return ModelTurnReason.SessionNotAdmitted; }
+        }
+        else
+        {
+            (session, task) = await workspace.ReadSessionTaskAsync(request.SessionId, request.TaskId, token).ConfigureAwait(false);
+        }
+        if (ConsumerSource(turn) is { } validateSource)
+        {
+            observed = null;
+            await validateSource(token).ConfigureAwait(false);
+        }
         token.ThrowIfCancellationRequested();
         if (!Eligible(turn.ControlRevision, turn.Scheduled) || !ConsumerAdmissionCurrent(turn) || !CapabilityUseCurrent(turn))
         { return ModelTurnReason.HostAdmissionClosed; }
@@ -650,7 +681,8 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         {
             return ModelTurnReason.HostContextRequired;
         }
-        return turn.Registration.IsQualified(time.GetUtcNow()) ? ModelTurnReason.None : ModelTurnReason.QualificationPending;
+        if (!turn.Registration.IsQualified(time.GetUtcNow())) { return ModelTurnReason.QualificationPending; }
+        return validateProfile is null ? ModelTurnReason.None : await validateProfile(observed).ConfigureAwait(false);
     }
 
     private bool Eligible(long revision, Hosting.ScheduledConversation? scheduled = null) =>

@@ -72,7 +72,7 @@ public sealed partial class SessionConversationService
             }
             return await SubmitCoreAsync(target, body, admitted, beforeRetain, links, origin,
                 (request, now) => new(request, Policy, body, [], now, now.Add(HostedTurnAuthorization.MaximumDuration),
-                    provider == ModelProviderIdentity.Claude ? ModelToolMode.InteractiveConversation : ModelToolMode.None),
+                    ModelToolMode.InteractiveConversation, RetryConversationConstraints),
                 ModelTurnChoice.Hosted, token, copilot: provider == ModelProviderIdentity.Copilot,
                 claude: provider == ModelProviderIdentity.Claude, pending: pending, requestSessionTitle: true).ConfigureAwait(false);
         }

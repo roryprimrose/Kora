@@ -143,6 +143,8 @@ public sealed partial class WindowsSqliteSessionProviderProfileTests
         await f.Store.InitializeAsync(f.Token);
         var held = await f.Store.ReadProviderProfile(f.Request.SessionId, f.Token);
         held.Held.Should().BeTrue();
+        var checkpointRead = await f.Store.ReadSessionTaskProfileAsync(f.Request.SessionId, f.Request.TaskId, f.Token);
+        checkpointRead.Profile.Should().BeEquivalentTo(held);
         if (phase == 3) { held.Desired.Service.Should().Be(ProviderService.Claude); }
         ReadAudit(f).Should().Contain("session.provider-profile");
     }

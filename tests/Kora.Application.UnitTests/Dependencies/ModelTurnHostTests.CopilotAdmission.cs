@@ -12,6 +12,139 @@ namespace Kora.Application.UnitTests.Dependencies;
 
 public sealed partial class ModelTurnHostTests
 {
+    [Fact]
+    public async Task Copilot_combines_three_profile_reads_without_reusing_authority_across_the_history_check()
+    {
+        using var f = new Fixture();
+        using var root = f.Root();
+        var runtime = new HostedRuntime();
+        var host = f.CopilotProfiles(runtime, new(f, f.Time));
+        var reviewing = false;
+        var pairs = 0;
+        var combined = 0;
+        var profiles = 0;
+        var sources = 0;
+        var turn = (await host.AdmitCopilotHistoryAsync(f.Context(), _ =>
+        {
+            if (reviewing)
+            {
+                sources++;
+                (f.SessionTaskReads - pairs).Should().Be(4);
+                (f.CombinedProfileReads - combined).Should().Be(3);
+                profiles.Should().Be(3);
+                f.SessionProfileHeld = true;
+            }
+            return ValueTask.FromResult(true);
+        }, Token)).Turn!;
+        runtime.BeforeTransmission = () =>
+        {
+            reviewing = true;
+            pairs = f.SessionTaskReads;
+            combined = f.CombinedProfileReads;
+            f.AfterProfileRead = () => profiles++;
+        };
+
+        var result = await host.RunAsync(turn, Token);
+
+        sources.Should().Be(1);
+        profiles.Should().BeGreaterThan(3);
+        result.Outcome.Should().Be(ModelTurnOutcome.Denied);
+        result.Reason.Should().Be(ModelTurnReason.SessionNotAdmitted);
+        result.Response.Should().BeNull();
+        runtime.Transmissions.Should().Be(0);
+        f.Audits.Where(item => string.Equals(item.ActionId, "model.copilot.transmission", StringComparison.Ordinal)).Select(item => item.Outcome)
+            .Should().Equal(Kora.Core.Auditing.SecurityAuditOutcome.Requested, Kora.Core.Auditing.SecurityAuditOutcome.Denied);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Copilot_reads_profiles_separately_after_consumer_validation_or_from_an_independent_store(bool independent)
+    {
+        using var f = new Fixture();
+        using var other = new Fixture { Session = f.Session };
+        using var root = f.Root();
+        var runtime = new HostedRuntime();
+        var profiles = independent ? other : f;
+        var host = f.CopilotProfiles(runtime, new(f, f.Time), profiles: profiles);
+        var turn = (await host.AdmitCopilotAsync(f.Context(), Token)).Turn!;
+        var reviewing = false;
+        runtime.BeforeTransmission = () =>
+        {
+            reviewing = true;
+            if (independent) { other.SessionProfileHeld = true; }
+        };
+        Task ValidateSource(CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            if (reviewing) { f.SessionProfileHeld = true; }
+            return Task.CompletedTask;
+        }
+
+        var result = await ((IModelTurnExecution)host).RunAsync(turn, static () => true, Token, independent ? null : ValidateSource);
+
+        reviewing.Should().BeTrue();
+        f.CombinedProfileReads.Should().Be(0);
+        result.Outcome.Should().Be(ModelTurnOutcome.Denied);
+        result.Reason.Should().Be(ModelTurnReason.SessionNotAdmitted);
+        runtime.Transmissions.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Copilot_cancellation_during_a_combined_profile_read_refuses_the_pending_send()
+    {
+        using var f = new Fixture();
+        using var root = f.Root();
+        using var cancellation = new CancellationTokenSource();
+        var runtime = new HostedRuntime();
+        var host = f.CopilotProfiles(runtime, new(f, f.Time));
+        var turn = (await host.AdmitCopilotAsync(f.Context(), Token)).Turn!;
+        var before = 0;
+        runtime.BeforeTransmission = () =>
+        {
+            before = f.CombinedProfileReads;
+            f.AfterProfileRead = cancellation.Cancel;
+        };
+
+        var result = await host.RunAsync(turn, cancellation.Token);
+
+        f.CombinedProfileReads.Should().BeGreaterThan(before);
+        result.Outcome.Should().Be(ModelTurnOutcome.Cancelled);
+        result.Reason.Should().Be(ModelTurnReason.CallerCancelled);
+        runtime.Transmissions.Should().Be(0);
+        f.Audits.Where(item => string.Equals(item.ActionId, "model.copilot.transmission", StringComparison.Ordinal)).Select(item => item.Outcome)
+            .Should().Equal(Kora.Core.Auditing.SecurityAuditOutcome.Requested, Kora.Core.Auditing.SecurityAuditOutcome.Cancelled);
+    }
+
+    [Fact]
+    public async Task Copilot_reads_a_fresh_session_task_pair_before_disclosure_even_when_only_the_task_changes()
+    {
+        using var f = new Fixture();
+        using var root = f.Root();
+        var runtime = new HostedRuntime();
+        var host = f.CopilotProfiles(runtime, new(f, f.Time));
+        var turn = (await host.AdmitCopilotAsync(f.Context(), Token)).Turn!;
+        f.SessionTaskReads.Should().BePositive();
+        var beforeReview = 0;
+        runtime.BeforeTransmission = () =>
+        {
+            beforeReview = f.SessionTaskReads;
+            f.Task = f.Task! with { Task = new(f.Request, new(2), HostTaskState.IntentRecorded) };
+        };
+
+        var result = await host.RunAsync(turn, Token);
+
+        result.Outcome.Should().Be(ModelTurnOutcome.Denied);
+        result.Reason.Should().Be(ModelTurnReason.SessionNotAdmitted);
+        result.Response.Should().BeNull();
+        beforeReview.Should().BePositive();
+        f.SessionTaskReads.Should().BeGreaterThan(beforeReview);
+        runtime.Transmissions.Should().Be(0);
+        f.Audits.Where(item => string.Equals(item.ActionId, "model.copilot.transmission", StringComparison.Ordinal))
+            .Select(item => item.Outcome).Should().Equal(Kora.Core.Auditing.SecurityAuditOutcome.Requested,
+                Kora.Core.Auditing.SecurityAuditOutcome.Denied);
+    }
+
     [Theory]
     [InlineData(ModelProviderMode.LocalOnly, true)]
     [InlineData(ModelProviderMode.LocalFirst, true)]
@@ -190,6 +323,7 @@ public sealed partial class ModelTurnHostTests
     [InlineData("inactive")]
     [InlineData("session")]
     [InlineData("generation")]
+    [InlineData("missing")]
     public async Task HostedTransmissionRejectsProfileSnapshotDriftAfterContinuationRevalidation(string fault)
     {
         using var f = new Fixture();
@@ -206,6 +340,7 @@ public sealed partial class ModelTurnHostTests
                 var current = new SessionProviderProfile(f.Session, f.SessionProfileRevision,
                     f.SessionOverrides, f.SessionProfileHeld);
                 if (++reads != 2) { return current; }
+                if (fault is "missing") { return null!; }
                 return current with
                 {
                     Held = fault is "held",

@@ -540,6 +540,7 @@ internal sealed partial class NativeDetailRenderer(
                 Links = links.ToImmutable(),
                 ExternalLinks = externalLinks,
                 GuideLinks = guideLinks ?? [],
+                GuideListPrefix = guide && block is ParagraphBlock { Parent: ListItemBlock } ? entry.Prefix : string.Empty,
                 Image = block is ParagraphBlock { Inline.FirstChild: LinkInline { IsImage: true } image }
                     && FindAdmittedImage(image, images) is { } asset
                     ? new NativeImagePart(asset, ImageAlternativeText(image)) : null,

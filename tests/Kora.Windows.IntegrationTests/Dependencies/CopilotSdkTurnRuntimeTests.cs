@@ -12,6 +12,7 @@ using Kora.Core.Providers;
 using Kora.Core.Storage;
 using Kora.Core.Tools;
 using Kora.Windows.Dependencies;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.AI;
 
@@ -322,6 +323,21 @@ public sealed partial class CopilotSdkTurnRuntimeTests : IDisposable
     }
 
     [Fact]
+    public async Task AbortedSessionAfterReviewedSendRetainsUncertaintyAndJoinsWithoutReplay()
+    {
+        var fixture = new Fixture();
+        fixture.Client.Send = _ => Task.FromException<string?>(new InvalidOperationException("private SDK error"));
+        using var root = fixture.Root();
+        var result = await fixture.Run(Token);
+        result.Outcome.Should().Be(ModelTurnOutcome.Unknown);
+        result.Answer.Should().BeNull();
+        fixture.Network.Sends.Should().Be(1);
+        fixture.Client.Stops.Should().Be(1);
+        fixture.Client.Disposals.Should().Be(1);
+        fixture.Runtime.IsQuiescent.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Foreign_sdk_session_cannot_send_under_the_original_host_identity()
     {
         var fixture = new Fixture();
@@ -452,7 +468,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests : IDisposable
         private readonly CopilotExecutionAccount account;
 
         internal Fixture(RequestOrigin origin = RequestOrigin.LocalUi, ProviderProfileTuple? profile = null, TimeProvider? time = null,
-            ISessionPermissionStore? permissions = null)
+            ISessionPermissionStore? permissions = null, ILogger<CopilotSdkTurnRuntime>? logger = null)
         {
             Request = HostRequest.Create(origin);
             Profile = profile ?? new(ProviderService.Copilot, new("selected-account"), new(7),
@@ -461,7 +477,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests : IDisposable
             Provenance = new(new(Guid.NewGuid()), Request, ModelProviderSelection.CopilotCandidate);
             account = new(Profile, "selected-user", "synthetic-not-a-secret", @"Q:\owned\copilot-runtime.exe",
                 @"Q:\owned\working", @"Q:\owned\state", new Dictionary<string, string>(StringComparer.Ordinal), time.GetUtcNow().AddMinutes(10));
-            Runtime = new(this, permissions ?? this, time, NullLogger<CopilotSdkTurnRuntime>.Instance, options =>
+            Runtime = new(this, permissions ?? this, time, logger ?? NullLogger<CopilotSdkTurnRuntime>.Instance, options =>
             { Options = options; return Client; }, () => Network);
             Client.BeforeSend = async token =>
             {

@@ -7933,6 +7933,8 @@ public sealed partial class MainViewModelTests : IDisposable
 
         public bool? PresenceDisplayEnabled { get; set; }
 
+        public bool? PresenceAlwaysShow { get; set; }
+
         public int? PresenceTimeoutSeconds { get; set; }
 
         public int? ResponseTimeoutSeconds { get; set; }
@@ -8034,6 +8036,14 @@ public sealed partial class MainViewModelTests : IDisposable
             ThrowIfSaveFails();
             SavedPresenceDisplayEnabled = value;
             PresenceDisplayEnabled = value;
+        }
+
+        public bool? LoadPresenceAlwaysShow() => PresenceAlwaysShow;
+
+        public void SavePresenceAlwaysShow(bool value)
+        {
+            ThrowIfSaveFails();
+            PresenceAlwaysShow = value;
         }
 
         public int? LoadPresenceTimeoutSeconds()

@@ -38,6 +38,14 @@ public static partial class ModelToolProtocol
             { throw new InvalidDataException("A notification requires the exact recording receipt."); }
             return;
         }
+        if (string.Equals(call.CapabilityId, SurfaceVisibilityTool.Id, StringComparison.Ordinal))
+        {
+            if (CapabilityInputPolicy.Read(SurfaceVisibilityTool.Descriptor, call.InputJson).Visibility is not { } action
+                || !string.Equals(reply.Reason, SurfaceVisibilityTool.Name(action), StringComparison.Ordinal)
+                || !CapabilityReplyWire.IsSingleDescriptor(reply, SurfaceVisibilityTool.Descriptor))
+            { throw new InvalidDataException("Visibility requires the requested action's native presentation receipt."); }
+            return;
+        }
         if (string.Equals(call.CapabilityId, SettingsNavigationTool.Id, StringComparison.Ordinal))
         {
             if (CapabilityInputPolicy.Read(SettingsNavigationTool.Descriptor, call.InputJson).DenialReason is not null

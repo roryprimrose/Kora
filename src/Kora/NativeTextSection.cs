@@ -13,6 +13,7 @@ internal sealed record NativeTextSection(string Text, NativeTextStyle Style)
     internal int HeadingLevel { get; init; }
     internal ImmutableArray<NativeDocumentLink> Links { get; init; } = [];
     internal IReadOnlyList<GuideLink> GuideLinks { get; init; } = [];
+    internal string GuideListPrefix { get; init; } = string.Empty;
     internal NativeTablePart? Table { get; init; }
     internal IReadOnlyList<NativeExternalDocumentLink> ExternalLinks { get; init; } = [];
     internal NativeImagePart? Image { get; init; }

@@ -16,4 +16,5 @@ public enum AppearanceOption
     NativePresenceRenderer,
     ReducedMotion,
     ConversationOnRight,
+    PresenceAlwaysShow,
 }

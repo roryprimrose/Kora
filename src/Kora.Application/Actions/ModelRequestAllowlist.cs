@@ -10,8 +10,7 @@ public sealed class ModelRequestAllowlist
 {
     public sealed record Binding(string ToolId, string ActionId);
 
-    // Neither candidate tool currently has a matching, non-pending workflow descriptor.
-    public static ModelRequestAllowlist Default { get; } = new([]);
+    public static ModelRequestAllowlist Default { get; } = new([new(SurfaceVisibilityTool.Id, SurfaceVisibilityTool.Id)]);
 
     private readonly Dictionary<string, Binding> bindings = new(StringComparer.Ordinal);
     private readonly Func<string, ActionDescriptor?> resolveDescriptor;

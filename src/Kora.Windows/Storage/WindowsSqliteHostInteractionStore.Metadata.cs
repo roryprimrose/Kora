@@ -15,13 +15,18 @@ public sealed partial class WindowsSqliteHostInteractionStore
     {
         using var lease = database.AcquireReadLease(cancellationToken);
         using var connection = Open(created: false, cancellationToken);
-        var record = RequireSession(connection, session);
-        if (record.State == 2) { throw new InvalidOperationException("Removed sessions are not browsable."); }
-        var entry = new SessionWorkspaceEntry(record.Authority, ReadMetadata(connection, session));
+        var entry = ReadWorkspaceEntry(connection, session);
         database.VerifyFiles();
         cancellationToken.ThrowIfCancellationRequested();
         return entry;
     }, cancellationToken));
+
+    private static SessionWorkspaceEntry ReadWorkspaceEntry(SqliteConnection connection, HostId<SessionIdentity> session)
+    {
+        var record = RequireSession(connection, session);
+        if (record.State == 2) { throw new InvalidOperationException("Removed sessions are not browsable."); }
+        return new(record.Authority, ReadMetadata(connection, session));
+    }
 
     private void MigrateMetadata(SqliteConnection connection, SqliteTransaction transaction, CancellationToken token)
     {

@@ -38,9 +38,9 @@ public sealed partial class SessionConversationService
                 now.Add(HostedTurnAuthorization.MaximumDuration),
                 claudeTools || copilotToolProfile is not null
                     ? ModelToolMode.InteractiveConversation : ModelToolMode.None,
-                claudeTools ? ResourceConstraints(ModelProviderIdentity.Claude)
+                claudeTools ? ResourceConstraints(ModelProviderIdentity.Claude, isRetry: pending?.IsRetry == true)
                     : copilotToolProfile is not null
-                        ? ResourceConstraints(ModelProviderIdentity.Copilot, includeScript: false)
+                        ? ResourceConstraints(ModelProviderIdentity.Copilot, includeScript: false, isRetry: pending?.IsRetry == true)
                             ?? CopilotConversationConstraints : null);
             var restricted = mcpConfiguration?.RestrictTools(initial.Context) ?? initial.Context;
             return ReferenceEquals(restricted, initial.Context) ? initial

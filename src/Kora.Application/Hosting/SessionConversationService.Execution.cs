@@ -122,7 +122,7 @@ public sealed partial class SessionConversationService
                 turn.ConversationTarget = target;
                 if (metadataInvocations.TryGetValue(turn, out var metadataInvocation))
                 { await metadataInvocation.AdmitCallerCommitAsync(dispatched, token).ConfigureAwait(false); }
-                if (ordinaryActiveDeadline && runtime is not null && turn.QuestionContinuation is null)
+                if (ordinaryActiveDeadline && runtime is not null && !turn.RequiresFixedTurnForQuestions)
                 { checkIns = StartCheckIns(runtime, turn, running); }
                 if (turn.Provenance.Selection.Provider == ModelProviderIdentity.Ollama)
                 { slowOnDevice = new(turn.Lifetime, time, running.PresentSlowOnDevice); }

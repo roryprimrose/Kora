@@ -124,7 +124,8 @@ public sealed partial class CopilotSdkTurnRuntime
             http = new(owner.createTransport()) { Timeout = Timeout.InfiniteTimeSpan,
                 MaxResponseContentBufferSize = ModelToolProtocol.MaximumOutputUtf8Bytes };
             handler = new(http, provenance, profile, SessionId, Live, AdmitAsync, lifetime.Token, ObserveAsync,
-                owner.StartupCheck(provenance, current, Live, () => account));
+                owner.StartupCheck(provenance, current, Live, () => account))
+            { StartupFailure = status => CatalogueReadFailed(owner.logger, (int)status) };
         }
 
         private string SessionId => provenance.Turn.Value.ToString("D");
@@ -313,6 +314,13 @@ public sealed partial class CopilotSdkTurnRuntime
                 activity.Complete(HostOperationOutcome.Unknown);
                 return Fail(ModelTurnOutcome.Unknown);
             }
+            catch (InvalidOperationException exception) when (ReferenceEquals(send?.Exception?.InnerException, exception))
+            {
+                lifetime.Token.ThrowIfCancellationRequested();
+                var outcome = owner.SessionFailure(handler, exception);
+                if (outcome == ModelTurnOutcome.Unknown) { activity.Complete(HostOperationOutcome.Unknown); }
+                return Fail(outcome);
+            }
             catch (Exception exception) when (exception is InvalidDataException or JsonException or CopilotEgressDeniedException)
             {
                 TransmissionDenied(owner.logger, exception.GetType().Name);
@@ -487,6 +495,7 @@ public sealed partial class CopilotSdkTurnRuntime
                     lifetime.Dispose();
                     owner.toolTurn = null;
                     Volatile.Write(ref owner.occupied, 0);
+                    if (handler.Denied) { RequestBlocked(owner.logger, handler.FirstRefusal, handler.ModelCalls); }
                 }
                 else { StopUnconfirmed(owner.logger); }
             }

@@ -93,8 +93,8 @@ internal static partial class OllamaToolWire
         return result.AsReadOnly();
     }
 
-    /// <summary>Verifies the exact selected model digest and returns whether that entry reports the vision capability.</summary>
-    internal static bool VerifyModel(byte[] bytes, string model, string digest)
+    /// <summary>Only the exact digest-matched entry can supply vision and a context ceiling.</summary>
+    internal static (bool Vision, int? ContextLength) VerifyModel(byte[] bytes, string model, string digest)
     {
         using var document = ReadJson(bytes);
         RequireFields(document.RootElement, ["models"]);
@@ -103,6 +103,7 @@ internal static partial class OllamaToolWire
         var names = new HashSet<string>(StringComparer.Ordinal);
         var found = false;
         var vision = false;
+        int? contextLength = null;
         foreach (var item in models.EnumerateArray())
         {
             RequireFields(item, ["name", "digest"], ["model", "modified_at", "size", "details", "capabilities"]);
@@ -163,9 +164,11 @@ internal static partial class OllamaToolWire
                 { throw new InvalidDataException("The observed model differs from the exact host-owned digest."); }
                 found = true;
                 vision = observedCapabilities.Contains("vision");
+                if (details.ValueKind == JsonValueKind.Object && details.TryGetProperty("context_length", out var limit))
+                { contextLength = limit.GetInt32(); }
             }
         }
         if (!found) { throw new InvalidDataException("The exact host-selected model is unavailable."); }
-        return vision;
+        return (vision, contextLength);
     }
 }

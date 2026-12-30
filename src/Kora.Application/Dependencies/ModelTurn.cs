@@ -165,6 +165,11 @@ public sealed class ModelTurn : IAsyncDisposable
     internal RuntimeResourceAllocator.Lease? ResourceLease { get; set; }
     internal bool ResourceDispatched { get; set; }
     internal Kora.Application.Hosting.ConversationQuestionContinuation? QuestionContinuation { get; set; }
+    // Offering ask_user in ordinary Ollama or Copilot chat does not make the entire turn a clarification.
+    // The question itself still enforces its original expiry before presentation and consumption.
+    internal bool RequiresFixedTurnForQuestions => QuestionContinuation is not null
+        && (Context.ToolMode != ModelToolMode.InteractiveConversation
+            || Provenance.Selection.Provider is not (ModelProviderIdentity.Ollama or ModelProviderIdentity.Copilot));
     internal Func<ModelAnswerUpdate, CancellationToken, ValueTask>? PublishAnswer { get; set; }
     internal Func<CancellationToken, ValueTask<ModelTurnReason>>? ValidateAnswerCommit { get; set; }
     internal LocalRequestProfileReview? RequestProfileReview { get; set; }

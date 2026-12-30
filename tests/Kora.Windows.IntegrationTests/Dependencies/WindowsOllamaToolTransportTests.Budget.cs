@@ -11,6 +11,55 @@ namespace Kora.Windows.IntegrationTests.Dependencies;
 public sealed partial class WindowsOllamaToolTransportTests
 {
     [Theory]
+    [InlineData(32768, 8192)]
+    [InlineData(6144, 6144)]
+    [InlineData(2048, 2048)]
+    [InlineData(null, null)]
+    public async Task Ordinary_chat_requests_room_for_the_complete_prompt_without_truncation_or_resubmission(
+        int? modelLimit, int? requested)
+    {
+        await using var fixture = new Fixture();
+        using var root = fixture.Root();
+        fixture.Profile = fixture.Profile with { Reasoning = new("default") };
+        var catalogue = CatalogueWithObservations(modelLimit is null ? string.Empty
+            : FormattableString.Invariant($",\"context_length\":{modelLimit}"), ""","capabilities":["tools","remote-effects"]""");
+        fixture.Metadata = (message, _) => Task.FromResult(Json(message, message.RequestUri!.AbsolutePath is "/api/version"
+            ? """{"version":"fake-runtime"}""" : catalogue));
+        var request = fixture.Request(user: "What is 13 plus 18?", toolMode: ModelToolMode.InteractiveConversation,
+            clarificationAllowed: true);
+        fixture.Chat = (message, _) =>
+        {
+            using var body = JsonDocument.Parse(fixture.Bodies.Single());
+            var frame = body.RootElement;
+            frame.GetProperty("truncate").GetBoolean().Should().BeFalse();
+            frame.GetProperty("shift").GetBoolean().Should().BeFalse();
+            frame.GetProperty("messages")[1].GetProperty("content").GetString().Should().Be("What is 13 plus 18?");
+            frame.GetProperty("tools").EnumerateArray().Select(tool => tool.GetProperty("function").GetProperty("name").GetString())
+                .Should().Equal(request.Context.Tools.Select(tool => tool.Id).Prepend(ModelToolProtocol.AskUserToolName));
+            var window = frame.TryGetProperty("options", out var options) ? options.GetProperty("num_ctx").GetInt32() : (int?)null;
+            window.Should().Be(requested);
+            if (window.HasValue) { options.EnumerateObject().Should().ContainSingle(); }
+            if ((window ?? 4096) < 4800)
+            { return Task.FromResult(Json(message, """{"error":"input length exceeds context length"}""", HttpStatusCode.BadRequest)); }
+            return Task.FromResult(Json(message, StructuredResponse("""{"kind":"answer","answer":"31"}""")));
+        };
+
+        var result = await fixture.Transport.CompleteAsync(request, Token);
+
+        if (requested >= 4800)
+        {
+            result.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+            result.Message.Should().BeOfType<ModelFinalResponse>().Which.Answer.Should().Be("31");
+        }
+        else
+        {
+            result.Outcome.Should().Be(ModelTurnOutcome.Unavailable);
+            result.Message.Should().BeNull();
+        }
+        fixture.Bodies.Should().ContainSingle();
+    }
+
+    [Theory]
     [InlineData("truncate", false)]
     [InlineData("truncate", true)]
     [InlineData("shift", false)]

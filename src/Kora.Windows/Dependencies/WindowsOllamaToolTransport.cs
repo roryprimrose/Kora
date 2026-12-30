@@ -269,18 +269,22 @@ public sealed partial class WindowsOllamaToolTransport : IModelToolTransport, IM
         var inputCharge = Math.Max(body.Length - imageBytes, ModelToolProtocol.SerializeRequest(request).Length);
         // One physical request stays within the shared bound, plus any room a larger reply size's script and result need;
         // only a local conversation's cumulative budget is larger.
-        if (inputCharge > request.Budget.InputUtf8Bytes
-            || inputCharge > ModelToolProtocol.RequestInputBudget(request.Context.ToolMode,
-                request.Provenance.Selection.Provider, request.Context.Constraints)
-            || inputCharge > ModelToolProtocol.InputBudget(request.Context.ToolMode, request.Provenance.Selection.Provider,
-                request.Context.Constraints) - inputBytes
-            || outputLimit <= 0)
+        var inputLimit = Math.Min(request.Budget.InputUtf8Bytes, Math.Min(
+            ModelToolProtocol.RequestInputBudget(request.Context.ToolMode, request.Provenance.Selection.Provider, request.Context.Constraints),
+            ModelToolProtocol.InputBudget(request.Context.ToolMode, request.Provenance.Selection.Provider, request.Context.Constraints) - inputBytes));
+        if (inputCharge > inputLimit || outputLimit <= 0)
         { return (ModelTurnOutcome.Denied, null, 0); }
+        var metadata = await VerifyMetadataAsync(request, outputLimit, imageBytes > 0, token).ConfigureAwait(false);
+        if (metadata.Outcome != ModelTurnOutcome.Succeeded) { return (metadata.Outcome, null, 0); }
+        if (request.Context.ToolMode == ModelToolMode.InteractiveConversation && metadata.ContextLength is { } limit)
+        {
+            body = OllamaSdkRequestHandler.WithConversationWindow(body, limit);
+            inputCharge = Math.Max(inputCharge, body.Length - imageBytes);
+            if (inputCharge > inputLimit) { return (ModelTurnOutcome.Denied, null, 0); }
+        }
         inputBytes += inputCharge;
         outputBytes += resultBytes;
         admittedHistory = request.Messages.Select(ModelToolProtocol.SerializeMessage).ToArray();
-        var metadata = await VerifyMetadataAsync(request, outputLimit, imageBytes > 0, token).ConfigureAwait(false);
-        if (metadata != ModelTurnOutcome.Succeeded) { return (metadata, null, 0); }
         if (!await ObserveAsync(request, token).ConfigureAwait(false))
         { return (ModelTurnOutcome.Denied, null, 0); }
         using var message = new HttpRequestMessage(HttpMethod.Post, new Uri(Endpoint, "api/chat"))
@@ -295,24 +299,24 @@ public sealed partial class WindowsOllamaToolTransport : IModelToolTransport, IM
         return (status, null, 0);
     }
 
-    private async Task<ModelTurnOutcome> VerifyMetadataAsync(ModelToolRequest request, int outputLimit, bool requireVision,
+    private async Task<(ModelTurnOutcome Outcome, int? ContextLength)> VerifyMetadataAsync(ModelToolRequest request, int outputLimit, bool requireVision,
         CancellationToken token)
     {
         ModelTurnOutcome? denied = null;
         var selected = binding!;
         try
         {
-            var vision = await OllamaSdkMetadata.VerifyAsync(selected.RuntimeVersion, selected.Model, selected.ModelDigest,
+            var observed = await OllamaSdkMetadata.VerifyAsync(selected.RuntimeVersion, selected.Model, selected.ModelDigest,
                 SendAsync, token).ConfigureAwait(false);
-            observedVision = vision;
-            if (requireVision && !vision)
+            observedVision = observed.Vision;
+            if (requireVision && !observed.Vision)
             {
                 VisionUnavailable(logger);
-                return ModelTurnOutcome.Unavailable;
+                return (ModelTurnOutcome.Unavailable, null);
             }
-            return ModelTurnOutcome.Succeeded;
+            return (ModelTurnOutcome.Succeeded, observed.ContextLength);
         }
-        catch (InvalidDataException) when (denied is not null) { return denied.Value; }
+        catch (InvalidDataException) when (denied is not null) { return (denied.Value, null); }
 
         async Task<byte[]> SendAsync(HttpRequestMessage message, CancellationToken cancellationToken)
         {

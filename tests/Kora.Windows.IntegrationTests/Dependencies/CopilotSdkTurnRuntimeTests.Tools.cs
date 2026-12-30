@@ -321,6 +321,24 @@ public sealed partial class CopilotSdkTurnRuntimeTests
     }
 
 #pragma warning disable MCPSDK001 // Deterministic invocation of the pinned SDK callbacks and final-request boundary.
+    internal static void UseResponsesSession(Fixture fixture, bool failAfterSend)
+    {
+        _ = new ToolScenario(fixture, 0, "responses-sse") { Host = "api.enterprise.githubcopilot.com" };
+        var send = fixture.Client.Send;
+        fixture.Client.Send = async token =>
+        {
+            // A model advertising ws:/responses defaults to a transport Kora cannot admit.
+            if (fixture.Client.Configuration!.GitHub.Capi?.EnableWebSocketResponses != false)
+            { throw SessionError(); }
+            var answer = await send(token);
+            if (failAfterSend) { throw SessionError(); }
+            return answer;
+        };
+
+        static InvalidOperationException SessionError() => new("private SDK text",
+            new RemoteRpcException("private SDK text", -32603, JsonSerializer.SerializeToElement(new { completionEventId = "test" }), null));
+    }
+
     private sealed class ToolScenario
     {
         private static readonly JsonSerializerOptions WireOptions = new()
@@ -331,6 +349,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests
         private readonly ModelContextEnvelope envelope;
         private readonly ModelToolContext context;
         private readonly bool capture;
+        internal string Host { get; init; } = "api.githubcopilot.com";
         internal string? Fault { get; init; }
         private int returnedResults;
         internal int ReturnedResults => Volatile.Read(ref returnedResults);
@@ -496,7 +515,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests
                 [responses ? "input" : "messages"] = messages,
                 ["padding"] = Fault is "budget" && answer ? new string('x', 8192) : string.Empty,
             };
-            using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.githubcopilot.com" + path)
+            using var request = new HttpRequestMessage(HttpMethod.Post, "https://" + Host + path)
             {
                 Headers = { Authorization = new("Bearer", "synthetic-credential") },
                 Content = new StringContent(JsonSerializer.Serialize(payload, WireOptions), Encoding.UTF8, "application/json"),

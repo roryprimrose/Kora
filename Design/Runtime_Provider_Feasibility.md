@@ -204,8 +204,10 @@ The SDK's model request handler is client-global. Both hosted answer paths
 install it before authentication and model listing, not just for inference.
 The [turn startup exception](Security_Data_Flows.md#copilot-turn-startup)
 allows the same bounded metadata and catalogue reads for a user-initiated
-turn only, then closes before the first model send. This does not expand
-the model POST destinations or establish live provider qualification.
+turn only, then closes before the first model send. The
+[plan-specific inference origins](Decision_Register.md#copilot-plan-specific-inference-origins---2026-12-30)
+are separately approved for the two model POST paths. Neither approval
+establishes live provider qualification.
 
 ### Explicit native Ollama live evaluation
 
@@ -263,8 +265,13 @@ physical join; no stop acknowledgment or cancelled await proves quiescence.
 rejects nonempty event `AgentId` and foreign/missing message IDs, but cannot
 independently inspect an unprojected legacy wire field. Do not equate this
 typed check with the older tool-origin check or all-path runtime qualification.
-The actual final-request gate still rejects parent-agent requests and
-WebSockets; provisional prefixes remain volatile and must agree with the
+Kora sets `GitHub.Capi.EnableWebSocketResponses=false` before session creation
+so models that advertise WebSocket Responses use the reviewed HTTP path from
+the outset. The final-request gate still rejects parent-agent requests and
+WebSockets. An SDK send task that faults with a wrapped completion error or
+session abort is treated as unknown unless the gate denied it before any model
+call. The host joins the transport before recording the outcome and never
+replays the request. Provisional prefixes remain volatile and must agree with the
 validated final answer. Deterministic SDK-seam tests are implementation
 evidence only. Compatible installed-runtime setup, current account/model
 admission and every source/retention/transmission decision remain independent
@@ -577,6 +584,8 @@ uses typed message/response mapping with the shared physical host gate. The
 [final request handler](../src/Kora.Windows/Dependencies/OllamaSdkRequestHandler.cs)
 adds mandatory `truncate=false`/`shift=false` controls missing from the package,
 rejects extra options/headers, and strips only empty SDK header/options objects.
+Only after verifying the selected model's metadata can the host add the
+[bounded ordinary chat context option](Local_Inference.md#native-tool-message-transport-boundary).
 Strict raw response validation runs before SDK decoding, so permissive field
 handling, generated defaults and response normalization cannot admit an answer.
 SDK and raw text must agree exactly; only observed raw usage is reported.

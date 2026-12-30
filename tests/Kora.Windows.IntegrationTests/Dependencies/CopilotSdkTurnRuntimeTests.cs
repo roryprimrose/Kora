@@ -322,6 +322,21 @@ public sealed partial class CopilotSdkTurnRuntimeTests : IDisposable
     }
 
     [Fact]
+    public async Task AbortedSessionAfterReviewedSendRetainsUncertaintyAndJoinsWithoutReplay()
+    {
+        var fixture = new Fixture();
+        fixture.Client.Send = _ => Task.FromException<string?>(new InvalidOperationException("private SDK error"));
+        using var root = fixture.Root();
+        var result = await fixture.Run(Token);
+        result.Outcome.Should().Be(ModelTurnOutcome.Unknown);
+        result.Answer.Should().BeNull();
+        fixture.Network.Sends.Should().Be(1);
+        fixture.Client.Stops.Should().Be(1);
+        fixture.Client.Disposals.Should().Be(1);
+        fixture.Runtime.IsQuiescent.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Foreign_sdk_session_cannot_send_under_the_original_host_identity()
     {
         var fixture = new Fixture();

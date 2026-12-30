@@ -472,6 +472,73 @@ public sealed partial class ModelTurnHostTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OrdinaryLocalAnswerWithOptionalQuestionsOutlivesPreparationOnlyWhilePrivateAccessIsCurrent(bool current)
+    {
+        using var fixture = new MetadataOperationFixture();
+        var f = fixture.F;
+        f.AfterRetain = () => f.Time.Now += TimeSpan.FromSeconds(4);
+        var transport = new ToolTransport(FinalAnswer)
+        {
+            AfterRequest = _ =>
+            {
+                f.Time.Now += TimeSpan.FromSeconds(13);
+                f.InspectOverride = current;
+            },
+        };
+        await using var loop = CreateLoop(f, transport);
+        var host = MetadataHost(f, loop);
+        await using var service = f.ConversationService(host, execution: host, interactions: f.Questions, metadataTool: fixture.Tool);
+
+        var submitted = await service.SubmitQueuedAsync(new(f.Session, null), "Original local question",
+            static () => true, Token, questionPresenter: NeverPresent);
+        var receipt = (await submitted.Completion.WaitAsync(Token)).RequireReceipt();
+
+        var sent = transport.Requests.Should().ContainSingle().Which;
+        sent.ClarificationAllowed.Should().BeTrue();
+        sent.Context.Tools.Should().Contain(tool => tool.Id == SessionMetadataTool.Id);
+        f.Time.CheckInTimers.Should().Be(1);
+        fixture.Presentations.Should().Be(0);
+        f.Questions.Snapshot.Questions.Should().BeEmpty();
+        receipt.Message.Outcome.Should().Be(current ? ModelTurnOutcome.Succeeded : ModelTurnOutcome.Denied,
+            "terminal reason: {0}", receipt.Message.Reason);
+        receipt.Message.Reason.Should().Be(current ? ModelTurnReason.None : ModelTurnReason.SessionNotAdmitted);
+        receipt.Message.AssistantResponse?.Body.Should().Be(current ? "The observed version is 1.0." : null);
+        host.IsQuiescent.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task OrdinaryLocalCheckInsDoNotRenewAnExpiredClarification()
+    {
+        using var fixture = new MetadataOperationFixture();
+        var f = fixture.F;
+        var transport = new ToolTransport(
+            """{"kind":"question","prompt":"Choose details","options":["Version","Runtime"],"callId":"ask_1"}""")
+        { AfterRequest = _ => f.Time.Now += TimeSpan.FromSeconds(17) };
+        await using var loop = CreateLoop(f, transport);
+        var host = MetadataHost(f, loop);
+        await using var service = f.ConversationService(host, execution: host, interactions: f.Questions, metadataTool: fixture.Tool);
+        var presentations = 0;
+
+        var submitted = await service.SubmitQueuedAsync(new(f.Session, null), "Original local question",
+            static () => true, Token, questionPresenter: (request, generation, spec, expiry, admitted, token) =>
+            {
+                presentations++;
+                return NeverPresent(request, generation, spec, expiry, admitted, token);
+            });
+        var receipt = (await submitted.Completion.WaitAsync(Token)).RequireReceipt();
+
+        f.Time.CheckInTimers.Should().Be(1);
+        presentations.Should().Be(0);
+        f.Questions.Snapshot.Questions.Should().BeEmpty();
+        receipt.Message.Outcome.Should().NotBe(ModelTurnOutcome.Succeeded);
+        receipt.Message.AssistantResponse.Should().BeNull();
+        transport.Requests.Should().ContainSingle();
+        host.IsQuiescent.Should().BeTrue();
+    }
+
+    [Theory]
     [InlineData(RequestOrigin.LocalUi, SessionPermissionLevel.ReviewAll, false)]
     [InlineData(RequestOrigin.ActivatedVoice, SessionPermissionLevel.ReviewAll, false)]
     [InlineData(RequestOrigin.LocalUi, SessionPermissionLevel.ModelReview, false)]

@@ -1440,9 +1440,9 @@
                   AutomationProperties.Name="Stop this answer">
                 <PathIcon Data="M 3,3 L 13,3 L 13,13 L 3,13 Z" />
               </Button>
-              <Button x:Name="SubmitMessage" Classes="icon composer-action" ToolTip.Tip="Send (Settings default)"
+              <Button x:Name="SubmitMessage" Classes="icon composer-action" ToolTip.Tip="Send to this conversation"
                   IsVisible="{Binding !IsDoneConversation}"
-                  IsEnabled="{Binding CanSubmitConversation}" AutomationProperties.Name="Send to this conversation using the Settings default">
+                  IsEnabled="{Binding CanSubmitConversation}" AutomationProperties.Name="Send to this conversation">
                 <PathIcon Data="M 1,1 L 15,8 L 1,15 L 3,8 Z" />
               </Button>
               <Button x:Name="SubmitOptions" Classes="icon composer-action" ToolTip.Tip="Send options: queue, or stop the running answer and send"

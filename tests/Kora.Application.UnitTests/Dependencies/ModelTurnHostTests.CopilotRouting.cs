@@ -267,6 +267,49 @@ public sealed partial class ModelTurnHostTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OrdinaryCopilotWithOptionalQuestionsRechecksAuthorityAfterSlowStartup(bool revoked)
+    {
+        using var f = new Fixture();
+        var transport = new CopilotToolTransport("success") { Replies = [FinalAnswer] };
+        var opened = false;
+        var runtime = new RoutingCopilotRuntime(transport)
+        {
+            AfterOpen = () =>
+            {
+                f.Time.AdvanceWithDeadline(TimeSpan.FromSeconds(17));
+                opened = true;
+            },
+        };
+        var host = f.CopilotProfiles(runtime, new(f, f.Time));
+        f.Time.AdditionalExpectedDeadline = ModelToolProtocol.Deadline;
+        var admission = new CopilotConversationAdmission((_, _) => opened && revoked ? null : Profile(ProviderService.Copilot));
+        await using var service = f.ConversationService(host, execution: host,
+            copilotToolAdmission: admission, interactions: f.Questions);
+
+        var queued = await service.SubmitQueuedAsync(new(f.Session, null), "Original hosted question",
+            static () => true, Token, questionPresenter: NeverPresent);
+        var receipt = (await queued.Completion.WaitAsync(Token)).RequireReceipt();
+
+        opened.Should().BeTrue();
+        if (revoked) { transport.Requests.Should().BeEmpty(); }
+        else
+        {
+            receipt.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded, "terminal reason: {0}", receipt.Message.Reason);
+            transport.Requests.Should().ContainSingle().Which.ClarificationAllowed.Should().BeTrue();
+        }
+        receipt.Message.AssistantResponse?.Body.Should().Be(revoked ? null : "The observed version is 1.0.",
+            "terminal reason: {0}", receipt.Message.Reason);
+        f.Audits.Count(item => string.Equals(item.ActionId, "model.copilot.transmission", StringComparison.Ordinal)
+            && item.Outcome == Kora.Core.Auditing.SecurityAuditOutcome.Succeeded).Should().Be(revoked ? 0 : 1);
+        f.Time.CheckInTimers.Should().Be(1);
+        f.Questions.Snapshot.Questions.Should().BeEmpty();
+        transport.Disposed.Should().BeTrue();
+        host.IsQuiescent.Should().BeTrue();
+    }
+
+    [Theory]
     [InlineData(RequestOrigin.LocalUi)]
     [InlineData(RequestOrigin.ActivatedVoice)]
     public async Task CopilotSettingsRoutingBindsOneOrdinaryClarificationAndResumesTheExactTurn(RequestOrigin origin)

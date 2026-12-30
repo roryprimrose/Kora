@@ -140,6 +140,7 @@ public sealed partial class SessionsConversationTests
 
     [Theory]
     [InlineData(true, true)]
+    [InlineData(true, false)]
     [InlineData(false, true)]
     [InlineData(false, false)]
     public async Task CopilotRpcFailureRetainsOneExactTerminalAndNeverReplaysOnRecovery(bool tools, bool opening)
@@ -152,6 +153,7 @@ public sealed partial class SessionsConversationTests
             var sdk = new CopilotSdkTurnRuntimeTests.Fixture(profile: CopilotCatalogue.Profile, time: f.Time);
             var failure = new Microsoft.Copilot.RemoteRpcException("private SDK text", -32603, null, null);
             if (opening) { sdk.Client.CreateFailure = failure; }
+            else if (tools) { CopilotSdkTurnRuntimeTests.UseResponsesSession(sdk, failAfterSend: true); }
             else { sdk.Client.Send = _ => Task.FromException<string?>(failure); }
             await using var runtime = sdk.Runtime;
             await using var composed = new Composition(f, copilot: runtime,
@@ -223,6 +225,51 @@ public sealed partial class SessionsConversationTests
                 f.Count("conversation_messages").Should().Be(1);
                 f.Count("host_questions").Should().Be(0);
                 WindowsSqliteConversationTests.AuditText(f).Should().NotContain("private SDK text");
+            }
+            finally { model.Close(); window.ClosePrivate(); }
+        });
+    }
+
+    [Fact]
+    public async Task CopilotResponsesChatUsesOneReviewedHttpRequestAndRetainsItsAnswer()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var sdk = new CopilotSdkTurnRuntimeTests.Fixture(profile: CopilotCatalogue.Profile, time: f.Time, permissions: f.Store);
+            CopilotSdkTurnRuntimeTests.RequireCatalogue(sdk);
+            CopilotSdkTurnRuntimeTests.UseResponsesSession(sdk, failAfterSend: false);
+            await using var runtime = sdk.Runtime;
+            await using var composed = new Composition(f, copilot: runtime, copilotToolAdmission: new SignedInConversation());
+            var model = composed.Model;
+            var window = new ChatTestWindow(model);
+            window.Show();
+            try
+            {
+                await model.RefreshAsync();
+                await model.SelectAsync(model.Sessions.Single());
+                await model.ReadConversationAsync();
+                model.ComposerBody = "a routine question";
+                ClickHostedAction(window.Chat, "SubmitMessage");
+                await window.Chat.Operation.WaitAsync(f.Token);
+                var stored = (await f.Store.ReadConversationPageAsync(f.Request.SessionId, null, 25, f.Token)).Messages.Single();
+                stored.Outcome.Should().Be(ModelTurnOutcome.Succeeded, model.ConversationStatus);
+                stored.Execution!.Selection.Provider.Should().Be(ModelProviderIdentity.Copilot);
+                stored.AssistantResponse!.Body.Should().Be("bounded-answer");
+                var task = await f.Store.ReadTaskAsync(f.Request.SessionId, stored.Request.TaskId, f.Token);
+                task!.Task.State.Should().Be(HostTaskState.Succeeded);
+                composed.Audit.Events.Where(item => item.ActionId is "model.copilot.transmission")
+                    .Select(item => item.Outcome).Should().Equal(Kora.Core.Auditing.SecurityAuditOutcome.Requested,
+                        Kora.Core.Auditing.SecurityAuditOutcome.Succeeded);
+                await model.ReadConversationAsync();
+                model.ConversationMessages.Should().ContainSingle().Which.Should().Be(stored);
+                model.CanResumePendingConversation.Should().BeFalse();
+                sdk.Network.Sends.Should().Be(3, "two catalogue reads and one reviewed Responses POST");
+                sdk.Client.Stops.Should().Be(1);
+                sdk.Client.Disposals.Should().Be(1);
+                runtime.IsQuiescent.Should().BeTrue();
             }
             finally { model.Close(); window.ClosePrivate(); }
         });

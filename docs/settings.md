@@ -201,7 +201,7 @@ There is no model/voice write authority or interval undo
 
 This preference applies only when an ordinary conversation turn dispatches, including its admitted read-only tools, for local and hosted (Copilot/Claude) requests.
 Pending work has no running schedule; running turns keep the interval they started with when you save a new default.
-Clarification turns and specialized source workflows keep their existing fixed limits.
+On-device and GitHub Copilot chat use check-ins even when the model can ask you a question. The question itself and requests about a specific reviewed source keep their existing time limits.
 
 ### Check-ins while a turn runs
 

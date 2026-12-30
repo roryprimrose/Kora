@@ -807,6 +807,7 @@ public sealed partial class ModelTurnHostTests : IDisposable
         internal long? Timestamp { get; set; }
         private TimerCallback? callback;
         private object? state;
+        private DateTimeOffset? deadlineAt;
         private TimerCallback? checkIn;
         internal int CheckInTimers { get; private set; }
         internal int SlowOnDeviceTimers { get; private set; }
@@ -828,10 +829,20 @@ public sealed partial class ModelTurnHostTests : IDisposable
             }
             this.callback = callback;
             this.state = state;
+            deadlineAt = Now + dueTime;
             new[] { ExpectedDeadline, AdditionalExpectedDeadline ?? ExpectedDeadline }.Should().Contain(dueTime);
             return new FakeTimer();
         }
         internal void FireDeadline() => callback!(state);
+        internal void AdvanceWithDeadline(TimeSpan elapsed)
+        {
+            Now += elapsed;
+            if (deadlineAt <= Now)
+            {
+                deadlineAt = null;
+                FireDeadline();
+            }
+        }
         internal void FireCheckIn() => checkIn!(null);
         private sealed class FakeTimer : ITimer
         {

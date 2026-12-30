@@ -172,8 +172,10 @@ the budget. Successful bounded clarification/observation/final regressions do
 not promise every maximum-length input or serial sequence fits
 ([charge owner](../src/Kora.Windows/Dependencies/WindowsOllamaToolTransport.cs),
 [physical-path regression](../tests/Kora.Windows.IntegrationTests/SessionsConversationTests.IndependentQuestions.cs)).
-Question-bearing ordinary turns retain their fixed context/provider limits and
-receive no ordinary check-ins; turn-owned permission waits pause those clocks
+An ordinary local turn uses check-ins even when it offers `ask_user`. Offering a
+question must not expire an unrelated final answer. A question still requires
+its original unexpired admission, and dedicated clarification requests keep
+their fixed limits. Turn-owned permission waits pause the turn clocks
 ([deadline contract](User_Configuration.md#delivered-future-ordinary-conversation-deadline)).
 
 Ordinary Claude InteractiveConversation uses the versioned hosted-history policy
@@ -197,7 +199,13 @@ every allowed answer length or call sequence fits
 
 The catalogue parser accepts typed optional `capabilities`, `context_length`,
 `embedding_length` and `runner` observations from current Ollama metadata.
-These observations cannot expand the host-owned tool set, establish a usable
+For ordinary interactive chat the complete policy and advertised tools can
+exceed a 4,096-token runner even for a short question. After checking the
+selected model's digest, Kora requests `options.num_ctx` of 8,192 tokens or
+the smaller positive `details.context_length` on that entry. An absent limit
+leaves the runtime default unchanged. The option is per request, not a saved
+preference. The final frame still counts against the same byte budgets.
+These observations cannot expand the host-owned tool set, guarantee a usable
 context envelope, select a runner or qualify a profile. Malformed, duplicate
 or unknown fields and changed model/runtime identities still fail closed.
 Turn-time and admission probes share SDK `GetVersionAsync` and

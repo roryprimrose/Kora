@@ -13,6 +13,10 @@ namespace Kora;
 
 internal sealed class ChatMessageActionConverter : IValueConverter
 {
+    public static IMultiValueConverter CanRetry { get; } = new FuncMultiValueConverter<object?, bool>(values =>
+        values.ToArray() is [ConversationMessage { RetryModel: not null } message, SessionsViewModel model, ..]
+            && model.CanRetryFailedMessage(message));
+
     /// <summary>Describes a message's outcome for its presenter: the message, then whether that view hides Activity.</summary>
     public static IMultiValueConverter Status { get; } = new FuncMultiValueConverter<object?, string>(values =>
     {
@@ -48,10 +52,6 @@ internal sealed class ChatMessageActionConverter : IValueConverter
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         value is ConversationMessage message && parameter switch
         {
-            "failed" => message.Request.Origin == RequestOrigin.LocalUi && message.Execution is not null
-                && message.Outcome is ModelTurnOutcome.Unavailable
-                or ModelTurnOutcome.AuthenticationRequired or ModelTurnOutcome.QuotaExceeded
-                or ModelTurnOutcome.DeniedEgress or ModelTurnOutcome.Denied,
             "expired" => IsExpired(message),
             "branch" => message.Request.Origin != RequestOrigin.Scheduled && message.Execution is not null
                 && message.Outcome is not (null or ModelTurnOutcome.Unknown),

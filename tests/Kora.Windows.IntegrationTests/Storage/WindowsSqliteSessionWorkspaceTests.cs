@@ -340,5 +340,7 @@ public sealed class WindowsSqliteSessionWorkspaceTests
         public bool CanInspect { get; set; } = true;
         public bool CanControl { get; set; } = true;
         public long ControlRevision { get; set; } = 1;
+        internal Func<bool>? ReviewApplicationExit { get; set; }
+        public bool CanReviewApplicationExit => ReviewApplicationExit?.Invoke() == true;
     }
 }

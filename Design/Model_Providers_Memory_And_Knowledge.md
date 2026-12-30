@@ -38,21 +38,17 @@ attestations and hosted deployment approvals remain unavailable.
 
 ## Product Decision
 
-### Explicit failed-request recovery with one local profile
+### Retry the latest failed prompt with the same model
 
-For the approved explicit model interaction and recovery outcome, one exact
-confirmed terminal failure can be reviewed with a deliberately selected complete
-advertised LOCAL tuple, then separately confirmed as a new attempt in the original
-conversation/channel. The original provider need not resolve; its retained identity
-remains source evidence, not authority for a fallback
-([host review](../src/Kora.Application/Hosting/SessionRequestCommandService.cs)).
-
-This host-owned operation joins the existing failed-source and request-only profile
-contracts. Source/task and profile/account/session authority are revalidated through
-dispatch; held queues, instruction review, expiry, physical cancellation joins and
-truthful Unavailable terminals remain authoritative. It changes no saved preference,
-original failure or unrelated composer text and enables no provider
-([complete native operation](../docs/sessions-window.md#review-a-confirmed-failure-with-an-alternate-local-profile)).
+The native [Retry action](../docs/sessions-window.md#retry-a-message-in-this-chat)
+uses the original model, effort and context option IDs and the account-bound
+model definition, not the current composer choice. Resolve a fresh catalogue
+snapshot and revalidate the same session policy and exact original binding
+through admission. Missing options, changed account or model definition refuse
+the attempt, never substitute or sign in. Model changes belong in the composer
+for new sends. No separate retry form, alternate-model recovery picker or
+preference write is involved. The separate typed request-review contracts
+remain unchanged; their confirmations do not authorize this native action.
 
 ### Implemented model-advised review of same-conversation history
 

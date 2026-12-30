@@ -265,13 +265,13 @@ internal sealed partial class SessionInteractionView : UserControl
             { answerModel.SelectedAnswerRecord = answerSource; }
             else if (args.Source is Button { Name: "ReviewRegisteredSettingSuggestion", DataContext: ConversationMessage })
             { chatReviewOwner = observedModel; }
-            else if (args.Source is Button { Name: "ReviewFailedRetry" or "ReviewExpiredOrdinary" or "ReadSelectedAnswer" or "TryOnDevice"
+            else if (args.Source is Button { Name: "ReviewExpiredOrdinary" or "ReadSelectedAnswer"
                     or "ReviewModelHistoryContext", DataContext: ConversationMessage messageSource } choice)
             {
                 args.Handled = true;
                 await Run(model => ReviewMessageAsync(model, messageSource, choice));
             }
-            else if (args.Source is Button { Name: "RetryConversationMessage" or "EditConversationMessage",
+            else if (args.Source is Button { Name: "RetryConversationMessage" or "EditConversationMessage" or "RetryFailedMessage",
                 DataContext: ConversationMessage retry, IsEffectivelyEnabled: true, IsEffectivelyVisible: true } action)
             {
                 args.Handled = true;
@@ -282,6 +282,11 @@ internal sealed partial class SessionInteractionView : UserControl
                     return;
                 }
                 var native = replyPresentation.Capture();
+                if (action.Name is "RetryFailedMessage")
+                {
+                    await Run(current => current.RetryFailedMessageAsync(retry, native));
+                    return;
+                }
                 await Run(current => current.ReviewNativeRetryAsync(retry, native));
                 if (native() && NativeRetrySummary.IsEffectivelyVisible) { NativeRetrySummary.Focus(); }
             }

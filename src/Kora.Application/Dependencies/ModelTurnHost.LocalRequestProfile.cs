@@ -56,24 +56,29 @@ public sealed partial class ModelTurnHost
             || !string.Equals(context.UserRequest, review.Body, StringComparison.Ordinal))
         { return new(new(ModelTurnOutcome.Denied, ModelTurnReason.HostAdmissionClosed)); }
         await review.ValidateAsync(token).ConfigureAwait(false);
-        if (review.Profile.Service == ProviderService.Local)
+        var admission = await AdmitExactProfileAsync(review.Profile, context, null, token).ConfigureAwait(false);
+        if (admission.Turn is { } turn && review.Profile.Service != ProviderService.Local)
+        { turn.RequestProfileReview = review; }
+        return admission;
+    }
+
+    internal async Task<ModelTurnAdmission> AdmitExactProfileAsync(ProviderProfileTuple profile, ModelContextEnvelope context,
+        Func<CancellationToken, ValueTask<bool>>? sourceCurrent, CancellationToken token)
+    {
+        if (profile.Service == ProviderService.Local)
         {
             return await AdmitConfiguredProfileAsync(ModelTurnChoice.Local, context, null, token,
-                localRequest: review.Profile).ConfigureAwait(false);
+                localRequest: profile).ConfigureAwait(false);
         }
         if (hostedReviews is null || context.ToolMode != ModelToolMode.None)
         { return new(new(ModelTurnOutcome.Unavailable, ModelTurnReason.GenerationNotEnabled)); }
-        HostedTurnAuthorization authorization = review.Profile.Service == ProviderService.Claude
-            ? hostedReviews.PrepareClaudeTurn(context, review.Profile)
-            : hostedReviews.PrepareTurn(context, review.Profile);
+        HostedTurnAuthorization authorization = profile.Service == ProviderService.Claude
+            ? hostedReviews.PrepareClaudeTurn(context, profile, sourceCurrent: sourceCurrent)
+            : hostedReviews.PrepareTurn(context, profile, sourceCurrent: sourceCurrent);
         Volatile.Write(ref authorization.Used, 1);
         var admission = await AdmitConfiguredProfileAsync(ModelTurnChoice.Hosted, context, null, token,
-            authorization, localRequest: review.Profile).ConfigureAwait(false);
-        if (admission.Turn is { } turn)
-        {
-            turn.RequestProfileReview = review;
-            turn.ValidateAnswerCommit = ct => RevalidateContinuationAsync(turn, ct);
-        }
+            authorization, localRequest: profile).ConfigureAwait(false);
+        if (admission.Turn is { } turn) { BindHostedAnswerCommit(turn, sourceCurrent); }
         return admission;
     }
 }

@@ -335,7 +335,7 @@ public sealed partial class SessionProviderProfileConfigurationService(
         }
     }
 
-    private static bool SameProfile(SessionProviderProfile expected, SessionProviderProfile current) =>
+    internal static bool SameProfile(SessionProviderProfile expected, SessionProviderProfile current) =>
         !expected.Held && !current.Held && expected.Session == current.Session && expected.Revision == current.Revision
         && expected.HostedProcessing == current.HostedProcessing
         && expected.Baseline == current.Baseline

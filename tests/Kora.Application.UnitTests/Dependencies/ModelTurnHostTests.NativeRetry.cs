@@ -27,6 +27,169 @@ public sealed partial class ModelTurnHostTests
     }
 
     [Theory]
+    [InlineData("current")]
+    [InlineData("changed-account")]
+    [InlineData("changed-model")]
+    [InlineData("changed-after-observation")]
+    [InlineData("no-catalogue")]
+    [InlineData("legacy")]
+    [InlineData("changed-policy")]
+    [InlineData("changed-after-capture")]
+    [InlineData("changed-options")]
+    [InlineData("manual")]
+    [InlineData("later")]
+    [InlineData("command")]
+    [InlineData("generation")]
+    [InlineData("effect")]
+    public async Task NativeRetryOfFailedTailRevalidatesTheExactAccountModelPolicyAndPath(string boundary)
+    {
+        using var f = NativeRetryFixture();
+        var host = f.ConfiguredProfiles();
+        await using var service = f.ConversationService(host, execution: host);
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        f.Adapter.Reply = new(ModelTurnOutcome.Unavailable, ModelProviderSelection.OllamaCandidate);
+        var original = await service.SubmitAsync(target, "failed question", static () => true, Token);
+        original.Message.RetryModel.Should().NotBeNull();
+        f.Adapter.Reply = new(ModelTurnOutcome.Succeeded, ModelProviderSelection.OllamaCandidate, new("second answer", null));
+        using var root = f.Root();
+        if (boundary is "later")
+        {
+            var queue = await service.ReadPendingConversationAsync(target, static () => true, Token);
+            await service.ResumePendingConversationAsync(target, queue.Revision, static () => true, Token);
+            await service.SubmitAsync(target, "later prompt", static () => true, Token);
+        }
+        if (boundary is "command")
+        {
+            f.NativeCommandEntries = [new(f.Request, f.Session.Generation, 1, original.Message.Sequence, f.Time.Now, f.Time.Now,
+                "version", KoraEntryRetention.Content, KoraEntryOutcome.Information, "Version", "later command")];
+        }
+        if (boundary is "generation") { target = new(f.Session = f.Session with { Generation = new(2) }, null); }
+        if (boundary is "effect")
+        {
+            var id = original.Message.Request.RequestId;
+            f.NativeSettlements[id] = f.NativeSettlements[id] with { Effects = ConversationAttemptEffects.ConsequentialDispatchObserved };
+        }
+        if (boundary is "changed-account")
+        {
+            f.ProfileCatalogue.Account = "other";
+            f.ProfileCatalogue.BindingVariant = "other-account";
+        }
+        if (boundary is "changed-model") { f.ProfileCatalogue.BindingVariant = "replaced-model"; }
+        if (boundary is "changed-after-observation")
+        { f.ProfileCatalogue.AfterObservation = () => f.ProfileCatalogue.BindingVariant = "replaced-model"; }
+        if (boundary is "legacy")
+        {
+            original = original with { Message = original.Message with { RetryModel = null } };
+            f.PendingRecords[original.Message.Request.RequestId] = original;
+            await service.Invoking(value => value.ReviewNativeRetryAsync(target, original.Message, static () => true, Token))
+                .Should().ThrowAsync<InvalidOperationException>().WithMessage("*original model was not recorded*");
+        }
+        else if (boundary is "no-catalogue")
+        {
+            await using var other = f.ConversationService(f.PolicyHost, execution: f.PolicyHost);
+            await other.Invoking(value => value.ReviewNativeRetryAsync(target, original.Message, static () => true, Token))
+                .Should().ThrowAsync<InvalidOperationException>().WithMessage("*original model*");
+        }
+        else if (boundary is "changed-account" or "changed-model" or "changed-after-observation" or "effect" or "later" or "command" or "generation")
+        {
+            await service.Invoking(value => value.ReviewNativeRetryAsync(target, original.Message, static () => true, Token))
+                .Should().ThrowAsync<InvalidOperationException>();
+        }
+        else
+        {
+            var review = await service.ReviewNativeRetryAsync(target, original.Message, static () => true, Token);
+            if (boundary is "manual")
+            {
+                var queue = await service.ReadPendingConversationAsync(target, static () => true, Token);
+                await service.SetManualDispatchHoldAsync(queue.DispatchControl!, ConversationDispatchHoldReason.OriginalUser,
+                    static () => true, Token);
+            }
+            if (boundary is "changed-policy") { f.SessionProfileRevision++; }
+            if (boundary is "changed-after-capture") { f.ProfileCatalogue.BindingVariant = "definition-changed"; }
+            if (boundary is "changed-options") { f.ProfileCatalogue.Reasoning = "new-option"; }
+            if (boundary is "current")
+            {
+                var result = await service.ConfirmNativeRetryAsync(review, Token);
+                result.Message.AssistantResponse!.Body.Should().Be("second answer");
+                f.Adapter.Profile.Should().Be(Profile());
+                f.Adapter.Calls.Should().Be(2);
+                f.NativeLinks.Should().ContainSingle();
+                return;
+            }
+            await service.Invoking(value => value.ConfirmNativeRetryAsync(review, Token)).Should().ThrowAsync<InvalidOperationException>();
+        }
+        f.Adapter.Calls.Should().Be(boundary is "later" ? 2 : 1);
+        f.NativeLinks.Should().BeEmpty();
+        f.PendingRecords[original.Message.Request.RequestId].Message.Should().Be(original.Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NativeRetryOfFailedHostedPromptRechecksFinalTransmissionAfterComposerSwitch(bool revoke)
+    {
+        using var f = NativeRetryFixture();
+        var runtime = new HostedRuntime { Reply = new(ModelTurnOutcome.QuotaExceeded) };
+        var host = f.CopilotProfiles(runtime, new(f, f.Time));
+        f.HostedProcessing = SessionHostedProcessingAuthorization.AllowEligibleHistory;
+        f.HostedHistoryPage = (_, _, _) => new(f.Session, 1, 1, [f.PendingRecords.Values.Single().Message], null);
+        await using var service = f.ConversationService(host, execution: host);
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        var failed = await service.SubmitAsync(target, "same hosted question", static () => true, Token);
+        failed.Message.Outcome.Should().Be(ModelTurnOutcome.QuotaExceeded);
+        f.SessionOverrides = new(ProviderService.Local);
+        f.SessionProfileRevision++;
+        using var root = f.Root();
+        var review = await service.ReviewNativeRetryAsync(target, failed.Message, static () => true, Token);
+        runtime.Reply = new(ModelTurnOutcome.Succeeded, "new hosted answer");
+        if (revoke)
+        {
+            runtime.BeforeTransmission = () => f.ProfileCatalogue.BindingVariant = "revoked";
+            await service.Invoking(value => value.ConfirmNativeRetryAsync(review, Token))
+                .Should().ThrowAsync<ConversationSubmissionUnconfirmedException>();
+            f.PendingRecords.Values.Should().NotContain(entry => entry.Message.AssistantResponse != null);
+            host.IsQuiescent.Should().BeTrue();
+        }
+        else
+        {
+            var receipt = await service.ConfirmNativeRetryAsync(review, Token);
+            receipt.Message.AssistantResponse!.Body.Should().Be("new hosted answer");
+        }
+        runtime.Transmissions.Should().Be(revoke ? 1 : 2);
+        runtime.Sends.Should().OnlyContain(item => item.Profile == Profile(ProviderService.Copilot));
+        f.Adapter.Calls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task NativeRetryOfFailedClaudePromptMeasuresAndSendsWithTheSameHostedProfile()
+    {
+        using var f = NativeRetryFixture();
+        var runtime = new ClaudeRuntime();
+        var host = f.ClaudeProfiles(runtime, new(f, f.Time));
+        f.HostedProcessing = SessionHostedProcessingAuthorization.AllowEligibleHistory;
+        var model = (await f.ProfileCatalogue.ObserveAsync(Token)).For(ProviderService.Claude).Models.Single();
+        var original = SeedFailedRetry(f);
+        var execution = original.Execution! with { Selection = model.Selection };
+        var failed = original with
+        {
+            Execution = execution,
+            RetryModel = new(model.Id, model.Reasoning.Single().Id, model.Context.Single().Id, model.Binding),
+        };
+        f.PendingRecords[failed.Request.RequestId] = f.PendingRecords[failed.Request.RequestId] with { Message = failed };
+        f.NativeSettlements[failed.Request.RequestId] = new(execution, failed.Generation, new(3), Guid.NewGuid(),
+            ConversationAttemptEffects.NoConsequentialDispatch);
+        f.SessionOverrides = new(ProviderService.Local);
+        await using var service = f.ConversationService(host, execution: host);
+        using var root = f.Root();
+        var review = await service.ReviewNativeRetryAsync(new(f.Session, null), failed, static () => true, Token);
+        var result = await service.ConfirmNativeRetryAsync(review, Token);
+        result.Message.AssistantResponse!.Body.Should().Be("genuine Claude answer");
+        runtime.Sends.Should().ContainSingle().Which.Profile.Should().Be(Profile(ProviderService.Claude));
+        runtime.Context!.ToolMode.Should().Be(ModelToolMode.None);
+        f.Adapter.Calls.Should().Be(0);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task OrdinaryLocalContinuationUsesEarlierUserAndAssistantTextAfterASessionModelChange(bool localAnswer)
@@ -967,6 +1130,7 @@ public sealed partial class ModelTurnHostTests
         internal Action? BeforeNativeKoraRead { get; set; }
         public bool SupportsConversationRetry => NativeRetryAvailability?.Invoke() ?? NativeRetrySupported;
         internal List<ConversationRetryLink> NativeLinks { get; } = [];
+        internal ImmutableArray<KoraConversationEntry> NativeCommandEntries { get; set; } = [];
         internal Dictionary<HostId<RequestIdentity>, ConversationAttemptSettlement> NativeSettlements { get; } = [];
         internal Func<ConversationPathSnapshot, ConversationPathSnapshot>? NativePathProjection { get; set; }
         private readonly Guid nativeRun = Guid.NewGuid();
@@ -977,7 +1141,7 @@ public sealed partial class ModelTurnHostTests
             var messages = PendingRecords.Values.Select(item => ConversationMessageReference.From(item.Message))
                 .OrderBy(item => item.Sequence).ToImmutableArray();
             var path = new ConversationPathSnapshot(new(session, Session.Generation, messages.Length,
-                messages.Sum(item => item.Revision), NativeLinks.Count, 0), messages, [.. NativeLinks]);
+                messages.Sum(item => item.Revision), NativeLinks.Count, NativeCommandEntries.Length), messages, [.. NativeLinks]);
             return ValueTask.FromResult(NativePathProjection?.Invoke(path) ?? path);
         }
 
@@ -988,7 +1152,7 @@ public sealed partial class ModelTurnHostTests
         public ValueTask<ImmutableArray<KoraConversationEntry>> ReadKoraEntriesAsync(HostId<SessionIdentity> session, CancellationToken token)
         {
             BeforeNativeKoraRead?.Invoke();
-            return ValueTask.FromResult(ImmutableArray<KoraConversationEntry>.Empty);
+            return ValueTask.FromResult(NativeCommandEntries);
         }
 
         public async ValueTask<ConversationSubmissionReceipt> CompleteSettledConversationExecutionAsync(HostRequest request,
@@ -997,6 +1161,11 @@ public sealed partial class ModelTurnHostTests
             var source = ReadPendingRecord(request);
             proof.Require(source.Message.Execution!, source.Message.Generation, source.Task.Revision);
             var receipt = await CompleteConversationExecutionAsync(request, result, admitted, token);
+            if (receipt.Message.IsConfirmedFailure && proof.Effects == ConversationAttemptEffects.NoConsequentialDispatch)
+            {
+                receipt = receipt with { Message = receipt.Message with { RetryModel = proof.RetryModel } };
+                PendingRecords[request.RequestId] = receipt;
+            }
             NativeSettlements.Add(request.RequestId, new(result.Provenance!, source.Message.Generation, receipt.Task.Revision, nativeRun, proof.Effects));
             return receipt;
         }

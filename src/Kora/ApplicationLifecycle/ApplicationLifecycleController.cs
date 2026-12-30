@@ -173,17 +173,22 @@ internal sealed class ApplicationLifecycleController : IDisposable
         bool Current() => !disposed && admitted();
         try
         {
-            finite = await queue.ReviewApplicationLifecycleAsync(origin, Current, exit, deadline.Token);
+            finite = await queue.ReviewApplicationLifecycleAsync(origin, Current, deadline.Token);
             review = await conversations.ReviewApplicationLifecycleAsync(operation, origin,
                 () => Current() && queue.IsApplicationLifecycleCurrent(finite), deadline.Token);
             bool ReviewCurrent() => Current() && conversations.IsApplicationLifecycleCurrent(review)
                 && queue.IsApplicationLifecycleCurrent(finite);
             var finiteWork = finite.Queues.SelectMany(item => item.Entries)
                 .Where(item => item.State is SessionQueueState.Pending or SessionQueueState.Running).ToArray();
-            // Exit shows nothing, so hidden conversations don't stop it from stopping their work.
-            if (!exit && main.IsPrivacyPresentationHeld && (review.Work.Length != 0 || finiteWork.Length != 0))
+            if (main.IsPrivacyPresentationHeld && (review.Work.Length != 0 || finiteWork.Length != 0))
             {
                 main.ReportHostInteractionFailure($"Some requests are still running, but {AssistantNameDisplay.Current.Name} can't show them for you to review right now, so nothing was stopped. Try again once your PC is unlocked and you're not in a call.");
+                // Exit treats this as a permanent refusal, so it neither retries nor closes past hidden work.
+                if (exit)
+                {
+                    throw new ApplicationLifecycleRefusedException(ApplicationLifecycleRefusal.PrivateReviewRequired,
+                        "Submitted work requires its original private review. No work was stopped.");
+                }
                 return null;
             }
             if (operation == ApplicationLifecycleOperation.DebugHandoff && (review.Work.Length != 0 || finiteWork.Length != 0))

@@ -344,6 +344,9 @@ public sealed partial class SessionConversationService(
                             ? turns is ModelTurnHost scheduledHost
                                 ? await scheduledHost.AdmitScheduled(scheduled, context, hostedSourceCurrent, token).ConfigureAwait(false)
                                 : new ModelTurnAdmission(new(ModelTurnOutcome.Unavailable, ModelTurnReason.GenerationNotEnabled))
+                            : pending?.NativeRetry is { SameModel: true } replacement
+                            ? await ((ModelTurnHost)turns).AdmitExactProfileAsync(replacement.Provider.Profile!, context,
+                                hostedSourceCurrent, token).ConfigureAwait(false)
                             : localRequestProfile is not null
                             ? turns is ModelTurnHost localHost
                                 ? await localHost.AdmitLocalRequestProfileAsync(localRequestProfile, context, token).ConfigureAwait(false)
@@ -428,7 +431,7 @@ public sealed partial class SessionConversationService(
                         var waitReason = pending is null ? ModelTurnReason.None
                             : await AwaitPendingDispatchAsync(pending, retained, context, Live, token).ConfigureAwait(false);
                         await using var attemptResources = waitReason == ModelTurnReason.None && turns is ModelTurnHost resourceHost
-                            ? new ConversationAttemptResources(resourceHost, admission.Turn) : null;
+                            ? new ConversationAttemptResources(resourceHost, admission.Turn, pending?.OrdinaryPrompt == true) : null;
                         var mcp = waitReason == ModelTurnReason.None
                             && admission.Turn.Context.Constraints?.Version == 3
                             && admission.Turn.Context.Tools.Any(tool => string.Equals(tool.Id,

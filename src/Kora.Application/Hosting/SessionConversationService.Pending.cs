@@ -23,8 +23,13 @@ public sealed partial class SessionConversationService
         internal TaskCompletionSource RunningRegistered = NewSignal();
         internal long Revision;
         internal long ControlRevision = controlRevision;
-        internal bool Paused;
+        internal bool Paused
+        {
+            get;
+            set { field = value; FailedPromptPause = null; }
+        }
         internal HostRequest? UnconfirmedPause;
+        internal HostRequest? FailedPromptPause;
         internal bool PendingClearHeld;
         internal bool MarkDoneHeld;
         internal ConversationDispatchHoldReason ManualHoldReason;
@@ -46,6 +51,7 @@ public sealed partial class SessionConversationService
         internal ConversationContinuation? Continuation { get; init; }
         internal FreshOrdinaryIntent? Fresh { get; } = fresh;
         internal bool BareOrdinaryText;
+        internal bool OrdinaryPrompt { get; init; }
         internal SessionPermissionPolicy? ReadbackPermission;
         internal SessionWorkspaceEntry Target { get; } = target;
         internal IReadOnlyList<HostRequest> Predecessors { get; } = predecessors;
@@ -129,6 +135,8 @@ public sealed partial class SessionConversationService
             {
                 ObjectDisposedException.ThrowIf(pendingClosed, this);
                 RequireConversationDispatchOpen(target.Authority.SessionId);
+                if (retry?.Dispatch is { } reviewed && Snapshot(target.Authority.SessionId, lane).DispatchControl != reviewed)
+                { throw new RetryDispatchChangedException(); }
                 if (continuation is not null && (ContinuationStore is null || origin != RequestOrigin.LocalUi
                     || !continuation.IsDistinct(body) || !ContinuationCurrent(target, lane, continuation)))
                 { throw new InvalidOperationException("The independent request or earlier work changed before submission."); }
@@ -138,7 +146,9 @@ public sealed partial class SessionConversationService
                 pending = new(target, lane.Entries.Where(item => item.Retained is not null)
                     .Select(item => item.Retained!.Message.Request).ToArray(), accepted, retry, fresh)
                 { Output = taskOutput, ReadbackPermission = readbackPermission, QuestionPresenter = questionPresenter,
-                    NativeRetry = nativeRetry, Continuation = continuation };
+                    NativeRetry = nativeRetry, Continuation = continuation,
+                    OrdinaryPrompt = origin == RequestOrigin.LocalUi && taskOutput is null
+                        && (nativeRetry is not null || validateSource is null && continuation is null) };
                 // At most one entry dispatches at a time; Stop and send places the new prompt directly behind it.
                 stopTarget = mode == PromptSubmissionMode.StopAndSend
                     ? lane.Entries.Find(item => item.Phase == ConversationPendingPhase.Dispatching) : null;
@@ -239,8 +249,14 @@ public sealed partial class SessionConversationService
                 var outcome = completion.Receipt?.Message.Outcome;
                 if (!lane.Paused && outcome == ModelTurnOutcome.Unknown)
                 { lane.UnconfirmedPause = completion.Receipt!.Message.Request; }
-                lane.Paused |= pending.Retained is not null && outcome != ModelTurnOutcome.Succeeded
-                    && !(pending.Superseded && outcome == ModelTurnOutcome.Cancelled);
+                if (pending.Retained is not null && outcome != ModelTurnOutcome.Succeeded
+                    && !(pending.Superseded && outcome == ModelTurnOutcome.Cancelled))
+                {
+                    var wasPaused = lane.Paused;
+                    lane.Paused = true;
+                    if (!wasPaused && completion.Receipt?.Message is { RetryModel: not null } failed)
+                    { lane.FailedPromptPause = failed.Request; }
+                }
                 lane.Pulse();
                 if (!pending.Accepted.Task.IsCompleted)
                 {

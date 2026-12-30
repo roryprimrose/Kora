@@ -119,6 +119,8 @@ public sealed partial class WindowsSqliteHostInteractionStore
                 SubmittedContext = result.SubmittedContext,
                 ResourceLineage = result.ResourceLineage,
             };
+            if (message.IsConfirmedFailure && proof is { Effects: ConversationAttemptEffects.NoConsequentialDispatch, RetryModel: { } model })
+            { message = message with { RetryModel = model }; }
             message.Validate();
             var completed = intent.Next(message.ExpectedTaskState);
             ConversationAttemptSettlement? settlement = null;

@@ -3,6 +3,13 @@
 ## Native history retry boundaries
 
 Retry is fresh native original-user intent, not historical execution authority.
+The optional retry choice on an ordinary, settled, nonconsequential failed
+native message holds only model and option IDs and the existing opaque
+account-bound model digest. It lives and expires with that private message,
+not in logs, credentials, permissions or grants. Missing metadata stays absent
+on prior records. Only the current failed tail with no later command can use
+the one-click same-model route. It has no tool access; session policy, exact
+provider resolution, current admission and hosted transmission checks still apply.
 Retry uses the original body; Edit uses the exact separately reviewed replacement.
 Both validate the original record and active cutoff in the consolidated transaction,
 compare message/path/Kora-entry heads and retain one new intent plus immutable

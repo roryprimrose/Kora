@@ -2,6 +2,7 @@ using Kora.Application.Communication;
 using Kora.Application.Voice;
 using Kora.Core.Auditing;
 using Kora.Core.Authorization;
+using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -604,6 +605,17 @@ public sealed class ProviderProfileConfigurationService(
     }
 
     // The turn consumer observes again; settings snapshots are never dispatch or account authority.
+    internal async Task<ProviderProfileTuple> CaptureRetryAsync(ProviderService service, ConversationRetryModel original,
+        CancellationToken token)
+    {
+        var current = (await catalogue.ObserveAsync(token).ConfigureAwait(false)).For(service);
+        token.ThrowIfCancellationRequested();
+        return current.Account is { } account
+            && ProviderProfileRules.Capture(new(service, account, current.Revision, original.Model, original.Reasoning,
+                original.Context, original.Binding), current, time.GetUtcNow()) is { } captured
+            ? captured : throw new InvalidOperationException("The original account, model or options are unavailable.");
+    }
+
     internal Task<(ProviderProfileTuple? Tuple, ModelProviderSelection? Selection, Func<bool> Current, ProviderModelBinding? Binding)> ResolveTurnAsync(
         Func<bool> eligible, SessionProviderProfile profile, CancellationToken token,
         ProviderService? reviewedService = null, ProviderProfileTuple? localRequest = null,

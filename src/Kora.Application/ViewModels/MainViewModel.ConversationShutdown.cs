@@ -52,6 +52,11 @@ public sealed partial class MainViewModel
         internal bool Joined { get; set; }
         // No stop was accepted; nothing was joined here, so host shutdown owns cancelling and joining the work.
         internal bool HostShutdownOwnsWork { get; set; }
+        // Exit started while conversations are hidden may close only past retired input and empty work.
+        internal bool Quarantined { get; init; }
+        // Exit stopped without closing; a late attempt can no longer accept a stop.
+        internal bool Refused { get; set; }
+        internal bool Admitted => !HostShutdownOwnsWork && !Refused;
         // Monotonic timestamp of Exit's stop work; later attempts and retries never move the limit.
         internal long StopStarted { get; } = stopStarted;
         internal int Attempts { get; set; }
@@ -59,7 +64,7 @@ public sealed partial class MainViewModel
     }
 
     // Explicit Exit keeps preparing its stop until requests can be stopped or the time limit passes.
-    // Only loss of the exit request's own authority ends it without closing.
+    // Loss of the exit request's own authority, or hidden work it may not control, ends it without closing.
     private async Task<bool> PrepareExitSubmittedWorkAsync(ExitSubmittedWork work, Func<bool> current, ExitAttemptEvidence evidence)
     {
         evidence.Phase = ExitPhase.SubmittedWorkPreparation;
@@ -77,11 +82,12 @@ public sealed partial class MainViewModel
             string? failure = null;
             try
             {
-                // Once host shutdown owns the work, a late attempt can no longer accept a stop.
+                // Once Exit has refused or host shutdown owns the work, a late attempt can no longer accept a stop.
                 var preparing = prepare(ApplicationLifecycleOperation.Exit, origin,
-                    () => !work.HostShutdownOwnsWork && ReferenceEquals(submittedWorkShutdown, prepare) && current());
+                    () => work.Admitted && ReferenceEquals(submittedWorkShutdown, prepare) && current());
                 if (!preparing.IsCompleted && !await CompletesBeforeExitStopLimitAsync(work, preparing))
                 {
+                    if (work.Quarantined) { return RefuseQuarantinedExitStop(work, evidence, ExitPhase.SubmittedWorkPreparation, preparing); }
                     HandExitStopToHostShutdown(work, ExitPhase.SubmittedWorkPreparation, preparing);
                     return true;
                 }
@@ -91,14 +97,48 @@ public sealed partial class MainViewModel
                     work.Attempt = prepared;
                     return true;
                 }
+                if (work.Quarantined) { return RefuseExitStop(work, evidence, null); }
+            }
+            catch (ApplicationLifecycleRefusedException refused) when (refused.Reason == ApplicationLifecycleRefusal.PrivateReviewRequired)
+            {
+                return RefuseExitStop(work, evidence, refused);
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
+                if (work.Quarantined) { return RefuseExitStop(work, evidence, exception); }
                 failure = exception.GetType().Name;
             }
             if (!await RetryExitStopAsync(work, ExitPhase.SubmittedWorkPreparation, failure, delay)) { return true; }
             delay = Min(delay * 2, ExitRetryLongestDelay);
         }
+    }
+
+    // Exit refused before any stop was accepted, so nothing was stopped and no failure leads host shutdown to stop hidden work.
+    private bool RefuseExitStop(ExitSubmittedWork work, ExitAttemptEvidence evidence, Exception? failure)
+    {
+        work.Refused = true;
+        if (failure is null or ApplicationLifecycleRefusedException { Reason: ApplicationLifecycleRefusal.PrivateReviewRequired })
+        {
+            const string detail = "The requests review did not confirm that closing can continue. Review the current closing notice.";
+            evidence.Reject(failure is null ? ExitReason.OwnerNotConfirmed : ExitReason.SubmittedWorkPrivateReview, detail);
+            ShowInformation($"{AssistantName} didn't close.", detail);
+        }
+        else
+        {
+            evidence.Fail(failure, reason: failure is ApplicationLifecycleRefusedException refused
+                ? SubmittedWorkRefusals[(int)refused.Reason] : ExitReason.OperationFailed);
+            ReportApplicationShutdownFailure(failure);
+        }
+        return false;
+    }
+
+    // A hidden-conversation attempt still running at the limit is refused; it only releases what it holds when it ends.
+    private bool RefuseQuarantinedExitStop(ExitSubmittedWork work, ExitAttemptEvidence evidence, ExitPhase phase, Task late)
+    {
+        ExitStopAttemptOutlastedLimit(logger, phase, work.Attempts + 1);
+        var refused = RefuseExitStop(work, evidence, null);
+        _ = ObserveLateExitStopAsync(late);
+        return refused;
     }
 
     // Returns false once the time limit has passed and host shutdown takes over the remaining work.
@@ -178,6 +218,7 @@ public sealed partial class MainViewModel
                     if (!joining.IsCompleted && !stopping.StopAccepted
                         && !await CompletesBeforeExitStopLimitAsync(work, joining) && !stopping.StopAccepted)
                     {
+                        if (work.Quarantined) { return RefuseQuarantinedExitStop(work, evidence, ExitPhase.SubmittedWorkJoin, joining); }
                         HandExitStopToHostShutdown(work, ExitPhase.SubmittedWorkJoin, joining);
                         return true;
                     }
@@ -188,8 +229,10 @@ public sealed partial class MainViewModel
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
+                if (work.Quarantined) { return RefuseExitStop(work, evidence, exception); }
                 failure = exception.GetType().Name;
             }
+            if (work.Quarantined) { return RefuseExitStop(work, evidence, null); }
             stopping.Dispose();
             work.Attempt = null;
             if (!await RetryExitStopAsync(work, ExitPhase.SubmittedWorkJoin, failure, delay)) { return true; }

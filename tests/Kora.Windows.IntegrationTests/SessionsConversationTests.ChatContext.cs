@@ -290,7 +290,7 @@ public sealed partial class SessionsConversationTests
     }
 
     [Fact]
-    public async Task ChatFailureOffersANewAttemptButNotExpiredTextOrAnImplicitSend()
+    public async Task FailureWithoutACapturedProfileOffersNeitherRetryNorExpiredTextOrAnImplicitSend()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -311,16 +311,14 @@ public sealed partial class SessionsConversationTests
             window.Show();
             try
             {
-                await ClickMessageAction(chat, "ReviewFailedRetry", failed);
-                model.CanConfirmFailedRetry.Should().BeTrue(model.ConversationStatus);
-                model.FailedRetryReviewText.Should().Contain(failed.Body);
+                failed.RetryModel.Should().BeNull();
+                chat.UpdateLayout();
                 chat.GetVisualDescendants().OfType<Button>().Should().NotContain(button =>
-                    string.Equals(button.Name, "ReviewExpiredOrdinary", StringComparison.Ordinal) && button.IsEffectivelyVisible);
-                var stale = model.CaptureFailedRetryDecision();
+                    (button.Name == "ReviewExpiredOrdinary" || button.Name == "RetryConversationMessage"
+                        || button.Name == "RetryFailedMessage") && button.IsEffectivelyVisible);
                 window.Hide();
                 window.Show();
-                await stale();
-                model.CanConfirmFailedRetry.Should().BeFalse();
+                await model.RetryFailedMessageAsync(failed, static () => true);
                 model.ComposerBody.Should().Be("independent unsent question");
                 adapter.Calls.Should().Be(1);
                 f.Count("conversation_messages").Should().Be(1);
@@ -360,7 +358,7 @@ public sealed partial class SessionsConversationTests
                 model.ExpiredOrdinaryReviewText.Should().Contain(message.Body);
                 chat.GetVisualDescendants().OfType<Button>().Should().NotContain(button =>
                     ReferenceEquals(button.DataContext, message) && button.IsEffectivelyVisible
-                    && (string.Equals(button.Name, "ReviewFailedRetry", StringComparison.Ordinal)
+                    && (string.Equals(button.Name, "RetryFailedMessage", StringComparison.Ordinal)
                         || string.Equals(button.Name, "RetryConversationMessage", StringComparison.Ordinal)));
                 model.ComposerBody = "different message";
                 chat.FindControl<Button>("ConfirmExpiredOrdinary")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

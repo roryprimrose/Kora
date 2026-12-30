@@ -401,6 +401,7 @@
             IsVisible="{Binding Converter={StaticResource MessageAction}, ConverterParameter=branch}"
             IsEnabled="{Binding $parent[UserControl].DataContext.CanReviewNativeRetry}">
           <Button Name="RetryConversationMessage" Classes="link" Content="Retry"
+              IsVisible="{Binding !IsConfirmedFailure}"
               AutomationProperties.Name="Review retrying this message with the current model" />
           <Button Name="EditConversationMessage" Classes="link" Content="Edit"
               AutomationProperties.Name="Edit this message and review before sending" />
@@ -448,12 +449,20 @@
         </TextBlock>
         <local:ClarificationExchangeView Workspace="{Binding $parent[UserControl].DataContext}" />
         <WrapPanel Classes="message-actions">
-          <Button Name="ReviewFailedRetry" Content="Try this request again..."
-              IsVisible="{Binding Converter={StaticResource MessageAction}, ConverterParameter=failed}"
-              IsEnabled="{Binding $parent[UserControl].DataContext.CanCompose}" />
-          <Button Name="TryOnDevice" Content="Try a different on-device model..."
-              IsVisible="{Binding Converter={StaticResource MessageAction}, ConverterParameter=failed}"
-              IsEnabled="{Binding $parent[UserControl].DataContext.CanInspectProviders}" />
+          <Button Name="RetryFailedMessage" Content="Retry"
+              AutomationProperties.Name="Retry this message with the same model"
+              IsEnabled="{Binding $parent[UserControl].DataContext.CanReviewNativeRetry}">
+            <Button.IsVisible>
+              <MultiBinding Converter="{x:Static local:ChatMessageActionConverter.CanRetry}">
+                <Binding />
+                <Binding Path="$parent[UserControl].DataContext" />
+                <Binding Path="$parent[UserControl].DataContext.ConversationUpdates" />
+                <Binding Path="$parent[UserControl].DataContext.ConversationMessages" />
+                <Binding Path="$parent[UserControl].DataContext.KoraEntries" />
+                <Binding Path="$parent[UserControl].DataContext.PendingConversationStatus" />
+              </MultiBinding>
+            </Button.IsVisible>
+          </Button>
           <Button Name="ReviewExpiredOrdinary" Content="Send expired text as a new request..."
               IsVisible="{Binding Converter={StaticResource MessageAction}, ConverterParameter=expired}"
               IsEnabled="{Binding $parent[UserControl].DataContext.CanCompose}" />
@@ -1106,7 +1115,7 @@
           </StackPanel>
           <ContentControl x:Name="ChatMemoryHost" IsVisible="False" />
           <StackPanel x:Name="RequestModelPanel" IsVisible="False" Spacing="4">
-            <TextBlock x:Name="RequestModelTitle" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Text="Use a model for this message only" FontWeight="SemiBold" TextWrapping="Wrap" />
             <WrapPanel>
               <ComboBox x:Name="RequestProfileService" ItemsSource="{Binding RequestProfileServices}"
                   SelectedItem="{Binding RequestProfileService, Mode=TwoWay}" AutomationProperties.Name="Service for this message" />
@@ -1120,7 +1129,6 @@
             <TextBlock Text="{Binding LocalRequestProfileText}" TextWrapping="Wrap" />
             <WrapPanel>
               <Button x:Name="ReviewLocalRequestProfile" Content="Review message" IsEnabled="{Binding CanReviewLocalRequestProfile}" />
-              <Button x:Name="ReviewFailedLocalProfile" Content="Review new attempt" IsEnabled="{Binding CanReviewFailedLocalProfile}" />
               <Button x:Name="ConfirmLocalRequestProfile" Content="Send this request" IsVisible="{Binding CanConfirmLocalRequestProfile}" />
               <Button x:Name="CancelLocalRequestProfile" Content="Cancel" />
             </WrapPanel>
@@ -1169,13 +1177,6 @@
               </Button>
               <Button x:Name="SubmitInstruction" Content="Send on this device" IsVisible="{Binding CanSubmitInstruction}" />
               <Button x:Name="ClearInstruction" Content="Cancel" />
-            </WrapPanel>
-          </StackPanel>
-          <StackPanel IsVisible="{Binding CanConfirmFailedRetry}" Spacing="4">
-            <TextBlock x:Name="FailedRetryReview" Text="{Binding FailedRetryReviewText}" TextWrapping="Wrap" Focusable="True" />
-            <WrapPanel>
-              <Button x:Name="ConfirmFailedRetry" Content="Try again" IsEnabled="{Binding CanConfirmFailedRetry}" />
-              <Button x:Name="CancelFailedRetry" Content="Cancel" />
             </WrapPanel>
           </StackPanel>
           <StackPanel IsVisible="{Binding CanConfirmExpiredOrdinary}" Spacing="4">

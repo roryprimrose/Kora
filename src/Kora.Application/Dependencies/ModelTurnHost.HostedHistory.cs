@@ -9,7 +9,7 @@ public sealed partial class ModelTurnHost
 {
     internal async Task<ClaudeHistoryInputBudget> PrepareClaudeHistoryInputBudgetAsync(
         ModelContextEnvelope context, Func<ModelTurn?> admittedTurn, CancellationToken token,
-        Hosting.ScheduledConversation? scheduled = null)
+        Hosting.ScheduledConversation? scheduled = null, ProviderProfileTuple? retryProfile = null)
     {
         var issuer = HostActivity.RequireCurrent();
         var control = access.ControlRevision;
@@ -21,7 +21,7 @@ public sealed partial class ModelTurnHost
         var session = await sessionProfiles.ReadProviderProfile(context.Request.SessionId, token).ConfigureAwait(false);
         if (session.Held || !session.Session.IsActive || session.Session.SessionId != context.Request.SessionId || !Live())
         { throw new InvalidOperationException("The Claude history preparation session is unavailable."); }
-        var resolved = await providerProfileConfiguration.ResolveTurnAsync(Live, session, token, scheduled: scheduled).ConfigureAwait(false);
+        var resolved = await providerProfileConfiguration.ResolveTurnAsync(Live, session, token, localRequest: retryProfile, scheduled: scheduled).ConfigureAwait(false);
         if (resolved.Tuple is not { Service: ProviderService.Claude } profile
             || resolved.Selection is not { } selection || !resolved.Current())
         { throw new InvalidOperationException("The exact Claude history preparation profile is unavailable."); }

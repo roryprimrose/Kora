@@ -476,7 +476,20 @@ expansion does not add model availability or permissions.
 
 ## Retry a message in this chat
 
-Choose **Retry** below your message to send the same text again. To change it,
+If the latest message failed, choose **Retry** beside the failure to send it
+once with the **original model and options**. There's no extra retry confirmation.
+If the original model was online, the retry goes online too, even if you've
+since selected an on-device model. The usual permission and sending checks
+still apply. Retry leaves the message box and its model choice unchanged.
+
+To use a different model, choose it in the message box and send a new message.
+Kora won't substitute a different model if the original is unavailable.
+Retry isn't offered if Kora can't confirm the failed attempt, its original
+model or that its work stopped safely. It won't resume other waiting messages
+or a manual pause. Check waiting messages before choosing **Resume after a problem**
+or **Resume sending**: they may start, but the failed message won't repeat.
+
+For an answered message, choose **Retry** to review a replacement. To change it,
 choose **Edit**, change the text in the separate box and choose **Review changes**.
 Check the message, current model, earlier context and number of later messages.
 Choose **Retry message** or **Send edited message** to make one new attempt.
@@ -518,53 +531,6 @@ App and session model settings stay unchanged; the next message uses the normal
 settings. Existing provider, privacy and sending checks still apply. The command
 does not refresh providers, sign in, enable an unavailable model, or change an
 on-device-only session to online processing. See [request-only commands](commands.md#choose-a-model-for-one-unsent-message).
-
-## Review a failed request for a new attempt
-
-With the conversation open, select the exact failed USER request and choose
-**Try selected failed request again...**. Review its complete
-immutable input, recorded original provider, terminal task/message revisions,
-original conversation/channel, current account/profile and review expiry.
-**Decline failed-request review** changes neither history nor unsent input.
-**Try again** consumes that review once and uses ordinary
-new-request admission; it never resets or replays the original task.
-
-A held queue still requires its existing separate explicit **Resume** control.
-FIFO, queue bounds, original expiry, cancellation and physical resource joins
-are unchanged. Hosted requests are sent automatically against the current
-provider authority. Changing source, provider/profile/account, session, privacy or
-authority requires fresh review or refusal, never a provider fallback.
-
-Legacy/pre-dispatch failures without a recorded original provider are explicitly
-unavailable for retry. Successful, cancelled, timed-out, uncertain or still-active
-work is not a confirmed failed source. No provider is inferred from error text,
-history or current defaults. Review/decline never overwrites unsent input or
-saves it to disk, and no tools/effects are replayed automatically.
-Retained voice content also cannot acquire fresh activated-voice authority from
-a native button: a retry review needs current admission of the original channel.
-
-## Review a confirmed failure with an alternate local profile
-
-On the failed message, choose **Try a different on-device model...**.
-Select the model and its options. Review the unchanged failed
-input, original provider/channel, exact conversation, complete new local tuple
-and expiry.
-
-Copilot and Claude selections remain available for ordinary request-only review,
-not selected-failure recovery. Changing the service retires the pending review.
-
-**Send this request** submits one fresh local attempt through ordinary
-queue and model admission; it does not replay or reset the old task.
-**Cancel this request-only review** submits nothing. Original failure and unrelated
-unsent input remain unchanged, even when the original provider is no longer
-available. Held queues still require their existing separate **Resume**.
-
-The selected local tuple must remain advertised and admitted. Missing qualification
-returns a truthful HOST/task Unavailable without an answer or provider call.
-Source/task, selection, profile/account, session, expiry and private authority remain
-live fences; cancellation retains ownership until physical work joins. Existing
-instruction-scope review remains required. No preference write, acquisition, new
-hosted channel, fallback or renewed voice authority is added.
 
 ## Review expired local text as a new ordinary request
 
@@ -934,7 +900,7 @@ inspection and is not cleared by reading.
 
 **Discard unsent message...** requires confirmation and affects only that session's input. Closing the last conversation window saves every topic's unsent text without asking; it asks to discard only text it couldn't save. Privacy/ownership/session retirement revokes affected private text without saving.
 
-Deliberate Kora **Exit** and **Restart** save conversation input the same way. Definition editors have their own review. **Exit** doesn't ask about submitted requests: it withdraws waiting requests and stops running requests in **every conversation**, waits for their resources to stop, then closes. If stopping them fails or stalls, Kora keeps trying and shows "Closing: waiting for current requests to stop."; 10 seconds after it first tries to stop them, it closes anyway, and shutdown still stops those requests before Kora's process ends. A request that has already started stopping is always waited for. A request whose outcome couldn't be confirmed stays uncertain in its session and is shown as interrupted or unknown when Kora next starts; an earlier unconfirmed request never keeps Kora open. **Restart** keeps its affected-work review: **Cancel** leaves submitted requests unchanged and releases that review's dispatch hold, and a fresh **Confirm** using the original input channel stops the same requests before restarting. For Restart, uncertain release, failed audit/readback or changed input/private source prevents the restart and shows a recovery message. Stopped requests are never replayed and retained history/grants are not deleted. **Exit** also stops requests while your conversations are hidden. For **Restart**, show your conversations first, then choose **Restart** again.
+Deliberate Kora **Exit** and **Restart** save conversation input the same way. Definition editors have their own review. **Exit** doesn't ask about submitted requests: it withdraws waiting requests and stops running requests in **every conversation**, waits for their resources to stop, then closes. If stopping them fails or stalls, Kora keeps trying and shows "Closing: waiting for current requests to stop."; 10 seconds after it first tries to stop them, it closes anyway, and shutdown still stops those requests before Kora's process ends. A request that has already started stopping is always waited for. A request whose outcome couldn't be confirmed stays uncertain in its session and is shown as interrupted or unknown when Kora next starts; an earlier unconfirmed request never keeps Kora open. **Restart** keeps its affected-work review: **Cancel** leaves submitted requests unchanged and releases that review's dispatch hold, and a fresh **Confirm** using the original input channel stops the same requests before restarting. For Restart, uncertain release, failed audit/readback or changed input/private source prevents the restart and shows a recovery message. Stopped requests are never replayed and retained history/grants are not deleted. While your conversations are hidden, **Exit** closes only when no requests are waiting or running. Otherwise Kora stays open and leaves those requests unchanged. Show your conversations, then choose **Exit** or **Restart** again.
 
 Mandatory privacy/ownership/session-lock retirement and application/OS-required shutdown do not wait to save or review. Text typed since the last save can be lost then, or on forced termination.
 

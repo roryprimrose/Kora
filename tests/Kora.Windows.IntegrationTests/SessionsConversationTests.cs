@@ -282,7 +282,8 @@ public sealed partial class SessionsConversationTests
             Action<Kora.Application.Scripts.ConversationScriptTool>? conversationScript = null,
             Func<ProviderProfileTuple, ProviderCapabilityCatalogue, ProviderProfileTuple?>? upgradeLegacyThinking = null,
             ModelProviderSelection? localSelection = null, TimeProvider? contentSearchTime = null,
-            ICopilotConversationToolAdmission? copilotToolAdmission = null)
+            ICopilotConversationToolAdmission? copilotToolAdmission = null,
+            Func<HostedTransmissionReviewService, IModelProviderRegistrationSource>? providerFactory = null)
         {
             var workspace = workspaceReader is null ? WindowsSqliteSessionWorkspaceTests.Service(f, Access)
                 : new SessionWorkspaceService(workspaceReader, new(f.Tasks), Access, NullLogger<SessionWorkspaceService>.Instance);
@@ -308,7 +309,10 @@ public sealed partial class SessionsConversationTests
                     : new(ProviderService.Copilot, [CopilotCatalogue.Profile]));
             }
             Reviews = new(Audit, f.Time);
-            turns = localFirst
+            turns = providerFactory is not null
+                ? new(f.Store, Access, boundary, registry, Audit, NullLogger<ModelTurnHost>.Instance, f.Time,
+                    [], mode, profiles, f.Store, providerFactory(Reviews), hostedReviews: Reviews)
+                : localFirst
                 ? new(f.Store, Access, boundary, registry, Audit, NullLogger<ModelTurnHost>.Instance, f.Time,
                     [new(ModelProviderSelection.OllamaCandidate,
                         ModelQualificationGate.LocalCandidateSelection | ModelQualificationGate.IntegratedHost,

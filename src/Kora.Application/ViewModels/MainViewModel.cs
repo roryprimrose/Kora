@@ -2558,7 +2558,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             }
             var conversationCurrent = await PrepareConversationShutdown(evidence);
             if (conversationCurrent is null) { return; }
-            using var submitted = new ExitSubmittedWork(exitRetryTime.GetTimestamp());
+            using var submitted = new ExitSubmittedWork(exitRetryTime.GetTimestamp()) { Quarantined = quarantinedExitRequest is not null };
             if (!await PrepareExitSubmittedWorkAsync(submitted, conversationCurrent, evidence)) { return; }
             evidence.Phase = ExitPhase.EditorPreparation;
             if (customizationShutdown is not null && !await customizationShutdown())

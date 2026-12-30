@@ -451,7 +451,8 @@ public sealed partial class CopilotSdkTurnRuntimeTests : IDisposable
             (_, _, _) => ValueTask.FromResult(new CapabilityReply(CapabilityOutcome.Denied, "test-denied"));
         private readonly CopilotExecutionAccount account;
 
-        internal Fixture(RequestOrigin origin = RequestOrigin.LocalUi, ProviderProfileTuple? profile = null, TimeProvider? time = null)
+        internal Fixture(RequestOrigin origin = RequestOrigin.LocalUi, ProviderProfileTuple? profile = null, TimeProvider? time = null,
+            ISessionPermissionStore? permissions = null)
         {
             Request = HostRequest.Create(origin);
             Profile = profile ?? new(ProviderService.Copilot, new("selected-account"), new(7),
@@ -460,7 +461,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests : IDisposable
             Provenance = new(new(Guid.NewGuid()), Request, ModelProviderSelection.CopilotCandidate);
             account = new(Profile, "selected-user", "synthetic-not-a-secret", @"Q:\owned\copilot-runtime.exe",
                 @"Q:\owned\working", @"Q:\owned\state", new Dictionary<string, string>(StringComparer.Ordinal), time.GetUtcNow().AddMinutes(10));
-            Runtime = new(this, this, time, NullLogger<CopilotSdkTurnRuntime>.Instance, options =>
+            Runtime = new(this, permissions ?? this, time, NullLogger<CopilotSdkTurnRuntime>.Instance, options =>
             { Options = options; return Client; }, () => Network);
             Client.BeforeSend = async token =>
             {

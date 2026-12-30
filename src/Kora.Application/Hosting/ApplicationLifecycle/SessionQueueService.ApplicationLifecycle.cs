@@ -82,21 +82,16 @@ public sealed partial class SessionQueueService
         lock (causeGate) { return !lifecycleRetiring; }
     }
 
-    public Task<SessionQueueLifecycleReview> ReviewApplicationLifecycleAsync(RequestOrigin origin,
-        Func<bool> admitted, CancellationToken token) => ReviewApplicationLifecycleAsync(origin, admitted, exit: false, token);
-
     public async Task<SessionQueueLifecycleReview> ReviewApplicationLifecycleAsync(RequestOrigin origin,
-        Func<bool> admitted, bool exit, CancellationToken token)
+        Func<bool> admitted, CancellationToken token)
     {
         SessionConversationService.RequireOriginalSource(origin);
         var control = access.ControlRevision;
         var expires = time.GetUtcNow().AddMinutes(1);
         SessionQueueLifecycleReview? review = null;
         // Joined receipts survive voluntary input closure, not changes to their private control source.
-        // Exit discloses nothing, so the held-privacy exit route may retire work it cannot show.
         bool Current() => !disposed && (access.CanControl || review is { Joined: true }
-            || origin == RequestOrigin.LocalUi && access.CanReviewApplicationExit
-                && (exit || review is null || review.Queues.IsEmpty))
+            || origin == RequestOrigin.LocalUi && access.CanReviewApplicationExit && (review is null || review.Queues.IsEmpty))
             && access.ControlRevision == control && admitted()
             && !token.IsCancellationRequested && time.GetUtcNow() < expires;
         long revision;
@@ -120,11 +115,17 @@ public sealed partial class SessionQueueService
             var queues = await ReadLifecycleQueuesAsync(token).ConfigureAwait(false);
             lock (causeGate)
             {
-                if (!Current() || revision != lifecycleRevision || !lifecycleHeld || epoch != lifecycleEpoch
-                    || !access.CanControl && !queues.IsEmpty && !exit)
+                if (!Current() || revision != lifecycleRevision || !lifecycleHeld || epoch != lifecycleEpoch)
                 {
                     LifecycleReviewRefused(logger, "WorkChanged");
                     throw new InvalidOperationException("Compatibility work changed while reviewing. No work was stopped.");
+                }
+                // Hidden work needs its own private review; it is refused as permanent, never retried or withdrawn.
+                if (!access.CanControl && !queues.IsEmpty)
+                {
+                    LifecycleReviewRefused(logger, "PrivateReviewRequired");
+                    throw new ApplicationLifecycleRefusedException(ApplicationLifecycleRefusal.PrivateReviewRequired,
+                        "Compatibility work requires its original private review. No work was stopped.");
                 }
                 return review = lifecycleReview = new(queues, revision, epoch, origin, expires, Current, ReleaseLifecycleReview);
             }

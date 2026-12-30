@@ -298,6 +298,96 @@ public sealed partial class SessionsConversationTests
     }
 
     [Fact]
+    public async Task QuarantinedExitRefusesHiddenRunningConversationWorkWithoutStoppingShowingOrRetryingIt()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var adapter = new PendingTurnAdapter();
+            await using var composed = new Composition(f, adapter: adapter);
+            var model = composed.Model;
+            var owner = new SessionsPresentationOwner(model);
+            var sessions = new ChatTestWindow(model, owner);
+            sessions.Show();
+            var parent = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".net-test-artifacts"));
+            Directory.CreateDirectory(parent);
+            using var native = new NativeUxFixtureSession(parent);
+            await native.InitializeAsync();
+            using var questions = new NativeQuestionHost(f.Store, f.Time, NullLogger<NativeQuestionViewModel>.Instance);
+            using var lifecycle = new ApplicationLifecycleController(native.Main, composed.Conversation, native.Queue,
+                questions, new(f.Tasks), new(NullLogger<NativeDetailRenderer>.Instance),
+                () => throw new InvalidOperationException("Hidden work must not be shown during quarantined Exit."));
+            native.Main.BindConversationShutdown(() => throw new InvalidOperationException("Private review must not open."),
+                () => true, () => () => true);
+            var questionsOpened = 0;
+            using var observe = Window.WindowOpenedEvent.AddClassHandler<QuestionWindow>((_, _) => questionsOpened++);
+            var closed = 0;
+            native.Main.WindowActionRequested += (_, action) => { if (action == WindowAction.Close) { closed++; } };
+            var cancelling = 0;
+            void Changed(Kora.Core.Conversation.ConversationExecutionStatus status)
+            {
+                if (status.Phase == Kora.Core.Conversation.ConversationExecutionPhase.Cancelling) { cancelling++; }
+            }
+            composed.Conversation.RunningConversationChanged += Changed;
+            PendingTurnInvocation? running = null;
+            Task? first = null;
+            try
+            {
+                await model.RefreshAsync();
+                await model.SelectAsync(model.Sessions.Single());
+                model.ComposerBody = "hidden running original";
+                sessions.Chat.FindControl<Button>("SubmitMessage")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                first = sessions.Chat.Operation;
+                running = await adapter.NextAsync().WaitAsync(TimeSpan.FromSeconds(30), f.Token);
+                await WhenModelAsync(model, () => model.CanCompose && !model.ComposerDirty);
+                model.ComposerBody = "hidden waiting follow-up";
+                sessions.Chat.FindControl<Button>("SubmitMessage")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await sessions.Chat.Operation;
+                // Production access: hidden conversations can't be controlled, and only the exact quarantined Exit may review.
+                composed.Access.CanInspect = false;
+                composed.Access.CanControl = false;
+                composed.Access.ReviewApplicationExit = () => native.Main.CanReviewApplicationExit;
+                native.Main.CloseForObservedPrivacyEvent("Synthetic private retirement", hidePresentation: true);
+                await native.Main.PrivacyClosureTask;
+
+                using (var request = Kora.Core.Diagnostics.HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+                    Kora.Core.Diagnostics.HostActivityLayer.Application, Kora.Core.Diagnostics.HostOperation.Request))
+                {
+                    await native.Main.ExitAsync().WaitAsync(TimeSpan.FromSeconds(30), f.Token);
+                }
+
+                closed.Should().Be(0, "quarantined Exit closes only past retired input and empty work");
+                cancelling.Should().Be(0, "hidden work is refused before any stop is accepted");
+                questionsOpened.Should().Be(0);
+                native.Main.IsPrivacyPresentationHeld.Should().BeTrue();
+                native.Main.TrayInputStatus.Should().Be(
+                    "The requests review did not confirm that closing can continue. Review the current closing notice.");
+                first.IsCompleted.Should().BeFalse("the hidden running original keeps running");
+                // The queue review that was prepared before the conversation refused released its hold.
+                using (var again = await native.Queue.ReviewApplicationLifecycleAsync(RequestOrigin.LocalUi, () => true, f.Token))
+                { again.Queues.Should().BeEmpty(); }
+
+                running.Release();
+                await first.WaitAsync(TimeSpan.FromSeconds(30), f.Token);
+                adapter.Calls.Should().BeGreaterThanOrEqualTo(1);
+                cancelling.Should().Be(0);
+                closed.Should().Be(0);
+            }
+            finally
+            {
+                composed.Conversation.RunningConversationChanged -= Changed;
+                adapter.ReleaseAll();
+                await composed.Conversation.DisposeAsync();
+                if (first is not null) { await first; }
+                sessions.ClosePrivate();
+                owner.Revoke();
+            }
+        });
+    }
+
+    [Fact]
     public async Task ExitWhoseStopBookkeepingKeepsFailingClosesAndHostShutdownStillCancelsAndJoinsTheRunningWork()
     {
         await HeadlessSession.RunAsync(async () =>

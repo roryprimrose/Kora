@@ -55,6 +55,20 @@ internal sealed partial class SessionsViewModel
     private bool CanReplaceMessage => CanCompose && !assistantReply && !DispatchBlocked && !mixedOpen && !historyContextOpen
         && conversation?.SupportsNativeRetry == true;
     public bool CanReviewNativeRetry => CanReplaceMessage && !HasMessageEdit;
+    internal bool CanRetryFailedMessage(ConversationMessage message) =>
+        message.RetryModel is not null && message.Generation == selected?.Authority.Generation
+        && !DispatchBlocked && !HasWaitingMessages && CurrentPending is not { ManualHoldReason: ConversationDispatchHoldReason.OriginalUser }
+        && message.Sequence >= (conversationPage?.Ceiling ?? 0)
+        && !KoraEntries.Any(entry => entry.AfterMessageSequence >= message.Sequence)
+        && !ObservedConversationMessages.Any(item => item.Sequence > message.Sequence);
+
+    internal void RetireChatMessageReview()
+    {
+        ClearExpiredOrdinary();
+        ClearAnswerRead();
+        if (CanCancelRegisteredSettingSuggestion) { CancelRegisteredSettingSuggestion(reportCancellation: false); }
+        NotifyExpiredOrdinary();
+    }
     public bool HasMessageEdit => editingMessage is not null && editSourceCurrent?.Invoke() == true;
     public bool CanReviewMessageEdit => CanReplaceMessage && HasMessageEdit;
     public string EditedMessageBody
@@ -98,11 +112,31 @@ internal sealed partial class SessionsViewModel
     public Task ReviewNativeRetryAsync(ConversationMessage message, Func<bool> native) =>
         ReviewReplacementAsync(message, native, null);
 
+    internal Task RetryFailedMessageAsync(ConversationMessage message, Func<bool> native) =>
+        RunConversationAsync(async (target, live) =>
+        {
+            if (!native() || !CanRetryFailedMessage(message) || HasMessageEdit || mixedOpen || historyContextOpen
+                || IsReplacementCommand(message.Body) || !ObservedConversationMessages.Any(item => ReferenceEquals(item, message)))
+            { throw new ConversationRecoveryException("Not sent. Check the latest message and any waiting requests in this chat."); }
+            RetireNativeRetryReview();
+            ConversationRetryReview prepared;
+            try
+            {
+                prepared = await conversation!.ReviewNativeRetryAsync(target, message, () => live() && native(), lifetime.Token);
+            }
+            catch (InvalidOperationException exception)
+            {
+                throw new ConversationRecoveryException("Not sent. Check the original model in Settings > Models and any waiting requests. To use another model, choose it in the message box and send a new message.", exception);
+            }
+            await SendReplacementAsync(prepared, target, live);
+        }, submission: true, requireOriginalInput: true);
+
     private Task ReviewReplacementAsync(ConversationMessage message, Func<bool> native, string? edit) =>
         RunConversationAsync(async (target, live) =>
         {
             RetireNativeRetryReview();
             if (DispatchBlocked || assistantReply || HasCurrentDisposition || !native()
+                || edit is null && message is { Execution: not null, IsConfirmedFailure: true }
                 || !ObservedConversationMessages.Any(item => ReferenceEquals(item, message)))
             { throw new ConversationRecoveryException("Nothing was sent. Finish any pending work and select the message again in this chat."); }
             var body = edit ?? message.Body;
@@ -163,6 +197,11 @@ internal sealed partial class SessionsViewModel
         var review = nativeRetryReview ?? throw new ConversationRecoveryException("Nothing was sent. Review the message again.");
         nativeRetryReview = null;
         NotifyNativeRetry();
+        await SendReplacementAsync(review, target, live);
+    }, submission: true, requireOriginalInput: true);
+
+    private async Task SendReplacementAsync(ConversationRetryReview review, Kora.Core.Storage.SessionWorkspaceEntry target, Func<bool> live)
+    {
         ConversationQueuedSubmission submitted;
         try
         {
@@ -179,7 +218,9 @@ internal sealed partial class SessionsViewModel
         catch (InvalidOperationException exception) when (!review.Accepted)
         {
             review.Retire();
-            throw new ConversationRecoveryException("Not sent. The review is no longer current. Check the conversation and model, then review again.", exception);
+            throw new ConversationRecoveryException(review.SameModel
+                ? "Not sent. Check the latest message, the original model and any waiting requests before choosing Retry."
+                : "Not sent. The review is no longer current. Check the conversation and model, then review again.", exception);
         }
         catch (ConversationSubmissionUnconfirmedException failure) when (live())
         {
@@ -187,9 +228,20 @@ internal sealed partial class SessionsViewModel
             HoldUnconfirmedConversation(failure);
             throw new ConversationRecoveryException(UnconfirmedSend, failure);
         }
+        try { await PresentReplacementAsync(submitted, target, live); }
+        finally
+        {
+            // Closing the presenter withdraws publication, not ownership of the accepted attempt's physical join.
+            if (review.SameModel) { await submitted.Completion; }
+        }
+    }
+
+    private async Task PresentReplacementAsync(ConversationQueuedSubmission submitted, Kora.Core.Storage.SessionWorkspaceEntry target,
+        Func<bool> live)
+    {
         CancelNativeRetry();
         ConversationPathSnapshot? path;
-        try { path = await conversation.ReadActivePathAsync(target, live, lifetime.Token); }
+        try { path = await conversation!.ReadActivePathAsync(target, live, lifetime.Token); }
         catch (Exception exception) when (live() && exception is IOException or InvalidOperationException or InvalidDataException)
         {
             conversationPage = null;
@@ -213,7 +265,7 @@ internal sealed partial class SessionsViewModel
         var receipt = completion.RequireReceipt();
         PublishConversationCompletion(receipt.Message);
         PresentTerminalConversationStatus(receipt);
-    }, submission: true, requireOriginalInput: true);
+    }
 
     private void RetireNativeRetryReview()
     {

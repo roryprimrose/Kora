@@ -78,10 +78,9 @@ public sealed partial class SessionConversationService
         var expires = time.GetUtcNow().AddMinutes(1);
         ApplicationLifecycleReview? review = null;
         // Joined receipts survive voluntary input closure, not changes to their private control source.
-        // Exit discloses nothing, so the held-privacy exit route may stop work it cannot show.
         bool SourceCurrent() => !token.IsCancellationRequested && admitted() && (access.CanControl || review is { Joined: true }
             || operation == ApplicationLifecycleOperation.Exit && origin == RequestOrigin.LocalUi
-                && access.CanReviewApplicationExit)
+                && access.CanReviewApplicationExit && (review is null || review.Work.IsEmpty))
             && access.ControlRevision == control && time.GetUtcNow() < expires;
         await ReconcileUnconfirmedReleasesAsync(SourceCurrent, token).ConfigureAwait(false);
         var exit = operation == ApplicationLifecycleOperation.Exit;
@@ -118,7 +117,7 @@ public sealed partial class SessionConversationService
                         entry.Target.Authority.SessionId == item.Target.Request.SessionId).Target,
                         item.Target.Request, item.Phase, null, lifecycleSubmissions.Single(entry =>
                             entry.Target.Authority.SessionId == item.Target.Request.SessionId).Description))).ToImmutableArray();
-            if (!access.CanControl && !work.IsEmpty && !exit)
+            if (!access.CanControl && !work.IsEmpty)
             { throw Refuse(ApplicationLifecycleRefusal.PrivateReviewRequired, "Submitted work requires its original private review. No work was stopped."); }
             lifecycleHeld = true;
             review = lifecycleReview = new(operation, origin, control, lifecycleRevision, expires, SourceCurrent,

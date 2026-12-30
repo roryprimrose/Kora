@@ -62,6 +62,43 @@ public sealed partial class ModelTurnHostTests
         }
     }
 
+    [Fact]
+    public async Task QuarantinedExitRefusesHiddenConversationWorkAsPrivateReviewWithoutStoppingIt()
+    {
+        using var f = new Fixture { TrackPendingRecords = true };
+        var host = ConfigureCancellation(f);
+        await using var service = f.ConversationService(host, execution: host);
+        var provider = new TaskCompletionSource<ModelProviderReply>(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.Adapter.Pending = provider.Task;
+        var pending = await service.SubmitQueuedAsync(new(f.Session, null), "Private accepted original", () => true, Token);
+        try
+        {
+            f.CanControl = false;
+            f.InspectOverride = false;
+            f.CanReviewApplicationExit = true;
+
+            var refused = await service.Invoking(value => value.ReviewApplicationLifecycleAsync(ApplicationLifecycleOperation.Exit,
+                RequestOrigin.LocalUi, () => true, Token)).Should().ThrowAsync<ApplicationLifecycleRefusedException>();
+
+            refused.Which.Reason.Should().Be(ApplicationLifecycleRefusal.PrivateReviewRequired);
+            pending.Completion.IsCompleted.Should().BeFalse();
+            f.CancelAudit.Events.Should().BeEmpty();
+            f.CanControl = true;
+            f.InspectOverride = null;
+            f.CanReviewApplicationExit = false;
+            using var later = await service.ReviewApplicationLifecycleAsync(ApplicationLifecycleOperation.Restart,
+                RequestOrigin.LocalUi, () => true, Token);
+            later.Work.Should().ContainSingle("the refused review released its hold without stopping the hidden work");
+        }
+        finally
+        {
+            f.CanControl = true;
+            f.InspectOverride = null;
+            provider.TrySetResult(LateAnswer());
+        }
+        (await pending.Completion).RequireReceipt().Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+    }
+
     [Theory]
     [InlineData(false, "unchanged")]
     [InlineData(true, "unchanged")]

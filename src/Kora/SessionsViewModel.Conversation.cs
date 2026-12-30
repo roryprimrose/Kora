@@ -374,6 +374,12 @@ internal sealed partial class SessionsViewModel
     {
         await JoinChatModelPreparationAsync();
         if (!feedbackSource()) { return; }
+        if (CurrentPending is { Paused: true } && !UncertainCopilotReply)
+        {
+            SetConversationFailure("Nothing was sent. " + PendingConversationStatus);
+            NotifyConversation();
+            return;
+        }
         try
         {
             if (await ChatModelRefusalAsync(feedbackSource) is { } refusal)
@@ -609,7 +615,6 @@ internal sealed partial class SessionsViewModel
         ClearAnswerReviews();
         CancelTaskOutputReview();
         CancelLocalRequestProfile();
-        ClearFailedRetry();
         ClearNativeProjection();
         ClearExpiredOrdinary();
         ClearMixedContext();
@@ -642,7 +647,6 @@ internal sealed partial class SessionsViewModel
         NotifyAnswerReviews();
         NotifyTaskOutput();
         NotifyLocalRequestProfile();
-        NotifyFailedRetry();
         NotifyNativeRetry();
         NotifyExpiredOrdinary();
         RestoreUnsent();

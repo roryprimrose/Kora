@@ -28,6 +28,7 @@ public sealed class ConversationRetryReview
     public SessionWorkspaceEntry Target { get; }
     public ConversationMessage Source { get; }
     internal string? EditedBody { get; }
+    internal bool SameModel => EditedBody is null && Source.RetryModel is not null;
     public string Body => EditedBody ?? Source.Body;
     internal ConversationPathSnapshot Path { get; }
     internal ModelTurnHost.RetryProviderReview Provider { get; }

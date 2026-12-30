@@ -3,7 +3,7 @@ using Kora.Core.Conversation;
 
 namespace Kora.Application.Hosting;
 
-internal sealed class ConversationAttemptResources(ModelTurnHost host, ModelTurn turn) : IAsyncDisposable
+internal sealed class ConversationAttemptResources(ModelTurnHost host, ModelTurn turn, bool ordinaryPrompt = false) : IAsyncDisposable
 {
     private readonly List<IConversationAttemptBinding> sourceBindings = [];
     private Task? closure;
@@ -59,6 +59,10 @@ internal sealed class ConversationAttemptResources(ModelTurnHost host, ModelTurn
             turn.ConsequentialToolDispatched ? ConversationAttemptEffects.ConsequentialDispatchObserved
                 : ConversationAttemptEffects.NoConsequentialDispatch,
             () => host.HasJoinedConversationLease(turn))
+        {
+            RetryModel = ordinaryPrompt && turn.Profile is { } profile && turn.CapturedModelBinding is { } binding
+                ? new(profile.Model, profile.Reasoning, profile.Context, binding) : null,
+        }
         : throw new InvalidOperationException("The complete attempt is not physically joined.");
 
     public ValueTask DisposeAsync() => new(disposal ??= DisposeCoreAsync());

@@ -15,7 +15,15 @@ Windows login sessions, voice capture generations, provider/SDK conversations, a
 
 ## Native retry from the active conversation
 
-An eligible, currently visible USER prompt offers **Retry** and **Edit**.
+For the latest eligible failed native prompt, **Retry** is the deliberate
+send gesture. It starts one new tool-free attempt without a second confirmation,
+using the [original choice](Model_Providers_Memory_And_Knowledge.md#retry-the-latest-failed-prompt-with-the-same-model)
+and active prefix. It can release only that failure's own idle automatic hold.
+A manual pause, waiting work, unconfirmed send, missing settlement or later
+message/command cannot be cleared by this gesture. No legacy failed prompt
+without its original binding offers a current-model Retry instead.
+
+For other eligible prompts, **Retry** reviews a history replacement.
 Edit uses a separate volatile input; **Review changes** prepares the same
 native review as Retry with the exact edited text. Changing it retires that
 review. Commands use the normal composer, not this model-message route.

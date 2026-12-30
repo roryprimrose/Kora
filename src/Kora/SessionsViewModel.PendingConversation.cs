@@ -58,11 +58,11 @@ internal sealed partial class SessionsViewModel
         { DispatchControl: null } => "Earlier work is still finishing; queue controls are unavailable.",
         _ when DispatchBlocked => "Waiting messages are held while this conversation is unconfirmed.",
         { Paused: true, ManualHoldReason: ConversationDispatchHoldReason.OriginalUser } =>
-            "Sending is held. Choose both Resume after a problem and Resume sending to let waiting messages start.",
+            "Sending is held. Check waiting messages before choosing Resume after a problem and Resume sending. Waiting messages may start, but the failed request won't repeat.",
         { Paused: true } => HasWaitingMessages
-            ? "Waiting messages are held. Resume after a problem lets them continue without repeating the last request."
-            : "Sending is held. Resume after a problem allows new messages without resending this one.",
-        { ManualHoldReason: ConversationDispatchHoldReason.OriginalUser } => "Manual hold: choose Resume sending to lift it.",
+            ? "Sending is held. Check waiting messages before choosing Resume after a problem. They may start, but the failed request won't repeat."
+            : "Sending is held. Choose Resume after a problem to send a new message. This won't resend the last request.",
+        { ManualHoldReason: ConversationDispatchHoldReason.OriginalUser } => "Manual hold: choose Resume sending to lift it. Waiting messages may start.",
         _ => "Queued: " + PendingConversationTurns.Count + (PendingConversationTurns.Count == 1 ? " message" : " messages") + " waiting to send.",
     };
     public bool ShowsPendingRefresh => HasWaitingMessages || CurrentPending is not { Paused: true, DispatchControl: not null };

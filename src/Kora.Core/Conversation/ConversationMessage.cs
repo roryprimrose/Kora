@@ -34,6 +34,11 @@ public sealed record ConversationMessage(HostRequest Request, HostRevision Gener
     public SubmittedAnswerContext? SubmittedContext { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ConversationResourceLineage? ResourceLineage { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ConversationRetryModel? RetryModel { get; init; }
+    [JsonIgnore]
+    public bool IsConfirmedFailure => Outcome is ModelTurnOutcome.Unavailable or ModelTurnOutcome.AuthenticationRequired
+        or ModelTurnOutcome.QuotaExceeded or ModelTurnOutcome.DeniedEgress or ModelTurnOutcome.Denied;
     [JsonIgnore]
     public bool HasAssistantResponse => AssistantResponse is not null;
     /// <summary>Whether the retained answer came from the on-device model, which is labelled for the user to check.</summary>
@@ -83,6 +88,9 @@ public sealed record ConversationMessage(HostRequest Request, HostRevision Gener
             { throw new InvalidDataException("Historical text attribution must remain separate from this new ordinary request's authority."); }
         }
         Execution?.Turn.Validate();
+        if (RetryModel is { } retry && (!IsConfirmedFailure || Execution is null || Request.Origin != RequestOrigin.LocalUi
+            || retry.Model is null || retry.Reasoning is null || retry.Context is null || retry.Binding is null))
+        { throw new InvalidDataException("A retry model requires an exact failed native attempt and complete model choice."); }
         Handoff?.Validate(Request);
         AssistantResponse?.Validate();
         if (ResourceLineage is not null)

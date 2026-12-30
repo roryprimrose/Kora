@@ -27,7 +27,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests
         response.EnsureSuccessStatusCode();
     }
 
-    private static void RequireCatalogue(Fixture fixture)
+    internal static void RequireCatalogue(Fixture fixture)
     {
         fixture.Client.BeforeAuthenticate = token => ReadStartupAsync(fixture, "/meta", token);
         fixture.Client.BeforeModels = token => ReadStartupAsync(fixture, "/v1/models", token);

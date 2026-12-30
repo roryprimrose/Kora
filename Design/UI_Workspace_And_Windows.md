@@ -1183,8 +1183,11 @@ trailing space for **Restore session**, then **Delete session**, visible on
 hover or keyboard focus without moving text. Mark done and Restore act on the
 exact eligible row in one gesture without opening a different conversation,
 discarding unsent input or changing the saved group expansion choices.
-Delete opens the target conversation and an inline question using the shared
-native question layout. Cancel has focus and Escape cancels. Only a separate
+Delete from a row opens a Kora-styled confirmation over the session workspace,
+without selecting the row, replacing the open conversation or hiding the narrow
+sidebar. Delete from the open conversation's menu stays inline. Both use the
+shared native question layout. Cancel has focus and Escape cancels, returning
+focus to the invoking row for a sidebar review. Only a separate
 confirmation can delete the session. The review explains
 owned session-content loss and independent audit/log retention; it does not
 promise removal of original files, exports or provider copies.

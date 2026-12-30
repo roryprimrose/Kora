@@ -187,6 +187,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
     private string outputDeviceAvailabilityMessage = "Checking speakers and headphones. Wait for the device check to finish.";
     private ApplicationThemeMode themeMode = ApplicationThemeMode.System;
     private bool isPresenceDisplayEnabled = PresenceSettings.DefaultDisplayEnabled;
+    private bool isPresenceAlwaysVisible = PresenceSettings.DefaultAlwaysShow;
     private int presenceTimeoutSeconds = PresenceSettings.DefaultTimeoutSeconds;
     private int responseTimeoutSeconds = ResponseWindowSettings.DefaultTimeoutSeconds;
     private int presenceSizePixels = PresenceSettings.DefaultSizePixels;
@@ -470,6 +471,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         ResetConversationSideCommand = CreateCommand(() => ResetAppearanceOptionAsync(AppearanceOption.ConversationOnRight));
         ResetResponseTimeoutCommand = CreateCommand(() => ResetAppearanceOptionAsync(AppearanceOption.ResponseTimeout));
         ResetPresenceDisplayCommand = CreateCommand(() => ResetAppearanceOptionAsync(AppearanceOption.PresenceDisplay));
+        ResetPresenceAlwaysVisibleCommand = CreateCommand(() => ResetAppearanceOptionAsync(AppearanceOption.PresenceAlwaysShow));
         ResetPresenceRendererCommand = CreateCommand(() => ResetAppearanceOptionAsync(AppearanceOption.NativePresenceRenderer));
         ResetPresenceTimeoutCommand = CreateCommand(() => ResetAppearanceOptionAsync(AppearanceOption.PresenceTimeout));
         ResetPresenceSizeCommand = CreateCommand(() => ResetAppearanceOptionAsync(AppearanceOption.PresenceSize));
@@ -1020,7 +1022,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         $"System follows your Windows theme. Light or Dark sets the theme for all {AssistantName} windows.";
 
     public string PresenceTimeoutDescription =>
-        "Hide the presence after this many seconds of inactivity when no prompts are waiting.";
+        "Hide the presence after this many seconds of inactivity when no prompts are waiting. Used only with Hide when idle.";
 
     public string PresenceDisplayDescription =>
         IsPresenceDisplayEnabled
@@ -1083,6 +1085,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         bool value,
         SecurityAuditInitiator initiator = SecurityAuditInitiator.LocalUser) =>
         ApplyAppearance(AppearanceOption.PresenceDisplay, new AppearanceValue.Toggle(value), initiator, nameof(IsPresenceDisplayEnabled));
+
+    public bool IsPresenceAlwaysVisible => isPresenceAlwaysVisible;
+
+    public ResponseVisibilityChoice SelectedPresenceVisibility
+    {
+        get => VisibilityChoices.Single(choice => choice.AlwaysShow == IsPresenceAlwaysVisible);
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            QueueAppearance(AppearanceOption.PresenceAlwaysShow, new AppearanceValue.Toggle(value.AlwaysShow),
+                nameof(SelectedPresenceVisibility));
+        }
+    }
 
     public int PresenceTimeoutSeconds
     {
@@ -1846,6 +1861,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             || SessionDispositionReviewCommand.Parse(text, AssistantName) is not null
             || AnswerReviewVoiceCommand.Parse(text, AssistantName) is not null
             || WorkspaceSurfaceCommand.Parse(text, AssistantName) is not null
+            || SurfaceVisibilityCommand.Parse(text, AssistantName) is not null
             || AttachmentCataloguePreparationCommand.Parse(text, AssistantName) is not null
             || EvidenceTraceCommand.Parse(text, AssistantName) is not null
             || PendingQuestionCommand.Parse(text, AssistantName) is not null
@@ -4029,6 +4045,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             ReportRetiredNewRequestCommand();
             return;
         }
+        if (SurfaceVisibilityCommand.Parse(spokenText, AssistantName) is { } visibility
+            && !commandRouter.Match(spokenText, AssistantName).IsMatch)
+        {
+            await ExecuteVisibilityAsync(visibility, spokenText, initiator, manualInput);
+            return;
+        }
         if (await TryHandleInterpretationReplyAsync(spokenText, initiator)) { return; }
         if (DetailCopyVoiceCommand.Parse(spokenText, AssistantName) is { } detailCopy)
         {
@@ -5941,6 +5963,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             .Concat([Kora.Application.Tools.CustomizationDiscoveryCommand.Phrase])
             .Concat([Kora.Application.Tools.SessionMetadataCommand.Phrase])
             .Concat(WorkspaceSurfaceCommand.FixedPhrases)
+            .Concat(SurfaceVisibilityCommand.FixedPhrases)
             .Concat(EvidenceTraceCommand.DiscoveryPhrases)
             .Concat(["pending question help"])
             .Concat(MemoryCommand.DiscoveryPhrases)

@@ -273,7 +273,7 @@ public sealed partial class SessionConversationService
             await RequireSubmissionReadbackAsync(completed, target, request, retained.Message.Body, live, validateSource, token).ConfigureAwait(false);
             confirmed = true;
             running.Complete(completed.Message.Outcome!.Value, completed.Task.State);
-            return completed;
+            return turn.VisibilityRequested ? completed with { VisibilityRequested = true } : completed;
         }
         finally
         {

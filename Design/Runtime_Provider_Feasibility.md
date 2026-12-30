@@ -283,6 +283,20 @@ The [Windows tool-turn lease](../src/Kora.Windows/Dependencies/CopilotSdkTurnRun
 
 The [wire projection](../src/Kora.Windows/Dependencies/CopilotToolTransport.cs) accepts bounded chat-completion JSON/SSE and completed Responses JSON/SSE. Unsupported or incomplete shapes, foreign callbacks, changed call IDs/results and budget overflow fail closed. Every physical request passes the [existing final-send gate](../src/Kora.Windows/Dependencies/CopilotFinalRequestHandler.cs); account identity remains stable throughout the lease.
 
+The complete HTTP body is bounded to 262,144 bytes, including SSE event
+framing. For `/responses`, charge the greater of the complete native terminal
+`output` array in UTF-8 and the validated canonical message against the
+remaining 4,096-byte turn budget. This counts reasoning items, tool arguments
+and answer text, not duplicated stream updates or outer metadata. Reasoning
+items cannot supply an answer, a tool or authority. Chat completions still
+charge the complete native body. A Responses stream must contain one valid
+`response.completed` event. It may end with a single `data: [DONE]` marker,
+never another data event. The final SDK answer must match the complete
+validated text, including any optional session title frame, before display
+and title are separated. Only a new host round may send again. On failure
+the host reports the first POST's HTTP status (if known) and a closed
+`Stage` category, never response text, headers or reasoning.
+
 [Deterministic seam regressions](../tests/Kora.Windows.IntegrationTests/Dependencies/CopilotSdkTurnRuntimeTests.Tools.cs) cover complete batches, clarification, denial, account loss and joined cancellation/disposal. This is not pinned-runtime scheduling/hold-duration proof or measured-budget enablement.
 [Settings and retry routing](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs) admits buffered tools through the [composed exact signed-in profile source](../src/Kora/ProviderProfileComposition.cs), as approved by [D13](Decision_Register.md#signed-in-copilot-conversation-tool-admission---2026-12-05-d13).
 The [admission read](../src/Kora.Application/Dependencies/SignedInCopilotConversationToolAdmission.cs) uses only the current cached catalogue; it cannot sign in, refresh credentials, send provider requests or enable a profile.

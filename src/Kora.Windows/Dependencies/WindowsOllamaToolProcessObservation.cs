@@ -77,7 +77,8 @@ internal static partial class WindowsOllamaToolProcessObservation
             stage = Check.ProcessLifetime;
             if (!platform.IsAlive(process)) { return new(null, stage); }
             stage = Check.Executable;
-            await using var executable = platform.OpenExecutable(path);
+            // Coalesce the hash provider's small reads, never the identity checks or their results.
+            await using var executable = new BufferedStream(platform.OpenExecutable(path), 64 * 1024);
             if (executable.Length is <= 0 or > MaximumExecutableBytes) { return new(null, stage); }
             var digest = await SHA256.HashDataAsync(executable, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();

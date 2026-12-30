@@ -2509,6 +2509,18 @@ open. A same-user raw-byte writer racing validation is covered by the
 unchanged residual same-user full-control assumption. See the
 [decision](Decision_Register.md#verified-authority-validation-reuse---2026-11-29).
 
+At each model admission or continuation check, the Windows store reads the
+session metadata and its task observation together under one exclusive lease,
+validated open and read transaction. A missing or foreign task cannot authorize
+the turn. When a Copilot continuation also needs a profile from that same
+store, the adjacent profile read shares the transaction. Separate stores,
+request-profile reviews and asynchronous consumer source checks keep their
+separate reads. Each checkpoint still validates the held state, active
+generation and exact captured model against the current catalogue. No snapshot
+is retained across checks: after external work, the next check opens and
+validates the store again. Permission, source and transmission checks and
+audit writes remain separate.
+
 The frozen retired task database is fully re-checked (lease, file security
 and content receipt) at most every 10 minutes while a name-based observation
 of its files and entries is unchanged. Any observed change takes the full

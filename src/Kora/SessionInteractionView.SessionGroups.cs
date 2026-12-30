@@ -194,23 +194,34 @@ internal sealed partial class SessionInteractionView
 
         static void SetRows(ListBox list, SessionWorkspaceEntry[] rows)
         {
-            if (list.Items.Count == rows.Length
-                && list.Items.Cast<SessionWorkspaceEntry>().Zip(rows).All(pair => ReferenceEquals(pair.First, pair.Second)))
-            { return; }
-            // A fresh chat prepends one row. Keep the other realized rows and their templates intact.
-            if (list.ItemsSource is AvaloniaList<SessionWorkspaceEntry> existing && rows.Length == existing.Count + 1
-                && existing.Zip(rows.Skip(1)).All(pair => ReferenceEquals(pair.First, pair.Second)))
+            if (list.ItemsSource is not AvaloniaList<SessionWorkspaceEntry> existing)
             {
-                existing.Insert(0, rows[0]);
+                list.ItemsSource = new AvaloniaList<SessionWorkspaceEntry>(rows);
                 return;
             }
-            list.ItemsSource = new AvaloniaList<SessionWorkspaceEntry>(rows);
+            // Preserve realized containers, focus and selection when a row moves between groups.
+            for (var index = existing.Count - 1; index >= 0; index--)
+            {
+                if (!rows.Any(row => ReferenceEquals(row, existing[index]))) { existing.RemoveAt(index); }
+            }
+            for (var index = 0; index < rows.Length; index++)
+            {
+                if (index < existing.Count && ReferenceEquals(existing[index], rows[index])) { continue; }
+                var from = existing.IndexOf(rows[index]);
+                if (from < 0) { existing.Insert(index, rows[index]); }
+                else { existing.Move(from, index); }
+            }
         }
     }
 
     private void MoveBetweenGroups(ListBox source, KeyEventArgs args)
     {
-        if (args.KeyModifiers != KeyModifiers.None || observedModel?.CanPresentDetails != true
+        if (observedModel?.CanRead != true)
+        {
+            if (args.Key != Key.Tab) { args.Handled = true; }
+            return;
+        }
+        if (args.KeyModifiers != KeyModifiers.None
             || args.Source is not Avalonia.Visual visual
             || !visual.GetSelfAndVisualAncestors().OfType<ListBoxItem>().Any()) { return; }
         if (args.Key == Key.Down && source == ActiveSessionList && source.SelectedIndex == source.ItemCount - 1

@@ -362,7 +362,7 @@ size, dot size/density, speech scaling and speech scale amount are also supporte
 see the exact [registered IDs, types and bounds](setting-proposals.md).
 Presence answers require exact lowercase IDs and syntax, canonical decimal
 integers or `true`/`false`; no aliases, batches or commentary.
-Experimental renderer selection is excluded. This answer is inert
+Presence visibility and experimental renderer selection are excluded. This answer is inert
 text, never a command or permission to write. Other answers remain readable
 but cannot be used as appearance suggestions.
 

@@ -4,6 +4,10 @@ namespace Kora.Windows.Dependencies;
 
 public sealed partial class CopilotSdkTurnRuntime
 {
+    [LoggerMessage(10, LogLevel.Warning, "Copilot exchange failed. First model response stage={Stage}; StatusCode={StatusCode}")]
+    private static partial void FirstModelResponse(ILogger<CopilotSdkTurnRuntime> logger,
+        CopilotFinalRequestHandler.ResponseStage stage, int? statusCode);
+
     [LoggerMessage(9, LogLevel.Warning, "Copilot request blocked. First failed check={Refusal}; ModelCalls={ModelCalls}")]
     private static partial void RequestBlocked(ILogger<CopilotSdkTurnRuntime> logger,
         CopilotFinalRequestHandler.Refusal refusal, int modelCalls);

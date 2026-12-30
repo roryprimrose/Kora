@@ -16,6 +16,10 @@ public sealed class ModelTurn : IAsyncDisposable
     private Task? toolIoClosure;
     private int ioDisposed;
     internal bool ConsequentialToolDispatched { get; set; }
+    private int visibilityRequested;
+    internal bool VisibilityRequested => Volatile.Read(ref visibilityRequested) != 0;
+    internal bool IsConversationRetry { get; set; }
+    internal bool TryRequestVisibility() => Interlocked.Exchange(ref visibilityRequested, 1) == 0;
     internal string? RecordedNotice { get; set; }
     internal Hosting.ScheduledConversation? Scheduled { get; init; }
     internal CancellationToken ToolIoToken => toolIoCancellation.Token;

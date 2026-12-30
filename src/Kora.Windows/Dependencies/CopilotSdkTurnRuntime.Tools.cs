@@ -122,7 +122,7 @@ public sealed partial class CopilotSdkTurnRuntime
             continuation = HostActivity.CaptureContinuation(HostActivityLayer.Windows, HostOperation.Runtime);
             lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
             http = new(owner.createTransport()) { Timeout = Timeout.InfiniteTimeSpan,
-                MaxResponseContentBufferSize = ModelToolProtocol.MaximumOutputUtf8Bytes };
+                MaxResponseContentBufferSize = CopilotTransmission.MaximumTextBodyBytes * 2 };
             handler = new(http, provenance, profile, SessionId, Live, AdmitAsync, lifetime.Token, ObserveAsync,
                 owner.StartupCheck(provenance, current, Live, () => account))
             { StartupFailure = status => CatalogueReadFailed(owner.logger, (int)status) };
@@ -183,6 +183,7 @@ public sealed partial class CopilotSdkTurnRuntime
                     HoldAsync(descriptor.Id, input, invocation, token),
                     new() { SkipPermission = true }, new() { Name = name, MarshalResult = MarshalToolResult,
                         Description = string.Equals(descriptor.Id, NotifyUserTool.Id, StringComparison.Ordinal) ? NotifyUserTool.Policy
+                            : string.Equals(descriptor.Id, SurfaceVisibilityTool.Id, StringComparison.Ordinal) ? SurfaceVisibilityTool.Policy
                             : ScreenTools.FindExact(descriptor.Id) is not null ? ScreenTools.Description(descriptor.Id) : null });
             }).Append(CopilotTool.DefineTool((string input, ToolInvocation invocation, CancellationToken token) =>
                 HoldAsync(ModelToolProtocol.AskUserToolName, input, invocation, token),
@@ -280,21 +281,22 @@ public sealed partial class CopilotSdkTurnRuntime
                 await Task.WhenAny(messageTask, send).WaitAsync(lifetime.Token).ConfigureAwait(false);
                 if (send.IsCompleted)
                 {
-                    var answer = await send.ConfigureAwait(false);
-                    if (!messageTask.IsCompletedSuccessfully || messageTask.Result is not ModelFinalResponse final
-                        || !string.Equals(final.Answer, answer, StringComparison.Ordinal))
+                    await send.ConfigureAwait(false);
+                    if (!messageTask.IsCompletedSuccessfully || messageTask.Result is not ModelFinalResponse)
                     { return Fail(ModelTurnOutcome.Denied); }
                 }
                 var message = await messageTask.WaitAsync(lifetime.Token).ConfigureAwait(false);
-                if (message is ModelFinalResponse finalAnswer)
+                var wire = ModelToolProtocol.SerializeMessage(message);
+                if (message is ModelFinalResponse)
                 {
                     var answer = await send.WaitAsync(lifetime.Token).ConfigureAwait(false);
-                    if (!string.Equals(finalAnswer.Answer, answer, StringComparison.Ordinal))
+                    // Compare the whole observed answer, including any title suffix removed from the display text.
+                    using var canonical = JsonDocument.Parse(wire);
+                    if (!canonical.RootElement.GetProperty("answer").ValueEquals(answer))
                     { return Fail(ModelTurnOutcome.Denied); }
                 }
                 if (!await CurrentAsync(lifetime.Token).ConfigureAwait(false) || invalid || handler.Denied || !sent)
                 { return Fail(ModelTurnOutcome.DeniedEgress); }
-                var wire = ModelToolProtocol.SerializeMessage(message);
                 if (wire.Length > next.Budget.OutputUtf8Bytes || outputCharge > next.Budget.OutputUtf8Bytes
                     || inputCharge < ModelToolProtocol.SerializeRequest(next).Length || outputCharge < wire.Length)
                 { return Fail(ModelTurnOutcome.Denied); }
@@ -407,18 +409,20 @@ public sealed partial class CopilotSdkTurnRuntime
         private async Task ObserveAsync(Uri uri, HttpResponseMessage response, CancellationToken token)
         {
             using var lease = drain.Enter();
-            await response.Content.LoadIntoBufferAsync(ModelToolProtocol.MaximumOutputUtf8Bytes, token).ConfigureAwait(false);
             var bytes = await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
             ModelToolRequest active;
             lock (gate)
             {
                 active = request ?? throw new InvalidDataException("Copilot sent outside a host exchange.");
-                if (invalid || !sent || proposal is not null || bytes.Length > active.Budget.OutputUtf8Bytes)
+                if (invalid || !sent || proposal is not null)
                 { throw new InvalidDataException("Copilot response exceeds the current exchange."); }
-                outputCharge = bytes.Length;
             }
-            var parsed = CopilotToolTransport.Parse(bytes, uri.AbsolutePath,
+            var (parsed, nativeBytes) = CopilotToolTransport.Parse(bytes, uri.AbsolutePath,
                 response.Content.Headers.ContentType?.MediaType, active);
+            var charge = Math.Max(nativeBytes, ModelToolProtocol.SerializeMessage(parsed).Length);
+            if (charge > active.Budget.OutputUtf8Bytes)
+            { throw new InvalidDataException("Copilot response exceeds the current exchange."); }
             if (parsed is ModelClarificationQuestion)
             {
                 if (asked) { throw new InvalidDataException("Copilot repeated its clarification."); }
@@ -436,6 +440,7 @@ public sealed partial class CopilotSdkTurnRuntime
             }
             lock (gate)
             {
+                outputCharge = charge;
                 proposal = parsed;
                 if (parsed is ModelFinalResponse) { ready.TrySetResult(parsed); }
             }
@@ -495,6 +500,8 @@ public sealed partial class CopilotSdkTurnRuntime
                     lifetime.Dispose();
                     owner.toolTurn = null;
                     Volatile.Write(ref owner.occupied, 0);
+                    if (invalid && handler.ModelCalls != 0)
+                    { FirstModelResponse(owner.logger, handler.FirstResponseStage, handler.FirstStatusCode); }
                     if (handler.Denied) { RequestBlocked(owner.logger, handler.FirstRefusal, handler.ModelCalls); }
                 }
                 else { StopUnconfirmed(owner.logger); }

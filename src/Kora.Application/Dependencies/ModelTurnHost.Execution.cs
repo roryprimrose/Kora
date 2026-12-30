@@ -47,9 +47,6 @@ public sealed partial class ModelTurnHost : IModelTurnExecution
     private bool ConsumerAdmissionCurrent(ModelTurn turn) =>
         !consumerAdmissions.TryGetValue(turn, out var consumer) || consumer.Admitted();
 
-    private async Task ValidateConsumerSourceAsync(ModelTurn turn, CancellationToken token)
-    {
-        if (consumerAdmissions.TryGetValue(turn, out var consumer) && consumer.ValidateSource is { } validate)
-        { await validate(token).ConfigureAwait(false); }
-    }
+    private Func<CancellationToken, Task>? ConsumerSource(ModelTurn turn) =>
+        consumerAdmissions.TryGetValue(turn, out var consumer) ? consumer.ValidateSource : null;
 }

@@ -162,7 +162,8 @@ public sealed partial class DocumentationView : UserControl, IDisposable
             var text = ReadableText(section);
             if (section.HeadingId is not null)
             {
-                heading = DocumentPanel.Children[index] as TextBlock;
+                heading = DocumentPanel.Children[index] is GuideParagraph paragraph
+                    ? paragraph.Text : DocumentPanel.Children[index] as TextBlock;
                 matched.Clear();
             }
             foreach (var term in terms)
@@ -217,7 +218,8 @@ public sealed partial class DocumentationView : UserControl, IDisposable
             if (!result.IsFallback && control is TextBlock text)
             {
                 var section = result.Sections[index];
-                if (section.GuideLinks.Count > 0) { AddLinks(text, section, page); }
+                if (section.GuideLinks.Count > 0 || section.GuideListPrefix.Length > 0)
+                { control = CreateParagraph(text, section, page); }
                 if (ReferenceEquals(target, section)) { headingControl = text; }
             }
             DocumentPanel.Children.Add(control);
@@ -240,14 +242,18 @@ public sealed partial class DocumentationView : UserControl, IDisposable
         }
     }
 
-    private void AddLinks(TextBlock text, NativeTextSection section, UserDocumentationPage page)
+    private GuideParagraph CreateParagraph(TextBlock text, NativeTextSection section, UserDocumentationPage page)
     {
+        var paragraph = new GuideParagraph(text, section.GuideListPrefix);
         var inlines = new InlineCollection();
-        var offset = 0;
+        var offset = section.GuideListPrefix.Length;
+        var omitted = offset;
         foreach (var link in section.GuideLinks)
         {
             inlines.Add(section.Text[offset..link.Start]);
             var label = section.Text[link.Start..link.LabelEnd];
+            var start = link.Start - omitted;
+            omitted += link.End - link.LabelEnd;
             offset = link.End;
             var destination = link.ResolvePage(page, pages);
             var id = link.SettingId;
@@ -256,15 +262,8 @@ public sealed partial class DocumentationView : UserControl, IDisposable
                 inlines.Add(label);
                 continue;
             }
-            var button = new HyperlinkButton
-            {
-                Content = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, TextDecorations = TextDecorations.Underline },
-                Padding = new(0),
-                BorderThickness = new(0),
-                MinHeight = 0,
-                MinWidth = 0,
-            };
-            button.Bind(HyperlinkButton.FontSizeProperty, text.GetObservable(TextBlock.FontSizeProperty));
+            var run = new Run(label) { TextDecorations = TextDecorations.Underline };
+            var button = paragraph.AddLink(run, start, label.Length);
             AutomationProperties.SetName(button, id is null ? label : "Open setting: " + label);
             button.Click += (_, _) =>
             {
@@ -274,11 +273,12 @@ public sealed partial class DocumentationView : UserControl, IDisposable
                 else if (id is not null && SettingNavigation.IsCompleted)
                 { SettingNavigation = OpenSettingAsync(button, page, label, id); }
             };
-            inlines.Add(button);
+            inlines.Add(run);
         }
         inlines.Add(section.Text[offset..]);
         text.Text = null;
         text.Inlines = inlines;
+        return paragraph;
     }
 
     private async Task OpenSettingAsync(HyperlinkButton button, UserDocumentationPage page, string label, string id)

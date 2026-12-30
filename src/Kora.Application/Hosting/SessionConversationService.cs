@@ -45,7 +45,7 @@ public sealed partial class SessionConversationService(
         + Kora.Core.Memory.ModelProposals.ModelMemoryProposal.ModelPolicy + " "
         + ModelHistoryContextProposal.ModelPolicy;
     private static readonly string Policy = ConversationPolicy
-        + " Apart from native settings navigation, permission-gated screen tools and an advertised clarification, no history, memory, attachment, approval, side effect or hosted egress is admitted by this request.";
+        + " Apart from native settings navigation, Kora visibility, permission-gated screen tools and an advertised clarification, no history, memory, attachment, approval, side effect or hosted egress is admitted by this request.";
 
     public Task<ConversationDraftSnapshot> ReadDraftAsync(HostId<SessionIdentity> session, CancellationToken token) =>
         workspace.ReadConversationDraftAsync(session, token);
@@ -241,13 +241,13 @@ public sealed partial class SessionConversationService(
         var providerSettings = scheduled is null && originalLocalTools && Kora.Core.Tools.ProviderSettingsTools.IsExplicitRequest(body);
         var maintenance = scheduled is null && originalLocalTools && Kora.Core.Tools.MaintenanceTools.IsExplicitRequest(body);
         var metadataConstraints = originalLocalTools && !providerSettings && !maintenance
-            ? ResourceConstraints(ModelProviderIdentity.Ollama) : null;
+            ? ResourceConstraints(ModelProviderIdentity.Ollama, isRetry: pending?.IsRetry == true) : null;
         if (providerSettings || maintenance) { choice = ModelTurnChoice.Local; }
         // Every Claude route supplies its own context; a missing one fails closed at Claude admission.
         var context = createContext is null ? new ModelContextEnvelope(request,
             maintenance ? Policy + " " + Kora.Core.Tools.MaintenanceTools.ModelPolicy
                 : providerSettings ? Policy + " " + Kora.Core.Tools.ProviderSettingsTools.ModelPolicy
-                : metadataConstraints is null ? Policy : Policy + " " + ResourcePolicy(metadataConstraints), body, [], now,
+                : metadataConstraints?.Version == 3 ? Policy + " " + ResourcePolicy(metadataConstraints) : Policy, body, [], now,
             maintenance ? now.Add(Kora.Core.Tools.MaintenanceTools.Deadline)
                 : now.AddSeconds(15),
             maintenance ? ModelToolMode.ApplicationMaintenance
@@ -428,6 +428,7 @@ public sealed partial class SessionConversationService(
                     }
                     if (admission.Turn is not null)
                     {
+                        admission.Turn.IsConversationRetry = pending?.IsRetry == true;
                         var waitReason = pending is null ? ModelTurnReason.None
                             : await AwaitPendingDispatchAsync(pending, retained, context, Live, token).ConfigureAwait(false);
                         await using var attemptResources = waitReason == ModelTurnReason.None && turns is ModelTurnHost resourceHost

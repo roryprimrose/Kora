@@ -4,7 +4,7 @@ namespace Kora.Application.ViewModels;
 
 public sealed partial class MainViewModel
 {
-    public bool CanAutoHidePresence => PresenceVisibilityPolicy.CanAutoHide(
+    public bool CanAutoHidePresence => !IsPresenceAlwaysVisible && PresenceVisibilityPolicy.CanAutoHide(
         PresenceState,
         IsBusy || IsLocalTaskCancellable || IsLocalModelSetupActive || IsPowerShellSetupActive || IsCopilotCliSetupActive,
         IsSpeaking,

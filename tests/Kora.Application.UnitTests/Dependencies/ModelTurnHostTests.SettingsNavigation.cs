@@ -9,6 +9,73 @@ namespace Kora.Application.UnitTests.Dependencies;
 
 public sealed partial class ModelTurnHostTests
 {
+    private const string HideWindowCall =
+        """{"kind":"toolCalls","calls":[{"callId":"hide_1","capabilityId":"presentation.visibility","input":{"action":"hide-window"}}]}""";
+
+    [Theory]
+    [InlineData(RequestOrigin.ActivatedVoice, true)]
+    [InlineData(RequestOrigin.LocalUi, true)]
+    [InlineData(RequestOrigin.HostSystem, false)]
+    public async Task Visibility_is_an_original_interactive_request_not_a_replay(RequestOrigin origin, bool allowed)
+    {
+        using var f = new Fixture(origin);
+        using var root = f.Root();
+        var transport = new ToolTransport(HideWindowCall, FinalAnswer);
+        await using var loop = CreateLoop(f, transport);
+        var host = f.LoopHost(loop);
+        var calls = 0;
+        host.BindVisibility((action, current, token) =>
+        {
+            token.ThrowIfCancellationRequested();
+            current().Should().BeTrue();
+            action.Should().Be(Kora.Core.Commands.SurfaceVisibility.HideWindow);
+            HostActivity.RequireCurrent().Request.Should().BeSameAs(f.Request);
+            calls++;
+            return Task.FromResult(true);
+        });
+        var admission = await host.AdmitAsync(ModelProviderSelection.OllamaCandidate,
+            f.Context(toolMode: ModelToolMode.InteractiveConversation), Token);
+        var result = admission.Turn is { } turn ? await host.RunAsync(turn, Token) : admission.Result;
+        calls.Should().Be(allowed ? 1 : 0);
+        (result.Outcome == ModelTurnOutcome.Succeeded).Should().Be(allowed);
+        transport.Requests.Should().HaveCount(allowed ? 2 : 1);
+        if (!allowed) { return; }
+        admission.Turn!.ConsequentialToolDispatched.Should().BeTrue();
+        using var json = JsonDocument.Parse(((ModelToolResultMessage)transport.Requests[1].Messages[1]).Result.ToArray());
+        json.RootElement.GetProperty("reason").GetString().Should().Be("hide-window");
+    }
+
+    [Theory]
+    [InlineData("duplicate")]
+    [InlineData("unavailable")]
+    [InlineData("changed")]
+    [InlineData("read-only")]
+    [InlineData("unbound")]
+    public async Task Visibility_proposals_fail_closed_without_a_second_effect(string boundary)
+    {
+        using var f = new Fixture();
+        using var root = f.Root();
+        var transport = new ToolTransport(HideWindowCall, HideWindowCall.Replace("hide_1", "hide_2", StringComparison.Ordinal));
+        await using var loop = CreateLoop(f, transport);
+        var host = f.LoopHost(loop);
+        var calls = 0;
+        if (boundary is not "unbound")
+        {
+            host.BindVisibility((_, current, _) =>
+            {
+                if (boundary is "changed") { f.ControlRevision++; }
+                if (!current() || boundary is "unavailable") { return Task.FromResult(false); }
+                calls++;
+                return Task.FromResult(true);
+            });
+        }
+        var mode = boundary is "read-only" ? ModelToolMode.ReadOnly : ModelToolMode.InteractiveConversation;
+        var turn = (await host.AdmitAsync(ModelProviderSelection.OllamaCandidate, f.Context(toolMode: mode), Token)).Turn!;
+        var result = await host.RunAsync(turn, Token);
+        result.Outcome.Should().NotBe(ModelTurnOutcome.Succeeded);
+        calls.Should().Be(boundary is "duplicate" ? 1 : 0);
+    }
+
     private const string ViewSettingCall =
         """{"kind":"toolCalls","calls":[{"callId":"view_1","capabilityId":"settings.view","input":{"query":"settings.speech-audio.output.windows-rate"}}]}""";
 

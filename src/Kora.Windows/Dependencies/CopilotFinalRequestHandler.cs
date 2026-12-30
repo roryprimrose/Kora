@@ -35,6 +35,9 @@ internal sealed partial class CopilotFinalRequestHandler : CopilotRequestHandler
     internal bool Denied => FirstRefusal != Refusal.None;
     internal bool HasSuccessfulTransmission => Volatile.Read(ref successfulTransmission) != 0;
     internal int ModelCalls => Volatile.Read(ref modelCalls);
+    internal enum ResponseStage { AwaitingHeaders, Buffering, HttpError, Validating, Accepted }
+    internal ResponseStage FirstResponseStage { get; private set; }
+    internal int? FirstStatusCode { get; private set; }
 
     internal CopilotFinalRequestHandler(HttpClient http, ModelTurnProvenance provenance, ProviderProfileTuple profile,
         string sessionId, Func<bool> live, Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admit,
@@ -125,22 +128,33 @@ internal sealed partial class CopilotFinalRequestHandler : CopilotRequestHandler
             throw Reject(Refusal.Review);
         }
         token.ThrowIfCancellationRequested();
-        Interlocked.Increment(ref modelCalls);
-        var response = await http.SendAsync(outgoing, HttpCompletionOption.ResponseContentRead, token).ConfigureAwait(false);
-        if (response.IsSuccessStatusCode)
+        var first = Interlocked.Increment(ref modelCalls) == 1;
+        var response = await http.SendAsync(outgoing, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+        try
         {
-            try
+            if (first)
             {
-                if (observeResponse is not null) { await observeResponse(uri, response, token).ConfigureAwait(false); }
-                Interlocked.Exchange(ref successfulTransmission, 1);
+                FirstStatusCode = (int)response.StatusCode;
+                FirstResponseStage = ResponseStage.Buffering;
             }
-            catch
+            await response.Content.LoadIntoBufferAsync(http.MaxResponseContentBufferSize, token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            if (!response.IsSuccessStatusCode)
             {
-                response.Dispose();
-                throw;
+                if (first) { FirstResponseStage = ResponseStage.HttpError; }
+                return response;
             }
+            if (first) { FirstResponseStage = ResponseStage.Validating; }
+            if (observeResponse is not null) { await observeResponse(uri, response, token).ConfigureAwait(false); }
+            if (first) { FirstResponseStage = ResponseStage.Accepted; }
+            Interlocked.Exchange(ref successfulTransmission, 1);
+            return response;
         }
-        return response;
+        catch
+        {
+            response.Dispose();
+            throw;
+        }
     }
 
     protected override Task<CopilotWebSocketHandler> OpenWebSocketAsync(CopilotRequestContext ctx) =>

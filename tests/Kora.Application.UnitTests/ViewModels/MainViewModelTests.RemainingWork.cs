@@ -149,6 +149,29 @@ public sealed partial class MainViewModelTests
     }
 
     [Fact]
+    public async Task CombinedSessionBindingsRevokePresentationThroughTheCurrentOwnerExactlyOnce()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        var store = new SessionCommandStore(f);
+        var workspace = new SessionWorkspaceService(store, new(f.HostStore), store, NullLogger<SessionWorkspaceService>.Instance);
+        await using var conversation = new SessionConversationService(store, store, workspace, store, new DefaultOnlyRequestAdmission(),
+            TimeProvider.System, NullLogger<SessionConversationService>.Instance);
+        f.ViewModel.BindSessionCommands(workspace);
+        f.ViewModel.BindRemainingWork(new(workspace, conversation, store, TimeProvider.System), conversation);
+        var revoked = new List<HostId<SessionIdentity>>();
+        f.ViewModel.BindRemainingWork(new(workspace, conversation, store, TimeProvider.System), conversation, session =>
+        {
+            revoked.Add(session);
+            f.ViewModel.RevokeSessionPresentation(session);
+        });
+        var before = f.ViewModel.KnowledgeSourceAnswerRevision;
+        var target = store.Session.Authority;
+        await workspace.ChangeLifecycleAsync(target.SessionId, target.Generation, false, RequestOrigin.LocalUi, TestContext.Current.CancellationToken);
+        revoked.Should().Equal(target.SessionId);
+        f.ViewModel.KnowledgeSourceAnswerRevision.Should().Be(before + 1);
+    }
+
+    [Fact]
     public async Task RemainingWorkMetadataEventAlreadyBeingDeliveredCannotReviveRetiredBinding()
     {
         var f = await Fixture.CreateInitializedAsync();

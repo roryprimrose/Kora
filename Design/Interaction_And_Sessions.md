@@ -2173,8 +2173,10 @@ recently used Done row without creating an Active replacement; an empty Done
 page stays empty. Active and compact automatic-selection behavior is unchanged.
 
 Delete reuses the authoritative disposition preview, complete inventory and
-separate original-native confirmation in the primary window. Open the exact
-conversation before showing the transient inline question. The ordinary
+separate original-native confirmation in the primary window. A row icon or
+row menu binds a modal overlay to that exact session without opening it. Keep the
+current conversation, unsent text and unaffected rows in place. The open
+conversation's own menu still shows the inline question. The ordinary
 question opened from a row icon or **Delete session...** menu shows only
 `Delete "name"? You can't undo this.` with **Cancel** and **Delete**, even
 when unsent input would be lost

@@ -215,7 +215,9 @@ The presence communicates state, not percentage complete. Hiding it does not
 turn off listening or stop ongoing work. Microphone status is separate from
 the presence's visibility.
 
-While idle or listening without a prompt needing attention, presence hides
+To keep the dots visible, turn on **Show presence** and set
+[Presence visibility](setting:settings.appearance.presence.always-show) to **Always show**.
+With **Hide when idle** (default), idle or listening presence without a prompt hides
 automatically after **10 seconds** without Kora interaction. It does not ask
 before hiding. Change **Presence timeout** in the **Presence** group under **Settings > Appearance** to any value from 1 to 60 seconds. New interaction
 restarts the timer, including Ctrl-dragging the presence.
@@ -235,8 +237,9 @@ In the **Appearance** group under **Settings > Appearance**, configure:
 - **Response timeout** - change the response's 1-60 second inactivity timeout,
   default **5 seconds**.
 
-Presence and response timeouts are independent. **Always show** keeps only
-the response window visible; idle presence still uses its own timeout.
+Presence and response visibility are independent. **Always show** only prevents
+the selected window or dots from hiding when idle. After a Windows lock,
+unlock the PC and choose **Show Kora** from the tray.
 
 See [presence states](presence-states.md) for a picture of each state's colour.
 

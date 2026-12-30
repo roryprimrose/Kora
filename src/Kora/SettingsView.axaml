@@ -346,6 +346,19 @@
               </Grid>
             </Border>
 
+            <Border Classes="settings-card" controls:SettingsSearch.Id="settings.appearance.presence.always-show" controls:SettingsSearch.Group="Presence" controls:SettingsSearch.Value="{Binding SelectedPresenceVisibility.Name}">
+              <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
+                <TextBlock Text="Presence visibility" Classes="settings-title" />
+                <TextBlock Grid.Row="1" Text="When Show presence is on, keep the dots visible or hide them after a few seconds without activity."
+                           Classes="settings-description" TextWrapping="Wrap" />
+                <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ResponseVisibilityOptions}"
+                          SelectedItem="{Binding SelectedPresenceVisibility}" DisplayMemberBinding="{Binding Name}"
+                          AutomationProperties.Name="Presence visibility" />
+                <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="Presence visibility"
+                                               ResetCommand="{Binding ResetPresenceAlwaysVisibleCommand}" />
+              </Grid>
+            </Border>
+
             <Border Classes="settings-card" controls:SettingsSearch.Id="settings.appearance.presence.presence-timeout" controls:SettingsSearch.Group="Presence" controls:SettingsSearch.Value="{Binding PresenceTimeoutSeconds}">
               <Grid ColumnDefinitions="*,300,Auto" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
                 <TextBlock Text="Presence timeout" Classes="settings-title" />
@@ -358,8 +371,9 @@
                 <controls:SettingsSlider Grid.Row="1"
                     Grid.Column="1"
                     Label="Presence timeout" Unit="seconds" IsLabelVisible="False"
+                    IsEnabled="{Binding !IsPresenceAlwaysVisible}"
                     AutomationProperties.Name="Presence timeout in seconds"
-                    AutomationProperties.HelpText="Seconds without activity before the presence hides."
+                    AutomationProperties.HelpText="Seconds without activity before the presence hides. Only used with Hide when idle."
                     Value="{Binding PresenceTimeoutSecondsInput}"
                     Minimum="{Binding Source={x:Static configuration:PresenceSettings.MinimumTimeoutSeconds}}"
                     Maximum="{Binding Source={x:Static configuration:PresenceSettings.MaximumTimeoutSeconds}}" />

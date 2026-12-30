@@ -231,6 +231,7 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                             {
                                 Name = name, MarshalResult = MarshalToolResult,
                                 Description = isNotification ? NotifyUserTool.Policy
+                                    : string.Equals(descriptor.Id, SurfaceVisibilityTool.Id, StringComparison.Ordinal) ? SurfaceVisibilityTool.Policy
                                     : ScreenTools.FindExact(descriptor.Id) is not null ? ScreenTools.Description(descriptor.Id) : null,
                             });
                         }).ToArray();

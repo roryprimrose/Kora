@@ -10,6 +10,20 @@ namespace Kora.Core.UnitTests.Tools;
 public sealed class SettingsNavigationToolTests
 {
     [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"action":"hide-all"}""")]
+    [InlineData("""{"action":"hide-window","save":true}""")]
+    [InlineData("""{"action":"hide-window","action":"show-window"}""")]
+    [InlineData("""{"action":0}""")]
+    [InlineData("""{"target":"presence"}""")]
+    public void Visibility_proposals_must_name_one_exact_action(string json)
+    {
+        var result = CapabilityInputPolicy.Read(SurfaceVisibilityTool.Descriptor, json);
+        result.DenialReason.Should().NotBeNull();
+        result.Visibility.Should().BeNull();
+    }
+
+    [Theory]
     [InlineData("settings", true)]
     [InlineData("settings.appearance.presence", true)]
     [InlineData("settings.speech-audio.output.windows-rate", true)]

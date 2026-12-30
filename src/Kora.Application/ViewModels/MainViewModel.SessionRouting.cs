@@ -133,6 +133,7 @@ public sealed partial class MainViewModel
                 IsBusy = wasBusy;
             }
             if (!stable()) { return true; }
+            if (result?.Submission.VisibilityRequested == true) { return true; }
             if (result is null)
             {
                 ShowInformation("Session routing cancelled.", "No request was submitted. Other sessions' unsent input and permissions are unchanged.");

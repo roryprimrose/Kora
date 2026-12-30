@@ -73,7 +73,9 @@ public sealed partial class SessionLifecycleSidebarTests
             f.Window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
             await f.Settle();
             f.Model.HasSessionDeleteReview.Should().BeTrue(f.Model.Status);
-            f.Model.ConversationMessages.Should().ContainSingle().Which.Should().Be(message);
+            f.Model.SelectedSessionRecord.Should().Be(f.Other);
+            f.Model.ConversationMessages.Should().NotContain(message);
+            f.Model.SessionDeletePrompt.Should().Be("Delete \"" + done.Metadata!.Name.Value + "\"?");
             f.DeleteQuestion.FindControl<Button>("CancelSessionDelete")!.IsFocused.Should().BeTrue();
             (await store.ReadHistoryAsync(session, null, 25, token)).Disposed.Should().BeFalse();
             await f.Click("ConfirmSessionDelete");
@@ -205,9 +207,9 @@ public sealed partial class SessionLifecycleSidebarTests
                 await f.Native.Sessions.ChangeLifecycleAsync(seed.Authority.SessionId, seed.Authority.Generation,
                     false, RequestOrigin.LocalUi, f.Native.Token);
             }
-            await f.Settle();
+            await SettleList(f);
             await f.Click("NewConversation");
-            await f.Settle();
+            await SettleList(f);
             var active = f.View.FindControl<ListBox>("ActiveSessionList")!;
             var rows = active.Items.Cast<SessionWorkspaceEntry>().ToArray();
             rows.Should().HaveCount(2);

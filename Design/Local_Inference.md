@@ -284,6 +284,10 @@ default model or the chat's model picker. A chosen model that is no longer insta
 The receipt stays the same instance while it remains current, is revoked when the runtime, version, installed
 models, digests or account change, and is replaced shortly before expiry while the old one lapses for running work.
 It never starts Ollama, downloads a model, initiates authentication or falls back to hosted inference.
+Each [process check](../src/Kora.Windows/Dependencies/WindowsOllamaToolProcessObservation.cs)
+buffers sequential reads of the executable only for that check. It still hashes
+the entire file and rechecks listener ownership and process lifetime before
+issuing an identity. No stream or digest proof is reused across checks.
 `IModelTurnAdmission` and `IModelTurnExecution` resolve the same host singleton.
 That host supplies the live continuation guard around each exchange/tool and
 retains the session consumer's current-source fence; native composition does

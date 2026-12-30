@@ -174,10 +174,10 @@ public sealed partial class ModelTurnHostTests
             transport.Requests.Should().HaveCount(2);
             var context = transport.Requests[0].Context;
             context.ToolMode.Should().Be(ModelToolMode.InteractiveConversation);
-            context.Tools.Select(tool => tool.Id).Should().Equal(
-                ReadOnlyCapabilityCatalog.Descriptors.Select(tool => tool.Id).Append(SettingsNavigationTool.Id)
-                    .Append(NotifyUserTool.Id)
-                    .Concat(ScreenTools.Descriptors.Select(tool => tool.Id)));
+            var expected = ReadOnlyCapabilityCatalog.Descriptors.Select(tool => tool.Id).Append(SettingsNavigationTool.Id);
+            if (!retry) { expected = expected.Append(SurfaceVisibilityTool.Id); }
+            context.Tools.Select(tool => tool.Id).Should().Equal(expected.Append(NotifyUserTool.Id)
+                .Concat(ScreenTools.Descriptors.Select(tool => tool.Id)));
             context.Evidence.Should().BeEmpty();
             transport.Requests[0].Budget.InputUtf8Bytes.Should().Be(ModelToolProtocol.CopilotConversationInputUtf8Bytes);
             transport.Disposed.Should().BeTrue();
@@ -190,6 +190,46 @@ public sealed partial class ModelTurnHostTests
             .Should().HaveCount(admission is "admitted" ? 2 : 1)
             .And.OnlyContain(item => item.ReasonCode == HostedTransmissionReviewService.AutomaticReason);
         host.IsQuiescent.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Copilot_visibility_executes_only_on_an_original_turn_even_if_the_model_repeats_the_call(bool retry)
+    {
+        using var f = new Fixture { TrackPendingRecords = true };
+        var transport = new CopilotToolTransport("success") { Replies = [HideWindowCall, FinalAnswer] };
+        var host = f.CopilotProfiles(new RoutingCopilotRuntime(transport), new(f, f.Time));
+        var effects = 0;
+        host.BindVisibility((action, current, _) =>
+        {
+            current().Should().BeTrue();
+            action.Should().Be(Kora.Core.Commands.SurfaceVisibility.HideWindow);
+            effects++;
+            return Task.FromResult(true);
+        });
+        await using var service = f.ConversationService(host, execution: host,
+            copilotToolAdmission: new CopilotConversationAdmission((_, _) => Profile(ProviderService.Copilot)));
+        Kora.Core.Conversation.ConversationSubmissionReceipt receipt;
+        if (retry)
+        {
+            var failed = SeedFailedRetry(f);
+            failed = failed with { Execution = failed.Execution! with
+                { Selection = ModelProviderSelection.OllamaCandidate with { Provider = ModelProviderIdentity.Copilot } } };
+            f.PendingRecords[failed.Request.RequestId] = f.PendingRecords[failed.Request.RequestId] with { Message = failed };
+            var commands = service.CreateRequestCommands();
+            var review = (await commands.ExecuteAsync(FailedReview(failed), RequestOrigin.LocalUi, () => true, Token)).RequestReview!;
+            receipt = (await commands.ExecuteAsync(FailedConfirm(review), RequestOrigin.LocalUi, () => true, Token)).RequestSubmission!;
+        }
+        else { receipt = await service.SubmitAsync(new(f.Session, null), "Please hide the window", () => true, Token); }
+        effects.Should().Be(retry ? 0 : 1);
+        transport.Requests.Should().HaveCount(retry ? 1 : 2);
+        receipt.Message.Outcome.Should().Be(retry ? ModelTurnOutcome.Denied : ModelTurnOutcome.Succeeded);
+        if (retry)
+        {
+            receipt.Message.Reason.Should().Be(ModelTurnReason.ToolUseNotPermitted);
+            receipt.Message.AssistantResponse.Should().BeNull();
+        }
     }
 
     [Theory]

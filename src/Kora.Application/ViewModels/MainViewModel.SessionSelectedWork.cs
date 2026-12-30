@@ -246,9 +246,11 @@ public sealed partial class MainViewModel
         }
         readback += command.Operation == SessionCommandOperation.Rename
             ? " Rename this conversation to " + command.Name!.Value + ". Only the label changes; generation and approvals are unchanged."
-            : (command.Operation == SessionCommandOperation.Done ? " Mark this idle conversation Done." : " Resume this conversation as Active.")
+            : (command.Operation == SessionCommandOperation.Done
+                ? " Mark this conversation Done. Close questions and prompts for finished work without answering them."
+                : " Resume this conversation as Active.")
                 + " Invalidate scoped grants and memory bindings. No tasks or approvals are replayed."
-                + " Live or uncertain work and pending questions still block the change.";
+                + " Live or uncertain work still blocks the change.";
         readback += " Separately say confirm session lifecycle or cancel session lifecycle within two minutes.";
         var review = new SelectedLifecycleReview(selection, exact, origin, Current, DateTimeOffset.UtcNow.AddMinutes(2));
         selectedLifecycleReview = review;

@@ -14,7 +14,7 @@ internal sealed class CustomizationDiscoveryWindow : Window
 {
     internal ListBox Sources { get; } = new() { SelectionMode = SelectionMode.Multiple, Height = 160 };
     internal ComboBox Targets { get; } = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
-    internal TextBox Request { get; } = new() { AcceptsReturn = true, Height = 80, IsUndoEnabled = false };
+    internal TextBox Request { get; } = new() { AcceptsReturn = true, MinHeight = 44, MaxHeight = 80, IsUndoEnabled = false };
     internal TextBox Preview { get; } = new() { AcceptsReturn = true, IsReadOnly = true, Height = 260, IsUndoEnabled = false };
     internal TextBox Result { get; } = new() { AcceptsReturn = true, IsReadOnly = true, Height = 150, IsUndoEnabled = false };
     internal TextBlock Status { get; } = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };

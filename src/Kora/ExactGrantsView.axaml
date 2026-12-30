@@ -90,8 +90,8 @@
   <Grid x:Name="PermissionLayoutRoot" MinWidth="610" RowDefinitions="Auto,Auto,Auto,Auto">
     <StackPanel Spacing="8">
       <TextBlock Classes="standalone-heading saved-only" Text="Saved permissions"
-                 AutomationProperties.Name="Permissions" FontSize="18" TextWrapping="Wrap" />
-      <TextBlock x:Name="InventoryScope" Classes.standalone-heading="{Binding !IsConversation}" Text="{Binding InventoryContext}" FontSize="16" FontWeight="SemiBold"
+                 AutomationProperties.Name="Permissions" FontSize="{DynamicResource KoraSize18}" TextWrapping="Wrap" />
+      <TextBlock x:Name="InventoryScope" Classes.standalone-heading="{Binding !IsConversation}" Text="{Binding InventoryContext}" FontSize="{DynamicResource KoraSize16}" FontWeight="SemiBold"
                  TextWrapping="Wrap" AutomationProperties.Name="Permission inventory session boundary" />
       <TextBlock x:Name="ConversationExpiry" Text="These permissions expire when this conversation ends." TextWrapping="Wrap" />
       <TextBlock x:Name="ConversationApproval" Text="{Binding ApprovalSummary}" IsVisible="{Binding HasApprovalSummary}" TextWrapping="Wrap" />

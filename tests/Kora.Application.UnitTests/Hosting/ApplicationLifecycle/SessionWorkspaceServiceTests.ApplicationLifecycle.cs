@@ -28,6 +28,30 @@ public sealed partial class SessionWorkspaceServiceTests
         public long ControlRevision => 1;
     }
 
+    [Fact]
+    public async Task QuarantinedExitQueueReviewRefusesHiddenWorkAsPrivateReviewAndReleasesItsHold()
+    {
+        using var f = new Fixture { FileReceipts = true };
+        await using var queue = f.QueueService();
+        await queue.ExecuteCommandAsync(f.QueueCommand(SessionCommandOperation.QueueEnqueue),
+            RequestOrigin.LocalUi, () => true, f.Token);
+        f.CanInspect = false;
+        f.CanControl = false;
+        f.CanReviewApplicationExit = true;
+
+        var refused = await queue.Invoking(value => value.ReviewApplicationLifecycleAsync(RequestOrigin.LocalUi, () => true, f.Token))
+            .Should().ThrowAsync<ApplicationLifecycleRefusedException>();
+
+        refused.Which.Reason.Should().Be(ApplicationLifecycleRefusal.PrivateReviewRequired);
+        f.QueueRows.Should().OnlyContain(entry => entry.State == SessionQueueState.Pending);
+        f.QueueActions.Should().Be(0);
+        f.CanInspect = true;
+        f.CanControl = true;
+        f.CanReviewApplicationExit = false;
+        using var later = await queue.ReviewApplicationLifecycleAsync(RequestOrigin.LocalUi, () => true, f.Token);
+        later.Queues.Should().ContainSingle("the refused review released its hold without withdrawing the hidden read");
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -11,17 +11,22 @@ public sealed partial class SessionWorkspaceService
         ConversationSearchCursor? cursor, int limit, CancellationToken token,
         ConversationSearchRole role = ConversationSearchRole.All, ConversationTerminalFilter terminal = default,
         ConversationRangeFilter range = default, ConversationCorrelationFilter correlation = default) =>
+        SearchConversationAsync(session, cursor, limit, () => new(query, role, terminal, range, correlation), token);
+
+    internal Task<ConversationSearchPage> SearchConversationAsync(HostId<SessionIdentity> session,
+        ConversationSearchCursor? cursor, int limit, Func<ConversationSearch> createSearch, CancellationToken token) =>
         ReadAsync(async () =>
         {
             session.Validate();
             if (limit is <= 0 or > ConversationText.MaximumPageRecords) { throw new ArgumentOutOfRangeException(nameof(limit)); }
-            var search = new ConversationSearch(query, role, terminal, range, correlation);
+            var search = createSearch();
             if (cursor is not null && (cursor.Role != search.Role || cursor.Terminal != search.Terminal
                 || cursor.Range != search.Range || cursor.Correlation != search.Correlation
                 || !string.Equals(cursor.QueryDigest, search.Digest, StringComparison.Ordinal)))
             { throw new ArgumentException("CursorMismatch: start a fresh conversation search.", nameof(cursor)); }
             var continuation = cursor?.Conversation;
             var records = ImmutableArray.CreateBuilder<ConversationMessage>();
+            var clarifications = ImmutableArray.CreateBuilder<Kora.Core.Interaction.HostQuestionKey>();
             var scanned = 0;
             ConversationSearchPage result;
             while (true)
@@ -51,6 +56,7 @@ public sealed partial class SessionWorkspaceService
                             break;
                         }
                         records.Add(message);
+                        clarifications.AddRange(page.Clarifications.Where(key => key.Request == message.Request));
                     }
                     scanned++;
                     after = message.Sequence;
@@ -69,7 +75,7 @@ public sealed partial class SessionWorkspaceService
             { throw new ConversationSnapshotChangedException(); }
             ValidateConversationSearchPage(current, session, fence, 1, token);
             token.ThrowIfCancellationRequested();
-            return result;
+            return result with { Clarifications = clarifications.ToImmutable() };
         }, token);
 
     private static void ValidateConversationSearchPage(ConversationPage page, HostId<SessionIdentity> session,

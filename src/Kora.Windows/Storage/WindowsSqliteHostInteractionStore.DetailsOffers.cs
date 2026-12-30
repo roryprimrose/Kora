@@ -34,7 +34,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IDetailsOfferSto
         transaction.Commit();
     }
     private void RetireDetailsOffers(SqliteConnection connection, SqliteTransaction transaction,
-        HostId<SessionIdentity>? session, bool previousRunOnly = false)
+        HostId<SessionIdentity>? session, bool previousRunOnly = false, List<Guid>? retiredOffers = null)
     {
         foreach (var original in ReadQuestions(connection, session))
         {
@@ -43,7 +43,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : IDetailsOfferSto
             var task = ReadTask(connection, original.Key.Request.TaskId)
                 ?? throw new InvalidDataException("A Details question has no owning presentation task.");
             if (task.IsTerminal && original.Status != QuestionStatus.Pending) { continue; }
-            detailsOfferAdmissions.TryRemove(task.Request.TaskId.Value, out _);
+            if (retiredOffers is not null) { retiredOffers.Add(task.Request.TaskId.Value); }
+            else { detailsOfferAdmissions.TryRemove(task.Request.TaskId.Value, out _); }
             using var host = HostActivity.BeginRoot(original.Key.Request, HostActivityLayer.Windows, HostOperation.Presentation);
             var question = original.Status == QuestionStatus.Pending ? original with
             {

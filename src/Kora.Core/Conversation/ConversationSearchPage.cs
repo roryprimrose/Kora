@@ -11,6 +11,8 @@ public sealed record ConversationSearchPage(WorkSessionAuthorization Session, lo
     ConversationRangeFilter Range = default, ConversationCorrelationFilter Correlation = default)
 {
     public const int DefaultRecords = 25;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ImmutableArray<Kora.Core.Interaction.HostQuestionKey> Clarifications { get; init; } = [];
     public int OmittedMessages => 0;
     public int UnavailableMessages => 0;
     public static byte[] Serialize(ConversationSearchPage page) => JsonSerializer.SerializeToUtf8Bytes(page);

@@ -31,6 +31,52 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class SessionModelMenuTests
 {
+    [Fact]
+    public Task CopilotPreflightKeepsTheDraftAndExplainsAnIncompatibleCliBeforeQueueing() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            var access = new WindowsSqliteSessionWorkspaceTests.Access();
+            var workspace = WindowsSqliteSessionWorkspaceTests.Service(f, access);
+            await using var admission = new AudioControlAdmission(f.Store, f.Store, new(f.Tasks));
+            var preferences = new LocalProviderProfilePreferences(f.Paths);
+            preferences.Save(new(ProviderService.Copilot,
+                [new(ProviderService.Copilot, new("account"), new(1), new("copilot-model"), new("effort"), new("window"))]));
+            var catalogue = new SessionsProviderProfileTests.CopilotChatCatalogue(f.Time);
+            var app = new ProviderProfileConfigurationService(preferences, catalogue, admission, new Audit(), f.Time);
+            var profiles = new SessionProviderProfileConfigurationService(workspace, f.Store, preferences, catalogue, f.Time,
+                NullLogger<SessionProviderProfileConfigurationService>.Instance, app);
+            var sink = new WindowsSqliteEvidenceSink(f.Paths);
+            sink.Initialize();
+            await using var settings = new NativeUxFixtureSession(Path.GetFullPath("."));
+            await settings.InitializeAsync();
+            settings.Main.HostedModelsEnabled = true;
+            await settings.Main.PreferenceUpdate;
+            settings.Main.ApplyCopilotCliStatus(new("copilot.cli", "GitHub Copilot CLI", DependencyReadiness.Incompatible,
+                "GitHub Copilot CLI 1.0.121 is too old. In Settings > Models, choose Update GitHub Copilot CLI."));
+            var model = new SessionsViewModel(workspace,
+                new DurableEvidenceQuery(new WindowsSqliteEvidenceReader(sink), access, f.Time, NullLogger<DurableEvidenceQuery>.Instance),
+                access, NullLogger<SessionsViewModel>.Instance, providers: profiles);
+            model.BindChatCommands(_ => false, _ => throw new InvalidOperationException("No command is expected."),
+                feedbackModel: settings.Main);
+            try
+            {
+                await model.RefreshAsync();
+                await model.SelectAsync(model.Sessions.Single());
+                model.ComposerBody = "Keep this unsent message";
+                await model.SubmitConversationAsync(Kora.Core.Conversation.PromptSubmissionMode.Queue);
+                model.ConversationStatus.Should().StartWith("Not sent.").And.Contain("1.0.121")
+                    .And.Contain(settings.Main.CopilotCliSetupAction);
+                model.ConversationStatusFeedback!.Actions.Should().ContainSingle().Which.SettingsPath.Should()
+                    .Be("settings.models.github-copilot.account");
+                model.ComposerBody.Should().Be("Keep this unsent message");
+                f.Count("conversation_messages").Should().Be(0);
+                model.ShowsPendingConversation.Should().BeFalse();
+            }
+            finally { model.Close(); }
+        });
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

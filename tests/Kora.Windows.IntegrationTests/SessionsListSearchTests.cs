@@ -1,7 +1,4 @@
-using Avalonia.Automation.Peers;
 using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.Interactivity;
 using Avalonia.Threading;
 
 using AwesomeAssertions;
@@ -94,7 +91,7 @@ public sealed class SessionsListSearchTests
     }
 
     [WindowsFact]
-    public async Task ExplicitBrowseAndAvailabilityAreAccessibleBoundedPassiveAndRetireSelectionWithoutReadsOnEdits()
+    public async Task ExplicitBrowseAndAvailabilityAreBoundedPassiveAndRetireSelectionWithoutReadsOnEdits()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -115,7 +112,6 @@ public sealed class SessionsListSearchTests
             var tasks = f.Count("host_tasks");
             var window = new ChatTestWindow(model);
             window.Show();
-            window.ShowNameSearch();
             try
             {
                 model.CanSearchList.Should().BeFalse("empty NameSubstring is not Browse");
@@ -123,10 +119,7 @@ public sealed class SessionsListSearchTests
                 model.ListNameAvailability = SessionNameAvailability.Named;
                 model.Sessions.Should().BeEmpty("editing does not read");
                 model.CanSearchList.Should().BeTrue();
-                var combo = window.FindControl<ComboBox>("ListNameAvailability")!;
-                combo.Focus().Should().BeTrue();
-                combo.SelectedItem.Should().Be(SessionNameAvailability.Named);
-                ControlAutomationPeer.CreatePeerForElement(combo)!.GetName().Should().Contain("All conversations, named only or unnamed only");
+                window.FindControl<ComboBox>("ListNameAvailability").Should().BeNull();
                 await model.SearchListAsync();
                 model.Sessions.Should().ContainSingle().Which.Should().Be(named);
                 model.SelectedSessionRecord.Should().BeNull("Browse never implicitly selects");
@@ -156,7 +149,7 @@ public sealed class SessionsListSearchTests
     [Theory]
     [InlineData(SessionListSearchKind.NameSubstring)]
     [InlineData(SessionListSearchKind.ExactName)]
-    public async Task NativeMetadataSearchIsKeyboardAccessibleAndPreservesTheExactVisibleWorkHistoryAndMemorySubject(SessionListSearchKind kind)
+    public async Task MetadataSearchPreservesTheExactVisibleWorkHistoryAndMemorySubject(SessionListSearchKind kind)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -187,43 +180,16 @@ public sealed class SessionsListSearchTests
             var task = await f.Tasks.ReadTaskAsync(f.Request.TaskId, f.Token);
             var window = new ChatTestWindow(model);
             window.Show();
-            window.ShowNameSearch();
             try
             {
-                var field = window.FindControl<TextBox>("ListQuery")!;
-                field.Focus().Should().BeTrue();
-                var modes = window.FindControl<ComboBox>("ListSearchKind")!;
-                modes.Focus().Should().BeTrue();
-                ControlAutomationPeer.CreatePeerForElement(modes)!.GetName().Should()
-                    .Contain("a whole name").And.Contain("case-sensitive");
-                model.ListSearchKinds.Should().Equal(SessionListSearchKind.NameSubstring, SessionListSearchKind.ExactId,
-                    SessionListSearchKind.Browse, SessionListSearchKind.ExactName);
+                window.FindControl<TextBox>("ListQuery").Should().BeNull();
+                window.FindControl<ComboBox>("ListSearchKind").Should().BeNull();
                 model.ListSearchKind = kind;
                 model.ListQuery = kind is SessionListSearchKind.ExactName ? "Private café" : "café";
                 model.SelectedSessionRecord.Should().Be(selected, "editing a draft in ordinary list mode does not target or clear work");
-                var complete = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                var started = false;
-                void OnChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
-                {
-                    if (args.PropertyName is not nameof(SessionsViewModel.CanCancelListSearch)) { return; }
-                    if (model.CanCancelListSearch) { started = true; }
-                    else if (started) { complete.TrySetResult(); }
-                }
-                model.PropertyChanged += OnChanged;
-                try
-                {
-                    await DispatchWhenReady(model, () => model.CanSearchList, () =>
-                    {
-                        model.CanSearchList.Should().BeTrue();
-                        field.Focus().Should().BeTrue();
-                        var key = new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter };
-                        field.RaiseEvent(key);
-                        key.Handled.Should().BeTrue();
-                    }, f.Token);
-                    await complete.Task.WaitAsync(TimeSpan.FromSeconds(30), f.Token);
-                }
-                finally { model.PropertyChanged -= OnChanged; }
-                field.IsFocused.Should().BeTrue();
+                var search = Task.CompletedTask;
+                await DispatchWhenReady(model, () => model.CanSearchList, () => search = model.SearchListAsync(), f.Token);
+                await search;
                 model.Sessions.Should().ContainSingle().Which.Should().Be(selected);
                 model.SelectedSessionRecord.Should().Be(selected);
                 model.SelectedWorkRecord.Should().Be(work);
@@ -233,12 +199,11 @@ public sealed class SessionsListSearchTests
                 model.MemoryDraft.Should().Contain("Retain this unsubmitted");
                 model.CanNext.Should().BeFalse();
                 model.CanNextListSearch.Should().BeFalse();
-                ControlAutomationPeer.CreatePeerForElement(field)!.GetName().Should().Contain("not message content");
                 foreach (var name in RangeControlNames)
                 {
                     window.FindControl<TextBox>(name).Should().BeNull();
                 }
-                window.FindControl<Button>("SearchList")!.IsEnabled.Should().BeTrue();
+                window.FindControl<Button>("SearchList").Should().BeNull();
                 model.Status.Should().BeEmpty("a search with matches is routine");
                 f.Count("security_audit_events").Should().Be(audits);
                 (await f.Tasks.ReadTaskAsync(f.Request.TaskId, f.Token)).Should().Be(task);
@@ -252,11 +217,8 @@ public sealed class SessionsListSearchTests
                 model.MemoryDraft.Should().BeEmpty();
                 model.HistoryRecords.Should().BeEmpty();
                 model.Detail.Should().BeEmpty();
-                field.Focus().Should().BeTrue();
-                await DispatchWhenReady(model, () => model.CanRead && model.CanEditListSearch,
-                    () => field.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape }), f.Token);
+                await DispatchWhenReady(model, () => model.CanRead && model.CanEditListSearch, model.ClearListSearch, f.Token);
                 window.IsVisible.Should().BeTrue();
-                field.IsFocused.Should().BeTrue();
                 model.ListQuery.Should().BeEmpty();
                 await model.RefreshAsync();
                 model.Sessions.Should().ContainSingle();
@@ -268,9 +230,7 @@ public sealed class SessionsListSearchTests
                 await exactSearch;
                 model.Status.Should().BeEmpty("a search with matches is routine");
                 model.Sessions.Should().ContainSingle().Which.Authority.SessionId.Should().Be(f.Request.SessionId);
-                await DispatchWhenReady(model, () => model.CanRead && model.CanEditListSearch,
-                    () => window.FindControl<Button>("ClearListSearch")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)), f.Token);
-                field.IsFocused.Should().BeTrue();
+                await DispatchWhenReady(model, () => model.CanRead && model.CanEditListSearch, model.ClearListSearch, f.Token);
                 model.ListQuery.Should().BeEmpty();
                 model.Sessions.Should().BeEmpty();
                 model.ListQuery = "not an immutable ID";

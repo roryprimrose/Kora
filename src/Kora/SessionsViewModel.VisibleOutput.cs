@@ -10,6 +10,8 @@ internal sealed partial class SessionsViewModel
     internal Task OutputVisibilityOperation { get; private set; } = Task.CompletedTask;
 
     internal HostId<RequestIdentity>? UnseenOutput => !closed && access.CanInspect && access.CanControl
+        // A page positioned at a search hit is not the live tail, even when it fits the viewport.
+        && (locatedContentPage is null || !ReferenceEquals(conversationPage, locatedContentPage))
         && visibilityControl == access.ControlRevision && selected is { } entry
         && unseenOutputs.TryGetValue(entry.Authority.SessionId, out var request) ? request : null;
 

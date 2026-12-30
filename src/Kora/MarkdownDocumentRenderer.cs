@@ -1,14 +1,20 @@
+using System.Text;
+
 using Avalonia;
 using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 
 using Kora.Application.Documentation;
 using Kora.Controls;
 using Kora.CodeHighlighting;
+using Kora.Core.Configuration;
 using Kora.Core.Presentation.CodeHighlighting;
+using Kora.Core.Presentation.MarkdownStrikethrough;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -26,24 +32,32 @@ internal static class MarkdownDocumentRenderer
         CreateControls(Renderer.Render(markdown, images: images));
 
     // Chat never activates destinations. Unsupported markup stays readable as source.
-    internal static IReadOnlyList<Control> RenderChat(string markdown, ChatMarkdownKind kind)
+    // App text size scales chat typography from its 100% sizes; layout margins stay fixed.
+    internal static IReadOnlyList<Control> RenderChat(string markdown, ChatMarkdownKind kind,
+        int textScalePercent = ReaderTextScaleSettings.DefaultPercent)
     {
-        var result = Renderer.Render(markdown, preservePlainText: kind is ChatMarkdownKind.Message or ChatMarkdownKind.Preview);
+        ReaderTextScaleSettings.ValidatePercent(textScalePercent);
+        var textScale = (double)textScalePercent / ReaderTextScaleSettings.DefaultPercent;
+        var result = Renderer.Render(markdown, chat: kind);
         var selectable = kind == ChatMarkdownKind.Answer;
         return result.IsFallback
-            ? [CreateText(result.Source.Length == 0 ? result.Status : result.Source, NativeTextStyle.Paragraph, selectable, compact: true)]
-            : CreateControls(result, selectable, chat: kind);
+            ? [CreateText(result.Source.Length == 0 ? result.Status : result.Source, NativeTextStyle.Paragraph, selectable, compact: true, textScale)]
+            : CreateControls(result, selectable, chat: kind, textScale: textScale);
     }
 
     private static void FormatChatText(TextBlock text, string content, NativeClipboardNode block)
     {
         var inlines = new InlineCollection();
+        var accessible = new StringBuilder();
         void Append(NativeClipboardNode parent, InlineCollection target)
         {
             var cursor = parent.Start;
             void Literal(int end)
             {
-                if (cursor < end) { target.Add(new Run(content[(cursor - block.Start)..(end - block.Start)])); }
+                if (cursor >= end) { return; }
+                var value = content[(cursor - block.Start)..(end - block.Start)];
+                target.Add(new Run(value));
+                accessible.Append(value);
             }
             foreach (var child in parent.Children)
             {
@@ -54,8 +68,13 @@ internal static class MarkdownDocumentRenderer
                     case NativeClipboardTag.Strong: span.FontWeight = FontWeight.Bold; break;
                     case NativeClipboardTag.Emphasis: span.FontStyle = FontStyle.Italic; break;
                     case NativeClipboardTag.Code: span.FontFamily = new FontFamily("Consolas"); break;
+                    case NativeClipboardTag.Strike:
+                        span.TextDecorations = TextDecorations.Strikethrough;
+                        accessible.Append(NativeMarkdownStrikethroughProfile.StartLabel);
+                        break;
                 }
                 Append(child, span.Inlines);
+                if (child.Tag == NativeClipboardTag.Strike) { accessible.Append(']'); }
                 target.Add(span);
                 cursor = child.End;
             }
@@ -63,7 +82,7 @@ internal static class MarkdownDocumentRenderer
         }
         Append(block, inlines);
         text.Inlines = inlines;
-        AutomationProperties.SetName(text, content);
+        AutomationProperties.SetName(text, accessible.ToString());
     }
 
     internal const string FinalInteractionFallbackStatus =
@@ -82,15 +101,15 @@ internal static class MarkdownDocumentRenderer
 
     internal static IReadOnlyList<Control> CreateControls(NativeDocumentResult result, bool selectable = true,
         NativeDocumentInteraction? interaction = null,
-        NativeFinalDocumentInteraction? finalInteraction = null, ChatMarkdownKind? chat = null)
+        NativeFinalDocumentInteraction? finalInteraction = null, ChatMarkdownKind? chat = null, double textScale = 1)
     {
         var compact = chat is not null;
         if (result.IsFallback)
         {
             return
             [
-                CreateText(result.Status, NativeTextStyle.Status, selectable, compact),
-                CreateText(result.Source, NativeTextStyle.Code, selectable, compact),
+                CreateText(result.Status, NativeTextStyle.Status, selectable, compact, textScale),
+                CreateText(result.Source, NativeTextStyle.Code, selectable, compact, textScale),
             ];
         }
 
@@ -110,15 +129,48 @@ internal static class MarkdownDocumentRenderer
         var highlight = codeBytes <= CodeHighlightProfile.MaximumUtf8Bytes
             && result.Sections.Count(section => section.Code is not null) <= 16;
         var controls = new List<Control>();
+        ChatMarkdownTable? chatTable = null;
         foreach (var section in result.Sections)
         {
+            if (compact && section.Table is { } part)
+            {
+                if (part.IsHeader)
+                {
+                    chatTable = new ChatMarkdownTable(part.Data, textScale);
+                    controls.Add(new ScrollViewer
+                    {
+                        Content = chatTable,
+                        Focusable = true,
+                        HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                        VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                    });
+                }
+                var grid = chatTable ?? throw new InvalidOperationException("Chat table has no header.");
+                var row = grid.RowDefinitions.Count;
+                var values = part.IsHeader ? part.Data.Headers : part.Data.Rows[row - 1];
+                grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+                for (var column = 0; column < values.Length; column++)
+                {
+                    var value = values[column];
+                    var content = value.Length > 0 ? value : part.IsHeader ? "(empty header)" : "(empty cell)";
+                    var cell = CreateText(content, NativeTextStyle.Paragraph, selectable, compact, textScale, namedChatText: true);
+                    if (section.FormattedBlock?.Children[column] is { Children.IsEmpty: false } formatting)
+                    {
+                        // The shared semantic row includes a header label before each literal value.
+                        FormatChatText(cell, value, formatting with { Start = formatting.End - value.Length, Length = value.Length });
+                    }
+                    grid.AddCell(cell, part.Data, row, column);
+                }
+                continue;
+            }
             if (interaction is not null && section.Table is { IsHeader: false }) { continue; }
             if (section.Image is { } picture)
             {
                 controls.Add(new NativeDocumentImage(picture));
                 continue;
             }
-            var text = CreateText(section.Text, section.Style, selectable, compact);
+            var text = CreateText(section.Text, section.Style, selectable, compact, textScale,
+                namedChatText: compact && section.FormattedBlock is not null);
             if (compact && section.FormattedBlock is { } block) { FormatChatText(text, section.Text, block); }
             NativeStrikethroughText.Attach(text, section);
             if (interaction is not null && section.HeadingId is { } id)
@@ -141,9 +193,28 @@ internal static class MarkdownDocumentRenderer
         return controls;
     }
 
-    private static TextBlock CreateText(string text, NativeTextStyle style, bool selectable, bool compact = false)
+    // The stock peer reads inline text instead of the explicit cell header or strikethrough description.
+    private sealed class ChatTextPeer(TextBlock owner) : TextBlockAutomationPeer(owner)
     {
-        var fontSize = (style, compact) switch
+        protected override string? GetNameCore() => AutomationProperties.GetName(Owner) ?? base.GetNameCore();
+    }
+
+    private sealed class ChatText : TextBlock
+    {
+        protected override Type StyleKeyOverride => typeof(TextBlock);
+        protected override AutomationPeer OnCreateAutomationPeer() => new ChatTextPeer(this);
+    }
+
+    private sealed class SelectableChatText : SelectableTextBlock
+    {
+        protected override Type StyleKeyOverride => typeof(SelectableTextBlock);
+        protected override AutomationPeer OnCreateAutomationPeer() => new ChatTextPeer(this);
+    }
+
+    private static TextBlock CreateText(string text, NativeTextStyle style, bool selectable, bool compact = false,
+        double textScale = 1, bool namedChatText = false)
+    {
+        var fontSize = textScale * (style, compact) switch
         {
             (NativeTextStyle.Heading1, false) => 32,
             (NativeTextStyle.Heading2, false) => 23,
@@ -154,9 +225,10 @@ internal static class MarkdownDocumentRenderer
             (NativeTextStyle.Heading2, true) => 16,
             (NativeTextStyle.Heading, true) => 14,
             (NativeTextStyle.Code, true) => 12,
-            _ => 13,
+            _ => NativeReaderTypography.ChatBodyFontSize,
         };
-        TextBlock control = selectable ? new SelectableTextBlock()
+        TextBlock control = namedChatText ? selectable ? new SelectableChatText() : new ChatText()
+            : selectable ? new SelectableTextBlock()
             : style is NativeTextStyle.Table or NativeTextStyle.Checklist
                 ? new NamedTextBlock { Focusable = true } : new TextBlock();
         control.Text = text;

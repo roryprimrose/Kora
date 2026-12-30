@@ -21,7 +21,7 @@ public interface ISessionWorkspaceStore
         Func<bool> canControl, CancellationToken cancellationToken);
     ValueTask<SessionWorkspaceEntry> CreateNamedSessionAsync(HostRequest request, SessionName name,
         Func<bool> canControl, CancellationToken cancellationToken);
-    ValueTask<SessionWorkspaceEntry> CreateAutomaticSessionAsync(HostRequest request,
+    ValueTask<NewChatReceipt> CreateAutomaticSessionAsync(HostRequest request,
         Func<bool> canControl, CancellationToken cancellationToken) =>
         throw new InvalidOperationException("The session store does not support automatic chat naming.");
     ValueTask<SessionWorkspaceEntry> SetAutomaticSessionNameAsync(HostRequest request, SessionWorkspaceEntry expected,
@@ -32,8 +32,9 @@ public interface ISessionWorkspaceStore
         long expectedMetadataRevision, SessionName name, Func<bool> canControl, CancellationToken cancellationToken);
     ValueTask<SessionPage<HostQuestionRecord>> ReadQuestionPageAsync(HostId<SessionIdentity> session, Guid? after, int limit, CancellationToken cancellationToken);
     ValueTask<SessionPage<HostTaskRecord>> ReadTaskPageAsync(HostId<SessionIdentity> session, Guid? after, int limit, CancellationToken cancellationToken);
-    /// <summary>Advisory only. Explicit Done and Restore must recheck every hold at the guarded write.</summary>
-    ValueTask<bool> HasExplicitLifecycleHoldAsync(SessionWorkspaceEntry target, CancellationToken cancellationToken) =>
+    /// <summary>Advisory only. Done, Restore and reviewed deletion must recheck every hold at the guarded write.</summary>
+    ValueTask<bool> HasExplicitLifecycleHoldAsync(SessionWorkspaceEntry target, CancellationToken cancellationToken,
+        bool forDeletion = false) =>
         throw new InvalidOperationException("This store cannot verify explicit session lifecycle holds.");
     ValueTask<WorkSessionAuthorization> ChangeIdleLifecycleAsync(HostRequest request, HostRevision expectedGeneration,
         bool active, Func<bool> canControl, CancellationToken cancellationToken);

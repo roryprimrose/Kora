@@ -200,9 +200,9 @@ Space, or use its native toggle automation. Structured Markdown and its separate
 code-block wrapping are unchanged.
 
 This is a view-only choice, not a saved setting. Text, selection and literal Find
-stay unchanged when toggling it. In integrated session Details, **Hide details**
+stay unchanged when toggling it. The **Hide details** icon in the title bar
 clears text and Find but remembers wrapping with that exact item's reading
-position. Explicit **Show details** rechecks access before restoring the projection,
+position. The `show details` command rechecks access before restoring the projection,
 wrapping and scroll position. Other new readers start wrapped. Losing source/private
 access clears the reader; a remembered position cannot bypass normal admission.
 Wrapping grants no copy permission and reads no additional source.

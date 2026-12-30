@@ -53,7 +53,7 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
     internal bool IsKnowledgeSourcesSelected => Kinds.SelectedIndex == kindOptions.Length;
     internal readonly ContentLocationsView Locations = new() { Margin = new(0, 16, 0, 0) };
     internal readonly TextBox Search = new() { PlaceholderText = "Name, source or disabled state" };
-    internal readonly Button ClearFilter = new() { Content = "Clear", IsEnabled = false };
+    internal readonly Button ClearFilter = new();
     internal readonly NamedTextBlock FilterSummary = new()
     {
         Text = "The list hasn't loaded yet. Choose Refresh to check your customizations.",
@@ -152,15 +152,11 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
             run("Filter");
         };
         var browseTop = new StackPanel { Spacing = 8 };
-        browseTop.Children.Add(new TextBlock { Classes = { "standalone-heading" }, Text = "Customizations", FontSize = 22, FontWeight = FontWeight.SemiBold });
+        browseTop.Children.Add(new TextBlock { Classes = { "standalone-heading" }, Text = "Customizations", [!TextBlock.FontSizeProperty] = DesktopTypography.Size(22), FontWeight = FontWeight.SemiBold });
         var filterLabel = new TextBlock { Text = "Filter artifacts" };
         browseTop.Children.Add(filterLabel);
-        var filter = new DockPanel { LastChildFill = true };
-        ClearFilter.Margin = new(8, 0, 0, 0);
-        DockPanel.SetDock(ClearFilter, Dock.Right);
-        filter.Children.Add(ClearFilter);
-        filter.Children.Add(Search);
-        browseTop.Children.Add(filter);
+        SearchClear.Attach(Search, "Clear artifact filter", button: ClearFilter);
+        browseTop.Children.Add(Search);
         browseTop.Children.Add(FilterSummary);
         var add = new WrapPanel();
         add.Children.Add(Destination); add.Children.Add(NewName);
@@ -218,14 +214,11 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
         Search.PropertyChanged += (_, change) =>
         {
             if (change.Property != TextBox.TextProperty) { return; }
-            ClearFilter.IsEnabled = !string.IsNullOrEmpty(Search.Text);
             run("Filter");
         };
-        ClearFilter.Click += (_, _) => { Search.Text = string.Empty; Search.Focus(); };
         AutomationProperties.SetName(Kinds, "Customization type");
         AutomationProperties.SetLabeledBy(Search, filterLabel);
         AutomationProperties.SetName(Search, "Filter artifacts by name, source or disabled state; no content reads");
-        AutomationProperties.SetName(ClearFilter, "Clear artifact filter");
         AutomationProperties.SetName(FilterSummary, "Customization list");
         AutomationProperties.SetLiveSetting(FilterSummary, AutomationLiveSetting.Polite);
         AutomationProperties.SetName(Files, "Selected artifact components");
@@ -400,13 +393,13 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
                 var label = new StackPanel();
                 label.Classes.Set("off", off);
                 label.Children.Add(new TextBlock { Text = source.Name, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
-                label.Children.Add(new TextBlock { Text = source.Location, FontSize = 11, Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
+                label.Children.Add(new TextBlock { Text = source.Location, [!TextBlock.FontSizeProperty] = DesktopTypography.Size(11), Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
                 if (source.UnavailableReason is null && changedOutside(source))
                 {
                     label.Children.Add(new TextBlock
                     {
                         Text = "Changed outside " + AssistantNameDisplay.Current.Name,
-                        FontSize = 11,
+                        [!TextBlock.FontSizeProperty] = DesktopTypography.Size(11),
                         TextWrapping = TextWrapping.Wrap,
                         [!TextBlock.ForegroundProperty] = new DynamicResourceExtension("KoraWarningBrush"),
                     });
@@ -416,7 +409,7 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
                     label.Children.Add(new TextBlock
                     {
                         Text = reason,
-                        FontSize = 11,
+                        [!TextBlock.FontSizeProperty] = DesktopTypography.Size(11),
                         TextWrapping = TextWrapping.Wrap,
                         [!TextBlock.ForegroundProperty] = new DynamicResourceExtension("KoraWarningBrush"),
                     });

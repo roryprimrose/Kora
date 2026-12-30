@@ -338,6 +338,8 @@ internal static class Program
                 DesktopLog.AuditRetentionCompleted(startupLogger, auditRetention.Removed,
                     auditRetention.HasDueBacklog, auditRetention.ReferenceHeld);
             }),
+            (DeferredStartupRetentionStep.EvidencePreparation, token => provider.GetRequiredService<WindowsSegmentedEvidenceSink>()
+                .PrepareHistoryAsync(token)),
         ], provider.GetRequiredService<ILogger<DeferredStartupRetention>>());
 
     private static async Task DisposeServicesAsync(ServiceProvider provider)

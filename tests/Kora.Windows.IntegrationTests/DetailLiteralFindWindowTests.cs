@@ -225,6 +225,7 @@ public sealed class DetailLiteralFindWindowTests
             window.Show();
             try
             {
+                using var typography = HeadlessTestApp.Typography.Bind(fixture.Main);
                 fixture.Main.ReaderTextScalePercent = percent;
                 await fixture.Main.AppearanceUpdate;
                 Required<CheckBox>(window, "ReadingTextToggle").IsChecked = true;

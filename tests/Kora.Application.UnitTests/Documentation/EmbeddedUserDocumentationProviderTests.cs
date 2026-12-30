@@ -351,7 +351,7 @@ public sealed class EmbeddedUserDocumentationProviderTests
             .And.Contain("Reading work does not select a conversation or allow work to run.")
             .And.Contain("If Kora can't read work, it says so rather than showing an empty list.")
             .And.Contain("complete-record limits, omitted results and page continuation")
-            .And.Contain("order only a loaded search page")
+            .And.Contain("choose **Search sessions** and type part of a word or phrase from the [title or saved conversation]")
             .And.NotContain("Optional inclusive observed work metadata ranges");
     }
 

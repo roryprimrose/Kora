@@ -18,6 +18,7 @@ internal sealed partial class SessionsViewModel
     private IReadOnlyList<ConversationPendingTurn> pendingConversationTurns = [];
     private ConversationPendingTurn? selectedPendingConversation;
     private bool changingPendingConversation;
+    private HostRequest? unconfirmedRequest;
     private ConversationPendingClearReview? pendingClearReview;
     private string pendingClearText = string.Empty;
     public string PendingClearText => !closed && access.CanInspect ? pendingClearText : string.Empty;
@@ -31,8 +32,13 @@ internal sealed partial class SessionsViewModel
         ? snapshot : null;
     public IReadOnlyList<ConversationPendingTurn> PendingConversationTurns => CurrentPending is null ? [] : pendingConversationTurns;
     public bool HasWaitingMessages => PendingConversationTurns.Count != 0;
+    private bool UncertainCopilotReply => ObservedConversationMessages.Any(message =>
+        message is { Outcome: ModelTurnOutcome.Unknown, Execution.Selection.Provider: ModelProviderIdentity.Copilot })
+        || independentMessageAdmission is not null;
+    private bool DispatchBlocked => conversationHeld || conversationSourceHeld || UncertainCopilotReply
+        || runningConversation?.Phase == ConversationExecutionPhase.Unconfirmed;
     public bool ShowsPendingConversation => HasWaitingMessages || PendingClearText.Length != 0
-        || CurrentPending is { Paused: true } or { ManualHoldReason: ConversationDispatchHoldReason.OriginalUser }
+        || !DispatchBlocked && CurrentPending is { Paused: true } or { ManualHoldReason: ConversationDispatchHoldReason.OriginalUser }
             or { DispatchControl: null };
     public ConversationPendingTurn? SelectedPendingConversation
     {
@@ -46,24 +52,29 @@ internal sealed partial class SessionsViewModel
             OnPropertyChanged(nameof(CanCancelPendingConversation));
         }
     }
-    public string PendingConversationStatus => CurrentPending is { } snapshot
-        ? snapshot.DispatchControl is null
-            ? "Earlier work is still finishing; queue controls are unavailable."
-            : (snapshot.ManualHoldReason == ConversationDispatchHoldReason.OriginalUser
-            ? "Manual hold: choose Resume sending to lift it. "
-            : string.Empty) + (snapshot.Paused
-            ? "Sending is held after a failure or stop. Choose Resume after a problem to lift this hold."
-            : "Queued: " + PendingConversationTurns.Count + (PendingConversationTurns.Count == 1 ? " message" : " messages") + " waiting to send.")
-        : "Refresh to see messages waiting to send.";
+    public string PendingConversationStatus => CurrentPending switch
+    {
+        null => "Refresh to see messages waiting to send.",
+        { DispatchControl: null } => "Earlier work is still finishing; queue controls are unavailable.",
+        _ when DispatchBlocked => "Waiting messages are held while this conversation is unconfirmed.",
+        { Paused: true, ManualHoldReason: ConversationDispatchHoldReason.OriginalUser } =>
+            "Sending is held. Check waiting messages before choosing Resume after a problem and Resume sending. Waiting messages may start, but the failed request won't repeat.",
+        { Paused: true } => HasWaitingMessages
+            ? "Sending is held. Check waiting messages before choosing Resume after a problem. They may start, but the failed request won't repeat."
+            : "Sending is held. Choose Resume after a problem to send a new message. This won't resend the last request.",
+        { ManualHoldReason: ConversationDispatchHoldReason.OriginalUser } => "Manual hold: choose Resume sending to lift it. Waiting messages may start.",
+        _ => "Queued: " + PendingConversationTurns.Count + (PendingConversationTurns.Count == 1 ? " message" : " messages") + " waiting to send.",
+    };
+    public bool ShowsPendingRefresh => HasWaitingMessages || CurrentPending is not { Paused: true, DispatchControl: not null };
     public bool CanRefreshPendingConversation => CanReadConversation && !changingPendingConversation;
     public bool CanCancelPendingConversation => CanRefreshPendingConversation && access.CanControl
         && selectedPendingConversation is not null && PendingConversationTurns.Contains(selectedPendingConversation);
-    public bool CanResumePendingConversation => CanRefreshPendingConversation && access.CanControl
+    public bool CanResumePendingConversation => CanRefreshPendingConversation && access.CanControl && !DispatchBlocked
         && selected?.Authority.IsActive == true && CurrentPending is { Paused: true, DispatchControl: not null };
-    public bool CanHoldConversationDispatch => CanRefreshPendingConversation && access.CanControl
-        && selected?.Authority.IsActive == true && CurrentPending is { ManualHoldReason: ConversationDispatchHoldReason.None } snapshot
+    public bool CanHoldConversationDispatch => CanRefreshPendingConversation && access.CanControl && !DispatchBlocked
+        && selected?.Authority.IsActive == true && CurrentPending is { Paused: false, ManualHoldReason: ConversationDispatchHoldReason.None } snapshot
         && snapshot.DispatchControl?.Target == selected;
-    public bool CanReleaseConversationDispatch => CanRefreshPendingConversation && access.CanControl
+    public bool CanReleaseConversationDispatch => CanRefreshPendingConversation && access.CanControl && !DispatchBlocked
         && selected?.Authority.IsActive == true && CurrentPending is { ManualHoldReason: ConversationDispatchHoldReason.OriginalUser } snapshot
         && snapshot.DispatchControl?.Target == selected;
 
@@ -78,6 +89,7 @@ internal sealed partial class SessionsViewModel
         if (!CanSubmitConversation) { return; }
         var target = RequireSelected();
         var body = composerBody;
+        var independent = CurrentContinuation;
         var buffer = composerBufferRevision;
         var control = access.ControlRevision;
         var epoch = selectionEpoch;
@@ -117,7 +129,8 @@ internal sealed partial class SessionsViewModel
         try
         {
             var submitted = await conversation!.SubmitQueuedAsync(target, body, SourceLive, token, localAnswer: localAnswer,
-                questionPresenter: localAnswer || questionPresenter is null ? null : PresentQuestion, mode: mode);
+                questionPresenter: localAnswer || questionPresenter is null ? null : PresentQuestion, mode: mode,
+                continuation: independent);
             if (!PresentLive()) { throw new OperationCanceledException("Original private submission presentation changed."); }
             sourceAccepted = true;
             if (composerBufferRevision == buffer && string.Equals(composerBody, body, StringComparison.Ordinal))
@@ -139,7 +152,7 @@ internal sealed partial class SessionsViewModel
                         ? "Stopping the current answer. Your message is next."
                         : submitted.Position > 0
                             ? "Your message is queued."
-                            : "Your message was sent.";
+                            : "Preparing your message.";
                     // Running and queued work has its own visible status and queue; this receipt is routine.
                     SetRoutineConversationStatus(accepted);
                 }
@@ -165,8 +178,18 @@ internal sealed partial class SessionsViewModel
             Failure(logger, exception.GetType().Name);
             if (PresentLive())
             {
-                conversationHeld |= exception is ConversationSubmissionUnconfirmedException;
-                conversationStatus = "This message's send could not be confirmed. Check its original conversation and waiting messages before sending it again.";
+                if (exception is ConversationSubmissionUnconfirmedException unconfirmed) { HoldUnconfirmedConversation(unconfirmed); }
+                else
+                {
+                    SetConversationFailure(exception switch
+                    {
+                        ConversationCredentialException => "Not sent. Remove possible passwords or keys from the message.",
+                        ConversationCapacityException => "Not sent. This conversation has reached its message limit. Start a new chat.",
+                        SessionConversationService.SubmissionTargetChangedException => "Not sent. This conversation changed. Select it again to check its current state. Your text is still here.",
+                        ISessionConversationStore.PermissionChangedException => "Not sent. Review the current permissions for this chat.",
+                        _ => "Kora couldn't confirm this request. Check this chat and its waiting messages before sending again.",
+                    });
+                }
             }
             else if (!sourceAccepted && !closed && access.CanInspect && access.ControlRevision == control && selected == target)
             {
@@ -183,6 +206,16 @@ internal sealed partial class SessionsViewModel
         }
     }
 
+    private const string UnconfirmedSend = "Kora couldn't confirm whether this request finished. Sending is blocked to avoid a duplicate. Choose Reload messages to see the latest saved result.";
+
+    private void HoldUnconfirmedConversation(ConversationSubmissionUnconfirmedException failure)
+    {
+        conversationHeld = true;
+        unconfirmedRequest = failure.Request;
+        RememberUnsent();
+        SetConversationFailure(UnconfirmedSend);
+    }
+
     // Only the host's own recovery sentences are kept, never the message they describe.
     private string? statusRecoveryShown;
     private string? statusRecoveryThroughWorkbench;
@@ -191,6 +224,7 @@ internal sealed partial class SessionsViewModel
     // Every writer assigns the status once, straight after this call, so the recovery sentence belongs only to the next revision.
     private string TerminalConversationStatus(ConversationSubmissionReceipt receipt)
     {
+        completedClarifications.UnionWith(receipt.Clarifications);
         statusRecoveryShown = null;
         statusRecoveryThroughWorkbench = null;
         if (receipt.Message.AssistantResponse is not null) { return $"{AssistantNameDisplay.Current.Name} answered your message."; }
@@ -216,7 +250,7 @@ internal sealed partial class SessionsViewModel
     private void PresentTerminalConversationStatus(ConversationSubmissionReceipt receipt, string suffix = "")
     {
         var terminal = TerminalConversationStatus(receipt) + suffix;
-        if (receipt.Message.Outcome != ModelTurnOutcome.TimedOut
+        if (receipt.Message.AssistantResponse is not null
             && receipt.HistoryUsage is { } history && (history.Omitted > 0 || history.Ineligible > 0))
         {
             conversationStatus = terminal + " Some earlier context was left out: "
@@ -225,7 +259,8 @@ internal sealed partial class SessionsViewModel
                 + "Use Review earlier messages for a follow-up to choose the context explicitly.";
             return;
         }
-        if (receipt.Message.AssistantResponse is null || suffix.Length != 0) { conversationStatus = terminal; }
+        if (receipt.Message.AssistantResponse is null) { SetConversationFailure(terminal); }
+        else if (suffix.Length != 0) { conversationStatus = terminal; }
         else { SetRoutineConversationStatus(terminal); }
     }
 
@@ -252,10 +287,9 @@ internal sealed partial class SessionsViewModel
                 PresentTerminalConversationStatus(receipt);
             }
 
-            else
+            else if (completion.Failure is ConversationSubmissionUnconfirmedException failure)
             {
-                conversationHeld = true;
-                conversationStatus = "This message's send could not be confirmed. Check its original conversation and waiting messages before sending it again.";
+                HoldUnconfirmedConversation(failure);
             }
             NotifyConversation();
         }
@@ -283,11 +317,14 @@ internal sealed partial class SessionsViewModel
                 || selectionEpoch != epoch || selected != source || snapshot.Session != source?.Authority.SessionId
                 || snapshot.Session != selected?.Authority.SessionId
                 || pendingConversation is { } prior && prior.Session == snapshot.Session && prior.Revision > snapshot.Revision) { return; }
+            var changed = pendingConversation?.DispatchControl != snapshot.DispatchControl;
             pendingConversation = snapshot;
             pendingConversationTurns = [.. snapshot.Turns.Where(item => item.Phase == ConversationPendingPhase.Pending
                 && item.Submission.Message.Generation == selected.Authority.Generation)];
             selectedPendingConversation = null;
+            if (changed) { CheckContinuation(); }
             NotifyPendingConversation();
+            OnPropertyChanged(nameof(CanSubmitConversation));
         }
         if (Dispatcher.UIThread.CheckAccess()) { Present(); }
         else { conversationDispatcher.Post(Present); }
@@ -306,7 +343,8 @@ internal sealed partial class SessionsViewModel
     });
     public Task ResumePendingConversationAsync() => ChangePendingConversationAsync(async (target, live) =>
     {
-        if (CurrentPending is not { DispatchControl: not null } snapshot) { throw new InvalidOperationException("Choose Refresh before resuming."); }
+        if (DispatchBlocked || CurrentPending is not { Paused: true, DispatchControl: not null } snapshot)
+        { throw new InvalidOperationException("Choose Refresh before resuming."); }
         await conversation!.ResumePendingConversationAsync(target, snapshot.Revision, live, lifetime.Token);
     });
     public Task HoldConversationDispatchAsync() => ChangeManualDispatchAsync(ConversationDispatchHoldReason.OriginalUser);
@@ -315,7 +353,7 @@ internal sealed partial class SessionsViewModel
     private Task ChangeManualDispatchAsync(ConversationDispatchHoldReason reason) => ChangePendingConversationAsync(async (target, live) =>
     {
         var exact = CurrentPending?.DispatchControl;
-        if (exact is null || exact.Target != target)
+        if (DispatchBlocked || exact is null || exact.Target != target)
         { throw new InvalidOperationException("Refresh this exact conversation before changing its manual hold."); }
         var snapshot = await conversation!.SetManualDispatchHoldAsync(exact, reason, live, lifetime.Token);
         if (live()) { PresentPendingConversation(snapshot); }
@@ -376,7 +414,7 @@ internal sealed partial class SessionsViewModel
     {
         foreach (var name in new[] { nameof(PendingConversationTurns), nameof(HasWaitingMessages), nameof(ShowsPendingConversation),
             nameof(SelectedPendingConversation), nameof(PendingConversationStatus),
-            nameof(CanRefreshPendingConversation), nameof(CanCancelPendingConversation), nameof(CanResumePendingConversation),
+            nameof(CanRefreshPendingConversation), nameof(ShowsPendingRefresh), nameof(CanCancelPendingConversation), nameof(CanResumePendingConversation),
             nameof(PendingClearText), nameof(CanReviewPendingClear), nameof(CanConfirmPendingClear), nameof(CanDiscardPendingClear),
             nameof(CanHoldConversationDispatch), nameof(CanReleaseConversationDispatch) })
         { OnPropertyChanged(name); }

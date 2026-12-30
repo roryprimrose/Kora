@@ -38,21 +38,17 @@ attestations and hosted deployment approvals remain unavailable.
 
 ## Product Decision
 
-### Explicit failed-request recovery with one local profile
+### Retry the latest failed prompt with the same model
 
-For the approved explicit model interaction and recovery outcome, one exact
-confirmed terminal failure can be reviewed with a deliberately selected complete
-advertised LOCAL tuple, then separately confirmed as a new attempt in the original
-conversation/channel. The original provider need not resolve; its retained identity
-remains source evidence, not authority for a fallback
-([host review](../src/Kora.Application/Hosting/SessionRequestCommandService.cs)).
-
-This host-owned operation joins the existing failed-source and request-only profile
-contracts. Source/task and profile/account/session authority are revalidated through
-dispatch; held queues, instruction review, expiry, physical cancellation joins and
-truthful Unavailable terminals remain authoritative. It changes no saved preference,
-original failure or unrelated composer text and enables no provider
-([complete native operation](../docs/sessions-window.md#review-a-confirmed-failure-with-an-alternate-local-profile)).
+The native [Retry action](../docs/sessions-window.md#retry-a-message-in-this-chat)
+uses the original model, effort and context option IDs and the account-bound
+model definition, not the current composer choice. Resolve a fresh catalogue
+snapshot and revalidate the same session policy and exact original binding
+through admission. Missing options, changed account or model definition refuse
+the attempt, never substitute or sign in. Model changes belong in the composer
+for new sends. No separate retry form, alternate-model recovery picker or
+preference write is involved. The separate typed request-review contracts
+remain unchanged; their confirmations do not authorize this native action.
 
 ### Implemented model-advised review of same-conversation history
 
@@ -820,6 +816,24 @@ and the Claude retirement notice below. They never affect resolution,
 admission or authority. Kora adds its own **App default**, **Current** (this
 session's effective model), **Online** and **On this device** markers.
 
+The [picker](../src/Kora.Application/Presentation/ChatModelPicker.cs) orders
+unpinned choices within a service in Chat, Settings and Automations. Direct
+Claude uses release time. Copilot's SDK doesn't define a release timestamp,
+and Ollama's modification time isn't a release date. Instead Kora groups
+these models by when it first saw them. Newer groups come first; unknown
+dates (`DateTimeOffset.MinValue`) come last. Ties use display name (ordinal,
+case-insensitive), then exact model ID. Sorting changes neither the underlying
+catalogue nor the selection or saved pin order.
+
+[Local discovery](../src/Kora.Application/Configuration/LocalModelDiscovery.cs)
+uses one UTC instant for an admitted picker refresh batch. The atomic local
+preference store keeps only timestamps and hashes of service, account and
+exact model ID for each service's latest successful list (at most 64 entries).
+Reordering or restarting preserves dates. A successful list drops missing
+entries, so a returning model is new. Failed, unavailable and locked checks
+do not replace the saved list. Unreadable history leaves dates unknown; it
+never prevents selection or authorizes a model, account or request.
+
 #### Per-model binding
 
 Approved 2026-12-04 with the non-blocking notice option; implemented in MS6.
@@ -938,8 +952,11 @@ Implemented (MS7):
   `retired` entry is never listed (it still counts for duplicate-ID detection),
   an unknown lifecycle rejects the catalogue, and a past `retires_at` on a
   deprecated model stays a notice. The notice never reads the clock.
-- Active models keep provider order, followed by deprecated models in provider
-  order across all pages. The 64-model bound counts listed models only.
+- The catalogue keeps active models in provider order, followed by deprecated
+  models in provider order across all pages. The 64-model bound counts listed
+  models only. Pickers sort within each lifecycle group using Anthropic's
+  `created_at` release timestamp. Missing, invalid, offset-free and epoch
+  values count as unknown and don't affect model availability.
 - `retires_at` must be null, absent or an RFC 3339 date-time with an explicit
   offset; the notice shows its UTC date as "Retiring 5 January 2027". Any other
   value rejects the whole catalogue, because the SDK reads malformed values as
@@ -948,7 +965,8 @@ Implemented (MS7):
   revision formula, which is otherwise unchanged. A chosen model becoming deprecated therefore stays available with
   the **Changed** notice; a newly listed or reordered deprecated model changes
   the revision, so schema-1 choices follow the whole-revision rule. The picker
-  shows the notice text on the row; there is no separate typed retiring flag.
+  shows the notice text on the row. The display-only `IsDeprecated` and
+  `ReleasedAt` fields are also excluded from binding and revision.
 
 #### Copilot context tiers
 

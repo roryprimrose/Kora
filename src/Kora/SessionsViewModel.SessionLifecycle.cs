@@ -1,6 +1,8 @@
 using Avalonia.Threading;
 
+using Kora.Application.Hosting;
 using Kora.Core.Hosting;
+using Kora.Core.Interaction.ConversationNotices;
 using Kora.Core.Storage;
 
 namespace Kora;
@@ -32,7 +34,14 @@ internal sealed partial class SessionsViewModel
             + (ComposerDirty || HasArchivedInput ? " You'll also lose the message you haven't sent." : "")
             + " This cannot be undone.\nOriginal files, exports, provider copies, device memories, Always permissions, audit records and logs are kept.";
 
-    internal async Task ChangeNativeLifecycleAsync(SessionWorkspaceEntry target, bool active, Func<bool> admitted)
+    internal SessionConversationService.MarkDoneTarget? CaptureMarkDoneTarget(SessionWorkspaceEntry? target) =>
+        target is null ? null : conversation?.CaptureMarkDoneTarget(target);
+
+    internal Task ChangeNativeLifecycleAsync(SessionWorkspaceEntry target, bool active, Func<bool> admitted) =>
+        ChangeNativeLifecycleAsync(target, active, admitted, active ? null : CaptureMarkDoneTarget(target));
+
+    internal async Task ChangeNativeLifecycleAsync(SessionWorkspaceEntry target, bool active, Func<bool> admitted,
+        SessionConversationService.MarkDoneTarget? running)
     {
         if (!CanControlSessionRows || target.Authority.IsActive == active || !admitted())
         { ReportSessionLifecycleStale(); return; }
@@ -61,7 +70,7 @@ internal sealed partial class SessionsViewModel
         service.SessionMetadataChanging += OnChanging;
         try
         {
-            await ChangeLifecycleAsync(active, Current, target);
+            await ChangeLifecycleAsync(active, Current, target, running);
         }
         finally { service.SessionMetadataChanging -= OnChanging; }
         if (original == target && selected is { } updated && updated.Authority.SessionId == session
@@ -77,30 +86,27 @@ internal sealed partial class SessionsViewModel
         var session = target.Authority.SessionId;
         var work = await service.ReadWorkAsync(session, lifetime.Token);
         if (!admitted() || work.Session != target) { return StaleSessionAction; }
-        if (!work.PendingQuestions.IsEmpty)
-        { return "This session has a pending question. Open the session and answer or cancel the question first."; }
-        // Queue tasks aren't in Tasks, and a running entry is no longer pending.
-        if (work.Tasks.Any(task => !task.Task.IsTerminal) || work.PendingCount != 0
-            || change != SessionChange.Delete && work.QueueRecords.Any(row => row.Entry.IsCurrent))
+        var pendingQuestions = !work.PendingQuestions.IsEmpty;
+        // Only the store can distinguish a withdrawable Details prompt from a task waiting for an answer.
+        var unfinished = work.Tasks.Any(task => !task.Task.IsTerminal);
+        if (change == SessionChange.Delete && selected == target && CanCancelRunningConversation)
+        { return "An answer is running. Choose More session actions > Activity > Stop work and delete this conversation... to review it."; }
+        if (work.Tasks.Any(task => task.Task.State == HostTaskState.IntentRecorded
+            && string.Equals(task.Source, ConversationNoticeAuthority.Source, StringComparison.Ordinal)))
+        { return "This session has waiting messages. Open it and let them finish, or select each one and choose Cancel selected request."; }
+        if (unfinished && !pendingQuestions || work.PendingCount != 0 || work.QueueRecords.Any(row => row.Entry.IsCurrent))
         {
             return change == SessionChange.MarkDone ? "It has unfinished work. " + checkWork
                 : "This session has unfinished work. Open it and choose Activity > Check work.";
         }
-        // An exact settled timeout can permit Done/Restore without permitting deletion.
-        if (work.OmittedTasks != 0 || work.Tasks.Any(task => task.Task.State == HostTaskState.Unknown)
-            || change != SessionChange.Delete && (work.OmittedQueueRecords != 0 || work.QueueRecords.Any(row => row.Entry.State == SessionQueueState.Unknown)))
+        if (pendingQuestions || work.OmittedTasks != 0 || work.Tasks.Any(task => task.Task.State == HostTaskState.Unknown)
+            || work.OmittedQueueRecords != 0 || work.QueueRecords.Any(row => row.Entry.State == SessionQueueState.Unknown))
         {
-            bool held;
-            if (change == SessionChange.Delete)
-            {
-                var observation = await service.ReadRetentionAsync(session, lifetime.Token);
-                if (observation.Generation != target.Authority.Generation) { return StaleSessionAction; }
-                held = observation.WorkHoldObserved;
-            }
-            else { held = await service.HasExplicitLifecycleHoldAsync(target, lifetime.Token); }
+            var held = await service.HasExplicitLifecycleHoldAsync(target, lifetime.Token, forDeletion: change == SessionChange.Delete);
             if (!admitted()) { return StaleSessionAction; }
             if (held)
             {
+                if (unfinished) { return "It has unfinished work. " + checkWork; }
                 return change == SessionChange.MarkDone ? "Work is unfinished or its outcome is uncertain. " + checkWork
                     : "Work in this session is unfinished or its outcome is uncertain. Open it and choose Activity > Check work before changing the session.";
             }

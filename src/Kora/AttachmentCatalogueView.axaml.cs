@@ -48,6 +48,8 @@ internal sealed partial class AttachmentCatalogueView : UserControl, IDisposable
         MetadataFindNext.Click += (_, _) => FindMetadata(SnapshotFindDirection.Next);
         MetadataFindPrevious.Click += (_, _) => FindMetadata(SnapshotFindDirection.Previous);
         MetadataFindClear.Click += (_, _) => model.ClearMetadataFind();
+        SearchClear.Attach(MetadataFindQuery, "Clear Find in details", model.ClearMetadataFind);
+        SearchClear.Attach(AttachmentQueryText, "Clear session ID");
         model.PropertyChanged += OnFindChanged;
         voiceFind = FindMetadata;
         MetadataFindPanel.AddHandler(KeyDownEvent, (_, args) =>

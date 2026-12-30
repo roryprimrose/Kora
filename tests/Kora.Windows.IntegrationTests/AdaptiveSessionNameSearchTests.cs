@@ -1,6 +1,7 @@
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -23,16 +24,64 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class AdaptiveSessionNameSearchTests
 {
+    [Theory]
+    [InlineData(860, 75)]
+    [InlineData(860, 200)]
+    [InlineData(1200, 100)]
+    public Task InlineClearRestoresSessionsAndRefocusesSearchWithoutSelectingOrSubmitting(int width, int percent) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new Fixture();
+            await f.Initialize();
+            using var typography = HeadlessTestApp.Typography.Bind(f.Native.Main);
+            f.Native.Main.ReaderTextScalePercent = percent;
+            await f.Native.Main.AppearanceUpdate;
+            f.Window.Width = width;
+            Dispatcher.UIThread.RunJobs();
+            f.Window.UpdateLayout();
+            if (!f.View.IsSessionSidebarPresented)
+            {
+                f.View.FindControl<Button>("ToggleSessionSidebar")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                f.Window.UpdateLayout();
+            }
+            f.Field.Focus().Should().BeTrue();
+            var size = f.Field.Bounds.Size;
+            var clear = f.Field.InnerRightContent.Should().BeOfType<Button>().Which;
+            clear.IsVisible.Should().BeFalse();
+            var selected = f.Model.SelectedSessionRecord;
+            var ordinary = f.Model.Sessions.ToArray();
+            f.Model.ComposerBody = "unsent";
+            await f.Search("aFÉ s");
+            f.Model.Sessions.Should().ContainSingle().Which.Authority.Should().Be(f.Second.Authority);
+            SearchClearInteraction.Click(f.Window, f.Field, size, "Clear search");
+            f.Model.Sessions.Should().Equal(ordinary);
+            f.Field.Text = new string('w', 60);
+            f.Window.UpdateLayout();
+            f.Window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, "\t");
+            f.Window.KeyRelease(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, "\t");
+            clear.IsFocused.Should().BeTrue();
+            f.Window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+            f.Window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "\r");
+            await f.Model.ContentSearchOperation;
+            f.Model.ContentQuery.Should().BeEmpty();
+            f.Field.IsFocused.Should().BeTrue();
+            f.View.FindControl<ToggleButton>("ToggleSessionSearch")!.IsChecked.Should().BeTrue();
+            f.Model.Sessions.Should().Equal(ordinary);
+            f.Model.SelectedSessionRecord.Should().Be(selected);
+            f.Model.ComposerBody.Should().Be("unsent");
+            f.Admission.Calls.Should().Be(0);
+        });
+
     [Fact]
-    public Task NativeGenericSearchUsesRetainedWordsNotNamesAndNeverAutomaticallyChangesTheConversation() =>
+    public Task NativeSearchCombinesTitlesAndRetainedWordsWithoutAutomaticallyChangingTheConversation() =>
         HeadlessSession.RunAsync(async () =>
         {
             await using var f = new Fixture();
             await f.Initialize();
             var selected = f.Model.SelectedSessionRecord;
             f.Model.ComposerBody = "current unsent";
-            ControlAutomationPeer.CreatePeerForElement(f.Field)!.GetName().Should().Contain("as you type");
-            f.Field.Focus().Should().BeTrue();
+            ControlAutomationPeer.CreatePeerForElement(f.Field)!.GetName().Should().Contain("titles").And.Contain("as you type");
+            f.Field.IsFocused.Should().BeTrue();
             await f.Search("cafe\u0301");
             f.Model.Sessions.Select(row => row.Authority.SessionId).Should()
                 .BeEquivalentTo([f.First.Authority.SessionId, f.Second.Authority.SessionId, f.Done.Authority.SessionId]);
@@ -44,13 +93,23 @@ public sealed class AdaptiveSessionNameSearchTests
             f.Field.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
             await f.View.Operation;
             f.Model.SelectedSessionRecord!.Authority.Should().Be(f.First.Authority);
-            await f.Search("Same name");
-            f.Model.Sessions.Should().BeEmpty("session metadata is not retained conversation content");
+            await f.Search("SAME");
+            f.Model.Sessions.Select(row => row.Authority.SessionId).Should()
+                .BeEquivalentTo([f.First.Authority.SessionId, f.Second.Authority.SessionId]);
             f.Model.SelectedSessionRecord!.Authority.Should().Be(f.First.Authority);
-            await f.Click("ClearContentSearch");
+            await f.Select(f.Second.Authority.SessionId);
+            f.Model.SelectedListSession!.Authority.Should().Be(f.Second.Authority);
+            f.Model.ConversationMessages.Should().ContainSingle().Which.Body.Should().Be("CAFÉ second");
+            f.Model.SelectedContentOccurrence.Should().BeNull();
+            f.Model.ContentMatchPosition.Should().BeEmpty();
+            f.View.FindControl<Button>("NextContentMatch")!.IsEffectivelyVisible.Should().BeFalse();
+            await f.Search(f.First.Authority.SessionId.Value.ToString("D"));
+            f.Model.Sessions.Should().BeEmpty("session IDs are not search fields");
+            f.Field.Focus().Should().BeTrue();
+            f.Field.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
             f.Field.Text.Should().BeEmpty();
             f.Field.IsFocused.Should().BeTrue();
-            f.Model.SelectedSessionRecord!.Authority.Should().Be(f.First.Authority);
+            f.Model.SelectedSessionRecord!.Authority.Should().Be(f.Second.Authority);
             f.Model.AutomaticSelectionSource.Should().BeNull();
             f.Admission.Calls.Should().Be(0);
         });
@@ -174,6 +233,7 @@ public sealed class AdaptiveSessionNameSearchTests
             Dispatcher.UIThread.RunJobs();
             View.FindControl<ToggleButton>("ToggleSessionSearch")!.IsChecked = true;
             Window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
         }
 
         private async Task Retain(SessionWorkspaceEntry target, string body)
@@ -196,11 +256,6 @@ public sealed class AdaptiveSessionNameSearchTests
         {
             var entry = Model.Sessions.Single(row => row.Authority.SessionId == session);
             View.SessionListFor(entry).SelectedItem = entry;
-            await View.Operation;
-        }
-        internal async Task Click(string name)
-        {
-            View.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await View.Operation;
         }
         public async ValueTask DisposeAsync()

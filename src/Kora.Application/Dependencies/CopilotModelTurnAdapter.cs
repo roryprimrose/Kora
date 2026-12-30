@@ -83,7 +83,7 @@ internal sealed class CopilotModelTurnAdapter(ICopilotTurnRuntime runtime, Hoste
             var transport = await tools.OpenToolTurnAsync(provenance, profile, authorization.Context,
                 Admit, IsCurrent, cancellationToken).ConfigureAwait(false);
             if (transport is null)
-            { return new(ModelTurnOutcome.Unavailable, provenance.Selection, Reason: ModelTurnReason.UnregisteredModel); }
+            { return new(ModelTurnOutcome.Unavailable, provenance.Selection, Reason: ModelTurnReason.CopilotSessionUnavailable); }
             ModelProviderReply result;
             await using (var loop = new BoundedModelTurnAdapter(transport, time, logger))
             {
@@ -129,7 +129,7 @@ internal sealed class CopilotModelTurnAdapter(ICopilotTurnRuntime runtime, Hoste
             if (authorization.Context.ToolMode is not (ModelToolMode.None or ModelToolMode.InteractiveConversation))
             { return new(ModelTurnOutcome.Denied, provenance.Selection, Reason: ModelTurnReason.ToolUseNotPermitted); }
             using var vision = ModelTurnVision.Register(provenance, runtime as IModelVisionCapability);
-            reply = await streaming.RunWithAnswerAsync(provenance, profile, context, Invoke, Review, async (update, token) =>
+            reply = await streaming.RunWithAnswerAsync(provenance, profile, context, IsCurrent, Invoke, Review, async (update, token) =>
             {
                 if (!await IsCurrent(token).ConfigureAwait(false))
                 { throw new InvalidDataException("Copilot provisional account/source authority changed."); }
@@ -139,13 +139,13 @@ internal sealed class CopilotModelTurnAdapter(ICopilotTurnRuntime runtime, Hoste
         else
         {
             using var vision = ModelTurnVision.Register(provenance, runtime as IModelVisionCapability);
-            reply = await runtime.RunAsync(provenance, profile, context, Invoke, Review, cancellationToken).ConfigureAwait(false);
+            reply = await runtime.RunAsync(provenance, profile, context, IsCurrent, Invoke, Review, cancellationToken).ConfigureAwait(false);
         }
         if (reply.Outcome == ModelTurnOutcome.Succeeded
             && !await IsCurrent(cancellationToken).ConfigureAwait(false))
         { return new(ModelTurnOutcome.DeniedEgress, provenance.Selection) { TokenUsage = reply.TokenUsage }; }
         return new(reply.Outcome, provenance.Selection,
-            reply.Outcome == ModelTurnOutcome.Succeeded ? new LocalModelResponse(reply.Answer, null) : null)
+            reply.Outcome == ModelTurnOutcome.Succeeded ? new LocalModelResponse(reply.Answer, null) : null, reply.Reason)
         { TokenUsage = reply.TokenUsage };
     }
 }

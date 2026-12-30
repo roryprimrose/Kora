@@ -2,7 +2,6 @@ using Kora.Application.Configuration;
 using Kora.Application.Diagnostics;
 using Kora.Application.Infrastructure;
 using Kora.Application.Presentation;
-using Kora.Core;
 using Kora.Core.Auditing;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -108,8 +107,9 @@ public sealed partial class MainViewModel
             preserveResponse |= IsSpeaking;
             if (saved && IsSpeaking) { await textToSpeech.StopAsync(CancellationToken.None); }
             SynchronizeResponseModeConfiguration();
-            var result = ResponseModeCommandResult.Serialize(DescribeResponseMode(
-                command.Operation is AppearanceCommandOperation.Set or AppearanceCommandOperation.Reset ? saved ? "saved" : "denied" : "observed"));
+            var mode = DescribeResponseMode(
+                command.Operation is AppearanceCommandOperation.Set or AppearanceCommandOperation.Reset ? saved ? "saved" : "denied" : "observed");
+            var result = ResponseModeCommandResult.Serialize(mode);
             if (preserveResponse)
             {
                 Transcript = result;
@@ -117,10 +117,8 @@ public sealed partial class MainViewModel
             }
             else
             {
-                PresentResponse(AssistantState.Information, "Response configuration.", result, refreshOutput: false);
-                forceVisualResponse = true;
-                NotifyOutputPolicyChanged();
-                if (CanRevealPrivatePresentation) { WindowActionRequested?.Invoke(this, WindowAction.Show); }
+                PresentSettingResult(initiator, mode.Id, command.Operation, saved && mode.Available && mode.Recovery is null,
+                    "Response configuration.", result, revealWindow: true);
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
@@ -139,7 +137,7 @@ public sealed partial class MainViewModel
                 }
                 else
                 {
-                    ShowFailure("Response preference not confirmed.",
+                    ShowSettingFailure(initiator, ResponseModeCommand.OptionId, "Response preference not confirmed.",
                         "The choice, saved setting or app access may have changed. Inspect and choose again in response output settings; "
                         + "check the saved value and audit records before saving.",
                         actions: [new(ResponseActionKind.OpenSettings, "Open response output", ResponseModeCommand.OptionId)]);

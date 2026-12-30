@@ -61,9 +61,10 @@ internal sealed class NativeCodeBlock : StackPanel
             selectionReader = new TextBox
             {
                 Text = source.Text, IsReadOnly = true, AcceptsReturn = true, IsUndoEnabled = false,
-                TextWrapping = TextWrapping.Wrap, FontFamily = reader.FontFamily, FontSize = reader.FontSize,
+                TextWrapping = TextWrapping.Wrap, FontFamily = reader.FontFamily,
                 ContextMenu = null, ContextFlyout = null, IsVisible = false,
             };
+            selectionReader.Bind(TextBox.FontSizeProperty, reader.GetObservable(TextBlock.FontSizeProperty));
             AutomationProperties.SetName(selectionReader, "Immutable literal code; local visual selection only, clipboard unavailable");
             ScrollViewer.SetHorizontalScrollBarVisibility(selectionReader, Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled);
             ScrollViewer.SetVerticalScrollBarVisibility(selectionReader, Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled);
@@ -83,9 +84,10 @@ internal sealed class NativeCodeBlock : StackPanel
                 {
                     Text = string.Join(Environment.NewLine, Enumerable.Range(1,
                         1 + source.Text.ReplaceLineEndings("\n").Count(character => character == '\n'))),
-                    FontFamily = reader.FontFamily, FontSize = reader.FontSize, TextAlignment = TextAlignment.Right,
+                    FontFamily = reader.FontFamily, TextAlignment = TextAlignment.Right,
                     Margin = new(0, 0, 12, 0), Opacity = 0.75, IsHitTestVisible = false,
                 };
+                numbers.Bind(TextBlock.FontSizeProperty, reader.GetObservable(TextBlock.FontSizeProperty));
                 selectionReader.Padding = selectionReader.BorderThickness = new(0);
                 reading.ColumnDefinitions = new("Auto,*");
                 Grid.SetColumn(reader, 1);

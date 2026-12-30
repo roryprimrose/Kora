@@ -26,6 +26,8 @@ public sealed partial class SessionConversationService
         ProviderProfileTuple? copilotToolProfile = null;
         ModelTurn? admittedTurn = null;
         ModelToolContext? capturedToolContext = null;
+        var retryProfile = pending?.NativeRetry is { SameModel: true } retry ? retry.Provider.Profile : null;
+        var claudeTools = route == ConversationProviderRoute.Claude && retryProfile is null;
         var control = access.ControlRevision;
         bool Live() => (scheduled is not null || access.CanInspect && access.CanControl && access.ControlRevision == control)
             && admitted();
@@ -34,9 +36,9 @@ public sealed partial class SessionConversationService
         {
             var initial = new HostedConversationHistoryContext(request, body, now,
                 now.Add(HostedTurnAuthorization.MaximumDuration),
-                route == ConversationProviderRoute.Claude || copilotToolProfile is not null
+                claudeTools || copilotToolProfile is not null
                     ? ModelToolMode.InteractiveConversation : ModelToolMode.None,
-                route == ConversationProviderRoute.Claude ? ResourceConstraints(ModelProviderIdentity.Claude)
+                claudeTools ? ResourceConstraints(ModelProviderIdentity.Claude)
                     : copilotToolProfile is not null
                         ? ResourceConstraints(ModelProviderIdentity.Copilot, includeScript: false)
                             ?? CopilotConversationConstraints : null);
@@ -69,7 +71,7 @@ public sealed partial class SessionConversationService
         async Task<ModelContextEnvelope> Prepare(HostRequest request, Func<bool> current, CancellationToken cancellation)
         {
             var now = time.GetUtcNow();
-            if (route == ConversationProviderRoute.Copilot && copilotToolAdmission is not null)
+            if (retryProfile is null && route == ConversationProviderRoute.Copilot && copilotToolAdmission is not null)
             {
                 copilotToolProfile = await copilotToolAdmission.ResolveAsync(target.Authority, cancellation).ConfigureAwait(false);
                 if (copilotToolProfile is not null && copilotToolProfile.Service != ProviderService.Copilot)
@@ -94,7 +96,8 @@ public sealed partial class SessionConversationService
                 {
                     if (turns is not ModelTurnHost host)
                     { throw new InvalidOperationException("The Settings-routed Claude history host is unavailable."); }
-                    claudeBudget ??= await host.PrepareClaudeHistoryInputBudgetAsync(history.Context, () => admittedTurn, cancellation)
+                    claudeBudget ??= await host.PrepareClaudeHistoryInputBudgetAsync(history.Context, () => admittedTurn, cancellation,
+                        retryProfile: retryProfile)
                         .ConfigureAwait(false);
                     var limit = candidate.Context.ToolMode == ModelToolMode.InteractiveConversation
                         ? ClaudeToolHistoryInputUtf8Bytes : ModelContextEnvelope.MaximumInputUtf8Bytes;
@@ -127,7 +130,7 @@ public sealed partial class SessionConversationService
             }
             if (pending?.NativeRetry is { } native)
             {
-                if (native.HostedTools != (route == ConversationProviderRoute.Claude || copilotToolProfile is not null))
+                if (native.HostedTools != (claudeTools || copilotToolProfile is not null))
                 { throw new InvalidOperationException("The disclosed hosted tool scope changed after retry review."); }
                 foreach (var selection in native.History.Reverse())
                 { await Include(selection).ConfigureAwait(false); }

@@ -140,7 +140,7 @@ then the winget portable package folder), never PATH, environment overrides or a
 user path. A candidate is admitted only on a fixed volume without reparse
 ancestors, with cached Authenticode trust and leaf publisher exactly
 `GitHub, Inc.` (no thumbprint pin, because Trusted Signing leaves rotate), and a
-1.x product version at least the SDK's declared 1.0.114. It holds the file
+1.x product version at least the SDK's declared 1.0.129. It holds the file
 read-only, re-verifies file identity before reuse, and allocates private runtime
 directories. The SDK protocol handshake still gates first use. Missing, untrusted
 or unsupported runtimes fail closed with install/update guidance and nothing is
@@ -200,6 +200,13 @@ forwards only a read-only HTTPS `GET` of `/meta` or `/models` on a Copilot API
 host. Every other runtime request, including all inference, is refused and logged
 with only its method, host and failed check.
 
+The SDK's model request handler is client-global. Both hosted answer paths
+install it before authentication and model listing, not just for inference.
+The [turn startup exception](Security_Data_Flows.md#copilot-turn-startup)
+allows the same bounded metadata and catalogue reads for a user-initiated
+turn only, then closes before the first model send. This does not expand
+the model POST destinations or establish live provider qualification.
+
 ### Explicit native Ollama live evaluation
 
 Removed 2026-12-04. Local answers use the installed Ollama model chosen for the
@@ -209,13 +216,16 @@ and are labelled for the user to check; see
 
 ### Current Copilot SDK compatibility - 2026-11-25
 
-The Windows boundary now uses released `Microsoft.Copilot.SDK` **2.0.1**
+The Windows boundary uses released `Microsoft.Copilot.SDK` **2.0.16**
 (`Microsoft.Copilot` namespace), as pinned in
 [central packages](../Directory.Packages.props). The obtained package's
 `CopilotClient.MinProtocolVersion` is **4** and its packaged
-`CopilotCliVersion` is **1.0.114**. Its MIT nuspec identifies
+`CopilotCliVersion` is **1.0.129**. This selects the SDK's runtime distribution asset;
+using it as the minimum supported 1.x product version is Kora policy, not a
+claim that the SDK rejects every older CLI. Keep the locator floor, boundary
+tests and setup guidance aligned when the SDK changes. Its MIT nuspec identifies
 `github/copilot-agent-runtime` commit
-`780b7b259392066ad0494a65114a9200a5a3234d`. These are package metadata,
+`ecf8083e4444723d3ae0452d5424effe97e0645c`. These are package metadata,
 not proof that an installed executable is compatible, trusted or qualified,
 or that any account/model is admitted. Historical protocol-3 evidence below
 does not qualify these new bytes.

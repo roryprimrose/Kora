@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 using AwesomeAssertions;
 
@@ -10,6 +11,39 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class AdaptiveInteractionTests
 {
+    [Fact]
+    public async Task ResettingReadingTextSizeInSettingsLeavesNoSaveBannerInSessions()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            await f.Run("show sessions");
+            var window = f.Window!;
+            var main = f.Native.Main;
+            using var settings = new SettingsWindowController(main, NullLogger<SettingsWindowController>.Instance);
+            settings.BindWorkbench(() => window, view => window.ShowHostedView(WorkbenchActivity.Settings, view));
+            window.FindControl<Button>("DismissKoraStatus")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            main.ShowSettings();
+            var pane = (SettingsView)window.PresentedHostedView!;
+            pane.FindControl<Kora.Controls.SettingsBrowser>("SettingsTabs")!.SelectedIndex = 0;
+            window.UpdateLayout();
+            var cog = pane.GetVisualDescendants().OfType<Kora.Controls.SettingActionsButton>()
+                .Single(button => string.Equals(button.SettingName, "App text size", StringComparison.Ordinal));
+            main.ReaderTextScalePercent = 125;
+            await main.AppearanceUpdate;
+            main.ReaderTextScalePercent.Should().Be(125);
+            await cog.ResetCommand.Should().BeOfType<Kora.Application.Infrastructure.AsyncCommand>().Which.ExecuteAsync();
+            main.ReaderTextScalePercent.Should().Be(100);
+
+            window.FindControl<Button>("SessionsActivity")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await f.Sessions.InteractionOperation;
+            Dispatcher.UIThread.RunJobs();
+            window.IsSessionWorkspacePresented.Should().BeTrue();
+            window.FindControl<Border>("KoraStatusLine")!.IsVisible.Should().BeFalse();
+        });
+    }
+
     [Theory]
     [InlineData("show setting settings.speech-audio.output.windows-rate", "settings.speech-audio.output.windows-rate", "settings.speech-audio.output.windows-rate")]
     [InlineData("show settings.appearance.presence.show", "settings.appearance.presence.show", "settings.appearance.presence.show")]

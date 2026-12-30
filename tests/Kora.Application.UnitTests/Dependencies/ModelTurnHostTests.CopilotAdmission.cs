@@ -395,11 +395,13 @@ public sealed partial class ModelTurnHostTests
         internal ModelToolMode? ToolMode { get; private set; }
         public bool IsQuiescent => !Entered.Task.IsCompleted || Release.Task.IsCompleted;
         public Task<CopilotTurnReply> RunAsync(ModelTurnProvenance provenance, ProviderProfileTuple profile,
-            ReadOnlyMemory<byte> context, Func<string, string, CancellationToken, ValueTask<Kora.Core.Tools.CapabilityReply>> invokeTool,
+            ReadOnlyMemory<byte> context, Func<CancellationToken, ValueTask<bool>> current,
+            Func<string, string, CancellationToken, ValueTask<Kora.Core.Tools.CapabilityReply>> invokeTool,
             Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admitTransmission, CancellationToken token) =>
             throw new InvalidOperationException("Text stream must use the SDK streaming seam.");
         public async Task<CopilotTurnReply> RunWithAnswerAsync(ModelTurnProvenance provenance, ProviderProfileTuple profile,
-            ReadOnlyMemory<byte> context, Func<string, string, CancellationToken, ValueTask<Kora.Core.Tools.CapabilityReply>> invokeTool,
+            ReadOnlyMemory<byte> context, Func<CancellationToken, ValueTask<bool>> current,
+            Func<string, string, CancellationToken, ValueTask<Kora.Core.Tools.CapabilityReply>> invokeTool,
             Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admitTransmission,
             Func<ModelAnswerUpdate, CancellationToken, ValueTask> publish, CancellationToken token)
         {

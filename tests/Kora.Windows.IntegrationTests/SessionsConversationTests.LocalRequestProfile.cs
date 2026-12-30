@@ -259,7 +259,8 @@ public sealed partial class SessionsConversationTests
                 model.ComposerBody = "  Original e\u0301🙂\r\nend  ";
                 await window.OpenRequestModelAsync();
                 model.CanReviewLocalRequestProfile.Should().BeFalse();
-                model.LocalRequestModel = model.LocalRequestModels[0];
+                model.LocalRequestModels.Select(item => item.Label).Should().Equal("Synthetic next model", "Synthetic original model");
+                model.LocalRequestModel = model.LocalRequestModels.Single(item => item.Id.Value is "model");
                 model.LocalRequestReasoning = model.LocalRequestReasonings[^1];
                 model.LocalRequestContext = model.LocalRequestContexts[^1];
                 model.CanReviewLocalRequestProfile.Should().BeTrue();

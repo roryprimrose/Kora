@@ -66,7 +66,7 @@
         <Setter Property="ErrorTemplate">
           <DataTemplate>
             <ItemsControl x:DataType="DataValidationErrors" ItemsSource="{Binding}"
-                          Foreground="{DynamicResource KoraErrorBrush}" FontSize="12">
+                          Foreground="{DynamicResource KoraErrorBrush}" FontSize="{DynamicResource KoraSize12}">
               <ItemsControl.Styles>
                 <Style Selector="TextBlock">
                   <Setter Property="TextWrapping" Value="Wrap" />
@@ -93,7 +93,7 @@
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
-    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="Padding" Value="4,0" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="CornerRadius" Value="0" />
     <Setter Property="Background" Value="Transparent" />

@@ -113,7 +113,7 @@ internal sealed class ApplicationLifecycleController : IDisposable
             {
                 await Task.WhenAll(conversations.ConfirmApplicationLifecycleAsync(prepared.Review, CancellationToken.None),
                     queue.ConfirmApplicationLifecycleAsync(prepared.Finite, CancellationToken.None));
-            }, prepared.Dispose);
+            }, prepared.Dispose, () => prepared.Review.StopAccepted || prepared.Finite.StopAccepted);
 
     private sealed record Prepared(ApplicationLifecycleReview Review, SessionQueueLifecycleReview Finite,
         Func<bool> Current) : IDisposable
@@ -157,7 +157,13 @@ internal sealed class ApplicationLifecycleController : IDisposable
         RequestOrigin origin, Func<bool> admitted, CancellationToken token, HostId<SessionIdentity>? controlSession = null)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
-        if (activeReview is not null) { throw new InvalidOperationException("Another submitted-work review is active."); }
+        var exit = operation == ApplicationLifecycleOperation.Exit;
+        if (activeReview is { } superseded)
+        {
+            // Explicit Exit supersedes an open affected-work question; its caller retries once that review has unwound.
+            if (exit) { await superseded.CancelAsync(); }
+            throw new InvalidOperationException("Another submitted-work review is active.");
+        }
         using var budget = new CancellationTokenSource(TimeSpan.FromMinutes(1), time);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token, budget.Token);
         activeReview = deadline;
@@ -177,6 +183,12 @@ internal sealed class ApplicationLifecycleController : IDisposable
             if (main.IsPrivacyPresentationHeld && (review.Work.Length != 0 || finiteWork.Length != 0))
             {
                 main.ReportHostInteractionFailure($"Some requests are still running, but {AssistantNameDisplay.Current.Name} can't show them for you to review right now, so nothing was stopped. Try again once your PC is unlocked and you're not in a call.");
+                // Exit treats this as a permanent refusal, so it neither retries nor closes past hidden work.
+                if (exit)
+                {
+                    throw new ApplicationLifecycleRefusedException(ApplicationLifecycleRefusal.PrivateReviewRequired,
+                        "Submitted work requires its original private review. No work was stopped.");
+                }
                 return null;
             }
             if (operation == ApplicationLifecycleOperation.DebugHandoff && (review.Work.Length != 0 || finiteWork.Length != 0))
@@ -185,13 +197,14 @@ internal sealed class ApplicationLifecycleController : IDisposable
                 return null;
             }
             var power = operation is ApplicationLifecycleOperation.ComputerShutdown or ApplicationLifecycleOperation.ComputerRestart;
-            if (review.Work.Length != 0 || finiteWork.Length != 0 || power)
+            // Explicit Exit is itself the decision to stop current work; other operations keep their affected-work review.
+            if (!exit && (review.Work.Length != 0 || finiteWork.Length != 0 || power))
             {
                 var content = new StackPanel { Margin = new(18), Spacing = 12 };
                 content.Children.Add(new TextBlock
                 {
                     Text = $"{operation}: all affected submitted work",
-                    FontSize = 22,
+                    [!TextBlock.FontSizeProperty] = DesktopTypography.Size(22),
                     TextWrapping = TextWrapping.Wrap,
                 });
                 content.Children.Add(new TextBlock

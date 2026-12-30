@@ -11,7 +11,7 @@
     <ScrollViewer x:Name="ProvenanceViewport" Grid.Row="0" MaxHeight="180" VerticalScrollBarVisibility="Auto" Focusable="True"
                   AutomationProperties.Name="Scrollable detail provenance">
     <StackPanel Spacing="4">
-      <TextBlock x:Name="DetailTitle" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
+      <TextBlock x:Name="DetailTitle" FontSize="{DynamicResource KoraSize20}" FontWeight="SemiBold" TextWrapping="Wrap" />
       <TextBlock x:Name="ProvenanceLabel" TextWrapping="Wrap" />
       <controls:NamedTextBlock x:Name="RendererStatus" TextWrapping="Wrap"
                  AutomationProperties.Name="Document display information" />

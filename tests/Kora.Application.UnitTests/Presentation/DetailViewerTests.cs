@@ -477,20 +477,25 @@ public sealed partial class DetailViewerTests
     [InlineData(ModelTurnOutcome.Cancelled, ModelTurnReason.CallerCancelled, "cancelled")]
     [InlineData(ModelTurnOutcome.Unknown, ModelTurnReason.HostInterrupted, "interrupted")]
     [InlineData(ModelTurnOutcome.Unknown, ModelTurnReason.ProviderOutcome, "unknown")]
+    [InlineData(ModelTurnOutcome.Unknown, ModelTurnReason.ProviderOutcome, "unknown", false, false)]
+    [InlineData(ModelTurnOutcome.Unknown, ModelTurnReason.ProviderOutcome, "may have reached the model", true)]
     [InlineData(ModelTurnOutcome.Unknown, ModelTurnReason.InvalidProviderResponse, "reply couldn't be verified")]
     [InlineData(ModelTurnOutcome.Unknown, ModelTurnReason.ToolResultRejected, "tool result couldn't be used")]
     public void DispatchedMessagesNeverSuggestAnUnconfirmedRequestCanBeRepeated(ModelTurnOutcome outcome,
-        ModelTurnReason reason, string explanation)
+        ModelTurnReason reason, string explanation, bool copilot = false, bool executionRecorded = true)
     {
         var request = HostRequest.Create(RequestOrigin.LocalUi);
-        var message = new Kora.Core.Conversation.ConversationMessage(request, new(1), 1, 3, DateTimeOffset.UnixEpoch,
-            "private original message", outcome, reason)
+        var message = new Kora.Core.Conversation.ConversationMessage(request, new(1), 1, executionRecorded ? 3 : 2,
+            DateTimeOffset.UnixEpoch, "private original message", outcome, reason)
         {
-            Version = 2, Execution = new(new(Guid.NewGuid()), request, ModelProviderSelection.OllamaCandidate),
-            ExecutionMetadataRevision = 0,
+            Version = executionRecorded ? 2 : 1,
+            Execution = executionRecorded ? new(new(Guid.NewGuid()), request,
+                copilot ? ModelProviderSelection.CopilotCandidate : ModelProviderSelection.OllamaCandidate) : null,
+            ExecutionMetadataRevision = executionRecorded ? 0 : null,
         };
+        message.Validate();
         var status = ConversationMessageStatus.Describe(message);
-        status.Should().Contain(explanation).And.Contain("Check work before sending another request")
+        status.Should().Contain(explanation).And.Contain(copilot ? "Don't resend this request" : "Check work before sending another request")
             .And.NotContain("try again").And.NotContain(message.Body).And.NotContain(reason.ToString());
     }
 
@@ -500,6 +505,12 @@ public sealed partial class DetailViewerTests
     [InlineData(ModelTurnOutcome.QuotaExceeded, ModelTurnReason.ProviderOutcome, "usage limit")]
     [InlineData(ModelTurnOutcome.DeniedEgress, ModelTurnReason.ContextMismatch, "Sending the requested data was blocked")]
     [InlineData(ModelTurnOutcome.Unavailable, ModelTurnReason.ProviderBusy, "service was busy")]
+    [InlineData(ModelTurnOutcome.Unavailable, ModelTurnReason.CopilotSessionUnavailable, "Not sent. Kora couldn't start a GitHub Copilot session")]
+    [InlineData(ModelTurnOutcome.Unavailable, ModelTurnReason.SavedAccountUnavailable, "sign-in")]
+    [InlineData(ModelTurnOutcome.Unavailable, ModelTurnReason.ProviderCatalogueExpired, "Refresh the service")]
+    [InlineData(ModelTurnOutcome.Unavailable, ModelTurnReason.SavedOptionUnavailable, "Choose an available model")]
+    [InlineData(ModelTurnOutcome.Unavailable, ModelTurnReason.ProviderDisabled, "turned off")]
+    [InlineData(ModelTurnOutcome.Denied, ModelTurnReason.SessionNotAdmitted, "permission to continue")]
     [InlineData(ModelTurnOutcome.Unavailable, ModelTurnReason.ProviderOutcome, "No answer was available")]
     [InlineData(ModelTurnOutcome.Denied, ModelTurnReason.ContextExpired, "expired before it was sent")]
     [InlineData(ModelTurnOutcome.Denied, ModelTurnReason.ContextMissing, "missing or had changed")]

@@ -666,7 +666,7 @@ public sealed partial class AdaptiveInteractionTests
         await HeadlessSession.RunAsync(async () =>
         {
             using var f = new Fixture();
-            var view = await OpenExpansionResult(f);
+            var view = await OpenDetailsResult(f);
             var window = f.Window!;
             var originalReader = view.GetVisualDescendants().OfType<DetailContentView>().Single();
             var source = originalReader.FindControl<TextBox>("ContentReader")!;

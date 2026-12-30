@@ -83,18 +83,22 @@ public sealed partial class SessionConversationService
                 && access.CanReviewApplicationExit && (review is null || review.Work.IsEmpty))
             && access.ControlRevision == control && time.GetUtcNow() < expires;
         await ReconcileUnconfirmedReleasesAsync(SourceCurrent, token).ConfigureAwait(false);
+        var exit = operation == ApplicationLifecycleOperation.Exit;
         lock (cancellationGate)
         {
             ExpireLifecycleBarrier();
+            // Exit stops current work; earlier unconfirmed outcomes stay recorded for restart recovery instead of vetoing it.
             var refusal = !SourceCurrent() ? ApplicationLifecycleRefusal.SourceNotCurrent
                 : lifecycleHeld ? ApplicationLifecycleRefusal.ReviewActive
                 : pendingClosed ? ApplicationLifecycleRefusal.ConversationsClosed
-                : lifecycleUnconfirmed ? ApplicationLifecycleRefusal.UnconfirmedEarlierWork
+                : lifecycleUnconfirmed && !exit ? ApplicationLifecycleRefusal.UnconfirmedEarlierWork
                 : titleCommits.Count != 0 ? ApplicationLifecycleRefusal.TitleCommitRunning
-                : conversationLanes.Values.Any(item => item.PendingClearHeld) ? ApplicationLifecycleRefusal.ClearHeld
+                : conversationLanes.Values.Any(item => item.PendingClearHeld || item.MarkDoneHeld) ? ApplicationLifecycleRefusal.ClearHeld
                 : (ApplicationLifecycleRefusal?)null;
             if (refusal is { } refused)
             { throw Refuse(refused, "Application work review is unavailable or earlier work has unconfirmed release. No work was stopped."); }
+            if (exit && lifecycleUnconfirmed)
+            { ExitPastUnconfirmedEarlierWork(logger, unconfirmedReleases.Count, unattributedUnconfirmed); }
             var running = runningConversations.Values.Select(item => item.Status).ToImmutableArray();
             var pending = conversationLanes.Select(item => Snapshot(item.Key, item.Value)).ToImmutableArray();
             var entries = conversationLanes.Values.SelectMany(item => item.Entries).ToArray();
@@ -193,7 +197,8 @@ public sealed partial class SessionConversationService
         lock (cancellationGate)
         {
             return ReferenceEquals(lifecycleReview, review) && lifecycleHeld && !review.ReleasePending && review.SourceCurrent()
-                && !pendingClosed && !lifecycleUnconfirmed && lifecycleSubmissions.All(item => item.SourceCurrent());
+                && !pendingClosed && (review.Operation == ApplicationLifecycleOperation.Exit || !lifecycleUnconfirmed)
+                && lifecycleSubmissions.All(item => item.SourceCurrent());
         }
     }
 
@@ -239,6 +244,8 @@ public sealed partial class SessionConversationService
         LifecycleSubmission[] submissions = [];
         var signals = new List<Task>();
         Exception? stopFailure = null;
+        // Only the call that accepts this Exit stop may close past an unconfirmed outcome it physically joined.
+        var exitAccepted = false;
         try
         {
             lock (cancellationGate)
@@ -260,6 +267,7 @@ public sealed partial class SessionConversationService
                 submissions = lifecycleSubmissions.ToArray();
                 review.Consumed = true;
                 review.Joining = true;
+                exitAccepted = review.Operation == ApplicationLifecycleOperation.Exit;
                 foreach (var entry in pending.Where(item => item.Phase == ConversationPendingPhase.Pending))
                 {
                     entry.CancelRequested = true;
@@ -281,7 +289,7 @@ public sealed partial class SessionConversationService
                     catch (Exception exception) when (exception is not OutOfMemoryException)
                     {
                         stopFailure = exception;
-                        if (review.Operation != ApplicationLifecycleOperation.StopAllWork)
+                        if (review.Operation is not (ApplicationLifecycleOperation.StopAllWork or ApplicationLifecycleOperation.Exit))
                         { throw; }
                     }
                 }
@@ -313,8 +321,13 @@ public sealed partial class SessionConversationService
                 {
                     lock (cancellationGate) { RecordUnattributedUnconfirmed(); }
                 }
-                if (stopFailure is not null) { throw new AggregateException(stopFailure, exception); }
-                throw;
+                if (!exitAccepted)
+                {
+                    if (stopFailure is not null) { throw new AggregateException(stopFailure, exception); }
+                    throw;
+                }
+                // Every captured resource has joined; Exit closes while the outcome stays unconfirmed for restart recovery.
+                ExitWithUnconfirmedOutcome(logger, exception.GetType().Name);
             }
             finally
             {
@@ -342,7 +355,12 @@ public sealed partial class SessionConversationService
                 }
             }
         }
-        if (stopFailure is not null) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(stopFailure).Throw(); }
+        if (stopFailure is not null)
+        {
+            if (!exitAccepted)
+            { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(stopFailure).Throw(); }
+            ExitWithUnconfirmedOutcome(logger, stopFailure.GetType().Name);
+        }
         foreach (var target in review.Work.Select(item => item.Session).Distinct())
         {
             if (await store.ReadMetadataAsync(target.Authority.SessionId, CancellationToken.None).ConfigureAwait(false) != target)

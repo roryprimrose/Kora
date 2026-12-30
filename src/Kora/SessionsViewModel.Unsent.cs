@@ -206,6 +206,7 @@ internal sealed partial class SessionsViewModel
         await ListReloadOperation;
         await OutputVisibilityOperation;
         await automaticChatSelectionOperation;
+        await ContinuationInspection;
         await JoinContentSearchAsync();
         // The close save's caller already observed and reported its outcome; this join only waits for the store release.
         await closeSaves.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);

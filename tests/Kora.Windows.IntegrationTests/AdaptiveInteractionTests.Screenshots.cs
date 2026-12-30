@@ -54,12 +54,15 @@ public sealed partial class AdaptiveInteractionTests
             view.DetailsVisible.Should().BeTrue(f.Model.Status);
             view.ActiveScreenshot!.Summary.Request.Should().Be(request.RequestId);
             view.FindControl<TextBlock>("DetailsHeading")!.Text.Should().Be(ScreenshotLabel);
-            view.FindControl<Button>("ExpandSessionDetails")!.Content.Should().Be("Restore split");
+            var panes = view.FindControl<Grid>("ReadingPanes")!;
+            panes.ColumnDefinitions[0].ActualWidth.Should().BeApproximately(320, 1);
             var full = view.FindControl<ContentControl>("DetailsContent")!.GetVisualDescendants().OfType<Image>().Single();
             ((Bitmap)full.Source!).PixelSize.Should().Be(new PixelSize(320, 180));
             ControlAutomationPeer.CreatePeerForElement(full)!.GetName().Should().Be(ScreenshotLabel);
 
-            view.FindControl<Button>("HideSessionDetails")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            f.Window.FindControl<Button>("HideSessionDetails")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            f.Window.UpdateLayout();
+            panes.ColumnDefinitions[0].ActualWidth.Should().BeApproximately(panes.Bounds.Width, 1);
             view.DetailsVisible.Should().BeFalse();
             view.ActiveScreenshot.Should().BeNull();
         });

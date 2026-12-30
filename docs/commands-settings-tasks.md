@@ -29,6 +29,8 @@ exposure, arbitrary JSON patch or configuration-file editing authority.
 
 ### Natural exact app theme and native reader text scale
 
+The `reader text scale` commands change **App text size** throughout Kora, including the text in menus and buttons.
+
 Original typed input also accepts these whole-utterance commands; voice requires the **current configured assistant-name prefix**, for example **"Kora, use dark mode"**:
 
 - **use dark mode**
@@ -51,7 +53,7 @@ Capitalization and outer whitespace are ignored. Number words, signs, decimals, 
 Invalid results clarify without clamping. Missing/corrupt/unconfirmed evidence is never guessed; an absent preference uses only the service-confirmed declared default.
 
 These aliases use the same admitted service, atomic preference/audit path and live notifications as exact IDs and native controls.
-They change only Kora's app theme, bounded native reader content typography or presence particle-motion preference: no OS/global UI scale, new content access, permission, speech/caption enablement or model-derived authority.
+They change only Kora's theme, text size or presence motion. They change no OS/global UI scale, grant no access to content and don't turn on speech or captions.
 
 **Use reduced motion** sets `settings.appearance.theme-and-reading.reduced-motion` to true; **follow system motion** sets it to false. False/reset follows Windows and cannot enable motion against a Windows reduced-motion request. Both use the same validated, audited preference as the native checkbox. Exact **get/status/set/reset settings.appearance.theme-and-reading.reduced-motion** and its spoken target **appearance reduced motion** also work.
 

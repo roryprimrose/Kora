@@ -14,6 +14,18 @@ public sealed partial class MainViewModel
     [LoggerMessage(126, LogLevel.Information, "Application exit dispatched Close at {ExitPhase}; outcome {ExitOutcome}.")]
     private static partial void ExitCloseDispatched(ILogger logger, ExitPhase exitPhase, ExitOutcome exitOutcome);
 
+    [LoggerMessage(128, LogLevel.Warning, "Application exit is retrying {ExitPhase} after attempt {Attempt}; exception type {ExceptionType}.")]
+    private static partial void ExitSubmittedWorkRetrying(ILogger logger, ExitPhase exitPhase, int attempt, string? exceptionType);
+
+    [LoggerMessage(129, LogLevel.Warning, "Application exit could not stop current requests during {ExitPhase} after {Attempt} attempts; closing so host shutdown cancels and joins them. Last exception type {ExceptionType}.")]
+    private static partial void ExitClosingThroughHostShutdown(ILogger logger, ExitPhase exitPhase, int attempt, string? exceptionType);
+
+    [LoggerMessage(130, LogLevel.Warning, "Application exit's stop attempt {Attempt} during {ExitPhase} was still running at the time limit; closing so host shutdown cancels and joins current requests.")]
+    private static partial void ExitStopAttemptOutlastedLimit(ILogger logger, ExitPhase exitPhase, int attempt);
+
+    [LoggerMessage(131, LogLevel.Warning, "A stop attempt left running at the application exit time limit ended with exception type {ExceptionType}.")]
+    private static partial void ExitLateStopAttemptFailed(ILogger logger, string exceptionType);
+
     [LoggerMessage(124, LogLevel.Warning, "Scheduled quiet-hours control not confirmed: {FailureType}.")]
     private static partial void QuietHoursControlFailed(ILogger logger, string failureType);
 

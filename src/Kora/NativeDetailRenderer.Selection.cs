@@ -89,7 +89,9 @@ internal sealed partial class NativeDetailRenderer
                     row.IsHeader ? NativeClipboardTag.Header : NativeClipboardTag.Cell, inline));
             }
             if (cursor != section.Text.Length) { throw new InvalidOperationException("Clipboard table extent failed."); }
-            return new(start, section.Text.Length, NativeClipboardTag.Row, cells.ToImmutable());
+            var mapped = new NativeClipboardNode(start, section.Text.Length, NativeClipboardTag.Row, cells.ToImmutable());
+            sections[index - 1] = section with { FormattedBlock = mapped };
+            return mapped;
         }
         NativeClipboardNode? Block(Block block)
         {
@@ -132,6 +134,7 @@ internal sealed partial class NativeDetailRenderer
             var (part, position) = Section();
             var text = block switch
             {
+                HtmlBlock html => html.Lines.ToString(),
                 CodeBlock code => code.Lines.ToString(),
                 ThematicBreakBlock => "—",
                 LeafBlock leaf => InlineText(leaf.Inline, strikethrough ? new InlineStrikethroughProjection(0) : null),
@@ -144,7 +147,7 @@ internal sealed partial class NativeDetailRenderer
             }
             var formatting = block is CodeBlock
                 ? ImmutableArray.Create(new NativeClipboardNode(position + prefix, text.Length, NativeClipboardTag.Code, []))
-                : block is LeafBlock leafBlock and not ThematicBreakBlock ? Inlines(leafBlock, position + prefix, text) : [];
+                : block is LeafBlock leafBlock and not (ThematicBreakBlock or HtmlBlock) ? Inlines(leafBlock, position + prefix, text) : [];
             var blockTag = block switch
             {
                 HeadingBlock heading => heading.Level switch

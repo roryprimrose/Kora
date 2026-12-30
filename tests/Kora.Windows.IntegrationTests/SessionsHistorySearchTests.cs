@@ -25,6 +25,31 @@ public sealed class SessionsHistorySearchTests
         ["HistoryKind", "HistoryTaskState", "HistoryDecision", "HistoryQuestionStatus", "HistoryAnswerChannel"];
 
     [Fact]
+    public async Task LosingPrivateAccessRetiresHistoryQueryEvenWhenPassiveReadsAreHeld()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        var access = new WindowsSqliteSessionWorkspaceTests.Access();
+        var service = WindowsSqliteSessionWorkspaceTests.Service(f, access);
+        var sink = new WindowsSqliteEvidenceSink(f.Paths);
+        sink.Initialize();
+        var model = new SessionsViewModel(service,
+            new(new WindowsSqliteEvidenceReader(sink), access, f.Time, NullLogger<DurableEvidenceQuery>.Instance),
+            access, NullLogger<SessionsViewModel>.Instance);
+        model.HistoryQuery = "private query";
+        await model.HoldPassiveObservationAsync();
+        try
+        {
+            access.CanInspect = false;
+            await model.SearchHistoryAsync();
+            model.HistoryQuery.Should().BeEmpty();
+            access.CanInspect = true;
+            model.HistoryQuery.Should().BeEmpty("private search text cannot reappear after access returns");
+        }
+        finally { model.ReleasePassiveObservation(); model.Close(); }
+    }
+
+    [Fact]
     public async Task OrdinaryReceiptChoicesComposeWithWordsAndClearWithoutChangingWorkOrActivity()
     {
         await HeadlessSession.RunAsync(async () =>

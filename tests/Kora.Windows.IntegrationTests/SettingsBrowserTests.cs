@@ -47,7 +47,7 @@ public sealed class SettingsBrowserTests
                 var search = browser.SearchField;
                 var clear = search.InnerRightContent.Should().BeOfType<Button>().Which;
                 ControlAutomationPeer.CreatePeerForElement(clear)!.GetName().Should().Be("Clear settings search");
-                clear.IsVisible.Should().BeTrue();
+                clear.IsVisible.Should().BeFalse();
                 clear.IsEnabled.Should().BeFalse();
                 var all = browser.SectionTree.Items.Cast<TreeViewItem>().Single();
                 var speech = all.Items.Cast<TreeViewItem>().Single(item => item.Header is "Speech & audio");
@@ -503,6 +503,7 @@ public sealed class SettingsBrowserTests
     [Theory]
     [InlineData("SETTINGS.APPEARANCE.THEME-AND-READING.THEME", "settings.appearance.theme-and-reading.theme")]
     [InlineData("reading text size", "settings.appearance.theme-and-reading.reader-text-scale")]
+    [InlineData("app text size", "settings.appearance.theme-and-reading.reader-text-scale")]
     [InlineData("stop the presence dots", "settings.appearance.theme-and-reading.reduced-motion")]
     [InlineData("settings.speech-audio.output.windows-rate", "settings.speech-audio.output.windows-rate")]
     public async Task SearchMatchesIdsTitlesAndDescriptionsAcrossPages(string query, string id)
@@ -545,7 +546,7 @@ public sealed class SettingsBrowserTests
                     .Single(box => string.Equals(box.Name, "SettingsFilter", StringComparison.Ordinal));
                 var placeholder = search.GetVisualDescendants().OfType<TextBlock>()
                     .Single(text => string.Equals(text.Name, "PART_Placeholder", StringComparison.Ordinal));
-                search.Bounds.Width.Should().Be(440);
+                search.Bounds.Size.Should().Be(new Size(300, 26));
 
                 var top = placeholder.TranslatePoint(default, search)!.Value.Y;
                 var bottom = search.Bounds.Height - top - placeholder.Bounds.Height;
@@ -554,14 +555,14 @@ public sealed class SettingsBrowserTests
                     "the placeholder sits in the middle of the box, not against its top padding");
 
                 var clear = search.InnerRightContent.Should().BeOfType<Button>().Which;
+                search.Text = new string('w', 100);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
                 var clearPosition = clear.TranslatePoint(default, search)!.Value;
                 clearPosition.X.Should().BeGreaterThan(search.Bounds.Width / 2);
                 (clearPosition.X + clear.Bounds.Width).Should().BeLessThanOrEqualTo(search.Bounds.Width - search.BorderThickness.Right);
                 clearPosition.Y.Should().BeGreaterThanOrEqualTo(search.BorderThickness.Top);
                 (clearPosition.Y + clear.Bounds.Height).Should().BeLessThanOrEqualTo(search.Bounds.Height - search.BorderThickness.Bottom);
-                search.Text = new string('w', 100);
-                Dispatcher.UIThread.RunJobs();
-                window.UpdateLayout();
                 var viewport = search.GetVisualDescendants().OfType<ScrollViewer>()
                     .Single(viewer => ReferenceEquals(viewer.TemplatedParent, search));
                 var viewportPosition = viewport.TranslatePoint(default, search)!.Value;

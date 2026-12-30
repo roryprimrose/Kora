@@ -174,7 +174,8 @@ public sealed partial class ModelTurnHostTests
         internal CapabilityReply? Version { get; private set; }
         internal CapabilityReply? Malicious { get; private set; }
         public async Task<CopilotTurnReply> RunAsync(ModelTurnProvenance provenance, ProviderProfileTuple profile,
-            ReadOnlyMemory<byte> context, Func<string, string, CancellationToken, ValueTask<CapabilityReply>> invokeTool,
+            ReadOnlyMemory<byte> context, Func<CancellationToken, ValueTask<bool>> current,
+            Func<string, string, CancellationToken, ValueTask<CapabilityReply>> invokeTool,
             Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admitTransmission, CancellationToken cancellationToken)
         {
             Calls++;

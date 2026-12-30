@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 
 using AwesomeAssertions;
 
+using Kora.Application.Auditing;
 using Kora.Application.Diagnostics;
 using Kora.Core.Auditing;
 using Kora.Core.Diagnostics;
@@ -11,6 +12,7 @@ using Kora.Windows.IntegrationTests.Audio;
 using Kora.Windows.IntegrationTests.Storage;
 using Kora.Windows.Storage;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kora.Windows.IntegrationTests;
@@ -18,6 +20,71 @@ namespace Kora.Windows.IntegrationTests;
 [Collection("Evidence query")]
 public sealed class EvidenceRequestNavigationTests
 {
+    [WindowsFact]
+    public async Task FailedSpeechReviewKeepsItsStartingAuditAndIdentifiesOnlyTheExactCompletedLoggingStep()
+    {
+        using var fixture = new OwnedStorageFixture();
+        using var listener = Listen();
+        var clock = new Clock();
+        var sink = new WindowsSqliteEvidenceSink(fixture, timeProvider: clock);
+        var request = HostRequest.Create(RequestOrigin.LocalUi);
+        using (var provider = new EvidenceLoggerProvider([sink], new UnexpectedGap(), clock))
+        using (var factory = LoggerFactory.Create(builder => builder.AddProvider(provider)))
+        using (var host = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
+        {
+            var bridge = new LoggerSecurityAuditLog(factory.CreateLogger<LoggerSecurityAuditLog>());
+            var entry = new SecurityAuditEvent(request.RequestId.Value, SecurityAuditCategory.ConfigurationWrite,
+                "configuration.speech-input-profile", SecurityAuditOutcome.Requested, SecurityAuditInitiator.LocalUser,
+                "preferences.device-local");
+            bridge.Write(entry);
+            bridge.Write(entry.WithOutcome(SecurityAuditOutcome.Failed, "profile-review-unconfirmed"));
+            host.Complete(HostOperationOutcome.Failed);
+        }
+
+        var viewer = Viewer(new WindowsSqliteEvidenceReader(sink), clock);
+        viewer.Source = EvidenceSource.Audit;
+        await viewer.SearchAsync();
+        var failed = viewer.Records.Single(item => item.Audit!.Outcome == SecurityAuditOutcome.Failed);
+        viewer.Select(failed);
+        await viewer.ReadActivityAsync();
+        viewer.Relationship.Should().StartWith("The speech input change failed.").And.Contain("couldn't confirm the review")
+            .And.Contain("Settings > Speech & audio").And.NotContain("profile-review-unconfirmed");
+        viewer.Records.Should().HaveCount(2);
+        var original = viewer.Records.Single(viewer.IsStartingRecord);
+        original.Reference.Should().Be(failed.Reference);
+        var step = viewer.Records.Single(item => item.Reference.Source == EvidenceSource.Span);
+        viewer.Select(step);
+        viewer.SelectedRecord.Should().BeSameAs(step);
+        viewer.SelectionDetails.Should().Be(viewer.RecordStatement(step)).And.Contain("failed speech input change")
+            .And.Contain("logging step").And.NotContain("succeeded");
+        ActivityDisplay.RowLabels(step).Result.Should().Be("Step finished");
+        ActivityDisplay.RowBandBrush(step).Should().Be("KoraMutedForegroundBrush");
+        ActivityDisplay.RowBandBrush(original).Should().Be("KoraErrorBrush");
+        ActivityDisplay.CopyDetails(step, viewer.RecordStatement(step)).Should().Contain("failed speech input change")
+            .And.Contain(step.Reference.Id.Value.ToString("D")).And.NotContain("profile-review-unconfirmed");
+        foreach (var unrelated in new[]
+        {
+            step with { Host = HostRequest.Create(RequestOrigin.LocalUi) },
+            step with { Trace = step.Trace! with { SpanId = new string('b', 16) } },
+            step with { Trace = step.Trace! with { TraceId = new string('b', 32) } },
+            step with { CorrelationId = Guid.NewGuid() },
+            step with { ApprovalId = Guid.NewGuid() },
+            step with { ContentOmitted = true },
+            step with { Retention = EvidenceSegmentStatus.ExpiredButPresent },
+        })
+        {
+            viewer.RecordStatement(unrelated).Should().Contain("Internal step").And.NotContain("Policy").And.NotContain("speech input");
+        }
+        viewer.BackToResults().Should().BeSameAs(failed);
+        viewer.SelectedRecord.Should().BeSameAs(failed);
+        viewer.RecordStatement(step).Should().NotContain("speech input");
+    }
+
+    private sealed class UnexpectedGap : IEvidenceGapReporter
+    {
+        public void Report(EvidenceGap gap) => throw new InvalidOperationException("Unexpected gap: " + gap.Reason);
+    }
+
     [WindowsFact]
     public async Task Selected_request_reads_exact_typed_outcomes_then_follows_causal_links_without_writes()
     {
@@ -179,11 +246,11 @@ public sealed class EvidenceRequestNavigationTests
         viewer.Source = EvidenceSource.Audit;
         await viewer.SearchAsync();
         viewer.Select(viewer.Records.Single());
-        viewer.RequestSummary.Should().Contain("recorded as successful");
+        viewer.RequestSummary.Should().Be("Kora checked the app version.");
         Mutate(fixture, "UPDATE security_audit_events SET envelope='{}';");
         await viewer.ReadRequestAsync();
         viewer.LoadedPageStatus.Should().BeNull();
-        viewer.RequestSummary.Should().NotContain("recorded as successful");
+        viewer.RequestSummary.Should().NotContain("Kora checked the app version.");
         viewer.SelectedAudit.Should().BeNull();
         viewer.Status.Should().Contain("failed");
         viewer.Close();

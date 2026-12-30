@@ -546,7 +546,22 @@ public sealed partial class ModelTurnHostTests : IDisposable
         internal bool Inspect { get; set; } = true;
         internal bool? InspectOverride { get; set; }
         public bool CanInspect => InspectOverride ?? (CanControl && Inspect);
-        public bool CanControl { get; set; } = true;
+        public bool CanControl
+        {
+            get
+            {
+                if (RevokeControlAfterReads is { } remaining)
+                {
+                    RevokeControlAfterReads = remaining - 1;
+                    if (remaining <= 0) { canControl = false; RevokeControlAfterReads = null; }
+                }
+                return canControl;
+            }
+            set => canControl = value;
+        }
+        private bool canControl = true;
+        /// <summary>Withdraws private control after this many reads, as a desktop can without a control revision.</summary>
+        internal int? RevokeControlAfterReads { get; set; }
         public bool CanReviewApplicationExit { get; set; }
         public long ControlRevision { get; set; }
         internal string ObservedVersion { get; set; } = "1.0";

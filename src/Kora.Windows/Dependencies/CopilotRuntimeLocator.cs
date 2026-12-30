@@ -14,8 +14,8 @@ namespace Kora.Windows.Dependencies;
 /// </summary>
 public sealed partial class CopilotRuntimeLocator : ICopilotDeploymentApprovalSource, IDisposable
 {
-    /// <summary>The runtime version declared by the pinned Microsoft.Copilot.SDK 2.0.1 package.</summary>
-    internal static readonly Version MinimumVersion = new(1, 0, 114);
+    /// <summary>Kora uses the pinned Microsoft.Copilot.SDK package's CopilotCliVersion as its 1.x floor, separate from protocol negotiation.</summary>
+    internal static readonly Version MinimumVersion = new(1, 0, 129);
     private static readonly TimeSpan ApprovalLifetime = TimeSpan.FromDays(1);
     private readonly IApplicationDataPaths paths;
     private readonly TimeProvider time;
@@ -109,7 +109,7 @@ public sealed partial class CopilotRuntimeLocator : ICopilotDeploymentApprovalSo
             if (version is not null && version.Major == MinimumVersion.Major && version < MinimumVersion)
             {
                 return new(CopilotRuntimeState.Unsupported, "GitHub Copilot CLI " + version + " is too old; Kora needs " + required
-                    + ". Choose Update GitHub Copilot CLI in Settings, Models or Readiness.", path);
+                    + ". In Settings > Models, choose Update GitHub Copilot CLI.", path);
             }
             if (version is null || version.Major != MinimumVersion.Major)
             {

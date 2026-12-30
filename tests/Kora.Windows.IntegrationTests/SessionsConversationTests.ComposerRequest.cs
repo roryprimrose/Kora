@@ -43,7 +43,8 @@ public sealed partial class SessionsConversationTests
                 var panel = chat.GetLogicalDescendants().OfType<ComposerRequestReviewPanel>().Single();
                 Button FindButton(string name) => panel.GetLogicalDescendants().OfType<Button>()
                     .Single(item => string.Equals(item.Name, name, StringComparison.Ordinal));
-                await ChooseChatSource(chat, "ReviewUnsent");
+                chat.FindControl<Button>("ReviewUnsent").Should().BeNull("the overflow menu no longer offers a one-time review");
+                await model.ReviewComposerRequestAsync();
                 model.ComposerRequestReviewText.Should().Contain(body).And.Contain("LocalUi").And.Contain("nothing submitted");
                 model.CanConfirmComposerRequest.Should().BeTrue(model.ConversationStatus);
                 model.ComposerBody.Should().Be(body);
@@ -224,7 +225,7 @@ public sealed partial class SessionsConversationTests
     }
 
     [Fact]
-    public async Task NativeReviewedComposerCapturesKeyboardInputBeforeTheQueuedReviewAction()
+    public async Task CompactReviewEntryCapturesKeyboardInputBeforeTheQueuedReviewAction()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -233,27 +234,29 @@ public sealed partial class SessionsConversationTests
             await WindowsSqliteConversationTests.FinishInitial(f);
             await using var composed = new Composition(f);
             var model = composed.Model;
-            await using var hosted = await OpenHostedActionAsync(model);
+            var owner = new SessionsPresentationOwner(model);
+            var window = new CompactSessionWindow(model, owner);
+            window.Show();
             try
             {
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
                 model.ComposerBody = "first input";
-                var chat = hosted.Chat;
-                chat.FindControl<Avalonia.Controls.Primitives.ToggleButton>("ChatMenuButton")!.IsChecked = true;
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-                var review = chat.FindControl<Button>("ReviewUnsent")!;
+                var panel = window.GetLogicalDescendants().OfType<ComposerRequestReviewPanel>().Single();
+                var review = panel.GetLogicalDescendants().OfType<Button>()
+                    .Single(item => string.Equals(item.Name, "ReviewComposerRequest", StringComparison.Ordinal));
                 review.IsEffectivelyVisible.Should().BeTrue();
                 review.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Space });
                 model.ComposerBody = "new input";
                 review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await chat.Operation;
+                await panel.Operation;
                 model.CanConfirmComposerRequest.Should().BeFalse();
                 model.ComposerRequestReviewText.Should().BeEmpty();
                 model.ComposerBody.Should().Be("new input");
                 f.Count("conversation_messages").Should().Be(0);
             }
-            finally { hosted.Window.Hide(); }
+            finally { owner.Revoke(); window.Close(); }
         });
     }
 }

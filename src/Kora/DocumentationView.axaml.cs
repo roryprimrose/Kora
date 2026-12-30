@@ -71,7 +71,7 @@ public sealed partial class DocumentationView : UserControl, IDisposable
 
         NavigationPanel.ItemsSource = pages;
         DocumentationFilter.TextChanged += OnSearchChanged;
-        ClearDocumentationSearch.Click += OnClearSearch;
+        SearchClear.Attach(DocumentationFilter, "Clear documentation search", button: ClearDocumentationSearch);
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
         owner.Closed += OnClosed;
         UpdateTitle();
@@ -86,7 +86,6 @@ public sealed partial class DocumentationView : UserControl, IDisposable
     {
         var query = DocumentationFilter.Text ?? string.Empty;
         pressedResult = null;
-        ClearDocumentationSearch.IsEnabled = query.Length != 0;
         searchTerms = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         var matches = searchTerms.Length == 0 ? pages : pageLinks
@@ -96,12 +95,6 @@ public sealed partial class DocumentationView : UserControl, IDisposable
         NavigationPanel.SelectedItem = currentPage;
         NoMatchingPages.IsVisible = matches.Count == 0;
         if (matches.Count > 0) { NavigationPanel.ScrollIntoView(0); }
-    }
-
-    private void OnClearSearch(object? sender, RoutedEventArgs args)
-    {
-        DocumentationFilter.Text = string.Empty;
-        DocumentationFilter.Focus();
     }
 
     private bool CanNavigate => !disposed && IsEffectivelyVisible && ReferenceEquals(TopLevel.GetTopLevel(this), owner)
@@ -219,6 +212,8 @@ public sealed partial class DocumentationView : UserControl, IDisposable
         for (var index = 0; index < controls.Count; index++)
         {
             var control = controls[index];
+            if (control is CodeHighlighting.NativeCodeBlock code) { DesktopTypography.BindDocument(code.Reader); }
+            if (control is TextBlock paragraph) { DesktopTypography.BindDocument(paragraph); }
             if (!result.IsFallback && control is TextBlock text)
             {
                 var section = result.Sections[index];
@@ -264,12 +259,12 @@ public sealed partial class DocumentationView : UserControl, IDisposable
             var button = new HyperlinkButton
             {
                 Content = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, TextDecorations = TextDecorations.Underline },
-                FontSize = text.FontSize,
                 Padding = new(0),
                 BorderThickness = new(0),
                 MinHeight = 0,
                 MinWidth = 0,
             };
+            button.Bind(HyperlinkButton.FontSizeProperty, text.GetObservable(TextBlock.FontSizeProperty));
             AutomationProperties.SetName(button, id is null ? label : "Open setting: " + label);
             button.Click += (_, _) =>
             {
@@ -341,7 +336,6 @@ public sealed partial class DocumentationView : UserControl, IDisposable
         if (disposed) { return; }
         disposed = true;
         DocumentationFilter.TextChanged -= OnSearchChanged;
-        ClearDocumentationSearch.Click -= OnClearSearch;
         DocumentationFilter.Text = string.Empty;
         pageLinks.Clear();
         DocumentPanel.Children.Clear();

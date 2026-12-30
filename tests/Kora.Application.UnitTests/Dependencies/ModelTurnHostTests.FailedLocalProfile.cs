@@ -8,6 +8,7 @@ using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
+using Kora.Core.Storage;
 
 namespace Kora.Application.UnitTests.Dependencies;
 
@@ -124,6 +125,107 @@ public sealed partial class ModelTurnHostTests
         f.Adapter.Calls.Should().Be(0);
         f.ExecutionStarts.Should().Be(0);
         f.ProfilePreferences.Writes.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task FailedLocalAttemptAfterEditUsesTheReviewedModelWithActiveHistoryAndInstructions()
+    {
+        using var f = NativeRetryFixture();
+        f.ProfileCatalogue.ExtraModels = ["second-model"];
+        var registrations = new RegistrationSource
+        {
+            Resolve = (selection, _, _) => Task.FromResult<ModelProviderRegistration?>(
+                new(selection, Fixture.Gates(selection), f.Time.Now.AddHours(1), f.Adapter)),
+        };
+        var host = f.ConfiguredProfiles(registrationSource: registrations);
+        var (sources, catalogue, _) = InstructionBroker(f, new InstructionSource());
+        var workspace = new SessionWorkspaceService(f, new(f), f,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<SessionWorkspaceService>.Instance);
+        using var scopes = new SessionInstructionScopeBroker(sources, workspace,
+            new Kora.Application.UnitTests.Configuration.ProviderProfileConfigurationFixture.ProfileAudit(), f.Time);
+        await using var service = f.ConversationService(host, execution: host, instructionScopes: scopes);
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        await service.SubmitAsync(target, "retained prefix", () => true, Token);
+        var original = await service.SubmitAsync(target, "superseded text", () => true, Token);
+        await scopes.ConfirmAsync(await scopes.ReviewAsync(target, catalogue.Artifacts.Single(),
+            () => true, () => true, Token), () => true, Token);
+        using var root = f.Root();
+        var retry = await service.ReviewNativeRetryAsync(target, original.Message, () => true, Token, "edited question");
+        f.Adapter.Reply = new(ModelTurnOutcome.Unavailable, ModelProviderSelection.OllamaCandidate);
+        var failed = await service.ConfirmNativeRetryAsync(retry, Token);
+        failed.Message.Outcome.Should().Be(ModelTurnOutcome.Unavailable);
+        var commands = service.CreateRequestCommands();
+        var chosen = Profile() with { Model = new("second-model") };
+        var request = FailedReview(failed.Message) with { RequestLocalProfile = chosen };
+        await commands.Invoking(value => value.ExecuteAsync(request, RequestOrigin.LocalUi, () => true, Token))
+            .Should().ThrowAsync<SessionConversationService.RetryDispatchChangedException>();
+        var held = await service.ReadPendingConversationAsync(target, () => true, Token);
+        await service.ResumePendingConversationAsync(target, held.Revision, () => true, Token);
+        f.Adapter.Calls.Should().Be(3);
+        f.Adapter.OnRun = () => f.Adapter.Reply = new(ModelTurnOutcome.Succeeded, f.Adapter.Provenance!.Selection, new("new answer", null));
+        var review = (await commands.ExecuteAsync(request, RequestOrigin.LocalUi, () => true, Token)).RequestReview!;
+        var result = (await commands.ExecuteAsync(FailedConfirm(review), RequestOrigin.LocalUi, () => true, Token)).RequestSubmission!;
+        result.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        f.Adapter.Profile.Should().Be(chosen);
+        f.Adapter.Provenance!.Selection.Provider.Should().Be(ModelProviderIdentity.Ollama);
+        f.Adapter.Calls.Should().Be(4);
+        var context = ModelToolProtocol.ReadContext(f.Adapter.Wire!, f.Adapter.Provenance);
+        context.UserRequest.Should().Be("edited question");
+        context.Tools.Should().BeEmpty();
+        context.Evidence.Should().Contain(item => item.Content.Contains("retained prefix", StringComparison.Ordinal))
+            .And.Contain(item => item.Content.Contains(InstructionBody, StringComparison.Ordinal))
+            .And.NotContain(item => item.Content.Contains("superseded text", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task FailedLocalAttemptCannotReviewWhileAnOlderGenerationStillOwnsTheQueue()
+    {
+        using var f = NativeRetryFixture();
+        var host = f.ConfiguredProfiles();
+        await using var service = f.ConversationService(host, execution: host);
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        var before = await service.ReadPendingConversationAsync(target, () => true, Token);
+        await service.SetManualDispatchHoldAsync(before.DispatchControl!, ConversationDispatchHoldReason.OriginalUser, () => true, Token);
+        await service.SubmitQueuedAsync(target, "still held", () => true, Token);
+        f.Session = f.Session with { Generation = new(2) };
+        f.Request = new(new(Guid.NewGuid()), f.Session.SessionId, new(Guid.NewGuid()), RequestOrigin.LocalUi);
+        var request = FailedReview(SeedFailedRetry(f)) with { RequestLocalProfile = Profile() };
+        await service.CreateRequestCommands().Invoking(value => value.ExecuteAsync(request, RequestOrigin.LocalUi, () => true, Token))
+            .Should().ThrowAsync<SessionConversationService.RetryDispatchChangedException>();
+        f.Adapter.Calls.Should().Be(0);
+        f.RetainCalls.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FailedLocalAttemptRequiresAnUnheldQueueFromReviewThroughConfirmation(bool releaseBeforeConfirm)
+    {
+        using var f = new Fixture { TrackPendingRecords = true };
+        var source = SeedFailedRetry(f);
+        f.ProfileCatalogue.Status = ProviderCatalogueStatus.Current;
+        var host = f.ConfiguredProfiles();
+        await using var conversation = f.ConversationService(host, execution: host);
+        var commands = conversation.CreateRequestCommands();
+        var request = FailedReview(source) with { RequestLocalProfile = Profile() };
+        var review = (await commands.ExecuteAsync(request, RequestOrigin.LocalUi, () => true, Token)).RequestReview!;
+        var snapshot = await conversation.ReadPendingConversationAsync(review.Target, () => true, Token);
+        var held = await conversation.SetManualDispatchHoldAsync(snapshot.DispatchControl!,
+            ConversationDispatchHoldReason.OriginalUser, () => true, Token);
+        if (releaseBeforeConfirm)
+        {
+            await conversation.SetManualDispatchHoldAsync(held.DispatchControl!, ConversationDispatchHoldReason.None, () => true, Token);
+        }
+        await commands.Invoking(value => value.ExecuteAsync(FailedConfirm(review), RequestOrigin.LocalUi, () => true, Token))
+            .Should().ThrowAsync<InvalidOperationException>();
+        if (!releaseBeforeConfirm)
+        {
+            await commands.Invoking(value => value.ExecuteAsync(request, RequestOrigin.LocalUi, () => true, Token))
+                .Should().ThrowAsync<InvalidOperationException>();
+        }
+        f.RetainCalls.Should().Be(0);
+        f.Adapter.Calls.Should().Be(0);
+        f.PendingRecords[source.Request.RequestId].Message.Should().Be(source);
     }
 
     [Theory]

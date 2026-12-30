@@ -130,7 +130,7 @@ public sealed partial class WindowsSegmentedEvidenceSink : IBatchedEvidenceSink,
             admitted[index] = writes[index] is PreparedWrite prepared && ReferenceEquals(prepared.Owner, this)
                 ? prepared : throw new ArgumentException("A batch must contain this store's admitted snapshots.", nameof(writes));
         }
-        lock (gate)
+        using (EnterForeground())
         {
             RequireAvailable();
             ExecuteWrite(() =>
@@ -148,7 +148,7 @@ public sealed partial class WindowsSegmentedEvidenceSink : IBatchedEvidenceSink,
     public void WriteAudit(AuditEnvelope envelope)
     {
         WindowsSqliteEvidenceSink.AdmitAudit(envelope);
-        lock (gate)
+        using (EnterForeground())
         {
             RequireAvailable();
             ExecuteWrite(() =>
@@ -166,19 +166,19 @@ public sealed partial class WindowsSegmentedEvidenceSink : IBatchedEvidenceSink,
     {
         ArgumentNullException.ThrowIfNull(read);
         token.ThrowIfCancellationRequested();
-        lock (gate)
+        using (EnterForeground())
         {
             token.ThrowIfCancellationRequested();
             RequireAvailable();
             VerifyInventory();
-            foreach (var segment in segments.Where(segment => segment.Entry.Sealed))
+            EvidenceSegmentReadSet.CheckSegments(segments.Count, index =>
             {
-                token.ThrowIfCancellationRequested();
-                segment.VerifySeal();
-            }
+                var segment = segments[index];
+                if (segment.Entry.Sealed) { segment.VerifySeal(token); }
+            }, out _, token);
             return read(new(inventory!.StoreIdentity, inventory.Generation,
                 segments.Select(segment => new EvidenceSegmentReadView(
-                    segment.Entry.Id, segment.Entry.AuditBase, segment.Sink)).ToArray()));
+                    segment.Entry.Id, segment.Entry.AuditBase, segment.Sink, segment.Entry.DatabaseDigest)).ToArray()));
         }
     }
 
@@ -209,7 +209,7 @@ public sealed partial class WindowsSegmentedEvidenceSink : IBatchedEvidenceSink,
 
     public void Dispose()
     {
-        lock (gate)
+        using (EnterForeground())
         {
             if (disposed) { return; }
             disposed = true;

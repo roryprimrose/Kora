@@ -1,3 +1,4 @@
+using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -24,10 +25,12 @@ public sealed partial class ModelTurnHost
         => await ReviewRetryProviderCoreAsync(target, expected, admitted, false, token).ConfigureAwait(false);
 
     internal Task<RetryProviderReview> ReviewCurrentRetryProviderAsync(SessionWorkspaceEntry target,
-        Func<bool> admitted, CancellationToken token) => ReviewRetryProviderCoreAsync(target, null, admitted, true, token);
+        Func<bool> admitted, CancellationToken token, ConversationMessage? failed = null) =>
+        ReviewRetryProviderCoreAsync(target, null, admitted, true, token, failed);
 
     private async Task<RetryProviderReview> ReviewRetryProviderCoreAsync(SessionWorkspaceEntry target,
-        ModelProviderSelection? expected, Func<bool> admitted, bool currentSelection, CancellationToken token)
+        ModelProviderSelection? expected, Func<bool> admitted, bool currentSelection, CancellationToken token,
+        ConversationMessage? failed = null)
     {
         var request = HostActivity.RequireCurrent().Request;
         if (request.SessionId != target.Authority.SessionId || request.InvocationId is not null
@@ -52,6 +55,13 @@ public sealed partial class ModelTurnHost
         bool Live() => Eligible(control) && admitted() && mode.Current()
             && PolicyCurrent();
         ProviderProfileTuple? tuple = null;
+        ProviderProfileTuple? original = null;
+        if (failed?.RetryModel is { } retry)
+        {
+            var configuration = providerProfileConfiguration ?? throw new InvalidOperationException("The original model cannot be checked.");
+            original = await configuration.CaptureRetryAsync(ProviderProfileRules.ServiceFor(failed.Execution!.Selection.Provider),
+                retry, token).ConfigureAwait(false);
+        }
         SessionProviderProfile? session = null;
         Func<bool> resolvedCurrent = Live;
         if (providerProfileConfiguration is not null)
@@ -59,10 +69,11 @@ public sealed partial class ModelTurnHost
             session = await (sessionProfiles
                 ?? throw new InvalidOperationException("Retry session provider authority is unavailable."))
                 .ReadProviderProfile(target.Authority.SessionId, token).ConfigureAwait(false);
-            var resolved = await providerProfileConfiguration.ResolveTurnAsync(Live, session, token).ConfigureAwait(false);
+            var resolved = await providerProfileConfiguration.ResolveTurnAsync(Live, session, token, localRequest: original).ConfigureAwait(false);
             expected ??= currentSelection ? resolved.Selection
                 : resolved.Selection?.Provider == ModelProviderIdentity.Ollama ? resolved.Selection : null;
-            if (expected is null || session.Held || session.Session != target.Authority || resolved.Selection != expected || !resolved.Current())
+            if (expected is null || session.Held || session.Session != target.Authority || resolved.Selection != expected || !resolved.Current()
+                || failed is not null && resolved.Binding != failed.RetryModel!.Binding)
             { throw new InvalidOperationException("The original provider no longer matches the current session/account profile. Review current settings; no fallback."); }
             tuple = resolved.Tuple;
             resolvedCurrent = resolved.Current;
@@ -81,8 +92,10 @@ public sealed partial class ModelTurnHost
             if (session is not null)
             {
                 var actual = await sessionProfiles!.ReadProviderProfile(target.Authority.SessionId, cancellation).ConfigureAwait(false);
-                var resolved = await providerProfileConfiguration!.ResolveTurnAsync(Live, actual, cancellation).ConfigureAwait(false);
-                if (actual != session || resolved.Selection != expected || resolved.Tuple != tuple || !resolved.Current())
+                var resolved = await providerProfileConfiguration!.ResolveTurnAsync(Live, actual, cancellation, localRequest: original).ConfigureAwait(false);
+                if (!Configuration.SessionProviderProfileConfigurationService.SameProfile(session, actual)
+                    || resolved.Selection != expected || resolved.Tuple != tuple || !resolved.Current()
+                    || failed is not null && resolved.Binding != failed.RetryModel!.Binding)
                 { throw new InvalidOperationException("Reviewed provider, account, profile or session policy changed. Nothing may be sent."); }
             }
             if (!Live() || !resolvedCurrent())

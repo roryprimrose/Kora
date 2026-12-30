@@ -132,6 +132,12 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
             if (args.Property == TextBox.TextProperty) { preview.IsVisible = !string.IsNullOrEmpty(preview.Text); }
         };
         body.Children.Add(preview);
+        SearchClear.Attach(query, "Clear source search", () =>
+        {
+            query.Text = string.Empty;
+            results.Text = string.Empty;
+            citationLinks.Children.Clear();
+        });
         search.Children.Add(query);
         search.Children.Add(Button("Search", SearchAsync));
         search.Children.Add(results);

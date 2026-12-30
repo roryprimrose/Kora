@@ -513,15 +513,10 @@ public sealed partial class MainViewModelTests
     }
 
     [Theory]
-    [InlineData(false, "cancel")]
     [InlineData(true, "cancel")]
-    [InlineData(false, "review-failure")]
     [InlineData(true, "review-failure")]
-    [InlineData(false, "join-failure")]
     [InlineData(true, "join-failure")]
-    [InlineData(false, "changed-before-join")]
     [InlineData(true, "changed-before-join")]
-    [InlineData(false, "changed-after-join")]
     [InlineData(true, "changed-after-join")]
     [InlineData(false, "editor-cancel")]
     [InlineData(true, "editor-cancel")]
@@ -557,6 +552,39 @@ public sealed partial class MainViewModelTests
         f.ViewModel.BindCustomizationShutdown(null);
         await f.ViewModel.ExitAsync();
         f.WindowActions.Should().Contain(WindowAction.Close, "a cancelled or failed attempt cannot latch admission closed");
+    }
+
+    [Theory]
+    [InlineData(null, "You chose to keep your requests running, so nothing was closed.")]
+    [InlineData(ApplicationLifecycleRefusal.SourceNotCurrent, "Your conversations changed while it was closing, so it stayed open. Try again.")]
+    [InlineData(ApplicationLifecycleRefusal.ConversationsClosed, "Your conversations changed while it was closing, so it stayed open. Try again.")]
+    [InlineData(ApplicationLifecycleRefusal.ReviewActive,
+        "Another review of running requests is still open, so it stayed open. Finish or cancel that review, then try again.")]
+    [InlineData(ApplicationLifecycleRefusal.TitleCommitRunning,
+        "A request was still starting, finishing or being marked done, so it stayed open. Wait for it to finish, then try again.")]
+    [InlineData(ApplicationLifecycleRefusal.ClearHeld,
+        "A request was still starting, finishing or being marked done, so it stayed open. Wait for it to finish, then try again.")]
+    [InlineData(ApplicationLifecycleRefusal.SubmissionNotSettled,
+        "A request was still starting, finishing or being marked done, so it stayed open. Wait for it to finish, then try again.")]
+    [InlineData(ApplicationLifecycleRefusal.PrivateReviewRequired,
+        "Requests are still running and can't be reviewed while your conversations are hidden, so it stayed open. Show your conversations, then try again.")]
+    [InlineData(ApplicationLifecycleRefusal.UnconfirmedEarlierWork,
+        "An earlier request's outcome is still unconfirmed, so it stayed open. Check that request in Sessions, or choose Exit, which stops current requests and closes.")]
+    public async Task RestartExplainsWhyRunningRequestsKeptItOpenWithoutTheRefusalsPrivateDetail(
+        ApplicationLifecycleRefusal? refusal, string expected)
+    {
+        const string privateDetail = "private-refusal-detail";
+        var f = await Fixture.CreateInitializedAsync();
+        f.ViewModel.BindSubmittedWorkShutdown((_, _, _) => refusal is { } reason
+            ? throw new ApplicationLifecycleRefusedException(reason, privateDetail)
+            : Task.FromResult<ApplicationLifecycleShutdown?>(null));
+
+        await f.RunAsync("restart the app");
+
+        f.ViewModel.ResponseBody.Should().Be(expected);
+        f.ViewModel.ResponseBody.Should().NotContain(privateDetail);
+        f.WindowActions.Should().NotContain(WindowAction.Close);
+        f.Events.Should().NotContain("process.restart");
     }
 
     [Theory]

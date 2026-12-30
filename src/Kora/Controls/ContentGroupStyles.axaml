@@ -48,7 +48,7 @@
   <Style Selector="Expander.workbench-section /template/ ToggleButton#ExpanderHeader">
     <Setter Property="MinHeight" Value="28" />
     <Setter Property="Padding" Value="4,3" />
-    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontSize" Value="{DynamicResource KoraSize11}" />
     <Setter Property="FontWeight" Value="Medium" />
     <Setter Property="Foreground" Value="{DynamicResource KoraMutedForegroundBrush}" />
     <Setter Property="BorderThickness" Value="1" />
@@ -89,7 +89,7 @@
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="Border.count-badge > TextBlock">
-    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontSize" Value="{DynamicResource KoraSize11}" />
     <Setter Property="HorizontalAlignment" Value="Center" />
   </Style>
   <Style Selector="StackPanel.off">

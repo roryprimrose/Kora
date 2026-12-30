@@ -236,7 +236,10 @@ public sealed partial class MainViewModelTests
             await fixture.RunAsync($"Kora, set {descriptor.Id} to {text}");
             fixture.ViewModel.State.Should().Be(AssistantState.Success);
             fixture.ViewModel.ResponseBody.Should().Contain($"{descriptor.Id} = {text}");
+            var reply = (fixture.ViewModel.ResponseTitle, fixture.ViewModel.ResponseBody);
             await resets[descriptor.Option].ExecuteAsync();
+            (fixture.ViewModel.ResponseTitle, fixture.ViewModel.ResponseBody).Should().Be(reply, "a Settings reset is not a command reply");
+            await fixture.RunAsync($"get {descriptor.Id}");
             fixture.ViewModel.ResponseBody.Should().Contain($"{descriptor.Id} = {AppearanceCommand.Format(descriptor.Default)}");
         }
         notified.Should().Contain(nameof(fixture.ViewModel.ThemeMode))

@@ -9,6 +9,9 @@ namespace Kora;
 
 internal static class NativeReaderTypography
 {
+    internal const double ChatBodyFontSize = 13;
+    public static FuncValueConverter<int, double> ChatBodySize { get; } = new(percent => Scale(ChatBodyFontSize, percent));
+
     internal static Action<int> Capture(TextBlock reader)
     {
         var baseFontSize = reader.FontSize;

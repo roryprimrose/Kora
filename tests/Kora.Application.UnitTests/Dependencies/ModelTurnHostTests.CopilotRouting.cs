@@ -332,19 +332,21 @@ public sealed partial class ModelTurnHostTests
         internal int Streams => stream.Streams;
         public bool IsQuiescent => tools.IsQuiescent && stream.IsQuiescent;
         public Task<CopilotTurnReply> RunAsync(ModelTurnProvenance provenance, ProviderProfileTuple profile,
-            ReadOnlyMemory<byte> context, Func<string, string, CancellationToken, ValueTask<CapabilityReply>> invoke,
+            ReadOnlyMemory<byte> context, Func<CancellationToken, ValueTask<bool>> current,
+            Func<string, string, CancellationToken, ValueTask<CapabilityReply>> invoke,
             Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admit, CancellationToken token)
         {
             Input = context.ToArray();
-            return stream.RunAsync(provenance, profile, context, invoke, admit, token);
+            return stream.RunAsync(provenance, profile, context, current, invoke, admit, token);
         }
         public Task<CopilotTurnReply> RunWithAnswerAsync(ModelTurnProvenance provenance, ProviderProfileTuple profile,
-            ReadOnlyMemory<byte> context, Func<string, string, CancellationToken, ValueTask<CapabilityReply>> invoke,
+            ReadOnlyMemory<byte> context, Func<CancellationToken, ValueTask<bool>> current,
+            Func<string, string, CancellationToken, ValueTask<CapabilityReply>> invoke,
             Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admit,
             Func<ModelAnswerUpdate, CancellationToken, ValueTask> publish, CancellationToken token)
         {
             Input = context.ToArray();
-            return stream.RunWithAnswerAsync(provenance, profile, context, invoke, admit, publish, token);
+            return stream.RunWithAnswerAsync(provenance, profile, context, current, invoke, admit, publish, token);
         }
         public async Task<IModelToolTransport?> OpenToolTurnAsync(ModelTurnProvenance provenance, ProviderProfileTuple profile,
             ModelContextEnvelope context, Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admit,

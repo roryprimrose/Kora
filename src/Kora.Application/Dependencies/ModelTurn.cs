@@ -141,6 +141,8 @@ public sealed class ModelTurn : IAsyncDisposable
     internal ModelTurnLifetime Lifetime { get; }
     public ProviderProfileTuple? Profile { get; internal set; }
     internal ProviderModelBinding? CapturedModelBinding { get; set; }
+    internal (ProviderProfileTuple Profile, ProviderModelBinding Binding)? CapturedProfile =>
+        Profile is { } profile && CapturedModelBinding is { } binding ? (profile, binding) : null;
     internal bool ProviderStarted { get; set; }
     public long? SessionPolicyRevision { get; internal set; }
     internal Guid Owner { get; }

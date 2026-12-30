@@ -7,6 +7,50 @@ namespace Kora.Windows.IntegrationTests.Storage;
 
 public sealed partial class WindowsSqliteEvidenceSinkTests
 {
+    [Theory]
+    [InlineData("Host")]
+    [InlineData("Trace")]
+    [InlineData("ExceptionType")]
+    [InlineData("ApprovalId")]
+    [InlineData("AuditCorrelationId")]
+    public void Missing_nullable_diagnostic_fields_are_not_equivalent_to_explicit_nulls(string field)
+    {
+        var fields = JsonNode.Parse(WindowsSqliteEvidenceSink.EncodeDailyDiagnostic(Bootstrap()))!.AsObject();
+        fields.Remove(field).Should().BeTrue();
+        var read = () => WindowsSqliteEvidenceSink.DecodeDiagnostic(fields.ToJsonString());
+        read.Should().ThrowExactly<InvalidDataException>().WithMessage("*field is missing*");
+    }
+
+    [Fact]
+    public void Diagnostic_decode_preserves_shape_failures_including_escaped_duplicate_keys()
+    {
+        var payload = WindowsSqliteEvidenceSink.EncodeDailyDiagnostic(Bootstrap());
+        foreach (var duplicate in new[]
+        {
+            payload.Insert(1, "\"EventId\":1,"),
+            payload.Insert(1, "\"\\u0045ventId\":1,"),
+            payload.Replace("\"Properties\":{", "\"Properties\":{\"kora.\\u0062ootstrap\":null,", StringComparison.Ordinal),
+            payload.Replace("\"EvidenceId\":{", "\"EvidenceId\":{\"\\u0056alue\":null,", StringComparison.Ordinal),
+        })
+        {
+            var read = () => WindowsSqliteEvidenceSink.DecodeDiagnostic(duplicate);
+            read.Should().ThrowExactly<InvalidDataException>().WithMessage("*Duplicate*");
+        }
+        var wrongCase = () => WindowsSqliteEvidenceSink.DecodeDiagnostic(
+            payload.Replace("\"Host\"", "\"host\"", StringComparison.Ordinal));
+        wrongCase.Should().ThrowExactly<InvalidDataException>().WithMessage("*field is missing*");
+        foreach (var malformed in new[]
+        {
+            payload.Insert(1, "\"Unexpected\":null,"),
+            payload.Insert(1, "\"Unexpected\":" + new string('[', 17) + new string(']', 17) + ","),
+            payload + "{}",
+        })
+        {
+            var read = () => WindowsSqliteEvidenceSink.DecodeDiagnostic(malformed);
+            read.Should().Throw<System.Text.Json.JsonException>();
+        }
+    }
+
     [Fact]
     public void Signature_encoding_roundtrips_and_legacy_absent_field_remains_compatible()
     {

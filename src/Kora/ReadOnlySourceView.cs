@@ -20,12 +20,18 @@ internal sealed class ReadOnlySourceView : Grid
         this.admitted = admitted;
         Code = new(new(text, language), new TextBlock
         {
-            FontFamily = new FontFamily("Cascadia Mono, Consolas, monospace"), FontSize = 14,
+            FontFamily = new FontFamily("Cascadia Mono, Consolas, monospace"), [!TextBlock.FontSizeProperty] = DesktopTypography.Size(14),
         }, canRead: admitted, numberedSource: true);
         RowDefinitions = new("Auto,Auto,*");
         RowSpacing = 6;
         var next = new Button { Content = "Find next" };
         AutomationProperties.SetName(find, "Find in source");
+        SearchClear.Attach(find, "Clear Find in source", () =>
+        {
+            find.Text = string.Empty;
+            Code.SelectionReader!.ClearSelection();
+            feedback.Text = string.Empty;
+        });
         next.Click += (_, _) => FindNext();
         find.KeyDown += (_, args) =>
         {

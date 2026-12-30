@@ -131,8 +131,9 @@ internal sealed partial class EvidenceView
                             Records.SelectedItem = record;
                             if (!current() || !ReferenceEquals(Records.SelectedItem, record)) { return; }
                         }
+                        var revision = model.FilterRevision;
                         await action();
-                        if (select && model.IsLinked && model.CanQuery)
+                        if (select && !disposed && revision == model.FilterRevision && model.IsLinked && model.CanQuery)
                         {
                             UpdateLayout();
                             Back.Focus();

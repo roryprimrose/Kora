@@ -46,9 +46,9 @@
             AutomationProperties.Name="{Binding AccessibleName}">
           <StackPanel Spacing="1">
             <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
-            <TextBlock Text="{Binding Badges}" Classes="muted" FontSize="11"
+            <TextBlock Text="{Binding Badges}" Classes="muted" FontSize="{DynamicResource KoraSize11}"
                 IsVisible="{Binding Badges, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-            <TextBlock Text="{Binding Notice}" Classes="muted" FontSize="11" TextWrapping="Wrap"
+            <TextBlock Text="{Binding Notice}" Classes="muted" FontSize="{DynamicResource KoraSize11}" TextWrapping="Wrap"
                 IsVisible="{Binding Notice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
           </StackPanel>
         </Button>
@@ -78,7 +78,7 @@
               <Expander.Header>
                 <StackPanel Spacing="3">
                   <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding Status}" Classes="muted" FontSize="12" TextWrapping="Wrap"
+                  <TextBlock Text="{Binding Status}" Classes="muted" FontSize="{DynamicResource KoraSize12}" TextWrapping="Wrap"
                       IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                 </StackPanel>
               </Expander.Header>
@@ -86,13 +86,13 @@
             </Expander>
             <StackPanel IsVisible="{Binding IsPlainGroup}">
             <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="10,2" />
-            <TextBlock Text="{Binding Status}" Classes="muted" FontSize="11" TextWrapping="Wrap" Margin="10,0,10,2"
+            <TextBlock Text="{Binding Status}" Classes="muted" FontSize="{DynamicResource KoraSize11}" TextWrapping="Wrap" Margin="10,0,10,2"
                 IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <Button Classes="link" Margin="4,0" HorizontalAlignment="Left" Content="{Binding RecoveryLabel}"
                 IsVisible="{Binding RecoveryLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                 AutomationProperties.Name="{Binding RecoveryName}" Click="OnRecovery" />
             <ItemsControl ItemsSource="{Binding Defaults}" ItemTemplate="{StaticResource ModelPickerRowTemplate}" />
-            <TextBlock Text="Pinned" Classes="muted" FontSize="11" Margin="10,4,10,0" IsVisible="{Binding HasPinned}" />
+            <TextBlock Text="Pinned" Classes="muted" FontSize="{DynamicResource KoraSize11}" Margin="10,4,10,0" IsVisible="{Binding HasPinned}" />
             <ItemsControl ItemsSource="{Binding Pinned}" ItemTemplate="{StaticResource ModelPickerRowTemplate}"
                 AutomationProperties.Name="Pinned models" />
             <ItemsControl ItemsSource="{Binding Other}" ItemTemplate="{StaticResource ModelPickerRowTemplate}"

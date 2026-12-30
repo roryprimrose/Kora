@@ -58,6 +58,7 @@ internal sealed partial class SessionsViewModel
             conversationStatusFeedback = null;
             OnPropertyChanged(nameof(IsConversationStatusFailure));
             OnPropertyChanged(nameof(ConversationStatusFeedback));
+            OnPropertyChanged(nameof(ShowsChatConversationStatus));
         }
     }
     // Routine receipts stay readable through ConversationStatus; the chat shows only outcomes that need attention.
@@ -157,6 +158,9 @@ internal sealed partial class SessionsViewModel
     private sealed class ConversationRecoveryException(string message, Exception? inner = null) : InvalidOperationException(message, inner);
     public bool ShowsConversationStatus => conversationStatus.Length != 0
         && !string.Equals(conversationStatus, routineConversationStatus, StringComparison.Ordinal);
+    public bool ShowsChatConversationStatus => ShowsConversationStatus
+        && (conversationStatusRevision != statusRecoveryRevision
+            || !string.Equals(statusRecoveryShown, conversationStatus, StringComparison.Ordinal));
     private void SetRoutineConversationStatus(string routine) => conversationStatus = routineConversationStatus = routine;
     private void SetConversationDetailStatus(string text)
     {
@@ -276,6 +280,7 @@ internal sealed partial class SessionsViewModel
     public bool CanCompose => CanReadConversation && !HasCurrentDisposition && access.CanControl && selected?.Authority.IsActive == true
         && !conversationHeld && !conversationSourceHeld;
     public bool CanSubmitConversation => CanCompose && !string.IsNullOrWhiteSpace(composerBody)
+        && (!UncertainCopilotReply || CanSendIndependentMessage)
         && (!assistantReply || ReplySourceCurrent);
     public async Task DiscardComposerBufferAsync(Func<bool>? presented = null)
     {
@@ -323,13 +328,11 @@ internal sealed partial class SessionsViewModel
         var restored = next || origin != RequestOrigin.LocalUi || await RestoreSavedUnsentAsync(target, live);
         if (!live()) { throw new OperationCanceledException("Conversation source or exact selected generation changed."); }
         RememberUnsent();
-        var readStatus = conversationHeld
-            ? $"{AssistantNameDisplay.Current.Name} isn't sure whether your last message was sent. Check the conversation before you send it again."
-            : string.Empty;
         if (!restored) { conversationStatus = $"{AssistantNameDisplay.Current.Name} couldn't bring back the message you hadn't sent here. It's still saved, and {AssistantNameDisplay.Current.Name} will try again next time."; }
-        else if (conversationHeld) { conversationStatus = readStatus; }
-        else { SetRoutineConversationStatus(readStatus); }
+        else if (conversationHeld) { SetConversationFailure(UnconfirmedSend); }
+        else { SetRoutineConversationStatus(string.Empty); }
         }, sourceRead: true, origin: origin);
+        CheckContinuation();
         if (repairTitle && !next && !conversationSourceHeld) { await RepairObservedTitleAsync(origin, admitted); }
     }
 
@@ -371,6 +374,12 @@ internal sealed partial class SessionsViewModel
     {
         await JoinChatModelPreparationAsync();
         if (!feedbackSource()) { return; }
+        if (CurrentPending is { Paused: true } && !UncertainCopilotReply)
+        {
+            SetConversationFailure("Nothing was sent. " + PendingConversationStatus);
+            NotifyConversation();
+            return;
+        }
         try
         {
             if (await ChatModelRefusalAsync(feedbackSource) is { } refusal)
@@ -602,10 +611,10 @@ internal sealed partial class SessionsViewModel
         RetireMcpContent();
         RetireComposerRequest();
         ClearClarificationExchange();
+        completedClarifications.Clear();
         ClearAnswerReviews();
         CancelTaskOutputReview();
         CancelLocalRequestProfile();
-        ClearFailedRetry();
         ClearNativeProjection();
         ClearExpiredOrdinary();
         ClearMixedContext();
@@ -638,7 +647,6 @@ internal sealed partial class SessionsViewModel
         NotifyAnswerReviews();
         NotifyTaskOutput();
         NotifyLocalRequestProfile();
-        NotifyFailedRetry();
         NotifyNativeRetry();
         NotifyExpiredOrdinary();
         RestoreUnsent();
@@ -669,7 +677,7 @@ internal sealed partial class SessionsViewModel
         NotifyKoraEntries();
         foreach (var name in new[] { nameof(ComposerBody), nameof(ComposerDirty), nameof(ComposerTarget),
             nameof(ConversationMessages), nameof(DisplayedConversationMessages), nameof(HasDisplayedConversationContent),
-            nameof(HasConversationContent), nameof(ConversationStatus), nameof(ShowsConversationStatus), nameof(CanReadConversation), nameof(CanNextConversation),
+            nameof(HasConversationContent), nameof(ConversationStatus), nameof(ShowsConversationStatus), nameof(ShowsChatConversationStatus), nameof(CanReadConversation), nameof(CanNextConversation),
             nameof(CanOpenConversationDetails), nameof(CanExportExactAnswer), nameof(CanCompose), nameof(CanSubmitConversation),
             nameof(CanShowDetails), nameof(DetailsAvailability),
             nameof(HasEvidenceDetails), nameof(EvidenceDetails), nameof(ObservationChoices),

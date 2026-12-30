@@ -55,14 +55,15 @@ public sealed partial class SessionsConversationTests
                 var retention = await f.Store.ReadRetentionAsync(first.SessionId, f.Token);
                 var control = window.GetVisualDescendants().OfType<ClarificationExchangeView>().Single(item =>
                     item.DataContext is ConversationMessage message && message.Request == first);
+                control.IsEffectivelyVisible.Should().BeTrue();
                 control.GetVisualDescendants().OfType<Button>().Single(button => button.Name is "ShowClarificationExchange")
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await control.Operation;
                 window.UpdateLayout();
                 var owner = model.CurrentClarificationExchange!;
                 owner.Should().NotBeNull();
-                string.Join("\n", owner.Records).Should().Contain("first accepted answer").And.Contain("same question")
-                    .And.Contain("ActivatedVoice").And.NotContain("other accepted answer");
+                owner.Records.Should().ContainSingle().Which.Should().Contain("first accepted answer").And.Contain("same question")
+                    .And.Contain("by voice").And.NotContain("other accepted answer").And.NotContain("IntentRecorded");
                 control.GetVisualDescendants().OfType<Button>().Where(button => button.IsVisible)
                     .Should().OnlyContain(button => button.Name == "ShowClarificationExchange" || button.Name == "HideClarificationExchange");
                 model.ComposerBody.Should().Be("unrelated unsent input");
@@ -95,7 +96,7 @@ public sealed partial class SessionsConversationTests
         using var f = new InteractionStorageFixture();
         await f.InitializeAsync();
         await WindowsSqliteConversationTests.FinishInitial(f);
-        await WindowsSqliteConversationTests.Submit(f, f.Request.SessionId, "exact original");
+        await RetainClarifiedTurn(f, "original answer");
         var reader = new ClarificationReader(f);
         await using var composed = new Composition(f, conversationReader: f.Store, workspaceReader: reader);
         var model = composed.Model;
@@ -103,7 +104,8 @@ public sealed partial class SessionsConversationTests
         await model.SelectAsync(model.Sessions.Single());
         await model.ReadConversationAsync();
         var message = model.ConversationMessages.Single();
-        var row = ClarificationExchangeTests.Event(message, 1);
+        var key = (await f.Store.ReadConversationPageAsync(f.Request.SessionId, null, 25, f.Token)).Clarifications.Single();
+        var row = ClarificationExchangeTests.Event(message, 1) with { SourceId = key.QuestionId.Value };
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         reader.Read = async (_, _, _, _) =>
@@ -144,7 +146,7 @@ public sealed partial class SessionsConversationTests
             using var f = new InteractionStorageFixture();
             await f.InitializeAsync();
             await WindowsSqliteConversationTests.FinishInitial(f);
-            await WindowsSqliteConversationTests.Submit(f, f.Request.SessionId, "exact original");
+            await RetainClarifiedTurn(f, "original answer");
             var reader = new ClarificationReader(f);
             await using var composed = new Composition(f, conversationReader: f.Store, workspaceReader: reader);
             var model = composed.Model;
@@ -152,6 +154,7 @@ public sealed partial class SessionsConversationTests
             await model.SelectAsync(model.Sessions.Single());
             await model.ReadConversationAsync();
             var message = model.ConversationMessages.Single();
+            var key = (await f.Store.ReadConversationPageAsync(f.Request.SessionId, null, 25, f.Token)).Clarifications.Single();
             var cursor = new SessionHistoryCursor(message.Request.SessionId, new(1), 51, 50);
             var reads = 0;
             reader.Read = (session, after, limit, _) =>
@@ -167,7 +170,7 @@ public sealed partial class SessionsConversationTests
                 }
                 after.Should().Be(cursor);
                 return ValueTask.FromResult(new SessionHistoryPage(session, new(1), false, 51,
-                    [ClarificationExchangeTests.Event(message, 51)], null));
+                    [ClarificationExchangeTests.Event(message, 51) with { SourceId = key.QuestionId.Value }], null));
             };
             reader.Exact = (_, id, _) => ValueTask.FromResult<SessionHistoryEvent?>(
                 reader.LastPage!.Records.Single(row => row.Id == id));

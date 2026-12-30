@@ -13,13 +13,13 @@ public sealed partial class SessionsViewModelTests
         var document = XDocument.Parse(source);
         source.Should().Contain("RetentionStatus").And.Contain("RetentionPreview")
             .And.Contain("CanKeepSession").And.Contain("CanUseOrdinaryRetention")
-            .And.Contain("CanConfirmRetention").And.Contain("CanReadListedRetention")
-            .And.Contain("name and messages are not read").And.Contain("CanConfirmRetentionApply");
+            .And.Contain("CanConfirmRetention").And.Contain("CanConfirmRetentionApply")
+            .And.Contain("ShowRetention").And.NotContain("CanReadListedRetention");
         document.Descendants().Where(element => element.Name.LocalName is "CheckBox")
             .Should().NotContain(element => element.Attributes().Any(attribute =>
                 attribute.Value.Contains("Retention", StringComparison.Ordinal)));
         var code = Read("SessionInteractionView.Reviews.cs");
-        code.Should().Contain("model.RefreshRetentionAsync()").And.Contain("model.ReadExactRetentionAsync(fromList: true)")
+        code.Should().Contain("model.RefreshRetentionAsync()").And.NotContain("ReadExactRetentionAsync(fromList: true)")
             .And.Contain("model.CaptureRetentionPreview(true)").And.Contain("model.CaptureRetentionPreview(false)")
             .And.Contain("model.CaptureRetentionDecision(false)").And.Contain("model.CaptureRetentionDecision(true)")
             .And.Contain("RetireRetentionReview()");

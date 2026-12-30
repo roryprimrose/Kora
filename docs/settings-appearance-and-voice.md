@@ -2,7 +2,7 @@
 
 These settings are part of [All settings](settings.md). Opening a page or editing a field does not itself approve a download, an action or sending information to an AI service.
 
-To change how Kora looks, open [Application theme](setting:settings.appearance.theme-and-reading.theme), [Reading text size](setting:settings.appearance.theme-and-reading.reader-text-scale) or [Reduced motion](setting:settings.appearance.theme-and-reading.reduced-motion). To change how it sounds, see [speech and audio](#speech-and-audio). For meetings, see [calls](#calls).
+To change how Kora looks, open [Application theme](setting:settings.appearance.theme-and-reading.theme), [App text size](setting:settings.appearance.theme-and-reading.reader-text-scale) or [Reduced motion](setting:settings.appearance.theme-and-reading.reduced-motion). To change how it sounds, see [speech and audio](#speech-and-audio). For meetings, see [calls](#calls).
 
 ## Speech-to-text provider
 
@@ -112,7 +112,7 @@ acceptance.
 
 ## Appearance
 
-The tab groups **Appearance** controls first (theme, reader text scale, reduced motion and response-window behavior), followed by **Presence** controls (visibility, timeout and animation). Each field has a cog actions button at the top right of its card, inside the card padding. Clicking it opens **Reset setting**, affecting only that field.
+The tab groups **Appearance** controls first (theme, app text size, reduced motion and response-window behavior), followed by **Presence** controls (visibility, timeout and animation). Each field has a cog actions button at the top right of its card, inside the card padding. Clicking it opens **Reset setting**, affecting only that field.
 
 The existing controls and exact typed/activated-voice commands share one
 host-owned, typed appearance service. No model or network is needed. Enter
@@ -129,7 +129,7 @@ defaults, bounds, scope and application timing.
 - `settings.appearance.presence.movement-speed` - Default: `100`. Values / units: 25-200 percent
 - `settings.appearance.presence.speech-scaling` - Default: `true`. Values / units: `true`, `false` (visual sizing only)
 - `settings.appearance.presence.speech-scale-amount` - Default: `100`. Values / units: 0-200 percent
-- `settings.appearance.theme-and-reading.reader-text-scale` - Default: `100`. Values / units: 75-200 integer percent; applies to reading text, including Audit and Logs records
+- `settings.appearance.theme-and-reading.reader-text-scale` - Default: `100`. Values / units: 75-200 integer percent; applies to text throughout the app
 - `settings.appearance.presence.native-presence-renderer` - Default: `false`. Values / units: `false` = Avalonia; `true` = Native (experimental); an environment startup default applies only without a saved choice
 - `settings.appearance.theme-and-reading.reduced-motion` - Default: `false`. Values / units: `true` freezes presence particles; `false` follows Windows, never overrides Windows reduced motion
 - `settings.appearance.response-window.conversation-on-right` - Default: `false`. Values / units: `false` = conversation left of reviews and contents in the Workbench; `true` = conversation on the right (**Conversation side** in Settings)
@@ -215,7 +215,7 @@ Get distinguishes a saved preference from an unsaved domain default.
 Successful changes update all open visual surfaces without reopening them.
 Speech scaling changes only animation, not audio output or call policy.
 
-**Reading text size** shows a slider and its percentage, from **75% to 200%**. Release the pointer or arrow key to apply the whole-number percentage; its **Reset setting** action restores 100.
+**App text size** changes text throughout Kora, including headings, menus, buttons, search boxes, messages, previews and captions. Choose **75% to 200%**. Release the pointer or arrow key to apply the percentage. Choose **Reset setting** to restore the original sizes at **100%**.
 
 Sliders with large ranges show fewer graduation marks to keep them readable.
 You can still choose every whole-number value between those marks.
@@ -228,11 +228,11 @@ Voice requires the current configured assistant-name prefix ([command reference]
 It submits the existing revision-bound proposal; stale concurrent changes refuse, not overwrite or silently clamp.
 Number words and vague/selected-window requests are not inferred.
 
-**Reading text size** changes the text in Details, file and folder previews, saved attachment previews, clipboard previews, Audit and Logs records, and speech captions. It also scales highlighted passages in file previews. Each change uses the original text size as its starting point. It doesn't resize buttons, labels, search boxes, questions or warnings. It doesn't change the source or give permission to read, copy, export or save anything.
+You can still search Settings for **Reading text size** and use the same commands. Each change starts from the original sizes, including in open windows. It doesn't resize icons or images, change the source or give permission to read, copy, export or save anything.
 
 Unlike the older appearance options, reader-scale writes retain an unconfirmed marker until exact readback and the success audit complete. Invalid or unconfirmed state blocks new scaled readers with an explicit error; inspect saved evidence and audit receipts before repair, never blindly retry. The prior confirmed UI value is not evidence of successful persistence.
 
-If Kora can't read your preference or you lose access to the content, it clears the affected view without replaying speech. Text size doesn't turn on captions or change speech, window position, display choice or accessibility labels. It doesn't resize everything: compact conversations, previews, search controls, status text, images, diagrams and PDF or browser views keep their own sizes.
+If Kora can't read your preference or you lose access to the content, it clears the affected view without replaying speech. Text size doesn't turn on captions or change speech, window position, display choice or accessibility labels. It doesn't change Windows or other apps.
 
 Response pinning, topmost behavior and window placement retain their existing
 direct controls but are not registered: their shared-file writes are outside

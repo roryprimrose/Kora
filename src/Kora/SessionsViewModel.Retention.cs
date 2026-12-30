@@ -11,7 +11,6 @@ internal sealed partial class SessionsViewModel
     private SessionRetentionObservation? retentionObservation;
     private RetentionReview? retentionReview;
     private HostId<SessionIdentity>? retentionSubject;
-    private bool listedRetention;
     internal bool HasRetentionTarget => selected is not null || retentionSubject is not null;
 
     private sealed record RetentionReview(SessionRetentionObservation Observation, bool Keep,
@@ -34,8 +33,6 @@ internal sealed partial class SessionsViewModel
 
     public bool CanReadExactRetention => CanRead
         && SessionListSearch.IsValid(SessionListSearchKind.ExactId, SessionListFilter.All, historySessionId);
-    public bool CanReadListedRetention => CanRead && listSearchKind == SessionListSearchKind.ExactId
-        && SessionListSearch.IsValid(SessionListSearchKind.ExactId, SessionListFilter.All, listQuery);
     public bool CanRefreshRetention => CanRead && HasRetentionTarget;
     public bool CanKeepSession => CanRefreshRetention && access.CanControl
         && retentionObservation is { State.Perpetual: false, State.Purged: false, Removed: false }
@@ -49,13 +46,11 @@ internal sealed partial class SessionsViewModel
         && RetentionSubjectMatches;
 
     public Task RefreshRetentionAsync() => RunAsync(ReadSelectedRetentionAsync);
-    public Task ReadExactRetentionAsync(bool fromList = false) => RunAsync(async () =>
+    public Task ReadExactRetentionAsync() => RunAsync(async () =>
     {
-        var query = new SessionListSearch(SessionListSearchKind.ExactId, SessionListFilter.All, fromList ? listQuery : historySessionId);
+        var query = new SessionListSearch(SessionListSearchKind.ExactId, SessionListFilter.All, historySessionId);
         var id = new HostId<SessionIdentity>(query.ExactId!.Value);
         ClearSelection();
-        listedRetention = fromList;
-        if (fromList) { historySessionId = string.Empty; }
         retentionSubject = id;
         await ReadSelectedRetentionAsync();
         status = string.Empty;
@@ -111,7 +106,6 @@ internal sealed partial class SessionsViewModel
         await RunAsync(async () =>
         {
             if (selected?.Authority.SessionId != review.Observation.State.SessionId) { ClearSelection(); }
-            listedRetention = false;
             retentionSubject = review.Observation.State.SessionId;
             historySessionId = retentionSubject.Value.Value.ToString("D");
             await ReadSelectedRetentionAsync();
@@ -189,7 +183,6 @@ internal sealed partial class SessionsViewModel
         retentionObservation = null;
         retentionReview = null;
         retentionSubject = null;
-        listedRetention = false;
     }
 
     private void NotifyRetention()
@@ -205,6 +198,5 @@ internal sealed partial class SessionsViewModel
         OnPropertyChanged(nameof(CanUseOrdinaryRetention));
         OnPropertyChanged(nameof(CanConfirmRetention));
         OnPropertyChanged(nameof(CanReadExactRetention));
-        OnPropertyChanged(nameof(CanReadListedRetention));
     }
 }

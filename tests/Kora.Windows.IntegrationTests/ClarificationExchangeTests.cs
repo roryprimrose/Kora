@@ -26,8 +26,7 @@ public sealed class ClarificationExchangeTests
                 Kind = SessionHistoryKind.Gap, Availability = SessionHistoryAvailability.Gap },
         ]), null);
         exchange.Records.Should().ContainSingle().Which.Should().Contain("same question");
-        exchange.Status.Should().Contain("1 observations for this exact request/task among 4 records checked")
-            .And.Contain("Some history is missing; it cannot be assigned to this turn.");
+        exchange.Status.Should().Contain("read-only").And.Contain("Some history may be missing");
     }
 
     [Theory]
@@ -40,25 +39,24 @@ public sealed class ClarificationExchangeTests
         var message = Message();
         var exchange = new ClarificationExchange(message, static () => true);
         exchange.Present(Page(message, [Event(message, 1) with { Availability = availability }]), null);
-        exchange.Records.Single().Should().Contain(availability.ToString()).And.NotContain("same question")
+        exchange.Records.Single().Should().Contain("aren't available").And.NotContain("same question")
             .And.NotContain("secret answer").And.NotContain("First choice");
     }
 
     [Theory]
-    [InlineData(QuestionStatus.Pending)]
-    [InlineData(QuestionStatus.Cancelled)]
-    [InlineData(QuestionStatus.Expired)]
-    public void NonAnsweredStatesNeverPromoteDraftOrChoicesToAcceptedAnswer(QuestionStatus status)
+    [InlineData(QuestionStatus.Pending, "No answer was recorded")]
+    [InlineData(QuestionStatus.Cancelled, "Cancelled without an answer")]
+    [InlineData(QuestionStatus.Expired, "Expired without an answer")]
+    public void NonAnsweredStatesNeverPromoteDraftOrChoicesToAcceptedAnswer(QuestionStatus status, string description)
     {
         var message = Message();
         var exchange = new ClarificationExchange(message, static () => true);
         exchange.Present(Page(message, [Event(message, 1) with { QuestionStatus = status }]), null);
-        exchange.Records.Single().Should().Contain(status.ToString()).And.Contain("No accepted answer")
-            .And.NotContain("secret answer").And.NotContain("Accepted choice");
+        exchange.Records.Single().Should().Contain(description).And.NotContain("secret answer").And.NotContain("Chosen:");
     }
 
     [Fact]
-    public void AcceptedTextChoicesOriginalChannelAndObservedOutcomesRemainInertAndOrdered()
+    public void AcceptedTextChoicesAndOriginalChannelExcludeInternalTaskAndDecisionRecords()
     {
         var message = Message();
         var exchange = new ClarificationExchange(message, static () => true);
@@ -69,12 +67,9 @@ public sealed class ClarificationExchangeTests
             Event(message, 3) with { Kind = SessionHistoryKind.Decision, Availability = SessionHistoryAvailability.MetadataOnly,
                 Decision = HostInteractionOutcome.Cancelled, Baseline = true },
         ]), null);
-        exchange.Records[0].Should().Contain("Accepted answer: secret answer").And.Contain("Accepted choice: first")
-            .And.Contain("Accepted choice: second").And.Contain("ActivatedVoice").And.Contain("Option first: First choice");
-        exchange.Records[1].Should().Contain("Observed task outcome: Cancelled");
-        exchange.Records[2].Should().Contain("Observed host decision: Cancelled");
-        exchange.Status.Should().Contain("Earlier order and content are unavailable.")
-            .And.Contain("cannot be replayed").And.Contain("the full exchange is not guaranteed");
+        exchange.Records.Should().ContainSingle().Which.Should().Contain("Your answer (by voice): secret answer")
+            .And.Contain("Chosen: First choice").And.Contain("Chosen: Second choice").And.Contain("Option: First choice");
+        exchange.Status.Should().Contain("read-only").And.NotContain("Cancelled");
         exchange.Withdraw();
         exchange.Records.Should().BeEmpty();
         exchange.Page.Should().BeNull();
@@ -89,12 +84,11 @@ public sealed class ClarificationExchangeTests
         var cursor = new SessionHistoryCursor(message.Request.SessionId, new(1), 51, 50);
         exchange.Present(new(message.Request.SessionId, new(1), false, 51, rows, cursor), null);
         exchange.Records.Should().BeEmpty();
-        exchange.Status.Should().Contain("The exchange is incomplete")
-            .And.Contain("No matching records on this page does not prove that no clarification happened.");
+        exchange.Status.Should().Contain("More exchange records").And.Contain("No saved questions or answers on this page");
         exchange.Page!.Next.Should().Be(cursor);
         exchange.Present(new(message.Request.SessionId, new(1), false, 51, [Event(message, 51)], null), cursor);
         exchange.Records.Should().ContainSingle();
-        exchange.Status.Should().Contain("End of this fixed").And.Contain("earlier pages are not kept here");
+        exchange.Status.Should().NotContain("More exchange records");
         exchange.Invoking(owner => owner.Present(new(message.Request.SessionId, new(1), false, 52,
             [Event(message, 52)], null), cursor)).Should().Throw<InvalidDataException>();
     }
@@ -134,8 +128,8 @@ public sealed class ClarificationExchangeTests
         var message = Message();
         var exchange = new ClarificationExchange(message, static () => true);
         exchange.Present(Page(message, [Event(message, 1) with { Answer = null, Choices = [], AnswerChannel = null }]), null);
-        exchange.Records.Single().Should().Contain("No accepted text or choices retained")
-            .And.Contain("Original answer channel: not retained").And.NotContain("secret answer");
+        exchange.Records.Single().Should().Contain("Answer not saved")
+            .And.Contain("input method not saved").And.NotContain("secret answer");
     }
 
     [Fact]

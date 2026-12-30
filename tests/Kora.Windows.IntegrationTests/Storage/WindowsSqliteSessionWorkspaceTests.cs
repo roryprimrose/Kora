@@ -1,3 +1,6 @@
+using System.Security.AccessControl;
+using System.Security.Principal;
+
 using AwesomeAssertions;
 
 using Kora.Application.Diagnostics;
@@ -45,14 +48,59 @@ public sealed class WindowsSqliteSessionWorkspaceTests
         using var fixture = new InteractionStorageFixture();
         await fixture.InitializeAsync();
         await FinishAsync(fixture, HostTaskState.Succeeded);
+        var session = await fixture.Store.ReadSessionAsync(fixture.Request.SessionId, fixture.Token);
+        session!.Generation.Value.Should().Be(1);
+        var metadata = await fixture.Store.ReadMetadataAsync(fixture.Request.SessionId, fixture.Token);
+        var questions = await fixture.Store.ReadQuestionsAsync(fixture.Request.SessionId, fixture.Token);
+        var audits = fixture.Count("security_audit_events");
+        var tasks = fixture.Count("host_tasks");
         var ledger = Path.Combine(fixture.Paths.LocalRoot, HostInteractionSchema.Partition);
-        Directory.Move(ledger, Path.Combine(fixture.Paths.LocalRoot, "OwnedSavedHostStorageV1"));
+        var saved = Path.Combine(fixture.Paths.LocalRoot, "OwnedSavedHostStorageV1");
+        Directory.Move(ledger, saved);
+        var before = LedgerDigests(saved);
         var act = () => Service(fixture, new()).ChangeLifecycleAsync(fixture.Request.SessionId, new(1), false,
             RequestOrigin.LocalUi, fixture.Token);
         await act.Should().ThrowAsync<FileNotFoundException>();
         Directory.Exists(ledger).Should().BeFalse();
-        Directory.Move(Path.Combine(fixture.Paths.LocalRoot, "OwnedSavedHostStorageV1"), ledger);
-        (await fixture.Store.ReadSessionAsync(fixture.Request.SessionId, fixture.Token))!.Generation.Value.Should().Be(1);
+        LedgerDigests(saved).Should().Equal(before);
+        // Copying back needs only shared reads of the saved files; renaming the saved directory needs every child handle closed.
+        RestoreCopy(saved, ledger);
+        LedgerDigests(ledger).Should().Equal(before);
+        fixture.Reopen();
+        await fixture.Store.InitializeAsync(fixture.Token);
+        (await fixture.Store.ReadSessionAsync(fixture.Request.SessionId, fixture.Token)).Should().Be(session);
+        (await fixture.Store.ReadMetadataAsync(fixture.Request.SessionId, fixture.Token)).Should().Be(metadata);
+        (await fixture.Store.ReadQuestionsAsync(fixture.Request.SessionId, fixture.Token)).Should().Equal(questions);
+        fixture.Count("security_audit_events").Should().Be(audits);
+        fixture.Count("host_tasks").Should().Be(tasks, "a refused control must not record a lifecycle intent");
+    }
+
+    private static void RestoreCopy(string source, string target)
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        var user = identity.User ?? throw new InvalidOperationException("The test needs a loaded Windows profile.");
+        RestrictedStorageDirectory.CreateRestrictedDirectory(target, user);
+        foreach (var path in Directory.GetFileSystemEntries(source, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+        {
+            var copy = Path.Combine(target, Path.GetRelativePath(source, path));
+            if (Directory.Exists(path)) { RestrictedStorageDirectory.CreateRestrictedDirectory(copy, user); continue; }
+            File.Copy(path, copy);
+            var security = new FileSecurity();
+            security.SetOwner(user);
+            security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+            security.AddAccessRule(new FileSystemAccessRule(user, FileSystemRights.FullControl, AccessControlType.Allow));
+            new FileInfo(copy).SetAccessControl(security);
+        }
+    }
+
+    private static string[] LedgerDigests(string root) =>
+        [.. Directory.GetFileSystemEntries(root, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
+            .Select(path => Path.GetRelativePath(root, path) + ":" + (Directory.Exists(path) ? "dir" : Digest(path)))];
+
+    private static string Digest(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream));
     }
     [WindowsFact]
     public async Task Actual_writer_passive_pages_show_typed_history_without_mutating_or_cross_session_records()
@@ -165,21 +213,44 @@ public sealed class WindowsSqliteSessionWorkspaceTests
     }
 
     [WindowsFact]
-    public async Task Unresolved_question_and_stale_generation_are_rejected_without_closing_records()
+    public async Task Done_cancels_only_a_finished_tasks_question_at_the_authorized_commit()
     {
         using var fixture = new InteractionStorageFixture();
         await fixture.InitializeAsync();
         var pending = await fixture.PresentAsync();
-        await FinishAsync(fixture, HostTaskState.Succeeded);
-        var service = Service(fixture, new());
+        var access = new Access();
+        var service = Service(fixture, access);
         var act = () => service.ChangeLifecycleAsync(fixture.Request.SessionId, new(1), false, RequestOrigin.LocalUi, fixture.Token);
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*unresolved*");
         (await fixture.Store.ReadQuestionsAsync(fixture.Request.SessionId, fixture.Token)).Single().Key.Should().Be(pending.Key);
-        // The original task cannot answer after terminal completion. No automatic abandonment
-        // or synthetic replacement question is introduced to make this session eligible.
+        await FinishAsync(fixture, HostTaskState.Succeeded);
+        var checkpoint = new InteractionTransactionCheckpoint { Commit = (_, _) => access.ControlRevision++ };
+        fixture.Reopen(checkpoint);
+        service = Service(fixture, access);
+        var audits = fixture.Count("security_audit_events");
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*commit boundary*");
+        checkpoint.Commit = null;
+        await service.Invoking(s => s.ChangeLifecycleAsync(fixture.Request.SessionId, new(2), false, RequestOrigin.LocalUi, fixture.Token))
+            .Should().ThrowAsync<InvalidOperationException>();
+        fixture.Count("security_audit_events").Should().Be(audits);
+        (await fixture.Store.ReadQuestionsAsync(fixture.Request.SessionId, fixture.Token)).Should().ContainSingle()
+            .Which.Should().BeEquivalentTo(pending);
         fixture.Time.Now = fixture.Time.Now.AddDays(1);
-        await act.Should().ThrowAsync<InvalidOperationException>();
-        (await fixture.Store.ReadQuestionsAsync(fixture.Request.SessionId, fixture.Token)).Single().Status.Should().Be(QuestionStatus.Pending);
+        var done = await act();
+        done.IsActive.Should().BeFalse();
+        fixture.Count("security_audit_events").Should().Be(audits + 1);
+        fixture.Reopen();
+        await fixture.Store.InitializeAsync(fixture.Token);
+        var closed = pending with { Key = pending.Key.Next(), Status = QuestionStatus.Cancelled };
+        (await fixture.Store.ReadQuestionsAsync(done.SessionId, fixture.Token)).Should().ContainSingle()
+            .Which.Should().BeEquivalentTo(closed);
+        (await fixture.Store.ReadGrantsAsync(fixture.Token)).Should().BeEmpty();
+        (await fixture.Tasks.ReadTaskAsync(pending.Key.Request.TaskId, fixture.Token))!.State.Should().Be(HostTaskState.Succeeded);
+        var restored = await Service(fixture, access).ChangeLifecycleAsync(done.SessionId, done.Generation, true,
+            RequestOrigin.LocalUi, fixture.Token);
+        restored.IsActive.Should().BeTrue();
+        (await fixture.Store.ReadQuestionsAsync(done.SessionId, fixture.Token)).Should().ContainSingle()
+            .Which.Should().BeEquivalentTo(closed);
     }
 
     [WindowsFact]
@@ -317,5 +388,7 @@ public sealed class WindowsSqliteSessionWorkspaceTests
         public bool CanInspect { get; set; } = true;
         public bool CanControl { get; set; } = true;
         public long ControlRevision { get; set; } = 1;
+        internal Func<bool>? ReviewApplicationExit { get; set; }
+        public bool CanReviewApplicationExit => ReviewApplicationExit?.Invoke() == true;
     }
 }

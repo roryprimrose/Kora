@@ -1,5 +1,8 @@
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -17,6 +20,90 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class AdaptiveInteractionTests
 {
+    [Fact]
+    public async Task ReadingSizeReflowsBuiltInQuestionsAndRepliesInOpenAndRevisitedChats()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            await f.Run("show sessions");
+            await f.Model.OpenAsync(f.Model.Sessions.Single(row => row.Authority == f.Conversation.Authority));
+            var window = f.Window!;
+            var main = f.Native.Main;
+            using var typography = HeadlessTestApp.Typography.Bind(main);
+            using var settings = new SettingsWindowController(main, NullLogger<SettingsWindowController>.Instance);
+            settings.BindWorkbench(() => window, view => window.ShowHostedView(WorkbenchActivity.Settings, view));
+            f.Model.ComposerBody = "What can you do?";
+            await f.Model.SubmitConversationAsync(PromptSubmissionMode.Queue);
+            var entry = f.Model.KoraEntries.Should().ContainSingle().Which;
+            var baseline = Measure();
+            baseline.Font.Should().Be(13);
+            baseline.Lines.Should().BeGreaterThan(1);
+
+            main.ShowSettings();
+            var pane = (SettingsView)window.PresentedHostedView!;
+            pane.FindControl<Kora.Controls.SettingsBrowser>("SettingsTabs")!.SelectedIndex = 0;
+            window.UpdateLayout();
+            var field = pane.GetVisualDescendants().OfType<Kora.Controls.SettingsSlider>()
+                .Single(control => control.Label is "App text size");
+            var slider = field.FindControl<Slider>("SliderInput")!;
+            var label = field.FindControl<TextBlock>("ValueLabel")!;
+            var labelSize = label.FontSize;
+            slider.Focus().Should().BeTrue();
+            window.KeyPress(Key.End, RawInputModifiers.None, PhysicalKey.End, null);
+            window.KeyRelease(Key.End, RawInputModifiers.None, PhysicalKey.End, null);
+            Dispatcher.UIThread.RunJobs();
+            await main.AppearanceUpdate;
+            Dispatcher.UIThread.RunJobs();
+            main.ReaderTextScalePercent.Should().Be(200);
+            label.FontSize.Should().Be(labelSize * 2);
+            window.FindControl<Button>("SessionsActivity")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await f.Sessions.InteractionOperation;
+            await window.SessionView.Operation;
+            var large = Measure();
+            large.Font.Should().Be(26);
+            large.Lines.Should().BeGreaterThan(baseline.Lines);
+            large.Height.Should().BeGreaterThan(baseline.Height);
+            large.QuestionHeight.Should().BeGreaterThan(baseline.QuestionHeight);
+
+            await f.Model.OpenAsync(f.Model.Sessions.First(row => row.Authority.SessionId != entry.Request.SessionId
+                && row.Authority.IsActive));
+            await f.Model.OpenAsync(f.Model.Sessions.Single(row => row.Authority.SessionId == entry.Request.SessionId));
+            Measure().Should().Be(large);
+            await f.Run("collapse conversation");
+            window.IsExpanded.Should().BeFalse();
+            Measure().Font.Should().Be(26);
+            await main.ResetReaderTextScaleCommand.ExecuteAsync();
+            await main.AppearanceUpdate;
+            Measure().Font.Should().Be(13);
+            await f.Run("show sessions");
+            Measure().Should().Be(baseline);
+            f.Admission.Calls.Should().Be(0);
+
+            (double Font, int Lines, double Height, double QuestionHeight) Measure()
+            {
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var text = window.SessionView.GetVisualDescendants().OfType<TextBlock>()
+                    .Where(line => line.IsEffectivelyVisible).ToArray();
+                var question = text.Single(line => line.Name is "ContentCommandText");
+                var title = text.OfType<SelectableTextBlock>().Single(line => line.Name is "ContentTitleText");
+                var body = text.OfType<SelectableTextBlock>().Single(line => line.Name is "ContentReplyText");
+                ChatMarkdownBlock.GetTextScalePercent(body).Should().Be(main.ReaderTextScalePercent);
+                question.Text.Should().Be(entry.Command);
+                title.Text.Should().Be(entry.Title);
+                title.FontWeight.Should().Be(FontWeight.SemiBold);
+                body.Text.Should().Be(entry.Body);
+                question.FontSize.Should().Be(body.FontSize);
+                title.FontSize.Should().Be(body.FontSize);
+                var result = (body.FontSize, body.TextLayout.TextLines.Count, body.Bounds.Height, question.Bounds.Height);
+                TestContext.Current.TestOutputHelper?.WriteLine($"Reply font, lines, height and question height: {result}");
+                return result;
+            }
+        });
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

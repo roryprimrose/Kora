@@ -46,4 +46,6 @@ public enum ModelTurnReason
     SavedOptionUnavailable,
     /// <summary>Execution for the selected service is disabled.</summary>
     ProviderDisabled,
+    /// <summary>The Copilot runtime could not open the session before submitting any prompt.</summary>
+    CopilotSessionUnavailable,
 }

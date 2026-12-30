@@ -135,6 +135,51 @@ public sealed partial class AdaptiveInteractionTests
         });
     }
 
+    [Fact]
+    public async Task Cancelled_link_restores_the_page_immediately_but_shutdown_joins_the_retired_reader()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new Fixture();
+            await f.Initialize();
+            await f.Run("show sessions");
+            var window = f.Window!;
+            var reader = new PendingActivityReader();
+            var motion = new SearchMotion();
+            motion.Set(MotionPreference.ReducedMotion);
+            using var evidence = new EvidenceWindowController(f.Native.Main,
+                new DurableEvidenceQuery(reader, f.Native.Access, f.Native.Time, NullLogger<DurableEvidenceQuery>.Instance),
+                f.Native.Access, NullLogger<EvidenceViewModel>.Instance, f.Native.Access, motionSource: motion);
+            evidence.Bind();
+            evidence.BindWorkbench(() => window, view => window.ShowHostedView(WorkbenchActivity.Logs, view));
+            evidence.OpenLogs();
+            reader.Read.SetResult(reader.Page());
+            await evidence.OpeningOperation;
+            window.UpdateLayout();
+            var view = (EvidenceView)window.PresentedHostedView!;
+            var model = (EvidenceViewModel)view.DataContext!;
+            var original = model.Records;
+            view.GetVisualDescendants().OfType<Button>().Single(button => button.Name is "RecordLogs")
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.UpdateLayout();
+            using var frame = window.CaptureRenderedFrame();
+            frame.Should().NotBeNull();
+            view.FindControl<ProgressBar>("SearchProgress")!.IsVisible.Should().BeFalse();
+            var status = view.FindControl<TextBlock>("SearchStatus")!;
+            status.Text.Should().Contain("Checking saved activity");
+            ControlAutomationPeer.CreatePeerForElement(status)!.IsOffscreen().Should().BeFalse();
+            view.FindControl<Button>("CancelSearch")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            model.Records.Should().BeSameAs(original);
+            var shutdown = evidence.PrepareShutdownAsync();
+            shutdown.IsCompleted.Should().BeFalse();
+            evidence.CaptureShutdownEligibility()().Should().BeFalse();
+            reader.Read.SetResult(reader.Page());
+            await shutdown.WaitAsync(TestContext.Current.CancellationToken);
+            evidence.CaptureShutdownEligibility()().Should().BeTrue();
+            model.HasPage.Should().BeFalse();
+        });
+    }
+
     private sealed class PendingActivityReader : IEvidenceReader
     {
         internal TaskCompletionSource<EvidenceReadBatch> Read { get; private set; } = null!;
@@ -152,7 +197,7 @@ public sealed partial class AdaptiveInteractionTests
                 System.Diagnostics.ActivityTraceFlags.Recorded, "Kora.Application", "1", "session.request",
                 System.Diagnostics.ActivityKind.Internal);
             var record = new EvidenceRecord(new(EvidenceSource.Log, new(Guid.NewGuid())), DateTimeOffset.UnixEpoch,
-                null, EvidenceSegmentStatus.Present, null, trace, null, null, "Error", "Test", 1,
+                null, EvidenceSegmentStatus.Present, HostRequest.Create(RequestOrigin.LocalUi), trace, null, null, "Error", "Test", 1,
                 "Synthetic activity", new Dictionary<string, EvidenceValue>(StringComparer.Ordinal), null, null, []);
             return new(new(2, 0, 0, 0), [new(new(1, EvidenceSource.Log, record.Reference.Id.Value.ToString("D"), -1), record)],
                 null, true, false);

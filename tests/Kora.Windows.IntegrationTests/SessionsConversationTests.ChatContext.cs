@@ -261,23 +261,25 @@ public sealed partial class SessionsConversationTests
             try
             {
                 window.Chat.KeepChatSelected();
-                window.ShowNameSearch();
-                window.FindControl<ComboBox>("ListSearchKind")!.SelectedItem = SessionListSearchKind.ExactId;
-                var query = window.FindControl<TextBox>("ListQuery")!;
-                query.Text = f.Request.SessionId.Value.ToString("D");
-                var check = window.FindControl<Button>("ReadExactRetention")!;
-                check.IsEffectivelyVisible.Should().BeTrue();
-                check.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await window.Chat.Operation;
-                var panel = window.FindControl<StackPanel>("RetentionPanel")!;
-                panel.IsEffectivelyVisible.Should().BeTrue(model.Status);
-                model.SelectedSessionRecord.Should().BeNull();
+                window.FindControl<Button>("ReadExactRetention").Should().BeNull();
+                var field = HostedSearchFixture.OpenContentQuery(window);
+                field.Text = f.Request.SessionId.Value.ToString("D");
+                await model.ContentSearchOperation;
                 model.CanHistory.Should().BeFalse();
+                model.CanRefreshRetention.Should().BeFalse();
+                model.SelectedSessionRecord.Should().BeNull();
+                field.Text = string.Empty;
+                model.HistorySessionId = f.Request.SessionId.Value.ToString("D");
+                await model.ReadExactRetentionAsync();
+                var panel = window.FindControl<StackPanel>("RetentionPanel")!;
+                panel.IsEffectivelyVisible.Should().BeFalse("the search field no longer opens ID-based retention");
+                model.SelectedSessionRecord.Should().BeNull();
+                model.HistoryRecords.Should().BeEmpty();
                 model.RetentionStatus.Should().Contain("already due");
-                window.FindControl<Button>("KeepSession")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                model.PreviewRetention(keep: true);
                 model.CanConfirmRetention.Should().BeTrue();
                 var stale = model.CaptureRetentionDecision(false);
-                query.Text = Guid.NewGuid().ToString("D");
+                model.HistorySessionId = Guid.NewGuid().ToString("D");
                 await stale();
                 model.CanConfirmRetention.Should().BeFalse();
                 panel.IsEffectivelyVisible.Should().BeFalse();
@@ -288,7 +290,7 @@ public sealed partial class SessionsConversationTests
     }
 
     [Fact]
-    public async Task ChatFailureOffersANewAttemptButNotExpiredTextOrAnImplicitSend()
+    public async Task FailureWithoutACapturedProfileOffersNeitherRetryNorExpiredTextOrAnImplicitSend()
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -309,16 +311,14 @@ public sealed partial class SessionsConversationTests
             window.Show();
             try
             {
-                await ClickMessageAction(chat, "ReviewFailedRetry", failed);
-                model.CanConfirmFailedRetry.Should().BeTrue(model.ConversationStatus);
-                model.FailedRetryReviewText.Should().Contain(failed.Body);
+                failed.RetryModel.Should().BeNull();
+                chat.UpdateLayout();
                 chat.GetVisualDescendants().OfType<Button>().Should().NotContain(button =>
-                    string.Equals(button.Name, "ReviewExpiredOrdinary", StringComparison.Ordinal) && button.IsEffectivelyVisible);
-                var stale = model.CaptureFailedRetryDecision();
+                    (button.Name == "ReviewExpiredOrdinary" || button.Name == "RetryConversationMessage"
+                        || button.Name == "RetryFailedMessage") && button.IsEffectivelyVisible);
                 window.Hide();
                 window.Show();
-                await stale();
-                model.CanConfirmFailedRetry.Should().BeFalse();
+                await model.RetryFailedMessageAsync(failed, static () => true);
                 model.ComposerBody.Should().Be("independent unsent question");
                 adapter.Calls.Should().Be(1);
                 f.Count("conversation_messages").Should().Be(1);
@@ -358,7 +358,7 @@ public sealed partial class SessionsConversationTests
                 model.ExpiredOrdinaryReviewText.Should().Contain(message.Body);
                 chat.GetVisualDescendants().OfType<Button>().Should().NotContain(button =>
                     ReferenceEquals(button.DataContext, message) && button.IsEffectivelyVisible
-                    && (string.Equals(button.Name, "ReviewFailedRetry", StringComparison.Ordinal)
+                    && (string.Equals(button.Name, "RetryFailedMessage", StringComparison.Ordinal)
                         || string.Equals(button.Name, "RetryConversationMessage", StringComparison.Ordinal)));
                 model.ComposerBody = "different message";
                 chat.FindControl<Button>("ConfirmExpiredOrdinary")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

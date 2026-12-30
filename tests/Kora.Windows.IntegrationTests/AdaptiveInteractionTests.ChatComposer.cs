@@ -86,11 +86,17 @@ public sealed partial class AdaptiveInteractionTests
                 {
                     action.Bounds.Size.Should().Be(new Size(28, 28));
                     var glyph = (Control)action.Content!;
-                    glyph.Bounds.Size.Should().Be(new Size(16, 16));
-                    glyph.TranslatePoint(new Point(8, 8), action)!.Value.Should().Be(new Point(14, 14));
+                    var side = action.Name is "SubmitOptions" ? 10 : 16;
+                    glyph.Bounds.Size.Should().Be(new Size(side, side), "the send options chevron is a smaller secondary glyph");
+                    glyph.TranslatePoint(new Point(side / 2.0, side / 2.0), action)!.Value.Should().Be(new Point(14, 14));
                     AutomationProperties.GetName(action).Should().NotBeNullOrWhiteSpace();
                     ToolTip.GetTip(action).Should().NotBeNull();
                 }
+                var send = view.FindControl<Button>("SubmitMessage")!;
+                var options = view.FindControl<Button>("SubmitOptions")!;
+                options.TranslatePoint(default, border)!.Value.X.Should().Be(send.TranslatePoint(new Point(send.Bounds.Width, 0), border)!.Value.X,
+                    "Send and its options share one edge as a split control without overlapping targets");
+                send.BorderThickness.Right.Should().Be(0, "the options button's left border is the only divider");
                 composer.Text.Should().Be("unsent compact toolbar message");
                 model.Content.Should().Be(modelLabel, "narrow layout must not replace the selected model identity");
                 AutomationProperties.GetName(model).Should().Be(modelName);
@@ -131,35 +137,33 @@ public sealed partial class AdaptiveInteractionTests
                     var bounds = control.Bounds;
                     var presenter = control.GetVisualDescendants().OfType<ContentPresenter>()
                         .Single(value => string.Equals(value.Name, "PART_ContentPresenter", StringComparison.Ordinal));
-                    var primary = ReferenceEquals(control, send);
-                    ComposerColor(presenter.Background).Should().Be(primary
-                        ? ComposerResourceColor(window, "KoraPrimaryBrush") : Colors.Transparent,
+                    var outlined = ReferenceEquals(control, send) || ReferenceEquals(control, options);
+                    ComposerColor(presenter.BorderBrush ?? Brushes.Transparent).Should().Be(outlined
+                        ? ComposerResourceColor(window, "KoraBorderBrush") : Colors.Transparent,
+                        "Send and its options read as one outlined split control while the other actions stay flat");
+                    ComposerColor(presenter.Background).Should().Be(Colors.Transparent,
                         "{0} keeps its idle style (enabled: {1}, control background: {2})",
                         control.Name, control.IsEnabled, control.Background);
                     var point = control.TranslatePoint(new Point(12, 12), window)!.Value;
                     window.MouseMove(point);
                     RenderComposerToolbar(window);
-                    ComposerColor(presenter.Background).Should().Be(ComposerResourceColor(window,
-                        primary ? "KoraAccentBrush" : "KoraSurfaceAltBrush"));
+                    ComposerColor(presenter.Background).Should().Be(ComposerResourceColor(window, "KoraSurfaceAltBrush"));
                     window.MouseDown(point, MouseButton.Left);
                     RenderComposerToolbar(window);
-                    ComposerColor(presenter.Background).Should().Be(ComposerResourceColor(window,
-                        primary ? "KoraPrimaryBrush" : "KoraBorderBrush"));
+                    ComposerColor(presenter.Background).Should().Be(ComposerResourceColor(window, "KoraBorderBrush"));
                     window.MouseMove(new Point(1, 1));
                     window.MouseUp(new Point(1, 1), MouseButton.Left);
                     window.FocusManager!.Focus(null);
                     control.Focus(NavigationMethod.Tab).Should().BeTrue();
                     RenderComposerToolbar(window);
-                    ComposerColor(presenter.BorderBrush).Should().Be(ComposerResourceColor(window,
-                        primary ? "KoraAccentForegroundBrush" : "KoraAccentBrush"));
+                    ComposerColor(presenter.BorderBrush).Should().Be(ComposerResourceColor(window, "KoraAccentBrush"));
                     presenter.BorderThickness.Should().Be(new Thickness(1));
                     control.Bounds.Should().Be(bounds, "focus and pointer states must not resize the toolbar");
                     window.FocusManager.Focus(null);
                     control.IsEnabled = false;
                     RenderComposerToolbar(window);
                     control.Opacity.Should().Be(0.45);
-                    ComposerColor(presenter.Background).Should().Be(primary
-                        ? ComposerResourceColor(window, "KoraPrimaryBrush") : Colors.Transparent);
+                    ComposerColor(presenter.Background).Should().Be(Colors.Transparent);
                     control.Bounds.Should().Be(bounds);
                     control.IsEnabled = true;
                 }

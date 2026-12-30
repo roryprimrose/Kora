@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 namespace Kora;
@@ -10,38 +11,16 @@ internal sealed partial class SessionInteractionView
 {
     private void BindContentSearch()
     {
-        SearchList.Click += async (_, _) => await Run(model => model.SearchListAsync());
-        NextListSearch.Click += async (_, _) => await Run(model => model.SearchListAsync(next: true));
-        CancelListSearch.Click += (_, _) => observedModel?.CancelListSearch();
-        ClearListSearch.Click += (_, _) => { observedModel?.ClearListSearch(); ListQuery.Focus(); };
-        ListQuery.KeyDown += async (_, args) =>
-        {
-            if (args.Key == Key.Enter && observedModel is { CanSearchList: true } model)
-            {
-                args.Handled = true;
-                await (Operation = model.SearchListAsync());
-            }
-            else if (args.Key == Key.Escape)
-            {
-                args.Handled = true;
-                observedModel?.ClearListSearch();
-                ListQuery.Focus();
-            }
-        };
-        SearchSessionNames.IsCheckedChanged += (_, _) =>
-        {
-            if (SearchSessionNames.IsChecked == true)
-            {
-                if (observedModel?.HasContentSearch == true) { observedModel.ClearContentSearch(); }
-                ListQuery.Focus();
-            }
-            else { observedModel?.ClearListSearch(); ContentQuery.Focus(); }
-        };
-        ClearContentSearch.Click += (_, _) => ClearSearch();
-        CancelContentSearch.Click += (_, _) => ClearSearch();
+        SearchClear.Attach(ContentQuery, "Clear search", () => (DataContext as SessionsViewModel)?.ClearContentSearch());
+        SearchClear.Attach(ChatModelSearchBox, "Clear model search");
+        SearchClear.Attach(HistoryQuery, "Clear activity search", () => observedModel?.ClearHistorySearchInputs());
         ContentQuery.KeyDown += (_, args) =>
         {
-            if (args.Key == Key.Escape) { args.Handled = true; ClearSearch(); }
+            if (args.Key == Key.Escape)
+            {
+                args.Handled = true;
+                (DataContext as SessionsViewModel)?.ClearContentSearch();
+            }
             else if (args.Key == Key.Enter && DataContext is SessionsViewModel model)
             {
                 args.Handled = true;
@@ -52,23 +31,19 @@ internal sealed partial class SessionInteractionView
         NextContentMatch.Click += (_, _) => StartContentMatchNavigation(previous: false);
         AddHandler(KeyDownEvent, (_, args) =>
         {
-            if (args.Key != Key.F3 || DataContext is not SessionsViewModel { HasContentSearch: true }) { return; }
+            if (args.Key != Key.F3 || DataContext is not SessionsViewModel { SelectedContentOccurrence: not null }) { return; }
             args.Handled = true;
             StartContentMatchNavigation(args.KeyModifiers.HasFlag(KeyModifiers.Shift));
         }, RoutingStrategies.Bubble);
         ToggleSessionSearch.IsCheckedChanged += (_, _) =>
         {
-            if (ToggleSessionSearch.IsChecked == true) { return; }
-            if (SearchSessionNames.IsChecked == true) { SearchSessionNames.IsChecked = false; }
-            else { observedModel?.ClearContentSearch(); }
+            if (ToggleSessionSearch.IsChecked != true) { observedModel?.ClearContentSearch(); return; }
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (ToggleSessionSearch.IsChecked == true && ContentQuery.IsEffectivelyVisible) { ContentQuery.Focus(); }
+            }, DispatcherPriority.Input);
         };
         DetachedFromVisualTree += (_, _) => (DataContext as SessionsViewModel)?.ClearContentSearch();
-
-        void ClearSearch()
-        {
-            (DataContext as SessionsViewModel)?.ClearContentSearch();
-            ContentQuery.Focus();
-        }
     }
     private void StartContentMatchNavigation(bool previous)
     {

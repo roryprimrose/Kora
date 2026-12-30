@@ -58,6 +58,17 @@ internal sealed partial class SessionsViewModel
     private async Task ReadSelectedPermissionAsync()
     {
         if (!service.SupportsSessionPermission) { return; }
+        BindPermissionControl();
+        var target = RequireSelected().Authority;
+        var epoch = selectionEpoch;
+        var result = await service.ReadSessionPermissionAsync(target.SessionId, lifetime.Token);
+        if (closed || !access.CanInspect || selectionEpoch != epoch || selected?.Authority != target) { return; }
+        ApplyPermission(result);
+        NotifySessionPermission();
+    }
+
+    private void BindPermissionControl()
+    {
         if (permissionControlTargetReader is null)
         {
             permissionControlTargetReader = () => !closed && access.CanInspect && access.CanControl
@@ -65,15 +76,14 @@ internal sealed partial class SessionsViewModel
             service.SessionPermissionChanged += OnSessionPermissionChanged;
         }
         service.BindPermissionControlTarget(permissionControlTargetReader);
-        var target = RequireSelected().Authority;
-        var epoch = selectionEpoch;
-        var result = await service.ReadSessionPermissionAsync(target.SessionId, lifetime.Token);
-        if (closed || !access.CanInspect || selectionEpoch != epoch || selected?.Authority != target) { return; }
-        result.Validate(target);
+    }
+
+    private void ApplyPermission(SessionPermissionPolicy result)
+    {
+        result.Validate(RequireSelected().Authority);
         permissionPolicy = result;
-        permissionEpoch = epoch;
+        permissionEpoch = selectionEpoch;
         permissionChoice = result.Level;
-        NotifySessionPermission();
     }
 
     public void ReviewPermission()

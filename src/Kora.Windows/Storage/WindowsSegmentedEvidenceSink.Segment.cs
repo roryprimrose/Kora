@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-
 namespace Kora.Windows.Storage;
 
 public sealed partial class WindowsSegmentedEvidenceSink
@@ -29,8 +27,8 @@ public sealed partial class WindowsSegmentedEvidenceSink
                 journalPin = new(JournalPath, FileMode.Open, FileAccess.Read, FileShare.Read);
                 var state = sink.ReadSegmentState(initialAdmission, visitEvidenceIds, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
-                var digest = Convert.ToHexString(sink.SegmentDigest());
-                var journalDigest = Hash(journalPin);
+                var digest = Convert.ToHexString(sink.SegmentDigest(cancellationToken));
+                var journalDigest = Hash(journalPin, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 var databaseIdentity = WindowsFileIdentity.Read(databasePin.SafeFileHandle);
                 var journalIdentity = WindowsFileIdentity.Read(journalPin.SafeFileHandle);
@@ -77,11 +75,21 @@ public sealed partial class WindowsSegmentedEvidenceSink
             }
         }
 
-        public void VerifySeal()
+        public void PrepareRead(CancellationToken token)
         {
+            VerifySeal(token);
+            using var lease = sink.AcquireReadLease(token);
+            using var connection = sink.OpenReadOnly(initialAdmission: false, token,
+                verifiedSeal: Entry.DatabaseDigest, parallelizeRows: false);
+            VerifySeal(token);
+        }
+
+        public void VerifySeal(CancellationToken token = default)
+        {
+            token.ThrowIfCancellationRequested();
             VerifyProtection();
-            sink.RequireSegmentDigest(Entry.DatabaseDigest!);
-            if (!string.Equals(Hash(journalPin), Entry.JournalDigest, StringComparison.Ordinal))
+            sink.RequireSegmentDigest(Entry.DatabaseDigest!, token);
+            if (!string.Equals(Hash(journalPin, token), Entry.JournalDigest, StringComparison.Ordinal))
             {
                 throw new InvalidDataException("A sealed evidence journal changed after admission.");
             }
@@ -101,10 +109,10 @@ public sealed partial class WindowsSegmentedEvidenceSink
             }
         }
 
-        private static string Hash(FileStream stream)
+        private static string Hash(FileStream stream, CancellationToken token)
         {
             stream.Position = 0;
-            return Convert.ToHexString(SHA256.HashData(stream));
+            return Convert.ToHexString(RestrictedSqliteDatabase.HashStream(stream, token));
         }
 
         // The caller verifies the seal before this mutation boundary.
@@ -119,6 +127,7 @@ public sealed partial class WindowsSegmentedEvidenceSink
 
         public void Dispose()
         {
+            sink.ForgetReadProof();
             databasePin?.Dispose();
             databasePin = null;
             journalPin?.Dispose();

@@ -2558,14 +2558,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             }
             var conversationCurrent = await PrepareConversationShutdown(evidence);
             if (conversationCurrent is null) { return; }
-            using var submitted = await PrepareSubmittedWorkShutdown(Hosting.ApplicationLifecycleOperation.Exit, conversationCurrent, evidence);
-            if (submitted is null) { return; }
-            ExitReason SourceCurrent()
-            {
-                var reason = evidence.ConversationCurrent();
-                if (reason != ExitReason.None) { return reason; }
-                return submitted.IsCurrent ? ExitReason.None : ExitReason.SubmittedWorkNotCurrent;
-            }
+            using var submitted = new ExitSubmittedWork(exitRetryTime.GetTimestamp()) { Quarantined = quarantinedExitRequest is not null };
+            if (!await PrepareExitSubmittedWorkAsync(submitted, conversationCurrent, evidence)) { return; }
             evidence.Phase = ExitPhase.EditorPreparation;
             if (customizationShutdown is not null && !await customizationShutdown())
             {
@@ -2574,8 +2568,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 return;
             }
             evidence.Phase = ExitPhase.BeforeWorkJoinValidation;
-            if (!RequireConversationShutdownCurrent(SourceCurrent, evidence)) { return; }
-            if (!await JoinSubmittedWorkShutdown(submitted, evidence)) { return; }
+            // A stop review that lapsed during the editor question is prepared again by the join.
+            if (!RequireConversationShutdownCurrent(evidence.ConversationCurrent, evidence)) { return; }
+            if (!await JoinExitSubmittedWorkAsync(submitted, conversationCurrent, evidence)) { return; }
             await CloseVoluntaryOperationsAsync(evidence);
             evidence.Phase = ExitPhase.AfterOperationsValidation;
             if (!RequireConversationShutdownCurrent(evidence.ConversationCurrent, evidence)) { return; }
@@ -2607,7 +2602,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             }
             await JoinVolatileContextAsync(evidence);
             evidence.Phase = ExitPhase.FinalValidation;
-            if (!RequireConversationShutdownCurrent(SourceCurrent, evidence)) { return; }
+            // The submitted work was joined or handed to host shutdown before this point, so only the conversation checks remain.
+            if (!RequireConversationShutdownCurrent(evidence.ConversationCurrent, evidence)) { return; }
             evidence.Phase = ExitPhase.CloseDispatch;
             closeDispatched = true;
             WindowActionRequested?.Invoke(this, WindowAction.Close);

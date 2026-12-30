@@ -5,6 +5,7 @@ using AwesomeAssertions;
 using Kora.Application.Diagnostics;
 using Kora.Application.Hosting;
 using Kora.Core.Authorization;
+using Kora.Core.Authorization.SessionPermission;
 using Kora.Core.Diagnostics;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
@@ -20,6 +21,25 @@ namespace Kora.Windows.IntegrationTests.Storage;
 
 public sealed class WindowsSqliteSessionMetadataTests
 {
+    [WindowsFact]
+    public async Task NewChatReceiptMatchesTheCommittedPolicyAndEmptyPageAfterReopen()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await WindowsSqliteConversationTests.FinishInitial(f);
+        f.Store.BindSessionPermissionDefault(static () => SessionPermissionLevel.ModelReview);
+        var workspace = WindowsSqliteSessionWorkspaceTests.Service(f, new());
+        var receipt = await workspace.CreateAutomaticChatWithReceiptAsync(RequestOrigin.LocalUi, f.Token);
+        f.Reopen();
+        var session = receipt.Session.Authority.SessionId;
+        (await f.Store.ReadMetadataAsync(session, f.Token)).Should().Be(receipt.Session);
+        receipt.Permission.Level.Should().Be(SessionPermissionLevel.ModelReview);
+        (await f.Store.ReadSessionPermissionAsync(session, f.Token)).Should().Be(receipt.Permission);
+        var page = await f.Store.ReadConversationPageAsync(session, null, 25, f.Token);
+        page.Messages.Should().BeEmpty();
+        page.Should().BeEquivalentTo(receipt.Page);
+    }
+
     [WindowsFact]
     public async Task AutomaticNamesRequireTheirCurrentAuditMarkerAndPreserveAllLegacyAndManualNames()
     {

@@ -335,7 +335,7 @@ public sealed class SettingsNumberFieldTests
                 window.Show();
                 window.UpdateLayout();
                 var input = field.FindControl<TextBox>("NumberInput")!;
-                input.Bounds.Height.Should().BeInRange(30, 34);
+                input.Bounds.Size.Should().Be(new Size(76, 24), "number entries share the compact Settings input height");
                 input.TranslatePoint(default, field)!.Value.Y.Should().BeGreaterThan(12, "the label is above the input");
                 var save = field.FindControl<Button>("ActionButton")!;
                 save.Padding.Should().Be(new Thickness(8, 3));

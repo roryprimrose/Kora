@@ -4,8 +4,8 @@ namespace Kora;
 
 internal sealed partial class SessionsViewModel
 {
-    private enum SessionOperation { Unknown, RefreshList, NextPage, SelectConversation, CreateConversation, RenameConversation, ChangeLifecycle, ReadHistory, ReadEvidence }
-    private enum SessionFailureStage { Admission, Operation, Presentation }
+    private enum SessionOperation { Unknown, RefreshList, NextPage, SelectConversation, CreateConversation, RenameConversation, ChangeLifecycle, ReadHistory, ReadEvidence, ChatCommand }
+    private enum SessionFailureStage { Admission, Operation, Presentation, Retention }
     private enum SessionFailureReason { Unknown, PrivateAccessUnavailable }
 
     [LoggerMessage(313, LogLevel.Error, "Native Sessions workspace failed; exception type {ExceptionType}.")]

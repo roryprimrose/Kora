@@ -15,7 +15,7 @@ To keep the Chat window visible while idle, set [Response visibility](setting:se
 
 ### Review an unsent message before sending
 
-In Chat, open **More session actions** and choose **Review unsent message once...**.
+In compact Chat, choose **Review unsent message once**. The expanded conversation's **More session actions** menu doesn't offer this review; use **Send** there.
 Inspect the complete unchanged message, conversation, local-only scope, original channel and expiry, then choose **Confirm and submit reviewed message once** or **Cancel review; keep unsent message**.
 Review and cancellation do not save or submit the input; ordinary direct Send remains available.
 
@@ -78,7 +78,7 @@ unsent text and does not answer or approve anything. See
 There is no separate Work and attention panel or window. **Sessions** opens Chat.
 Choose **More session actions > Activity**, then **Check work**, or type `open all work` to see requests.
 **Stop all work...** requires a separate review across conversations. Search conversation content using
-**Search and filter sessions** in expanded Sessions. The old All work metadata voice
+**Search sessions** in expanded Sessions. The old All work metadata voice
 commands are not content-search commands; without their original admitted
 target they give guidance rather than running a different search or a model.
 
@@ -88,11 +88,9 @@ Activity to read that conversation's requests again. Existing readers keep their
 complete-record limits, omitted results and page continuation; removing the
 panel does not remove these safeguards.
 
-## Find a session by name or ID
+## Find a session
 
-In **Sessions**, open **Search and filter sessions** and select **Search by name or ID**. Choose **Name contains**, **Exact name** or **Session ID** and enter the name or complete ID. Names are case-sensitive. For **Browse all**, leave the search box empty. Choose **Search**.
-
-Conversations can have identical names. Check the conversation before acting. Use **Next page** when available, even if the current page is empty. **Original order**, **This page: A to Z** and **This page: Z to A** order only a loaded search page. To [search messages instead](sessions-window.md#find-content-across-conversations), clear **Search by name or ID**.
+In **Sessions**, choose **Search sessions** and type part of a word or phrase from the [title or saved conversation](sessions-window.md#find-content-across-conversations). Results update as you type. Conversations can have identical titles, so check the conversation before acting. Choose **Clear search** (×) or press Escape in the field to clear the search.
 
 ## Native local file inspection
 
@@ -432,8 +430,9 @@ Selection and browsing do not redirect questions, approvals, voice input or
 the session message box, and never resume. For the open conversation, choose
 **More session actions > Mark session done** or, if it's Done, **Restore session**
 above the messages. Both take effect in one click on the exact session shown.
-Check any unsent message first. Live/Unknown work and unresolved questions block
-them; Kora does not cancel or abandon work to make them eligible. Ownership,
+**Mark done** stops this session's answer and cancels its waiting messages
+without another prompt. It waits for them to stop, keeps their history and
+doesn't answer questions or grant permission. Restore never resends them. Ownership,
 privacy, call policy/revision, committed control intent and atomic authoritative
 audit are checked by the writer, not inferred from the display. A conflict or
 failure reports refusal/recovery; refresh before retrying.
@@ -500,8 +499,9 @@ scoped grants, and atomically redacts durable history source/content. Exact
 event IDs, sequence, source revisions and provenance digests remain readable.
 It advances generation and retains a Removed identity tombstone
 that cannot be reused or resumed. Other sessions and independent Perpetual
-grants are preserved. Live or Unknown work and unresolved questions block
-disposition, including expired questions. Kora does not abandon work to permit
+grants are preserved. Live work and uncertain effects block deletion.
+[Past timeouts, cancellations and questions](sessions-window.md#finish-resume-or-delete-a-session)
+don't require a retry before deletion. Kora does not abandon work to permit
 removal. An intervening record/task change, stale generation/name revision,
 privacy/ownership/call change or unavailable/corrupt store requires a fresh
 preview after resolving the blocker.
@@ -610,7 +610,7 @@ Enter an unchanged one-line query and choose **Find first** (or Enter in the que
 Ctrl+F focuses the query without retargeting questions or voice. Case/spaces/punctuation remain exact; limits are 256 UTF-16 characters / 512 strict UTF-8 bytes, with visible rejection rather than truncation.
 Explicit Find reports the complete `n matches; match k/n` count for this snapshot, with one inert exact span and original end-exclusive UTF-16 offsets. There is no wrap: a boundary hides the span but retains the ordinal for reversal. Zero matches clears selection; rejected queries are not zero.
 Editing immediately clears count, ordinal and match without I/O. **Clear Find** also releases the query/cursor, not the snapshot or Windows clipboard. Count grants no source, disclosure or model permission.
-Reader text scaling applies to the snapshot body and exact span without changing query text, offsets or focus; query/status controls remain unscaled.
+App text size changes the snapshot, highlighted match, search box and status text without changing the query, match position or focus.
 Cut/copy/paste/context routes are blocked, including query shortcuts. Private/owner/call loss, replacement, revoke, close and disposal clear volatile state and fence callbacks. Find never rereads the clipboard or invokes reuse/revoke, inference, persistence, history, activity renewal or a new timer.
 
 ### Return to an open question window

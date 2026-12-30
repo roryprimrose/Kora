@@ -21,6 +21,9 @@ public sealed partial class WindowsSqliteHostInteractionStore
             var taskId = new HostId<TaskIdentity>(Guid.Parse(reader.GetString(0)));
             var task = ReadTask(connection, taskId)!;
             if (!ConversationTaskBlocks(connection, task)) { continue; }
+            if (task.State == HostTaskState.Unknown && current.Request.Origin == RequestOrigin.LocalUi
+                && current.Revision is 1 or 2 && current.OriginalTextSource is null)
+            { return IndependentMessageAllowed(connection, current.Request, current.Body); }
             var message = ReadConversationMessage(connection, task.Request.RequestId);
             if (!CurrentConversationTask(connection, task, message, current.Generation)
                 || dispatch && (task.State == HostTaskState.DispatchRecorded || message!.Sequence < current.Sequence))

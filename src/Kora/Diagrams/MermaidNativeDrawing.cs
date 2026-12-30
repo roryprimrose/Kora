@@ -47,7 +47,7 @@ internal static class MermaidNativeDrawing
 
     private static void AddText(Canvas canvas, string value, double x, double y, double width)
     {
-        var text = new TextBlock { Text = value, FontSize = 13, Width = width, TextWrapping = TextWrapping.Wrap };
+        var text = new TextBlock { Text = value, [!TextBlock.FontSizeProperty] = DesktopTypography.Size(13), Width = width, TextWrapping = TextWrapping.Wrap };
         text.Bind(TextBlock.ForegroundProperty, canvas.GetResourceObservable("KoraForegroundBrush"));
         Canvas.SetLeft(text, x);
         Canvas.SetTop(text, y);

@@ -87,6 +87,11 @@ public sealed partial class ModelTurnHostTests
         details.ConversationMessage.Should().Be(receipt.Message);
         var searched = await service.SearchAsync(target.Authority.SessionId, "original", null, 25, Token);
         searched.Messages.Single().Should().Be(receipt.Message);
+        var content = new SessionContentSearch("original");
+        (await service.SearchContentAsync(target.Authority.SessionId, content, null, 25, ConversationSearchRole.USER, Token))
+            .Messages.Single().Should().Be(receipt.Message);
+        (await service.SearchContentAsync(target.Authority.SessionId, content, null, 25, ConversationSearchRole.ASSISTANT, Token))
+            .Messages.Should().BeEmpty();
         f.Adapter.Calls.Should().Be(qualified ? 1 : 0);
     }
 
@@ -359,6 +364,17 @@ public sealed partial class ModelTurnHostTests
                 message = message with { Reason = ModelTurnReason.InvalidPolicy };
                 Retained = message;
                 receipt = receipt with { Message = message };
+            }
+            if (CompletionFault is "executed-cancel")
+            {
+                // A consistent store record that claims provider execution for a request that never left the waiting lane.
+                message = message with
+                {
+                    Version = 2, Revision = 3, ExecutionMetadataRevision = 0,
+                    Execution = new(new(Guid.NewGuid()), request, ModelProviderSelection.OllamaCandidate),
+                };
+                receipt = new(message, retained.Task.Next(message.ExpectedTaskState));
+                RememberPendingRecord(receipt);
             }
             return receipt;
         }

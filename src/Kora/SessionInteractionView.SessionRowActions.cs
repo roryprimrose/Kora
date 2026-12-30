@@ -127,6 +127,7 @@ internal sealed partial class SessionInteractionView
     {
         var model = observedModel;
         var target = row.DataContext as SessionWorkspaceEntry;
+        var running = model?.CaptureMarkDoneTarget(target);
         var source = model?.CaptureCompactSessionSource();
         var input = model?.SessionLifecycleInputRevision;
         var presentation = lifecyclePresentation?.Capture();
@@ -160,7 +161,7 @@ internal sealed partial class SessionInteractionView
             {
                 CloseSessionRename();
                 await model.ChangeNativeLifecycleAsync(target, action == RowAction.Resume,
-                    () => Presented() && revision == ConversationPresentationRevision && source?.Invoke() == true);
+                    () => Presented() && revision == ConversationPresentationRevision && source?.Invoke() == true, running);
                 return;
             }
 

@@ -21,7 +21,8 @@ internal sealed partial class EvidenceView
         {
             if (choice is null) { return null; }
             var text = new TextBlock { Text = choice.Label, TextWrapping = TextWrapping.Wrap,
-                FontSize = choice.IsHeading ? 11 : 13, FontWeight = choice.IsHeading ? FontWeight.SemiBold : FontWeight.Normal };
+                [!TextBlock.FontSizeProperty] = DesktopTypography.Size(choice.IsHeading ? 11 : 13),
+                FontWeight = choice.IsHeading ? FontWeight.SemiBold : FontWeight.Normal };
             if (choice.IsHeading) { text.Bind(TextBlock.ForegroundProperty, text.GetResourceObservable("KoraMutedForegroundBrush")); }
             Avalonia.Automation.AutomationProperties.SetName(text, choice.Session is null || choice.Contextual ? choice.Label
                 : (choice.Archived ? "Done: " : "Active: ") + choice.Label);

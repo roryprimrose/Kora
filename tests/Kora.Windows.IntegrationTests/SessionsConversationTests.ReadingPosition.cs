@@ -315,7 +315,9 @@ public sealed partial class SessionsConversationTests
                 await model.ReadConversationAsync();
                 ReadingLayout(window);
                 var scroll = interaction.FindControl<ScrollViewer>("ConversationScroll")!;
-                scroll.Offset = new(0, 650);
+                var range = scroll.Extent.Height - scroll.Viewport.Height;
+                range.Should().BeGreaterThan(200, "the reader needs a measurable non-tail range to hold a historical anchor");
+                scroll.Offset = new(0, range / 2);
                 ReadingLayout(window);
                 (scroll.Extent.Height - scroll.Viewport.Height - scroll.Offset.Y).Should().BeGreaterThan(24,
                     "this test restores a historical anchor rather than following the tail");
@@ -328,8 +330,10 @@ public sealed partial class SessionsConversationTests
                 await model.ReadConversationAsync();
                 model.ComposerBody = "other session unsent";
                 ReadingLayout(window);
-                scroll.Offset = new(0, 350);
+                var otherRange = scroll.Extent.Height - scroll.Viewport.Height;
+                scroll.Offset = new(0, otherRange / 3);
                 ReadingLayout(window);
+                (otherRange - scroll.Offset.Y).Should().BeGreaterThan(24, "the other session also restores a historical anchor");
                 var otherAnchor = ReadingAnchor(interaction);
                 var reads = reader.Reads;
                 await model.SelectAsync(original);
@@ -360,7 +364,7 @@ public sealed partial class SessionsConversationTests
                 scroll.Viewport.Height.Should().BeGreaterThan(100,
                     "exact anchor restoration requires a measurable reader after the narrower composer reflows");
                 var composer = interaction.FindControl<TextBox>("SessionComposer")!;
-                composer.Bounds.Height.Should().BeGreaterThanOrEqualTo(40);
+                composer.Bounds.Height.Should().BeGreaterThanOrEqualTo(28, "the compact composer keeps its 28px minimum editing target");
                 var composerTop = composer.TranslatePoint(default, interaction)!.Value.Y;
                 composerTop.Should().BeGreaterThanOrEqualTo(0);
                 (composerTop + composer.Bounds.Height).Should().BeLessThanOrEqualTo(interaction.Bounds.Height);
@@ -457,7 +461,7 @@ public sealed partial class SessionsConversationTests
     [InlineData("primary")]
     [InlineData("sessions")]
     [InlineData("compact")]
-    public async Task ConversationReaderCompletionKeepsExactClarificationAndContextInspectionWithoutReplacingOldPage(string surface)
+    public async Task ConversationReaderCompletionKeepsContextInspectionButHidesAbsentClarificationWithoutReplacingOldPage(string surface)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -515,13 +519,8 @@ public sealed partial class SessionsConversationTests
                 var retention = await f.Store.ReadRetentionAsync(f.Request.SessionId, f.Token);
                 var exchange = window.GetVisualDescendants().OfType<ClarificationExchangeView>().Single(control =>
                     ReferenceEquals(control.DataContext, completion));
-                exchange.GetVisualDescendants().OfType<Button>().Single(button =>
-                    string.Equals(button.Name, "ShowClarificationExchange", StringComparison.Ordinal))
-                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await exchange.Operation;
-                model.CurrentClarificationExchange.Should().NotBeNull(model.ConversationStatus);
-                model.CurrentClarificationExchange!.Message.Should().BeSameAs(completion);
-                model.CurrentClarificationExchange.Page.Should().NotBeNull(model.ConversationStatus);
+                exchange.IsEffectivelyVisible.Should().BeFalse("a task receipt isn't a clarification");
+                model.CurrentClarificationExchange.Should().BeNull();
                 await WhenModelAsync(model, () => model.CanOpenConversationDetails);
                 var context = window.GetVisualDescendants().OfType<Button>().Single(button =>
                     string.Equals(button.Name, "OpenSubmittedAnswerContext", StringComparison.Ordinal)
@@ -575,7 +574,7 @@ public sealed partial class SessionsConversationTests
                 Kora.Core.Diagnostics.HostActivityLayer.Application, Kora.Core.Diagnostics.HostOperation.Request);
             await f.Store.RetainConversationMessageAsync(pendingRequest, new(1), 1,
                 "Pending original with an immutable request identity.", static () => true, f.Token);
-            await SeedReadingMessages(f, f.Request.SessionId, 5, pendingRequest);
+            await SeedReadingMessages(f, f.Request.SessionId, 8, pendingRequest);
             await using var composition = new Composition(f);
             var model = composition.Model;
             var interaction = new SessionInteractionView { DataContext = model };
@@ -593,6 +592,8 @@ public sealed partial class SessionsConversationTests
                 var top = pending.TranslatePoint(default, scroll)!.Value.Y;
                 scroll.Offset = new(0, scroll.Offset.Y + top + 5);
                 ReadingLayout(window);
+                (scroll.Extent.Height - scroll.Viewport.Height - scroll.Offset.Y).Should().BeGreaterThan(24,
+                    "this test anchors an earlier message rather than following the tail");
                 ReadingAnchor(interaction).Message.Request.Should().Be(pendingRequest);
                 await f.Store.CompleteConversationSubmissionAsync(pendingRequest, ModelTurnOutcome.Unavailable,
                     ModelTurnReason.UnregisteredModel, static () => true, f.Token);

@@ -14,6 +14,7 @@ namespace Kora.Windows.Dependencies;
 /// </summary>
 internal sealed partial class CopilotSetupRequestHandler : CopilotRequestHandler
 {
+    internal const int MaximumResponseBytes = 4 * 1024 * 1024;
     private static readonly string[] CatalogueHosts =
         ["api.githubcopilot.com", "api.individual.githubcopilot.com", "api.business.githubcopilot.com", "api.enterprise.githubcopilot.com"];
     private readonly HttpClient http;

@@ -257,6 +257,7 @@ public sealed class EvidenceRecordActionsTests
                 {
                     ["Password"] = new(EvidenceValueKind.Text, "private-secret"),
                     ["Recovery"] = new(EvidenceValueKind.Text, "untrusted recovery"),
+                    ["SecurityAudit"] = new(EvidenceValueKind.Boolean, "true"),
                 },
                 Scopes = [new Dictionary<string, EvidenceValue>(StringComparer.Ordinal)
                 { ["Path"] = new(EvidenceValueKind.Text, "private-path") }],
@@ -295,7 +296,8 @@ public sealed class EvidenceRecordActionsTests
                 window.FindControl<Button>("ConfirmRecordCopy")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await window.View.RecordActionOperation;
                 writes.Should().ContainSingle();
-                writes[0].Should().Contain("Statement: Second event").And.Contain("Category: Test")
+                writes[0].Should().Contain("Statement: Second event").And.Contain("Category: Unknown").And.NotContain("Category: Test")
+                    .And.Contain("Source: Diagnostic log").And.NotContain("Committed interaction audit").And.NotContain("SecurityAudit")
                     .And.Contain("Result: Information").And.Contain("Related to: Session activity")
                     .And.Contain("Record ID: " + target.Reference.Id.Value.ToString("D"))
                     .And.NotContain("First event").And.NotContain("private-secret").And.NotContain("untrusted recovery")
@@ -447,7 +449,7 @@ public sealed class EvidenceRecordActionsTests
             var records = new[]
             {
                 Record("The application could not finish this operation. This important explanation remains readable when the window is narrow, without truncating the statement or moving its contextual actions.") with { Host = null, Level = "Error" },
-                Record("Session warning") with { Level = "Warning" },
+                Record("Session warning") with { Level = "Warning", Category = "Kora.SessionsViewModel" },
                 Record("Requested") with { Audit = Audit(SecurityAuditOutcome.Requested) },
                 Record("Succeeded") with { Audit = Audit(SecurityAuditOutcome.Succeeded) },
                 Record("Unknown") with { Audit = Audit(SecurityAuditOutcome.Unknown) },
@@ -484,8 +486,10 @@ public sealed class EvidenceRecordActionsTests
                     var iconLeft = icon.TranslatePoint(default, list)!.Value.X;
                     var resultLeft = border.TranslatePoint(default, list)!.Value.X;
                     var labels = row.GetVisualDescendants().OfType<TextBlock>().ToArray();
-                    labels.Single(text => string.Equals(text.Name, "RecordCategory", StringComparison.Ordinal)).Text.Should()
-                        .Be(record.Audit is null ? "Test" : "Settings change");
+                    var category = labels.SingleOrDefault(text => string.Equals(text.Name, "RecordCategory", StringComparison.Ordinal));
+                    if (record.Audit is not null) { category!.Text.Should().Be("Settings change"); }
+                    else if (record.Category is "Kora.SessionsViewModel") { category!.Text.Should().Be("Conversations"); }
+                    else { category.Should().BeNull("an unknown logger must not masquerade as an application category"); }
                     labels.Single(text => string.Equals(text.Name, "RecordResult", StringComparison.Ordinal)).Text.Should()
                         .Be(record.Audit?.Outcome == SecurityAuditOutcome.Unknown ? "Unconfirmed" : record.Audit?.Outcome.ToString() ?? record.Level);
                     row.GetVisualDescendants().OfType<Expander>().Should().BeEmpty();
@@ -569,7 +573,7 @@ public sealed class EvidenceRecordActionsTests
                 (failed with { Level = "Debug" }, "Debug", "Failed", "KoraMutedForegroundBrush"),
                 (log with { Level = "Trace" }, "Trace", null, "KoraMutedForegroundBrush"),
                 (failed with { Level = null }, "Level not recorded", "Failed", "KoraMutedForegroundBrush"),
-                (log with { Level = null }, "Level not recorded", "Observation", "KoraMutedForegroundBrush"),
+                (log with { Level = null }, "Level not recorded", null, "KoraMutedForegroundBrush"),
             };
             var rows = cases.Select(test => test.Record with { Reference = new(EvidenceSource.Log, new(Guid.NewGuid())) }).ToArray();
             var audit = completed with

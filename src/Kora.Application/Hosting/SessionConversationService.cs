@@ -62,6 +62,10 @@ public sealed partial class SessionConversationService(
         ConversationRangeFilter range = default, ConversationCorrelationFilter correlation = default) =>
         workspace.SearchConversationAsync(session, query, cursor, limit, token, role, terminal, range, correlation);
 
+    public Task<ConversationSearchPage> SearchContentAsync(HostId<SessionIdentity> session, SessionContentSearch content,
+        ConversationSearchCursor? cursor, int limit, ConversationSearchRole role, CancellationToken token) =>
+        workspace.SearchConversationAsync(session, cursor, limit, () => new(role, content), token);
+
     public Task<AdmittedDetailContent> ReadDetailAsync(SessionWorkspaceEntry target, ConversationMessage expected,
         Func<bool> admitted, CancellationToken token, bool assistant = false, Guid? observationId = null, bool submittedContext = false) =>
         workspace.ReadConversationDetailAsync(target, expected, admitted, token, assistant, observationId, submittedContext);
@@ -175,6 +179,9 @@ public sealed partial class SessionConversationService(
             localRequestProfile: localRequestProfile, authorizeSubmission: authorizeSubmission, requestSessionTitle: requestSessionTitle);
     }
 
+    internal sealed class SubmissionTargetChangedException()
+        : InvalidOperationException("Refresh the exact Active session, generation and metadata revision before submitting.");
+
     private async Task<ConversationSubmissionReceipt> SubmitCoreAsync(SessionWorkspaceEntry target, string body,
         Func<bool> admitted, Func<CancellationToken, Task>? beforeRetain,
         IEnumerable<ActivityLink>? links, RequestOrigin origin,
@@ -221,7 +228,7 @@ public sealed partial class SessionConversationService(
         { throw new InvalidOperationException("Submission requires private original user input and quiescent provider admission."); }
         var actual = scheduled is null ? await store.ReadMetadataAsync(target.Authority.SessionId, token).ConfigureAwait(false) : target;
         if (actual != target || !actual.Authority.IsActive || !Live())
-        { throw new InvalidOperationException("Refresh the exact Active session, generation and metadata revision before submitting."); }
+        { throw new SubmissionTargetChangedException(); }
         // Asynchronous native-source validation precedes the issuing root; the store's Live fence still runs at physical COMMIT.
         if (beforeRetain is not null) { await beforeRetain(token).ConfigureAwait(false); }
         if (!Live()) { throw new InvalidOperationException("Submission admission changed during source validation."); }
@@ -270,10 +277,16 @@ public sealed partial class SessionConversationService(
                 retained = await ScheduledStore.RetainScheduledConversationAsync(request, scheduled.Model, body, Live, token)
                     .ConfigureAwait(false);
             }
+            else if (pending?.Continuation is { } continuation)
+            {
+                // Admission refused a continuation unless this store supports it.
+                retained = await ContinuationStore!.RetainIndependentMessageAsync(request, continuation, body,
+                    pending.BareOrdinaryText, Live, token).ConfigureAwait(false);
+            }
             else if (pending?.NativeRetry is { } nativeRetry)
             {
                 var acceptedRetry = await conversations.RetainConversationRetryAsync(request, actual, nativeRetry.Path.Head,
-                    ConversationMessageReference.From(nativeRetry.Source), Live, token).ConfigureAwait(false);
+                    ConversationMessageReference.From(nativeRetry.Source), Live, token, nativeRetry.EditedBody).ConfigureAwait(false);
                 retained = acceptedRetry.Receipt;
                 if (!acceptedRetry.NewlyCommitted)
                 { throw new ConversationSubmissionUnconfirmedException(request,
@@ -331,6 +344,9 @@ public sealed partial class SessionConversationService(
                             ? turns is ModelTurnHost scheduledHost
                                 ? await scheduledHost.AdmitScheduled(scheduled, context, hostedSourceCurrent, token).ConfigureAwait(false)
                                 : new ModelTurnAdmission(new(ModelTurnOutcome.Unavailable, ModelTurnReason.GenerationNotEnabled))
+                            : pending?.NativeRetry is { SameModel: true } replacement
+                            ? await ((ModelTurnHost)turns).AdmitExactProfileAsync(replacement.Provider.Profile!, context,
+                                hostedSourceCurrent, token).ConfigureAwait(false)
                             : localRequestProfile is not null
                             ? turns is ModelTurnHost localHost
                                 ? await localHost.AdmitLocalRequestProfileAsync(localRequestProfile, context, token).ConfigureAwait(false)
@@ -415,7 +431,7 @@ public sealed partial class SessionConversationService(
                         var waitReason = pending is null ? ModelTurnReason.None
                             : await AwaitPendingDispatchAsync(pending, retained, context, Live, token).ConfigureAwait(false);
                         await using var attemptResources = waitReason == ModelTurnReason.None && turns is ModelTurnHost resourceHost
-                            ? new ConversationAttemptResources(resourceHost, admission.Turn) : null;
+                            ? new ConversationAttemptResources(resourceHost, admission.Turn, pending?.OrdinaryPrompt == true) : null;
                         var mcp = waitReason == ModelTurnReason.None
                             && admission.Turn.Context.Constraints?.Version == 3
                             && admission.Turn.Context.Tools.Any(tool => string.Equals(tool.Id,

@@ -106,6 +106,7 @@ public sealed class DetailReaderLayoutTests
         window.Show();
         try
         {
+            using var typography = HeadlessTestApp.Typography.Bind(fixture.Main);
             fixture.Main.ReaderTextScalePercent = percent;
             await fixture.Main.AppearanceUpdate;
             var search = Required<TextBox>(window, "SearchInput");

@@ -157,6 +157,16 @@ public sealed partial class MainViewModelTests
     }
 
     [Fact]
+    public void Help_recovery_applies_only_to_exact_built_in_help_commands()
+    {
+        var model = new Fixture().ViewModel;
+        model.IsBuiltInHelp("Kora, show supported commands!").Should().BeTrue();
+        model.IsBuiltInHelp("What can you do?").Should().BeTrue();
+        model.IsBuiltInHelp("help me change settings").Should().BeFalse();
+        model.IsBuiltInHelp("open settings").Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Retired_chat_input_cannot_dispatch_a_command()
     {
         var f = new Fixture();
@@ -282,7 +292,7 @@ public sealed partial class MainViewModelTests
         var refreshing = fixture.ViewModel.DetectMicrophonesAsync();
 
         await FluentActions.Awaiting(() => fixture.ViewModel.RunChatCommandAsync("Kora, stop speaking"))
-            .Should().ThrowAsync<InvalidOperationException>().WithMessage("*busy*");
+            .Should().ThrowAsync<MainViewModel.ChatCommandBusyException>().WithMessage("*busy*");
         fixture.TextToSpeech.StopCalls.Should().Be(0);
 
         fixture.Probe.Gate.SetResult();

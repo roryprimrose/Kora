@@ -388,6 +388,32 @@ public sealed class ClaudeAccountBrokerTests : IDisposable
     }
 
     [Fact]
+    public async Task Release_metadata_is_optional_and_does_not_reorder_the_provider_catalogue()
+    {
+        var f = new Fixture
+        {
+            ModelsJson = Fixture.Page([
+                Fixture.Model("missing"),
+                Fixture.Model("epoch", createdAt: "1970-01-01T00:00:00Z"),
+                Fixture.Model("ambiguous", createdAt: "2026-08-01"),
+                Fixture.Model("dated", createdAt: "2026-08-02T01:00:00+02:00"),
+                Fixture.Model("retiring", "deprecated", createdAt: "2026-09-01T00:00:00Z"),
+            ]),
+        };
+        await using var broker = f.Create();
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Request);
+
+        await broker.SignInAsync(Fixture.Credential, () => true, Token);
+
+        var models = (await broker.ObserveAsync(Token)).Models;
+        models.Select(model => (model.Id.Value, model.ReleasedAt, model.IsDeprecated)).Should().Equal(
+            ("missing", null, false), ("epoch", null, false), ("ambiguous", null, false),
+            ("dated", new DateTimeOffset(2026, 8, 1, 23, 0, 0, TimeSpan.Zero), false),
+            ("retiring", new DateTimeOffset(2026, 9, 1, 0, 0, 0, TimeSpan.Zero), true));
+        f.Requests.Should().ContainSingle();
+    }
+
+    [Fact]
     public async Task Deprecated_models_are_listed_after_active_ones_with_a_retirement_notice_and_retired_models_are_excluded()
     {
         var f = new Fixture
@@ -655,11 +681,12 @@ public sealed class ClaudeAccountBrokerTests : IDisposable
         public void Write(SecurityAuditEvent auditEvent) { HostActivity.RequireCurrent(); Audits.Add(auditEvent); }
         /// <summary>A Models entry; <paramref name="retiresAt"/> is raw JSON for <c>retires_at</c>, omitted when null.</summary>
         internal static string Model(string id = "exact-model", string lifecycle = "active", string? retiresAt = null, int maxTokens = 4096,
-            int maxInputTokens = 8192) =>
+            int maxInputTokens = 8192, string? createdAt = null) =>
             "{\"type\":\"model\",\"id\":\"" + id
             + "\",\"display_name\":\"Exact test model\",\"lifecycle\":\"" + lifecycle + "\",\"max_input_tokens\":"
             + maxInputTokens.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"max_tokens\":"
             + maxTokens.ToString(System.Globalization.CultureInfo.InvariantCulture) + ","
+            + (createdAt is null ? string.Empty : "\"created_at\":" + JsonSerializer.Serialize(createdAt) + ",")
             + (retiresAt is null ? string.Empty : "\"retires_at\":" + retiresAt + ",")
             + "\"capabilities\":{\"thinking\":{\"types\":{\"disabled\":{\"supported\":true}}},\"effort\":{\"supported\":false}}}";
         internal static string Page(IEnumerable<string> models, bool more = false, string? last = null) =>

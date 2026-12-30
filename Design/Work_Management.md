@@ -537,6 +537,13 @@ cancelled receipt. Source retirement after commit leaves the durable Cancelled
 record intact but refuses confirmed readback; it is not rollback or retry.
 Both cases retain the recovery hold and leave running/unrelated work untouched
 ([UI/voice boundary regressions](../tests/Kora.Application.UnitTests/Dependencies/ModelTurnHostTests.Pending.cs)).
+The [native Mark done decision](Decision_Register.md#manage-historical-conversations-and-stop-on-mark-done---2026-12-29)
+is a separate user initiation. Pin the original running lease, queue revision
+and ordered waiting set at the gesture. Deny new dispatch for that session,
+stop and join the current answer, then cancel the captured waiting requests
+through their workers. Preserve message text and audited cancellation receipts.
+Any change, partial failure or uncertain receipt prevents Done. Restore cannot
+rebind the old queue. The separate pending-clear review is unchanged.
 Logical cancellation and caller observation retirement do not release physical
 resources; the service retains and joins its workers, quarantining uncertain
 late output through the runtime. Restart uses existing Interrupted/Unknown

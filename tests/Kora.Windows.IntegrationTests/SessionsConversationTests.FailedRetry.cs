@@ -59,7 +59,7 @@ public sealed partial class SessionsConversationTests
                     model.ComposerBody = body;
                     ClickHostedAction(chat, "SubmitMessage");
                     await chat.Operation;
-                    model.CanResumePendingConversation.Should().BeTrue();
+                    await WhenModelAsync(model, () => model.CanResumePendingConversation);
                 }
                 await model.ReadConversationAsync();
                 var failed = model.ConversationMessages.Single();

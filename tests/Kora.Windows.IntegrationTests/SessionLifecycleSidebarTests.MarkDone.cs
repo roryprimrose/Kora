@@ -205,9 +205,9 @@ public sealed partial class SessionLifecycleSidebarTests
                 await f.Native.Sessions.ChangeLifecycleAsync(seed.Authority.SessionId, seed.Authority.Generation,
                     false, RequestOrigin.LocalUi, f.Native.Token);
             }
-            await f.Settle();
+            await SettleList(f);
             await f.Click("NewConversation");
-            await f.Settle();
+            await SettleList(f);
             var active = f.View.FindControl<ListBox>("ActiveSessionList")!;
             var rows = active.Items.Cast<SessionWorkspaceEntry>().ToArray();
             rows.Should().HaveCount(2);

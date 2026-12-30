@@ -78,7 +78,7 @@ public sealed class StartupPresentationTests
                 admission, original.Audit, TimeProvider.System);
             var placement = new LocalWorkbenchPlacementPreferences(original);
             placement.Save(new(null, null, false, previouslyExpanded));
-            using var responses = new ResponseWindowController(next.Main, NullLogger<ResponseWindowController>.Instance,
+            await using var responses = new ResponseWindowController(next.Main, NullLogger<ResponseWindowController>.Instance,
                 placementPreferences: new LocalWorkbenchPlacementPreferences(original));
             using var sessions = new SessionsWindowController(next.Main, next.Sessions, next.Evidence, next.Access,
                 NullLogger<SessionsViewModel>.Instance);
@@ -115,6 +115,38 @@ public sealed class StartupPresentationTests
             original.Main.HasVoiceConsent.Should().BeFalse();
             new LocalLogonStartupPreferences(original).Load().Should().BeNull();
             await startup.Invoking(x => x.ApplyAsync(true, next.Token)).Should().ThrowAsync<InvalidOperationException>();
+        });
+    }
+
+    [Fact]
+    public async Task ResponseControllerDisposalWaitsForThePlacementSaveStartedByClosing()
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new NativeUxFixtureSession(ScratchParent());
+            await fixture.InitializeAsync(null, callState: new Call());
+            using var placement = new HeldPlacementSave(new LocalWorkbenchPlacementPreferences(fixture));
+            await using var responses = new ResponseWindowController(fixture.Main,
+                NullLogger<ResponseWindowController>.Instance, placementPreferences: placement);
+            var window = responses.PrepareWorkbenchOwner();
+            window.ShowStartupSessions(expanded: true);
+            await window.PlacementOperation;
+
+            placement.HoldWrites = true;
+            var disposal = responses.DisposeAsync().AsTask();
+            try
+            {
+                await placement.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                window.IsVisible.Should().BeFalse();
+                disposal.IsCompleted.Should().BeFalse("close has returned but its last placement save has not");
+            }
+            finally
+            {
+                placement.Release.Set();
+                await disposal;
+            }
+
+            (placement.Load()?.IsExpanded).Should().BeTrue();
         });
     }
 
@@ -194,6 +226,29 @@ public sealed class StartupPresentationTests
             preferences.Writes.Should().Be(0);
             f.Voice.StartCalls.Should().Be(0);
         });
+    }
+
+    private sealed class HeldPlacementSave(IWorkbenchPlacementPreferences inner) : IWorkbenchPlacementPreferences, IDisposable
+    {
+        internal TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal ManualResetEventSlim Release { get; } = new(false);
+        internal bool HoldWrites { get; set; }
+
+        public WorkbenchPlacement? Load() => inner.Load();
+
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD002",
+            Justification = "The test holds only the placement worker until it observes controller disposal.")]
+        public void Save(WorkbenchPlacement placement)
+        {
+            if (HoldWrites)
+            {
+                Started.TrySetResult();
+                Release.Wait();
+            }
+            inner.Save(placement);
+        }
+
+        public void Dispose() => Release.Dispose();
     }
 
     private sealed class Preferences : IStartupPresentationPreferences

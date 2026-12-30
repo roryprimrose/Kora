@@ -86,7 +86,7 @@ public sealed partial class ClaudeUiContractTests
                 HostedSearchFixture.Composer(window).Text = original;
                 var submit = HostedSearchFixture.Submit(window);
                 if (compact) { submit.Content.Should().Be("_Submit"); }
-                else { Avalonia.Automation.AutomationProperties.GetName(submit).Should().Contain("Settings default"); }
+                else { Avalonia.Automation.AutomationProperties.GetName(submit).Should().Be("Send to this conversation"); }
                 submit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await (workspace?.Chat.Operation ?? small!.ConversationOperation);
                 model.ConversationStatus.Should().NotContain("didn't", "a successful answer shows no failure");

@@ -284,6 +284,9 @@ disposal before disposing the storage fixture. Closing its window cancels input
 but does not complete pending store reads. The controller retains list reloads,
 automatic chat selection, close saves and Stop All work from closed presentations
 until those operations finish; fixture cleanup must not race them.
+Likewise, await `ResponseWindowController` disposal before removing the
+placement store: closing the response window can enqueue a final save after
+the previous placement operation has completed.
 
 Always give a test run a time limit, so a hung test fails the run instead of
 holding it. `--timeout` aborts the test process with exit code 3 when the limit

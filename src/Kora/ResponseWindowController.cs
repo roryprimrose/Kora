@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Kora;
 
-public sealed partial class ResponseWindowController : IDisposable, ICurrentResponsePresentation
+public sealed partial class ResponseWindowController : IDisposable, IAsyncDisposable, ICurrentResponsePresentation
 {
     private readonly MainViewModel viewModel;
     private readonly ILogger<ResponseWindowController> logger;
@@ -172,6 +172,12 @@ public sealed partial class ResponseWindowController : IDisposable, ICurrentResp
             window = null;
         }
         details?.RetireUnavailableCurrentResponses();
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        Dispose();
+        return new(PlacementOperation);
     }
 
     private void OnResponseRestoreRequested(object? sender, EventArgs args)

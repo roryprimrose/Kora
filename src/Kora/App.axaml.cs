@@ -678,9 +678,8 @@ public sealed partial class App : Avalonia.Application
         detailWindow?.Dispose();
         DetailPreferenceQuiescence = detailWindow?.JoinPreferenceReadsAsync() ?? Task.CompletedTask;
         detailWindow = null;
-        responseWindow?.Dispose();
         DetailPreferenceQuiescence = Task.WhenAll(DetailPreferenceQuiescence,
-            responseWindow?.PlacementOperation ?? Task.CompletedTask);
+            responseWindow?.DisposeAsync().AsTask() ?? Task.CompletedTask);
         speechCaptionWindow?.Dispose();
         speechCaptionWindow = null;
         responseWindow = null;

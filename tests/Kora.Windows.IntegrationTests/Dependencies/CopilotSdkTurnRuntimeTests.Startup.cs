@@ -277,6 +277,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Task? outstanding = null;
+        var readCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         fixture.Network.Respond = async (request, _) =>
         {
             if (request.Method == HttpMethod.Get)
@@ -288,6 +289,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests
         };
         fixture.Client.BeforeModels = token =>
         {
+            token.Register(() => readCancelled.TrySetResult());
             outstanding = ReadStartupAsync(fixture, "/models", token);
             return Task.CompletedTask;
         };
@@ -319,6 +321,9 @@ public sealed partial class CopilotSdkTurnRuntimeTests
             fixture.Runtime.IsQuiescent.Should().BeFalse();
             fixture.Client.Sent.Should().BeFalse();
             fixture.Client.Stops.Should().Be(0);
+            // Shutdown marks the turn closed before it cancels the read. Release the response only after
+            // cancellation so the read deterministically observes it, rather than racing the liveness recheck.
+            if (state is not "ready") { await readCancelled.Task.WaitAsync(Token); }
         }
         finally { release.TrySetResult(); }
         if (state is not "ready") { await Assert.ThrowsAnyAsync<OperationCanceledException>(() => outstanding!); }

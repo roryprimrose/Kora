@@ -19,6 +19,7 @@ namespace Kora.Windows.IntegrationTests;
 [Collection(nameof(HeadlessUiTestGroup))]
 public sealed class DetailReaderLayoutTests
 {
+    private static readonly string[] ChromeStatusNames = ["RendererStatus", "ConversationHostLabel"];
     [Theory]
     [InlineData("ProvenanceViewport", Key.Up)]
     [InlineData("ProvenanceViewport", Key.Down)]
@@ -30,7 +31,8 @@ public sealed class DetailReaderLayoutTests
         var source = string.Join("\n", Enumerable.Repeat(new string('a', 1000), 80));
         var content = new AdmittedDetailContent(new(new(Guid.NewGuid()), 1), DetailContentKind.PlainText,
             DetailContentOrigin.EmbeddedDocument, DetailSensitivity.Public,
-            string.Join(" ", Enumerable.Repeat("Long result title", 14)), "Exact source", source);
+            string.Join(" ", Enumerable.Repeat("Long result title", 14)),
+            string.Join(" ", Enumerable.Repeat("Exact immutable source", 11)), source);
         var state = new DetailViewerState(content);
         var result = new NativeDetailRenderer(NullLogger<NativeDetailRenderer>.Instance).Render(source, content.Kind);
         state.CompleteRender(state.Generation, result.SemanticText, result.Status, result.IsFallback);
@@ -51,6 +53,15 @@ public sealed class DetailReaderLayoutTests
             var position = window.Reader.CaptureReadingPosition();
             position.TextOffset.X.Should().Be(450);
             var chrome = Required<ScrollViewer>(window, chromeName);
+            // Long renderer and request status give both chrome panes real overflow for their keys.
+            foreach (var name in ChromeStatusNames)
+            {
+                var status = Required<TextBlock>(window, name);
+                status.Text = string.Join(" ", Enumerable.Repeat("Long status line", 120));
+                status.IsVisible = true;
+            }
+            window.UpdateLayout();
+            chrome.Extent.Height.Should().BeGreaterThan(chrome.Viewport.Height + 64, "the chrome must overflow to test its keys");
             chrome.Focus().Should().BeTrue();
             window.Reader.RestoreReadingPosition(position);
             chrome.Offset = new(0, 32);
@@ -149,7 +160,9 @@ public sealed class DetailReaderLayoutTests
             Required<Button>(window, "CopyAll").IsEffectivelyVisible.Should().Be(!finalized);
             RevealWithKeyboard(window, close, actions);
             AssertWithin(close, actions);
-            actions.Offset.Y.Should().BeGreaterThan(0, "bounded chrome scrolls instead of consuming the reading area");
+            (actions.Offset.Y > 0 || actions.Extent.Height <= actions.Viewport.Height).Should().BeTrue(
+                "bounded chrome scrolls instead of consuming the reading area");
+            actions.Bounds.Height.Should().BeLessThanOrEqualTo(actions.MaxHeight);
 
             var reader = Required<TextBox>(window, "ContentReader");
             Required<CheckBox>(window, "ReadingTextToggle").IsChecked = true;

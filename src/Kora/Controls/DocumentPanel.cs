@@ -119,6 +119,7 @@ internal sealed class DocumentPanel : Border
         {
             if (args.Property == BoundsProperty) { UpdateNarrow(); }
         };
+        BoundTitle(title);
     }
 
     internal event EventHandler? FindClosed;
@@ -139,6 +140,7 @@ internal sealed class DocumentPanel : Border
         ArgumentNullException.ThrowIfNull(replacement);
         heading.Children[heading.Children.IndexOf(title)] = replacement;
         replacement.VerticalAlignment = VerticalAlignment.Center;
+        BoundTitle(replacement);
         title = replacement;
     }
     internal WrapPanel StateLabels => stateLabels;
@@ -307,7 +309,7 @@ internal sealed class DocumentPanel : Border
         CloseGoToLine();
         findFocus = focus ?? findFocus;
         findBar.IsVisible = true;
-        return findFocus is null || FocusAfterLayout(findFocus);
+        return FocusAfterLayout(findFocus ?? findBar);
     }
 
     /// <summary>Shows the Find bar without moving focus, for example when a query is restored or typed by voice.</summary>
@@ -324,7 +326,7 @@ internal sealed class DocumentPanel : Border
         CloseFind();
         goToLineFocus = focus ?? goToLineFocus;
         goToLineBar.IsVisible = true;
-        return goToLineFocus is null || FocusAfterLayout(goToLineFocus);
+        return FocusAfterLayout(goToLineFocus ?? goToLineBar);
     }
 
     internal bool CloseFind()
@@ -448,7 +450,16 @@ internal sealed class DocumentPanel : Border
     private bool FocusAfterLayout(Control target)
     {
         if (TopLevel.GetTopLevel(this) is not null) { UpdateLayout(); }
-        return target.Focus();
+        return FocusFirst(target);
+    }
+
+    // A long title must not take the reading area: it keeps two lines, with the full text in its
+    // tooltip and accessible name. Owners bound their own subheader, because only they know whether it scrolls.
+    private static void BoundTitle(TextBlock block)
+    {
+        block.MaxLines = 2;
+        block.TextTrimming = TextTrimming.CharacterEllipsis;
+        block[!ToolTip.TipProperty] = block[!TextBlock.TextProperty];
     }
 
     private static bool FocusFirst(Control root)

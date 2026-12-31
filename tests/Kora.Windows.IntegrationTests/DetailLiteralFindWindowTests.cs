@@ -1,6 +1,8 @@
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -112,7 +114,10 @@ public sealed class DetailLiteralFindWindowTests
         HeadlessSession.SetActivation(owner, true);
         try
         {
-            Required<TextBox>(view, "SearchInput").Focus().Should().BeTrue();
+            view.DocumentPanel.FocusDocument().Should().BeTrue();
+            owner.KeyPress(Key.F, RawInputModifiers.Control, PhysicalKey.F, null);
+            owner.KeyRelease(Key.F, RawInputModifiers.Control, PhysicalKey.F, null);
+            Required<TextBox>(view, "SearchInput").IsFocused.Should().BeTrue("Ctrl+F opens Find and focuses it");
             await ClipboardLiteralFindWindowTests.SendFindVoice(native, "find text alpha");
             state.MatchStart.Should().Be(6);
             Required<NamedTextBlock>(view, "FindSpan").IsFocused.Should().BeTrue();
@@ -279,6 +284,10 @@ public sealed class DetailLiteralFindWindowTests
             query.Text.Should().BeEmpty();
             state.MatchStart.Should().Be(-1);
             window.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
+            window.IsVisible.Should().BeTrue("the first Escape closes only the open Find bar");
+            window.Reader.DocumentPanel.IsFindOpen.Should().BeFalse();
+            state.Content.Should().BeSameAs(content);
+            window.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
             window.IsVisible.Should().BeFalse();
             state.Content.Should().BeNull();
             state.HostText.Should().BeEmpty();
@@ -307,7 +316,9 @@ public sealed class DetailLiteralFindWindowTests
                 reader.IsEffectivelyVisible.Should().BeTrue();
                 reader.Text.Should().Be(content.Source);
                 reader.Bounds.Height.Should().BeGreaterThan(window.Bounds.Height / 2);
-                reader.Bounds.Bottom.Should().BeLessThanOrEqualTo(Required<ScrollViewer>(window, "ActionsViewport").Bounds.Top);
+                var actionsViewport = Required<ScrollViewer>(window, "ActionsViewport");
+                reader.TranslatePoint(new Point(0, reader.Bounds.Height), window)!.Value.Y.Should()
+                    .BeLessThanOrEqualTo(actionsViewport.TranslatePoint(default, window)!.Value.Y);
                 var chrome = string.Join("\n", window.GetVisualDescendants().OfType<TextBlock>()
                     .Where(block => block.IsEffectivelyVisible).Select(block => block.Text));
                 chrome.Should().Contain(content.Title).And.NotContain(content.Provenance).And.NotContain(content.Reference.ItemId.Value.ToString("D"))

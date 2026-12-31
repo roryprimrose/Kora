@@ -125,7 +125,9 @@ public sealed class NativeTableRowInspectionTests
                 var peer = ControlAutomationPeer.CreatePeerForElement(reader)!;
                 var inspect = FindButton(table, "Inspect focused row");
                 var back = FindButton(table, "Return to inspected cell");
-                window.FindControl<TextBox>("SearchInput")!.Focus().Should().BeTrue();
+                window.KeyPress(Key.F, RawInputModifiers.Control, PhysicalKey.F, null);
+                window.KeyRelease(Key.F, RawInputModifiers.Control, PhysicalKey.F, null);
+                window.FindControl<TextBox>("SearchInput")!.IsFocused.Should().BeTrue("Ctrl+F opens Find and focuses it");
                 if (retire) { admitted = false; }
                 else { window.FindControl<CheckBox>("SourceToggle")!.IsChecked = true; }
                 peer.GetName().Should().BeNullOrEmpty();

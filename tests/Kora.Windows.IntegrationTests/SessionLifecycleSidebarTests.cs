@@ -41,7 +41,7 @@ public sealed partial class SessionLifecycleSidebarTests
     public Task Conversation_permissions_expand_compact_Chat_once_and_close_without_revocation() =>
         HeadlessSession.RunAsync(async () =>
         {
-            await using var f = new Fixture(exactGrants: true);
+            await using var f = new Fixture(exactGrantRolesOnly: true);
             await f.Initialize();
             using var grants = f.BindPermissions();
             var session = f.Model.Sessions.Single(row => row.Authority.SessionId == f.Native.ExactLifecycleSession);
@@ -62,8 +62,8 @@ public sealed partial class SessionLifecycleSidebarTests
             var content = f.View.FindControl<ContentControl>("DetailsContent")!;
             var view = content.Content.Should().BeOfType<ExactGrantsView>().Which;
             var state = view.DataContext.Should().BeOfType<ExactGrantsViewModel>().Which;
-            if (state.Records.IsEmpty && state.HasNextPage) { await state.NextAsync(f.Native.Token); }
             state.Records.Should().ContainSingle().Which.Grant.Should().Be(f.Native.ExactLifecycleTarget);
+            state.HasNextPage.Should().BeFalse();
             await f.Click("ConversationPermissions");
             await grants.InventoryOperation;
             content.Content.Should().BeSameAs(view);
@@ -93,7 +93,7 @@ public sealed partial class SessionLifecycleSidebarTests
     public Task Conversation_permission_tabs_recheck_the_original_session_and_retire_when_done() =>
         HeadlessSession.RunAsync(async () =>
         {
-            await using var f = new Fixture(exactGrants: true);
+            await using var f = new Fixture(exactGrantRolesOnly: true);
             await f.Initialize();
             using var grants = f.BindPermissions();
             var session = f.Model.Sessions.Single(row => row.Authority.SessionId == f.Native.ExactLifecycleSession);
@@ -151,7 +151,7 @@ public sealed partial class SessionLifecycleSidebarTests
     public Task Conversation_reader_tabs_share_the_inventory_lifetime_and_ignore_late_publication() =>
         HeadlessSession.RunAsync(async () =>
         {
-            await using var f = new Fixture(exactGrants: true);
+            await using var f = new Fixture(exactGrantRolesOnly: true);
             await f.Initialize();
             using var grants = f.BindPermissions();
             await f.Select(f.Model.Sessions.Single(row => row.Authority.SessionId == f.Native.ExactLifecycleSession));
@@ -160,7 +160,6 @@ public sealed partial class SessionLifecycleSidebarTests
             var content = f.View.FindControl<ContentControl>("DetailsContent")!;
             var view = content.Content.Should().BeOfType<ExactGrantsView>().Which;
             var model = view.DataContext.Should().BeOfType<ExactGrantsViewModel>().Which;
-            if (model.Records.IsEmpty && model.HasNextPage) { await model.NextAsync(f.Native.Token); }
             var row = model.PermissionRows.Single();
             var publish = view.PresentConversationDocument!;
             publish(row, null, "Component").Should().BeTrue();
@@ -183,7 +182,7 @@ public sealed partial class SessionLifecycleSidebarTests
     public Task Manage_saved_permissions_leaves_Chat_for_the_persistent_inventory() =>
         HeadlessSession.RunAsync(async () =>
         {
-            await using var f = new Fixture(exactGrants: true);
+            await using var f = new Fixture(exactGrantRolesOnly: true);
             await f.Initialize();
             using var grants = f.BindPermissions();
             await f.Select(f.Target);
@@ -197,7 +196,6 @@ public sealed partial class SessionLifecycleSidebarTests
             f.View.DetailsVisible.Should().BeFalse();
             var saved = f.Window.PresentedHostedView.Should().BeOfType<ExactGrantsView>().Which;
             var model = saved.DataContext.Should().BeOfType<ExactGrantsViewModel>().Which;
-            if (model.Records.IsEmpty && model.HasNextPage) { await model.NextAsync(f.Native.Token); }
             model.Records.Should().ContainSingle().Which.Grant.Should().Be(f.Native.ExactPerpetual);
         });
 
@@ -1334,13 +1332,14 @@ public sealed partial class SessionLifecycleSidebarTests
         private readonly bool isolated;
         private readonly bool reopenedAccess;
         private readonly IWorkbenchPlacementPreferences? placementPreferences;
-        internal Fixture(bool isolated = false, IWorkbenchPlacementPreferences? placementPreferences = null, bool exactGrants = false,
+        internal Fixture(bool isolated = false, IWorkbenchPlacementPreferences? placementPreferences = null, bool exactGrantRolesOnly = false,
             bool reopenedAccess = false)
         {
             this.isolated = isolated;
             this.reopenedAccess = reopenedAccess;
             this.placementPreferences = placementPreferences;
-            Native = new(Path.GetFullPath("."), silentCaption: !exactGrants, exactGrants: exactGrants, interactionCheckpoint: Gate);
+            Native = new(Path.GetFullPath("."), silentCaption: !exactGrantRolesOnly, exactGrants: exactGrantRolesOnly,
+                interactionCheckpoint: Gate, exactGrantRolesOnly: exactGrantRolesOnly);
         }
 
         internal CommitGate Gate { get; } = new();

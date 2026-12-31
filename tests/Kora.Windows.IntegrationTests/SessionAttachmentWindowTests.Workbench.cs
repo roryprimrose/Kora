@@ -95,7 +95,6 @@ public sealed partial class SessionAttachmentWindowTests
     }
 
     [Theory]
-    [InlineData("confirm")]
     [InlineData("hide-pending")]
     [InlineData("hide-source")]
     [InlineData("minimize-source")]

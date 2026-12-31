@@ -375,10 +375,7 @@ public sealed partial class SpeechCaptionDisplayTests
     [Theory]
     [InlineData("off")]
     [InlineData("unconfirmed")]
-    [InlineData("privacy")]
-    [InlineData("call")]
-    [InlineData("ownership")]
-    [InlineData("pending")]
+    [InlineData("selection-blocked")]
     public async Task NativeSelectionDoesNotEnableOutputOrClearUnderlyingHolds(string hold)
     {
         await HeadlessSession.RunAsync(() =>

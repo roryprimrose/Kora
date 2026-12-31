@@ -582,13 +582,18 @@ establish hosted timing. Aim for 12-15 minutes end-to-end, but measure actual
 runner scheduling, artifact transfer, build and slowest-test time before claiming
 that target. More jobs cannot fix a test that stalls.
 
-The twelve-job layout is now packed from measured durations. Complete successful
+The twelve-job layout is now packed from measured durations. The current
+[durations](eng/windows-test-durations.json) come from complete successful
+[run 52772287524](https://github.com/roryprimrose/Kora/actions/runs/52772287524)
+(source `228725865b245ecea99e110dbab7daa3f2da0f75`, 11,518 cases); that run's
+reports reflect the layout packed from the previous durations. Historically,
+complete successful
 [run 45801316727](https://github.com/roryprimrose/Kora/actions/runs/45801316727)
 (source `3a0a1341316a5e0aad6ff7b2f7fb2e1fe73c1e01`, 10,351 cases) recorded 1,248
 seconds of serial work in the former catch-all `ui-platform` partition; its
-durations pack every partition except `native-ux` to about 640 seconds. Applied
+durations packed every partition except `native-ux` to about 640 seconds. Applied
 to the same layout, [run 45957457830](https://github.com/roryprimrose/Kora/actions/runs/45957457830)
-sums to at most 774 seconds per partition. These are estimates, not
+summed to at most 774 seconds per partition. These are estimates, not
 revised-source runtime evidence. Theory rows, per-test fixture lifecycle,
 headless/tracing isolation, native profiles and all twelve/five job identities
 remain unchanged ([runner](eng/Run-WindowsIntegrationTests.ps1),

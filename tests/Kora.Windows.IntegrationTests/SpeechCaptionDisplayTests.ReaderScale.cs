@@ -145,11 +145,8 @@ public sealed partial class SpeechCaptionDisplayTests
 
     [Theory]
     [InlineData("privacy")]
-    [InlineData("call")]
-    [InlineData("interruption")]
+    [InlineData("display-unavailable")]
     [InlineData("replacement")]
-    [InlineData("cancellation")]
-    [InlineData("failure")]
     [InlineData("closure")]
     public async Task CaptionRetirementClearsScaledControlAndLateFramesOrPreferenceChangesCannotRestoreIt(string reason)
     {

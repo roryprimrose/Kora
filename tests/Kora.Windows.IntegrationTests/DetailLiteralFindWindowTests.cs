@@ -446,8 +446,7 @@ public sealed class DetailLiteralFindWindowTests
     });
 
     [Theory]
-    [InlineData("private")]
-    [InlineData("source")]
+    [InlineData("admission-revoked")]
     [InlineData("replacement")]
     [InlineData("close")]
     [InlineData("query-select-all")]

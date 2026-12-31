@@ -2,6 +2,7 @@
 using Kora.Core.Artifacts;
 using Kora.Core.Auditing;
 using Kora.Core.Customizations;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using InstructionMutationAnswer = Kora.Application.Definitions.IInstructionMutationReview.Answer;
 
@@ -123,6 +124,19 @@ public sealed partial class CustomizationManagementService(ICustomizationStore s
             Require(current, admitted);
             return sources;
         }, token);
+
+    // The already-open editor may update its metadata without creating a write-capable control session.
+    internal async Task<IReadOnlyList<CustomizationSource>> ListObserved(Func<bool> presented, CancellationToken token)
+    {
+        var host = HostActivity.RequireCurrent();
+        if (host.Request.Origin != RequestOrigin.HostSystem || host.Request.InvocationId is not null)
+        { throw new InvalidOperationException("Passive inventory refresh requires a host-owned request."); }
+        bool Current() => presented() && host.Outcome == HostOperationOutcome.Unknown;
+        Require(Current, token);
+        var inventory = await store.List(token).ConfigureAwait(false);
+        Require(Current, token);
+        return inventory;
+    }
 
     public Task<CustomizationSource> Create(CustomizationKind kind, CustomizationScope scope, string name,
         Func<bool> eligible, CancellationToken token) =>

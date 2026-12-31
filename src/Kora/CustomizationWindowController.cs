@@ -78,6 +78,7 @@ internal sealed partial class CustomizationWindowController(
     {
 #pragma warning disable VSTHRD003 // Observes only the operation owned by this controller; no replacement is started.
         await active;
+        await liveObserved;
 #pragma warning restore VSTHRD003
     }
 
@@ -124,6 +125,7 @@ internal sealed partial class CustomizationWindowController(
     {
         var token = lifetime?.Token ?? throw new InvalidOperationException("The registered MCP source owner is unavailable.");
         bool Current() => admitted() && ReferenceEquals(window, opened) && Eligible();
+        SupersedeObservation();
         busy = true;
         try
         {
@@ -151,7 +153,7 @@ internal sealed partial class CustomizationWindowController(
             }
             return false;
         }
-        finally { busy = false; }
+        finally { busy = false; ScheduleLiveInventory(); }
     }
 
     internal void Bind()
@@ -161,7 +163,8 @@ internal sealed partial class CustomizationWindowController(
         main.PropertyChanged += OnMainChanged;
         management.UseChanged += OnUseChanged;
         catalogue.Changed += OnUseChanged;
-        if (mcpConfiguration is not null) { mcpConfiguration.Changed += RetireCapabilityMetadata; }
+        reload.DiskReloaded += OnDiskReloaded;
+        if (mcpConfiguration is not null) { mcpConfiguration.Changed += OnMcpMetadataChanged; }
         if (mcpSettings is not null) { mcpSettings.Changed += RetireCapabilityMetadata; mcpSettings.Changed += OnLocationsChanged; }
         main.BindCustomizationShutdown(PrepareClose);
         main.BindCustomizationVoice(RouteVoice);
@@ -183,6 +186,7 @@ internal sealed partial class CustomizationWindowController(
             if (presentWorkbench is not null) { presentWorkbench(window); }
             else { adapter!.Show(); }
             window.Owner.Activate();
+            ScheduleLiveInventory();
             PublishVoiceTarget();
             return;
         }
@@ -209,14 +213,13 @@ internal sealed partial class CustomizationWindowController(
         { if (change.Property == TextBox.TextProperty) { InputChanged(); } };
         window.NewName.PropertyChanged += (_, change) =>
         { if (change.Property == TextBox.TextProperty) { InputChanged(); } };
-        window.Destination.SelectionChanged += (_, _) => InputChanged();
         window.Kinds.SelectionChanged += (_, _) => InputChanged();
         window.PresentationLost += () =>
         {
             RetireVoiceTarget(); RetirePromptAuthoring(); selectedCancellation?.Cancel();
             if (window?.IsNativePresented != true) { CancelMcpAccess(); }
         };
-        window.Activated += (_, _) => PublishVoiceTarget();
+        window.Activated += (_, _) => { ScheduleLiveInventory(); PublishVoiceTarget(); };
         // Activated can precede IsActive; also observe the committed foreground state.
         window.Closing += OnClosing;
         window.Closed += (_, _) => ClearWindow();
@@ -280,6 +283,7 @@ internal sealed partial class CustomizationWindowController(
     private async Task Run(string action)
     {
         if (window is not { } opened || lifetime is null) { return; }
+        SupersedeObservation();
         busy = true;
         var token = lifetime.Token;
         var call = main.CallPolicyRevision;
@@ -294,8 +298,7 @@ internal sealed partial class CustomizationWindowController(
         try
         {
             if (!Current()) { throw new InvalidOperationException("Customization privacy, host or call admission changed."); }
-            using var activity = HostActivity.BeginOperation(Kora.Core.Diagnostics.HostActivityLayer.Desktop,
-                Kora.Core.Diagnostics.HostOperation.Request, HostActivity.Current?.Request.Origin ?? RequestOrigin.LocalUi);
+            using var activity = HostActivity.BeginOperation(HostActivityLayer.Desktop, HostOperation.Request, HostActivity.Current?.Request.Origin ?? RequestOrigin.LocalUi);
             if (action is "Command" && pendingCommand?.Operation is "Refine" && activity.Request.Origin == RequestOrigin.ActivatedVoice)
             {
                 originalInput = pendingCommand.ReviewContinuation
@@ -373,7 +376,10 @@ internal sealed partial class CustomizationWindowController(
             or InvalidOperationException or ArgumentException or NotSupportedException)
         {
             CustomizationFailed(logger, exception.GetType().Name);
-            if (action is "Refresh") { sourcesLoaded = false; }
+            if (action is "Refresh")
+            {
+                if (ReferenceEquals(window, opened)) { sourcesLoaded = false; ClearCapabilityMetadata(); }
+            }
             else if (ReferenceEquals(window, opened)) { opened.Status.Text = "The customization operation did not finish. Its result may be uncertain. Inspect the current item and any destination before a fresh review; no completion or undo is confirmed."; }
             else { main.ReportHostInteractionFailure("The customization operation did not finish. Its result may be uncertain. Inspect the item and any destination before a fresh review; no completion or undo is confirmed."); }
         }
@@ -383,7 +389,7 @@ internal sealed partial class CustomizationWindowController(
             spokenReviewLifetime?.Dispose();
             spokenReviewLifetime = null;
             writeAnswer = null;
-            busy = false; voiceRequest = null; PublishVoiceTarget();
+            busy = false; voiceRequest = null; PublishVoiceTarget(); ScheduleLiveInventory();
         }
     }
 
@@ -412,7 +418,7 @@ internal sealed partial class CustomizationWindowController(
     private void PublishVoiceTarget()
     {
         if (busy || window is not { IsActive: true, IsNativePresented: true } opened || source is null || !Eligible()
-            || source.Kind == CustomizationKind.McpServer) { return; }
+            || ReferenceEquals(source, staleSelection) || source.Kind == CustomizationKind.McpServer) { return; }
         if (voiceTarget is { IsCurrent: true }) { return; }
         var input = main.CaptureCustomizationVoiceEligibility();
         var owner = ownerRevision;
@@ -557,8 +563,10 @@ internal sealed partial class CustomizationWindowController(
     // Adding, editing or removing a location lists the items again; other configuration changes keep the listing.
     private void OnLocationsChanged(object? sender, EventArgs args) => Dispatcher.UIThread.Post(() =>
     {
-        if (window is null || busy || disposed || string.Equals(LocationsSignature(), listedLocations, StringComparison.Ordinal)) { return; }
-        Start("Refresh");
+        if (window is null || disposed || string.Equals(LocationsSignature(), listedLocations, StringComparison.Ordinal)) { return; }
+        Interlocked.Increment(ref liveInventoryRevision);
+        liveInventoryPending = true;
+        ScheduleLiveInventory();
     });
 
     private string? LocationsSignature()
@@ -574,6 +582,7 @@ internal sealed partial class CustomizationWindowController(
         skillAdaptation = null;
         adaptationCatalogue = null;
         adaptationUnconfirmed = false;
+        staleSelection = null;
         if (!ReferenceEquals(source, selected)) { ClearRestore(); }
         source = selected;
         ownedBaseline = null;
@@ -631,7 +640,7 @@ internal sealed partial class CustomizationWindowController(
         var opened = window!;
         var name = opened.NewName.Text?.Trim() ?? string.Empty;
         if (name.Length == 0)
-        { throw new InvalidDataException($"Choose a new lowercase artifact ID and destination, then select Add. You can discuss its behavior with {AssistantNameDisplay.Current.Name} before saving."); }
+        { throw new InvalidDataException($"Enter an ID for the new item, using lowercase letters, numbers and hyphens, then choose Create. You can discuss its behavior with {AssistantNameDisplay.Current.Name} before saving."); }
         if (opened.Kind == CustomizationKind.Agent && scope == CustomizationScope.Kora && addOwnedAgent is not null)
         {
             var channel = main.CaptureInstructionRefinementEligibility();
@@ -966,7 +975,7 @@ internal sealed partial class CustomizationWindowController(
     private void RequireOptionalItem()
     {
         if (source is { IsRequiredInstruction: true })
-        { throw new InvalidOperationException("This built-in instruction is always on and read-only. Choose Add to create a separate instruction."); }
+        { throw new InvalidOperationException("This built-in instruction is always on and read-only. To make your own instruction, choose + next to Kora or User."); }
     }
 
     private async Task Copy(Func<bool> current, CancellationToken token)
@@ -1110,7 +1119,7 @@ internal sealed partial class CustomizationWindowController(
             window.Request.Text = command.Text;
             if (command.Name is not null && await LeaveDraft(current, token))
             { await Create(command.Kind == CustomizationKind.McpServer ? CustomizationScope.Kora : window.Scope, current, token); }
-            else { window.Status.Text = $"Choose the new artifact ID and Kora/User destination, then Add. Describe its behavior in Ask {AssistantNameDisplay.Current.Name} before saving."; }
+            else { window.Status.Text = $"Choose + next to Kora or User, enter an ID for the new item, then choose Create. Describe its behavior in Ask {AssistantNameDisplay.Current.Name} before saving."; }
             return;
         }
         var matches = sources.Where(item => item.Kind == command.Kind
@@ -1124,12 +1133,19 @@ internal sealed partial class CustomizationWindowController(
         if (command.Operation is "Disable" or "Enable") { await ChangeUse(command.Operation is "Disable", current, token); }
     }
 
+    // Use and catalogue changes can come from settings, owned saves or disk, so list again rather than trust the cached inventory.
     private void OnUseChanged(object? sender, EventArgs args)
     {
         Interlocked.Increment(ref promptAuthoringRevision);
         RetireCapabilityMetadata(sender, args);
+        Interlocked.Increment(ref liveInventoryRevision);
         Dispatcher.UIThread.Post(() =>
-        { if (window is not null) { selectedCancellation?.Cancel(); RetireVoiceTarget(); RenderSources(); PublishVoiceTarget(); } });
+        {
+            if (window is null || disposed) { return; }
+            selectedCancellation?.Cancel(); RetireVoiceTarget(); RenderSources(); PublishVoiceTarget();
+            liveInventoryPending = true;
+            ScheduleLiveInventory();
+        });
     }
     private void OnMainChanged(object? sender, PropertyChangedEventArgs args)
     {
@@ -1209,6 +1225,7 @@ internal sealed partial class CustomizationWindowController(
         var retired = lifetime; lifetime = null;
         var retiredWindow = window;
         window = null; source = null; baseline = null; deletionRecoverySource = null; skillAdaptation = null; adaptationCatalogue = null;
+        staleSelection = null; liveInventoryPending = false; liveObservation?.Cancel(); liveObservation = null;
         ClearOwnedState();
         draft = []; selectedFile = null; sources = []; sourcesLoaded = false; bundled.Clear();
         externalInventories.Clear(); displayedServers.Clear();
@@ -1242,7 +1259,8 @@ internal sealed partial class CustomizationWindowController(
         management.UseChanged -= OnUseChanged; main.BindCustomizationShutdown(null);
         main.BindCustomizationVoice(null);
         catalogue.Changed -= OnUseChanged;
-        if (mcpConfiguration is not null) { mcpConfiguration.Changed -= RetireCapabilityMetadata; }
+        reload.DiskReloaded -= OnDiskReloaded;
+        if (mcpConfiguration is not null) { mcpConfiguration.Changed -= OnMcpMetadataChanged; }
         if (mcpSettings is not null) { mcpSettings.Changed -= RetireCapabilityMetadata; mcpSettings.Changed -= OnLocationsChanged; }
         OnPrivacyClosed(this, EventArgs.Empty);
     }

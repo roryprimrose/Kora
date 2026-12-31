@@ -21,8 +21,9 @@
           <DataTemplate>
             <Border Classes="source-row">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <!-- One line per location; narrow windows shorten middle folders and the tooltip shows the full path. -->
                 <TextBlock Text="{Binding Path}" VerticalAlignment="Center"
-                    TextWrapping="Wrap" ToolTip.Tip="{Binding Path}" />
+                    TextWrapping="NoWrap" TextTrimming="PathSegmentEllipsis" ToolTip.Tip="{Binding Path}" />
                 <StackPanel Grid.Column="1" Classes="row-actions" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center"
                     IsEnabled="{Binding $parent[ItemsControl].DataContext.CanEditArtifactDirectories}">
                   <Button Classes="compact-action" Command="{Binding EditCommand}"
@@ -40,7 +41,7 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
-      <Button Classes="primary"
+      <Button
           Content="{Binding ArtifactPathKind, StringFormat='Add {0}'}"
           Command="{Binding AddArtifactDirectoryCommand}" />
       <controls:NamedTextBlock

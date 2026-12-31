@@ -98,7 +98,30 @@ running them. Never paste secrets into chat or command arguments.
 
 Optional items have a switch on the right; see [disable or enable Kora use](#disable-or-enable-kora-use).
 An item that can't be used shows the reason instead of a switch. Select the item
-itself to inspect it in the editor.
+itself to open it beside the list.
+
+### Read or edit the selected item
+
+The selected item opens in the same document panel as conversation Details.
+
+- The top line shows the item's name, its state and its main action. Other
+  actions are in **…**. Actions you can't use right now aren't shown.
+- A read-only item says why on one line. Where Kora can make an editable copy,
+  **Create Kora adaptation** is shown next to it.
+- An item with several files shows a tab for each file. For an item you can
+  edit, use the tab menu or **…** to **Add file**, **Rename file** or **Remove
+  file**. An item with one file has no tabs.
+- Press Ctrl+F to find text; the Find bar opens at the top right. Press Ctrl+G
+  to go to a line. Press Esc to close either.
+- **Save** and the file size appear only while you're editing.
+- When a review or recovery must happen first, it appears as a banner above the
+  text. Other reviews are in **…**.
+- For an item you can edit, **Ask Kora** is a one-line box at the bottom that
+  grows as you type. It isn't shown for read-only items.
+- Choose the panel button in the title bar to show or hide **Details** for the
+  selected item: where it comes from, its registration, its reviews and Ask Kora.
+- In a narrow window the list collapses and Details replaces the document.
+  Press F6 to move between panes.
 
 Below the list, **Locations** shows the folders (or, for **MCP Servers**, the
 configuration files) Kora searches for the selected type. Long paths wrap so you
@@ -308,7 +331,7 @@ This bounded original editor adds no agent/skill/prompt/package writer, filesyst
 ### Complete draft review
 
 Edit the source directly. Skills can also **Add file**, **Rename file**, and
-**Remove file**, including bounded relative components such as
+**Remove file** from the file tab menu or **…**, including bounded relative components such as
 `references\notes.md`. The primary file cannot be removed or renamed.
 Standalone instructions, agents, prompts and selected MCP entries have one
 editable source. MCP edits preserve unrelated entries and configuration bytes.
@@ -483,6 +506,13 @@ Switches are saved on this device. They don't change the files or another applic
 Open a saved item's **More actions** menu and choose **Saved permissions**. For an MCP tool,
 select the tool and choose **Saved permissions**. Removing a permission doesn't turn the item off.
 See [Permission grants](settings.md#permission-grants) for what each permission covers.
+
+Customizations updates the list and search counts when supported files are
+added, changed or removed in locations Kora already checks. You don't need to
+choose Refresh. Built-in items change only when Kora is updated.
+Kora keeps the text in an open editor. If the saved file changes, compare with
+the saved version where available, or select the item again to reopen it.
+Changing a file doesn't run it, connect to an MCP server or grant permission.
 
 If an item's file changes outside Kora after you turned it on or saved it in
 Kora, the list shows **Changed outside Kora** under its name. The item is still

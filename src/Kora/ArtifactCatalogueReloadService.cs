@@ -28,11 +28,15 @@ internal sealed partial class ArtifactCatalogueReloadService : IDisposable
     private readonly ArtifactUsePreferences? use;
     private readonly Lock gate = new();
     private readonly List<FileSystemWatcher> watchers = [];
+    private readonly HashSet<string> changedPaths = new(StringComparer.OrdinalIgnoreCase);
     private Timer? timer;
     private ArtifactDirectorySettings? watchedSettings;
     private bool watchersNeedRefresh;
     private bool sourcesNeedRetirement;
+    private bool changesUncertain;
     private bool disposed;
+
+    internal event EventHandler<DiskChanges>? DiskReloaded;
 
     internal ArtifactCatalogueReloadService(
         ArtifactCatalogue catalogue,
@@ -129,6 +133,7 @@ internal sealed partial class ArtifactCatalogueReloadService : IDisposable
                     RetireRemovedRoot(target, args.FullPath, isDirectory);
                 }
                 watchersNeedRefresh |= isDirectory;
+                RecordChange(args.FullPath);
                 ScheduleReload();
             }
         }
@@ -148,6 +153,8 @@ internal sealed partial class ArtifactCatalogueReloadService : IDisposable
             {
                 RetireRemovedRoot(target, args.OldFullPath, isDirectory);
                 watchersNeedRefresh |= isDirectory;
+                RecordChange(args.OldFullPath);
+                if (AffectsTarget(target, args.FullPath, isDirectory)) { RecordChange(args.FullPath); }
                 ScheduleReload();
             }
         }
@@ -155,9 +162,18 @@ internal sealed partial class ArtifactCatalogueReloadService : IDisposable
 
     private void ScheduleReload() => timer!.Change(DebounceDelay, Timeout.InfiniteTimeSpan);
 
+    private void RecordChange(string path)
+    {
+        if (changesUncertain) { return; }
+        changedPaths.Add(path);
+        if (changedPaths.Count <= 512) { return; }
+        changedPaths.Clear();
+        changesUncertain = true;
+    }
+
     private void RetireRemovedRoot(WatchTarget target, string removedPath, bool isDirectory)
     {
-        sourcesNeedRetirement |= !target.IsFile && isDirectory
+        sourcesNeedRetirement |= !target.IsFile && !target.InventoryOnly && isDirectory
             && AffectsTarget(target with { MembershipOnly = true }, removedPath, isDirectory: true);
     }
 
@@ -214,7 +230,19 @@ internal sealed partial class ArtifactCatalogueReloadService : IDisposable
         return true;
     }
 
-    private void Reload(object? state) => ReloadNow();
+    private void Reload(object? state)
+    {
+        DiskChanges changes;
+        lock (gate)
+        {
+            if (disposed) { return; }
+            changes = new(changedPaths.ToArray(), changesUncertain);
+            changedPaths.Clear();
+            changesUncertain = false;
+        }
+        _ = ReloadNow();
+        DiskReloaded?.Invoke(this, changes);
+    }
 
     internal Task<bool> IsCurrentAsync(ArtifactDefinition selected, Func<bool> eligible, CancellationToken token) =>
         Task.Run(() =>
@@ -310,6 +338,9 @@ internal sealed partial class ArtifactCatalogueReloadService : IDisposable
                 root.Path, IsFile: false, root.Patterns, root.MaximumDepth, root.WatchAllFiles))
             .Concat(mcpConfiguration.SourceFiles.Select(path =>
                 new WatchTarget(path, IsFile: true, [], MaximumDepth: 0, WatchAllFiles: false)))
+            .Concat(WindowsCustomizationStore.McpEditorProfileRoots(profileRoamingRoot)
+                .Select(path => new WatchTarget(path, IsFile: false, ["mcp.json"], MaximumDepth: 1, WatchAllFiles: false,
+                    InventoryOnly: true)))
             .Distinct()
             .ToArray();
         foreach (var target in targets)
@@ -429,6 +460,8 @@ internal sealed partial class ArtifactCatalogueReloadService : IDisposable
             if (disposed) { return; }
             var exception = args.GetException();
             ArtifactWatcherFailed(logger, exception.GetType().Name);
+            changesUncertain = true;
+            changedPaths.Clear();
             HoldOwnedInstructions();
             catalogue.ReportReloadFailure(exception);
             try
@@ -446,6 +479,19 @@ internal sealed partial class ArtifactCatalogueReloadService : IDisposable
                 catalogue.ReportReloadFailure(failure);
             }
         }
+    }
+
+    internal sealed record DiskChanges(IReadOnlyList<string> Paths, bool Uncertain)
+    {
+        internal bool Affects(string location, bool package) => Uncertain || Paths.Any(path =>
+            string.Equals(path, location, StringComparison.OrdinalIgnoreCase)
+            || IsDescendant(Path.GetRelativePath(path, location))
+            || package && Path.GetDirectoryName(location) is { } directory
+                && IsDescendant(Path.GetRelativePath(directory, path)));
+
+        private static bool IsDescendant(string relative) => !Path.IsPathRooted(relative)
+            && relative is not ("." or "..")
+            && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
     }
 
     public void Dispose()
@@ -480,7 +526,8 @@ internal sealed partial class ArtifactCatalogueReloadService : IDisposable
         IReadOnlyList<string> Patterns,
         int MaximumDepth,
         bool WatchAllFiles,
-        bool MembershipOnly = false);
+        bool MembershipOnly = false,
+        bool InventoryOnly = false);
 
     private WindowsDiskArtifactDiscovery Discovery(ArtifactDirectorySettings settings) =>
         new(paths, settings, ownedInstructions, profileRoamingRoot, ownedPrompts);

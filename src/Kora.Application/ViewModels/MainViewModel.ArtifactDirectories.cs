@@ -4,7 +4,6 @@ using Kora.Application.Infrastructure;
 using Kora.Core;
 using Kora.Core.Artifacts;
 using Kora.Core.Configuration;
-using Kora.Core.Context;
 
 namespace Kora.Application.ViewModels;
 
@@ -13,8 +12,7 @@ public sealed partial class MainViewModel
     private readonly ArtifactDirectoryConfigurationService? artifactDirectoryConfiguration;
     private readonly McpServerConfigurationService? mcpServerConfiguration;
     private IReadOnlyList<string> additionalArtifactDirectories = [];
-    private IUserFolderPicker? artifactFolderPicker;
-    private IUserFilePicker? artifactFilePicker;
+    private IContentLocationPicker? artifactLocationPicker;
     private IReadOnlyList<ArtifactSourceRow> artifactSourceRows = [];
     private ArtifactSourceKind selectedArtifactDirectoryKind = ArtifactSourceKind.Skill;
     private bool artifactDirectoryControlActive;
@@ -62,10 +60,9 @@ public sealed partial class MainViewModel
     public AsyncCommand AddArtifactDirectoryCommand { get; }
 
     // Locations are chosen with the Windows folder (or, for MCP, file) picker, which returns only existing paths.
-    public void BindArtifactLocationPickers(IUserFolderPicker folders, IUserFilePicker files)
+    public void BindArtifactLocationPicker(IContentLocationPicker picker)
     {
-        artifactFolderPicker = folders;
-        artifactFilePicker = files;
+        artifactLocationPicker = picker;
         NotifyArtifactDirectoryControlChanged();
     }
 
@@ -104,8 +101,7 @@ public sealed partial class MainViewModel
         private set => SetProperty(ref artifactSourceRows, value);
     }
 
-    public bool CanEditArtifactDirectories => CanChangeArtifactDirectories
-        && (IsMcpConfigurationSelected ? artifactFilePicker is not null : artifactFolderPicker is not null);
+    public bool CanEditArtifactDirectories => CanChangeArtifactDirectories && artifactLocationPicker is not null;
 
     public bool CanChangeArtifactDirectories =>
         artifactDirectoryConfiguration is not null
@@ -162,7 +158,8 @@ public sealed partial class MainViewModel
             CreateSettingCommand(() => PickArtifactLocationAsync(path)),
             CreateSettingCommand(() => RemoveArtifactDirectoryAsync(path)))).ToArray();
 
-    // A null path adds the chosen location; a path replaces that row with it. Cancelling the picker changes nothing.
+    // A null path adds the chosen location; a path replaces that row with it and is where the picker starts.
+    // Cancelling the picker changes nothing.
     private async Task PickArtifactLocationAsync(string? replacing)
     {
         if (!CanEditArtifactDirectories) { return; }
@@ -173,8 +170,8 @@ public sealed partial class MainViewModel
         try
         {
             picked = IsMcpConfigurationSelected
-                ? await artifactFilePicker!.SelectAsync(CancellationToken.None)
-                : await artifactFolderPicker!.SelectFolderAsync(CancellationToken.None);
+                ? await artifactLocationPicker!.SelectFileAsync(replacing, CancellationToken.None)
+                : await artifactLocationPicker!.SelectFolderAsync(replacing, CancellationToken.None);
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException
             or InvalidOperationException or UnauthorizedAccessException)

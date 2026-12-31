@@ -11,7 +11,7 @@ using Kora.Core.KnowledgeSources;
 namespace Kora.Application.UnitTests.KnowledgeSources;
 
 [Collection("Host tracing")]
-public sealed class KnowledgeSourceManagerTests : IDisposable
+public sealed partial class KnowledgeSourceManagerTests : IDisposable
 {
     private readonly ActivityListener listener = new()
     {
@@ -707,6 +707,7 @@ public sealed class KnowledgeSourceManagerTests : IDisposable
         internal int ThrowValidationAt;
         internal int ThrowAuditAt;
         internal bool ThrowInspect;
+        internal Exception? InspectionFailure;
         internal bool ThrowRead;
         internal bool ThrowPublish;
         internal bool Disposed;
@@ -716,6 +717,7 @@ public sealed class KnowledgeSourceManagerTests : IDisposable
         internal bool Disabled;
         internal bool Removed;
         internal Action? AfterInspect;
+        internal Action? OnInspect;
         internal Action? AfterRead;
         internal Action? AfterPublish;
         internal Action? AfterReadStore;
@@ -741,8 +743,10 @@ public sealed class KnowledgeSourceManagerTests : IDisposable
         {
             Inspections++;
             LastInspectedScope = scope;
+            OnInspect?.Invoke();
             if (InspectWait is not null) { await InspectWait; }
             if (ThrowInspect) { throw new IOException("Synthetic inaccessible source."); }
+            if (InspectionFailure is { } failure) { throw failure; }
             AfterInspect?.Invoke();
             return this;
         }
@@ -772,22 +776,33 @@ public sealed class KnowledgeSourceManagerTests : IDisposable
             AfterList?.Invoke();
             return Task.FromResult(Listed ?? (IReadOnlyList<KnowledgeSource>)[Source()]);
         }
-        public Task<KnowledgeSource> BeginRefreshAsync(KnowledgeSource exact, CancellationToken cancellationToken)
+        public Task<KnowledgeSource> BeginRefreshAsync(KnowledgeSource exact, CancellationToken cancellationToken, bool automatic = false)
         {
             RefreshStarted = true;
             RefreshWasCancellable = cancellationToken.CanBeCanceled;
-            return Task.FromResult(RefreshResult ?? exact with { State = KnowledgeSourceState.Unavailable, Version = exact.Version + 1 });
+            var next = RefreshResult ?? exact with
+            {
+                State = automatic ? KnowledgeSourceState.AutomaticRefreshPending : KnowledgeSourceState.Unavailable,
+                Version = exact.Version + 1,
+            };
+            if (automatic && Listed is { } listed) { Listed = listed.Select(item => item.Id == exact.Id ? next : item).ToArray(); }
+            return Task.FromResult(next);
         }
         public Task<KnowledgeSource> PublishAsync(KnowledgeSource? expected, string name, KnowledgeSourceRevision snapshot,
-            IReadOnlyList<ReadOnlyMemory<byte>> originalBytes, CancellationToken cancellationToken)
+            IReadOnlyList<ReadOnlyMemory<byte>> originalBytes, CancellationToken cancellationToken, Action? checkAutomaticAdmission = null)
         {
+            checkAutomaticAdmission?.Invoke();
             if (ThrowPublish) { throw new IOException("Synthetic failed publication."); }
             ExpectedAtPublish = expected;
             Published = snapshot;
             BytesAtPublish = originalBytes[0].ToArray();
             AfterPublish?.Invoke();
-            return Task.FromResult(new KnowledgeSource(snapshot.Review.SourceId, 1, name, snapshot.Review.Metadata,
-                KnowledgeSourceState.Enabled, Time.GetUtcNow(), 100));
+            var result = new KnowledgeSource(snapshot.Review.SourceId,
+                expected?.State == KnowledgeSourceState.AutomaticRefreshPending ? expected.Version + 1 : 1, name,
+                snapshot.Review.Metadata, KnowledgeSourceState.Enabled, Time.GetUtcNow(), 100);
+            if (expected?.State == KnowledgeSourceState.AutomaticRefreshPending && Listed is { } listed)
+            { Listed = listed.Select(item => item.Id == result.Id ? result : item).ToArray(); }
+            return Task.FromResult(result);
         }
         public Task<KnowledgeSourceRevision> ReadAsync(KnowledgeSource exact, CancellationToken cancellationToken)
         {

@@ -187,8 +187,7 @@ public sealed partial class CustomizationWindowTests
             await host.SetSwitch("example", true);
             host.IsUsable(kind, "example").Should().BeTrue("switching it on again needs no other review");
 
-            window.NewName.Text = "copy";
-            ChooseItemAction(window, "Save as copy");
+            SaveCopyAs(window, "copy");
             await host.Controller.WaitForOperation();
             window.View.ShownSource!.Name.Should().Be("copy");
             File.Exists(OwnedHost.PathOf(f, kind, "copy")).Should().BeFalse("a copy is a new draft until it is saved");

@@ -82,6 +82,7 @@ public sealed partial class ResponseWindow
         view.IsVisible = true;
         ActiveActivity = activity;
         sessionPresentationEpoch++;
+        TrackHostedDetails(view);
         UpdateActivityNavigation();
     }
 
@@ -105,6 +106,7 @@ public sealed partial class ResponseWindow
             if (ReferenceEquals(HostedViewContent.Content, previous)) { HostedViewContent.Content = null; }
         }
         PresentedHostedView = null;
+        TrackHostedDetails(null);
         HostedViewContent.IsVisible = false;
         ActiveActivity = WorkbenchActivity.Sessions;
         UpdateActivityNavigation();

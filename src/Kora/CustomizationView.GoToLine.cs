@@ -25,11 +25,11 @@ internal sealed partial class CustomizationView
     private bool lineGesture;
     private long lineEpoch;
 
-    internal bool IsGoToLineOpen => linePane.IsVisible;
+    internal bool IsGoToLineOpen => linePane.IsVisible && documentPanel.IsGoToLineOpen;
 
     internal void BindGoToLine(Func<Func<bool>?> capture) => captureLineSource = capture;
 
-    private void AddGoToLine(Panel header)
+    private void AddGoToLine()
     {
         AutomationProperties.SetName(GoToLineButton, "Go to a line in this file (Ctrl+G)");
         AutomationProperties.SetName(LineInput, "Line number to go to");
@@ -44,7 +44,6 @@ internal sealed partial class CustomizationView
         linePane.Children.Add(LineGo);
         linePane.Children.Add(LineCancel);
         linePane.Children.Add(LineStatus);
-        header.Children.Add(linePane);
         GoToLineButton.Click += (_, _) => BeginGoToLine();
         LineCancel.Click += (_, _) => CancelGoToLine();
         AddHandler(KeyDownEvent, (_, key) =>
@@ -52,7 +51,7 @@ internal sealed partial class CustomizationView
             if (key.Key == Key.G && key.KeyModifiers == KeyModifiers.Control && Editor.IsVisible)
             { key.Handled = true; BeginGoToLine(); }
             else if (linePane.IsVisible && key.Key == Key.Escape)
-            { key.Handled = true; CancelGoToLine(); }
+            { key.Handled = true; CancelGoToLine(); Editor.Focus(); }
         }, RoutingStrategies.Tunnel);
         Editor.PropertyChanged += (_, change) =>
         {
@@ -96,6 +95,8 @@ internal sealed partial class CustomizationView
             linePane.Children.Insert(1, go);
             LineGo = go;
             linePane.IsVisible = true;
+            if (!documentPanel.OpenGoToLine())
+            { CancelGoToLine(); Status.Text = "Go to line isn't available right now. Select an item to move around its file."; return; }
             UpdateLayout();
             if (!Current() || !LineInput.Focus() || !LineInput.IsFocused || !Current())
             { InvalidateGoToLine(); Status.Text = "Couldn't move to the line number box. Try Go to line again."; }
@@ -151,6 +152,7 @@ internal sealed partial class CustomizationView
     private void CancelGoToLine()
     {
         linePane.IsVisible = false;
+        documentPanel.CloseGoToLine();
         InvalidateGoToLine();
     }
 }

@@ -32,16 +32,18 @@ public sealed partial class SettingsView
     private KnowledgeSourcesView OpenKnowledgeSources()
     {
         if (knowledgeSources is not null) { return knowledgeSources; }
-        var limitsPreferences = new LocalKnowledgeSourceCaptureLimitsPreferences(App.Services.GetRequiredService<IApplicationDataPaths>());
-        var store = new WindowsKnowledgeSourceStore(App.Services.GetRequiredService<IApplicationDataPaths>(), limitsPreferences);
-        var manager = new KnowledgeSourceManager(App.Services.GetRequiredService<IKnowledgeSourceInspector>(),
-            store, App.Services.GetRequiredService<ISecurityAuditLog>(), TimeProvider.System, limitsPreferences);
+        var paths = App.Services.GetRequiredService<IApplicationDataPaths>();
+        var limitsPreferences = App.Services.GetRequiredService<IKnowledgeSourceCaptureLimitsPreferences>();
+        var store = App.Services.GetRequiredService<WindowsKnowledgeSourceStore>();
+        var manager = App.NewKnowledgeSourceManager();
         var limits = new KnowledgeSourceCaptureLimitsConfigurationService(store, limitsPreferences,
             App.Services.GetRequiredService<ISecurityAuditLog>(), TimeProvider.System,
             App.Services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<KnowledgeSourceCaptureLimitsConfigurationService>>());
         var workflow = ActivatorUtilities.CreateInstance<KnowledgeSourceAnswerWorkflow>(App.Services, manager);
-        var window = owner is ResponseWindow ? new KnowledgeSourcesView(owner, model, manager, answers: workflow, captureLimits: limits)
-            : new KnowledgeSourcesWindow(model, manager, answers: workflow, captureLimits: limits).View;
+        var window = owner is ResponseWindow ? new KnowledgeSourcesView(owner, model, manager, answers: workflow,
+            captureLimits: limits, dataPaths: paths, refreshIssue: App.KnowledgeSourceIssue)
+            : new KnowledgeSourcesWindow(model, manager, answers: workflow, captureLimits: limits, dataPaths: paths,
+                refreshIssue: App.KnowledgeSourceIssue).View;
         knowledgeSources = window;
         window.Closed += (_, _) => knowledgeSources = null;
         if (owner is ResponseWindow) { window.Show(); }

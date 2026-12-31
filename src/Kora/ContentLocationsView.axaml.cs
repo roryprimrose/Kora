@@ -10,6 +10,6 @@ internal sealed partial class ContentLocationsView : UserControl
     {
         InitializeComponent();
         var picker = new ContentLocationPicker(this);
-        DataContextChanged += (_, _) => (DataContext as MainViewModel)?.BindArtifactLocationPickers(picker, picker);
+        DataContextChanged += (_, _) => (DataContext as MainViewModel)?.BindArtifactLocationPicker(picker);
     }
 }

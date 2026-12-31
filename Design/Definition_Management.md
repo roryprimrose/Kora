@@ -395,7 +395,9 @@ Use artifact-type navigation at the left in the order **Instructions**, **Skills
 **Agents**, **MCP Servers**, then **Prompts**, with Instructions initially selected.
 An explicit artifact-type command selects its requested category.
 Use a searchable catalogue in the middle,
-and a selected-artifact viewer/editor at the right. Group each type into
+and a selected-artifact viewer/editor at the right. The viewer/editor is the
+[shared document panel](UI_Workspace_And_Windows.md#shared-document-panel---2026-12-31)
+also used by session Details. Group each type into
 **Built-in**, **Kora** and **User**, in that order, including empty groups.
 Kora means Kora-owned roaming profile definitions; User means explicitly
 identified supported Copilot/VS Code personal-profile locations, not the
@@ -1069,6 +1071,13 @@ new copy. Never overwrite the draft, auto-merge, or save over external edits.
 The same conflict and resolution are addressable by voice.
 Passive refresh does not steal focus, speak unsolicited private file contents,
 or count as user activity/approval.
+The Customizations host observes each completed debounced disk reload, including
+reloads that leave the invocation catalogue unchanged. It re-lists current
+metadata and MCP server summaries only in the same admitted private
+presentation, preserving the search, and retires affected editor voice targets.
+An open editor keeps its base and buffer and shows a notice when the selected
+file may have changed or is no longer listed. The existing selection, read
+consent, comparison and optimistic conflict checks still govern recovery.
 
 ## Delivery and Verification
 

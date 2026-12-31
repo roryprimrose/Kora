@@ -14,4 +14,15 @@ public interface IKnowledgeSourceInspector
         { throw new InvalidOperationException("This inspector does not support lowered exact-source capture limits."); }
         return InspectSourceAsync(selectedPath, scope, cancellationToken);
     }
+
+    /// <summary>Rechecks one exact physical root under its registered scope and the desired capture limits.</summary>
+    async Task<IKnowledgeSourceSelection> InspectRegisteredSourceAsync(KnowledgeSourceMetadata registered,
+        KnowledgeSourceCaptureLimits limits, CancellationToken cancellationToken)
+    {
+        var selection = await InspectSourceAsync(registered.CanonicalPath, registered.Scope, limits, cancellationToken).ConfigureAwait(false);
+        if (string.Equals(selection.Metadata.DirectoryIdentity, registered.DirectoryIdentity, StringComparison.Ordinal))
+        { return selection; }
+        selection.Dispose();
+        throw new KnowledgeSourceRootChangedException();
+    }
 }

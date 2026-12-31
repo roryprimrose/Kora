@@ -90,7 +90,7 @@ public sealed partial class WindowsLocalFileInspector(IApplicationDataPaths path
                 var handle = CreateFile(current, isFile ? 0x80000000u : 0x80u,
                     isFile ? 1u : 3u, nint.Zero, 3, isFile ? 0x42200000u : 0x02200000u, nint.Zero);
                 handles.Add(handle);
-                if (handle.IsInvalid) { throw new IOException("The selected source could not be opened with stable sharing."); }
+                if (handle.IsInvalid) { throw SourceOpenFailure(Marshal.GetLastPInvokeError()); }
                 var info = ReadInfo(handle);
                 // Hidden AppData ancestry is metadata-only admission, not permission for hidden
                 // descendants or files. The same ancestor boundary survives lease revalidation.
@@ -102,6 +102,7 @@ public sealed partial class WindowsLocalFileInspector(IApplicationDataPaths path
                 {
                     throw new InvalidDataException("Reparse, hidden/system, escaped, hard-linked or noncanonical sources are not admitted.");
                 }
+
             }
             token.ThrowIfCancellationRequested();
             var opened = handles;
@@ -113,6 +114,13 @@ public sealed partial class WindowsLocalFileInspector(IApplicationDataPaths path
             foreach (var handle in handles) { handle.Dispose(); }
         }
     }
+
+    private static Exception SourceOpenFailure(int error) => error switch
+    {
+        2 or 3 => new DirectoryNotFoundException("The selected file or folder no longer exists."),
+        5 => new UnauthorizedAccessException("The selected file or folder could not be accessed."),
+        _ => new IOException("The selected source could not be opened with stable sharing."),
+    };
 
     private FolderSelection InspectFolder(string path, CancellationToken token)
     {

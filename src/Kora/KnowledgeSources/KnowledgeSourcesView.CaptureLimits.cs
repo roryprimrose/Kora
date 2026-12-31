@@ -26,7 +26,7 @@ internal sealed partial class KnowledgeSourcesView
             return GetCaptureLimitsAsync(selected.Name, Eligible, selected);
         });
         show.IsVisible = false;
-        sources.SelectionChanged += (_, _) => show.IsVisible = sources.SelectedItems?.Count == 1;
+        sources.SelectionChanged += (_, _) => show.IsVisible = sources.SelectedItems.Count == 1;
         actions.Children.Add(show);
         body.Children.Add(limitEditor);
         var maximum = KnowledgeSourceCaptureLimits.HardMaximum;
@@ -120,7 +120,7 @@ internal sealed partial class KnowledgeSourcesView
             + $"New: {Describe(exact.Proposed ?? KnowledgeSourceCaptureLimits.HardMaximum)}"
             + (exact.Proposed is null ? " (back to the defaults)." : ".")
             + $"\nThe most allowed is {Describe(KnowledgeSourceCaptureLimits.HardMaximum)}. "
-            + "The new limits apply the next time you refresh this source. If the folder is over a limit then, the refresh is rejected; "
+            + "The new limits apply the next time this source updates. If the folder is over a limit then, the update is rejected; "
             + "nothing is cut short. This expires in 2 minutes.";
         review.Children.Add(Button("Save limits", () => ConfirmCaptureLimitsAsync(Eligible)));
         review.Children.Add(Button("Cancel limit change", () => { CancelCaptureLimits(); return Task.CompletedTask; }));

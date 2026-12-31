@@ -132,7 +132,7 @@ public sealed class KnowledgeSourceAnswerWindowTests
                     else
                     {
                         await Press(window, "Reload list");
-                        window.GetVisualDescendants().OfType<ListBox>().Single().SelectedIndex = 0;
+                        KnowledgeSourceLists.Shown(window).SelectedIndex = 0;
                         Question(window).Text = "  What does alpha identify?  ";
                         await Press(window, "Find excerpts");
                     }
@@ -153,7 +153,7 @@ public sealed class KnowledgeSourceAnswerWindowTests
                             {
                                 management.Show();
                                 await Press(management, "Reload list");
-                                management.GetVisualDescendants().OfType<ListBox>().Single().SelectedIndex = 0;
+                                KnowledgeSourceLists.Shown(management).SelectedIndex = 0;
                                 retirement = Press(management, "Turn off selected source");
                             }
                             else { retirement = window.StopAsync(); }
@@ -212,7 +212,7 @@ public sealed class KnowledgeSourceAnswerWindowTests
                     {
                         await Press(window, "Turn off selected source");
                         Status(window).Text.Should().BeNull();
-                        window.GetVisualDescendants().OfType<ListBox>().Single().SelectedIndex = 0;
+                        KnowledgeSourceLists.Shown(window).SelectedIndex = 0;
                         await Press(window, "Remove selected source");
                         await Press(window, "Remove copy");
                         (await store.ListAsync(native.Token)).Should().BeEmpty();
@@ -287,7 +287,7 @@ public sealed class KnowledgeSourceAnswerWindowTests
             try
             {
                 await Press(window, "Reload list");
-                var sources = window.GetVisualDescendants().OfType<ListBox>().Single();
+                var sources = KnowledgeSourceLists.Shown(window);
                 var selected = sources.SelectedItems!;
                 selected.Cast<KnowledgeSource>().Should().BeEmpty();
                 selected.Add(f.Sources[0]);
@@ -340,9 +340,7 @@ public sealed class KnowledgeSourceAnswerWindowTests
             try
             {
                 await Press(window, "Reload list");
-                window.GetVisualDescendants().OfType<ListBox>().Single(item =>
-                    string.Equals(AutomationProperties.GetName(item), "Knowledge sources",
-                        StringComparison.Ordinal)).SelectedIndex = 0;
+                KnowledgeSourceLists.Shown(window).SelectedIndex = 0;
                 Question(window).Text = "  alpha question?  ";
                 await Press(window, "Find excerpts");
                 var candidates = window.GetVisualDescendants().OfType<ListBox>().Single(item =>
@@ -393,7 +391,7 @@ public sealed class KnowledgeSourceAnswerWindowTests
             try
             {
                 await Press(window, "Reload list");
-                window.GetVisualDescendants().OfType<ListBox>().Single().SelectedIndex = 1;
+                KnowledgeSourceLists.Shown(window).SelectedIndex = 1;
                 Question(window).Text = "  alpha question?  ";
                 f.Context.Should().BeNull();
                 await Press(window, "Find excerpts");
@@ -443,12 +441,12 @@ public sealed class KnowledgeSourceAnswerWindowTests
                     HostActivityLayer.Application, HostOperation.Request);
                 await window.OpenAnswerAsync(new("Second", "  alpha?  "), () => true);
                 Question(window).Text.Should().Be("  alpha?  ");
-                window.GetVisualDescendants().OfType<ListBox>().Single().SelectedItem.Should().Be(f.Sources[1]);
+                KnowledgeSourceLists.Shown(window).SelectedItem.Should().Be(f.Sources[1]);
                 f.Inspections.Should().Be(0);
                 await Press(window, "Find excerpts");
                 f.Context.Should().BeNull();
                 await window.OpenAnswerAsync(new("Ambiguous or missing", "alpha?"), () => true);
-                window.GetVisualDescendants().OfType<ListBox>().Single().SelectedItem.Should().BeNull();
+                KnowledgeSourceLists.Shown(window).SelectedItem.Should().BeNull();
                 Status(window).Text.Should().Contain("Select a source in the list");
                 f.Context.Should().BeNull();
             }
@@ -486,7 +484,7 @@ public sealed class KnowledgeSourceAnswerWindowTests
             try
             {
                 await Press(window, "Reload list");
-                window.GetVisualDescendants().OfType<ListBox>().Single().SelectedIndex = 0;
+                KnowledgeSourceLists.Shown(window).SelectedIndex = 0;
                 Question(window).Text = "alpha";
                 await Press(window, "Find excerpts");
                 if (chosen)
@@ -546,8 +544,7 @@ public sealed class KnowledgeSourceAnswerWindowTests
             try
             {
                 await Press(window, "Reload list");
-                window.GetVisualDescendants().OfType<ListBox>().Single(item =>
-                    string.Equals(AutomationProperties.GetName(item), "Knowledge sources", StringComparison.Ordinal)).SelectedIndex = 0;
+                KnowledgeSourceLists.Shown(window).SelectedIndex = 0;
                 Question(window).Text = "installation";
                 await Press(window, "Load installed embedding model choices");
                 var picker = window.GetVisualDescendants().OfType<ComboBox>().Single(item =>
@@ -659,9 +656,11 @@ public sealed class KnowledgeSourceAnswerWindowTests
             StoreReads++;
             return Task.FromResult(revisions.Single(item => item.Reference.SourceId == exact.Id));
         }
-        public Task<KnowledgeSource> BeginRefreshAsync(KnowledgeSource exact, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<KnowledgeSource> BeginRefreshAsync(KnowledgeSource exact, CancellationToken cancellationToken, bool automatic = false) =>
+            throw new NotSupportedException();
         public Task<KnowledgeSource> PublishAsync(KnowledgeSource? expected, string name, KnowledgeSourceRevision snapshot,
-            IReadOnlyList<ReadOnlyMemory<byte>> originalBytes, CancellationToken cancellationToken) => throw new NotSupportedException();
+            IReadOnlyList<ReadOnlyMemory<byte>> originalBytes, CancellationToken cancellationToken,
+            Action? checkAutomaticAdmission = null) => throw new NotSupportedException();
         public Task DisableAsync(KnowledgeSource exact, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task RemoveAsync(KnowledgeSource exact, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<ModelContextAdmission> AdmitAsync(LocalContextSessionTarget target, Func<bool> sourceCurrent, CancellationToken token,

@@ -18,6 +18,15 @@ public sealed partial class MainViewModel
         return () => revision == KnowledgeSourceAnswerRevision && !IsProtectedCall && IsClipboardEligible(origin, call);
     }
 
+    internal Func<bool>? CaptureKnowledgeSourceRefreshAdmission()
+    {
+        var privacy = privacyObservation.Current.TopologyRevision;
+        var call = CallPolicyRevision;
+        bool Current() => CanRevealPrivatePresentation && !IsProtectedCall
+            && privacyObservation.Current.TopologyRevision == privacy && CallPolicyRevision == call;
+        return Current() ? Current : null;
+    }
+
     private async Task ExecuteKnowledgeSourceAnswer(KnowledgeSourceAnswerCommand command, string text,
         ManualCallInput input, Func<bool>? queuedEligibility)
     {

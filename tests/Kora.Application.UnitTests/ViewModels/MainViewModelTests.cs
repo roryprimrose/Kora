@@ -228,7 +228,7 @@ public sealed partial class MainViewModelTests : IDisposable
         model.AdditionalArtifactDirectories.Should().BeEmpty();
 
         var picker = new LocationPicker();
-        model.BindArtifactLocationPickers(picker, picker);
+        model.BindArtifactLocationPicker(picker);
         model.CanEditArtifactDirectories.Should().BeTrue();
         picker.Results.Enqueue(() => null);
         await model.AddArtifactDirectoryCommand.ExecuteAsync();
@@ -260,8 +260,9 @@ public sealed partial class MainViewModelTests : IDisposable
         await model.AddArtifactDirectoryCommand.ExecuteAsync();
         model.ResponseTitle.Should().Be("Artifact and MCP sources were not changed.");
         model.CanEditArtifactDirectories.Should().BeTrue("a failed picker doesn't leave the list locked");
-        picker.FolderCalls.Should().Be(6);
-        picker.FileCalls.Should().Be(0);
+        picker.FolderStarts.Should().Equal([null, null, null, directory, null, null],
+            "only changing a location starts the picker at that location");
+        picker.FileStarts.Should().BeEmpty();
 
         await model.ArtifactSourceRows.Single().RemoveCommand.ExecuteAsync();
         await model.RefreshArtifactDirectoriesCommand.ExecuteAsync();
@@ -283,7 +284,7 @@ public sealed partial class MainViewModelTests : IDisposable
             File.WriteAllText(file, """{"servers":{"review":{"command":"review.exe"}}}""");
             var fixture = new Fixture(enableArtifactConfiguration: true);
             var picker = new LocationPicker();
-            fixture.ViewModel.BindArtifactLocationPickers(picker, picker);
+            fixture.ViewModel.BindArtifactLocationPicker(picker);
             fixture.ViewModel.SelectedArtifactDirectoryKind = ArtifactSourceKind.McpServerConfiguration;
             fixture.ViewModel.IsMcpConfigurationSelected.Should().BeTrue();
             fixture.ViewModel.ArtifactPathKind.Should().Be("file");
@@ -308,8 +309,8 @@ public sealed partial class MainViewModelTests : IDisposable
             picker.Results.Enqueue(() => thirdFile);
             await fixture.ViewModel.ArtifactSourceRows[1].EditCommand.ExecuteAsync();
             fixture.ViewModel.AdditionalArtifactDirectories.Should().Equal(file, thirdFile);
-            picker.FileCalls.Should().Be(3);
-            picker.FolderCalls.Should().Be(0);
+            picker.FileStarts.Should().Equal([null, null, secondFile], "changing an MCP file starts at that file");
+            picker.FolderStarts.Should().BeEmpty();
         }
         finally
         {
@@ -323,7 +324,7 @@ public sealed partial class MainViewModelTests : IDisposable
         var fixture = new Fixture(enableArtifactConfiguration: true);
         fixture.ArtifactPreferences.SaveFailure = new IOException("write failed");
         var picker = new LocationPicker();
-        fixture.ViewModel.BindArtifactLocationPickers(picker, picker);
+        fixture.ViewModel.BindArtifactLocationPicker(picker);
         picker.Results.Enqueue(() => Path.Combine(Path.GetTempPath(), "Kora", Guid.NewGuid().ToString("N")));
 
         await fixture.ViewModel.AddArtifactDirectoryCommand.ExecuteAsync();
@@ -340,19 +341,19 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.ViewModel.ResponseTitle.Should().Be("Artifact changes could not be loaded.");
     }
 
-    private sealed class LocationPicker : Kora.Core.Context.IUserFolderPicker, Kora.Core.Context.IUserFilePicker
+    private sealed class LocationPicker : IContentLocationPicker
     {
         internal Queue<Func<string?>> Results { get; } = new();
-        internal int FolderCalls { get; private set; }
-        internal int FileCalls { get; private set; }
-        public Task<string?> SelectFolderAsync(CancellationToken cancellationToken)
+        internal List<string?> FolderStarts { get; } = [];
+        internal List<string?> FileStarts { get; } = [];
+        public Task<string?> SelectFolderAsync(string? current, CancellationToken cancellationToken)
         {
-            FolderCalls++;
+            FolderStarts.Add(current);
             return Task.FromResult(Results.Dequeue()());
         }
-        public Task<string?> SelectAsync(CancellationToken cancellationToken)
+        public Task<string?> SelectFileAsync(string? current, CancellationToken cancellationToken)
         {
-            FileCalls++;
+            FileStarts.Add(current);
             return Task.FromResult(Results.Dequeue()());
         }
     }
@@ -440,12 +441,12 @@ public sealed partial class MainViewModelTests : IDisposable
         change.Invoke(fixture.ViewModel,
             [new Func<ArtifactDirectorySettings>(() => throw new InvalidOperationException("Not reached."))]);
         var picker = new LocationPicker();
-        fixture.ViewModel.BindArtifactLocationPickers(picker, picker);
+        fixture.ViewModel.BindArtifactLocationPicker(picker);
         var pick = typeof(MainViewModel).GetMethod(
             "PickArtifactLocationAsync",
             BindingFlags.NonPublic | BindingFlags.Instance)!;
         await (Task)pick.Invoke(fixture.ViewModel, [null])!;
-        picker.FolderCalls.Should().Be(0, "a closed view model never opens the picker");
+        picker.FolderStarts.Should().BeEmpty("a closed view model never opens the picker");
     }
 
     [Fact]

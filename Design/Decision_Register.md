@@ -16,6 +16,60 @@ The named owner is a role until an individual is assigned.
 A decision is not complete because an implementation was started; its evidence and affected documents must be updated together.
 An Accepted direction status records the agreed behavior, not completed contracts, tested enforcement, or release readiness. Remaining schema/integration/proof work stays open until its acceptance evidence passes.
 
+## One document panel for session Details and Customizations - 2026-12-31
+
+**Accepted.** Session Details and the Customizations (components) document
+view use one shared document panel, as originally intended. It has an
+optional file list and file tabs. There is one implementation; neither surface
+keeps its own copy of the reader or editor controls.
+
+- **Header.** One line with the item name, its state labels, one main action
+  and a **…** menu. Actions that can't be used are hidden, not disabled.
+- **Customizations.** A read-only item shows one plain-English line saying why,
+  plus **Create Kora adaptation** where supported. A single-file item has no file
+  list. A multi-file item uses file tabs; **Add file**, **Rename file** and
+  **Remove file** are in the tab menu or **…**, and only for editable items.
+- **Find and Go to line.** Find stays hidden until Ctrl+F, then opens as a bar
+  at the top right of the document. Ctrl+G opens Go to line. Esc closes either.
+  The document has no box around it.
+- **Save and size.** Save and the byte count show only while editing. They
+  don't show for an item that isn't being edited, even near the size limit
+  (product owner, 2026-12-31).
+- **Reviews.** A required review or recovery shows as a banner above the
+  document. Optional reviews are in **…**. Review, approval, disclosure and
+  copy authority are unchanged; moving a control doesn't approve anything.
+- **Ask Kora.** Hidden for read-only items. For editable items it's a one-line
+  box at the bottom that grows as you type. The existing local disclosure
+  review is unchanged.
+- **Narrow windows.** Below 1000 units the list collapses and Details replaces
+  the document. F6 moves between the visible panes.
+- **Details button.** In Customizations, the title-bar panel button shows and
+  hides a Details pane on the right for the selected item: source, registration,
+  reviews and Ask Kora. In sessions it stays hide-only, because reopening a
+  private session document needs its exact link or `show details` to check
+  access again.
+
+Privacy, ownership, unsaved-draft, review and audit behavior are unchanged.
+See [the shared document panel](UI_Workspace_And_Windows.md#shared-document-panel---2026-12-31).
+
+## Keep registered knowledge sources up to date - 2026-12-31
+
+**Accepted.** Show the knowledge source inventory when its private management
+page opens and keep it up to date. Existing and new enabled registrations
+tell Kora which local folders to follow; maintaining a private copy is not a separate user task.
+Respond to changes, including new and removed files, inside the same physical
+root and registered subfolder scope without a new review for each change.
+
+Use bounded directory notifications as hints, not as file or read authority.
+Keep the existing access, format and capture limits, private storage, answer
+revocation, independent retention, and explicit consent for use in an answer.
+Pause automatic work when the private host is unavailable or a protected call
+is active. A failed update keeps the old copy on disk but unavailable for use;
+show the reason and recovery. Turning a source off or removing it stops
+automatic updates. Never follow a replacement root or alter the originals.
+See [the refresh contract](File_And_Folder_Ingestion.md#source-identity-snapshot-and-refresh)
+and [the user guide](../docs/knowledge-sources.md#keep-a-source-up-to-date).
+
 ## Manage historical conversations and stop on Mark done - 2026-12-29
 
 **Accepted.** A deliberate native **Mark done** stops the exact current answer

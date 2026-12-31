@@ -1385,14 +1385,14 @@ public sealed class KnowledgeSourceAnswerTests : IDisposable
             return ChangedRevision
                 ? new KnowledgeSourceRevision(Revision.Review, Revision.Files, new(Source.Id, Guid.NewGuid())) : FixedRevision ?? Revision;
         }
-        public Task<KnowledgeSource> BeginRefreshAsync(KnowledgeSource exact, CancellationToken cancellationToken)
+        public Task<KnowledgeSource> BeginRefreshAsync(KnowledgeSource exact, CancellationToken cancellationToken, bool automatic = false)
         { Mutations++; Enabled = false; return Task.FromResult(exact with { Version = exact.Version + 1, State = KnowledgeSourceState.Unavailable }); }
         public Task DisableAsync(KnowledgeSource exact, CancellationToken cancellationToken)
         { Mutations++; Enabled = false; return Task.CompletedTask; }
         public Task RemoveAsync(KnowledgeSource exact, CancellationToken cancellationToken)
         { Mutations++; Enabled = false; return Task.CompletedTask; }
         public Task<KnowledgeSource> PublishAsync(KnowledgeSource? expected, string name, KnowledgeSourceRevision snapshot,
-            IReadOnlyList<ReadOnlyMemory<byte>> originalBytes, CancellationToken cancellationToken) => throw new NotSupportedException();
+            IReadOnlyList<ReadOnlyMemory<byte>> originalBytes, CancellationToken cancellationToken, Action? checkAutomaticAdmission = null) => throw new NotSupportedException();
 
         public async Task<LocalFileModelUseDecision> AdmitAsync(LocalFileRevision source, string question,
             LocalFileSearchResult excerpts, CancellationToken cancellationToken)

@@ -622,8 +622,14 @@ available item you chose or offering a choice. Reading positions and the
 split are kept in memory only.
 
 Choose **x** on a document tab to close that document. Press **Escape** while
-reading to hide Details without removing the tab. In a narrow window, you can
+reading to hide Details without removing the tab; if the Find or Go to line bar
+is open, Escape closes that bar first. Press F6 to move between the
+conversation and Details. In a narrow window, you can
 also choose **Conversation**.
+
+Details uses the same document panel as **Customizations**. Find stays hidden
+until you press Ctrl+F. Text views and copy choices are in **…**, and a
+confirmation that must happen first appears as a banner above the document.
 
 **Hide details** or `hide details` returns focus to the original message or
 answer link if it's still on the page. Otherwise, focus returns to the
@@ -736,7 +742,7 @@ These conversation Details grant **no clipboard/export disclosure authority**. C
 
 ## Find a literal in open Details
 
-Type a query in **Literal Find** (`Ctrl+F`), then choose **Find first** or press Enter. **Next** (`F3`) starts after the match end; **Previous** (`Shift+F3`) returns to the previous match in that same nonoverlapping sequence. Find is case-sensitive with unchanged spaces and **does not wrap**. The count status shows the selected match and complete nonoverlapping count, for example **Match 2 of 5**. At a direction boundary the match hides but its ordinal remains; you can reverse direction using the retained cursor. **0 matches** means a completed search found none, not an unavailable or rejected query.
+Press `Ctrl+F` to open the **Literal Find** bar at the top right of the document, type a query, then choose **Find first** or press Enter. **Next** (`F3`) starts after the match end; **Previous** (`Shift+F3`) returns to the previous match in that same nonoverlapping sequence. Find is case-sensitive with unchanged spaces and **does not wrap**. The count status shows the selected match and complete nonoverlapping count, for example **Match 2 of 5**. At a direction boundary the match hides but its ordinal remains; you can reverse direction using the retained cursor. **0 matches** means a completed search found none, not an unavailable or rejected query.
 
 Queries must wholly fit 256 UTF-16 characters / 512 UTF-8 bytes: nonempty well-formed one-line text without unsafe controls. Nothing is normalized or truncated. Only one inert match with an exact end-exclusive UTF-16 location is focused; the complete displayed text and origin stay unchanged.
 
@@ -744,7 +750,7 @@ With the Find query focused, **Ctrl+A** selects the query so you can type its re
 
 Find counts only the current frozen, bounded in-memory reader projection, never another source read or the complete source/corpus/history. **Original text** switches to the admitted source and resets Find. In retained conversation Details, **Find in request status** counts only the separate already-displayed HOST chrome, not the original USER body or ASSISTANT answer. No targets or hidden fields are combined. Switching targets resets Find.
 
-**Cancel Find** releases the match/cursor, count and ordinal and retains the query; **Clear Find** also releases the query. Both return focus to the query. Query edits and rendering changes reset navigation and make the count unavailable until an explicit Find. Escape closes Details; private/source loss, replacement or closure clears text and prevents old controls from publishing a match or stale count. Failed match focus retires the result. The match follows the reader text scale; the separate accessible count status is not a live region repeatedly announcing query edits.
+**Cancel Find** releases the match/cursor, count and ordinal and retains the query; **Clear Find** also releases the query. Both return focus to the query. Query edits and rendering changes reset navigation and make the count unavailable until an explicit Find. Escape closes the Find bar, then a second Escape closes Details; private/source loss, replacement or closure clears text and prevents old controls from publishing a match or stale count. Failed match focus retires the result. The match follows the reader text scale; the separate accessible count status is not a live region repeatedly announcing query edits.
 
 Find doesn't copy, paste, export, log or save your search. It doesn't send your search online or open additional details.
 

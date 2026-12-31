@@ -166,23 +166,24 @@ list. See [Browse by type and source](customizations.md#browse-by-type-and-sourc
 
 ## Find in the displayed owned buffer
 
-Use the **Find in this file** box above the text, or press Ctrl+F. **Find** selects
+Press Ctrl+F to open the Find bar at the top right of the text. **Find** selects
 the first match and **Next** and **Previous** (or F3 and Shift+F3) move between
 matches. Find matches exact text, including capital letters, on one line.
-**Clear** or Escape clears it. A result is cleared when the text changes or you
+Escape closes the bar and clears the match. A result is cleared when the text changes or you
 select another item. Find works on every type that shows a file, including
 built-in items you can't edit.
 
 ## Go to a line in the displayed source
 
-Choose **Go to line** or press Ctrl+G, type a line number and choose **Go**. The
-cursor moves to the start of that line. If the text changes first, choose **Go to
-line** again.
+Press Ctrl+G, type a line number and choose **Go**. The
+cursor moves to the start of that line. Escape closes the bar. If the text
+changes first, press Ctrl+G again.
 
 ## Live source-buffer size
 
-The line under the text shows how many bytes the file will take, for example
-**1,024 of 65,536 bytes.** It says when the text is too large to save or contains
+While you're editing, the line under the text shows how many bytes the file will take, for example
+**1,024 of 65,536 bytes.** It's hidden when you aren't editing.
+It says when the text is too large to save or contains
 a character that can't be saved.
 
 ## Dictate literal instruction body text

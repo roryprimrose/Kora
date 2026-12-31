@@ -27,7 +27,8 @@ public sealed partial class WindowsKnowledgeSourceStore
                 _ = LocalFileRevision.Restore(file.Review, originals[index].Span, file.AdmittedAt, file.Reference);
                 files.Add(new(file.Review.Metadata, file.Reference, file.AdmittedAt, originals[index].ToArray()));
             }
-            plaintext = JsonSerializer.SerializeToUtf8Bytes(new SnapshotData(4, snapshot.Review.SourceId,
+            var format = snapshot.Review.Request.Origin == RequestOrigin.HostSystem ? 5 : 4;
+            plaintext = JsonSerializer.SerializeToUtf8Bytes(new SnapshotData(format, snapshot.Review.SourceId,
                 snapshot.Review.ReviewId, snapshot.Review.Metadata.CanonicalPath,
                 snapshot.Review.Metadata.DirectoryIdentity, snapshot.Review.Request, files.ToArray(),
                 snapshot.Review.Metadata.Scope, snapshot.Review.Metadata.Directories.ToArray(), snapshot.Reference,
@@ -74,11 +75,12 @@ public sealed partial class WindowsKnowledgeSourceStore
                 || !string.Equals(data.Identity, current.Folder.DirectoryIdentity, StringComparison.Ordinal)
                 || data.Files.Any(file => file is null)
                 || !data.Files.Select(file => file.Metadata).SequenceEqual(current.Folder.Files)
-                || data.Request.Origin != RequestOrigin.LocalUi || data.Request.InvocationId is not null
+                || data.Request.Origin != (data.Version == 5 ? RequestOrigin.HostSystem : RequestOrigin.LocalUi)
+                || data.Request.InvocationId is not null
                 || (data.Version == 1 ? data.Reference is not null : data.Reference is null)
-                || (data.Version is 3 or 4 ? envelope.Version != 2 || data.Indexes is null : data.Indexes is not null))
+                || (data.Version is 3 or 4 or 5 ? envelope.Version != 2 || data.Indexes is null : data.Indexes is not null))
             { throw new InvalidDataException("Private source metadata and exact snapshot membership disagree."); }
-            var metadata = ReadMetadata(data.Version switch { 3 => 2, 4 => 3, _ => data.Version }, data.Path, data.Identity,
+            var metadata = ReadMetadata(data.Version switch { 3 => 2, 4 or 5 => 3, _ => data.Version }, data.Path, data.Identity,
                 data.Files.Select(file => file.Metadata).ToArray(), data.Scope, data.Directories, data.CaptureLimits);
             if (!metadata.Matches(current.Folder))
             { throw new InvalidDataException("The retained traversal policy or directory inventory disagrees with its registry."); }

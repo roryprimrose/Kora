@@ -1,5 +1,6 @@
 using System.Threading.Channels;
 
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -37,6 +38,27 @@ public sealed partial class CustomizationWindowTests
         item.IsVisible.Should().BeTrue(action + " must be in the menu");
         item.IsEnabled.Should().BeTrue(action + " must be available");
         item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+    }
+
+    /// <summary>Chooses + on a group header, names the new item in the box that opens, then chooses Create.</summary>
+    internal static void AddNew(CustomizationWindow window, string group, string name)
+    {
+        window.GetVisualDescendants().OfType<Button>()
+            .Single(button => button.Classes.Contains("content-group-add")
+                && string.Equals(AutomationProperties.GetName(button), "Add to " + group, StringComparison.Ordinal))
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        window.View.IsNamePromptVisible.Should().BeTrue("+ asks for the new item's ID first");
+        window.NewName.Text = name;
+        Click(window, "Create");
+    }
+
+    /// <summary>Chooses Save as copy, names the copy in the name box that opens, then confirms it.</summary>
+    internal static void SaveCopyAs(CustomizationWindow window, string name)
+    {
+        ChooseItemAction(window, "Save as copy");
+        window.View.IsNamePromptVisible.Should().BeTrue("Save as copy asks for the copy's ID first");
+        window.NewName.Text = name;
+        Click(window, "Save copy");
     }
 
     internal static void Click(Window window, string caption) => window.GetVisualDescendants().OfType<Button>()

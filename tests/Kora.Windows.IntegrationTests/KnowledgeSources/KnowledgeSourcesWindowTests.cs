@@ -106,7 +106,7 @@ public sealed class KnowledgeSourcesWindowTests
                 }
                 (await store.ListAsync(fixture.Token)).Single().State.Should().Be(KnowledgeSourceState.Enabled);
                 if (boundary is "expired") { time.Now = time.Now.AddMinutes(2); }
-                if (boundary is "selection") { view.GetVisualDescendants().OfType<ListBox>().Single().SelectedItem = null; }
+                if (boundary is "selection") { KnowledgeSourceLists.Shown(view).SelectedItem = null; }
                 if (boundary is "revoked") { current = false; }
                 if (boundary is "changed-source") { await store.DisableAsync(saved, fixture.Token); }
                 if (boundary is "native-confirm") { await Press(view, "Confirm source change"); }
@@ -174,8 +174,12 @@ public sealed class KnowledgeSourcesWindowTests
             var store = new WindowsKnowledgeSourceStore(fixture);
             var manager = new KnowledgeSourceManager(new WindowsLocalFileInspector(fixture), store, new Audit(), TimeProvider.System);
             var picker = new OpenerPicker();
-            using var window = new KnowledgeSourcesWindow(fixture.Main, manager, picker);
+            var window = new KnowledgeSourcesWindow(fixture.Main, manager, picker);
             window.Show();
+            try
+            {
+            // Initial metadata loading is not part of the activated voice request.
+            await WaitForEmptyList(window, fixture.Token);
             var native = new List<Activity>();
             using var listener = new ActivityListener
             {
@@ -217,10 +221,11 @@ public sealed class KnowledgeSourcesWindowTests
                 Preview(window.View).Text.Should().Be("inert source");
                 (await store.ListAsync(fixture.Token)).Should().BeEmpty();
                 await Press(window.View, "Save copy");
-                (await store.ListAsync(fixture.Token)).Should().ContainSingle();
+                (await store.ListAsync(fixture.Token)).Should().ContainSingle(KnowledgeStatus(window));
             }
             else { (await store.ListAsync(fixture.Token)).Should().BeEmpty(); }
-            await window.View.StopAsync();
+            }
+            finally { await window.StopAsync(); }
             }
             finally { Directory.Delete(root, recursive: true); }
         });
@@ -312,8 +317,12 @@ public sealed class KnowledgeSourcesWindowTests
                 reopened.UpdateLayout();
                 try
                 {
-                    await Press(reopened, "Reload list");
-                    var list = reopened.GetVisualDescendants().OfType<ListBox>().Single();
+                    var groups = reopened.GetVisualDescendants().OfType<KnowledgeSourceCategoryList>().Single();
+                    var shown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    groups.PropertyChanged += (_, _) => { if (groups.IsVisible) { shown.TrySetResult(); } };
+                    if (!groups.IsVisible) { await shown.Task.WaitAsync(TimeSpan.FromSeconds(10), fixture.Token); }
+                    var list = KnowledgeSourceLists.Shown(reopened);
+                    list.ItemCount.Should().Be(1);
                     list.SelectedIndex = 0;
                     Preview(reopened).Text.Should().BeNull();
                     await Press(reopened, "Open selected source");
@@ -392,12 +401,12 @@ public sealed class KnowledgeSourcesWindowTests
                 window.UpdateLayout();
                 try
                 {
-                    var list = window.GetVisualDescendants().OfType<ListBox>().Single();
-                    list.ItemsSource.Should().BeNull();
-                    list.IsVisible.Should().BeFalse();
+                    window.GetVisualDescendants().OfType<ListBox>().Should().OnlyContain(item => !item.IsEffectivelyVisible,
+                        "sources aren't listed until the list is loaded");
                     IsShown(window, "Refresh selected source").Should().BeFalse();
                     await Press(window, "Reload list");
-                    list.IsVisible.Should().BeTrue();
+                    var list = KnowledgeSourceLists.Shown(window);
+                    list.IsEffectivelyVisible.Should().BeTrue();
                     IsShown(window, "Open selected source").Should().BeFalse();
                     window.GetVisualDescendants().OfType<TextBlock>().Single(item =>
                         string.Equals(AutomationProperties.GetName(item), "Knowledge sources status", StringComparison.Ordinal))
@@ -426,6 +435,7 @@ public sealed class KnowledgeSourcesWindowTests
                     list.SelectedIndex = 0;
                     await Press(window, "Refresh selected source");
                     (await store.ListAsync(fixture.Token)).Single().State.Should().Be(KnowledgeSourceState.Unavailable);
+                    list.SelectedItem.Should().BeOfType<KnowledgeSource>().Which.State.Should().Be(KnowledgeSourceState.Unavailable);
                     preview.Text.Should().BeNull();
                     await Press(window, "Read these files");
                     preview.Text.Should().Be("alpha synthetic notes");
@@ -464,21 +474,98 @@ public sealed class KnowledgeSourcesWindowTests
             window.Show();
             try
             {
-                window.GetVisualDescendants().OfType<TextBlock>().Single(item =>
-                    string.Equals(AutomationProperties.GetName(item), "Knowledge sources status", StringComparison.Ordinal))
-                    .Text.Should().Contain("select the Choose folder button").And.NotContain("choose Choose");
-                await Press(window, "Reload list");
-                window.GetVisualDescendants().OfType<TextBlock>().Single(item =>
-                    string.Equals(AutomationProperties.GetName(item), "Knowledge sources status", StringComparison.Ordinal))
-                    .Text.Should().Contain("You don't have any knowledge sources yet").And.Contain("select the Choose folder button")
+                await WaitForEmptyList(window, fixture.Token);
+                KnowledgeStatus(window).Should().Contain("You don't have any knowledge sources yet").And.Contain("select the Choose folder button")
                     .And.NotContain("choose Choose");
-                window.GetVisualDescendants().OfType<ListBox>().Single().IsVisible.Should().BeFalse();
+                window.UpdateLayout();
+                window.GetVisualDescendants().OfType<ListBox>().Should().OnlyContain(item => !item.IsEffectivelyVisible);
+                window.GetVisualDescendants().OfType<Expander>().Where(group => group.Classes.Contains("content-group"))
+                    .Select(AutomationProperties.GetName)
+                    .Should().Equal(["Built-in (0)", "Kora (0)", "User (0)", "Other (0)"], "every category is listed even when empty");
+                window.GetVisualDescendants().OfType<Button>().Where(button => button.Classes.Contains("content-group-add"))
+                    .Select(AutomationProperties.GetName).Should().Equal(["Add to User", "Add to Other"],
+                        "people add folders they choose; Kora and Built-in sources aren't added here");
                 IsShown(window, "Open selected source").Should().BeFalse();
                 IsShown(window, "Search").Should().BeFalse();
                 IsShown(window, "Choose folder").Should().BeTrue();
             }
             finally { await window.StopAsync(); }
         });
+
+    [Fact]
+    public Task OpenKnowledgeListFollowsNativeFileAddsEditsAndRemovalsWithoutReload() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var fixture = new NativeUxFixtureSession(OwnedStorageFixture.ScratchParent());
+            await fixture.InitializeAsync();
+            var folder = Directory.CreateDirectory(Path.Combine(OwnedStorageFixture.ScratchParent(),
+                ".live-knowledge-" + Guid.NewGuid().ToString("N")));
+            try
+            {
+            var original = Path.Combine(folder.FullName, "original.md");
+            var added = Path.Combine(folder.FullName, "added.md");
+            await File.WriteAllTextAsync(original, "original", fixture.Token);
+            var store = new WindowsKnowledgeSourceStore(fixture);
+            var inspector = new WindowsLocalFileInspector(fixture);
+            var operations = new KnowledgeSourceOperations();
+            var manager = new KnowledgeSourceManager(inspector, store, new Audit(), TimeProvider.System) { Ownership = operations };
+            using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Request))
+            {
+                var review = await manager.ReviewAsync("Live knowledge", folder.FullName, null, () => true, fixture.Token);
+                var candidate = await manager.CaptureAsync(review.ReviewId, () => true, fixture.Token);
+                await manager.PublishAsync(candidate, () => true, fixture.Token);
+            }
+            var watched = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            operations.InventoryChanged += (_, _) => watched.TrySetResult();
+            await using var updates = new KnowledgeSourceAutoRefresh(inspector,
+                new KnowledgeSourceManager(inspector, store, new Audit(), TimeProvider.System) { Ownership = operations },
+                store, TimeProvider.System, NullLogger<KnowledgeSourceAutoRefresh>.Instance, () => () => true);
+            using var window = new KnowledgeSourcesWindow(fixture.Main, manager);
+            window.Show();
+            try
+            {
+                await watched.Task.WaitAsync(TimeSpan.FromSeconds(10), fixture.Token);
+                await WaitForKnowledgeList(() => RowShows("1 file, 8 bytes"), fixture.Token);
+                await File.WriteAllTextAsync(added, "new", fixture.Token);
+                await WaitForKnowledgeList(() => RowShows("2 files, 11 bytes"), fixture.Token);
+                await File.WriteAllTextAsync(original, "edited", fixture.Token);
+                await WaitForKnowledgeList(() => RowShows("2 files, 9 bytes"), fixture.Token);
+                File.Delete(added);
+                await WaitForKnowledgeList(() => RowShows("1 file, 6 bytes"), fixture.Token);
+                var source = (await store.ListAsync(fixture.Token)).Should().ContainSingle().Which;
+                (await store.ReadAsync(source, fixture.Token)).Files.Single().Text.Should().Be("edited");
+            }
+            finally { await window.StopAsync(); }
+
+            bool RowShows(string text)
+            {
+                window.UpdateLayout();
+                return window.GetVisualDescendants().OfType<TextBlock>().Any(block =>
+                    block.Text is { } row && row.StartsWith("Live knowledge - ready", StringComparison.Ordinal)
+                    && row.Contains(text, StringComparison.Ordinal));
+            }
+            }
+            finally { Directory.Delete(folder.FullName, recursive: true); }
+        });
+
+    private static string KnowledgeStatus(Control window)
+    {
+        window.UpdateLayout();
+        return window.GetVisualDescendants().OfType<TextBlock>()
+            .SingleOrDefault(item => string.Equals(AutomationProperties.GetName(item), "Knowledge sources status", StringComparison.Ordinal))
+            ?.Text ?? string.Empty;
+    }
+
+    private static Task WaitForEmptyList(Control window, CancellationToken token) =>
+        WaitForKnowledgeList(() => KnowledgeStatus(window).Contains("You don't have any knowledge sources yet", StringComparison.Ordinal)
+            && (window is not KnowledgeSourcesWindow source || source.View.IsQuiescent), token);
+
+    private static async Task WaitForKnowledgeList(Func<bool> observable, CancellationToken token)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        while (!observable()) { await Task.Delay(20, timeout.Token); }
+    }
 
     private static Task Press(Control window, string caption) =>
         ((AsyncCommand)window.GetVisualDescendants().OfType<Button>()

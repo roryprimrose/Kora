@@ -171,9 +171,13 @@ public sealed class DetailReaderWrappingTests
                         viewport.Offset.X.Should().Be(0);
                         reader.Bounds.Height.Should().BeGreaterThan(0);
 
+                        // The view toggles live in the panel's "…" menu; keyboard users reach them by opening it.
+                        var more = window.GetVisualDescendants().OfType<Kora.Controls.DocumentPanel>().Single().MoreButton;
+                        if (more.Flyout is { IsOpen: false } flyout) { flyout.ShowAt(more); window.UpdateLayout(); }
                         toggle.Focus().Should().BeTrue();
-                        window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
-                        window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                        var menu = TopLevel.GetTopLevel(toggle)!;
+                        menu.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                        menu.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
                         toggle.IsFocused.Should().BeTrue();
                         toggle.IsChecked.Should().BeFalse();
                     }

@@ -308,6 +308,17 @@ public sealed partial class WindowsCustomizationStore : ICustomizationStore, ICu
         return ConfiguredRoots(settings);
     }
 
+    internal static IEnumerable<string> McpEditorProfileRoots(string? profileRoamingRoot)
+    {
+        var roaming = profileRoamingRoot ?? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        return EditorUsers(roaming).Select(ProfilesUnder);
+    }
+
+    private static IEnumerable<string> EditorUsers(string roaming) =>
+        EditorNames.Select(editor => Path.Combine(roaming, editor, "User"));
+
+    private static string ProfilesUnder(string user) => Path.Combine(user, "profiles");
+
     private IEnumerable<Root> ConfiguredRoots(ArtifactDirectorySettings settings)
     {
         foreach (var kind in new[] { CustomizationKind.Skill, CustomizationKind.Instruction,
@@ -316,8 +327,8 @@ public sealed partial class WindowsCustomizationStore : ICustomizationStore, ICu
             var koraPath = Path.Combine(paths.RoamingRoot, kind == CustomizationKind.Agent ? "Agents" : kind + "s");
             foreach (var path in settings.GetDirectories(CustomizationLayout.ArtifactKind(kind)))
             {
-                if (kind != CustomizationKind.Skill && EditorNames.Any(editor =>
-                    string.Equals(path, Path.Combine(profileRoaming, editor, "User", "profiles"), StringComparison.OrdinalIgnoreCase)))
+                if (kind != CustomizationKind.Skill
+                    && McpEditorProfileRoots(profileRoaming).Contains(path, StringComparer.OrdinalIgnoreCase))
                 {
                     foreach (var directory in ProfileDirectories(path))
                     { yield return new(Path.Combine(directory, "prompts"), kind, CustomizationScope.User); }
@@ -362,12 +373,10 @@ public sealed partial class WindowsCustomizationStore : ICustomizationStore, ICu
 
     private IEnumerable<string> EditorRoots()
     {
-        foreach (var editor in EditorNames)
+        foreach (var user in EditorUsers(profileRoaming))
         {
-            var root = Path.Combine(profileRoaming, editor, "User");
-            yield return root;
-            var profiles = Path.Combine(root, "profiles");
-            foreach (var directory in ProfileDirectories(profiles)) { yield return directory; }
+            yield return user;
+            foreach (var directory in ProfileDirectories(ProfilesUnder(user))) { yield return directory; }
         }
     }
 

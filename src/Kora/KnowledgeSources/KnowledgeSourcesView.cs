@@ -5,13 +5,16 @@ using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Data;
+using Avalonia.Threading;
 using Kora.Application.Hosting;
 using Kora.Application.Configuration;
 using Kora.Application.Infrastructure;
 using Kora.Application.KnowledgeSources;
 using Kora.Application.Presentation;
 using Kora.Application.ViewModels;
+using Kora.Controls;
 using Kora.Core.Context;
+using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Core.KnowledgeSources;
 
@@ -26,6 +29,10 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
     private bool closeOwnerWhenJoined;
     internal event EventHandler? Closed;
     internal void Activate() => Owner.Activate();
+
+    /// <summary>Applies the Customizations search to the listed sources.</summary>
+    internal void SetFilter(string? text) => sources.Filter = text ?? string.Empty;
+
     internal void Show()
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -41,10 +48,12 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
 
     private readonly MainViewModel host;
     private readonly KnowledgeSourceManager manager;
+    private readonly AsyncCommand loadListCommand;
+    private readonly Func<Guid, KnowledgeSourceRefreshIssue> refreshIssue;
     private readonly IUserFolderPicker picker;
     private readonly CancellationTokenSource lifetime = new();
     private readonly StackPanel body = new() { Spacing = 10, Margin = new Thickness(20) };
-    private readonly ListBox sources = new() { SelectionMode = SelectionMode.Multiple | SelectionMode.Toggle };
+    private readonly KnowledgeSourceCategoryList sources;
     private readonly TextBox sourceName = new() { PlaceholderText = "Name for this folder", MaxLength = 80 };
     private readonly CheckBox descendants = new() { Content = "Include subfolders (up to 4 levels deep)" };
     private readonly TextBlock status = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
@@ -58,6 +67,11 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
     private KnowledgeSourceRevision? opened;
     private KnowledgeSource? openedSource;
     private bool running;
+    private bool loadingList;
+    private bool listDirty;
+    private bool reconcilingSelection;
+    private IReadOnlyDictionary<Guid, KnowledgeSourceRefreshIssue> listedIssues =
+        new Dictionary<Guid, KnowledgeSourceRefreshIssue>();
     private bool closing;
     private long epoch;
     private TaskCompletionSource? joined;
@@ -65,36 +79,48 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
 
     internal KnowledgeSourcesView(Window owner, MainViewModel host, KnowledgeSourceManager manager, IUserFolderPicker? picker = null,
         KnowledgeSourceAnswerWorkflow? answers = null, KnowledgeSourceCaptureLimitsConfigurationService? captureLimits = null,
-        bool spokenManagement = false, TimeProvider? managementTime = null)
+        bool spokenManagement = false, TimeProvider? managementTime = null, IApplicationDataPaths? dataPaths = null,
+        Func<Guid, KnowledgeSourceRefreshIssue>? refreshIssue = null)
     {
         Owner = owner;
         this.host = host;
         this.manager = manager;
+        this.refreshIssue = refreshIssue ?? (_ => KnowledgeSourceRefreshIssue.None);
         this.answers = answers;
         this.captureLimits = captureLimits;
         spokenManagementPresentation = spokenManagement;
         this.managementTime = managementTime ?? TimeProvider.System;
         this.picker = picker ?? new KnowledgeSourceFolderPicker(owner);
         presentation = new(this, owner, OriginalEligible);
-        presentation.PresentationChanged += (_, _) => { if (!presentation.IsPresented && !closing) { Close(); } };
-        sources.ItemTemplate = new FuncDataTemplate<KnowledgeSource>((item, _) => new TextBlock
+        loadListCommand = new(ReloadListAsync, ReportListFailure);
+        presentation.PresentationChanged += (_, _) =>
         {
-            Text = item is null ? string.Empty : $"{item.Name} - {DescribeState(item.State)}\n{item.Folder.CanonicalPath}\n"
+            if (presentation.IsPresented) { OnInventoryChanged(this, EventArgs.Empty); }
+            else if (!closing) { Close(); }
+        };
+        sources = new(ComponentCategories.FolderClassifier(dataPaths), new FuncDataTemplate<KnowledgeSource>((item, _) => new TextBlock
+        {
+            Text = item is null ? string.Empty : $"{item.Name} - {DescribeState(item.State, this.refreshIssue(item.Id))}\n{item.Folder.CanonicalPath}\n"
                 + $"{Count(item.Folder.Files.Count, "file")}, {item.Folder.CombinedBytes} bytes; "
                 + $"last changed {LocalTimeDisplay.Format(item.ChangedAt)}",
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-        });
-        sources.SelectionChanged += (_, _) => RetirePresentation();
-        AutomationProperties.SetName(sources, "Knowledge sources");
+        }), [new("Add a knowledge source...", () => sourceName.Focus())]);
+        sources.SelectionChanged += (_, _) => { if (!reconcilingSelection) { RetirePresentation(); } };
         AutomationProperties.SetName(sourceName, "Source name");
         AutomationProperties.SetName(preview, "File contents");
         AutomationProperties.SetName(query, "Words to search for in the open source");
         AutomationProperties.SetName(status, "Knowledge sources status");
         status.FontWeight = Avalonia.Media.FontWeight.SemiBold;
-        status.Text = "Choose Reload list to see your knowledge sources. To add one, enter a name under Add a knowledge source, "
-            + "then select the Choose folder button.";
+        status.Text = "Loading your knowledge sources...";
         body.Children.Add(status);
-        body.Children.Add(Button("Reload list", LoadAsync));
+        var reloadList = new Button
+        {
+            Content = "Reload list",
+            Command = new AsyncCommand(ReloadListAsync, ReportListFailure),
+            Margin = new Thickness(2),
+        };
+        AutomationProperties.SetName(reloadList, "Reload list");
+        body.Children.Add(reloadList);
         sources.IsVisible = false;
         body.Children.Add(sources);
         selectionActions.Children.Add(Button("Refresh selected source", RefreshAsync));
@@ -115,7 +141,7 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
                 + "Only plain text and Markdown files (.txt, .md, .markdown) are copied: up to 32 files, 256 KB each and 1 MB in total, "
                 + "and up to 32 folders. If any file or subfolder can't be copied, the whole folder is rejected.\n"
                 + "Copies stay until you remove them, even if you delete conversations. A turned-off source keeps its copy but isn't used. "
-                + "{0} doesn't watch the folder for changes; refresh a source to update its copy.",
+                + "{0} keeps enabled sources up to date as files change, including new and removed files within the folders you chose.",
             },
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         });
@@ -147,9 +173,13 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         BindAnswers();
         Content = new ScrollViewer { Content = body };
         host.PropertyChanged += OnHostChanged;
+        manager.Ownership.InventoryChanged += OnInventoryChanged;
         owner.Closing += OnClosing;
         owner.Closed += OnOwnerClosed;
         host.BindKnowledgeSourcesShutdown(StopAsync);
+
+        void ReportListFailure(Exception _) =>
+            host.ReportHostInteractionFailure("The knowledge source list couldn't be loaded. Choose Reload list to check it again.");
     }
 
     private Button Button(string text, Func<Task> operation)
@@ -161,21 +191,31 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         return button;
     }
 
-    private async Task RunAsync(Func<Task> operation, RequestOrigin origin = RequestOrigin.LocalUi, bool management = false)
+    private async Task RunAsync(Func<Task> operation, RequestOrigin origin = RequestOrigin.LocalUi, bool management = false,
+        bool loading = false)
     {
+        if (loadingList && joined is { } load)
+        {
+#pragma warning disable VSTHRD003 // The owner joins only its own list load before starting another view action.
+            await load.Task;
+#pragma warning restore VSTHRD003
+            if (loading) { return; }
+        }
         if (running || closing) { throw new InvalidOperationException("The previous source operation must finish first."); }
         if (host.IsProtectedCall && !(management && origin == RequestOrigin.ActivatedVoice && host.CallObservation.Settings.AllowSpokenApprovalsDuringCalls))
         { throw new InvalidOperationException("Native source management remains unavailable during a protected call."); }
         if (!presentation.IsPresented) { throw new InvalidOperationException("The original private source view is no longer presented. Open a fresh view."); }
         operationPresentation = presentation.Capture();
         running = true;
+        loadingList = loading;
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         joined = completion;
         body.IsEnabled = false;
         try { await HostRequestRunner.RunAsync(origin, operation); }
         catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException
             or System.Text.DecoderFallbackException
-            or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or OperationCanceledException)
+            or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or OperationCanceledException
+            or System.Data.Common.DbException)
         {
             RetirePresentation();
             status.Text = "That didn't finish, and the source may no longer be usable. Reload the list and try again. "
@@ -185,11 +225,13 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         finally
         {
             running = false;
+            loadingList = false;
             body.IsEnabled = true;
             UpdateActions();
             if (closing) { Close(); }
             operationPresentation = null;
             completion.SetResult();
+            if (listDirty) { Dispatcher.UIThread.Post(StartListLoad); }
         }
     }
 
@@ -201,24 +243,82 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
     private async Task LoadAsync()
     {
         RetirePresentation();
-        sources.ItemsSource = await manager.ListAsync(Eligible, lifetime.Token);
+        ApplyInventory(await manager.ListAsync(Eligible, lifetime.Token));
+    }
+
+    private async Task LoadLiveAsync()
+    {
+        listDirty = false;
+        var inventory = await manager.ListAsync(Eligible, lifetime.Token);
+        if (sources.ItemsSource is { } previous && previous.Count == inventory.Count
+            && previous.Zip(inventory).All(pair => SameSourceRevision(pair.First, pair.Second)
+                && listedIssues.GetValueOrDefault(pair.Second.Id) == refreshIssue(pair.Second.Id)))
+        { return; }
+        var selected = sources.SelectedItems;
+        reconcilingSelection = true;
+        try
+        {
+            ApplyInventory(inventory);
+            if (selected.Count == 1)
+            { sources.SelectedItem = inventory.FirstOrDefault(source => source.Id == selected[0].Id); }
+        }
+        finally { reconcilingSelection = false; }
+        if (selected.Count > 0 && (selected.Count != 1 || sources.SelectedItem is not { } current
+            || !SameSourceRevision(selected[0], current)))
+        {
+            var interrupted = review.Children.Count > 0 || opened is not null;
+            RetirePresentation();
+            if (interrupted)
+            {
+                status.Text = "The selected knowledge source changed, so the check you had open was closed. Nothing was saved. "
+                    + "Start again if you still want to make this change.";
+            }
+        }
+        UpdateActions();
+    }
+
+    private static bool SameSourceRevision(KnowledgeSource before, KnowledgeSource current) =>
+        before.Id == current.Id && before.Version == current.Version && before.State == current.State
+            && before.Folder.Matches(current.Folder);
+
+    private Task ReloadListAsync() => RunAsync(LoadLiveAsync, loading: true);
+
+    private void ApplyInventory(IReadOnlyList<KnowledgeSource> inventory)
+    {
+        listedIssues = inventory.ToDictionary(source => source.Id, source => refreshIssue(source.Id));
+        sources.ItemsSource = inventory;
+        // A list update must not replace the instructions for a folder check that's still open.
+        if (review.Children.Count > 0) { UpdateActions(); return; }
         status.Text = sources.ItemCount == 0
             ? "You don't have any knowledge sources yet. To add one, enter a name under Add a knowledge source, then select the Choose folder button."
             : null;
         UpdateActions();
     }
 
+    private void OnInventoryChanged(object? sender, EventArgs args) => Dispatcher.UIThread.Post(() =>
+    {
+        if (closing || disposed || !presentation.IsPresented) { return; }
+        listDirty = true;
+        StartListLoad();
+    });
+
+    private void StartListLoad()
+    {
+        if (listDirty && !running && !closing && !disposed && presentation.IsPresented && !host.IsProtectedCall)
+        { loadListCommand.Execute(null); }
+    }
+
     // Shows only the controls that apply to what's loaded, selected and open; hiding a control never runs or cancels anything.
     private void UpdateActions()
     {
-        var selected = sources.SelectedItems?.OfType<KnowledgeSource>().ToArray() ?? [];
-        sources.IsVisible = sources.ItemCount > 0;
+        var selected = sources.SelectedItems.ToArray();
+        sources.IsVisible = sources.ItemsSource is not null;
         selectionActions.IsVisible = selected.Length == 1;
         search.IsVisible = opened is not null;
         UpdateAnswerActions(selected);
     }
 
-    private KnowledgeSource Selected() => sources.SelectedItems?.Count == 1 && sources.SelectedItem is KnowledgeSource exact ? exact
+    private KnowledgeSource Selected() => sources.SelectedItems.Count == 1 && sources.SelectedItem is { } exact ? exact
         : throw new InvalidOperationException("Select exactly one current named source for this operation.");
 
     private async Task AddAsync()
@@ -238,6 +338,12 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
 
     internal async Task OpenRegistrationPickerAsync(Func<bool> admitted, Action presented, Func<Task<bool>> selectionAdmitted, CancellationToken token)
     {
+        if (loadingList && joined is { } load)
+        {
+#pragma warning disable VSTHRD003 // Only the current view's metadata load is joined before opening its picker.
+            await load.Task.WaitAsync(token);
+#pragma warning restore VSTHRD003
+        }
         if (running || !presentation.IsPresented || !OriginalEligible() || !admitted())
         { throw new InvalidOperationException("The native knowledge registration view is unavailable."); }
         var selected = presentation.Capture();
@@ -268,8 +374,13 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         var source = Selected();
         RetirePresentation();
         var generation = epoch;
-        ShowReview(await manager.ReviewAsync(source.Name, source.Folder.CanonicalPath, source,
-            () => Eligible() && epoch == generation, lifetime.Token));
+        var exact = await manager.ReviewAsync(source.Name, source.Folder.CanonicalPath, source,
+            () => Eligible() && epoch == generation, lifetime.Token);
+        // Reflect this review's own retirement of the previous revision before presenting the next step.
+        var inventory = await manager.ListAsync(() => Eligible() && epoch == generation, lifetime.Token);
+        ApplyInventory(inventory);
+        sources.SelectedItem = inventory.FirstOrDefault(item => item.Id == source.Id);
+        ShowReview(exact);
     }
 
     private void ShowReview(KnowledgeSourceReview exact)
@@ -301,7 +412,8 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
             review.Children.Add(new TextBlock
             {
                 Text = "Check each file above. Saving keeps a private copy on this PC until you remove it, even if you delete conversations. "
-                    + "The copy doesn't change when the original files change. Saving doesn't share anything with AI. "
+                    + "While this source is on, changes in this folder update it automatically within the scope and limits shown. "
+                    + "Saving doesn't share anything with AI. "
                     + "This expires in 2 minutes.",
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap,
             });
@@ -422,13 +534,23 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         _ => "Top-level files only",
     };
 
-    private static string DescribeState(KnowledgeSourceState state) => state switch
+    internal static string DescribeState(KnowledgeSourceState state, KnowledgeSourceRefreshIssue issue) => issue switch
     {
-        KnowledgeSourceState.Enabled => "ready",
-        KnowledgeSourceState.Disabled => "turned off",
-        KnowledgeSourceState.Unavailable => "not usable until refreshed",
-        KnowledgeSourceState.Removing => "being removed",
-        _ => "unknown",
+        KnowledgeSourceRefreshIssue.Missing => "folder or file missing. Restore it in the original location to update the source.",
+        KnowledgeSourceRefreshIssue.AccessDenied => "access denied. Restore access to the folder and its files to update the source.",
+        KnowledgeSourceRefreshIssue.Replaced => "original folder replaced. Remove this source and add the new folder.",
+        KnowledgeSourceRefreshIssue.FolderContents => "not updated. Keep at least one supported text file, remove unsupported items and check the source limits.",
+        KnowledgeSourceRefreshIssue.Interrupted => "update interrupted. Choose Refresh selected source to check the folder again.",
+        KnowledgeSourceRefreshIssue.Unverified => "update not confirmed. Choose Refresh selected source to check the source again.",
+        _ => state switch
+        {
+            KnowledgeSourceState.Enabled => "ready",
+            KnowledgeSourceState.Disabled => "turned off",
+            KnowledgeSourceState.Unavailable => "not usable until refreshed",
+            KnowledgeSourceState.Removing => "being removed",
+            KnowledgeSourceState.AutomaticRefreshPending => "not ready. Kora will check the folder for updates.",
+            _ => "unknown",
+        },
     };
 
     private static string DescribeSearch(LocalFileSearchOutcome outcome, int excerpts, bool truncated) => outcome switch
@@ -465,7 +587,10 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
     {
         if (!OriginalEligible() || manageReview is { } pending && !pending.Current()
             || manageOperationCurrent?.Invoke() == false
-            || string.Equals(args.PropertyName, nameof(MainViewModel.KnowledgeSourceAnswerRevision), StringComparison.Ordinal)) { Close(); }
+            || string.Equals(args.PropertyName, nameof(MainViewModel.KnowledgeSourceAnswerRevision), StringComparison.Ordinal))
+        { Close(); }
+        else if (listDirty && string.Equals(args.PropertyName, nameof(MainViewModel.IsProtectedCall), StringComparison.Ordinal))
+        { Dispatcher.UIThread.Post(StartListLoad); }
     }
 
     private void OnClosing(object? sender, WindowClosingEventArgs args)
@@ -515,6 +640,7 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
         Owner.Closing -= OnClosing;
         Owner.Closed -= OnOwnerClosed;
         presentation.Dispose();
+        manager.Ownership.InventoryChanged -= OnInventoryChanged;
         host.BindKnowledgeSourcesShutdown(null);
         host.PropertyChanged -= OnHostChanged;
         manager.Dispose();

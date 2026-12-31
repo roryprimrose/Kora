@@ -194,11 +194,8 @@ public sealed partial class SessionsConversationTests
         (await f.Store.ReadMetadataAsync(f.Request.SessionId, f.Token)).Authority.Generation.Value.Should().Be(1);
     }
 
-    [Theory]
-    [InlineData("cancel")]
-    [InlineData("failure")]
-    [InlineData("discard")]
-    public async Task DispositionLaunchPreservesDirtyComposerUntilASeparateNativeDecision(string choice)
+    [Fact]
+    public async Task DispositionLaunchPreservesDirtyComposerUntilASeparateNativeDecision()
     {
         using var f = new InteractionStorageFixture();
         await f.InitializeAsync();
@@ -210,15 +207,17 @@ public sealed partial class SessionsConversationTests
         await model.ReadConversationAsync();
         var target = model.SelectedSessionRecord!;
         model.ComposerBody = "private original unsaved buffer";
-        model.DecideComposerDraft = () => choice is "failure"
-            ? throw new IOException("synthetic native draft decision failure")
-            : Task.FromResult(choice is "discard" ? ComposerDraftDecision.Discard : ComposerDraftDecision.Cancel);
+        var decisions = 0;
+        model.DecideComposerDraft = () => { decisions++; return Task.FromResult(ComposerDraftDecision.Cancel); };
         var shown = await model.ReviewDispositionAsync(new(target.Authority.SessionId.Value, 1, 1),
             RequestOrigin.ActivatedVoice, () => true, () => true, f.Token);
         shown.Should().BeTrue();
+        decisions.Should().Be(0);
         model.SelectedSessionRecord.Should().Be(target);
         model.ComposerBody.Should().Be("private original unsaved buffer");
-        (await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token)).Draft.Revision.Should().Be(0);
+        var draft = (await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token)).Draft;
+        draft.Body.Should().BeNull();
+        draft.Revision.Should().Be(0);
         f.Count("conversation_messages").Should().Be(0);
         f.Count("host_tasks").Should().Be(1);
     }

@@ -193,10 +193,7 @@ public sealed class ClipboardSourceWrappingTests
     [Theory]
     [InlineData("replacement")]
     [InlineData("revoke")]
-    [InlineData("private")]
-    [InlineData("owner")]
-    [InlineData("input")]
-    [InlineData("call")]
+    [InlineData("ineligible")]
     [InlineData("close")]
     [InlineData("dispose")]
     public async Task RetirementResetsChoiceAndContentAndLateControlCannotTouchReplacement(string change)
@@ -224,7 +221,7 @@ public sealed class ClipboardSourceWrappingTests
                 case "revoke": current = null; break;
                 case "close": old.Close(); break;
                 case "dispose": controller.Dispose(); break;
-                default: eligible = false; break;
+                case "ineligible": eligible = false; break;
             }
             // The gesture must fence loss before the controller timer refreshes.
             toggle.IsChecked = false;

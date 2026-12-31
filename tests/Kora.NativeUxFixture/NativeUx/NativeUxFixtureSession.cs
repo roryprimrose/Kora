@@ -63,8 +63,12 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         ISqliteTransactionCheckpoint? evidenceCheckpoint = null,
         IHostInteractionTransactionCheckpoint? interactionCheckpoint = null, bool syntheticVoice = false,
         TimeProvider? timeProvider = null,
-        Func<IApplicationDataPaths, IPreferenceStore>? appearanceStoreFactory = null)
+        Func<IApplicationDataPaths, IPreferenceStore>? appearanceStoreFactory = null, bool exactGrantRolesOnly = false)
     {
+        if (exactGrantRolesOnly && !exactGrants)
+        {
+            throw new ArgumentException("The role-only seed requires exact-grants fixture mode.", nameof(exactGrantRolesOnly));
+        }
         Time = timeProvider ?? TimeProvider.System;
         this.appearanceStoreFactory = appearanceStoreFactory;
         SelectEvidenceDelivery(ref bufferedEvidence);
@@ -84,6 +88,7 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         SilentSpeech = silentCaption ? new SilentCaptionSpeech() : null;
         ListOverflow = listOverflow;
         ExactGrants = exactGrants;
+        exactSeedCount = exactGrantRolesOnly ? ExactRoleSeedCount : ExactSeedCount;
         if (Directory.Exists(LocalRoot) || File.Exists(LocalRoot))
         {
             throw new IOException("The fresh native UX scratch path already exists.");

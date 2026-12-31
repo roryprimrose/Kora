@@ -158,15 +158,8 @@ public sealed partial class SessionsConversationTests
         h.Action.Reads.Should().Be(0);
     }
 
-    [Theory]
-    [InlineData("cancel")]
-    [InlineData("save")]
-    [InlineData("discard")]
-    [InlineData("unconfirmed")]
-    [InlineData("revoked")]
-    [InlineData("control")]
-    [InlineData("closed")]
-    public async Task PreparationUsesOriginalDirtyComposerAdmissionAndNeverCommitsOrRetriesOnUncertainty(string choice)
+    [Fact]
+    public async Task PreparationUsesOriginalDirtyComposerAdmissionAndNeverCommitsOrRetriesOnUncertainty()
     {
         using var f = new InteractionStorageFixture();
         await f.InitializeAsync();
@@ -178,23 +171,17 @@ public sealed partial class SessionsConversationTests
         model.ComposerBody = "original private unsaved buffer";
         var original = model.QueueRecords.ToArray();
         var prepared = await h.PrepareAsync(original);
-        var admitted = true;
-        model.DecideComposerDraft = () =>
-        {
-            if (choice is "unconfirmed") { throw new IOException("unconfirmed original save"); }
-            if (choice is "revoked") { admitted = false; }
-            if (choice is "control") { h.Access.ControlRevision++; }
-            if (choice is "closed") { model.Close(); }
-            return Task.FromResult(choice is "discard" ? ComposerDraftDecision.Discard : ComposerDraftDecision.Cancel);
-        };
+        var decisions = 0;
+        model.DecideComposerDraft = () => { decisions++; return Task.FromResult(ComposerDraftDecision.Cancel); };
         var tasks = f.Count("host_tasks");
-        (await model.PrepareQueueCancellationAsync(prepared, () => admitted, f.Token)).Should().BeTrue();
+        (await model.PrepareQueueCancellationAsync(prepared, static () => true, f.Token)).Should().BeTrue();
         model.CanConfirmPendingCancellation.Should().BeTrue();
-        if (choice is not "closed")
-        { model.ComposerBody.Should().Be("original private unsaved buffer"); }
+        decisions.Should().Be(0);
+        model.ComposerBody.Should().Be("original private unsaved buffer");
         (await f.Store.ReadQueueAsync(f.Request.SessionId, f.Token)).Entries.Should().Equal(original);
-        (await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token)).Draft.Body
-            .Should().BeNull();
+        var draft = (await f.Store.ReadConversationDraftAsync(f.Request.SessionId, f.Token)).Draft;
+        draft.Body.Should().BeNull();
+        draft.Revision.Should().Be(0);
         f.Count("host_tasks").Should().Be(tasks, "preparation preserves unsent input without saving");
         f.Count("conversation_messages").Should().Be(0);
         h.Action.Reads.Should().Be(0);

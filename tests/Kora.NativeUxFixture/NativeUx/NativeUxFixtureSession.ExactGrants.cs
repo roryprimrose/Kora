@@ -15,8 +15,10 @@ internal sealed partial class NativeUxFixtureSession
 {
     // The lifecycle seed owns a separate conversation because ending a conversation ends its Session grants.
     internal const int ExactSeedCount = 52;
+    private const int ExactRoleSeedCount = 4;
     internal const string ExactSessionName = "Grant fixture conversation";
     internal const string ExactLifecycleSessionName = "Grant fixture lifecycle conversation";
+    private readonly int exactSeedCount;
     private readonly List<OperationGrant> exactGrantSeeds = [];
     private readonly HostId<SessionIdentity> exactSessionId = new(Guid.NewGuid());
     private readonly HostId<SessionIdentity> exactLifecycleSessionId = new(Guid.NewGuid());
@@ -37,7 +39,7 @@ internal sealed partial class NativeUxFixtureSession
     private OperationGrant ExactSeed(int index)
     {
         RequireValidationAccess();
-        if (!ExactGrants || exactGrantSeeds.Count != ExactSeedCount)
+        if (!ExactGrants || exactGrantSeeds.Count != exactSeedCount)
         {
             throw new InvalidOperationException("The optional exact-grants scratch fixture is unavailable.");
         }
@@ -48,7 +50,7 @@ internal sealed partial class NativeUxFixtureSession
     {
         var authorization = new HostAuthorizationService(Interactions, Time);
         ExactGrantControl = new(Interactions, Interactions, new(Tasks), authorization);
-        for (var index = 0; index < ExactSeedCount; index++)
+        for (var index = 0; index < exactSeedCount; index++)
         {
             var lifecycle = index == 2;
             var request = new HostRequest(new(Guid.NewGuid()), lifecycle ? exactLifecycleSessionId : exactSessionId,

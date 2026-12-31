@@ -1,9 +1,11 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Security.Cryptography;
 
 using AwesomeAssertions;
 
 using Kora.Core.Dependencies;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
 using Kora.Testing;
@@ -15,10 +17,84 @@ using ProcessProof = Kora.Windows.Dependencies.WindowsOllamaToolProcessObservati
 
 namespace Kora.Windows.IntegrationTests.Dependencies;
 
+[Collection("Host tracing")]
 public sealed class WindowsOllamaRuntimeResolverTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
     internal const string Digest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+    [Fact]
+    public async Task Process_proof_reports_only_its_terminal_state_and_duration_under_the_host()
+    {
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name is "Kora.Windows",
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+        };
+        ActivitySource.AddActivityListener(listener);
+        using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi), HostActivityLayer.Windows, HostOperation.Runtime);
+        using var timings = new ModelDispatchMeasurements();
+        var platform = new ListenerPlatform();
+        var result = await ProcessProof.ObserveAsync(null, Token, platform);
+        result.Identity.Should().NotBeNull();
+        platform.ListenerPid++;
+        (await ProcessProof.ObserveAsync(result.Identity, Token, platform)).Identity.Should().BeNull();
+        platform.ListenerPid--;
+        using var cancelled = new CancellationTokenSource();
+        platform.OnRead = cancelled.Cancel;
+        var observe = () => ProcessProof.ObserveAsync(null, cancelled.Token, platform);
+        await observe.Should().ThrowAsync<OperationCanceledException>();
+
+        var samples = timings.Read(root.Request);
+        samples.Should().OnlyContain(item => item.Stage == "OllamaProcessProof" && item.Duration >= 0);
+        samples.Select(item => item.Outcome).Should().Equal("Completed", "Failed", "Cancelled");
+    }
+
+    [Theory]
+    [InlineData("stable")]
+    [InlineData("registration")]
+    [InlineData("binding")]
+    public async Task A_restored_model_digest_cannot_reactivate_a_revoked_execution_receipt(string change)
+    {
+        using var f = new Fixture();
+        var runtime = new WindowsOllamaModelSourceTests.Runtime(f.Time.Now);
+        var original = runtime.Metadata!;
+        using var source = new WindowsOllamaModelSource(runtime, f.Time, NullLogger<WindowsOllamaModelSource>.Instance);
+        var receipt = (await source.ReadAsync(Token))!;
+        var model = receipt.Catalogue.Models.Single();
+        var profile = f.Profile with { Account = receipt.Catalogue.Account!, CatalogueRevision = receipt.Catalogue.Revision };
+        var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), HostRequest.Create(RequestOrigin.LocalUi), model.Selection);
+        var replaced = original with { Models = [new(model.Id.Value, new string('b', 64))] };
+        var resolver = new WindowsOllamaRuntimeResolver(source, f, f.Time, NullLogger<WindowsOllamaRuntimeResolver>.Instance,
+            (expected, token) =>
+            {
+                // The process remains identical while the installed model changes back between metadata reads.
+                runtime.Metadata = original;
+                return runtime.IsCurrentAsync(expected, token);
+            });
+
+        if (change is "registration") { runtime.Metadata = replaced; }
+        var registered = await resolver.ResolveAsync(model.Selection, profile, Token);
+        if (change is "registration") { registered.Should().BeNull(); }
+        else { registered.Should().BeSameAs(receipt); }
+        if (change is "binding") { runtime.Metadata = replaced; }
+        var binding = await resolver.BindAsync(receipt, provenance, profile, static () => true, Token);
+
+        var latest = source.ReadCurrent()!;
+        latest.Digests[model.Id.Value].Should().Be(Digest);
+        if (change is "stable")
+        {
+            latest.Should().BeSameAs(receipt);
+            binding!.IsAdmitted().Should().BeTrue();
+            receipt.Revoked.IsCancellationRequested.Should().BeFalse();
+        }
+        else
+        {
+            latest.Should().NotBeSameAs(receipt);
+            receipt.Revoked.IsCancellationRequested.Should().BeTrue();
+            binding.Should().BeNull();
+        }
+    }
 
     [Fact]
     public async Task Limited_query_of_the_listener_owner_admits_models_but_a_changed_owner_cannot_reuse_the_receipt()
@@ -254,7 +330,11 @@ public sealed class WindowsOllamaRuntimeResolverTests
         var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), HostRequest.Create(RequestOrigin.LocalUi), f.Selection);
         using var turn = new CancellationTokenSource();
         var admitted = true;
+        var registered = await f.Resolver.ResolveAsync(f.Selection, f.Profile, Token);
+        registered.Should().BeSameAs(f.Value);
         var binding = await f.Resolver.BindAsync(f.Value!, provenance, f.Profile, () => admitted, turn.Token);
+        TestContext.Current.TestOutputHelper!.WriteLine("Registration and binding: source reads={0}, independent process checks={1}",
+            f.SourceReads, f.Observations);
         binding.Should().NotBeNull();
         binding!.Provenance.Should().BeSameAs(provenance);
         binding.ProcessId.Should().Be(4242);
@@ -346,6 +426,7 @@ public sealed class WindowsOllamaRuntimeResolverTests
         internal WindowsOllamaModelReceipt? Value;
         internal LocalProviderInstallation Installation = LocalProviderInstallation.Installed;
         internal bool ProcessCurrent = true;
+        internal int SourceReads;
         internal int Observations;
         internal Action? OnObserve;
         internal ModelProviderSelection Selection { get; } = ModelProviderSelection.OllamaCandidate;
@@ -371,6 +452,7 @@ public sealed class WindowsOllamaRuntimeResolverTests
         public Task<WindowsOllamaModelReceipt?> ReadAsync(CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            SourceReads++;
             return Task.FromResult(Value);
         }
         public Task<LocalProviderInstallation> ObserveAsync(CancellationToken cancellationToken)

@@ -4,6 +4,12 @@ namespace Kora.Windows.Dependencies;
 
 public sealed partial class CopilotSdkTurnRuntime
 {
+    [LoggerMessage(12, LogLevel.Warning, "Copilot blocked a duplicate submission in the current exchange.")]
+    private static partial void DuplicateSubmissionBlocked(ILogger<CopilotSdkTurnRuntime> logger);
+
+    [LoggerMessage(11, LogLevel.Warning, "Copilot first response validation failure. Reason={Reason}")]
+    private static partial void ValidationFailed(ILogger<CopilotSdkTurnRuntime> logger, CopilotToolTransport.ValidationFailure reason);
+
     [LoggerMessage(10, LogLevel.Warning, "Copilot exchange failed. First model response stage={Stage}; StatusCode={StatusCode}")]
     private static partial void FirstModelResponse(ILogger<CopilotSdkTurnRuntime> logger,
         CopilotFinalRequestHandler.ResponseStage stage, int? statusCode);

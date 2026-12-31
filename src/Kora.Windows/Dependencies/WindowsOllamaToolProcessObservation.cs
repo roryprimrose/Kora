@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Principal;
+using Kora.Core.Diagnostics;
 using Kora.Windows.Coordination;
 using Kora.Windows.Storage;
 using Microsoft.Win32.SafeHandles;
@@ -36,6 +37,15 @@ internal static partial class WindowsOllamaToolProcessObservation
 
     internal static async Task<Observation> ObserveAsync(WindowsOllamaRuntimeIdentity? expected, CancellationToken token,
         IPlatform? platform = null)
+    {
+        using var timing = ModelDispatchTiming.Begin(ModelDispatchStage.OllamaProcessProof, token);
+        var observation = await ObserveCoreAsync(expected, platform, token).ConfigureAwait(false);
+        if (observation.Identity is not null) { timing?.Complete(); }
+        return observation;
+    }
+
+    private static async Task<Observation> ObserveCoreAsync(WindowsOllamaRuntimeIdentity? expected, IPlatform? platform,
+        CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         platform ??= Native;

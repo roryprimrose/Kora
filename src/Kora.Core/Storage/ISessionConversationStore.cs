@@ -88,6 +88,22 @@ public interface ISessionConversationStore
     /// <summary>Reads one actually retained original record from the exact session, without lifecycle or activity changes.</summary>
     ValueTask<ConversationMessage> ReadConversationMessageAsync(HostId<SessionIdentity> session,
         HostId<RequestIdentity> request, CancellationToken token);
+    /// <summary>Checks a bounded set of exact history sources, including any advisory source, without publishing bodies.
+    /// The synchronous guard must check current admission without opening the store.</summary>
+    async ValueTask<bool> MatchesConversationSourcesAsync(SessionWorkspaceEntry target,
+        System.Collections.Immutable.ImmutableArray<ConversationMessage> sources, Action requireCurrent, CancellationToken token)
+    {
+        ConversationHistoryContext.ValidateSourceSet(sources);
+        foreach (var source in sources)
+        {
+            requireCurrent();
+            var actual = await ReadConversationMessageAsync(target.Authority.SessionId, source.Request.RequestId, token)
+                .ConfigureAwait(false);
+            requireCurrent();
+            if (actual != source) { return false; }
+        }
+        return true;
+    }
     /// <summary>Whether this store keeps Kora chat entries; a store without them has none to read.</summary>
     bool SupportsKoraEntries => false;
     /// <summary>Admits a chat command before it runs: exact Active target, current generation/metadata and free entry capacity.</summary>

@@ -153,6 +153,7 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                         return admitted;
                     }, callbacks.Token, startupCurrent: StartupCheck(provenance, authorityCurrent, Live, () => account))
                 { StartupFailure = status => CatalogueReadFailed(logger, (int)status) };
+                using var sdkStartup = ModelDispatchTiming.Begin(ModelDispatchStage.CopilotSdkStartupInclusive, callbacks.Token, time);
                 client = createClient(new()
                 {
                     Mode = CopilotClientMode.Empty,
@@ -262,6 +263,7 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                         else
                         {
                             await requestHandler.FinishStartupAsync().ConfigureAwait(false);
+                            sdkStartup?.Complete();
                             // Human transmission review shares the host deadline; the SDK's default 60-second wait must not truncate it.
                             var previous = (ModelAnswerUpdate?)null;
                             async ValueTask Publish(int segment, string answer, CancellationToken token)
@@ -409,7 +411,9 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
             && !issuer.Activity!.IsStopped && issuer.Outcome == HostOperationOutcome.Unknown;
         async ValueTask<bool> PermissionCurrentAsync(CancellationToken token)
         {
+            using var timing = ModelDispatchTiming.Begin(ModelDispatchStage.CopilotPermissionRead, token, time);
             var policy = await permissions.ReadSessionPermissionAsync(provenance.Request.SessionId, token).ConfigureAwait(false);
+            timing?.Complete();
             if (policy.SessionId != provenance.Request.SessionId || policy.Generation.Value <= 0
                 || policy.Revision.Value <= 0 || !Enum.IsDefined(policy.Level)) { return false; }
             // A startup read is never an automatic approval. Pin the first observed revision only for this phase.
@@ -418,11 +422,13 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
         return async token =>
         {
             using var activity = continuation();
+            using var timing = ModelDispatchTiming.Begin(ModelDispatchStage.CopilotStartupCheckInclusive, token, time);
             var admitted = Active() && account() is { } expected && await PermissionCurrentAsync(token).ConfigureAwait(false)
                 && Active() && await current(token).ConfigureAwait(false)
                 && Active() && ReferenceEquals(await accounts.ResolveAsync(expected.Profile, token).ConfigureAwait(false), expected)
                 && Active() && await PermissionCurrentAsync(token).ConfigureAwait(false)
                 && Active() && await current(token).ConfigureAwait(false) && Active();
+            if (admitted) { timing?.Complete(); }
             activity.Complete(admitted ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
             return admitted;
         };

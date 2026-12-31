@@ -401,6 +401,92 @@ public sealed partial class CopilotSdkTurnRuntimeTests
         entry.Scopes.Single()["AccessToken"].CanonicalValue.Should().Be("[redacted]");
     }
 
+    [Theory]
+    [InlineData("error", "StreamFailure")]
+    [InlineData("truncated", "MissingCompletion")]
+    [InlineData("unsupported", "Projection")]
+    [InlineData("over-budget", "NativeOutputLimit")]
+    [InlineData("exact-budget", null)]
+    public async Task ValidationEvidencePrecedesAndSurvivesBlockedSdkResubmission(string scenarioName, string? reason)
+    {
+        var sink = new ExchangeEvidence();
+        using var provider = new EvidenceLoggerProvider([sink], sink);
+        using var factory = LoggerFactory.Create(builder => builder.AddProvider(provider));
+        var fixture = new Fixture(logger: factory.CreateLogger<CopilotSdkTurnRuntime>());
+        using var root = fixture.Root();
+        var scenario = new ToolScenario(fixture, 0, "responses-sse");
+        var request = scenario.Request([]);
+        var output = $"[{ResponseAnswer}]";
+        var padding = request.Budget.OutputUtf8Bytes - Encoding.UTF8.GetByteCount(output);
+        var body = scenarioName switch
+        {
+            "error" => "data: {\"type\":\"error\",\"message\":\"private-error\"}\n\n",
+            "truncated" => "data: [DONE]\n\n",
+            "unsupported" => CompletedResponse("[{\"type\":\"private-item\"}]"),
+            "over-budget" => CompletedResponse(output.Insert(1, new string(' ', padding + 1))),
+            "exact-budget" => CompletedResponse(output.Insert(1, new string(' ', padding))),
+            _ => throw new ArgumentOutOfRangeException(nameof(scenarioName)),
+        };
+        fixture.Network.Respond = (_, _) => Task.FromResult(StreamResponse(body));
+        var send = fixture.Client.Send;
+        fixture.Client.Send = async token =>
+        {
+            using var other = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem),
+                HostActivityLayer.Windows, HostOperation.Runtime);
+            if (reason is null) { return await send(token); }
+            await Assert.ThrowsAsync<InvalidDataException>(() => send(token));
+            sink.Entries.Single(item => item.EventId == 11).Properties["Reason"].CanonicalValue.Should().Be(reason);
+            await Assert.ThrowsAsync<CopilotEgressDeniedException>(() => send(token));
+            sink.Entries.Should().ContainSingle(item => item.EventId == 12);
+            throw new InvalidOperationException("private-sdk-failure", new RemoteRpcException("private-rpc", -32603, null, null));
+        };
+
+        await using (var transport = await scenario.Open())
+        {
+            var reply = await transport!.CompleteAsync(request, Token);
+            if (reason is null)
+            {
+                reply.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+                reply.Message.Should().BeOfType<ModelFinalResponse>().Which.Answer.Should().Be("bounded-answer");
+                reply.Usage!.OutputUtf8Bytes.Should().Be(request.Budget.OutputUtf8Bytes);
+            }
+            else
+            {
+                reply.Outcome.Should().Be(ModelTurnOutcome.Unknown);
+                reply.Message.Should().BeNull();
+            }
+        }
+        fixture.Network.Sends.Should().Be(1);
+        scenario.Reviews.Should().Be(1);
+        scenario.ReturnedResults.Should().Be(0);
+        fixture.Runtime.IsQuiescent.Should().BeTrue();
+        if (reason is null)
+        {
+            sink.Entries.Should().NotContain(item => item.EventId == 11 || item.EventId == 12);
+            return;
+        }
+        var validation = sink.Entries.Single(item => item.EventId == 11);
+        var duplicate = sink.Entries.Single(item => item.EventId == 12);
+        validation.Properties.Keys.Should().Equal("Reason");
+        validation.Properties["Reason"].CanonicalValue.Should().Be(reason);
+        duplicate.Properties.Should().BeEmpty();
+        foreach (var entry in new[] { validation, duplicate })
+        {
+            entry.Host.Should().BeSameAs(fixture.Request);
+            entry.Trace.Should().NotBeNull();
+            entry.ExceptionType.Should().BeNull();
+            entry.ExceptionReport.Should().BeNull();
+            entry.MessageTemplate.Should().NotContain("private-");
+        }
+        var first = sink.Entries.Single(item => item.EventId == 10);
+        first.Properties["StatusCode"].CanonicalValue.Should().Be("200");
+        first.Properties["Stage"].CanonicalValue.Should().Be("Validating");
+        var blocked = sink.Entries.Single(item => item.EventId == 9);
+        blocked.Properties["Refusal"].CanonicalValue.Should().Be("Review");
+        blocked.Properties["ModelCalls"].CanonicalValue.Should().Be("1");
+        sink.Entries.Single(item => item.EventId == 7).Properties["ErrorCode"].CanonicalValue.Should().Be("-32603");
+    }
+
     private sealed class ExchangeEvidence : IEvidenceSink, IEvidenceGapReporter
     {
         public string Name => "copilot-exchange";

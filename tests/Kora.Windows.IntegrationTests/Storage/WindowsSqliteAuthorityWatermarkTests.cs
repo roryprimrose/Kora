@@ -4,6 +4,8 @@ using System.Security.Principal;
 
 using AwesomeAssertions;
 
+using Kora.Core.Dependencies;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
 using Kora.Core.Storage;
@@ -14,6 +16,68 @@ namespace Kora.Windows.IntegrationTests.Storage;
 
 public sealed class WindowsSqliteAuthorityWatermarkTests
 {
+    [WindowsFact]
+    public async Task Empty_history_hosted_checks_scan_original_control_audits_once_per_fresh_observation()
+    {
+        using var f = new InteractionStorageFixture();
+        var checkpoint = new InteractionTransactionCheckpoint();
+        f.Reopen(checkpoint);
+        await f.InitializeAsync();
+        await WindowsSqliteConversationTests.FinishInitial(f);
+        var request = InteractionStorageFixture.OriginalUserRequest(f.Request.SessionId);
+        using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
+        var turn = new ModelTurnProvenance(new(Guid.NewGuid()), request, ModelProviderSelection.CopilotCandidate);
+        await f.Store.RetainConversationMessageAsync(request, new(1), 1, "synthetic", static () => true, f.Token);
+        await f.Store.BeginConversationExecutionAsync(request, turn, 1, static () => true, f.Token);
+        var warm = await f.Store.ReadSessionTaskProfileAsync(request.SessionId, request.TaskId, f.Token);
+        warm.Task!.CurrentSource.Should().BeTrue();
+        var rows = f.Count("security_audit_events");
+        var visits = 0L;
+        // Count accesses to the audit envelope, not just the number of prepared commands.
+        const string counted = """
+            WITH security_audit_events AS NOT MATERIALIZED (
+                SELECT sequence,visit(envelope) AS envelope FROM main.security_audit_events)
+
+            """;
+        string Visit(string value) { visits++; return value; }
+        using (var connection = f.OpenRaw())
+        {
+            connection.CreateFunction<string, string>("visit", Visit);
+            using var separate = connection.CreateCommand();
+            separate.CommandText = counted + """
+                SELECT envelope FROM security_audit_events
+                WHERE json_extract(envelope,'$.Audit.ActionId')=$action
+                    AND json_extract(envelope,'$.Request.TaskId.Value')=$task
+                ORDER BY sequence LIMIT 2;
+                """;
+            separate.Parameters.AddWithValue("$task", request.TaskId.Value.ToString("D"));
+            var action = separate.Parameters.AddWithValue("$action", "session.context.local.admit");
+            separate.ExecuteScalar().Should().BeNull();
+            action.Value = "session.bundled.fixed.admit";
+            separate.ExecuteScalar().Should().BeNull();
+        }
+        var baseline = visits;
+        baseline.Should().Be(2 * rows);
+        visits = 0;
+        checkpoint.DispatchRead = command =>
+        {
+            command.Connection!.CreateFunction<string, string>("visit", Visit);
+            command.CommandText = counted + command.CommandText;
+        };
+        var before = f.Store.AuthorityReceiptReads;
+        for (var i = 0; i < 3; i++)
+        {
+            var observed = await f.Store.ReadSessionTaskProfileAsync(request.SessionId, request.TaskId, f.Token);
+            observed.Should().BeEquivalentTo(warm);
+        }
+        var last = await f.Store.ReadSessionTaskAsync(request.SessionId, request.TaskId, f.Token);
+        last.Task.Should().BeEquivalentTo(warm.Task);
+        (f.Store.AuthorityReceiptReads - before).Should().Be(4);
+        visits.Should().Be(4 * rows);
+        TestContext.Current.TestOutputHelper!.WriteLine(
+            "Audit rows={0}; one separate lookup pair={1} visits; four combined observations={2} visits.", rows, baseline, visits);
+    }
+
     [WindowsFact]
     public async Task Hosted_authority_rechecks_the_same_three_profiles_with_four_instead_of_seven_validated_opens()
     {

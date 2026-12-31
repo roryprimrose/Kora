@@ -16,6 +16,12 @@ public static class ConversationHistoryContext
         + "Answer the new request using only that evidence. Return a bounded final answer only. "
         + "No tools, actions, questions, memory, attachments, hidden learning or hosted egress are admitted.";
 
+    public static void ValidateSourceSet(ImmutableArray<ConversationMessage> sources)
+    {
+        if (sources.IsDefaultOrEmpty || sources.Length > ModelContextEnvelope.MaximumEvidenceItems + 1)
+        { throw new InvalidDataException("History requires a bounded set of exact conversation sources."); }
+    }
+
     public static ImmutableArray<ConversationHistorySelection> ValidateAndOrder(
         HostId<SessionIdentity> session, IEnumerable<ConversationHistorySelection> selections)
     {

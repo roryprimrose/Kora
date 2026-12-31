@@ -20,6 +20,54 @@ namespace Kora.Windows.IntegrationTests.Storage;
 [Collection("Host tracing")]
 public sealed class WindowsSqliteLocalContextTurnTests
 {
+    [Fact]
+    public async Task Original_control_lookup_prefers_local_but_rejects_duplicate_or_invalid_later_evidence()
+    {
+        using var fixture = new InteractionStorageFixture();
+        var checkpoint = new InteractionTransactionCheckpoint();
+        fixture.Reopen(checkpoint);
+        await fixture.InitializeAsync();
+        await WindowsSqliteConversationTests.FinishInitial(fixture);
+        var request = InteractionStorageFixture.OriginalUserRequest(fixture.Request.SessionId);
+        using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
+        await fixture.Store.RecordControlIntentAsync(request, fixture.Token);
+        await fixture.Store.AdmitBundledControlDispatchAsync(request, new(1), static () => true, fixture.Token);
+        var read = () => fixture.Store.ReadTaskAsync(request.SessionId, request.TaskId, fixture.Token).AsTask();
+        (await read())!.Source.Should().Be("bundled-fixed-action");
+
+        // Present synthetic competing rows to the lookup only, without rewriting the validated database.
+        var extra = "none";
+        checkpoint.DispatchRead = command =>
+        {
+            command.Parameters.AddWithValue("$extra", extra);
+            command.CommandText = """
+                WITH original AS (
+                    SELECT sequence,envelope FROM main.security_audit_events
+                    WHERE json_extract(envelope,'$.Audit.ActionId')=$bundled),
+                security_audit_events AS (
+                    SELECT sequence,envelope FROM original
+                    UNION ALL SELECT sequence+1,json_set(envelope,'$.Audit.ActionId',$local) FROM original
+                    UNION ALL SELECT sequence+2,
+                        CASE $extra WHEN 'local' THEN json_set(envelope,'$.Audit.ActionId',$local)
+                            ELSE envelope END FROM original WHERE $extra IN ('local','bundled'))
+
+                """ + command.CommandText;
+        };
+        (await read())!.Source.Should().Be("local-context");
+        extra = "local";
+        await read.Should().ThrowAsync<InvalidDataException>();
+        extra = "bundled";
+        await read.Should().ThrowAsync<InvalidDataException>();
+        checkpoint.DispatchRead = command => command.CommandText = """
+            WITH security_audit_events AS (
+                SELECT sequence,envelope FROM main.security_audit_events
+                UNION ALL SELECT sequence+1,json_set(envelope,'$.Audit.ActionId',$local,'$.IntentRevision.Value',2)
+                    FROM main.security_audit_events WHERE json_extract(envelope,'$.Audit.ActionId')=$bundled)
+
+            """ + command.CommandText;
+        await read.Should().ThrowAsync<InvalidDataException>();
+    }
+
     [Theory]
     [InlineData(RequestOrigin.LocalUi, false)]
     [InlineData(RequestOrigin.ActivatedVoice, false)]

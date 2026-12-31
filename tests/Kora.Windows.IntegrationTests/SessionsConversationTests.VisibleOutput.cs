@@ -4,7 +4,9 @@ using Avalonia.Controls;
 
 using AwesomeAssertions;
 
+using Kora.Application.Configuration;
 using Kora.Application.Dependencies;
+using Kora.Application.Hosting;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
@@ -12,10 +14,65 @@ using Kora.Core.Hosting;
 using Kora.Core.Storage;
 using Kora.Windows.IntegrationTests.Storage;
 
+using Microsoft.Extensions.Logging.Abstractions;
+
 namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionsConversationTests
 {
+    [Fact]
+    public Task RetentionBoundViewportConfirmsOnlyTheDisplayedReplyAfterSwitchingSessions() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            var earlier = await WindowsSqliteAnswerReviewTests.Answer(f, f.Request.SessionId, "earlier reply");
+            await using var composed = new Composition(f);
+            var second = await composed.Workspace.CreateAsync(new("Second conversation"), RequestOrigin.LocalUi, f.Token);
+            var answer = await WindowsSqliteAnswerReviewTests.Answer(f, second.Authority.SessionId, "visible reply");
+            await using var admission = new DiagnosticRetentionAdmission(f.Store, f.Store, new(f.Tasks));
+            var configuration = new SessionRetentionConfigurationService(new LocalSessionRetentionPreferences(f.Paths),
+                new(), admission, composed.Audit);
+            configuration.Observe();
+            await using var retention = new SessionRetentionService(f.Store, configuration, composed.Access,
+                new AvaloniaUiDispatcher(), f.Time, NullLogger<SessionRetentionService>.Instance);
+            composed.Workspace.BindRetention(retention);
+            var model = composed.Model;
+            await model.RefreshAsync();
+            var first = model.Sessions.Single(row => row.Authority.SessionId == f.Request.SessionId);
+            await model.OpenAsync(first);
+            await model.OpenAsync(second);
+            model.UnseenOutput.Should().Be(answer.Request.RequestId);
+            var before = WindowsSqliteConversationTests.AuditText(f);
+            model.ObserveVisibleOutput(earlier, static () => true);
+            await model.OutputVisibilityOperation;
+            var window = ReadingWindow(new SessionInteractionView { DataContext = model });
+            try
+            {
+                window.Show();
+                window.Activate();
+                ReadingLayout(window);
+                await model.OutputVisibilityOperation;
+                AssertOnlyOutputVisibilityAdded(f, before, answer);
+                model.Status.Should().NotContain("couldn't confirm that this reply was shown");
+                model.ProjectSessionRow(second).HasUnseenOutput.Should().BeFalse();
+                model.ProjectSessionRow(first).HasUnseenOutput.Should().BeTrue();
+                using var root = HostActivity.BeginRoot(answer.Request, HostActivityLayer.Desktop, HostOperation.Presentation);
+                (await composed.Workspace.MarkOutputVisibleAsync(second, answer, static () => true, f.Token)).Should().BeFalse();
+                AssertOnlyOutputVisibilityAdded(f, before, answer);
+                var remaining = await f.Store.ReadUnseenOutputsAsync(f.Token);
+                remaining.Should().ContainSingle();
+                remaining[f.Request.SessionId].Should().Be(earlier.Request.RequestId);
+            }
+            finally
+            {
+                model.Close();
+                await model.JoinStoreWorkAsync();
+                window.Close();
+            }
+        });
+
     [Fact]
     public Task EmptyPreviewDoesNotRetryAFailedReplyAcknowledgment() =>
         HeadlessSession.RunAsync(async () =>

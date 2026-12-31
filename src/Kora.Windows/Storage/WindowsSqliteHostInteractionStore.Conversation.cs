@@ -99,16 +99,55 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
             using var lease = database.AcquireReadLease(token);
             using var connection = Open(created: false, token);
             using var transaction = connection.BeginTransaction();
-            var authority = RequireSession(connection, session);
-            if (authority.State == 2) { throw new InvalidOperationException("Removed conversation content is unavailable."); }
-            var message = ReadConversationMessage(connection, request)
-                ?? throw new InvalidOperationException("The exact retained conversation record is unavailable.");
-            if (message.Request.SessionId != session || message.Generation.Value > authority.Authority.Generation.Value)
-            { throw new InvalidDataException("Conversation detail ownership does not match the exact retained session."); }
+            var message = ReadExactConversationMessage(connection, RequireSession(connection, session), request);
             database.VerifyFiles();
             token.ThrowIfCancellationRequested();
             return message;
         }, token));
+
+    public ValueTask<bool> MatchesConversationSourcesAsync(SessionWorkspaceEntry target,
+        ImmutableArray<ConversationMessage> sources, Action requireCurrent, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        var session = target.Authority.SessionId;
+        session.Validate();
+        ArgumentNullException.ThrowIfNull(requireCurrent);
+        ConversationHistoryContext.ValidateSourceSet(sources);
+        requireCurrent();
+        return new(Task.Run(() =>
+        {
+            using var lease = database.AcquireReadLease(token);
+            using var connection = Open(created: false, token);
+            using var transaction = connection.BeginTransaction();
+            var owner = RequireSession(connection, session);
+            if (!owner.Authority.IsActive || owner.Authority != target.Authority || ReadMetadata(connection, session) != target.Metadata)
+            { return false; }
+            foreach (var source in sources)
+            {
+                requireCurrent();
+                token.ThrowIfCancellationRequested();
+                source.Request.RequestId.Validate();
+                var actual = ReadExactConversationMessage(connection, owner, source.Request.RequestId);
+                database.VerifyFiles();
+                token.ThrowIfCancellationRequested();
+                requireCurrent();
+                token.ThrowIfCancellationRequested();
+                if (actual != source) { return false; }
+            }
+            return true;
+        }, token));
+    }
+
+    private static ConversationMessage ReadExactConversationMessage(SqliteConnection connection, SessionRow owner,
+        HostId<RequestIdentity> request)
+    {
+        if (owner.State == 2) { throw new InvalidOperationException("Removed conversation content is unavailable."); }
+        var message = ReadConversationMessage(connection, request)
+            ?? throw new InvalidOperationException("The exact retained conversation record is unavailable.");
+        if (message.Request.SessionId != owner.Authority.SessionId || message.Generation.Value > owner.Authority.Generation.Value)
+        { throw new InvalidDataException("Conversation detail ownership does not match the exact retained session."); }
+        return message;
+    }
 
     public async ValueTask<ConversationDraftSnapshot> CommitConversationDraftAsync(HostRequest control,
         ConversationDraftSnapshot expected, string? body, Func<bool> admitted, CancellationToken token)

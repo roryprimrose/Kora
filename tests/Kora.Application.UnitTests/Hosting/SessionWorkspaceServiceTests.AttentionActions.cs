@@ -64,6 +64,37 @@ public sealed partial class SessionWorkspaceServiceTests
     }
 
     [Theory]
+    [InlineData("confirmed")]
+    [InlineData("hidden")]
+    [InlineData("drift-before")]
+    [InlineData("drift-after")]
+    [InlineData("drift-hidden")]
+    [InlineData("wrong-receipt")]
+    [InlineData("privacy")]
+    public async Task DisplayProgressAcceptsOnlyItsOwnAuditUnderBoundRetention(string scenario)
+    {
+        using var f = new ActionFixture { PassiveRevision = 12, WrongReceipt = scenario is "wrong-receipt" };
+        await using var admission = CreateRetentionAdmission();
+        await using var retention = BindRetention(f, admission, new RetentionStore());
+        using var root = HostActivity.BeginRoot(f.Request, HostActivityLayer.Desktop, HostOperation.Presentation);
+        f.BeforeVisible = () =>
+        {
+            if (scenario is "drift-before" or "drift-hidden") { f.PassiveRevision++; }
+        };
+        f.AfterVisible = () =>
+        {
+            if (scenario is "drift-after") { f.PassiveRevision++; }
+            if (scenario is "privacy") { f.CanControl = false; }
+        };
+        var mark = () => f.Service.MarkOutputVisibleAsync(new(f.Session, null), f.Answer,
+            () => scenario is not ("hidden" or "drift-hidden"), f.Token);
+        if (scenario is "confirmed" or "hidden") { (await mark()).Should().Be(scenario is "confirmed"); }
+        else { await mark.Should().ThrowAsync<InvalidOperationException>(); }
+        f.PassiveInspectionCalls.Should().Be(scenario is "privacy" ? 1 : 2);
+        f.TaskWrites.Should().BeEmpty();
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task AttentionReadRechecksAdmissionBeforeAndAfterTheStoreRead(bool before)
@@ -234,6 +265,8 @@ public sealed partial class SessionWorkspaceServiceTests
         internal Action? AfterContentRead { get; set; }
         internal Action? AfterReviewPage { get; set; }
         internal Action? BeforeVisible { get; set; }
+        internal Action? AfterVisible { get; set; }
+        internal bool WrongReceipt { get; init; }
         internal Queue<ConversationAnswerReviewPage> Pages { get; } = [];
         internal List<(SessionAttentionItem, SessionAttentionAction)> Changes { get; } = [];
         internal List<ConversationAnswerReviewRow> Reviewed { get; } = [];
@@ -290,11 +323,14 @@ public sealed partial class SessionWorkspaceServiceTests
             ValueTask.FromResult<IReadOnlyDictionary<HostId<SessionIdentity>, HostId<RequestIdentity>>>(
                 new Dictionary<HostId<SessionIdentity>, HostId<RequestIdentity>> { [Request.SessionId] = Request.RequestId });
 
-        public ValueTask<bool> MarkOutputVisibleAsync(SessionWorkspaceEntry target, ConversationMessage answer,
+        public ValueTask<long?> MarkOutputVisibleAsync(SessionWorkspaceEntry target, ConversationMessage answer,
             Func<bool> visible, CancellationToken token)
         {
             BeforeVisible?.Invoke();
-            return ValueTask.FromResult(visible());
+            if (!visible()) { return ValueTask.FromResult<long?>(null); }
+            var audit = ++PassiveRevision;
+            AfterVisible?.Invoke();
+            return ValueTask.FromResult<long?>(WrongReceipt ? audit - 1 : audit);
         }
     }
 }

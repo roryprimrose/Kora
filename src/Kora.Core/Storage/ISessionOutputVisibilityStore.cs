@@ -11,6 +11,8 @@ public interface ISessionOutputVisibilityStore
         CancellationToken token);
 
     /// <summary>Advance only if this exact visible answer is still the newest active output.</summary>
-    ValueTask<bool> MarkOutputVisibleAsync(SessionWorkspaceEntry target, ConversationMessage answer,
+    /// <returns>The sequence of the single authority audit committed atomically with this answer's display
+    /// marker, or null if nothing was written. A failed or uncertain commit must throw.</returns>
+    ValueTask<long?> MarkOutputVisibleAsync(SessionWorkspaceEntry target, ConversationMessage answer,
         Func<bool> visible, CancellationToken token);
 }

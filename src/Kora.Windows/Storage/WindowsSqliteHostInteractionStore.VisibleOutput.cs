@@ -39,13 +39,13 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionOutputVi
         return result;
     }, token));
 
-    public ValueTask<bool> MarkOutputVisibleAsync(SessionWorkspaceEntry target, ConversationMessage answer,
-        Func<bool> visible, CancellationToken token) => new(Task.Run(() =>
+    public ValueTask<long?> MarkOutputVisibleAsync(SessionWorkspaceEntry target, ConversationMessage answer,
+        Func<bool> visible, CancellationToken token) => new(Task.Run<long?>(() =>
     {
         var request = answer.Request;
         RequireLive(request);
         var session = request.SessionId;
-        if (!visible() || !answer.HasAssistantResponse || target.Authority.SessionId != session) { return false; }
+        if (!visible() || !answer.HasAssistantResponse || target.Authority.SessionId != session) { return null; }
         using var lease = database.AcquireReadLease(token);
         using var connection = Open(created: false, token);
         RequireValidatedAuthority(connection);
@@ -57,13 +57,13 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionOutputVi
         using (var row = latest.ExecuteReader())
         {
             if (!row.Read() || !Same(row.GetString(1), Id(request.RequestId)) || row.GetInt64(2) != answer.Sequence)
-            { return false; }
+            { return null; }
         }
         if (ReadSession(connection, session) is not { State: not 2 } current || current.Authority != target.Authority
             || ReadMetadata(connection, session) != target.Metadata || ReadConversationMessage(connection, request.RequestId) != answer
             || ReadTask(connection, request.TaskId) is not { State: HostTaskState.Succeeded } task || task.Request != request
             || !visible())
-        { return false; }
+        { return null; }
         var audit = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.SecurityApproval,
             "session.output.visible", SecurityAuditOutcome.Succeeded, SecurityAuditInitiator.System, Id(request.TaskId));
         using var activity = HostActivity.BeginAudit(request, audit);
@@ -77,7 +77,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionOutputVi
                 """, ("$session", Id(session)), ("$position", answer.Sequence), ("$audit", sequence));
             Commit(transaction, request, token, visible);
             activity.Complete(HostOperationOutcome.Completed);
-            return true;
+            return sequence;
         }
         catch (OperationCanceledException) { activity.Complete(HostOperationOutcome.Cancelled); throw; }
         catch { activity.Complete(HostOperationOutcome.Failed); throw; }

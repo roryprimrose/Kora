@@ -1493,16 +1493,18 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
     private static AuthorityChange GrantChange(OperationGrant grant) =>
         Change("grant", Id(grant.Id), grant.Revision.Value, HostInteractionCodec.Encode(grant));
 
-    private static void ValidateRowAuthority(SqliteConnection connection, long sequence, AuthorityChange change)
+    private static AuthorityAudit ValidateRowAuthority(SqliteConnection connection, long sequence, AuthorityChange change)
     {
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT envelope FROM security_audit_events WHERE sequence=$sequence;";
         command.Parameters.AddWithValue("$sequence", sequence);
         var json = command.ExecuteScalar() as string
             ?? throw new InvalidDataException("The state record is missing its authoritative audit commit.");
-        if (!HostInteractionCodec.Decode<AuthorityAudit>(json).Changes.Contains(change))
+        var audit = HostInteractionCodec.Decode<AuthorityAudit>(json);
+        if (!audit.Changes.Contains(change))
         {
             throw new InvalidDataException("The state record is not bound to its typed authoritative audit commit.");
         }
+        return audit;
     }
 }

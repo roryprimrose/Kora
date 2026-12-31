@@ -24,8 +24,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
                 || intent.Request != request || intent.State != HostTaskState.IntentRecorded || intent.Revision.Value != 1
                 || ReadRun(connection, request.TaskId) != runId || ReadWait(connection, request.TaskId) is not null
                 || ObserveConversationTask(connection, intent, session) is not null
-                || ReadDispatchAdmission(connection, request.TaskId, LocalContextAdmissionAction) is not null
-                || ReadDispatchAdmission(connection, request.TaskId, BundledControlAdmissionAction) is not null)
+                || ReadDispatchAdmission(connection, intent) is not null)
             {
                 throw new InvalidOperationException("The exact original " + source + " intent or active generation changed.");
             }
@@ -37,38 +36,49 @@ public sealed partial class WindowsSqliteHostInteractionStore
     }
 
     private HostTaskObservation? ObserveOriginalControlTask(SqliteConnection connection,
-        HostTaskRecord task, WorkSessionAuthorization session, string action, string source)
+        HostTaskRecord task, WorkSessionAuthorization session)
     {
-        var admitted = ReadDispatchAdmission(connection, task.Request.TaskId, action);
+        var admitted = ReadDispatchAdmission(connection, task);
         if (admitted is null) { return null; }
-        var dispatch = new HostTaskRecord(task.Request, new(2), HostTaskState.DispatchRecorded);
-        if (admitted.Request != task.Request || admitted.IntentRevision.Value != 1
-            || admitted.Audit.Category != SecurityAuditCategory.SecurityApproval
-            || admitted.Audit.Outcome != SecurityAuditOutcome.Succeeded
-            || task.Request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
-            || !admitted.Changes.Contains(TaskChange(dispatch)) || task.Revision.Value < 2)
-        {
-            throw new InvalidDataException("Original " + source + " authority does not bind the exact durable dispatch.");
-        }
+        var source = admitted.Audit.ActionId is LocalContextAdmissionAction ? LocalContextSource : BundledControlSource;
         return new(task, admitted.SessionGeneration, source,
             ReadRun(connection, task.Request.TaskId) == runId && admitted.SessionGeneration == session.Generation, null);
     }
 
-    private static AuthorityAudit? ReadDispatchAdmission(SqliteConnection connection, HostId<TaskIdentity> task, string action)
+    private AuthorityAudit? ReadDispatchAdmission(SqliteConnection connection, HostTaskRecord task)
     {
         using var command = connection.CreateCommand();
+        // At most one row of each kind is valid. Inspect both before choosing local context over bundled control.
         command.CommandText = """
             SELECT envelope FROM security_audit_events
-            WHERE json_extract(envelope,'$.Audit.ActionId')=$action
+            WHERE json_extract(envelope,'$.Audit.ActionId') IN ($local,$bundled)
                 AND json_extract(envelope,'$.Request.TaskId.Value')=$task
-            ORDER BY sequence LIMIT 2;
+            ORDER BY sequence LIMIT 3;
             """;
-        command.Parameters.AddWithValue("$action", action);
-        command.Parameters.AddWithValue("$task", Id(task));
+        command.Parameters.AddWithValue("$local", LocalContextAdmissionAction);
+        command.Parameters.AddWithValue("$bundled", BundledControlAdmissionAction);
+        command.Parameters.AddWithValue("$task", Id(task.Request.TaskId));
+        checkpoint?.BeforeDispatchAdmissionRead(command);
         using var reader = command.ExecuteReader();
-        if (!reader.Read()) { return null; }
-        var admitted = HostInteractionCodec.Decode<AuthorityAudit>(reader.GetString(0));
-        if (reader.Read()) { throw new InvalidDataException("An original control dispatch cannot be admitted more than once."); }
-        return admitted;
+        AuthorityAudit? local = null;
+        AuthorityAudit? bundled = null;
+        while (reader.Read())
+        {
+            var admitted = HostInteractionCodec.Decode<AuthorityAudit>(reader.GetString(0));
+            var dispatch = new HostTaskRecord(task.Request, new(2), HostTaskState.DispatchRecorded);
+            if (admitted.Request != task.Request || admitted.IntentRevision.Value != 1
+                || admitted.Audit.Category != SecurityAuditCategory.SecurityApproval
+                || admitted.Audit.Outcome != SecurityAuditOutcome.Succeeded
+                || task.Request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
+                || !admitted.Changes.Contains(TaskChange(dispatch)) || task.Revision.Value < 2)
+            { throw new InvalidDataException("Original control authority does not bind the exact durable dispatch."); }
+            switch (admitted.Audit.ActionId)
+            {
+                case LocalContextAdmissionAction when local is null: local = admitted; break;
+                case BundledControlAdmissionAction when bundled is null: bundled = admitted; break;
+                default: throw new InvalidDataException("An original control dispatch cannot be admitted more than once.");
+            }
+        }
+        return local ?? bundled;
     }
 }

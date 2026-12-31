@@ -2521,6 +2521,20 @@ is retained across checks: after external work, the next check opens and
 validates the store again. Permission, source and transmission checks and
 audit writes remain separate.
 
+Policy initialization reads the session and task in the same fresh snapshot.
+Within a task observation, one ordered audit lookup checks both original
+control kinds. Local context takes precedence only after validating the
+matching evidence; duplicate admissions of either kind fail closed. Session
+name provenance uses the same typed audit record that validated the name.
+
+Within one retained history check, the Windows store compares the selected
+whole messages (and any advisory source) in one newly validated read
+transaction. It checks the active target, exact row, task and audit lineage,
+and private admission around each source. The independent metadata reads
+before and after the batch, control revision, and applicable retention
+checks still surround it. No body, snapshot or decision is reused for the
+next check. An empty history does not open a history transaction.
+
 The frozen retired task database is fully re-checked (lease, file security
 and content receipt) at most every 10 minutes while a name-based observation
 of its files and entries is unchanged. Any observed change takes the full

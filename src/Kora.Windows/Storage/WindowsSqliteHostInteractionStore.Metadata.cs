@@ -239,12 +239,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
     {
         var metadata = new SessionMetadata(new(ParseId(reader.GetString(0))), new(reader.GetInt64(1)), new(reader.GetString(2)));
         var sequence = reader.GetInt64(3);
-        ValidateRowAuthority(connection, sequence, MetadataChange(metadata));
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT envelope FROM security_audit_events WHERE sequence=$sequence;";
-        command.Parameters.AddWithValue("$sequence", sequence);
-        if (command.ExecuteScalar() is not string json) { return metadata; }
-        var audit = HostInteractionCodec.Decode<AuthorityAudit>(json);
+        var audit = ValidateRowAuthority(connection, sequence, MetadataChange(metadata));
         if (audit.Request.SessionId != metadata.SessionId || audit.Audit.Outcome != SecurityAuditOutcome.Succeeded)
         { return metadata; }
         return metadata with

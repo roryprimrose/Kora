@@ -196,7 +196,7 @@ public sealed partial class SessionWorkspaceService(
     }
 
     private async Task<T> ReadAsync<T>(Func<ValueTask<T>> read, CancellationToken token,
-        bool retentionStatusOnly = false)
+        bool retentionStatusOnly = false, Func<T, long?>? committedAuditSequence = null)
     {
         using var activity = HostActivity.BeginChild(HostActivityLayer.Application, HostOperation.Storage);
         try
@@ -209,10 +209,17 @@ public sealed partial class SessionWorkspaceService(
             var page = await read().ConfigureAwait(false);
             RequireInspection();
             retention?.RequirePassiveInspection();
-            if (retentionRevision is { } expected
-                && await RetentionControls.ValidatePassiveInspectionAsync(token).ConfigureAwait(false) != expected)
+            if (retentionRevision is { } before)
             {
-                throw new InvalidOperationException("Session source authority changed during inspection. Refresh before disclosing content.");
+                var after = await RetentionControls.ValidatePassiveInspectionAsync(token).ConfigureAwait(false);
+                // A display write must be both the next audit and still the head. Reads and no-ops cannot advance it.
+                var matches = committedAuditSequence?.Invoke(page) is { } audit
+                    ? audit == checked(before + 1) && after == audit
+                    : after == before;
+                if (!matches)
+                {
+                    throw new InvalidOperationException("Session source authority changed during inspection. Refresh before disclosing content.");
+                }
             }
             if (access.ControlRevision != revision)
             {

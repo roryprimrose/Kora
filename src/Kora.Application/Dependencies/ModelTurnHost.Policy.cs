@@ -29,8 +29,8 @@ public sealed partial class ModelTurnHost
         {
             var control = access.ControlRevision;
             bool Live() => Eligible(control, scheduled) && !current.Activity!.IsStopped && current.Outcome == HostOperationOutcome.Unknown;
-            var session = await workspace.ReadMetadataAsync(current.Request.SessionId, token).ConfigureAwait(false);
-            var task = await workspace.ReadTaskAsync(current.Request.SessionId, current.Request.TaskId, token).ConfigureAwait(false);
+            var (session, task) = await workspace.ReadSessionTaskAsync(current.Request.SessionId, current.Request.TaskId, token)
+                .ConfigureAwait(false);
             lock (policyGate)
             {
                 var reason = current.Request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)

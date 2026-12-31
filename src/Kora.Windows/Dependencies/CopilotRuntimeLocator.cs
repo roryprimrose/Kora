@@ -4,6 +4,7 @@ using Kora.Core.Dependencies;
 using Kora.Windows.Skills.RuntimeSetup;
 using Kora.Windows.Storage;
 using Microsoft.Extensions.Logging;
+using Microsoft.Win32.SafeHandles;
 
 namespace Kora.Windows.Dependencies;
 
@@ -23,6 +24,7 @@ public sealed partial class CopilotRuntimeLocator : ICopilotDeploymentApprovalSo
     private readonly Func<IReadOnlyList<string>> candidates;
     private readonly Action<string> verifySignature;
     private readonly Func<string, string?> readVersion;
+    private readonly Func<SafeFileHandle, string> readIdentity;
     private readonly Lock gate = new();
     private FileStream? held;
     private CopilotDeploymentApproval? approval;
@@ -34,10 +36,12 @@ public sealed partial class CopilotRuntimeLocator : ICopilotDeploymentApprovalSo
             path => FileVersionInfo.GetVersionInfo(path).ProductVersion) { }
 
     internal CopilotRuntimeLocator(IApplicationDataPaths paths, TimeProvider time, ILogger<CopilotRuntimeLocator> logger,
-        Func<IReadOnlyList<string>> candidates, Action<string> verifySignature, Func<string, string?> readVersion)
+        Func<IReadOnlyList<string>> candidates, Action<string> verifySignature, Func<string, string?> readVersion,
+        Func<SafeFileHandle, string>? readIdentity = null)
     {
         this.paths = paths; this.time = time; this.logger = logger;
         this.candidates = candidates; this.verifySignature = verifySignature; this.readVersion = readVersion;
+        this.readIdentity = readIdentity ?? WindowsFileIdentity.Read;
     }
 
     internal static IReadOnlyList<string> InstalledCandidates()
@@ -62,16 +66,7 @@ public sealed partial class CopilotRuntimeLocator : ICopilotDeploymentApprovalSo
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             if (approval is not null && StillHeld()) { return Ready(approval.ExecutablePath); }
-            ReleaseCore();
-            CopilotRuntimeStatus? first = null;
-            foreach (var path in candidates())
-            {
-                var outcome = TryAdmit(path, prepare);
-                if (outcome.State == CopilotRuntimeState.Ready) { return outcome; }
-                if (outcome.State != CopilotRuntimeState.NotInstalled) { first ??= outcome; }
-            }
-            return first ?? new(CopilotRuntimeState.NotInstalled,
-                "The GitHub Copilot CLI isn't installed. Kora runs Copilot through it. Choose Install GitHub Copilot CLI in Settings, Models or Readiness.");
+            return Discover(prepare);
         }
     }
 
@@ -81,10 +76,25 @@ public sealed partial class CopilotRuntimeLocator : ICopilotDeploymentApprovalSo
         lock (gate)
         {
             if (disposed) { return ValueTask.FromResult<CopilotDeploymentApproval?>(null); }
-            if (approval is not null && (approval.ExpiresAt <= time.GetUtcNow() || !StillHeld())) { ReleaseCore(); }
+            // The held file does not pin its ancestors. Validate the path at resolution, then check expiry after I/O.
+            if (approval is null || approval.ExpiresAt <= time.GetUtcNow() || !StillHeld() || approval.ExpiresAt <= time.GetUtcNow())
+            { Discover(prepare: true); }
+            return ValueTask.FromResult(approval);
         }
-        if (Observe().State != CopilotRuntimeState.Ready) { return ValueTask.FromResult<CopilotDeploymentApproval?>(null); }
-        lock (gate) { return ValueTask.FromResult(approval); }
+    }
+
+    private CopilotRuntimeStatus Discover(bool prepare)
+    {
+        ReleaseCore();
+        CopilotRuntimeStatus? first = null;
+        foreach (var path in candidates())
+        {
+            var outcome = TryAdmit(path, prepare);
+            if (outcome.State == CopilotRuntimeState.Ready) { return outcome; }
+            if (outcome.State != CopilotRuntimeState.NotInstalled) { first ??= outcome; }
+        }
+        return first ?? new(CopilotRuntimeState.NotInstalled,
+            "The GitHub Copilot CLI isn't installed. Kora runs Copilot through it. Choose Install GitHub Copilot CLI in Settings, Models or Readiness.");
     }
 
     private CopilotRuntimeStatus TryAdmit(string path, bool prepare)
@@ -142,8 +152,7 @@ public sealed partial class CopilotRuntimeLocator : ICopilotDeploymentApprovalSo
         {
             RestrictedStorageDirectory.RejectReparseAncestors(approval!.ExecutablePath);
             using var current = File.OpenHandle(approval.ExecutablePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-            return held is not null && string.Equals(WindowsFileIdentity.Read(current),
-                WindowsFileIdentity.Read(held.SafeFileHandle), StringComparison.Ordinal);
+            return held is not null && string.Equals(readIdentity(current), readIdentity(held.SafeFileHandle), StringComparison.Ordinal);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
         {

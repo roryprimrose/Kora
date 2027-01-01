@@ -355,26 +355,44 @@ public sealed partial class WindowsSqliteEvidenceSinkTests
     }
 
     [WindowsFact]
-    public void Segment_inventory_capacity_holds_new_delivery_without_deleting_retained_history()
+    public void Segment_inventory_at_the_production_cap_compacts_and_accepts_new_delivery_after_reopen()
     {
         using var paths = new OwnedStorageFixture();
         using var listener = Listen();
         using var host = HostActivity.BeginRoot(Request(), HostActivityLayer.Application, HostOperation.Request);
-        using var store = SmallSegmentStore(paths);
-        store.Initialize();
-        for (var index = 1; index < WindowsSegmentedEvidenceSink.MaximumSegments; index++)
+        var retained = new List<HostId<EvidenceIdentity>>();
+        using (var store = SmallSegmentStore(paths))
         {
-            store.WriteDiagnostic(Diagnostic(host));
+            store.Initialize();
+            for (var index = 1; index < WindowsSegmentedEvidenceSink.MaximumSegments; index++)
+            {
+                var envelope = Diagnostic(host);
+                retained.Add(envelope.EvidenceId);
+                store.WriteDiagnostic(envelope);
+            }
         }
-        var path = Path.Combine(paths.LocalRoot, WindowsSegmentedEvidenceSink.PartitionName, "inventory.json");
-        var before = File.ReadAllBytes(path);
-
-        var full = () => store.WriteDiagnostic(Diagnostic(host));
-
-        full.Should().Throw<IOException>();
-        File.ReadAllBytes(path).Should().Equal(before);
-        Directory.GetDirectories(Path.Combine(paths.LocalRoot, WindowsSegmentedEvidenceSink.PartitionName,
-            "Artifacts")).Length.Should().Be(WindowsSegmentedEvidenceSink.MaximumSegments);
+        var token = TestContext.Current.CancellationToken;
+        using (var reopened = SmallSegmentStore(paths))
+        {
+            reopened.Initialize();
+            reopened.ReadSegments(set => set.Segments.Count, token).Should().Be(WindowsSegmentedEvidenceSink.MaximumSegments);
+            for (var index = 0; index < 2; index++)
+            {
+                var envelope = Diagnostic(host);
+                retained.Add(envelope.EvidenceId);
+                reopened.WriteDiagnostic(envelope);
+            }
+        }
+        using var compacted = SmallSegmentStore(paths);
+        compacted.Initialize();
+        var actual = compacted.ReadSegments(set =>
+        {
+            set.Segments.Count.Should().Be(WindowsSegmentedEvidenceSink.MaximumSegments);
+            var ids = new List<HostId<EvidenceIdentity>>();
+            foreach (var view in set.Segments) { view.Sink.VisitAdmissionEvidenceIds(id => ids.Add(new(id)), token); }
+            return ids;
+        }, token);
+        actual.Should().BeEquivalentTo(retained);
     }
 
     [WindowsFact]

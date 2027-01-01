@@ -12,6 +12,7 @@ public sealed partial class WindowsSegmentedEvidenceSink
         private string DatabasePath => Path.Combine(directory.Root, "evidence.db");
         private string JournalPath => DatabasePath + "-journal";
         public long DatabaseLength => new FileInfo(DatabasePath).Length;
+        public void MoveAuditBase(long auditBase) => Entry = Entry with { AuditBase = auditBase };
 
         public void AdmitAndSeal(bool initialAdmission = false, Action<Guid>? visitEvidenceIds = null,
             CancellationToken cancellationToken = default)

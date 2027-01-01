@@ -1,10 +1,9 @@
 # Model Providers, Memory, and Grounded Knowledge
 
 Status: accepted product direction, bounded provider-neutral host controls and volatile provider-policy/review workflow
-implemented, reviewed user-memory admission, bounded session-only durable storage and native/exact memory management implemented, and remaining proposed architecture. Provider
-qualification, broader memory recall, knowledge ingestion, retrieval ranking, and hosted
-handoff described here are not complete or advertised by the current
-bootstrap.
+implemented, reviewed user-memory admission, bounded session-only durable storage and native/exact memory management implemented, and remaining proposed architecture.
+Reviewed local use of saved knowledge copies is implemented; in-place indexing,
+ordinary conversation knowledge tools and hosted grounding are not available.
 
 Related: [Architecture](Architecture.md),
 [Local Inference](Local_Inference.md),
@@ -1483,31 +1482,28 @@ receipt is removed, relabelled or claimed wholly migrated.
 
 ## Folder-Backed Grounded Knowledge
 
-Users can configure one or more named files or folders as managed knowledge
-sources and can attach a source revision to one session. The detailed
-admission, identity, refresh, citation, lifecycle, and Windows path contract is
-owned by
-[File and Folder Ingestion and Grounded Reasoning](File_And_Folder_Ingestion.md).
+Today, users can save bounded named folder copies and link one exact saved
+revision to a session. This is separate from single-file session attachments.
+The accepted replacement is to [index user-provided originals in place](File_And_Folder_Ingestion.md#in-place-knowledge-indexing),
+not to store a second copy or convert an existing one.
 
-Large data sets are not copied wholesale into a model prompt. Kora builds and
-uses a provider-independent local retrieval pipeline:
+The target pipeline is provider-independent and local until an exact, separately
+admitted disclosure:
 
 ```text
-Reviewed source roots
-    -> bounded local discovery and extraction
-    -> immutable admitted source revision
-    -> structure-aware chunks and local indexes
-    -> lexical and optional semantic retrieval
-    -> host reranking, diversity, and context budgeting
-    -> immutable cited evidence envelope
-    -> selected local or hosted provider
+Explicitly registered original folders
+    -> bounded local reconciliation and lexical postings
+    -> confirmed conversation scope and bounded candidate search
+    -> exact original read and citation revalidation
+    -> reviewed, bounded evidence envelope
+    -> admitted on-device or hosted tool continuation
 ```
 
-The original files remain authoritative. Snapshots, extracted text,
-embeddings, and indexes are derived data that retain source and revision
-identity and can be rebuilt or deleted.
+Original files are authoritative. Index entries nominate candidates, not text
+or access rights. Source documents and extracted passages are not kept by the
+in-place index, and the corpus is never inserted into a prompt.
 
-The implemented named-source subset supports explicit bounded descendant
+The implemented saved-copy subset supports explicit bounded descendant
 capture in addition to the unchanged default immediate-file scope. Separate
 complete-inventory read and immutable-snapshot save reviews, restart inspection,
 global lexical retrieval with root-relative exact saved citations, pinned-policy
@@ -1525,20 +1521,23 @@ Missing runtime qualification remains unavailable, without hosted fallback
 
 ### Retrieval
 
-The initial useful delivery uses deterministic lexical search over UTF-8 plain
-text and Markdown. Lexical retrieval remains available for exact identifiers,
-versions, error messages, acronyms, and code-like terms.
+The [internal in-place foundation](File_And_Folder_Ingestion.md#internal-volatile-host-foundation)
+uses deterministic lexical search over supported UTF-8 plain text and
+Markdown. It is not composed into any provider or user-facing route. Lexical
+retrieval remains useful for exact identifiers, versions, error messages,
+acronyms, and code-like terms.
 
-Optional semantic retrieval adds a qualified local embedding model and vector
-index. Hybrid retrieval merges lexical and semantic candidates, deduplicates
-them, applies source and scope filters, and reranks them before enforcing the
-runtime context budget. The generation model and embedding model are separate
-qualified dependencies.
+Beyond the existing saved-copy Markdown operation below, in-place semantic
+retrieval is an independent later option, not a dependency of lexical search.
+A future hybrid strategy could combine lexical and semantic candidates,
+deduplicate and rerank them, and apply the same source, scope and context bounds.
+The answer and embedding models are separate qualified dependencies.
 
-Embeddings are sensitive derived content, not anonymous metadata. Kora records
-the embedding model identity and digest, dimensions, normalization, chunking
-and index schema versions. An incompatible change causes an explicit bounded
-rebuild; it never silently mixes vectors from different models or schemas.
+Embeddings are sensitive derived content, not anonymous metadata. Durable
+vectors are outside the accepted terms-and-locations retention scope. Any
+proposal to retain vectors needs a separate decision and evidence covering
+model identity/digest, dimensions, normalization, version compatibility,
+bounded rebuild and removal.
 
 For broad questions, Kora may perform bounded iterative retrieval: an initial
 search, a host-validated request for more evidence, and a constrained
@@ -1610,52 +1609,40 @@ Cold reopen validates canonical index contents before search; changed/deleted me
 The [actual-store regressions](../tests/Kora.Windows.IntegrationTests/KnowledgeSources/WindowsKnowledgeSourceTests.Index.cs) cover reuse, atomicity, restart, hostile derived state and inventoried retirement.
 This does not implement semantic retrieval, watchers, automatic refresh, wider source bounds or provider enablement.
 
-Indexing is asynchronous, cancellable, resource-bounded, and separate from
-interactive reasoning. Kora:
-
-- reuses unchanged content by digest;
-- reprocesses changed or newly admitted items;
-- removes deleted, excluded, inaccessible, or revoked items from active
-  retrieval;
-- atomically publishes only internally consistent revisions;
-- reports partial or failed indexing instead of plausible empty results;
-- records parser, chunking, embedding, and index versions; and
-- reconciles registered sources because file-watcher notifications, if added,
-  are hints rather than authoritative state.
+For the replacement, see
+[in-place registration, reconciliation and freshness](File_And_Folder_Ingestion.md#registration-updates-and-availability)
+and [protected postings](File_And_Folder_Ingestion.md#protected-postings-not-source-copies).
+Indexing is bounded local work, independent of interactive reasoning;
+none of its metadata is permission to read an original or disclose it.
 
 ## Local and Hosted Knowledge Use
 
-The local index and retrieval service are shared by both providers. Provider
-native uploads, vector stores, conversation attachments, or retrieval plugins
-do not replace Kora's source identity, scope, citation, retention, egress, and
-deletion controls.
+The [current named-source answer](../docs/knowledge-sources.md#one-reviewed-local-answer)
+uses exact reviewed saved excerpts in a separate LocalOnly operation, with
+no tools or hosted use. It is not ordinary conversation knowledge access.
 
-For Ollama, selected excerpts remain on-device:
+The [accepted in-place direction](Decision_Register.md#index-user-provided-knowledge-in-place---2027-01-01)
+admits an eventual shared host-owned search/read contract for enabled on-device
+and hosted model tools. A user asks in the ordinary conversation and confirms
+which permitted sources to search for that request. The host bounds tool calls,
+returns only admitted metadata or scoped references, and separately reviews
+any exact original excerpts before use. Results stay inert; neither a tool
+selection nor untrusted content can add a source or grant access. See the
+[scope and citation contract](File_And_Folder_Ingestion.md#conversation-scope-and-exact-citations).
 
-```text
-Local sources -> local extraction/index/retrieval -> Ollama
-```
-
-For Copilot, Kora still retrieves locally and transmits only the admitted
-evidence envelope:
-
-```text
-Local sources -> local retrieval -> destination/egress review -> Copilot
-```
-
-Each source has an egress classification:
-
-- **Local only**: no source content or derived content may be sent remotely.
-- **Ask for this request**: Kora previews the exact revision/excerpts before
-  hosted use.
-- **Hosted eligible**: the source may participate in a hosted proposal, but
-  every outbound envelope still passes destination, purpose, sensitivity,
-  session, and current-policy checks.
-
-Registering a folder, enabling Copilot, or using a source locally is not
-standing permission to upload it. If required evidence is local-only while a
-session uses Copilot, Kora offers a local turn or reports the policy conflict;
-it does not omit the evidence and produce an apparently grounded answer.
+On-device grounding stays on-device. Hosted grounding also requires an enabled
+and admitted tool/profile, exact destination/account, applicable session,
+tool, source and data policy, and exact metadata/excerpt disclosure review for
+that use. A local-only source cannot contribute to hosted grounding; hosted
+eligibility permits a proposal, not a send. Each physical send remains subject
+to the selected provider's current admission, payload limits and required audit.
+The ordinary Submit setting, sign-in, session approval level and reusable tool
+grants do not substitute for source-specific review. Registration, indexing and
+local use give no hosted permission. No provider-native uploads, file access,
+vector stores, attachments or retrieval plugins may stand in for Kora's
+controls. If a required source, tool, review or provider is unavailable, report
+the limitation without silently changing destination or presenting an
+ungrounded answer as grounded.
 
 ## Evidence and Answer Contract
 

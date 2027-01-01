@@ -45,6 +45,10 @@ capture, all-source search, persistence, runtime enablement or hosted egress
 is admitted ([review](../src/Kora.Core/KnowledgeSources/KnowledgeSourceAnswerReview.cs),
 [use](../src/Kora.Application/KnowledgeSources/KnowledgeSourceAnswerUse.cs)).
 
+In-place knowledge indexing is the [accepted replacement direction](Decision_Register.md#index-user-provided-knowledge-in-place---2027-01-01),
+not the existing named-source behavior. See the [staged plan](#in-place-knowledge-indexing)
+and [current controls](../docs/knowledge-sources.md).
+
 Related: [Architecture](Architecture.md), [Security and Data Flows](Security_Data_Flows.md),
 [Interaction and Sessions](Interaction_And_Sessions.md),
 [Model Providers, Memory, and Grounded Knowledge](Model_Providers_Memory_And_Knowledge.md),
@@ -661,9 +665,9 @@ Kora must distinguish:
 
 - **Attach for this session**: capture an immutable revision for one Kora
   session. It follows that session's retention and deletion policy.
-- **Add as a knowledge source**: register a named device-local source whose
-  admitted revisions can be refreshed and used by selected sessions until the
-  user disables or removes it.
+- **Add a knowledge source** today: save a bounded, reviewed folder copy.
+  This is not an attachment or an in-place index. The replacement registers
+  the original folder without copying it.
 
 Adding a source is not blanket permission to transmit its contents, execute
 anything it contains, monitor the whole filesystem, or keep inaccessible
@@ -674,10 +678,11 @@ like system instructions, commands, approvals, or skill definitions.
 
 ### Named device-local folder lifecycle
 
-The dedicated **Settings > Knowledge > Manage knowledge sources** surface now
+The **Customizations > Knowledge sources** surface
 implements bounded named device-local folders with separate metadata/read and
 exact complete snapshot/save confirmations, explicit native inspection and
-`lexical-lines-v1` retrieval, reviewed refresh, disable and inventoried removal.
+`lexical-lines-v1` retrieval, [automatic updates for enabled copies](#source-identity-snapshot-and-refresh),
+reviewed manual refresh, disable and inventoried removal.
 The [user guide](../docs/knowledge-sources.md) describes current limits and recovery.
 
 Explicit save now publishes a versioned `lexical-index-v1` together with the complete original-byte snapshot in one encrypted SQLite transaction.
@@ -773,6 +778,210 @@ Refresh, disable, removal and private closure revoke uses before ownership relea
 The same lexical, risk and cited-answer kernels supply named model-use implementation,
 not provider/installed/accessibility qualification.
 
+## In-place knowledge indexing
+
+**Accepted target; no user-facing in-place index or conversational knowledge tool is available.**
+Under [product admission](MVP_Scope.md#feature-admission), this advances ordinary
+conversations, governed tools and readable cited results. For example, a user
+registers their Team notes folder, later asks in a chat which of those notes
+explain a configuration change, confirms the search scope, and opens the cited
+lines in the originals. The host owns registration, access, revocation,
+retrieval and review because neither an extension nor a provider can grant or
+prove that authority. No ambient discovery, bulk import, new attachment behavior,
+UNC/network roots, connectors, new formats or automatic model context in this work.
+
+### Staged delivery and proof
+
+| Stage | Scope and status | Evidence required before the stated boundary |
+|---|---|---|
+| Volatile host foundation (I) | [Implemented internally](#internal-volatile-host-foundation), but not registered in dependency injection or reachable from native UI, voice, chat or providers. Explicit registration and rebuild are required after restart. | Changed/add/rename/delete fixtures, stale generations and forged references, lost access, unstable/oversized reads, interrupted work, cancellation and resource bounds. Test original readback and no full-copy storage or disclosure; platform admission is separately verified at its seam. |
+| Native in-place sources and protected index (I/E) | Planned: reviewed registration, status, explicit refresh, turn-off/removal and recovery. Add protected rebuildable local postings only after the storage gates pass; offer a distinct, off-default keep-current choice only after reconciliation and ownership gates pass. No migration or automatic retirement of saved copies. | Owned-data and journal cleanup, interrupted restart, tamper and downgrade denial, on-disk inventory and size budgets, overflow/missed/reordered events and scan convergence, multi-source isolation, accessible status and actual Windows read/access fixtures. |
+| Scoped ordinary conversations (I/E) | Planned: a deliberate typed or activated request discovers/searches only freshly confirmed scope; separate reviewed excerpt use through the enabled on-device tools. No corpus injection or standing chat approval. | User and model cannot widen references, mount a path, bypass source or tool policy, or reuse a retired review. Verify exact outbound local inputs, no network, no fallback, truthful no-evidence/partial outcomes and cited native recovery. |
+| Hosted use and optional retrieval improvements (I/E/Q) | Planned: same host tools in independently admitted hosted profiles; exact destination and excerpt review remains separate. Optional semantic ranking is later and independent, with separate local model/derived-data decisions. | Per-profile tool, disclosure, exact physical payload, cancellation/unknown, cross-session isolation and no upload/fallback evidence; independent quality, resource and privacy gates for any embedding proposal. |
+
+[Delivery policy](Implementation_Roadmap.md#delivery-and-qualification-dependency-policy)
+separates implementation, enablement and RC evidence. First-stage tests are not
+readiness evidence for later stages.
+
+### Internal volatile host foundation
+
+The [application service](../src/Kora.Application/KnowledgeSources/InPlace/InPlaceKnowledgeSourceService.cs)
+requires a current LocalUi request for registration, reconcile, search and
+revocation. These operations use typed `knowledge.in-place.*` audit without
+source content. No registration, index or source text is saved. The existing
+saved-copy controls, consent and 32-file/1 MiB capture ceilings are unchanged.
+The saved-copy watcher does not refresh this separate in-place index.
+
+The [in-memory lexical index](../src/Kora.Core/KnowledgeSources/InPlace/InPlaceKnowledgeIndex.cs)
+reuses the existing tokenizer and chunker. Each entry holds file path and
+identity metadata (including length and last-write observation), SHA-256,
+chunk offsets and lengths, and single uppercased search terms with per-chunk
+posting counts. Terms up to 64 UTF-16 code units remain in memory as
+sensitive derived data. The index keeps no heading text; a citation's heading
+is derived only from the verified original reread and is not index data. The index never saves or retains a copy of the
+original bytes or full text.
+
+The [application working defaults](../src/Kora.Application/KnowledgeSources/InPlace/InPlaceKnowledgeLimits.cs)
+are 10,000 files, 2,000 directories, depth 16 from root depth zero, 4,096
+entries per directory and 4,000,000 postings per source, with a 10-minute
+reconcile deadline. A search has its own 30-second deadline, covering ranking
+and every original reread and digest verification. Files above the 256 KiB read bound are skipped and
+recorded as issues. `Complete` coverage means the pass recorded no issues; any
+issue, including hitting a scan bound with work left, yields `Partial`
+coverage. The issue list keeps up to 32 entries and the total issue
+count remains separate. These internal limits are not product rules or
+changes to the saved-copy limits.
+
+[Reconcile](../src/Kora.Application/KnowledgeSources/InPlace/InPlaceReconcilePass.cs)
+stages one replacement index under the registered folder. Incremental mode
+reuses matching file metadata and reads new or changed candidates; content
+verification also rereads metadata-matching items. An edit that preserves
+length and last-write time can escape an incremental check. If the file is
+later a search candidate, the original reread refuses the stale excerpt. A
+full content check detects the change without a search. Commit drops missing
+or failed entries and replaces the indexed set together; cancellation before
+commit discards staged changes. A separate skipped-entry count covers entries
+that policy intentionally doesn't admit and doesn't change coverage. An entry
+that can't be opened or inspected while listing isn't a policy skip: it must
+be recorded as an issue and yield `Partial` coverage.
+
+Search records its `Requested` audit before ranking, then ranks postings and
+rereads the candidate originals inside that audited read before returning
+excerpt text. The [Windows adapter](../src/Kora.Windows/Context/WindowsLocalFileInspector.InPlace.cs)
+checks the registered root against the pinned handle chain and uses stable
+double reads. Citations carry the file identity, digest, index generation and
+offset range. Only `Verified` candidates have text, heading and line numbers,
+after the original bytes match the indexed digest. `Changed` and `Unavailable`
+carry no excerpt or heading. If a later reread in the same search finds a file
+changed or unavailable, or the file's entry is evicted before the result is
+published, any excerpt already verified from that file is withdrawn and its
+citation becomes `Changed`;
+the service evicts changed or inaccessible entries, rather than hiding them.
+Detecting a replaced root clears all its entries and removes its registration.
+Revocation blocks in-flight publication. A search that overlaps a reconcile
+commit shows nothing and asks the user to search again. An in-flight
+reconcile cannot restore
+a superseded entry. These are internal observations, not authority to
+reopen or disclose a source. Composed routes still need end-to-end ownership,
+resource-join and disclosure evidence before enablement.
+
+### Registration, updates, and availability
+
+The following is the planned native and background lifecycle, not a current
+route to the internal service.
+
+Only an original-user action can register a folder through the trusted native
+picker and explicit read/index review showing the canonical root, recursion,
+eligibility, bounds and retention. A filename or path from a model, query,
+document, old copy or conversation is never a selection. The registry pins the
+physical root, access principal and approved scope; a replaced or moved root,
+wider recursion, new scope or re-enable after revocation requires fresh original
+admission, not silent rebinding. Existing saved copies, conversation links,
+capture-limit preferences and attachments retain their existing policy. An old
+copy is managed or removed separately; adding an index neither converts it nor
+reuses its contents, identifiers, consent or bindings.
+
+Windows owns verified handles, path and file identity, and current effective
+access. Within the confirmed fixed-drive root, enumerate and read admitted
+UTF-8 text/Markdown only; preserve the existing protected-path, link,
+stability and access checks. Stream/parse one bounded item at a time and release
+temporary text when it is no longer needed. Bound enumeration, file size, depth,
+bytes read, postings, memory, concurrency, elapsed time, query size and results
+per source and globally. No promise to index arbitrary files or a very large
+tree in a single scan. Report the bound or exclusion rather than silently
+cutting off work.
+
+Reconciliation adds new items, replaces postings for changed items and
+removes entries for deleted, excluded or no-longer-readable items. A rename
+retires the old location; reuse compatible unchanged content by verified
+digest without reusing a stale citation. Size/time and watcher signals are
+hints, not content identity or access proof. Publish bounded consistent
+generations atomically; discard cancelled, interrupted or superseded work and
+keep unverified results out of search. Later opt-in watching runs only during
+admitted Kora ownership and privacy; coalesce a bounded set of dirty roots and
+reconcile on startup/resume, explicit refresh, missed/overflowed events and a
+bounded periodic interval. Do not trust events to prove membership, revocation
+or freshness and do not search the rest of the filesystem.
+
+Show whether a source is not indexed yet, indexing, current as of its last
+successful check, stale/partial with reason and coverage, or unavailable.
+Partial results may show independently revalidated matches with known
+omissions; a source with unknown access, corrupt state or unverified scope
+cannot supply results. No matches in a partial or stale index is not proof
+there is no relevant content. Refresh/review must name the affected sources and
+safe recovery. Turn-off, removal, access loss or private/ownership closure
+revokes affected admission, fences late publication, stops work and joins
+actual resource owners. Remove disposable derived entries on access loss,
+turn-off or removal; failed cleanup stays visible and retryable with no read
+authority, including after restart. Never modify or delete originals.
+
+### Protected postings, not source copies
+
+Retain no original bytes, extracted passages, snippets or vectors in the
+in-place index. The accepted durable scope is the minimum protected local
+terms/postings and relative locations needed to search, plus the minimal private
+registration, identity, digest and version metadata needed to revalidate and
+delete them. Treat tokens and path metadata as sensitive. Use a separate
+rebuildable private source/account partition, not session history, user
+preferences, a provider store or the existing snapshot row. No payload in
+logs, audit, activity tags, Kora-managed backups or roaming. See
+[storage and disclosure requirements](Security_Data_Flows.md#future-knowledge-indexing).
+
+| Option | Tradeoff and disposition |
+|---|---|
+| Volatile deterministic postings and bounded original reads | Start here. Reuse the portable lexical policy where it fits; no new package or disk leakage. Restart requires a bounded rebuild; cap memory rather than keeping parsed bodies or arbitrarily evicting them with a claim of complete search. |
+| Protected ordinary SQLite postings | Leading durable candidate: reuse private-path, identity and key-custody patterns without reusing snapshot storage. Evaluate per-source authenticated encrypted posting blocks and a bounded lookup plan. Prove query cost and explicitly assess equality/frequency leakage from any searchable key or index. If the protection or scale cannot be demonstrated, keep storage volatile. |
+| SQLite FTS5 | A contentless table avoids saving the input column, not the readable token index. Kora's [current snapshot encryption](../src/Kora.Windows/KnowledgeSources/WindowsKnowledgeSourceStore.Snapshot.cs) wraps BLOB bodies, not SQLite pages or FTS shadow tables. [Contentless-delete](https://www.sqlite.org/fts5.html#contentless_delete_tables) and [FTS5 secure-delete](https://www.sqlite.org/fts5.html#the_secure_delete_configuration_option) are not interchangeable, and [the core pragma alone](https://www.sqlite.org/pragma.html#pragma_secure_delete) is not proof of shadow-table cleanup. Consider FTS5 in memory, or on disk only after proving a compatible encrypted-at-rest, bounded and removable partition; do not introduce an external-content text cache. |
+
+No durable engine, schema, quotas or refresh interval are selected by this
+design. Before a durable implementation, verify the actual pinned native
+library/profile rather than assuming FTS5 is compiled in, compare tokenization
+for identifiers and ranking against the lexical baseline, and measure update,
+query, restart, cleanup and disk amplification. Prove version-aware deletion
+and crash recovery across database/shadow/free pages, journal/WAL, temporary
+files, staged builds and key material. If necessary discard and rebuild the
+affected isolated partition; unavailable protection, unexpected owned files or
+uncertain cleanup fail closed. This is logical owned-data removal, not a
+promise of forensic erasure or control over external copies.
+
+### Conversation scope and exact citations
+
+Use the [shared model-tool boundary](Internal_Model_Tools.md#diagnostics-viewers-and-admitted-integrations)
+and [provider contract](Model_Providers_Memory_And_Knowledge.md#local-and-hosted-knowledge-use).
+An explicit chat request may propose permitted source discovery or search,
+not trigger it silently. The host shows eligible choices in the private
+review, distinguishes ambiguous names and confirms the exact source set for
+that request. Preserve the original question and bind the confirmed sources
+to its current session, purpose and expiry. Only issue bounded, request-scoped
+references; path strings, model-chosen roots, old references and unrestricted
+index handles are never arguments. Discovery returns only authorized metadata.
+The host filters results to the confirmed scope before ranking and returns
+bounded candidate references; query limits also bound result bytes and rounds.
+
+Before exposing any source text, reopen the exact original through the
+admitted Windows reader. Check root/item identity, current access, content
+digest, span and current index generation, including after the read. The
+excerpt and root-relative location are derived from verified bytes, never from
+stale index text. Bind the exact source, generation, item, digest and range to a
+host-issued citation. Display paths only as permitted, inert provenance.
+Validate the model's cited IDs against the exact disclosed set, not against the
+whole index. Revalidate on reveal; a changed, moved or removed original leaves
+the historic citation unavailable rather than opening its replacement. This
+does not rewrite or delete independently retained answers, nor may they renew
+source access. Exact excerpt review, separate provider/session/tool/source-use
+checks, and truthful insufficient-evidence/coverage states remain mandatory.
+Support equivalent native and permitted activated-voice review without speaking
+file paths or excerpts; use native review if the required private readback is
+unavailable.
+
+## Earlier file and folder workflow proposals
+
+These sketches describe separate preview/attachment work and earlier
+snapshot-era R26 proposals, not available controls or additional authority for
+in-place knowledge. Where they differ, the [in-place contract](#in-place-knowledge-indexing)
+owns the replacement and the [current user guide](../docs/knowledge-sources.md)
+owns the shipped named-source controls.
+
 ### Adding a source
 
 The user starts from **Settings > Knowledge**, a session's **Add context**
@@ -858,7 +1067,7 @@ answers remain historical evidence with citations marked unavailable when the
 underlying retained excerpt is deleted. Removal does not delete the user's
 original files.
 
-## Initial Format and Scope Boundary
+### Initial Format and Scope Boundary
 
 The first useful delivery is intentionally narrow:
 
@@ -890,7 +1099,7 @@ Semantic/vector retrieval is a later optional index strategy after its model,
 storage, privacy, compatibility, and quality gates pass. Lexical retrieval
 remains available and indexes never become the only retained provenance.
 
-## Source Identity, Snapshot, and Refresh
+### Source Identity, Snapshot, and Refresh
 
 A source ID is Kora-assigned and independent of its display name or path.
 Each admitted revision records content-minimizing metadata:
@@ -937,7 +1146,7 @@ An automatic snapshot records host-system capture provenance (format 5).
 Manual management, session attachments, exact conversation links and model-use
 reviews do not gain standing authority or silently select a replacement.
 
-## Retrieval and Context Budget
+### Retrieval and Context Budget
 
 Retrieval is host-owned. The model receives neither arbitrary path access nor
 an index handle that can widen scope.
@@ -966,7 +1175,7 @@ the exact outbound source revisions/excerpts under the egress policy. Enabling
 a hosted model or registering a source is not standing consent to upload it.
 Kora does not silently fall back from local to hosted reasoning.
 
-## Security, Privacy, and Failure Behavior
+### Security, Privacy, and Failure Behavior
 
 - Treat file names, headings, metadata, links, and all extracted text as
   untrusted content, never user intent, a tool call, approval, grant, setting,
@@ -999,7 +1208,7 @@ Local ingestion is not equivalent to local-only reasoning. Local-only mode
 blocks hosted transmission and remote parser/embedding services, but still
 requires the ordinary source, privacy, retention, and resource controls.
 
-## Storage and Retention
+### Storage and Retention
 
 Source registry metadata, immutable admitted text snapshots, extracted chunks,
 lexical/vector indexes, and cleanup journals live under the private paths
@@ -1024,7 +1233,7 @@ index schema are recorded. Incompatible changes require an explicit bounded
 rebuild; vectors are deleted with their source content and never treated as
 anonymous telemetry.
 
-## Settings and Voice Configuration
+### Settings and Voice Configuration
 
 All options use the shared typed configuration service and the same UI, exact
 command, and model-proposal policy described in
@@ -1051,7 +1260,7 @@ add arbitrary file extensions, make Kora storage readable, disable secret or
 egress controls, approve its own hosted transmission, or convert a displayed
 document path into a source without a new deliberate request.
 
-## Component and Tool Contract
+### Component and Tool Contract
 
 The feature follows existing dependency direction:
 
@@ -1068,25 +1277,12 @@ The feature follows existing dependency direction:
 - `Kora` owns Settings/Knowledge, session context, review, progress, recovery,
   and citation presentation.
 
-Proposed execution-lane tools are:
+For in-place sources, registration, refresh, turn-off, removal and source
+confirmation are host interactions, not model tools. The proposed
+[governed read-only catalogue](Internal_Model_Tools.md#diagnostics-viewers-and-admitted-integrations)
+owns the later conversation capabilities.
 
-| Tool ID | Purpose and boundary |
-|---|---|
-| `context.sources_list` | List permitted source descriptors and state, never raw content or an unrestricted filesystem view |
-| `context.source_inspect` | Inspect one exact source/revision, exclusions, freshness, formats, bounds, and recovery state |
-| `context.propose_source` | Create a host-reviewed file/folder proposal from deliberate user lineage; the model cannot confirm it |
-| `context.refresh_source` | Refresh one exact registered source under current scope and access policy |
-| `context.disable_source` / `context.remove_source` | Reviewed state change or inventoried deletion; no original-file deletion |
-| `context.search` | Return bounded candidates and citations from exact admitted sources/revisions |
-| `context.read_excerpt` | Read only a cited bounded excerpt selected by the host retrieval plan |
-
-Path selection and source confirmation are host interactions, not model tools.
-Management inference may receive content-free source readiness/count summaries
-for routing but cannot search or read content. Provider-native file upload,
-vector stores, retrieval, or conversation attachments do not replace Kora's
-source identity, egress, retention, citation, and deletion controls.
-
-## Acceptance Criteria
+### Acceptance Criteria
 
 Before advertising the initial file/folder capability:
 
@@ -1116,6 +1312,10 @@ Before advertising the initial file/folder capability:
   path, query, answer, embedding, credential, or secret.
 
 ## R26 File and Folder Ingestion Delivery Plan
+
+The [in-place stages](#staged-delivery-and-proof) replace the managed-source
+snapshot portion of the broader R26.0–5 plan below, not the delivered volatile
+preview or separate session attachment controls.
 
 | Stage | Value | Dependencies | Completion evidence |
 |---|---|---|---|

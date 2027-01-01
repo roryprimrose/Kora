@@ -16,6 +16,16 @@ The named owner is a role until an individual is assigned.
 A decision is not complete because an implementation was started; its evidence and affected documents must be updated together.
 An Accepted direction status records the agreed behavior, not completed contracts, tested enforcement, or release readiness. Remaining schema/integration/proof work stays open until its acceptance evidence passes.
 
+## Index user-provided knowledge in place - 2027-01-01
+
+**Accepted direction, not availability.** "Knowledge sources should not be a copy. Kora should index them in place. Kora cannot copy them because they may be very large." Only user-provided roots are eligible. Register and index originals without retaining documents or extracted text. Existing saved copies stay under their [current update controls](#keep-registered-knowledge-sources-up-to-date---2026-12-31); no migration, automatic conversion or deletion. Users add indexed sources separately with fresh consent.
+
+After the volatile foundation, the index may retain protected local search terms and file locations only; remove derived entries on access loss, turn-off or removal. Offer a per-folder choice to keep the index current on this PC while Kora runs. Each conversation request still confirms its search scope.
+
+"Knowledge is to be made available to hosted models as well. This is up to the permissions and tools being enabled." Both on-device and explicitly admitted hosted models are eventual consumers of the same host-owned retrieval. This does not waive the existing source-specific excerpt/destination review or physical-send admission, grant a tool, or let registration authorize model use. No automatic corpus injection or hosted fallback.
+
+See the [staged contract and open engineering gates](File_And_Folder_Ingestion.md#in-place-knowledge-indexing) and [current help](../docs/knowledge-sources.md).
+
 ## Windows lock stops only voice - 2027-01-01
 
 **Accepted.** Locking Windows isn't a Kora privacy control. Whoever can unlock

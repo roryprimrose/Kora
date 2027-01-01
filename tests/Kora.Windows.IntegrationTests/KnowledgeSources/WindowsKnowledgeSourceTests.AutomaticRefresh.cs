@@ -17,6 +17,8 @@ public sealed partial class WindowsKnowledgeSourceTests
         using var listener = Listen();
         using var fixture = new OwnedStorageFixture();
         var root = NewSourceRoot();
+        var moved = root + "-moved";
+        var completed = false;
         try
         {
             var child = Directory.CreateDirectory(Path.Combine(root, "Notes"));
@@ -58,28 +60,51 @@ public sealed partial class WindowsKnowledgeSourceTests
             updated.Files.Single().Text.Should().Be("current evidence");
             await FluentActions.Awaiting(() => reopened.ReadAsync(saved, Token)).Should().ThrowAsync<InvalidOperationException>();
 
-            var moved = root + "-moved";
-            Directory.Move(root, moved);
+            await RetryWhileHeldAsync(() => Directory.Move(root, moved));
+            Directory.CreateDirectory(root);
+            await File.WriteAllTextAsync(Path.Combine(root, "unsupported.bin"), "not in the registered root", Token);
+            using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem), HostActivityLayer.Application, HostOperation.Request))
+            {
+                (await manager.RefreshAutomaticallyAsync(current, reconcileOnly: false, () => true, Token))
+                    .Should().Be(KnowledgeSourceRefreshIssue.Replaced);
+            }
+            var pending = (await reopened.ListAsync(Token)).Should().ContainSingle().Which;
+            pending.State.Should().Be(KnowledgeSourceState.AutomaticRefreshPending);
+            pending.StoredBytes.Should().Be(current.StoredBytes);
+            await FluentActions.Awaiting(() => reopened.ReadAsync(pending, Token)).Should().ThrowAsync<InvalidOperationException>();
+            completed = true;
+        }
+        finally
+        {
+            await DeleteFixtureFoldersAsync(completed, root, moved);
+        }
+    }
+
+    // Defender or the search indexer can briefly open a file after a rename; Windows then refuses to rename or
+    // delete its folder. A cleanup failure must not hide the test's own failure.
+    private static async Task DeleteFixtureFoldersAsync(bool reportFailure, params string[] folders)
+    {
+        foreach (var folder in folders)
+        {
+            try { await RetryWhileHeldAsync(() => { if (Directory.Exists(folder)) { Directory.Delete(folder, recursive: true); } }); }
+            catch (Exception) when (!reportFailure) { }
+        }
+    }
+
+    private static async Task RetryWhileHeldAsync(Action action)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
             try
             {
-                Directory.CreateDirectory(root);
-                await File.WriteAllTextAsync(Path.Combine(root, "unsupported.bin"), "not in the registered root", Token);
-                using (HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem), HostActivityLayer.Application, HostOperation.Request))
-                {
-                    (await manager.RefreshAutomaticallyAsync(current, reconcileOnly: false, () => true, Token))
-                        .Should().Be(KnowledgeSourceRefreshIssue.Replaced);
-                }
-                var pending = (await reopened.ListAsync(Token)).Should().ContainSingle().Which;
-                pending.State.Should().Be(KnowledgeSourceState.AutomaticRefreshPending);
-                pending.StoredBytes.Should().Be(current.StoredBytes);
-                await FluentActions.Awaiting(() => reopened.ReadAsync(pending, Token)).Should().ThrowAsync<InvalidOperationException>();
+                action();
+                return;
             }
-            finally
+            catch (Exception exception) when (attempt < 50 && exception is UnauthorizedAccessException
+                or IOException and not DirectoryNotFoundException and not FileNotFoundException)
             {
-                if (Directory.Exists(root)) { Directory.Delete(root, recursive: true); }
-                Directory.Move(moved, root);
+                await Task.Delay(TimeSpan.FromMilliseconds(100), CancellationToken.None);
             }
         }
-        finally { Directory.Delete(root, recursive: true); }
     }
 }

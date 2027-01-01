@@ -71,6 +71,7 @@ public sealed partial class WindowsSegmentedEvidenceSink
         {
             throw new InvalidDataException("The saved evidence inventory is malformed.", exception);
         }
+        RecoverCompaction();
         VerifyInventory();
         foreach (var entry in inventory.Segments)
         {
@@ -83,23 +84,36 @@ public sealed partial class WindowsSegmentedEvidenceSink
         }
     }
 
-    private static string SegmentId(int ordinal) => "segment-" + ordinal.ToString("D6", CultureInfo.InvariantCulture);
+    private static string SegmentId(long ordinal) => "segment-" + ordinal.ToString("D6", CultureInfo.InvariantCulture);
+
+    private static bool IsSegmentId(string? id, long generation = long.MaxValue) =>
+        id is { Length: >= 14 and <= 27 } && id.StartsWith("segment-", StringComparison.Ordinal)
+        && long.TryParse(id.AsSpan(8), NumberStyles.None, CultureInfo.InvariantCulture, out var ordinal)
+        && string.Equals(id, SegmentId(ordinal), StringComparison.Ordinal)
+        && (ordinal < MaximumSegments || (ordinal > MaximumSegments && ordinal - MaximumSegments <= generation));
+
+    private static string GenerationSegmentId(long generation) => SegmentId(checked(generation + MaximumSegments));
 
     private void ValidateInventoryFormat(Inventory value)
     {
-        if (value.Version != 2 || !Guid.TryParseExact(value.StoreIdentity, "D", out var identity)
+        if (value.Version is not (2 or 3) || !Guid.TryParseExact(value.StoreIdentity, "D", out var identity)
             || identity == Guid.Empty || value.Generation < 1 || value.MaximumPages != maximumPages
-            || value.Segments is null || value.Segments.Length is < 1 or > MaximumSegments)
+            || (value.CompactionDigest is not null && (value.Version != 3 || !IsDigest(value.CompactionDigest)))
+            || value.Segments is null || value.Segments.Length < 1 || value.Segments.Length > maximumSegments)
         {
             throw new InvalidDataException("The evidence inventory format or capacity is invalid.");
         }
         long auditBase = 0;
         var ordinal = 0;
+        var ids = new HashSet<string>(StringComparer.Ordinal);
         for (var index = 0; index < value.Segments.Length; index++)
         {
             var entry = value.Segments[index] ?? throw new InvalidDataException("A segment entry is missing.");
             var legacy = index == 0 && string.Equals(entry.Id, LegacyId, StringComparison.Ordinal);
-            if ((!legacy && !string.Equals(entry.Id, SegmentId(ordinal++), StringComparison.Ordinal))
+            if ((!legacy && (value.Version == 2
+                    ? !string.Equals(entry.Id, SegmentId(ordinal++), StringComparison.Ordinal)
+                    : !IsSegmentId(entry.Id, value.Generation)))
+                || !ids.Add(entry.Id)
                 || entry.AuditBase != auditBase || entry.AuditCount < 0
                 || entry.Sealed != (index < value.Segments.Length - 1))
             {
@@ -138,27 +152,35 @@ public sealed partial class WindowsSegmentedEvidenceSink
         return bytes;
     }
 
-    private void VerifyInventory()
+    private void VerifyInventory(string? allowedRootEntry = null, string? optionalStaging = null,
+        string[]? optionalSegments = null)
     {
         directory.Verify();
         var current = inventory ?? throw new InvalidOperationException("No evidence inventory is admitted.");
-        var rootEntries = Directory.EnumerateFileSystemEntries(directory.Root).Take(5)
+        var rootEntries = Directory.EnumerateFileSystemEntries(directory.Root).Take(6)
             .Select(Path.GetFileName).ToHashSet(StringComparer.Ordinal);
+        if (allowedRootEntry is not null) { rootEntries.Remove(allowedRootEntry); }
+        if (optionalStaging is not null) { rootEntries.Remove(optionalStaging); }
         if (!rootEntries.SetEquals(["Artifacts", "operation.lock", InventoryName]))
         {
             throw new InvalidDataException("The evidence inventory contains unregistered or incomplete publication state.");
         }
         var registered = current.Segments.Where(entry => !string.Equals(entry.Id, LegacyId, StringComparison.Ordinal))
             .Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal);
-        var actual = Directory.EnumerateFileSystemEntries(directory.Artifacts).Take(MaximumSegments + 1)
+        var actual = Directory.EnumerateFileSystemEntries(directory.Artifacts).Take(MaximumSegments + 3)
             .Select(Path.GetFileName).ToHashSet(StringComparer.Ordinal);
+        if (optionalSegments is not null)
+        {
+            foreach (var id in optionalSegments) { actual.Remove(id); }
+        }
         if (!actual.SetEquals(registered))
         {
             throw new InvalidDataException("The evidence segment inventory is missing a registered segment or contains an unregistered candidate.");
         }
         var legacyExists = new RestrictedStorageDirectory(paths, includeKeys: false,
             partitionName: WindowsSqliteEvidenceSink.PartitionName).HasExistingPartition();
-        if (legacyExists != current.Segments.Any(entry => string.Equals(entry.Id, LegacyId, StringComparison.Ordinal)))
+        if (legacyExists != current.Segments.Any(entry => string.Equals(entry.Id, LegacyId, StringComparison.Ordinal))
+            && !(legacyExists && optionalSegments?.Contains(LegacyId, StringComparer.Ordinal) == true))
         {
             throw new InvalidDataException("The legacy evidence inventory changed; no replacement is permitted.");
         }
@@ -179,18 +201,21 @@ public sealed partial class WindowsSegmentedEvidenceSink
         ValidateInventoryFormat(current);
         var bytes = JsonSerializer.SerializeToUtf8Bytes(current, Format);
         if (bytes.Length > MaximumInventoryBytes) { throw new InvalidDataException("The evidence inventory is full."); }
-        using (var stage = directory.CreateNewFile(StagingPath, FileOptions.WriteThrough))
+        var compacting = current.CompactionDigest is not null;
+        var stagingPath = compacting ? CompactionPath(CompactionStageName) : StagingPath;
+        using (var stage = directory.CreateNewFile(stagingPath, FileOptions.WriteThrough))
         {
             stage.Write(bytes);
             stage.Flush(flushToDisk: true);
         }
-        directory.VerifyFile(StagingPath);
+        directory.VerifyFile(stagingPath);
         requireAuthority?.Invoke();
         cancellationToken.ThrowIfCancellationRequested();
+        if (compacting) { compactionCheckpoint?.Invoke(CompactionPhase.BeforePublication); }
         inventoryPin?.Dispose();
         inventoryPin = null;
-        if (first) { File.Move(StagingPath, InventoryPath, overwrite: false); }
-        else { File.Replace(StagingPath, InventoryPath, destinationBackupFileName: null); }
+        if (first) { File.Move(stagingPath, InventoryPath, overwrite: false); }
+        else { File.Replace(stagingPath, InventoryPath, destinationBackupFileName: null); }
         directory.VerifyFile(InventoryPath);
         inventoryPin = new(InventoryPath, FileMode.Open, FileAccess.Read, FileShare.Read);
         var observed = ReadInventoryBytes(inventoryPin);
@@ -203,7 +228,7 @@ public sealed partial class WindowsSegmentedEvidenceSink
 
     private void Rotate()
     {
-        if (segments.Count >= MaximumSegments)
+        if (segments.Count >= maximumSegments && !Compact())
         {
             throw new IOException("The bounded evidence segment inventory is full; no retained evidence was removed.");
         }
@@ -213,15 +238,19 @@ public sealed partial class WindowsSegmentedEvidenceSink
         {
             throw new InvalidDataException("The active audit sequence changed outside admitted evidence delivery.");
         }
-        var ordinal = segments.Count(segment => !string.Equals(segment.Entry.Id, LegacyId, StringComparison.Ordinal));
-        var active = NewSegment(new(SegmentId(ordinal), false,
+        var generation = checked(inventory!.Generation + 1);
+        var id = inventory.Version == 2
+            ? SegmentId(segments.Count(segment => !string.Equals(segment.Entry.Id, LegacyId, StringComparison.Ordinal)))
+            : GenerationSegmentId(generation);
+        var active = NewSegment(new(id, false,
             checked(previous.Entry.AuditBase + activeAudits), 0, null, null, null, null));
         segments.Add(active);
         active.Sink.Initialize();
-        inventory = inventory! with
+        inventory = inventory with
         {
-            Generation = checked(inventory.Generation + 1),
+            Generation = generation,
             Segments = segments.Select(segment => segment.Entry).ToArray(),
+            CompactionDigest = null,
         };
         PublishInventory(first: false);
         activeAudits = 0;

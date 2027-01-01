@@ -81,6 +81,14 @@ internal sealed partial class RestrictedStorageDirectory
 
     internal void Verify() => Verify(new HashSet<string>(StringComparer.Ordinal));
 
+    internal void VerifyPartitionRoot()
+    {
+        VerifyLocalRoot();
+        VerifyDirectory(Root);
+    }
+
+    internal void VerifyArtifacts() => VerifyDirectory(Artifacts);
+
     // One verification pass checks each distinct path once; later walks in the same pass stop at a path it already checked.
     internal void Verify(HashSet<string> checkedPaths)
     {
@@ -308,7 +316,7 @@ internal sealed partial class RestrictedStorageDirectory
         }
     }
 
-    private static bool EntryExists(string path)
+    internal static bool EntryExists(string path)
     {
         try
         {

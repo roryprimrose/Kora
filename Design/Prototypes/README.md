@@ -17,6 +17,7 @@ not live queries.
 | Open | What to inspect |
 | --- | --- |
 | [Chat and conversations](workbench.html#chat) | Select a named result under its answer or use the title-bar panel icon to browse the conversation's files. |
+| [Find in this chat](workbench.html#chat) | Choose the magnifier beside **…** in **Project notes**. Find floats at the top right of the response panel. Use the arrows to move between the two highlighted occurrences of **sidebar**. Close with **×**. Try [Chat with a document](workbench.html#decision) or switch to **Release checklist** for **release**. These are preset message matches, not a live search engine. |
 | [Collapse to Chat](workbench.html#decision) | Choose the inward arrows between the document count and Minimize. The outward arrows return to the workbench with the same document, browser choice and draft. |
 | [Knowledge sources](workbench.html#sources) | Folder rows, progress, warnings and toggles. Open the first row's menu for source actions. |
 | [Instructions](workbench.html#instructions) | Grouped lists and counts. Open **+** beside User to inspect the add menu. |

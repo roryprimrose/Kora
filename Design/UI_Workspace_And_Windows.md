@@ -403,6 +403,17 @@ field must not broaden what Kora reads or introduce a new search operation.
   searches inside their respective controls. A component search filters its
   catalogue, not the open file. A session diagnostic snapshot is not a
   general Logs search.
+- **Chat study:** [Find in this chat](Prototypes/workbench.html#chat)
+  labels the conversation header magnifier, not the title-bar **Search
+  conversations** field. Float a small Find bar at the top right of the
+  response panel, just below the chat header. Keep it inside Chat even
+  beside a document. Opening it must not move the messages or composer.
+  Focus the query. Highlight matches in
+  eligible messages, distinguish the current match and bring it into view
+  below the bar with Previous or Next. Show a total only when known. Clearing removes
+  highlights; closing returns focus to the magnifier. Neither action edits
+  the draft, searches attachments or changes the active document. Keep
+  the query and matches scoped to the selected conversation.
 - Show the field only where the collection can be searched. Keep it inactive
   behind a modal. Never transfer words or filters between views, component
   types or sessions. Preserve each view's own state only while eligible;

@@ -163,7 +163,7 @@ body:has(#compact-script:target) .chat-mode[href="#script"],
 body:has(#website:target) .chat-mode[href="#compact-website"],
 body:has(#compact-website:target) .chat-mode[href="#website"]{display:block}
 body:has(.compact-chat:target) .title{margin-bottom:0}
-body:has(.compact-chat:target) .reader{width:calc(100% - 32px);margin:20px auto 16px}
+body:has(.compact-chat:target) .reader{width:calc(100% - 32px);margin:34px auto 16px}
 body:has(.chat-state:target:not(.reading)) .show-documents,
 body:has(.reading:target) .hide-documents{display:flex;align-items:center;gap:5px;min-width:28px;height:28px;padding:0 5px;border-radius:5px}
 .chat-panel-switch .count{font-size:11px;font-weight:500;line-height:16px}
@@ -183,7 +183,7 @@ body:has(.chat-state:target:not(.compact-chat)):has(#release-chat:checked):has(#
   .reader{min-height:0;margin:16px auto;width:calc(100% - 24px);padding:0 6px}
   .message-scroll,.reader>.release-only{overflow:auto;scrollbar-width:thin;margin-bottom:12px}
   .message-scroll{display:flex;flex-direction:column-reverse}
-  .message-list{flex:none;padding-right:5px}
+  .message-list{flex:none;padding:18px 5px 0 0}
   .reader .composer{flex:none}
   .reader .reply{margin:12px 0 18px}
   .chat-document .artifact-body{min-height:0;grid-template-rows:minmax(0,1fr)}
@@ -375,8 +375,8 @@ aside h2{margin:2px 10px 18px;color:var(--text)}
 .session-signals span{display:flex}
 .session-signals .progress-ring{height:11px;width:11px}
 .session-signals .waiting-trigger{color:var(--amber);padding:6px;border-radius:5px}
-.session-name:hover,.waiting-trigger:hover,.chat:has(:popover-open) .session-name,.shell .dismiss-list:hover{background:var(--line)}
-.chat:has(:popover-open) .session-name svg{transform:rotate(180deg)}
+.session-name:hover,.waiting-trigger:hover,.chat:has(#session-list:popover-open) .session-name,.shell .dismiss-list:hover{background:var(--line)}
+.chat:has(#session-list:popover-open) .session-name svg{transform:rotate(180deg)}
 #session-list{position:static;inset:auto;margin:0;padding:12px 9px;width:auto;height:auto;min-width:0;max-height:none;overflow:auto;scrollbar-width:thin;background:var(--sidebar);color:var(--body);border:0;border-right:1px solid var(--line)}
 #session-list:not(:popover-open){display:var(--docked,block)}
 body:has(.compact-chat:target) #session-list{display:none}
@@ -421,11 +421,44 @@ body:has(.chat-state:target):has(#release-chat:checked):has(#release-panel:check
  body:has(.chat-state:target):has(#release-chat:checked):has(#release-panel:checked) .shell:has(.release-document .file-toggle input:checked){
   :is(.chat,.rail,.title){--session-column: ;--docked:none;--drawer:flex}
  }
- .chatmain{container:conversation / inline-size}
- @container conversation (max-width:440px){
-  .chatmain .conversation-head{padding-inline:9px;gap:3px}
-  .chatmain .local-actions .tool:first-child{display:none}
- }
+}
+.chatmain{container:conversation / inline-size}
+.shell .find-trigger{color:var(--muted)}
+.shell .find-trigger:has(+ :popover-open){color:var(--blue);background:var(--tint)}
+.chat-find{
+ position:fixed;position-anchor:--conversation-head;inset:auto;margin:0;
+ top:calc(anchor(bottom) + 4px);right:calc(anchor(right) + 10px);width:min(424px,calc(anchor-size(width) - 20px));
+ padding:3px 5px 3px 9px;background:var(--float);color:var(--body);border:1px solid var(--edge);
+ border-radius:7px;box-shadow:0 5px 16px #0003
+}
+.chat-find:popover-open{display:flex;align-items:center;gap:4px}
+.chat-find .find-input{display:flex;align-items:center;gap:6px;flex:1;min-width:0;padding:4px 7px;background:var(--canvas);border:1px solid var(--field);border-radius:5px}
+.chat-find .find-input:focus-within{border-color:var(--blue)}
+.find-input input{min-width:0;width:100%;font:inherit;color:var(--text);background:none;border:0;outline:none;padding:0}
+.find-input output{flex:none;font-size:11px;line-height:16px;color:var(--muted);font-variant-numeric:tabular-nums}
+.chat-find .previous svg{transform:rotate(180deg)}
+.chat-find .tool:has(:checked){color:var(--muted);opacity:.5;cursor:default}
+.chat-find .tool:has(:focus-visible){outline:2px solid var(--blue)}
+.chat-find:has(.next :checked) .first-count,.chat-find:has(.previous :checked) .last-count,
+.chat-find:has(input[type=search]:placeholder-shown) output,.chat-find:has(input[type=search]:invalid) .matches,
+.chat-find:has(input[type=search]:valid) .example-hint{display:none}
+.chat-find:has(input[type=search]:is(:invalid,:placeholder-shown)) label.tool{display:none}
+.chat-find .example-hint{color:var(--muted)}
+.chatmain:has(.chat-find:popover-open) :is(.message-scroll,.reader>.release-only){scroll-padding-top:48px}
+.reader mark{color:inherit;background:none}
+.chatmain:has(.chat-find:popover-open input[type=search]:valid:not(:placeholder-shown)){
+ .reader mark{background:color-mix(in srgb,var(--amber) 24%,transparent);border-radius:2px}
+ &:has(.chat-find:popover-open .previous :checked) mark.first-hit,
+ &:has(.chat-find:popover-open .next :checked) mark.last-hit{background:var(--amber);color:var(--canvas);outline:1px solid var(--amber)}
+}
+@container conversation (max-width:440px){
+ .chatmain .conversation-head{padding-inline:9px;gap:3px}
+ .chatmain .session-name{min-width:0;flex:1}
+ .chatmain .session-name span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .chat-find .scope{display:none}
+}
+@media(forced-colors:active){
+ .chatmain:has(.chat-find:popover-open input[type=search]:valid:not(:placeholder-shown)) mark{text-decoration:underline}
 }
 .reader{width:min(640px,calc(100% - 48px));align-self:center;flex:1;flex-direction:column;align-items:stretch;margin:34px auto 21px;font-size:13px;line-height:21px}
 .message-list{display:flex;flex-direction:column}
@@ -503,7 +536,7 @@ body:has(#locations:target) .veil-note{display:block}
  aside h2,.menu .optional,.chat aside,.settings aside{display:none}
  .menu{display:flex;flex-wrap:wrap}.option{padding:5px 8px}.option svg{width:14px;height:14px}
  .page{padding:18px 16px}.workspace{min-height:0}
- .heading{margin-bottom:14px}.reader{width:calc(100% - 32px);margin-top:22px}
+ .heading{margin-bottom:14px}.reader{width:calc(100% - 32px)}
  .chatmain,.settings .page{grid-row:1/-1}
  .chatmain>.between{padding:9px 16px}.reader .user{max-width:93%}
  .setting{grid-template-columns:1fr;gap:6px}
@@ -747,15 +780,43 @@ body:has(#locations:target) .veil-note{display:block}
               <span class="blue" aria-label="One other conversation is working" title="One conversation working"><span class="progress-ring"></span>1</span>
               <button class="waiting-trigger" popovertarget="session-list" title="Show conversations needing attention">2 waiting</button>
             </div>
-            <div class="tools local-actions"><span class="tool"><svg><use href="#search"/></svg></span><span class="tool"><svg><use href="#more"/></svg></span></div>
+            <div class="tools local-actions">
+              <span class="project-only">
+                <button class="tool find-trigger" popovertarget="find-project" title="Find in this chat" aria-label="Find in this chat"><svg><use href="#search"/></svg></button>
+                <span class="chat-find" id="find-project" popover role="search" aria-label="Find in Project notes">
+                  <span class="scope">Find in this chat</span>
+                  <span class="find-input">
+                    <input type="search" aria-label="Find in this chat" placeholder="Find in this chat" value="sidebar" pattern="[Ss][Ii][Dd][Ee][Bb][Aa][Rr]" autocomplete="off" autofocus>
+                    <output><span class="matches"><span class="first-count">1</span><span class="last-count">2</span> of 2</span><span class="example-hint">Try “sidebar”</span></output>
+                  </span>
+                  <label class="tool previous" title="Previous match"><input class="layout-state" type="radio" name="project-match" aria-label="Previous match" checked><svg><use href="#down"/></svg></label>
+                  <label class="tool next" title="Next match"><input class="layout-state" type="radio" name="project-match" aria-label="Next match"><svg><use href="#down"/></svg></label>
+                  <button class="tool" popovertarget="find-project" popovertargetaction="hide" title="Close Find" aria-label="Close Find"><svg><use href="#x"/></svg></button>
+                </span>
+              </span>
+              <span class="release-only">
+                <button class="tool find-trigger" popovertarget="find-release" title="Find in this chat" aria-label="Find in this chat"><svg><use href="#search"/></svg></button>
+                <span class="chat-find" id="find-release" popover role="search" aria-label="Find in Release checklist">
+                  <span class="scope">Find in this chat</span>
+                  <span class="find-input">
+                    <input type="search" aria-label="Find in this chat" placeholder="Find in this chat" value="release" pattern="[Rr][Ee][Ll][Ee][Aa][Ss][Ee]" autocomplete="off" autofocus>
+                    <output><span class="matches"><span class="first-count">1</span><span class="last-count">2</span> of 2</span><span class="example-hint">Try “release”</span></output>
+                  </span>
+                  <label class="tool previous" title="Previous match"><input class="layout-state" type="radio" name="release-match" aria-label="Previous match" checked><svg><use href="#down"/></svg></label>
+                  <label class="tool next" title="Next match"><input class="layout-state" type="radio" name="release-match" aria-label="Next match"><svg><use href="#down"/></svg></label>
+                  <button class="tool" popovertarget="find-release" popovertargetaction="hide" title="Close Find" aria-label="Close Find"><svg><use href="#x"/></svg></button>
+                </span>
+              </span>
+              <span class="tool"><svg><use href="#more"/></svg></span>
+            </div>
           </div>
           <div class="reader">
             <div class="release-only">
               <div class="message-list">
-                <div class="user">Make a short checklist for the release.</div>
+                <div class="user">Make a short checklist for the <mark class="first-hit">release</mark>.</div>
                 <time class="clock" datetime="11:02">11:02 am</time>
                 <div class="reply">
-                  <p>Check the installer and release notes together, then verify the published download.</p>
+                  <p>Check the installer and <mark class="last-hit">release</mark> notes together, then verify the published download.</p>
                   <label class="artifact-link" for="release-panel"><svg><use href="#doc"/></svg>Release checklist <small>Markdown</small></label>
                   <div class="meta">Answered by the on-device model; check important facts.</div>
                 </div>
@@ -777,10 +838,10 @@ body:has(#locations:target) .veil-note{display:block}
               </div>
               <div class="meta">Answered by the on-device model; check important facts.</div>
             </div>
-            <div class="user">Write up our decision to keep search in the sidebar.</div>
+            <div class="user">Write up our decision to keep search in the <mark class="first-hit">sidebar</mark>.</div>
             <time class="clock" datetime="10:41">10:41 am</time>
             <div class="reply">
-              <p>Keep search in the sidebar so people can check other notes without losing their place.</p>
+              <p>Keep search in the <mark class="last-hit">sidebar</mark> so people can check other notes without losing their place.</p>
               <div class="artifacts">
                 <a class="artifact-link" href="#comparison" aria-label="Open Search options, CSV, from Project notes"><svg><use href="#table"/></svg>Search options <small>CSV</small></a>
                 <a class="artifact-link" href="#decision" aria-label="Open Sidebar search decision, Markdown, from Project notes"><svg><use href="#doc"/></svg>Sidebar search decision <small>Markdown</small></a>

@@ -28,7 +28,7 @@ public sealed class WindowsOwnedInstructionStore : IOwnedInstructionStore, IOwne
         Func<Func<OwnedInstructionSnapshot>, Task<OwnedInstructionSnapshot>> commit, CancellationToken token) =>
         files.RecoverInstructionRename(recovery, eligible, commit, token);
     public Task<IReadOnlyList<string>> List(CancellationToken token) => files.List(token);
-    internal IReadOnlyList<string> ListVerified(CancellationToken token) => files.ListVerified(token);
+    internal IReadOnlyList<string> ListVerified(CancellationToken token) => files.ListVerified(createWhenMissing: false, token);
     public async Task<OwnedInstructionSnapshot?> Read(string name, CancellationToken token) =>
         Convert(await files.Read(name, token).ConfigureAwait(false));
     internal OwnedInstructionSnapshot? ReadVerified(string name, CancellationToken token) => Convert(files.ReadVerified(name, token));

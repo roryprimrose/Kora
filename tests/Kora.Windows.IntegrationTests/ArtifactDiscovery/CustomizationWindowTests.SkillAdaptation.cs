@@ -57,7 +57,7 @@ public sealed partial class CustomizationWindowTests
             { f.Main.BindVoiceOwnershipGate(() => true); await f.Main.SetVoiceConsentAsync(true); }
             await using var admission = new InstructionControlAdmission(f.Interactions, f.Interactions, new HostTaskCoordinator(f.Tasks));
             var profile = Path.Combine(f.LocalRoot, "adaptation-editor");
-            var store = new WindowsCustomizationStore(f, profile, Path.Combine(f.LocalRoot, "adaptation-user"));
+            var store = new WindowsCustomizationStore(f, profile, profile);
             var use = new ArtifactUsePreferences(f);
             using var catalogue = EmbeddedArtifactCatalogue.Load();
             var management = new CustomizationManagementService(store, admission, use, catalogue, f.Audit);
@@ -262,7 +262,7 @@ public sealed partial class CustomizationWindowTests
             await f.InitializeAsync();
             await using var admission = new InstructionControlAdmission(f.Interactions, f.Interactions, new HostTaskCoordinator(f.Tasks));
             var profile = Path.Combine(f.LocalRoot, "rejected-adaptation-editor");
-            var store = new WindowsCustomizationStore(f, profile, Path.Combine(f.LocalRoot, "rejected-adaptation-user"));
+            var store = new WindowsCustomizationStore(f, profile, profile);
             var use = new ArtifactUsePreferences(f);
             using var catalogue = EmbeddedArtifactCatalogue.Load();
             var management = new CustomizationManagementService(store, admission, use, catalogue, f.Audit);

@@ -11,6 +11,20 @@ namespace Kora.Core.UnitTests.Storage;
 public sealed class SessionStoreDefaultsTests
 {
     [Fact]
+    public async Task RecoveryCannotFallBackToAnOrdinaryProfileWrite()
+    {
+        var backing = new ProfileStore();
+        ISessionProviderProfileStore store = backing;
+        var request = HostRequest.Create(RequestOrigin.LocalUi);
+        var expected = new SessionProviderProfile(new(request.SessionId, new(1), true), 1,
+            SessionProviderOverrides.Inherit, true) { RequiresFreshPick = true };
+        await store.Invoking(value => value.RecoverProviderProfileAsync(request, expected,
+            new(new(ProviderService.Local), SessionHostedProcessingAuthorization.ExistingSessionMode),
+            static () => true, TestContext.Current.CancellationToken).AsTask()).Should().ThrowAsync<NotSupportedException>();
+        backing.Writes.Should().Be(0);
+    }
+
+    [Fact]
     public async Task LegacyProfileOverloadsPreserveTheDestinationsProcessingDecision()
     {
         var backing = new ProfileStore();

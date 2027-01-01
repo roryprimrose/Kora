@@ -13,6 +13,7 @@ namespace Kora.Windows.Storage;
 public sealed partial class WindowsSqliteHostInteractionStore
 {
     public bool SupportsConversationRetry => true;
+    public bool SupportsQueuedTimeoutRetry => true;
 
     private void MigrateConversationRetry(SqliteConnection connection, SqliteTransaction transaction, CancellationToken token)
     {
@@ -61,8 +62,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             }
         }
         var links = ImmutableArray.CreateBuilder<ConversationRetryLink>();
-        long retryRevision = 0;
-        command.CommandText = "SELECT payload,audit_sequence FROM conversation_retry_links WHERE session_id=$id ORDER BY audit_sequence;";
+        command.CommandText = "SELECT payload,audit_sequence FROM conversation_retry_links WHERE session_id=$id ORDER BY json_extract(payload,'$.Sequence');";
         using (var rows = command.ExecuteReader())
         {
             while (rows.Read())
@@ -73,14 +73,13 @@ public sealed partial class WindowsSqliteHostInteractionStore
                 if (!Same(payload, HostInteractionCodec.Encode(link)))
                 { throw new InvalidDataException("The retry lineage is not canonical."); }
                 links.Add(link);
-                retryRevision = rows.GetInt64(1);
                 if (links.Count > ConversationText.MaximumSessionMessages)
                 { throw new InvalidDataException("The retry lineage exceeds its unchanged quota."); }
             }
         }
         var kora = Scalar(connection, "SELECT count(*) FROM conversation_kora_entries WHERE session_id=$id;", session);
         return new(new(session, authority.Authority.Generation, messages.Count,
-            messages.Sum(item => item.Revision), retryRevision, kora), messages.ToImmutable(), links.ToImmutable());
+            messages.Sum(item => item.Revision), links.Count, kora), messages.ToImmutable(), links.ToImmutable());
     }
 
     public ValueTask<ConversationAttemptSettlement?> ReadAttemptSettlementAsync(HostId<SessionIdentity> session,
@@ -121,15 +120,31 @@ public sealed partial class WindowsSqliteHostInteractionStore
         return value;
     }
 
-    public async ValueTask<ConversationRetryRetention> RetainConversationRetryAsync(HostRequest request,
+    public ValueTask<ConversationRetryRetention> RetainConversationRetryAsync(HostRequest request,
         SessionWorkspaceEntry target, ConversationPathHead expected, ConversationMessageReference source,
-        Func<bool> admitted, CancellationToken token, string? editedBody = null)
+        Func<bool> admitted, CancellationToken token, string? editedBody = null) =>
+        RetainRetryCoreAsync(request, target, expected, source, default, admitted, editedBody, token);
+
+    public ValueTask<ConversationRetryRetention> RetainQueuedTimeoutRetryAsync(HostRequest request,
+        SessionWorkspaceEntry target, ConversationPathHead expected, ConversationMessageReference source,
+        ImmutableArray<ConversationMessageReference> preservedTail, Func<bool> admitted, CancellationToken token)
     {
+        if (preservedTail.IsDefaultOrEmpty)
+        { throw new InvalidOperationException("An ahead-of-queue retry requires the exact waiting or expired messages."); }
+        return RetainRetryCoreAsync(request, target, expected, source, preservedTail, admitted, null, token);
+    }
+
+    private async ValueTask<ConversationRetryRetention> RetainRetryCoreAsync(HostRequest request,
+        SessionWorkspaceEntry target, ConversationPathHead expected, ConversationMessageReference source,
+        ImmutableArray<ConversationMessageReference> preservedTail, Func<bool> admitted, string? editedBody, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(admitted);
         var original = await ReadConversationMessageAsync(target.Authority.SessionId, source.Request.RequestId, token).ConfigureAwait(false);
         var created = false;
         var receipt = await RetainConversationMessageCoreAsync(request, target.Authority.Generation,
             target.Metadata?.Revision.Value ?? 0, editedBody ?? original.Body, [], admitted, token,
-            retryHead: expected, retrySource: source, retryOriginal: original, commitKind: value => created = value).ConfigureAwait(false);
+            retryHead: expected, retrySource: source, retryOriginal: original, commitKind: value => created = value,
+            preservedTail: preservedTail).ConfigureAwait(false);
         return new(receipt, created);
     }
 
@@ -161,7 +176,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
         var settlement = ReadAttemptSettlement(connection, task.Request.RequestId, out var message);
         if (settlement is null)
         {
-            return check == WorkHoldCheck.Ordinary || !IsHistoricalAnswer(connection, task);
+            return check == WorkHoldCheck.Ordinary || !CanManageUnsettledAnswer(connection, task);
         }
         if (settlement.Effects != ConversationAttemptEffects.NoConsequentialDispatch
             || settlement.Execution.Request != task.Request || settlement.TerminalRevision != task.Revision) { return true; }
@@ -173,64 +188,22 @@ public sealed partial class WindowsSqliteHostInteractionStore
     }
 
     // Startup recovery closes local ownership, not the provider outcome. Never infer a join from restart alone.
-    private bool IsHistoricalAnswer(SqliteConnection connection, HostTaskRecord task, ConversationMessage? original = null)
+    private bool CanManageUnsettledAnswer(SqliteConnection connection, HostTaskRecord task)
     {
         var request = task.Request;
-        if (ReadRun(connection, request.TaskId) is not { } run || run == runId
-            || (original ?? ReadConversationMessage(connection, request.RequestId)) is not { Execution: not null } message
+        var binding = ReadRecoveryBinding(connection, request.RequestId);
+        if (binding is null || binding.Run == runId || ReadRun(connection, request.TaskId) != binding.Run
+            || ReadConversationMessage(connection, request.RequestId) is not { Execution: not null } message
             || message.Request != request || message.Revision != task.Revision.Value
-            || message.Outcome is null
+            || binding.Message != ConversationMessageReference.From(message) || binding.Execution != message.Execution
             || !ReadConversationPath(connection, request.SessionId).IsActive(message))
         { return false; }
-
-        var unconfirmed = message.Outcome == ModelTurnOutcome.Unknown;
-        if (unconfirmed && !IsUnconfirmedReply(message)) { return false; }
-        var execution = message with { Revision = 2, Outcome = null, Reason = null };
-        var submission = execution with { Version = 1, Revision = 1, Execution = null, ExecutionMetadataRevision = null };
-        using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT envelope FROM security_audit_events
-            WHERE json_extract(envelope,'$.Request.TaskId.Value')=$task ORDER BY sequence;
-            """;
-        command.Parameters.AddWithValue("$task", Id(request.TaskId));
-        using var rows = command.ExecuteReader();
-        var submitted = false;
-        var dispatched = false;
-        var completed = false;
-        while (rows.Read())
+        return binding.Phase switch
         {
-            var audit = HostInteractionCodec.Decode<AuthorityAudit>(rows.GetString(0));
-            if (audit.Request != request || audit.SessionGeneration != message.Generation
-                || audit.ApprovalId is not null || audit.PermissionAdmission is not null
-                || audit.Changes.Any(change => change.Kind is "grant" or "session-admission" or "attempt-settlement"))
-            { return false; }
-            switch (audit.Audit.ActionId)
-            {
-                case "conversation.submit" when !submitted && audit.Changes.Contains(MessageChange(submission))
-                    && audit.Changes.Contains(TaskChange(new(request, new(1), HostTaskState.IntentRecorded))):
-                    submitted = true;
-                    break;
-                case "conversation.execution" when submitted && !dispatched && audit.Changes.Contains(MessageChange(execution))
-                    && audit.Changes.Contains(TaskChange(new(request, new(2), HostTaskState.DispatchRecorded))):
-                    dispatched = true;
-                    break;
-                case "conversation.answer" when dispatched && !completed && !unconfirmed:
-                case "conversation.recovery" when dispatched && !completed && unconfirmed
-                    && audit.Audit.Initiator == Core.Auditing.SecurityAuditInitiator.System
-                    && audit.Audit.Outcome == Core.Auditing.SecurityAuditOutcome.Unknown:
-                    if (!audit.Changes.Contains(TaskChange(task)) || !audit.Changes.Contains(MessageChange(message)))
-                    { return false; }
-                    completed = true;
-                    break;
-                case "authority.snapshot" or "question.create" or "question.revise" or "question.draft"
-                    or "question.submit" or "question.cancel" or "question.review" or "question.voice-review"
-                    or "question.voice-submit" when dispatched && !completed:
-                    break;
-                default:
-                    return false;
-            }
-        }
-        return completed;
+            RecoveryPhase.Ended => message.Outcome is ModelTurnOutcome.TimedOut or ModelTurnOutcome.Cancelled,
+            RecoveryPhase.Recovered => IsUnconfirmedReply(message),
+            _ => false,
+        };
     }
 
     private static bool IsUnconfirmedReply(ConversationMessage message) =>
@@ -266,14 +239,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             { return false; }
             var root = ReadTask(connection, request.TaskId)?.Request;
             if (root is null || !request.IsWithinIntent(root)) { return false; }
-            using var command = connection.CreateCommand();
-            command.CommandText = "SELECT payload FROM conversation_retry_links WHERE request_id=$id AND session_id=$session;";
-            command.Parameters.AddWithValue("$id", Id(root.RequestId));
-            command.Parameters.AddWithValue("$session", Id(root.SessionId));
-            if (command.ExecuteScalar() is not string payload) { return false; }
-            var link = HostInteractionCodec.Decode<ConversationRetryLink>(payload);
-            if (link.Attempt != root) { throw new InvalidDataException("Retry invocation lineage does not match its root."); }
-            return true;
+            return ReadRetryLink(connection, root) is not null;
         }
 
         private static void RequireFreshRetryAdmission(Kora.Core.Interaction.HostInteractionSnapshot snapshot,

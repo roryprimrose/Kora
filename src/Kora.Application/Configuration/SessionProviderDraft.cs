@@ -42,7 +42,9 @@ public sealed class SessionProviderDraft
     public bool CanAuthorizeHostedProcessing { get; }
     public ProviderService EffectiveService => Saved.Desired.EffectiveService(App);
     public ProviderCapabilityCatalogue? Catalogue => ProviderProfileRules.ActiveServices.Contains(EffectiveService) ? Observation.For(EffectiveService) : null;
-    public string Status => Saved.Held ? "Unavailable: policy outcome held. Inspect durable audit/control receipts; no automatic retry or reset."
+    public string Status => Saved is { Held: true, RequiresFreshPick: true }
+        ? "Unavailable: an earlier model change couldn't be confirmed. The saved choice is kept as data only; choose a model in the picker. No automatic retry or reset."
+        : Saved.Held ? "Unavailable: policy outcome held. Inspect durable audit/control receipts; no automatic retry or reset."
         : Effective is null ? "Unavailable: desired sparse choices retained; no complete current account-bound tuple. Authentication and providers are not composed."
         : "Exact catalogue tuple resolved only; qualification, authentication, egress and context envelopes remain independent closed gates.";
     internal RequestOrigin Origin { get; }

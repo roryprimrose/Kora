@@ -15,15 +15,11 @@ public sealed partial class WindowsSqliteHostInteractionStore : IBundledControlS
         if (request.InvocationId is not null)
         { throw new InvalidOperationException("Bundled control admission requires original input, not a tool invocation."); }
         return AdmitOriginalControlDispatchAsync(request, generation, admitted,
-            BundledControlAdmissionAction, BundledControlSource, cancellationToken);
+            BundledControlAdmissionAction, OriginalControlSource.BundledControl, cancellationToken);
     }
 
     public ValueTask<WorkSessionAuthorization> CreateBundledControlSessionAsync(
         HostRequest request, Func<bool> admitted, CancellationToken cancellationToken) =>
-        RunHostMutationAsync(request, "session.create.bundled-control", (connection, transaction, intent, audit) =>
-        {
-            if (ReadSession(connection, request.SessionId) is not null || !admitted())
-            { throw new InvalidOperationException("Bundled control admission changed or its identity already exists."); }
-            return WriteNamedHostSession(connection, transaction, intent, audit, request.SessionId, "Computer control");
-        }, cancellationToken, admitted, requireIdle: false);
+        CreateHostControlSessionAsync(request, BundledControlArea, admitted,
+            "Bundled control admission changed or its identity already exists.", cancellationToken);
 }

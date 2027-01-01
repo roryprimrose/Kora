@@ -174,7 +174,7 @@ internal sealed partial class SessionsViewModel
         get => chatDetailContext;
         set { chatDetailContext = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanApplyChatDetail)); }
     }
-    public bool CanApplyChatDetail => CanReviewProviders && chatDetailModel is not null && chatDetailReasoning is not null && chatDetailContext is not null;
+    public bool CanApplyChatDetail => CanChooseChatModel && chatDetailModel is not null && chatDetailReasoning is not null && chatDetailContext is not null;
     public bool IsChatModelListOpen => !IsChatModelDetailOpen;
     private bool HostedModelExecutionAvailable => SettingsFeedbackModel is null
         || SettingsFeedbackModel.CanObserveChatModelExecution && SettingsFeedbackModel.ObserveChatModelExecution().HostedModelsEnabled;
@@ -286,7 +286,7 @@ internal sealed partial class SessionsViewModel
     internal async Task<bool> RecoverChatModelsAsync(ChatModelGroup group)
     {
         ArgumentNullException.ThrowIfNull(group);
-        if (checkingHostedModels is not null || !CanReviewProviders || !providerSurfaceOpen || IsChatModelDetailOpen
+        if (checkingHostedModels is not null || !CanChooseChatModel || !providerSurfaceOpen || IsChatModelDetailOpen
             || group.Session is not { } session || session != selected?.Authority
             || group.Service is not (ProviderService.Copilot or ProviderService.Claude) || group.Recovery == RecoveryAction.None
             || providers?.CatalogueRefresh is not { IsPreparationAvailable: true } cache
@@ -448,7 +448,7 @@ internal sealed partial class SessionsViewModel
     private async Task ApplyChatPickAsync(SessionModelPick pick, ProviderModelBinding? expectedBinding = null)
     {
         if (chatModelDraftRetired || providers?.CatalogueRefresh is not null) { await RefreshProviders(); }
-        if (providerDraft is not { } draft || !CanReviewProviders) { return; }
+        if (providerDraft is not { } draft || !CanChooseChatModel) { return; }
         if (expectedBinding is not null && draft.Observation.For(pick.Service).Models.SingleOrDefault(model => model.Id == pick.Model)?.Binding != expectedBinding)
         {
             chatModelStatus = "That model changed since this menu was shown. Choose it again from the updated list.";
@@ -475,8 +475,16 @@ internal sealed partial class SessionsViewModel
 
     private async Task ApplyPreparedChatDesiredAsync(SessionProviderOverrides desired)
     {
-        if (providerDraft is not { } draft || !CanReviewProviders) { return; }
-        var authorizesHostedProcessing = SessionProviderProfileConfigurationService.RequiresHostedProcessingReview(draft, desired);
+        if (providerDraft is not { } draft || !CanChooseChatModel) { return; }
+        var recovering = SessionProviderProfileConfigurationService.RequiresFreshPick(draft);
+        if (recovering && (desired.Service is null || desired.Binding is null))
+        {
+            chatModelStatus = "Choose a specific model to replace the choice Kora couldn't confirm. Nothing was changed.";
+            OnPropertyChanged(nameof(ChatModelStatus));
+            return;
+        }
+        var authorizesHostedProcessing = recovering ? providers!.RecoveryAllowsHistory(draft, desired)
+            : SessionProviderProfileConfigurationService.RequiresHostedProcessingReview(draft, desired);
         if (authorizesHostedProcessing && !HostedModelExecutionAvailable)
         {
             chatModelStatus = "Online models are off or couldn't be confirmed. Check Settings > Models, then choose the model again. Nothing was sent.";
@@ -490,7 +498,13 @@ internal sealed partial class SessionsViewModel
             var epoch = selectionEpoch;
             bool Current() => !closed && providerSurfaceOpen && access.CanControl
                 && selectionEpoch == epoch && selected?.Authority == target;
-            if (authorizesHostedProcessing)
+            if (recovering)
+            {
+                // The pick itself is the fresh choice, including any history decision; online models must be on now.
+                await providers!.RecoverNativeAsync(draft, desired,
+                    () => Current() && (!authorizesHostedProcessing || HostedModelExecutionAvailable), lifetime.Token);
+            }
+            else if (authorizesHostedProcessing)
             {
                 var proposal = providers!.ReviewPick(draft, desired);
                 providerProposal = proposal;
@@ -521,7 +535,7 @@ internal sealed partial class SessionsViewModel
         + "Open Settings > Models to turn one on or check its setup. Your message is still here.";
 
     /// <summary>Observes the existing exact-session selection without issuing a turn or substituting a model.</summary>
-    private async Task<(string Message, string SettingsPath, string Label)?> ChatModelRefusalAsync(Func<bool> current)
+    private async Task<(string Message, string? SettingsPath, string? Label)?> ChatModelRefusalAsync(Func<bool> current)
     {
         if (SettingsFeedbackModel?.ObserveChatModelExecution() is { LocalModelsEnabled: false, HostedModelsEnabled: false })
         { return (NoChatModelMessage, "settings.models", "Open Settings > Models"); }
@@ -530,7 +544,11 @@ internal sealed partial class SessionsViewModel
         var draft = await providers.Inspect(target.SessionId, RequestOrigin.LocalUi, current, lifetime.Token);
         try
         {
-            if (!current() || draft.Saved.Session != target || draft.Saved.Held)
+            if (!current() || draft.Saved.Session != target)
+            { throw new InvalidOperationException("The original session model observation is unavailable."); }
+            if (SessionProviderProfileConfigurationService.RequiresFreshPick(draft))
+            { return (ModelSelectionText.FreshPickRequired(draft) + " Nothing was sent. Your message is still here.", null, null); }
+            if (draft.Saved.Held)
             { throw new InvalidOperationException("The original session model observation is unavailable."); }
             var execution = SettingsFeedbackModel?.ObserveChatModelExecution();
             var enabled = execution is null || draft.EffectiveService switch

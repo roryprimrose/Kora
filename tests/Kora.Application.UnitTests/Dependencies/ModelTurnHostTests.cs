@@ -618,10 +618,10 @@ public sealed partial class ModelTurnHostTests : IDisposable
         }
         internal ModelTurnHost ConfiguredProfiles(bool production = false, bool missingSessionStore = false,
             IModelTurnAdapter? adapter = null, IModelProviderRegistrationSource? registrationSource = null,
-            McpCapabilityPreferences? capabilities = null)
+            McpCapabilityPreferences? capabilities = null, ISessionWorkspaceStore? workspace = null)
         {
             var host = production ? new ModelTurnHost(this, this, this, registry, this, this, Time, ProviderConfiguration, ProfileConfiguration, this)
-                : new ModelTurnHost(this, this, this, registry, this, this, Time,
+                : new ModelTurnHost(workspace ?? this, this, this, registry, this, this, Time,
                     Enum.GetValues<Kora.Core.Providers.ProviderService>().Where(service => service != Kora.Core.Providers.ProviderService.Unset)
                         .Select(service =>
                         {

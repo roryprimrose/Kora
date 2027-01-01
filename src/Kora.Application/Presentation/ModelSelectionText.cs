@@ -211,7 +211,11 @@ internal static partial class ModelSelectionText
 
     public static string ChatModel(SessionProviderDraft draft)
     {
-        if (draft.Saved.Held) { return "This session's last model change could not be confirmed. Inspect its saved choice in Sessions before changing it again. Nothing was retried."; }
+        if (draft.Saved.Held)
+        {
+            return SessionProviderProfileConfigurationService.RequiresFreshPick(draft) ? FreshPickRequired(draft)
+                : "This session's last model change could not be confirmed. Inspect its saved choice in Sessions before changing it again. Nothing was retried.";
+        }
         var service = draft.EffectiveService;
         if (draft.Availability is ProviderSelectionAvailability.ServiceUnset or ProviderSelectionAvailability.NoSavedChoice)
         { return "No model is selected for this session. Choose one from the model picker. Choosing a model doesn't send a message."; }
@@ -224,6 +228,19 @@ internal static partial class ModelSelectionText
         return "This session uses " + SettingsText.Service(service) + " " + Describe(model, tuple)
             + (explicitChoice ? ", set for this session." : ", saved for this chat.")
             + (ChangedSinceChosen(draft) ? " " + ChangedNotice("This model") : string.Empty);
+    }
+
+    /// <summary>Shows the unconfirmed saved choice as data only; it isn't used until the user picks a model again.</summary>
+    internal static string FreshPickRequired(SessionProviderDraft draft)
+    {
+        var desired = draft.Saved.Desired;
+        var service = desired.EffectiveService(draft.App);
+        var saved = service == ProviderService.Unset ? "no model"
+            : SettingsText.Service(service) + (desired.Model is { } id
+                ? " " + (draft.Observation.For(service).Models.FirstOrDefault(model => model.Id == id)?.Label ?? id.Value)
+                : " starting model");
+        return "Kora couldn't confirm this chat's last model change, so it won't use the saved choice (" + saved + ")."
+            + " Choose a model from the model picker to keep chatting. Choosing a model doesn't send a message.";
     }
 
     /// <summary>Acknowledges a pin or unpin; failures say nothing was changed.</summary>

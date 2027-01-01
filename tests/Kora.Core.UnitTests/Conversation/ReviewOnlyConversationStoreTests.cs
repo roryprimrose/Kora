@@ -29,6 +29,10 @@ public sealed class ReviewOnlyConversationStoreTests
             await store.ReadKoraEntriesAsync(new(Guid.NewGuid()), TestContext.Current.CancellationToken));
         Assert.False(store.SupportsKoraEntries);
         Assert.False(store.SupportsConversationRetry);
+        Assert.False(store.SupportsQueuedTimeoutRetry);
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await store.RetainQueuedTimeoutRetryAsync(null!, null!, null!, null!, [], static () => true,
+                TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await store.ReadConversationPathAsync(new(Guid.NewGuid()), TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>

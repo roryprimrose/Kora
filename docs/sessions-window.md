@@ -227,6 +227,11 @@ In either case, Kora asks **Delete "name"? You can't undo this.**
 Choose **Delete** to delete it, or **Cancel** or **Escape** to keep the
 conversation and its unsent message.
 
+When you delete the last Active conversation, Kora opens a blank session and
+adds it to the list. Done sessions don't count as Active. If Kora couldn't check
+for other Active sessions, or isn't sure the new session was started, check the
+list, then choose **New session** if there isn't one.
+
 #### What deleting a session removes and keeps
 
 Deletion can't be undone. Kora removes the session's messages, its unsent
@@ -502,6 +507,22 @@ messages from the active chat and future model context, even if the new attempt
 fails. Private history and audit stay unchanged. This does not restore files or
 undo external actions. Old tool calls, approvals and clarification answers are
 not replayed; any new repeated action needs its own fresh review.
+
+If a message timed out while later messages were waiting, sending stays held.
+Choose **Retry** on the timed-out message to review sending it again ahead of
+them with the current model. Check the number of waiting and expired messages,
+then choose **Retry message**. Only that message and its timed-out answer leave
+the active chat. Waiting messages stay held in their original order and can
+still expire; choose **Resume after a problem** when you want to send them.
+Expired messages stay in the chat as expired and are never sent. The new
+attempt appears after them in the chat.
+
+This is offered only when Kora confirmed the message timed out and its work
+stopped safely. It isn't offered for an unconfirmed send, after you edit the
+message, when a command reply follows it, or after Kora restarts. If the retry
+times out too, Kora keeps the waiting messages held and asks you to choose
+**Resume after a problem** before you can retry it again. If a waiting message
+starts, finishes or expires while you review, review again; nothing was sent.
 
 Earlier work must have completely stopped before another attempt starts. Finish
 running work or use its separate stop review; Retry does not stop it for you.
@@ -839,6 +860,8 @@ Kora never picks a replacement for a missing or unavailable model.
 The model chip beside the permission chip shows **Service · Model · Effort** for the next message, **Choose a model** if you haven't selected one, or **Model unavailable** when the choice can't be used. Open it to search available models across providers, including unpinned models. Each provider shows its **Starting model** for this chat. Rows show cost multipliers, provider notices and **Current** for your selection. A provider that can't list models says why, for example that you need to sign in.
 
 Choosing a model saves it for this chat, not just the next message. A model keeps the chat's effort and context size when it offers the same options, and otherwise uses its only option or the provider's default, such as **Provider default (Medium)**. If it needs your choice, select **Effort level** and **Context size**, then **Apply**. The **›** button opens the same view for any model.
+
+If the chip shows **Choose a model again**, an earlier model change in this chat (from an older version of Kora) didn't finish, so Kora can't tell which choice was saved. The chip description still shows the saved choice, but Kora won't use it, and messages aren't sent until you choose a model. Open the picker and choose a specific model; **Starting model** isn't available for this. You can choose an online model even if the chat uses on-device models only. As with any online pick, that service can then receive the chat's earlier messages. Kora never reuses an earlier setting for this. Other chats aren't affected and don't ask again. **Model change held** is different: it means a recent change couldn't be confirmed, and the picker can't change it.
 
 To refresh a model list now, open **Settings > Models** and choose the refresh action from the service's cog menu, for example **Refresh Ollama models**. This doesn't change the chat's model.
 

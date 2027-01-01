@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -15,6 +16,7 @@ namespace Kora.Windows.Dependencies;
 internal static partial class WindowsOllamaToolProcessObservation
 {
     private const long MaximumExecutableBytes = 268435456;
+    private const int ExecutableReadSize = 256 * 1024;
     private static readonly NativePlatform Native = new();
 
     internal enum Check
@@ -87,10 +89,9 @@ internal static partial class WindowsOllamaToolProcessObservation
             stage = Check.ProcessLifetime;
             if (!platform.IsAlive(process)) { return new(null, stage); }
             stage = Check.Executable;
-            // Coalesce the hash provider's small reads, never the identity checks or their results.
-            await using var executable = new BufferedStream(platform.OpenExecutable(path), 64 * 1024);
+            await using var executable = platform.OpenExecutable(path);
             if (executable.Length is <= 0 or > MaximumExecutableBytes) { return new(null, stage); }
-            var digest = await SHA256.HashDataAsync(executable, token).ConfigureAwait(false);
+            var digest = await HashExecutableAsync(executable, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             var hash = Convert.ToHexString(digest);
             if (expected is not null && !string.Equals(hash, expected.ExecutableSha256, StringComparison.OrdinalIgnoreCase))
@@ -109,6 +110,22 @@ internal static partial class WindowsOllamaToolProcessObservation
         {
             return new(null, stage);
         }
+    }
+
+    private static async Task<byte[]> HashExecutableAsync(Stream executable, CancellationToken token)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = ArrayPool<byte>.Shared.Rent(ExecutableReadSize);
+        try
+        {
+            while (true)
+            {
+                var read = await executable.ReadAsync(buffer.AsMemory(0, ExecutableReadSize), token).ConfigureAwait(false);
+                if (read == 0) { return hash.GetHashAndReset(); }
+                hash.AppendData(buffer, 0, read);
+            }
+        }
+        finally { ArrayPool<byte>.Shared.Return(buffer, clearArray: true); }
     }
 
     internal interface IPlatform
@@ -148,7 +165,7 @@ internal static partial class WindowsOllamaToolProcessObservation
         public Stream OpenExecutable(string path)
         {
             RestrictedStorageDirectory.RejectReparseAncestors(path);
-            return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096,
+            return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1,
                 FileOptions.Asynchronous | FileOptions.SequentialScan);
         }
     }

@@ -286,9 +286,10 @@ The receipt stays the same instance while it remains current, is revoked when th
 models, digests or account change, and is replaced shortly before expiry while the old one lapses for running work.
 It never starts Ollama, downloads a model, initiates authentication or falls back to hosted inference.
 Each [process check](../src/Kora.Windows/Dependencies/WindowsOllamaToolProcessObservation.cs)
-buffers sequential reads of the executable only for that check. It still hashes
-the entire file and rechecks listener ownership and process lifetime before
-issuing an identity. No stream or digest proof is reused across checks.
+reads the executable in sequential chunks of up to 256 KiB into a pooled buffer.
+It feeds every byte through EOF into a fresh SHA-256 hash, clears the buffer
+on return and rechecks listener ownership and process lifetime before issuing
+an identity. No stream or digest proof is reused across checks.
 `IModelTurnAdmission` and `IModelTurnExecution` resolve the same host singleton.
 That host supplies the live continuation guard around each exchange/tool and
 retains the session consumer's current-source fence; native composition does

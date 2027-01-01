@@ -13,6 +13,42 @@ namespace Kora.Windows.IntegrationTests.Storage;
 public sealed class RestrictedStorageDirectoryTests
 {
     [WindowsFact]
+    public void Current_database_skips_migration_chain_probes_but_requires_admission_and_exact_schema()
+    {
+        using var fixture = new OwnedStorageFixture();
+        var token = TestContext.Current.CancellationToken;
+        string[] tables = ["CREATE TABLE sample(value INTEGER) STRICT"];
+        var admissions = 0;
+        var probes = 0;
+        SQLitePCL.strdelegate_authorizer observe = (_, operation, name, _, _, _) =>
+        {
+            if (operation == SQLitePCL.raw.SQLITE_PRAGMA && string.Equals(name, "user_version", StringComparison.Ordinal)) { probes++; }
+            return SQLitePCL.raw.SQLITE_OK;
+        };
+        RestrictedSqliteMigration Step(int from) => new(from, from + 1, tables,
+            static (_, _, _) => throw new InvalidOperationException("A current schema cannot migrate."));
+        var database = new RestrictedSqliteDatabase(fixture, "Migration", "current.db", 1263489587,
+            tables, Step(1), Step(2), Step(3), migrationAdmission: connection =>
+            {
+                admissions++;
+                SQLitePCL.raw.sqlite3_set_authorizer(connection.Handle, observe, null).Should().Be(SQLitePCL.raw.SQLITE_OK);
+            });
+        using var lease = database.AcquireLease(out var created, token);
+        using (database.Open(created, token)) { }
+        using (var connection = database.Open(false, token))
+        {
+            admissions.Should().Be(1);
+            probes.Should().Be(2, "only the current-version probe and final verification are needed");
+            using var command = connection.CreateCommand();
+            command.CommandText = "CREATE TABLE unexpected(value INTEGER);";
+            command.ExecuteNonQuery();
+        }
+        var reopen = () => database.Open(false, token);
+        reopen.Should().Throw<InvalidDataException>().WithMessage("*tables, constraints, indexes or triggers*");
+        admissions.Should().Be(2);
+    }
+
+    [WindowsFact]
     public void Foreign_owner_is_rejected_even_with_a_protected_full_control_rule_for_the_current_user()
     {
         using var fixture = new OwnedStorageFixture();

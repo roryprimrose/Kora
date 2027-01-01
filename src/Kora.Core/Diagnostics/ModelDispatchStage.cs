@@ -10,4 +10,6 @@ public enum ModelDispatchStage
     CopilotSource,
     CopilotPermissionRead,
     CopilotAuditWrite,
+    CopilotSdkSendToHandlerEntry,
+    CopilotHandlerEntryToReview,
 }

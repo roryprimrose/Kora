@@ -62,6 +62,12 @@ internal sealed partial class SessionsViewModel
     public bool CanInspectProviders => CanRead && providers is not null && selected is not null;
     public bool CanReviewProviders => CanInspectProviders && access.CanControl && selected?.Authority.IsActive == true
         && providerDraft is { Saved.Held: false } && providerEpoch == selectionEpoch && providerDraft.Saved.Session == selected.Authority;
+
+    // Only the composer model picker can replace an unconfirmed legacy choice; copy, reset and field reviews stay closed.
+    private bool CanChooseChatModel => CanReviewProviders
+        || CanInspectProviders && access.CanControl && selected?.Authority.IsActive == true
+            && providerDraft is { } draft && SessionProviderProfileConfigurationService.RequiresFreshPick(draft)
+            && providerEpoch == selectionEpoch && draft.Saved.Session == selected.Authority;
     public bool CanConfirmProviders => CanReviewProviders && providerProposal is not null;
     public bool CanSelectProviderModel => CanReviewProviders && ProviderModels.Count != 0;
     public bool CanReviewProviderModel => CanReviewProviders && ProviderModels.Count != 0 && ProviderModel is not null

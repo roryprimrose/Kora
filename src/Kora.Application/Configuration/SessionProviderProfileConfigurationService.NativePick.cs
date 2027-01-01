@@ -1,3 +1,4 @@
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
 using Kora.Core.Storage;
@@ -91,6 +92,106 @@ public sealed partial class SessionProviderProfileConfigurationService
             () => eligible() && ModeAllows(session, desired, draft.Saved.HostedProcessing), token)
             .ConfigureAwait(false);
     }
+
+    /// <summary>True when this draft holds an ambiguous legacy choice that only a fresh native pick can supersede.</summary>
+    public static bool RequiresFreshPick(SessionProviderDraft draft) => draft.Saved is { Held: true, RequiresFreshPick: true };
+
+    /// <summary>
+    /// Supersedes an ambiguous legacy choice with an explicit, complete native composer pick. The unconfirmed choice
+    /// grants nothing: like any online pick, an online pick in a chat that doesn't already allow online models records
+    /// a fresh history decision made by this pick alone, judged from the chat's own mode. Every other pick keeps the
+    /// chat's existing processing mode. Nothing is reset, retried or substituted.
+    /// </summary>
+    public async Task<SessionProviderProfile> RecoverNativeAsync(SessionProviderDraft draft, SessionProviderOverrides desired,
+        Func<bool> eligible, CancellationToken token)
+    {
+        var session = draft.Saved.Session.SessionId;
+        var fresh = RecoveryAllowsHistory(draft, desired);
+        var processing = fresh ? SessionHostedProcessingAuthorization.AllowEligibleHistory
+            : SessionHostedProcessingAuthorization.ExistingSessionMode;
+        lock (gate)
+        {
+            if (draft.Origin != RequestOrigin.LocalUi || !RequiresFreshPick(draft) || applying || !drafts.Contains(draft)
+                || !draft.RemainsAdmitted() || !draft.Saved.Session.IsActive || !IsCompleteChoice(desired)
+                || fresh && (desired.Service is not (ProviderService.Copilot or ProviderService.Claude)
+                    || modes?.CanAuthorizeHostedProcessing(session) != true)
+                || !ModeAllows(session, desired, processing)
+                || desired.Service == ProviderService.Local && draft.Observation.Installation != LocalProviderInstallation.Installed
+                || ProviderProfileRules.Resolve(desired.Binding!, draft.Observation.For(desired.Binding!.Service), time.GetUtcNow()) is null)
+            {
+                drafts.Remove(draft);
+                throw new InvalidOperationException("Choose a specific available model from this chat's model picker. Nothing was changed.");
+            }
+            applying = true;
+        }
+        try
+        {
+            return await workspace.ProviderProfileControl(session, RequestOrigin.LocalUi, eligible, async (request, admitted) =>
+            {
+                using var activity = HostActivity.BeginChild(HostActivityLayer.Application, HostOperation.Policy);
+                try
+                {
+                    var destination = await store.ReadProviderProfile(request.SessionId, token).ConfigureAwait(false);
+                    if (!SameHeldProfile(draft.Saved, destination))
+                    { throw new InvalidOperationException("This chat's saved model choice changed; check it again."); }
+                    bool Live()
+                    {
+                        lock (gate)
+                        {
+                            if (!drafts.Contains(draft)) { return false; }
+                        }
+                        var latest = CatalogueRefresh?.Get().Observation ?? draft.Observation;
+                        return admitted() && eligible() && draft.RemainsAdmitted() && !token.IsCancellationRequested
+                            && ModeAllows(session, desired, processing)
+                            && ProviderProfileRules.Resolve(desired.Binding!, latest.For(desired.Binding!.Service), time.GetUtcNow()) is not null
+                            && (desired.Service != ProviderService.Local || latest.Installation == LocalProviderInstallation.Installed)
+                            && (!fresh || modes?.CanAuthorizeHostedProcessing(request.SessionId) == true);
+                    }
+                    if (!Live()) { throw new InvalidOperationException("The model list, account or chat access changed; nothing was substituted."); }
+                    var result = await store.RecoverProviderProfileAsync(request, draft.Saved,
+                        new SessionProviderProfileUpdate(desired, processing), Live, token).ConfigureAwait(false);
+                    activity.Complete(HostOperationOutcome.Completed);
+                    return result;
+                }
+                catch (OperationCanceledException)
+                {
+                    activity.Complete(HostOperationOutcome.Cancelled);
+                    throw;
+                }
+                catch (Exception exception)
+                {
+                    Failure(logger, exception.GetType().Name);
+                    activity.Complete(HostOperationOutcome.Unknown);
+                    throw;
+                }
+            }, token).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (gate) { applying = false; }
+            Discard(draft);
+        }
+    }
+
+    /// <summary>
+    /// True when an online fresh pick also allows this chat's eligible history. Judged from the chat's own mode, never
+    /// from the held profile's unconfirmed processing setting.
+    /// </summary>
+    public bool RecoveryAllowsHistory(SessionProviderDraft draft, SessionProviderOverrides desired) =>
+        IsHosted(desired.Service)
+        && (RequiresHostedProcessingReview(draft, desired)
+            || modes is not null && modes.Observe(draft.Saved.Session.SessionId) != Kora.Core.Dependencies.ModelProviderMode.HostedPreferred);
+
+    // The overrides constructor already proves each explicit field matches its binding.
+    private static bool IsCompleteChoice(SessionProviderOverrides desired) =>
+        desired is { Service: { } service, Model: not null, Reasoning: not null, Context: not null, Binding: not null }
+        && ProviderProfileRules.ActiveServices.Contains(service);
+
+    private static bool SameHeldProfile(SessionProviderProfile expected, SessionProviderProfile current) =>
+        expected is { Held: true, RequiresFreshPick: true } && current is { Held: true, RequiresFreshPick: true }
+        && expected.Session == current.Session && expected.Revision == current.Revision
+        && expected.HostedProcessing == current.HostedProcessing && expected.Baseline == current.Baseline
+        && string.Equals(expected.Desired.Serialize(), current.Desired.Serialize(), StringComparison.Ordinal);
 
     /// <summary>Issues a reviewed proposal for a planned pick; it still needs separate confirmation.</summary>
     public SessionProviderProposal ReviewPick(SessionProviderDraft draft, SessionProviderOverrides desired)

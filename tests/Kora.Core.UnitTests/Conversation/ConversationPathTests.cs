@@ -21,6 +21,84 @@ public sealed class ConversationPathTests
         new(attempt.Request, attempt.Generation, attempt.Sequence, source, parent, new(Session, new(1), before, before * 3, 0, 0));
 
     [Fact]
+    public void SourceOnlyRetrySurvivesLaterExpiryAndDispatchWithoutReorderingThePreservedTail()
+    {
+        var failed = Message(1);
+        var waiting = Message(2) with { Revision = 1 };
+        var expired = Message(3) with { Revision = 2 };
+        var retry = Message(4);
+        var link = Retry(retry, failed, null, 3) with
+        {
+            Before = Snapshot([failed, waiting, expired]).Head,
+            PreservedTail = ConversationRetryTail.Capture([waiting, expired]),
+        };
+        foreach (var revision in new long[] { 1, 2, 3 })
+        {
+            var current = waiting with { Revision = revision };
+            var path = Snapshot([failed, current, expired, retry], link);
+            path.Active.Should().Equal(current, expired, retry);
+            path.Retired(failed.Request).Should().BeTrue();
+            path.Retired(current.Request).Should().BeFalse();
+        }
+        var later = Message(5);
+        var ordinary = Retry(later, retry, expired, 4) with
+        {
+            Before = Snapshot([failed, waiting with { Revision = 3 }, expired, retry], link).Head,
+        };
+        Snapshot([failed, waiting with { Revision = 3 }, expired, retry, later], link, ordinary)
+            .Active.Should().Equal(waiting with { Revision = 3 }, expired, later);
+    }
+
+    [Theory]
+    [InlineData("source")]
+    [InlineData("source-generation")]
+    [InlineData("source-origin")]
+    [InlineData("retry-origin")]
+    [InlineData("substitution")]
+    [InlineData("length")]
+    [InlineData("invalid")]
+    [InlineData("expired-advanced")]
+    [InlineData("expired-rewound")]
+    [InlineData("empty")]
+    public void PreservedQueueRejectsAChangedReviewEvenWithMatchingAggregateRevisions(string fault)
+    {
+        var source = Message(1);
+        var waiting = Message(2) with { Revision = 1 };
+        var expired = Message(3) with { Revision = 2 };
+        var attempt = Message(4);
+        var frozen = ConversationRetryTail.Capture([waiting, expired]);
+        static HostRequest Voice(HostRequest root) => new(root.RequestId, root.SessionId, root.TaskId, RequestOrigin.ActivatedVoice);
+        if (fault is "source") { source = source with { Revision = 2 }; }
+        if (fault is "source-generation") { source = source with { Generation = new(2) }; }
+        if (fault is "source-origin") { source = source with { Request = Voice(source.Request) }; }
+        if (fault is "retry-origin") { attempt = attempt with { Request = Voice(attempt.Request) }; }
+        if (fault is "substitution") { waiting = Message(2) with { Revision = 1 }; }
+        if (fault is "length") { frozen = frozen with { Revisions = "1" }; }
+        if (fault is "invalid") { frozen = frozen with { Revisions = "13" }; }
+        if (fault is "empty") { frozen = frozen with { Revisions = string.Empty }; }
+        if (fault is "expired-advanced") { expired = expired with { Revision = 3 }; }
+        if (fault is "expired-rewound") { waiting = waiting with { Revision = 2 }; expired = expired with { Revision = 1 }; }
+        var link = Retry(attempt, source, null, 3) with
+        {
+            Before = new(Session, new(1), 3, 6, 0, 0),
+            PreservedTail = frozen,
+        };
+        var path = Snapshot([source, waiting, expired, attempt], link);
+        path = path with { Head = path.Head with { Generation = new(2) } };
+        path.Invoking(value => _ = value.Active).Should().Throw<InvalidDataException>();
+    }
+
+    [Fact]
+    public void EmptyOversizedNullOrCompletedTailCannotBeCaptured()
+    {
+        Assert.Throws<InvalidDataException>(() => ConversationRetryTail.Capture(default));
+        Assert.Throws<InvalidDataException>(() => ConversationRetryTail.Capture(
+            [.. Enumerable.Repeat(Message(1), ConversationText.MaximumSessionMessages)]));
+        Assert.Throws<InvalidDataException>(() => ConversationRetryTail.Capture([null!]));
+        Assert.Throws<InvalidDataException>(() => ConversationRetryTail.Capture([Message(1)]));
+    }
+
+    [Fact]
     public void HistoricalRetryAndNormalAppendPreservePhysicalReferencesAndUseOnlyTheNewActivePrefix()
     {
         var messages = Enumerable.Range(1, 5).Select(index => Message(index)).ToArray();

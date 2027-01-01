@@ -223,7 +223,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionAttentio
             { throw new InvalidOperationException("A notification requires the original running conversation."); }
             var state = ReadPresentation(connection, request.RequestId, request.SessionId);
             if (state.Notice is not null) { return Same(state.Notice, message); }
-            WritePresentation(connection, transaction, intent, audit, state with { Notice = message, Revision = 1 });
+            WritePresentation(connection, transaction, intent, audit, state with { Notice = message, Revision = 1 },
+                recoveryStep: RecoveryStep.BeforeEffect);
             fresh = new(request, generation, time.GetUtcNow(), message);
             return true;
         }, token, admitted, requireIdle: false).ConfigureAwait(false);
@@ -271,9 +272,11 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionAttentio
             using var activity = HostActivity.BeginAudit(request, audit);
             try
             {
-                WritePresentation(connection, transaction, task, audit,
-                    state with { Delivery = delivery, Revision = checked(state.Revision + 1) });
+                var next = state with { Delivery = delivery, Revision = checked(state.Revision + 1) };
+                var sequence = WritePresentation(connection, transaction, task, audit, next);
                 Commit(transaction, request, token);
+                IssueDeliveryCommit(message, IssuedCommit(request, message.Generation, checked((int)next.Revision), sequence,
+                    [PresentationChange(next)]));
                 activity.Complete(HostOperationOutcome.Completed);
             }
             catch { activity.Complete(HostOperationOutcome.Failed); throw; }
@@ -294,14 +297,15 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionAttentio
             return true;
         }, token, admitted, requireIdle: false);
 
-    private void WritePresentation(SqliteConnection connection, SqliteTransaction transaction, HostTaskRecord task,
-        SecurityAuditEvent audit, ConversationPresentation state, HostTaskRecord? terminal = null)
+    private long WritePresentation(SqliteConnection connection, SqliteTransaction transaction, HostTaskRecord task,
+        SecurityAuditEvent audit, ConversationPresentation state, HostTaskRecord? terminal = null,
+        RecoveryStep recoveryStep = RecoveryStep.Other)
     {
         state.Validate();
         var change = PresentationChange(state);
         var sequence = AppendAudit(connection, transaction, task, RequireSession(connection, state.SessionId).Authority,
             audit, changes: terminal is null ? [change] : [change, TaskChange(terminal)],
-            requestedAudit: ConversationRequestedAudit(audit));
+            requestedAudit: ConversationRequestedAudit(audit), recoveryStep: recoveryStep);
         Execute(connection, transaction, """
             INSERT INTO conversation_presentation VALUES($request,$session,$revision,$payload,$audit)
             ON CONFLICT(request_id) DO UPDATE SET revision=excluded.revision,payload=excluded.payload,
@@ -309,5 +313,6 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionAttentio
             """, ("$request", Id(state.RequestId)), ("$session", Id(state.SessionId)),
             ("$revision", state.Revision), ("$payload", HostInteractionCodec.Encode(state)), ("$audit", sequence));
         MarkSessionListChanged();
+        return sequence;
     }
 }

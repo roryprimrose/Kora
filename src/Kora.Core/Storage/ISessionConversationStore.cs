@@ -5,6 +5,7 @@ using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
 using Kora.Core.Providers;
+using System.Collections.Immutable;
 
 namespace Kora.Core.Storage;
 
@@ -12,6 +13,12 @@ namespace Kora.Core.Storage;
 public interface ISessionConversationStore
 {
     bool SupportsConversationRetry => false;
+    bool SupportsQueuedTimeoutRetry => false;
+    /// <summary>Replaces only a settled timeout, preserving the exact paused tail. Does not resume it.</summary>
+    ValueTask<ConversationRetryRetention> RetainQueuedTimeoutRetryAsync(HostRequest request, SessionWorkspaceEntry target,
+        ConversationPathHead expected, ConversationMessageReference source, ImmutableArray<ConversationMessageReference> preservedTail,
+        Func<bool> admitted, CancellationToken token) =>
+        throw new InvalidOperationException("This store cannot retry a timeout ahead of waiting messages.");
     ValueTask<ConversationPathSnapshot> ReadConversationPathAsync(HostId<SessionIdentity> session, CancellationToken token) =>
         throw new InvalidOperationException("This store does not support native history retry.");
     ValueTask<ConversationAttemptSettlement?> ReadAttemptSettlementAsync(HostId<SessionIdentity> session,

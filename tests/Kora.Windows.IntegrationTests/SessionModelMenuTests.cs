@@ -16,6 +16,7 @@ using Kora.Application.Voice;
 using Kora.Controls;
 using Kora.Core.Auditing;
 using Kora.Core.Dependencies;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
 using Kora.Core.Storage;
@@ -153,6 +154,157 @@ public sealed class SessionModelMenuTests
             }
             finally { window.Close(); model.Close(); }
         });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OnlyAFreshPickerChoiceReplacesAnUnconfirmedLegacyChoiceWhileARuntimeHoldStaysRefused(bool legacy)
+    {
+        await HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            var session = f.Request.SessionId;
+            if (legacy) { await StageUnconfirmedLegacyChoice(f); }
+            else { await StageRuntimeHold(f); }
+            var access = new WindowsSqliteSessionWorkspaceTests.Access();
+            var workspace = WindowsSqliteSessionWorkspaceTests.Service(f, access);
+            await using var admission = new AudioControlAdmission(f.Store, f.Store, new(f.Tasks));
+            var preferences = new LocalProviderProfilePreferences(f.Paths);
+            preferences.Save(new(ProviderService.Copilot,
+                [new(ProviderService.Copilot, new("account"), new(1), new("copilot-model"), new("effort"), new("window"))]));
+            var appBytes = preferences.Load()!.Serialize();
+            var catalogue = new OnlineOnlyCatalogue(f.Time);
+            var app = new ProviderProfileConfigurationService(preferences, catalogue, admission, new Audit(), f.Time);
+            var profiles = new SessionProviderProfileConfigurationService(workspace, f.Store, preferences, catalogue, f.Time,
+                NullLogger<SessionProviderProfileConfigurationService>.Instance, app, new SeededLocalMode());
+            var sink = new WindowsSqliteEvidenceSink(f.Paths);
+            sink.Initialize();
+            var model = new SessionsViewModel(workspace,
+                new DurableEvidenceQuery(new WindowsSqliteEvidenceReader(sink), access, f.Time, NullLogger<DurableEvidenceQuery>.Instance),
+                access, NullLogger<SessionsViewModel>.Instance, providers: profiles);
+            await model.RefreshAsync();
+            await model.SelectAsync(model.Sessions.Single());
+            model.ComposerBody = "Keep this unsent message";
+            var before = await f.Store.ReadProviderProfile(session, f.Token);
+            before.Held.Should().BeTrue();
+            before.RequiresFreshPick.Should().Be(legacy);
+            var receipts = ProviderAuditReceipts(f).Count;
+            var view = new SessionInteractionView { DataContext = model };
+            var window = new Window { Content = view, Width = 1200, Height = 900 };
+            SessionPermissionControlsTests.PrepareChatPopupTheme(window, true);
+            window.Show();
+            HeadlessSession.SetActivation(window, true);
+            try
+            {
+                var chip = view.FindControl<ToggleButton>("ModelChip")!;
+                chip.IsChecked = true;
+                await view.Operation;
+                if (legacy)
+                {
+                    model.ModelChipLabel.Should().Be("Choose a model again");
+                    model.ModelChipDescription.Should().Contain("won't use the saved choice (On-device (Ollama) model)");
+                }
+                else { model.ModelChipLabel.Should().Be("Model change held"); }
+                model.ChatModelGroups.Should().NotContain(group => group.Service == ProviderService.Local && group.Rows.Any(row => row.Model != null),
+                    "no on-device model is installed");
+                var row = model.ChatModelGroups.Single(item => item.Service == ProviderService.Copilot).Rows.Single(item => item.Model is not null);
+                view.FindControl<ModelPickerList>("ChatModelGroupList")!
+                    .RaiseEvent(new ModelPickerRowEventArgs(ModelPickerList.RowInvokedEvent, row));
+                await view.Operation;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+
+                var after = await f.Store.ReadProviderProfile(session, f.Token);
+                if (legacy)
+                {
+                    after.Revision.Should().Be(before.Revision + 1, model.Status);
+                    after.Held.Should().BeFalse();
+                    after.RequiresFreshPick.Should().BeFalse();
+                    // The deliberate online pick is the history decision; nothing was inherited from the unconfirmed change.
+                    after.HostedProcessing.Should().Be(SessionHostedProcessingAuthorization.AllowEligibleHistory);
+                    after.Baseline.Should().BeEquivalentTo(before.Baseline);
+                    after.Desired.Service.Should().Be(ProviderService.Copilot);
+                    (after.Desired.Model!.Value, after.Desired.Reasoning!.Value, after.Desired.Context!.Value)
+                        .Should().Be(("copilot-model", "effort", "window"));
+                    ProviderAuditReceipts(f).Should().HaveCountGreaterThan(receipts).And.EndWith((SecurityAuditOutcome.Succeeded, (long?)after.Revision));
+                    model.ModelChipLabel.Should().Contain("GitHub Copilot").And.Contain("Synthetic Copilot model");
+                    model.ChatModelStatus.Should().BeNull();
+                }
+                else
+                {
+                    after.Should().BeEquivalentTo(before);
+                    ProviderAuditReceipts(f).Should().HaveCount(receipts);
+                    model.ModelChipLabel.Should().Be("Model change held");
+                }
+                model.ComposerBody.Should().Be("Keep this unsent message");
+                preferences.Load()!.Serialize().Should().Be(appBytes);
+                f.Count("conversation_messages").Should().Be(0);
+                model.ConversationMessages.Should().BeEmpty();
+            }
+            finally { window.Close(); model.Close(); }
+        });
+    }
+
+    // A completed choice followed by an interrupted user control task, migrated from v28, is the ambiguous legacy state.
+    private static async Task StageUnconfirmedLegacyChoice(InteractionStorageFixture f)
+    {
+        await WindowsSqliteConversationTests.FinishInitial(f);
+        var session = f.Request.SessionId;
+        var expected = await f.Store.ReadProviderProfile(session, f.Token);
+        f.Request = new(new(Guid.NewGuid()), session, new(Guid.NewGuid()), RequestOrigin.LocalUi);
+        using (HostActivity.BeginRoot(f.Request, HostActivityLayer.Application, HostOperation.Request))
+        {
+            await f.Store.RecordControlIntentAsync(f.Request, f.Token);
+            var binding = new ProviderProfileTuple(ProviderService.Local, new("account"), new(1), new("model"), new("effort"), new("window"));
+            await f.Store.CommitProviderProfile(f.Request, expected,
+                new SessionProviderOverrides(binding.Service, binding.Model, binding.Reasoning, binding.Context, binding), static () => true, f.Token);
+        }
+        f.Request = InteractionStorageFixture.OriginalUserRequest(session);
+        await f.RunAsync(() => f.Store.RecordControlIntentAsync(f.Request, f.Token));
+        await WindowsSqliteSessionWorkspaceTests.FinishAsync(f, HostTaskState.Interrupted);
+        f.RestoreVersion28Schema();
+        f.Reopen();
+        await f.Store.InitializeAsync(f.Token);
+    }
+
+    // An ordinary interrupted write in the current schema holds the chat without asking for a fresh pick.
+    private static async Task StageRuntimeHold(InteractionStorageFixture f)
+    {
+        var expected = await f.Store.ReadProviderProfile(f.Request.SessionId, f.Token);
+        f.Reopen(new FailSecondCommit());
+        await f.Store.InitializeAsync(f.Token);
+        f.Request = new(new(Guid.NewGuid()), f.Request.SessionId, new(Guid.NewGuid()), RequestOrigin.LocalUi);
+        using (HostActivity.BeginRoot(f.Request, HostActivityLayer.Application, HostOperation.Request))
+        {
+            await f.Store.RecordControlIntentAsync(f.Request, f.Token);
+            await f.Store.Invoking(store => store.CommitProviderProfile(f.Request, expected, new(ProviderService.Claude),
+                static () => true, f.Token).AsTask()).Should().ThrowAsync<Exception>();
+        }
+        f.Reopen();
+        await f.Store.InitializeAsync(f.Token);
+    }
+
+    private sealed class FailSecondCommit : IHostInteractionTransactionCheckpoint
+    {
+        private int commits;
+        public void BeforeAudit(Microsoft.Data.Sqlite.SqliteConnection connection, Microsoft.Data.Sqlite.SqliteTransaction transaction) { }
+        public void BeforeCommit(Microsoft.Data.Sqlite.SqliteConnection connection, Microsoft.Data.Sqlite.SqliteTransaction transaction)
+        {
+            if (++commits == 2) { throw new IOException("injected commit failure"); }
+        }
+    }
+
+    private sealed class OnlineOnlyCatalogue(TimeProvider time) : IProviderCapabilityCatalogue
+    {
+        public async Task<ProviderCatalogueObservation> ObserveAsync(CancellationToken cancellationToken)
+        {
+            var online = await new SessionsProviderProfileTests.CopilotChatCatalogue(time).ObserveAsync(cancellationToken);
+            return new(LocalProviderInstallation.Missing, online.Catalogues.Select(current => current.Service != ProviderService.Local ? current
+                : new ProviderCapabilityCatalogue(ProviderService.Local, ProviderCatalogueStatus.Unavailable, null, new(1),
+                    time.GetUtcNow().AddMinutes(-1), time.GetUtcNow().AddDays(1), [])).ToArray());
+        }
     }
 
     private sealed class SeededLocalMode : ISessionProviderModeSource

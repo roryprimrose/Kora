@@ -34,6 +34,44 @@ public sealed partial class CopilotSdkTurnRuntimeTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task First_post_timing_excludes_catalogue_reads_and_review_and_requires_reaching_review(bool cancel)
+    {
+        var clock = new SdkWaitClock();
+        var fixture = new Fixture(time: clock);
+        using var root = fixture.Root();
+        using var timings = new ModelDispatchMeasurements();
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        RequireCatalogue(fixture);
+        var post = fixture.Client.BeforeSend;
+        fixture.Client.BeforeSend = async token =>
+        {
+            clock.Advance(TimeSpan.FromMilliseconds(11));
+            if (cancel) { await cancellation.CancelAsync(); }
+            await post(token);
+        };
+        fixture.Review = _ =>
+        {
+            clock.Advance(TimeSpan.FromMilliseconds(17));
+            return ValueTask.FromResult(true);
+        };
+
+        var result = await fixture.Run(cancellation.Token);
+
+        result.Outcome.Should().Be(cancel ? ModelTurnOutcome.Cancelled : ModelTurnOutcome.Succeeded);
+        fixture.Network.Sends.Should().Be(cancel ? 2 : 3);
+        var samples = timings.Read(fixture.Request).Where(item =>
+            item.Stage is "CopilotSdkSendToHandlerEntry" or "CopilotHandlerEntryToReview");
+        if (cancel) { samples.Should().BeEmpty(); }
+        else
+        {
+            samples.Should().Equal(("CopilotSdkSendToHandlerEntry", "Completed", 11d),
+                ("CopilotHandlerEntryToReview", "Completed", 0d));
+        }
+    }
+
+    [Theory]
     [InlineData(true, true)]
     [InlineData(false, false)]
     public async Task Startup_timing_includes_the_linked_policy_callback_but_not_the_answer(bool tools, bool allowed)

@@ -285,6 +285,19 @@ admission and every source/retention/transmission decision remain independent
 
 The [Windows tool-turn lease](../src/Kora.Windows/Dependencies/CopilotSdkTurnRuntime.Tools.cs) implements [the canonical host-loop contract](../src/Kora.Core/Dependencies/ICopilotToolTurnRuntime.cs) without sending at open. It buffers each physical response and holds the complete matched callback batch; only the next canonical host request can supply results. SDK callbacks execute no host tools.
 
+For each interactive round, the [host bridge](../src/Kora.Application/Dependencies/AgentFrameworkModelChatClient.cs)
+and the Windows transport independently [validate and serialize the request](../src/Kora.Core/Dependencies/ModelToolProtocol.cs).
+Each uses its own final bytes, serializing again if the optional title policy is removed.
+The first SDK prompt uses the transport's bytes. Later rounds resume the same pending send.
+The input charge is the greater of that round's canonical length and the actual native body
+length excluding the exact admitted image payloads. No wire buffer, approval or charge is
+shared across rounds. The mutable SDK chat companion is not canonical input.
+
+Opt-in timing follows only the first SDK send to its first POST handler entry, then to
+the start of transmission review. Both intervals are recorded together under the restored
+host request only when the callback reaches review. They exclude startup GETs, review
+itself and the HTTP response; they do not measure provider latency.
+
 The [wire projection](../src/Kora.Windows/Dependencies/CopilotToolTransport.cs) accepts bounded chat-completion JSON/SSE and completed Responses JSON/SSE. Unsupported or incomplete shapes, foreign callbacks, changed call IDs/results and budget overflow fail closed. Every physical request passes the [existing final-send gate](../src/Kora.Windows/Dependencies/CopilotFinalRequestHandler.cs); account identity remains stable throughout the lease.
 
 The complete HTTP body is bounded to 262,144 bytes, including SSE event

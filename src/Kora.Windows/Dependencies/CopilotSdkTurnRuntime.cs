@@ -138,14 +138,18 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                 async ValueTask<bool> SelectionCurrent(CancellationToken token) =>
                     Live() && (selection is null || await authorityCurrent(token).ConfigureAwait(false) && Live());
                 requestHandler = new CopilotFinalRequestHandler(http, provenance, profile, sessionId, Live,
-                    async (transmission, token) =>
+                    async (transmission, entry, token) =>
                     {
                         using var lease = drain.Enter();
                         using var callbackActivity = continuation();
                         var bound = ReferenceEquals(await accounts.ResolveAsync(profile, token).ConfigureAwait(false), account);
                         var admitted = bound && await SelectionCurrent(token).ConfigureAwait(false)
-                            && (selection is null || SelectedContentPresent(transmission, selection, selectedSkills))
-                            && await admitTransmission(transmission, token).ConfigureAwait(false);
+                            && (selection is null || SelectedContentPresent(transmission, selection, selectedSkills));
+                        if (admitted)
+                        {
+                            if (!token.IsCancellationRequested) { entry?.RecordToReview(); }
+                            admitted = await admitTransmission(transmission, token).ConfigureAwait(false);
+                        }
                         admitted = admitted && Live()
                             && ReferenceEquals(await accounts.ResolveAsync(profile, token).ConfigureAwait(false), account)
                             && await SelectionCurrent(token).ConfigureAwait(false);
@@ -284,6 +288,7 @@ public sealed partial class CopilotSdkTurnRuntime : ICopilotAnswerTurnRuntime, I
                             }
                             var prompt = new UTF8Encoding(false, true).GetString(context.Span);
                             operation = RpcOperation.Send;
+                            requestHandler.MarkSdkSend(time);
                             pending = publish is null
                                 ? session.SendAsync(prompt, Timeout.InfiniteTimeSpan, callbacks.Token)
                                 : session.SendWithAnswerAsync(prompt, Timeout.InfiniteTimeSpan, Publish, callbacks.Token);

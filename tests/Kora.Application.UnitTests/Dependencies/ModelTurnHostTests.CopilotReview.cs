@@ -13,6 +13,40 @@ namespace Kora.Application.UnitTests.Dependencies;
 public sealed partial class ModelTurnHostTests
 {
     [Fact]
+    public void First_post_intervals_require_the_original_live_request_not_the_handler_thread()
+    {
+        using var f = new Fixture();
+        using var measurements = new MeterListener();
+        var samples = new List<(object? Stage, object? Outcome, double Milliseconds)>();
+        measurements.SetMeasurementEventCallback<double>((_, value, tags, _) =>
+            samples.Add((tags[0].Value, tags[1].Value, value)));
+        using var root = f.Root();
+        ModelDispatchTiming.BeginCopilotSend(f.Time).Should().BeNull();
+        measurements.EnableMeasurementEvents(ModelDispatchTiming.Instrument);
+        var restore = HostActivity.CaptureContinuation(HostActivityLayer.Windows, HostOperation.Runtime);
+        f.Time.Timestamp = 0;
+        var sent = ModelDispatchTiming.BeginCopilotSend(f.Time)!;
+        root.Dispose();
+        ModelDispatchTiming.BeginCopilotSend(f.Time).Should().BeNull();
+        f.Time.Timestamp = 3 * TimeSpan.TicksPerMillisecond;
+        var entry = sent.EnterHandler();
+        entry.RecordToReview();
+        using (var unrelated = HostActivity.BeginRoot(f.Request with { }, HostActivityLayer.Windows, HostOperation.Runtime))
+        {
+            entry.RecordToReview();
+        }
+        samples.Should().BeEmpty();
+        using var callback = restore();
+        f.Time.Timestamp = 8 * TimeSpan.TicksPerMillisecond;
+        entry.RecordToReview();
+        callback.Complete(HostOperationOutcome.Completed);
+        entry.RecordToReview();
+        ModelDispatchTiming.BeginCopilotSend(f.Time).Should().BeNull();
+        samples.Should().Equal(("CopilotSdkSendToHandlerEntry", "Completed", 3d),
+            ("CopilotHandlerEntryToReview", "Completed", 5d));
+    }
+
+    [Fact]
     public void Dispatch_measurements_reject_unknown_stages_and_require_host_correlation()
     {
         using var measurements = new MeterListener();

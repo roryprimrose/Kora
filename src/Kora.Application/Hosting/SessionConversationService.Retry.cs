@@ -69,7 +69,12 @@ public sealed partial class SessionConversationService
             if (settlement.Effects != ConversationAttemptEffects.NoConsequentialDispatch)
             { throw new InvalidOperationException("MissingOwningEffectReceipts: an earlier action may have changed external state. Its outcome must remain uncertain; inspect its Details and Audit."); }
         }
-        foreach (var later in path.Active.Skip(path.Active.IndexOf(ConversationMessageReference.From(source)) + 1))
+        var waiting = editedBody is null && conversations.SupportsQueuedTimeoutRetry && IsNativeTimeout(source)
+            ? CaptureTimeoutHeldMessages(target, source) : null;
+        var queued = waiting is null ? null
+            : await ReviewQueuedTimeoutTailAsync(target, path, source, waiting.Value, token).ConfigureAwait(false);
+        foreach (var later in queued is null ? path.Active.Skip(path.Active.IndexOf(ConversationMessageReference.From(source)) + 1)
+            : Enumerable.Empty<ConversationMessageReference>())
         {
             var message = await conversations.ReadConversationMessageAsync(target.Authority.SessionId, later.Request.RequestId, token).ConfigureAwait(false);
             var laterTask = await store.ReadTaskAsync(target.Authority.SessionId, later.Request.TaskId, token).ConfigureAwait(false);
@@ -91,7 +96,12 @@ public sealed partial class SessionConversationService
                 { throw new InvalidOperationException("MissingOwningEffectReceipts: a later action has no recorded external completion receipt. It cannot be hidden by retry."); }
             }
         }
-        RequireIdleRetryLane(target);
+        if (queued is null)
+        {
+            RequireNoHeldMessagesAfterTimeout(target, source);
+            RequireIdleRetryLane(target);
+        }
+        else { RequireQueuedRetryLane(target); }
         var host = turns as ModelTurnHost ?? throw new InvalidOperationException("UnsupportedProducer: the current model owner cannot retry.");
         var provider = await host.ReviewCurrentRetryProviderAsync(target, Live, token, sameModel ? source : null).ConfigureAwait(false);
         var toolProfile = !sameModel && provider.Selection.Provider == ModelProviderIdentity.Copilot && copilotToolAdmission is not null
@@ -110,11 +120,129 @@ public sealed partial class SessionConversationService
         { throw new InvalidOperationException("The command-reply timeline changed during retry review."); }
         var removedAnchors = path.Active.Skip(path.Active.IndexOf(ConversationMessageReference.From(source))).Select(item => item.Sequence).ToHashSet();
         var removedEntries = entries.Count(entry => removedAnchors.Contains(entry.AfterMessageSequence));
+        if (queued is not null && entries.Any(entry => entry.AfterMessageSequence >= source.Sequence))
+        {
+            instruction?.Retire();
+            throw new InvalidOperationException("UnsupportedProducer: a command reply follows this message, so it can't be sent again ahead of the waiting messages. Choose Resume after a problem to send them, or remove them first.");
+        }
         var current = await ReadActivePathAsync(target, Live, token).ConfigureAwait(false);
-        if (current?.Head != path.Head || !Live() || sameModel && removedEntries != 0)
+        if (current?.Head != path.Head || !Live() || sameModel && removedEntries != 0
+            || queued is not null && !QueuedTimeoutTailCurrent(target, source, queued))
         { instruction?.Retire(); throw new InvalidOperationException("The disclosed conversation path changed during review."); }
         return new(this, target, source, path, provider, selections.History, selections.Omitted, selections.Ineligible,
-            time.GetUtcNow().AddSeconds(60), Live, instruction, hostedTools, removedEntries, editedBody);
+            time.GetUtcNow().AddSeconds(60), Live, instruction, hostedTools, removedEntries, editedBody, queued);
+    }
+
+    internal sealed record QueuedTimeoutTail(Guid AdmissionId, long LaneRevision,
+        ImmutableArray<PendingConversation> Waiting, ImmutableArray<ConversationMessageReference> Tail);
+
+    private static bool IsNativeTimeout(ConversationMessage message) =>
+        message is { Outcome: ModelTurnOutcome.TimedOut, Reason: ModelTurnReason.DeadlineExceeded, Execution: not null }
+        && message.Request.Origin == RequestOrigin.LocalUi;
+
+    private (Guid AdmissionId, long LaneRevision, ImmutableArray<PendingConversation> Waiting)? CaptureTimeoutHeldMessages(
+        SessionWorkspaceEntry target, ConversationMessage source)
+    {
+        lock (cancellationGate)
+        {
+            if (!conversationLanes.TryGetValue(target.Authority.SessionId, out var lane) || lane.Target != target
+                || !lane.Paused || lane.TimeoutPause != source.Request)
+            { return null; }
+            if (lane.Entries.Any(item => item.Phase != ConversationPendingPhase.Pending || item.Retained is null || item.NativeRetry is not null))
+            { throw new InvalidOperationException("MissingCompleteJoin: a waiting message is still being added. Wait until it shows as waiting, then review again."); }
+            return (lane.AdmissionId, lane.Revision, [.. lane.Entries]);
+        }
+    }
+
+    // The later active path must be the held messages, still waiting in their original order, and any of them that
+    // expired without being sent. Expired messages stay in the chat as expired and are never sent.
+    private async Task<QueuedTimeoutTail?> ReviewQueuedTimeoutTailAsync(SessionWorkspaceEntry target, ConversationPathSnapshot path,
+        ConversationMessage source, (Guid AdmissionId, long LaneRevision, ImmutableArray<PendingConversation> Waiting) held,
+        CancellationToken token)
+    {
+        var tail = ImmutableArray.CreateBuilder<ConversationMessageReference>();
+        var waiting = 0;
+        foreach (var later in path.Active.Skip(path.Active.IndexOf(ConversationMessageReference.From(source)) + 1))
+        {
+            var message = await conversations.ReadConversationMessageAsync(target.Authority.SessionId, later.Request.RequestId, token).ConfigureAwait(false);
+            if (ConversationMessageReference.From(message) != later)
+            { throw new InvalidOperationException("The disclosed conversation path changed during review."); }
+            if (message.Outcome is null && waiting < held.Waiting.Length && held.Waiting[waiting].Retained!.Message.Request == later.Request)
+            { waiting++; }
+            else if (!await IsExpiredBeforeSendingAsync(target, message, token).ConfigureAwait(false))
+            { throw new InvalidOperationException("MissingCompleteJoin: a later message has already started or finished, so this one can't be sent again ahead of the waiting messages. Choose Resume after a problem to send them, or wait for them to finish."); }
+            tail.Add(later);
+        }
+        if (waiting != held.Waiting.Length)
+        { throw new InvalidOperationException("MissingCompleteJoin: the waiting messages changed during review. Review this message again."); }
+        return tail.Count == 0 ? null : new(held.AdmissionId, held.LaneRevision, held.Waiting, tail.ToImmutable());
+    }
+
+    private async Task<bool> IsExpiredBeforeSendingAsync(SessionWorkspaceEntry target, ConversationMessage message, CancellationToken token)
+    {
+        if (message is not { Outcome: ModelTurnOutcome.Denied, Reason: ModelTurnReason.ContextExpired, Execution: null, Revision: 2 }) { return false; }
+        // Only proof that it expired before dispatch is needed; it is never sent again, so no bare-text source check applies.
+        var task = await store.ReadTaskAsync(target.Authority.SessionId, message.Request.TaskId, token).ConfigureAwait(false);
+        return task?.Task is { State: HostTaskState.Denied, Revision.Value: 2 } record && record.Request == message.Request;
+    }
+
+    private bool QueuedTimeoutTailCurrent(SessionWorkspaceEntry target, ConversationMessage source, QueuedTimeoutTail queued)
+    {
+        lock (cancellationGate)
+        {
+            return conversationLanes.TryGetValue(target.Authority.SessionId, out var lane)
+                && QueuedTimeoutTailCurrent(lane, target, source, queued, submitting: null);
+        }
+    }
+
+    internal bool QueuedTimeoutTailCurrent(ConversationRetryReview review)
+    {
+        lock (cancellationGate)
+        {
+            return review.Queued is { } queued && conversationLanes.TryGetValue(review.Target.Authority.SessionId, out var lane)
+                && QueuedTimeoutTailCurrent(lane, review.Target, review.Source, queued, review);
+        }
+    }
+
+    private bool QueuedTimeoutTailCurrent(ConversationLane lane, ConversationRetryReview review) =>
+        review.Queued is { } queued && QueuedTimeoutTailCurrent(lane, review.Target, review.Source, queued, review);
+
+    private bool QueuedTimeoutTailCurrent(ConversationLane lane, SessionWorkspaceEntry target, ConversationMessage source,
+        QueuedTimeoutTail queued, ConversationRetryReview? submitting)
+    {
+        lock (cancellationGate)
+        {
+            return !pendingClosed && lane.Target == target && lane.AdmissionId == queued.AdmissionId
+                && lane.Revision == queued.LaneRevision && lane.Paused && lane.TimeoutPause == source.Request
+                && lane.ManualHoldReason == ConversationDispatchHoldReason.None && !lane.PendingClearHeld && !lane.MarkDoneHeld
+                && lane.Entries.Where(item => submitting is null || !ReferenceEquals(item.NativeRetry, submitting))
+                    .SequenceEqual(queued.Waiting)
+                && queued.Waiting.All(item => item.Phase == ConversationPendingPhase.Pending);
+        }
+    }
+
+    // A timeout without the exact retry-ahead marker, such as a retry that timed out again, waits for the held messages.
+    private void RequireNoHeldMessagesAfterTimeout(SessionWorkspaceEntry target, ConversationMessage source)
+    {
+        if (!IsNativeTimeout(source)) { return; }
+        lock (cancellationGate)
+        {
+            if (conversationLanes.TryGetValue(target.Authority.SessionId, out var lane) && lane.Paused
+                && lane.Entries.Any(item => item.Phase == ConversationPendingPhase.Pending))
+            { throw new InvalidOperationException("MissingCompleteJoin: messages are still waiting in this chat, so this one can't be sent again yet. Choose Resume after a problem to send them, then review this message again when they finish."); }
+        }
+    }
+
+    private void RequireQueuedRetryLane(SessionWorkspaceEntry target)
+    {
+        lock (cancellationGate)
+        {
+            RequireConversationDispatchOpen(target.Authority.SessionId);
+            if (runningConversations.ContainsKey(target.Authority.SessionId)
+                || workspace.ObserveNameControl(target.Authority.SessionId).Pending
+                || titleCommits.Contains(target.Authority.SessionId))
+            { throw new InvalidOperationException("This session still owns running or reviewed work. Finish or separately stop that work before retry."); }
+        }
     }
 
     private void RequireIdleRetryLane(SessionWorkspaceEntry target, ConversationRetryReview? submitting = null)
@@ -155,7 +283,8 @@ public sealed partial class SessionConversationService
             {
                 var path = await ReadActivePathAsync(review.Target, () => review.Current, cancellation).ConfigureAwait(false);
                 if (path?.Head != review.Path.Head) { throw new InvalidOperationException("Later conversation content changed after review."); }
-                RequireIdleRetryLane(review.Target, review);
+                if (review.Queued is null) { RequireIdleRetryLane(review.Target, review); }
+                else { RequireQueuedRetryLane(review.Target); }
             }
             await review.Provider.ValidateAsync(cancellation).ConfigureAwait(false);
             if (review.Instruction is { } instruction) { await instruction.ValidateSourceAsync(cancellation).ConfigureAwait(false); }

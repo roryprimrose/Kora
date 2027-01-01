@@ -48,12 +48,22 @@ public static class ConversationPath
                 if (link.Attempt != message.Request || link.Generation != message.Generation
                     || link.Before.Session != head.Session || link.Before.Generation != link.Generation
                     || link.Before.Ceiling != message.Sequence - 1 || link.Before.MessageRevision <= 0
-                    || link.Before.MessageRevision != snapshot.Messages.Take(checked((int)message.Sequence - 1)).Sum(item => item.Revision)
                     || link.Source.Sequence >= message.Sequence || index < 0
                     || link.PrefixTail != (index == 0 ? null : active[index - 1]))
                 { throw new InvalidDataException("A retry must replace an exact earlier active prompt and suffix."); }
-                foreach (var previous in active.Skip(index)) { retired.Add(previous.Request); }
-                active.RemoveRange(index, active.Count - index);
+                var originalRevision = snapshot.Messages.Take(checked((int)message.Sequence - 1)).Sum(item => item.Revision);
+                if (link.PreservedTail is { } preserved)
+                {
+                    if (link.Source.Revision != 3 || link.Source.Generation != link.Generation
+                        || link.Source.Request.Origin != RequestOrigin.LocalUi || link.Attempt.Origin != RequestOrigin.LocalUi)
+                    { throw new InvalidDataException("A preserved queue requires the exact native original and retry generation."); }
+                    originalRevision -= preserved.RevisionAdvance(active, index + 1);
+                }
+                if (link.Before.MessageRevision != originalRevision)
+                { throw new InvalidDataException("The retry does not match the original reviewed message revisions."); }
+                var count = link.PreservesTail ? 1 : active.Count - index;
+                foreach (var previous in active.GetRange(index, count)) { retired.Add(previous.Request); }
+                active.RemoveRange(index, count);
             }
             active.Add(message);
         }

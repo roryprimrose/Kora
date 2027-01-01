@@ -35,7 +35,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             using var lease = database.AcquireReadLease(cancellationToken);
             using var connection = Open(created: false, cancellationToken);
             using var transaction = connection.BeginTransaction(deferred: true);
-            var pair = ReadSessionTask(connection, session, task, cancellationToken);
+            var pair = ReadSessionTask(connection, RequireSession(connection, session), task, cancellationToken);
             database.VerifyFiles();
             cancellationToken.ThrowIfCancellationRequested();
             return pair;
@@ -43,7 +43,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
     }
 
     private (SessionWorkspaceEntry Session, HostTaskObservation? Task) ReadSessionTask(SqliteConnection connection,
-        HostId<SessionIdentity> session, HostId<TaskIdentity> task, CancellationToken token)
+        SessionRow session, HostId<TaskIdentity> task, CancellationToken token)
     {
         var entry = ReadWorkspaceEntry(connection, session);
         token.ThrowIfCancellationRequested();

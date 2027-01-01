@@ -41,6 +41,50 @@ public sealed class WindowsSqliteSessionMetadataTests
     }
 
     [WindowsFact]
+    public async Task ConditionalBlankChatCreationCountsOnlyListedActiveConversationsAndCommitsAtMostOne()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync(named: false);
+        await WindowsSqliteConversationTests.FinishInitial(f);
+        var service = WindowsSqliteSessionWorkspaceTests.Service(f, new());
+        var control = await service.CreateAsync(new("Kora version"), RequestOrigin.LocalUi, f.Token);
+        var done = await service.CreateAsync(new("Done conversation"), RequestOrigin.LocalUi, f.Token);
+        await service.ChangeLifecycleAsync(done.Authority.SessionId, done.Authority.Generation, false, RequestOrigin.LocalUi, f.Token);
+
+        var tasks = f.Count("host_tasks");
+        (await ReadAsUi(() => service.HasListedActiveChatAsync(f.Token))).Should().BeFalse("hidden controls and Done conversations are not listed Active chats");
+        f.Count("host_tasks").Should().Be(tasks, "the check is a read and records no task");
+        var results = await Task.WhenAll(CreateBlank(), CreateBlank());
+        var created = results.OfType<NewChatReceipt>().Should().ContainSingle().Which;
+        created.Page.Messages.Should().BeEmpty();
+        created.Permission.Should().Be(SessionPermissionPolicy.Default(created.Session.Authority));
+        f.Reopen();
+        service = WindowsSqliteSessionWorkspaceTests.Service(f, new());
+
+        var listed = (await ReadAsUi(() => service.ReadListAsync(null, 25, f.Token))).Records;
+        listed.Where(entry => entry.Authority.IsActive).Should().Equal(created.Session);
+        listed.Should().Contain(entry => entry.Authority.SessionId == done.Authority.SessionId && !entry.Authority.IsActive);
+        listed.Should().NotContain(entry => entry.Authority.SessionId == control.Authority.SessionId
+            || entry.Authority.SessionId == f.Request.SessionId);
+        tasks = f.Count("host_tasks");
+        (await ReadAsUi(() => service.HasListedActiveChatAsync(f.Token))).Should().BeTrue();
+        f.Count("host_tasks").Should().Be(tasks);
+        (await service.CreateAutomaticChatWithReceiptAsync(RequestOrigin.LocalUi, f.Token)).Session
+            .Should().NotBe(created.Session, "manual New session is not conditional");
+
+        Task<NewChatReceipt?> CreateBlank() => service.CreateAutomaticChatIfNoActiveAsync(RequestOrigin.LocalUi,
+            static () => true, f.Token);
+
+        // Sessions window reads run inside the window's own host request, as SessionsViewModel.RunAsync does.
+        static async Task<T> ReadAsUi<T>(Func<Task<T>> read)
+        {
+            using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+                HostActivityLayer.Desktop, HostOperation.Request);
+            return await read();
+        }
+    }
+
+    [WindowsFact]
     public async Task AutomaticNamesRequireTheirCurrentAuditMarkerAndPreserveAllLegacyAndManualNames()
     {
         using var f = new InteractionStorageFixture();
@@ -73,6 +117,10 @@ public sealed class WindowsSqliteSessionMetadataTests
         var renamed = await service.RenameAsync(named.Authority.SessionId, named.Authority.Generation,
             named.Metadata.Revision.Value, named.Metadata.Name, RequestOrigin.LocalUi, f.Token);
         renamed.Metadata!.NameSource.Should().Be(SessionNameSource.Protected);
+        // Earlier automatic commits stay lawful history after a rename; they never reopen the name to replacement.
+        f.Reopen();
+        await f.Store.InitializeAsync(f.Token);
+        (await f.Store.ReadMetadataAsync(renamed.Authority.SessionId, f.Token)).Should().Be(renamed);
         (await f.Store.ReadMetadataAsync(manual.Authority.SessionId, f.Token)).Should().Be(manual);
         (await f.Store.ReadMetadataAsync(legacy.Authority.SessionId, f.Token)).Should().Be(legacy);
 
@@ -320,6 +368,27 @@ public sealed class WindowsSqliteSessionMetadataTests
         fixture.Reopen();
         var read = () => fixture.Store.ReadMetadataPageAsync(null, 25, fixture.Token).AsTask();
         await read.Should().ThrowAsync<InvalidDataException>();
+    }
+
+    [Theory]
+    [InlineData("UPDATE session_metadata_source SET source=0,audit_sequence=NULL WHERE audit_sequence IS NOT NULL;")]
+    [InlineData("UPDATE session_metadata_source SET source=0 WHERE audit_sequence IS NOT NULL;")]
+    [InlineData("UPDATE session_metadata_source SET source=3 WHERE audit_sequence IS NOT NULL;")]
+    [InlineData("UPDATE session_metadata_source SET audit_sequence=NULL WHERE audit_sequence IS NOT NULL;")]
+    [InlineData("UPDATE session_metadata_source SET source=2 WHERE audit_sequence IS NULL;")]
+    [InlineData("DELETE FROM session_metadata_source WHERE audit_sequence IS NOT NULL;")]
+    public async Task Tampered_or_rolled_back_name_sources_refuse_startup(string sql)
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync(named: false);
+        await WindowsSqliteSessionWorkspaceTests.FinishAsync(f, HostTaskState.Succeeded);
+        var service = WindowsSqliteSessionWorkspaceTests.Service(f, new());
+        await service.CreateAsync(new("Manual"), RequestOrigin.LocalUi, f.Token);
+        var automatic = await service.CreateAutomaticChatAsync(RequestOrigin.LocalUi, f.Token);
+        automatic.Metadata!.NameSource.Should().Be(SessionNameSource.AutomaticPlaceholder);
+        f.Mutate(sql);
+        f.Reopen();
+        await f.Store.Invoking(store => store.InitializeAsync(f.Token).AsTask()).Should().ThrowAsync<InvalidDataException>();
     }
 
     [WindowsFact]

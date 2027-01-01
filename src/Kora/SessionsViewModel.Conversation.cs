@@ -388,7 +388,9 @@ internal sealed partial class SessionsViewModel
             if (await ChatModelRefusalAsync(feedbackSource) is { } refusal)
             {
                 if (!feedbackSource()) { return; }
-                SetConversationSettingsFeedback(refusal.Message, refusal.SettingsPath, refusal.Label, feedbackSource);
+                if (refusal is { SettingsPath: { } path, Label: { } label })
+                { SetConversationSettingsFeedback(refusal.Message, path, label, feedbackSource); }
+                else { SetConversationFailure(refusal.Message); }
                 NotifyConversation();
                 return;
             }

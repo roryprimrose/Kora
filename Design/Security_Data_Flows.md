@@ -17,6 +17,31 @@ lineage and typed audit. An existing commit is inspection-only, never a second
 physical dispatch. Accepted failures retain their new path; uncertain readback
 holds the exact attempt without automatic rollback or resubmission.
 
+**Retry ahead of a paused queue** changes placement only. It uses the existing
+reviewed Retry with the current model, not the one-click original-model route
+or an ordinary suffix cut. Only an exact dispatched `TimedOut` message with a
+matching complete `NoConsequentialDispatch` settlement can be superseded.
+An Unknown reply, a missing settlement, a later command or a different
+completed message cannot enter this route. The caller retains its private
+lane, ownership, model, permission and transmission checks. The store verifies
+the original, every ordered later active request and task, generation, run,
+path head and admission again in the transaction. Only still-waiting intents
+or confirmed never-dispatched expiries can remain in that tail. A changed
+review or full physical history refuses without evicting anything.
+
+The accepted attempt appends one new physical message with backward lineage.
+Only the timeout leaves the active path. The link freezes the ordered tail
+identities and individual reviewed revisions, not just their sum. An already
+expired row never becomes waiting; later expiry, cancellation, recovery and
+an explicitly resumed execution do not invalidate the earlier reviewed path.
+Retry uses only eligible context preceding its original. Physically earlier
+waiting prompts cannot use a later retry as earlier context. For unread output
+only, the retry ranks at its source so acknowledging that answer cannot mask
+a waiting answer that arrives later. Success or failure does not resume
+waiting messages, reset deadlines or reissue an accepted attempt. After
+restart, normal interruption and dispatch recovery apply; a duplicate receipt
+is not a second send.
+
 Complete settlement is issued only by the exact resource owner after every owned
 provider/callback/binding joins. Read-only source-validation leases survive
 physical I/O closure until the final authority check and terminal retention;
@@ -33,13 +58,38 @@ dispatch. Verify the original request, session, task, execution, run, message
 generation and terminal revision. A later generation must still contain that
 exact message on the same session's active path. The advisory check grants no
 authority: recheck all holds and current admission at the guarded commit.
-For a legacy message without settlement, require a different recorded run and
-the exact original submit and execution changes. Require either the normal
-non-Unknown answer trail or a system recovery audit binding the original
-dispatched native Copilot message and task to Unknown / ProviderOutcome.
-Recovery establishes no local owner, not a provider result. Reject tool
-invocations, grants, missing previously audited settlements and unexpected
-activity. This classification is not a join, retry or retention receipt.
+For an unsettled turn, schema 30 records the exact submitted request, task,
+generation and run, then its admitted execution. A known timeout or cancellation
+can end local ownership without resolving the provider outcome. A system restart
+can similarly close the local owner of a dispatched native Copilot turn while
+retaining Unknown / ProviderOutcome. These limited management exceptions need
+the matching operational closure, a different recorded run, and no disqualifying
+activity. Neither is a physical join, permission to retry or proof of an external
+outcome. Tool invocations, grants, admissions and unexpected operations disqualify
+the exception. A real settlement remains separately required for retry of a
+dispatched turn; Unknown is not relabelled as a timeout.
+
+The migration from schema 29 creates no recovery bindings for prior messages.
+Older Unknown work without operational proof stays on hold. Previously recorded
+settlements, session model choices, queued requests, and original evidence are
+not rewritten. The binding and any withdrawal share the corresponding host
+transaction with its required audit. A digest in the evidence protects against
+rollback and deletion; neither audit actions nor their order grant permission.
+Live recovery bindings refer only to tasks already protected from audit
+expiry (intent, dispatch or Unknown). A missing required commitment fails
+storage integrity, while expiry of an unrelated prefix cannot change recovery.
+
+Before a consequential tool effect, the [recovery store](../src/Kora.Core/Storage/IConversationRecoveryStore.cs)
+requires the exact live execution, current run, Active generation and dispatched
+task. It commits a possible-effect marker and required evidence before the
+operation. Missing proof, cancellation, withdrawal or an unconfirmed write must
+prevent the effect. The marker does not assert that an effect succeeded. It
+prevents recovery from treating the turn as clean and rejects a contradictory
+nonconsequential settlement even if the process survives. A stored notification
+records the same possible-effect state in its own transaction. A grant, a
+read-only dispatch or a review alone blocks the unsettled recovery exception
+but is not evidence of a consequential effect; a genuine joined, clean proof
+can still settle such a turn.
 
 For a **different native message** following an unconfirmed Copilot reply,
 automatically inspect the exact private Active session, lane and host resource
@@ -47,8 +97,10 @@ ownership. Require an empty lane and no manual hold. Check all durable peers
 and questions, not just the visible page. Each blocking peer must be that
 verified recovered reply or an exact joined, nonconsequential unconfirmed
 Copilot reply. Reject matching prompts (including case and whitespace changes)
-and recheck the durable set at acceptance and before dispatch. A previously
-queued message cannot inherit that decision. Only an explicit new submission
+and recheck the durable set at acceptance and before dispatch. Only a fresh
+independent submission records its exact peer identities in the same transaction.
+Previously queued messages have no such binding, remain in their own session
+and cannot inherit that decision. Only an explicit new submission
 may release the empty lane's own failure pause. Keep the old prompt out of
 automatic context, preserve its Unknown audit and retain the normal model,
 permission and transmission checks. No retry, replay or background cleanup.
@@ -104,6 +156,8 @@ The [retained catalogue](File_And_Folder_Ingestion.md#delivered-retained-attachm
 Internal source identity, complete row/audit-prefix validation, keyed continuations and exact retained-copy verification remain mandatory. Query edits/source/privacy closure retire observations and late callbacks; metadata matching is not file-read, model-source-use, egress or execution authority.
 
 Revocation remains bound to its originating inspection lifetime and exact body view. Delayed notifications cannot cancel a newer independent admitted inspection. Removed/Held/Unavailable copies never acquire content authority through a query or display field.
+
+Held and Confirmed come from the slot's typed [publication state](File_And_Folder_Ingestion.md#attachment-publication-state), cross-checked against the exact row and its own writer task. Security audit is a historical record: it is appended with each state transition and checked only for integrity and rollback, never read to grant or deny disclosure, replacement, removal or recovery. The schema 31 upgrade classifies existing slots without audit outcomes or body bytes and never backfills audit history.
 
 ## Work observation and live request navigation boundary
 
@@ -244,12 +298,11 @@ renew no authority and are never offered as model context.
 
 ### New-only automatic title boundary
 
-The current metadata row's authenticated audit binding, not its default text,
-identifies a new automatic placeholder or interim name. Old named and unnamed
-records and explicit manual names are protected. Unknown provenance cannot
-admit automatic naming; missing required audit still fails ordinary name
-validation. Existing row references govern audit retention without a separate
-history scan, copied grant or renewed clock.
+The current metadata source and exact name revision identify a new automatic
+placeholder or interim name. Neither display text nor historical audit actions
+authorize replacement. Migration protects old names and grants no reusable
+control area or original-dispatch source. Explicit manual names are protected.
+Missing or conflicting required evidence still fails storage validation.
 
 Optional title suffixes use the same already-admitted model request, provider,
 profile, input and existing permission checks. Their request-specific framing
@@ -320,7 +373,64 @@ arbitrary tuple. Unknown mode and independently imposed policy remain closed.
 
 [Sparse durable session overrides](Model_Providers_Memory_And_Knowledge.md#session-overrides-and-effective-resolution) are desired configuration, not authentication, adapter, generation, egress or resource authority. Exact native/typed/current-name activated review requires original local-user input, current private owning host, eligible exact session/generation, policy/app revision and unchanged catalogue/account/model binding.
 
-The existing consolidated private SQLite lease owns requested audit, exact policy revision/save/readback and terminal control receipt. Unresolved requested audit holds policy across restart; corrupt/unknown/oversized or missing audited state never inherits or silently retries. Schema 8→9 preserves old history/audit bytes; complete session disposition/retention inventory and deletion include policy cells and committed journal, not app preferences or unrelated sessions.
+The consolidated SQLite lease owns the [session model change](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ProviderProfiles.cs).
+Schema 29 records a required operational publication state even for revision
+zero (inherit the chat's captured defaults). The first transaction records the
+exact pending task, generation and prior revision with requested audit. The
+second persists a separate staged choice with its requested commitment. Only
+after exact readback does the third publish model and processing together,
+clear the stage, succeed the task and append terminal audit atomically. Every
+commit rechecks admission. A pending phase holds use across restart, including
+when no override ever existed. A failed completion readback does not certify
+rollback or authorize retry. Disposition and retention inventory and remove
+these rows with the chat, not device preferences, audit or independent grants.
+
+#### Current authority and legacy model saves
+
+Audit is historical evidence only, not a way to resolve current permissions.
+The [v28 to v29 migration](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.CurrentAuthority.cs)
+does not replay events or rewrite historical bytes. Original dispatches require
+their exact current task, typed source, run and generation. Host-control reuse
+requires a stored area and the ordinary lifecycle and scoped-authority checks.
+Absence of a legacy source or area never enables reuse. Independently, required
+evidence writes, chain, anchor, row digests, coverage and anti-rollback checks
+remain mandatory. Broken integrity closes storage; it is not a policy decision.
+Original dispatch and reusable host-control provenance do not pin otherwise
+expirable audit records. Operational bindings and dispatch events remain
+verifiable after a legal prefix prune; a missing record above the verified
+anchor is not expiry.
+
+Since schema 9 the supported profile writer first committed a fresh,
+invocation-free local UI or activated voice task in the existing session.
+It never dispatched that task. Only terminal publication could succeed it.
+An unfinished save therefore leaves an intent, an interrupted intent after
+recovery, or a denied root after loss of admission. Done, restore and archive
+retain those tasks; purge removes the choice with them. Migration checks the
+complete operational ledger across runs and generations, not a page, last
+message or a count of successes. Exact conversation, queue and version-wait
+owners cannot be those profile tasks. Legacy task imports can lack run IDs.
+Counts can expose impossible coverage but never establish completion.
+
+The old format did not record the operation kind on the task or distinguish
+staged and published bytes on the profile. An unrelated interrupted control
+can therefore leave the result uncertain, even for an unchanged choice. Only
+affected chats retain a visible choice on hold for a fresh explicit native
+pick. Deliberately choosing an eligible online model in that picker also
+authorizes eligible history from this chat when the host allows it; no
+separate history prompt or prior on-device pick is required. This fresh
+decision never inherits a provisional processing permission and does not
+remove per-send checks. No ordinary write, copy, upgrade or reset may turn
+that hold into consent. A missing required v29
+state, invalid ledger or corrupt binding is a storage failure instead. This
+proof applies to supported host writers, not arbitrary imported databases
+or coordinated same-user rewrites of the underlying files.
+
+Ordinary choices keep their exact sparse overrides and captured baseline,
+including an embedded whole-chat reset baseline in preference to the original.
+Captured unset remains unset. Existing baseline migration still requires
+confirmed preferences. Controls without a model baseline do not acquire one
+from live settings. Each send independently revalidates provider, account,
+session, task, permission and disclosure policy; a model choice is not a grant.
 
 Provider-neutral admission captures the immutable effective tuple and session-policy revision; subsequent edits are future-only. Pre-dispatch private session/task/control and catalogue/account/installation loss refuses without fallback. Production still has no advertised models or qualified auth/adapters; buffered local bootstrap inference, LocalOnly/handoff and independent context/resource ceilings remain unchanged. Trace tags/Baggage carry no selection content, account values, paths or credentials.
 
@@ -2509,11 +2619,16 @@ open. A same-user raw-byte writer racing validation is covered by the
 unchanged residual same-user full-control assumption. See the
 [decision](Decision_Register.md#verified-authority-validation-reuse---2026-11-29).
 
+An existing interaction database still passes migration admission on every
+open. An already-current version skips the individual migration probes, not
+the final application ID, version and schema checks or the authority checks.
+
 At each model admission or continuation check, the Windows store reads the
 session metadata and its task observation together under one exclusive lease,
 validated open and read transaction. A missing or foreign task cannot authorize
 the turn. When a Copilot continuation also needs a profile from that same
-store, the adjacent profile read shares the transaction. Separate stores,
+store, the adjacent profile read uses the same session row within that
+transaction. Separate stores,
 request-profile reviews and asynchronous consumer source checks keep their
 separate reads. Each checkpoint still validates the held state, active
 generation and exact captured model against the current catalogue. No snapshot

@@ -33,11 +33,14 @@ public sealed partial class WindowsSqliteHostInteractionStore
                     {
                         throw new InvalidDataException("The replacement projection must match authoritative original bytes.");
                     }
-                    // A content-free requested receipt is durable before attempting the swap. If
-                    // COMMIT is uncertain, even a still-old row is held for exact native inspection.
+                    // The typed replacement hold is durable before attempting the swap. If COMMIT is
+                    // uncertain, even a still-old row is held for exact native inspection.
+                    var held = old.State.Next(AttachmentPhase.ReplacementRequested, old.Revision, request.TaskId);
                     using (var preflight = connection.BeginTransaction())
                     {
-                        AppendAudit(connection, preflight, intent, RequireSession(connection, request.SessionId).Authority, requested);
+                        var sequence = AppendAudit(connection, preflight, intent,
+                            RequireSession(connection, request.SessionId).Authority, requested, changes: [held.Binding()]);
+                        WriteAttachmentState(connection, preflight, old.State, held, sequence);
                         Commit(preflight, request, token, admitted);
                     }
                     var storageRevision = checked(old.Revision + 1);
@@ -49,25 +52,34 @@ public sealed partial class WindowsSqliteHostInteractionStore
                         var swapping = ReplacementAudit(request, SecurityAuditOutcome.Requested);
                         using var swap = HostActivity.BeginAudit(request, swapping);
                         using var transaction = connection.BeginTransaction();
-                        _ = RequireReplacementTarget(connection, request, previous, revision, admitted, ownPending: true);
+                        var current = RequireReplacementTarget(connection, request, previous, revision, admitted, ownPending: true);
+                        var unverified = current.State.Next(AttachmentPhase.CopyUnverified, storageRevision, request.TaskId);
                         Execute(connection, transaction, "PRAGMA secure_delete=ON; PRAGMA journal_size_limit=0;");
                         var sequence = AppendAudit(connection, transaction, intent,
                             RequireSession(connection, request.SessionId).Authority, swapping,
-                            changes: [AttachmentChange(descriptor, storageRevision)]);
+                            changes: [AttachmentChange(descriptor, storageRevision), unverified.Binding()]);
                         var bytes = originalBytes.ToArray();
                         try { WriteAttachment(connection, transaction, descriptor, storageRevision, bytes, sequence); }
                         finally { CryptographicOperations.ZeroMemory(bytes); }
+                        WriteAttachmentState(connection, transaction, current.State, unverified, sequence);
                         Commit(transaction, request, token, admitted);
                         swap.Complete(HostOperationOutcome.Completed);
                     }
                     catch (Exception exception) when (exception is not (InteractionCommitUncertainException or SqliteException))
                     {
-                        // The transaction has rolled back. This terminal receipt certifies only
-                        // that the old durable record remains old, never that it was refreshed.
+                        // The transaction has rolled back. Release only this request's exact hold on the
+                        // still-old copy; any other state keeps its hold for inspection.
                         var failed = ReplacementAudit(request, SecurityAuditOutcome.Failed);
                         using var failure = HostActivity.BeginAudit(request, failed);
                         using var transaction = connection.BeginTransaction();
-                        AppendAudit(connection, transaction, intent, RequireSession(connection, request.SessionId).Authority, failed);
+                        var current = ReadAttachmentState(connection, request.SessionId);
+                        var released = current is { Phase: AttachmentPhase.ReplacementRequested } && current.Task == request.TaskId
+                            && current.StorageRevision == old.Revision
+                            ? current.Next(AttachmentPhase.Published, old.Revision) : null;
+                        var sequence = AppendAudit(connection, transaction, intent,
+                            RequireSession(connection, request.SessionId).Authority, failed,
+                            changes: released is null ? [] : [released.Binding()]);
+                        if (released is not null) { WriteAttachmentState(connection, transaction, current, released, sequence); }
                         Commit(transaction, request, CancellationToken.None);
                         failure.Complete(HostOperationOutcome.Failed);
                         throw;
@@ -83,7 +95,8 @@ public sealed partial class WindowsSqliteHostInteractionStore
                         ValidateAuthority(certified);
                         var row = ReadAttachmentRow(certified, request.SessionId)
                             ?? throw new InvalidDataException("The committed replacement lost its exact row.");
-                        if (!row.CopyVerificationPending || row.Data.Reference != revision.Reference)
+                        if (row.State is not { Phase: AttachmentPhase.CopyUnverified } || row.State.Task != request.TaskId
+                            || row.Revision != storageRevision || row.Data.Reference != revision.Reference)
                         {
                             throw new InvalidDataException("Copy certification does not own the captured revision.");
                         }
@@ -91,11 +104,13 @@ public sealed partial class WindowsSqliteHostInteractionStore
                         using var certification = HostActivity.BeginAudit(request, terminal);
                         using var transaction = certified.BeginTransaction();
                         var completed = intent.Next(HostTaskState.Succeeded);
+                        var published = row.State.Next(AttachmentPhase.Published, row.Revision);
                         var sequence = AppendAudit(certified, transaction, intent,
                             RequireSession(certified, request.SessionId).Authority, terminal,
-                            changes: [AttachmentChange(row.Data, row.Revision), TaskChange(completed)]);
+                            changes: [AttachmentChange(row.Data, row.Revision), published.Binding(), TaskChange(completed)]);
                         Execute(certified, transaction, "UPDATE session_file SET audit_sequence=$audit WHERE session_id=$id;",
                             ("$audit", sequence), ("$id", Id(request.SessionId)));
+                        WriteAttachmentState(certified, transaction, row.State, published, sequence);
                         WindowsSqliteHostTaskStore.WriteTask(certified, transaction, completed);
                         TouchActivity(certified, transaction, request.SessionId);
                         Commit(transaction, request, token, admitted);
@@ -137,8 +152,10 @@ public sealed partial class WindowsSqliteHostInteractionStore
             || previous.ConfirmationId == Guid.Empty || previous.Session != request.SessionId
             || !previous.BodyRetained || previous.ReplacementCopyVerificationPending || previous.ReplacementSwapUnconfirmed
             || !owner.Authority.IsActive || owner.Authority.Generation != previous.Generation
-            || old?.Attachment is null || old.CopyVerificationPending
-            || !ownPending && PendingReplacementRequest(connection, request.SessionId) is not null
+            || old?.Attachment is null
+            || (ownPending
+                ? old.State.Phase != AttachmentPhase.ReplacementRequested || old.State.Task != request.TaskId
+                : old.State.Phase != AttachmentPhase.Published)
             || old.Revision != previous.StorageRevision.Value || old.Data.Reference != previous.File
             || !Same(previous.InventoryRevision, DispositionRevision(connection, request.SessionId, request.TaskId))
             || revision.Review.Request.Origin != RequestOrigin.LocalUi || revision.Review.Request.InvocationId is not null
@@ -155,47 +172,6 @@ public sealed partial class WindowsSqliteHostInteractionStore
     private static SecurityAuditEvent ReplacementAudit(HostRequest request, SecurityAuditOutcome outcome) =>
         new(Guid.NewGuid(), SecurityAuditCategory.SecurityApproval, "session.file.replace", outcome,
             SecurityAuditInitiator.LocalUser, Id(request.TaskId));
-
-    private static bool AttachmentCopyVerificationPending(SqliteConnection connection, long sequence, AttachmentData data)
-    {
-        var envelope = ReadAttachmentAudit(connection, sequence);
-        var pending = envelope.Audit.Outcome == SecurityAuditOutcome.Requested;
-        if (pending && (!Same(envelope.Audit.ActionId, "session.file.replace")
-            || envelope.Request.SessionId != data.Request.SessionId || envelope.Request.TaskId != data.Request.TaskId
-            || envelope.Request.Origin != RequestOrigin.LocalUi || envelope.Request.InvocationId is not null))
-        {
-            throw new InvalidDataException("Pending replacement lost its exact native copy-verification authority.");
-        }
-        return pending;
-    }
-
-    private static HostRequest? PendingReplacementRequest(SqliteConnection connection, HostId<SessionIdentity> session)
-    {
-        using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT sequence FROM security_audit_events
-            WHERE sequence IN (
-                SELECT MAX(sequence) FROM security_audit_events
-                WHERE json_extract(envelope,'$.Audit.ActionId')='session.file.replace'
-                    AND json_extract(envelope,'$.Request.SessionId.Value')=$id
-                GROUP BY json_extract(envelope,'$.Request.TaskId.Value'))
-                AND json_extract(envelope,'$.Audit.Outcome')=$requested
-                AND sequence>=COALESCE((
-                    SELECT MAX(sequence) FROM security_audit_events
-                    WHERE json_extract(envelope,'$.Request.SessionId.Value')=$id
-                        AND json_extract(envelope,'$.Audit.ActionId')='session.file.remove'),0) LIMIT 2;
-            """;
-        command.Parameters.AddWithValue("$id", Id(session));
-        command.Parameters.AddWithValue("$requested", (int)SecurityAuditOutcome.Requested);
-        using var reader = command.ExecuteReader();
-        if (!reader.Read()) { return null; }
-        var envelope = ReadAttachmentAudit(connection, reader.GetInt64(0));
-        if (reader.Read() || envelope.Request.Origin != RequestOrigin.LocalUi || envelope.Request.InvocationId is not null)
-        {
-            throw new InvalidDataException("Pending replacement has conflicting or non-native authority.");
-        }
-        return envelope.Request;
-    }
 
     private static AuthorityAudit ReadAttachmentAudit(SqliteConnection connection, long sequence)
     {
@@ -224,19 +200,5 @@ public sealed partial class WindowsSqliteHostInteractionStore
         {
             throw new InvalidDataException("Attachment metadata is not bound to its exact typed authoritative audit commit.");
         }
-    }
-
-    private static HostId<TaskIdentity>? PendingReplacementIntent(SqliteConnection connection, HostId<SessionIdentity> session)
-    {
-        var pending = PendingReplacementRequest(connection, session);
-        if (pending is null) { return null; }
-        var task = ReadTask(connection, pending.TaskId)
-            ?? throw new InvalidDataException("The pending replacement capture intent is missing.");
-        if (task.State == HostTaskState.Interrupted) { return null; }
-        if (task.State != HostTaskState.IntentRecorded || task.Revision.Value != 1)
-        {
-            throw new InvalidOperationException("Live or Unknown replacement work holds copy recovery.");
-        }
-        return task.Request.TaskId;
     }
 }

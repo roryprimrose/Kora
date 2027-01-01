@@ -104,11 +104,31 @@ public sealed partial class SessionWorkspaceService(
         ControlAsync(new(Guid.NewGuid()), origin, async (request, eligible) =>
         {
             var receipt = await store.CreateAutomaticSessionAsync(request, eligible, token).ConfigureAwait(false);
-            if (receipt.Session.Authority.SessionId != request.SessionId)
-            { throw new InvalidDataException("The creation receipt belongs to a different session."); }
-            receipt.Permission.Validate(receipt.Session.Authority);
+            ValidateNewChatReceipt(request, receipt);
             return receipt;
         }, token, activityLinks: activityLinks);
+
+    public Task<NewChatReceipt?> CreateAutomaticChatIfNoActiveAsync(RequestOrigin origin, Func<bool> admitted,
+        CancellationToken token, IEnumerable<ActivityLink>? activityLinks = null) =>
+        ControlAsync(new(Guid.NewGuid()), origin, async (request, eligible) =>
+        {
+            var receipt = await store.CreateAutomaticSessionIfNoActiveAsync(request, eligible, token).ConfigureAwait(false);
+            if (receipt is not null) { ValidateNewChatReceipt(request, receipt); }
+            return receipt;
+        }, token, additionalAdmission: admitted, activityLinks: activityLinks,
+            terminalState: receipt => receipt is null ? HostTaskState.Denied : HostTaskState.Succeeded);
+
+    /// <summary>Records no task. Call it before <see cref="CreateAutomaticChatIfNoActiveAsync"/> so an ordinary
+    /// delete that leaves an Active chat does not record a refused creation.</summary>
+    public Task<bool> HasListedActiveChatAsync(CancellationToken token) =>
+        ReadAsync(() => store.HasListedActiveConversationAsync(token), token);
+
+    private static void ValidateNewChatReceipt(HostRequest request, NewChatReceipt receipt)
+    {
+        if (receipt.Session.Authority.SessionId != request.SessionId)
+        { throw new InvalidDataException("The creation receipt belongs to a different session."); }
+        receipt.Permission.Validate(receipt.Session.Authority);
+    }
 
     internal Task<SessionWorkspaceEntry> SetAutomaticNameAsync(SessionWorkspaceEntry expected, SessionName name,
         SessionNameSource source, string? prompt, Core.Conversation.ConversationMessage? answer,

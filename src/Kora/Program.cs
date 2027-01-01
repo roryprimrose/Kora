@@ -126,6 +126,10 @@ internal static class Program
                     {
                         presenceTiming = PresenceSwitchTimingCapture.Create(
                             Environment.GetEnvironmentVariable("KORA_PRESENCE_TIMING"), Console.Out);
+#if DEBUG
+                        using var dispatchTiming = ModelDispatchTimingCapture.Start(
+                            Environment.GetEnvironmentVariable("KORA_MODEL_DISPATCH_TIMING"));
+#endif
                         var paths = new ApplicationDataPaths(coordinator.BuildIdentity.IsDebug);
                         var fileHealth = new FileEvidenceHealth();
                         startupTimings.Mark(StartupPhase.OwnerPreparation);

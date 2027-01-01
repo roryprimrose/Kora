@@ -10,5 +10,6 @@ public sealed partial class WindowsSqliteHostInteractionStore : ILocalContextTas
 
     public ValueTask<HostTaskRecord> AdmitLocalContextDispatchAsync(HostRequest request, HostRevision generation,
         Func<bool> eligible, CancellationToken token) =>
-        AdmitOriginalControlDispatchAsync(request, generation, eligible, LocalContextAdmissionAction, LocalContextSource, token);
+        AdmitOriginalControlDispatchAsync(request, generation, eligible, LocalContextAdmissionAction,
+            OriginalControlSource.LocalContext, token);
 }

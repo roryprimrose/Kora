@@ -254,7 +254,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
         SessionPermissionPolicy? readbackPermission = null, AutomaticApprovalAudit? automaticApproval = null,
         ConversationPathHead? retryHead = null, ConversationMessageReference? retrySource = null, Action<bool>? commitKind = null,
         SessionProviderBaseline? scheduled = null, ConversationMessage? retryOriginal = null,
-        ConversationContinuation? continuation = null)
+        ConversationContinuation? continuation = null, ImmutableArray<ConversationMessageReference> preservedTail = default)
     {
         try { ConversationText.Validate(body, submission: true); }
         catch (ConversationCredentialException)
@@ -298,6 +298,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
             var duplicate = ReadConversationMessage(connection, request.RequestId);
             if (duplicate is not null)
             {
+                if (continuation is not null)
+                { throw new InvalidOperationException("A continuation must be a fresh independent submission."); }
                 if (readbackPermission is not null)
                 { throw new InvalidOperationException("Automatic readback cannot replay an already retained request."); }
                 if (duplicate.Request != request || duplicate.Generation != generation || !Same(duplicate.Body, body)
@@ -307,7 +309,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
                 {
                     var path = ReadConversationPath(connection, request.SessionId);
                     var existingLink = path.Links.SingleOrDefault(link => link.Attempt == request);
-                    if (existingLink?.Source != retrySource || existingLink.Before != retryHead)
+                    if (existingLink?.Source != retrySource || existingLink.Before != retryHead
+                        || existingLink.PreservedTail != (preservedTail.IsDefault ? null : ConversationRetryTail.Capture(preservedTail)))
                     { throw new InvalidOperationException("This retry identity has different historical lineage."); }
                 }
                 commitKind?.Invoke(false);
@@ -326,15 +329,27 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
                     || originalMessage != retryOriginal)
                 { throw new InvalidOperationException("The reviewed active path or exact original prompt changed."); }
                 RequireRetrySource(connection, originalMessage);
-                foreach (var suffix in active.Skip(index + 1))
-                {
-                    var previous = ReadConversationMessage(connection, suffix.Request.RequestId)
-                        ?? throw new InvalidOperationException("A later message disappeared before retry.");
-                    RequireRetrySource(connection, previous);
-                }
-                retiring = active.Skip(index).Select(item => item.Request).ToHashSet();
                 retry = new(request, generation, path.Head.Ceiling + 1, retrySource,
                     index == 0 ? null : active[index - 1], path.Head);
+                if (!preservedTail.IsDefault)
+                {
+                    if (!active.Skip(index + 1).SequenceEqual(preservedTail))
+                    { throw new InvalidOperationException("The exact ordered waiting messages changed before retry."); }
+                    retry = retry with { PreservedTail = ConversationRetryTail.Capture(preservedTail) };
+                    RequireQueuedTimeoutSource(connection, retry, originalMessage, preservedTail, token);
+                    predecessors = WaitingRequests(preservedTail);
+                    retiring = new HashSet<HostRequest> { retrySource.Request };
+                }
+                else
+                {
+                    foreach (var suffix in active.Skip(index + 1))
+                    {
+                        var previous = ReadConversationMessage(connection, suffix.Request.RequestId)
+                            ?? throw new InvalidOperationException("A later message disappeared before retry.");
+                        RequireRetrySource(connection, previous);
+                    }
+                    retiring = active.Skip(index).Select(item => item.Request).ToHashSet();
+                }
             }
             if (continuation is not null)
             {
@@ -343,7 +358,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
                 { throw new InvalidOperationException("Only a different new message in the same idle conversation can continue."); }
             }
             else if (predecessors is null) { RequireDispositionIdle(connection, request.SessionId, request.TaskId); }
-            else { RequirePendingConversationPredecessors(connection, request, generation, predecessors, retiring); }
+            else { RequirePendingConversationPredecessors(connection, request, generation, predecessors, retiring,
+                priorityDispatch: retry?.PreservesTail == true); }
             if (ReadTask(connection, request.TaskId) is not null)
             { throw new InvalidOperationException("A fresh host task identity is required for this original submission."); }
             var count = Scalar(connection, "SELECT count(*) FROM conversation_messages WHERE session_id=$id;", request.SessionId);
@@ -384,7 +400,9 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
             var sequence = AppendAudit(connection, transaction, intent, session.Authority, audit,
                 changes: retry is null ? [MessageChange(message), TaskChange(intent)]
                     : [MessageChange(message), TaskChange(intent), Change("conversation-retry", Id(request.RequestId), 1, HostInteractionCodec.Encode(retry))],
-                requestedAudit: ConversationRequestedAudit(audit));
+                requestedAudit: ConversationRequestedAudit(audit),
+                recoveryStep: automatic is null && scheduled is null ? RecoveryStep.Submit : RecoveryStep.RestrictedSubmit,
+                recoveryMessage: message, continuation: continuation);
             WriteConversationMessage(connection, transaction, message, sequence);
             if (retry is not null)
             {
@@ -394,9 +412,15 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
                     ("$payload", HostInteractionCodec.Encode(retry)), ("$audit", sequence));
             }
             TouchActivity(connection, transaction, request.SessionId);
-            Commit(transaction, request, token, CommitAdmitted);
+            Commit(transaction, request, token, () => CommitAdmitted()
+                && (retry is not { PreservesTail: true } || QueuedTimeoutCurrent(connection, message, retry,
+                    expectedMetadataRevision, accepting: true, token))
+                && (continuation is null || ReadRecoveryBinding(connection, request.RequestId) is { } binding
+                    && IndependentMessageCurrent(connection, message, binding)));
             database.VerifyFiles();
-            if (ReadConversationMessage(connection, request.RequestId) != message)
+            if (ReadConversationMessage(connection, request.RequestId) != message
+                || retry is { PreservesTail: true } && (ReadRetryLink(connection, request) != retry
+                    || ReadTask(connection, request.TaskId) != intent))
             { throw new IOException("Original submission readback is unconfirmed; inspect the exact request without replay."); }
             submissionActivity?.Complete(HostOperationOutcome.Completed);
             automaticActivity?.Complete(HostOperationOutcome.Completed);
@@ -436,7 +460,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
                     : outcome == ModelTurnOutcome.Unknown ? SecurityAuditOutcome.Unknown : SecurityAuditOutcome.Denied,
                 audit.Initiator, audit.TargetId, reasonCode: reason.ToString().ToLowerInvariant());
             var sequence = AppendAudit(connection, transaction, intent, session.Authority, terminalAudit,
-                changes: [MessageChange(message), TaskChange(completed)], requestedAudit: ConversationRequestedAudit(terminalAudit));
+                changes: [MessageChange(message), TaskChange(completed)], requestedAudit: ConversationRequestedAudit(terminalAudit),
+                recoveryStep: RecoveryStep.Close);
             WriteConversationMessage(connection, transaction, message, sequence);
             WindowsSqliteHostTaskStore.WriteTask(connection, transaction, completed);
             TouchActivity(connection, transaction, request.SessionId);
@@ -634,7 +659,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
         using var activity = HostActivity.BeginAudit(task.Request, audit);
         var session = RequireSession(connection, task.Request.SessionId).Authority;
         var sequence = AppendAudit(connection, transaction, task, session, audit,
-            changes: [MessageChange(recovered), TaskChange(task)]);
+            changes: [MessageChange(recovered), TaskChange(task)],
+            recoveryStep: RecoveryStep.Recover, recoveryMessage: recovered);
         WriteConversationMessage(connection, transaction, recovered, sequence);
         activity.Complete(HostOperationOutcome.Completed);
     }
@@ -663,6 +689,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionConversa
             DELETE FROM conversation_kora_entries WHERE session_id=$id;
             DELETE FROM conversation_retry_links WHERE session_id=$id;
             DELETE FROM conversation_attempt_settlements WHERE session_id=$id;
+            DELETE FROM conversation_recovery_state WHERE session_id=$id;
             DELETE FROM conversation_messages WHERE session_id=$id;
             """, ("$id", Id(session)));
 

@@ -426,6 +426,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
         if (deleting)
         {
             RemoveConversation(connection, transaction, id);
+            RemoveCurrentAuthority(connection, transaction, id);
             Execute(connection, transaction, """
                 DELETE FROM session_screenshots WHERE session_id=$id;
                 DELETE FROM session_model_usage WHERE session_id=$id;

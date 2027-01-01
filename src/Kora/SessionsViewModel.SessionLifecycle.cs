@@ -1,6 +1,7 @@
 using Avalonia.Threading;
 
 using Kora.Application.Hosting;
+using Kora.Core.Authorization;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction.ConversationNotices;
 using Kora.Core.Storage;
@@ -187,6 +188,56 @@ internal sealed partial class SessionsViewModel
             SignalForegroundSettled();
         }
     }
+
+    // Every confirmed delete route calls this. The store creates the blank chat only when no listed Active chat remains.
+    private async Task ReplaceDeletedActiveChatAsync(WorkSessionAuthorization deleted, long control,
+        RequestOrigin origin, CancellationToken token)
+    {
+        bool Current() => !closed && access.CanInspect && access.CanControl && access.ControlRevision == control;
+        if (!deleted.IsActive || !Current() || token.IsCancellationRequested
+            || selected is { Authority.IsActive: true }) { return; }
+
+        // A failed read is not evidence that no Active chat remains, so it never leads to creation.
+        bool remaining;
+        try { remaining = await service.HasListedActiveChatAsync(token); }
+        catch (Exception exception) when (IsReplacementFailure(exception))
+        {
+            OperationFailure(logger, SessionOperation.CreateConversation, SessionFailureStage.Admission,
+                SessionFailureReason.Unknown, exception.GetType().Name);
+            ReportReplacementStatus(
+                "The session was deleted, but Kora couldn't check for other active sessions, so it didn't start a new one. Check the session list, then choose New session if there isn't one.");
+            return;
+        }
+        if (remaining || !Current() || token.IsCancellationRequested || selected is { Authority.IsActive: true }) { return; }
+
+        if (confirmingRowDelete)
+        {
+            openingReplacement = true;
+            OnPropertyChanged(nameof(RowDeleteProgressText));
+        }
+        try
+        {
+            await CreateNewChatAsync(ListReloadTrigger.Capture(origin), Current, token, onlyIfNoActive: true);
+        }
+        catch (Exception exception) when (IsReplacementFailure(exception))
+        {
+            OperationFailure(logger, SessionOperation.CreateConversation, SessionFailureStage.Operation,
+                SessionFailureReason.Unknown, exception.GetType().Name);
+            ReportReplacementStatus(
+                "The session was deleted, but Kora isn't sure a new one was started. Check the session list, then choose New session if there isn't one.");
+        }
+
+        void ReportReplacementStatus(string text)
+        {
+            if (!Current()) { return; }
+            status = text;
+            OnPropertyChanged(nameof(Status));
+        }
+    }
+
+    private static bool IsReplacementFailure(Exception exception) =>
+        exception is InvalidOperationException or InvalidDataException or IOException
+            or UnauthorizedAccessException or OperationCanceledException or System.Data.Common.DbException;
 
     internal async Task ReviewNativeDeleteAsync(Func<bool> admitted)
     {

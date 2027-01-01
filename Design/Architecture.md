@@ -429,6 +429,22 @@ A completed permission read or audit write does **not** imply authorization.
   `CopilotPermissionRead` times startup and transmission permission reads.
   `CopilotAuditWrite` times requested, automatic-approval and terminal
   transmission writes. Checks can repeat after startup and on continuations.
+- `CopilotSdkSendToHandlerEntry` starts immediately before the first SDK
+  prompt send and stops at the first POST handler entry, not a startup GET.
+  `CopilotHandlerEntryToReview` runs from that entry through preparation
+  and pre-review checks, stopping **before** final transmission review.
+  The handler consumes the marker once. Both intervals are emitted together
+  only when the callback reaches review under the original live host request.
+  `Completed` means the boundary was reached, not that review passed.
+  Neither interval measures review-to-HTTP dispatch or time on the wire.
+
+The [opt-in Debug listener](../src/Kora/ModelDispatchTimingCapture.cs)
+subscribes only to the exact instrument. It groups bounded volatile samples by
+weakly keyed host request reference, so linked callbacks share an ephemeral
+ordinal without exposing activity tags or identifiers. It keeps the first
+1,024 samples and marks rejection or overflow. Formatting happens only on
+[debugger demand](../CONTRIBUTING.md#inspect-model-dispatch-timings-in-debug).
+It creates no activity, log, setting, exporter or additional model request.
 
 Do not add inclusive stages to their components or sum concurrent callbacks.
 Aggregate histograms alone cannot reconstruct a turn, isolate network time,

@@ -463,6 +463,9 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
         if (isNotification || MaintenanceTools.FindExact(id) is not null || ProviderSettingsTools.FindExact(id) is not null)
         { turn.ConsequentialToolDispatched = true; }
         turn.PublishExecutionStep?.Invoke(Kora.Core.Conversation.ConversationExecutionStep.ReadingObservation);
+        bool SettingsAdmitted() => !disposed && turn.IsRunning && host.IsCurrentHost && access.CanControl && access.CanInspect
+            && access.ControlRevision == turn.ControlRevision;
+        bool MaintenanceAdmitted() => SettingsAdmitted() && turn.ContextCurrent(time);
         async ValueTask<CapabilityReply> Invoke(CancellationToken toolToken) =>
             isNotification
             ? workspace is ISessionAttentionStore attention && turn.Context.ToolMode == ModelToolMode.InteractiveConversation
@@ -494,25 +497,22 @@ public sealed partial class ModelTurnHost : IAsyncDisposable, IModelTurnAdmissio
             :
             MaintenanceTools.FindExact(id) is not null
             ? turn.Context.ToolMode == ModelToolMode.ApplicationMaintenance && maintenance is not null
-                ? await maintenance.InvokeAsync(id, input,
-                    () => !disposed && turn.IsRunning && host.IsCurrentHost && access.CanControl && access.CanInspect
-                        && access.ControlRevision == turn.ControlRevision && turn.ContextCurrent(time),
-                    toolToken).ConfigureAwait(false)
+                ? await InvokeAfterEffectBoundaryAsync(turn, MaintenanceAdmitted,
+                    () => maintenance.InvokeAsync(id, input, MaintenanceAdmitted, toolToken), toolToken).ConfigureAwait(false)
                 : new(CapabilityOutcome.Denied, "maintenance-mcp-unavailable")
             :
             ProviderSettingsTools.IsSession(id)
             ? turn.Provenance.Selection.Provider == ModelProviderIdentity.Ollama && sessionModels is not null
                 // The chat is the turn's host request session; tool input never names one.
-                ? await sessionModels.InvokeToolAsync(id, input,
-                    () => !disposed && turn.IsRunning && host.IsCurrentHost && access.CanControl && access.CanInspect
-                        && access.ControlRevision == turn.ControlRevision, toolToken).ConfigureAwait(false)
+                ? await InvokeAfterEffectBoundaryAsync(turn, SettingsAdmitted,
+                    () => new(sessionModels.InvokeToolAsync(id, input, SettingsAdmitted, toolToken)), toolToken).ConfigureAwait(false)
                 : new(CapabilityOutcome.Denied, "local-provider-settings-workflow-required")
             :
             ProviderSettingsTools.FindExact(id) is not null
             ? turn.Provenance.Selection.Provider == ModelProviderIdentity.Ollama && providerProfileConfiguration is not null
-                ? await providerProfileConfiguration.InvokeToolAsync(id, input,
-                    () => !disposed && turn.IsRunning && host.IsCurrentHost && access.CanControl && access.CanInspect
-                        && access.ControlRevision == turn.ControlRevision, toolToken).ConfigureAwait(false)
+                ? await InvokeAfterEffectBoundaryAsync(turn, SettingsAdmitted,
+                    () => new(providerProfileConfiguration.InvokeToolAsync(id, input, SettingsAdmitted, toolToken)),
+                    toolToken).ConfigureAwait(false)
                 : new(CapabilityOutcome.Denied, "local-provider-settings-workflow-required")
             : customizationDiscoveries.TryGetValue(turn, out var customizations)
             ? await customizations.Invoke(id, input, toolToken).ConfigureAwait(false)

@@ -620,6 +620,22 @@ confirmation step is removed, and only for this native route.
 - **Uncertainty.** An unknown audit, save or readback outcome uses the existing
   durable hold and inspection recovery; the chip shows the held state, not
   either value as current.
+- **Unconfirmed legacy choice.** Only a legacy save whose interrupted change
+  can't be excluded is marked `RequiresFreshPick` (always also held). The chip
+  shows **Choose a model again** and the saved choice stays visible as data,
+  never as the current tuple. Only an explicit complete native picker row or
+  detail **Apply** supersedes it through
+  `ISessionProviderProfileStore.RecoverProviderProfileAsync`, keeping the
+  chat's captured baseline. Starting-model, reset, copy, voice, typed and
+  model-tool routes stay refused. Like any native online pick, an online fresh
+  pick in a chat that doesn't already allow online models also records a fresh
+  `AllowEligibleHistory` from that pick alone (user decision 2026-12-31); any
+  other pick keeps `ExistingSessionMode`. The need is judged from the chat's own
+  mode, never from the held profile's unconfirmed processing value, and no
+  on-device step is required first. Unknown mode or an unavailable history
+  review refuses the pick with the hold kept. No legacy processing permission is inherited,
+  and ordinary runtime holds and missing baselines keep their existing
+  inspection recovery. Confirmed chats never ask again.
 
 The pick is a deliberate exact UI action naming the service and model. Rows
 for online services say that requests are sent to that service, so the existing

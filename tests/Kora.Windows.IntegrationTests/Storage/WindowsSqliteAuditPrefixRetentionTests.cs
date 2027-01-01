@@ -13,6 +13,114 @@ namespace Kora.Windows.IntegrationTests.Storage;
 public sealed class WindowsSqliteAuditPrefixRetentionTests
 {
     [WindowsFact]
+    public async Task UnrelatedExpiryCannotChangeContinuationAndMissingRequiredEvidenceCannotSkipValidation()
+    {
+        using var f = new InteractionStorageFixture();
+        await Prepare(f);
+        var session = f.Request.SessionId;
+        f.Request = InteractionStorageFixture.OriginalUserRequest(session);
+        await f.RunAsync(async () =>
+        {
+            await f.Store.RecordControlIntentAsync(f.Request, f.Token);
+            await f.Store.SetSessionLifecycleAsync(f.Request, new(2), active: true, remove: false, f.Token);
+        });
+        await WindowsSqliteSessionWorkspaceTests.FinishAsync(f, HostTaskState.Succeeded);
+        var original = InteractionStorageFixture.OriginalUserRequest(session);
+        using (HostActivity.BeginRoot(original, HostActivityLayer.Application, HostOperation.Request))
+        {
+            await f.Store.RetainConversationMessageAsync(original, new(3), 0, "synthetic prompt", static () => true, f.Token);
+            await f.Store.BeginConversationExecutionAsync(original,
+                new(new(Guid.NewGuid()), original, Kora.Core.Dependencies.ModelProviderSelection.CopilotCandidate),
+                0, static () => true, f.Token);
+        }
+        f.Reopen();
+        await f.Store.InitializeAsync(f.Token);
+        (await new Kora.Application.Hosting.HostTaskCoordinator(f.Tasks).RecoverAsync(100, f.Token))
+            .Should().ContainSingle().Which.State.Should().Be(HostTaskState.Unknown);
+        var target = await f.Store.ReadMetadataAsync(session, f.Token);
+        var control = new Kora.Core.Conversation.ConversationDispatchControl(target, Guid.NewGuid(), 0, 0);
+        var before = await f.Store.InspectContinuationAsync(control, f.Token);
+        before.Should().NotBeNull();
+        f.Time.Now = f.Time.Now.AddDays(90);
+        var result = await Prune(f);
+        result.Removed.Should().BeGreaterThan(0);
+        result.ReferenceHeld.Should().BeTrue();
+        f.Reopen();
+        await f.Store.InitializeAsync(f.Token);
+        (await f.Store.InspectContinuationAsync(control, f.Token)).Should().BeEquivalentTo(before);
+        (await f.Store.ReadAttemptSettlementAsync(session, original.RequestId, f.Token)).Should().BeNull();
+        f.Mutate("UPDATE conversation_recovery_state SET audit_sequence=1;");
+        f.Reopen();
+        await f.Store.Invoking(store => store.InitializeAsync(f.Token).AsTask()).Should().ThrowAsync<InvalidDataException>();
+    }
+
+    [WindowsFact]
+    public async Task RenamedControlAreaSurvivesExpiryOfItsUnreferencedCreationRecord()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.Tasks.InitializeAsync(f.Token);
+        await f.Store.InitializeAsync(f.Token);
+        f.Request = HostRequest.Create(RequestOrigin.LocalUi);
+        var owner = await f.RunAsync(async () =>
+        {
+            await f.Store.RecordControlIntentAsync(f.Request, f.Token);
+            return await f.Store.CreateAudioControlSessionAsync(f.Request, static () => true, f.Token);
+        });
+        await WindowsSqliteSessionWorkspaceTests.FinishAsync(f, HostTaskState.Succeeded);
+        var creation = f.Count("security_audit_events");
+        f.Reopen();
+        await f.Store.InitializeAsync(f.Token);
+        var workspace = WindowsSqliteSessionWorkspaceTests.Service(f, new());
+        await workspace.RenameAsync(owner.SessionId, owner.Generation, 1, new("New name"), RequestOrigin.LocalUi, f.Token);
+        var done = await workspace.ChangeLifecycleAsync(owner.SessionId, owner.Generation, false, RequestOrigin.LocalUi, f.Token);
+        var restored = await workspace.ChangeLifecycleAsync(owner.SessionId, done.Generation, true, RequestOrigin.LocalUi, f.Token);
+        const string area = "session.create.audio-control";
+        (await f.Store.FindControlSessionAsync(area, f.Token)).Should().Be(restored);
+        f.Time.Now = f.Time.Now.AddDays(90);
+        (await Prune(f)).PrunedThrough.Should().Be(creation);
+        f.Reopen();
+        await f.Store.InitializeAsync(f.Token);
+        (await f.Store.FindControlSessionAsync(area, f.Token)).Should().Be(restored);
+    }
+
+    [WindowsFact]
+    public async Task ExpiredOriginalControlEvidenceDoesNotPinOrReauthorizeTheDispatch()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync(named: false);
+        await WindowsSqliteConversationTests.FinishInitial(f);
+        var session = f.Request.SessionId;
+        var original = InteractionStorageFixture.OriginalUserRequest(session);
+        f.Request = original;
+        await f.RunAsync(async () =>
+        {
+            await f.Store.RecordControlIntentAsync(original, f.Token);
+            await f.Store.AdmitLocalContextDispatchAsync(original, new(1), static () => true, f.Token);
+        });
+        var dispatchSequence = f.Count("security_audit_events");
+        await WindowsSqliteSessionWorkspaceTests.FinishAsync(f, HostTaskState.Succeeded);
+        f.Request = InteractionStorageFixture.OriginalUserRequest(session);
+        await f.RunAsync(async () =>
+        {
+            await f.Store.RecordControlIntentAsync(f.Request, f.Token);
+            await f.Store.SetSessionLifecycleAsync(f.Request, new(1), active: false, remove: false, f.Token);
+        });
+        await WindowsSqliteSessionWorkspaceTests.FinishAsync(f, HostTaskState.Succeeded);
+        var before = await f.Store.ReadTaskAsync(session, original.TaskId, f.Token);
+        before!.Source.Should().Be("local-context");
+        before.CurrentSource.Should().BeFalse();
+        f.Time.Now = f.Time.Now.AddDays(90);
+        (await Prune(f)).PrunedThrough.Should().Be(dispatchSequence);
+        f.Reopen();
+        await f.Store.InitializeAsync(f.Token);
+        (await f.Store.ReadTaskAsync(session, original.TaskId, f.Token)).Should().BeEquivalentTo(before);
+
+        f.Mutate("UPDATE task_original_control SET source=2;");
+        f.Reopen();
+        await f.Store.Invoking(store => store.InitializeAsync(f.Token).AsTask()).Should().ThrowAsync<InvalidDataException>();
+    }
+
+    [WindowsFact]
     public async Task VerifiedExpiredPrefixIsRemovedAtomicallyAndRetainedStateSurvivesRestart()
     {
         using var f = new InteractionStorageFixture();

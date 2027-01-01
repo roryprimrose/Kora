@@ -9,14 +9,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : IMaintenanceCont
 {
     public ValueTask<WorkSessionAuthorization> CreateMaintenanceControlSessionAsync(
         HostRequest request, Func<bool> admitted, CancellationToken cancellationToken) =>
-        RunHostMutationAsync(request, "session.create.maintenance-control", (connection, transaction, intent, audit) =>
-        {
-            if (ReadSession(connection, request.SessionId) is not null || !admitted())
-            {
-                throw new InvalidOperationException("Maintenance session admission changed or identity already exists.");
-            }
-            return WriteNamedHostSession(connection, transaction, intent, audit, request.SessionId, "Maintenance");
-        }, cancellationToken, admitted, requireIdle: false);
+        CreateHostControlSessionAsync(request, MaintenanceControlArea, admitted,
+            "Maintenance session admission changed or identity already exists.", cancellationToken);
 
     public ValueTask<T> WithMaintenanceControlSessionAsync<T>(HostRequest request, HostRevision generation,
         Func<T> operation, CancellationToken cancellationToken)

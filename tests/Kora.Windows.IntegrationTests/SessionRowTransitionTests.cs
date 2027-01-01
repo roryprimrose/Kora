@@ -17,6 +17,7 @@ using Kora.Application.Hosting;
 using Kora.Application.UnitTests.Configuration;
 using Kora.Controls;
 using Kora.Core.Authorization;
+using Kora.Core.Authorization.SessionPermission;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
@@ -204,8 +205,93 @@ public sealed class SessionRowTransitionTests
             progress.IsEffectivelyVisible.Should().BeFalse();
             survivor.IsFocused.Should().BeTrue();
             f.Store.ConversationReads.Should().Equal(f.Store.Open.Authority.SessionId, f.Store.Target.Authority.SessionId);
+            f.Store.CreatedChats.Should().BeEmpty();
+            f.Store.ActiveChecks.Should().BeLessThanOrEqualTo(1);
+            f.Store.CreationAttempts.Should().Be(0, "an Active survivor means no creation task is recorded");
+            f.Store.Tasks.Should().OnlyContain(task => task.Request.SessionId == f.Store.Open.Authority.SessionId);
             if (cleanupFails) { f.Model.Status.Should().Contain("Couldn't confirm whether the session was deleted"); }
             else { f.Model.Status.Should().BeEmpty(); }
+        });
+
+    [Fact]
+    public Task Consecutive_last_chat_context_menu_deletes_replace_even_unviewed_chats_without_a_workbench_binding() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new Fixture();
+            f.Store.RemoveInitialSurvivor();
+            await f.OpenAsync(selectConversation: false);
+            f.Model.SelectedSessionRecord.Should().BeNull();
+            f.Store.Commit.SetResult(true);
+            var target = f.Store.Open;
+
+            for (var count = 1; count <= 2; count++)
+            {
+                var row = (ListBoxItem)f.View.SessionListFor(target).ContainerFromItem(target)!;
+                f.ChooseRowDelete(row);
+                await f.View.Operation;
+                await f.SettleAsync();
+                f.Question.IsEffectivelyVisible.Should().BeTrue(f.Model.Status);
+                Fixture.Click(f.Question.FindControl<Button>("ConfirmSessionDelete")!);
+                await f.View.Operation;
+                await f.SettleAsync();
+
+                f.Store.LastMutation.Should().Be(target.Authority.SessionId);
+                f.Store.CreatedChats.Should().HaveCount(count);
+                f.Model.Sessions.Should().NotContain(target);
+                f.Model.Sessions.Where(entry => entry.Authority.IsActive).Should().ContainSingle()
+                    .Which.Should().Be(f.Store.CreatedChats[^1]);
+                target = f.Store.CreatedChats[^1];
+                f.Model.SelectedSessionRecord.Should().Be(target, f.Model.Status);
+                f.View.SessionListFor(target).SelectedItem.Should().Be(target);
+                f.Model.ConversationMessages.Should().BeEmpty();
+                f.Model.ComposerBody.Should().BeEmpty();
+                f.Model.CanCompose.Should().BeTrue(f.Model.ConversationStatus);
+                f.Model.Sessions.Should().Contain([f.Store.Done, f.Store.Unrelated]);
+            }
+            f.Store.ConversationReads.Should().BeEmpty("the initial chat was not opened and replacements use their blank receipts");
+            f.Store.ActiveChecks.Should().Be(2);
+            f.Store.CreationAttempts.Should().Be(2);
+        });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task Unselected_row_delete_creates_only_after_an_authoritative_check_finds_no_active_chat(bool checkFails) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            await using var f = new Fixture();
+            if (checkFails)
+            {
+                f.Store.RemoveInitialSurvivor();
+                f.Store.ActiveCheckFailure = new IOException("Deterministic Active check failure.");
+            }
+            await f.OpenAsync(selectConversation: false);
+            f.Store.Commit.SetResult(true);
+            var target = checkFails ? f.Store.Open : f.Store.Target;
+
+            f.ChooseRowDelete((ListBoxItem)f.View.SessionListFor(target).ContainerFromItem(target)!);
+            await f.View.Operation;
+            await f.SettleAsync();
+            Fixture.Click(f.Question.FindControl<Button>("ConfirmSessionDelete")!);
+            await f.View.Operation;
+            await f.SettleAsync();
+
+            f.Store.LastMutation.Should().Be(target.Authority.SessionId);
+            f.Model.Sessions.Should().NotContain(target);
+            f.Store.ActiveChecks.Should().Be(1);
+            f.Store.CreationAttempts.Should().Be(0);
+            f.Store.CreatedChats.Should().BeEmpty();
+            f.Store.Tasks.Should().OnlyContain(task => task.Request.SessionId == target.Authority.SessionId);
+            f.Model.SelectedSessionRecord.Should().BeNull();
+            if (checkFails)
+            {
+                f.Model.Status.Should().Be("The session was deleted, but Kora couldn't check for other active sessions, so it didn't start a new one. Check the session list, then choose New session if there isn't one.");
+            }
+            else
+            {
+                f.Model.Status.Should().BeEmpty();
+                f.Model.Sessions.Should().Contain(f.Store.Open);
+            }
         });
 
     [Theory]
@@ -435,7 +521,7 @@ public sealed class SessionRowTransitionTests
             void ObserveThread(HostId<SessionIdentity> _) => WasWorkerNotification = !Dispatcher.UIThread.CheckAccess();
         }
 
-        internal async Task OpenAsync()
+        internal async Task OpenAsync(bool selectConversation = true)
         {
             View.DataContext = Model;
             Window.Content = View;
@@ -443,6 +529,7 @@ public sealed class SessionRowTransitionTests
             Window.Activate();
             await SettleAsync();
             await Model.RefreshAsync();
+            if (!selectConversation) { await SettleAsync(); return; }
             Model.Sessions.Should().HaveCount(4, Model.Status);
             await Model.OpenAsync(Store.Open);
             Model.SelectedSessionRecord.Should().Be(Store.Open, Model.Status);
@@ -523,6 +610,7 @@ public sealed class SessionRowTransitionTests
         internal SessionWorkspaceEntry Done { get; } = Entry("Archived", false);
         internal SessionWorkspaceEntry Unrelated { get; } = Entry("What is the time in a different timezone?", false);
         internal List<HostId<SessionIdentity>> ConversationReads { get; } = [];
+        internal List<SessionWorkspaceEntry> CreatedChats { get; } = [];
         internal TaskCompletionSource<bool> Commit { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource? PreviewGate { get; set; }
         internal TaskCompletionSource? ReloadGate { get; set; }
@@ -531,6 +619,7 @@ public sealed class SessionRowTransitionTests
         internal bool FailRead { get; set; }
         private readonly List<SessionWorkspaceEntry> rows;
         internal RowStore() => rows = [Target, Open, Done, Unrelated];
+        internal void RemoveInitialSurvivor() => rows.Remove(Target);
         private static SessionWorkspaceEntry Entry(string name, bool active)
         {
             var id = new HostId<SessionIdentity>(Guid.NewGuid());
@@ -538,6 +627,32 @@ public sealed class SessionRowTransitionTests
         }
 
         private SessionWorkspaceEntry Find(HostId<SessionIdentity> id) => rows.Single(row => row.Authority.SessionId == id);
+        internal int CreationAttempts { get; private set; }
+        internal int ActiveChecks { get; private set; }
+        internal Exception? ActiveCheckFailure { get; set; }
+        public ValueTask<bool> HasListedActiveConversationAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ActiveChecks++;
+            if (ActiveCheckFailure is { } failure) { throw failure; }
+            return ValueTask.FromResult(rows.Any(row => row.Authority.IsActive));
+        }
+        public ValueTask<NewChatReceipt?> CreateAutomaticSessionIfNoActiveAsync(HostRequest request, Func<bool> canControl,
+            CancellationToken cancellationToken)
+        {
+            CreationAttempts++;
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!canControl()) { throw new InvalidOperationException("Chat creation is not admitted."); }
+            if (rows.Any(row => row.Authority.IsActive)) { return ValueTask.FromResult<NewChatReceipt?>(null); }
+            var id = request.SessionId;
+            var authority = new WorkSessionAuthorization(id, new(1), true);
+            var created = new SessionWorkspaceEntry(authority, new(id, new(1), new(SessionName.Default))
+                { NameSource = SessionNameSource.AutomaticPlaceholder });
+            rows.Add(created);
+            CreatedChats.Add(created);
+            return ValueTask.FromResult<NewChatReceipt?>(new(created, new(authority, 0, 0, [], null),
+                SessionPermissionPolicy.Default(authority)));
+        }
         public override ValueTask<SessionWorkspaceEntry> ReadMetadataAsync(HostId<SessionIdentity> session, CancellationToken cancellationToken) =>
             ValueTask.FromResult(Find(session));
         public override async ValueTask<SessionPage<SessionWorkspaceEntry>> ReadMetadataPageAsync(Guid? after, int limit, CancellationToken cancellationToken)

@@ -10,14 +10,24 @@ namespace Kora.Windows.Storage;
 
 public sealed partial class WindowsSqliteHostInteractionStore : ISessionOutputVisibilityStore
 {
-    // A retry retires the active suffix from its source up to (but not including) the new attempt.
+    // Rank an ahead-of-queue answer at the timeout it replaced. Its later physical sequence
+    // must not mark waiting answers visible before they are explicitly resumed and produced.
     private const string UnseenOutputs = """
-        SELECT m.session_id,m.request_id,m.sequence FROM conversation_messages m
+        SELECT m.session_id,m.request_id,m.sequence,
+            COALESCE(json_extract(priority.payload,'$.Source.Sequence'),m.sequence) AS output_order
+        FROM conversation_messages m
         LEFT JOIN session_visible_output v ON v.session_id=m.session_id
-        WHERE m.sequence>coalesce(v.sequence,0) AND json_type(m.payload,'$.AssistantResponse')='object'
+        LEFT JOIN conversation_messages shown ON shown.session_id=v.session_id AND shown.sequence=v.sequence
+        LEFT JOIN conversation_retry_links priority ON priority.request_id=m.request_id
+            AND json_type(priority.payload,'$.PreservedTail')='object'
+        LEFT JOIN conversation_retry_links visible ON visible.request_id=shown.request_id
+            AND json_type(visible.payload,'$.PreservedTail')='object'
+        WHERE output_order>COALESCE(json_extract(visible.payload,'$.Source.Sequence'),v.sequence,0)
+            AND json_type(m.payload,'$.AssistantResponse')='object'
         AND NOT EXISTS (
             SELECT 1 FROM conversation_retry_links l
             WHERE l.session_id=m.session_id AND json_extract(l.payload,'$.Source.Sequence')<=m.sequence
+                AND (json_type(l.payload,'$.PreservedTail') IS NULL OR json_extract(l.payload,'$.Source.Sequence')=m.sequence)
                 AND json_extract(l.payload,'$.Sequence')>m.sequence)
         """;
 
@@ -27,7 +37,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionOutputVi
         using var lease = database.AcquireReadLease(token);
         using var connection = Open(created: false, token);
         using var command = connection.CreateCommand();
-        command.CommandText = UnseenOutputs + " ORDER BY m.session_id,m.sequence DESC;";
+        command.CommandText = UnseenOutputs + " ORDER BY m.session_id,output_order DESC;";
         using var rows = command.ExecuteReader();
         var result = new Dictionary<HostId<SessionIdentity>, HostId<RequestIdentity>>();
         while (rows.Read())
@@ -52,7 +62,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionOutputVi
         using var transaction = connection.BeginTransaction();
         using var latest = connection.CreateCommand();
         latest.Transaction = transaction;
-        latest.CommandText = UnseenOutputs + " AND m.session_id=$session ORDER BY m.sequence DESC LIMIT 1;";
+        latest.CommandText = UnseenOutputs + " AND m.session_id=$session ORDER BY output_order DESC LIMIT 1;";
         latest.Parameters.AddWithValue("$session", Id(session));
         using (var row = latest.ExecuteReader())
         {

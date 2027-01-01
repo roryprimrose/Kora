@@ -43,6 +43,7 @@ public sealed partial class CustomizationWindowTests
     /// <summary>Chooses + on a group header, names the new item in the box that opens, then chooses Create.</summary>
     internal static void AddNew(CustomizationWindow window, string group, string name)
     {
+        window.UpdateLayout();
         window.GetVisualDescendants().OfType<Button>()
             .Single(button => button.Classes.Contains("content-group-add")
                 && string.Equals(AutomationProperties.GetName(button), "Add to " + group, StringComparison.Ordinal))

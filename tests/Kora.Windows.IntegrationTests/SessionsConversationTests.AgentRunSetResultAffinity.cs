@@ -234,13 +234,8 @@ public sealed partial class SessionsConversationTests
             {
                 await ui.Native.Main.PrivacyClosureTask;
                 ui.Native.Access.SetOpen(true);
-                await ui.Command("independent agents");
-                ui.Native.Main.CanRevealPrivatePresentation.Should().BeFalse("unlock alone cannot recover unavailable voice readiness");
-                ui.Window.Should().BeSameAs(oldWindow);
-                oldStatus.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                oldPanel.Result.Text.Should().BeEmpty();
-                ui.Adapter.Calls.Should().Be(1);
-                return;
+                ui.Native.Main.CanRevealPrivatePresentation.Should().BeTrue("private presentation is independent of voice readiness");
+                ui.Native.Main.CanPushToTalk.Should().BeFalse("unlock alone cannot recover unavailable voice readiness");
             }
             if (ending is "call") { ui.Calls.Set(CallState.Clear); }
             if (ending is not "replace") { await ui.Command("independent agents"); }

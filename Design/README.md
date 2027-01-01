@@ -4,6 +4,9 @@ Design contracts describe the intended product, not a claim that every
 capability is implemented or qualified. Each topic has one policy owner;
 supporting pages should link to it rather than reproduce its rules.
 
+Browse the [Kora UI prototype catalogue](Prototypes/README.md) for direct
+links to the workbench, document views, dialogs and ambient interface.
+
 ## Status, decisions and evidence
 
 | Question | Authoritative document |
@@ -46,7 +49,9 @@ Start with these documents, then follow the topic you need:
 | Session action-permission levels | [Permission levels](Session_Permission_Levels.md) owns level policy, the reviewer protocol and call-time approval eligibility |
 | Explicit retained assistant conversation search | [Session search contract](Interaction_And_Sessions.md#explicit-retained-assistant-search); [exact command syntax](../docs/commands-window-tasks.md#search-retained-assistant-answers-explicitly); [native workflow](../docs/sessions-window.md#search-retained-assistant-answers) |
 | As-typed search across retained sessions and exact occurrence navigation | [Search contract](Interaction_And_Sessions.md#cross-conversation-content-search-and-exact-match-navigation); [expanded Sessions workflow](../docs/sessions-window.md#find-content-across-conversations) |
-| Workspace and windows | [Coordinated workspace](UI_Workspace_And_Windows.md); [information display](Information_Display.md) |
+| Workspace and windows | [Desktop design principles](UI_Workspace_And_Windows.md#desktop-design-principles); [visual study](Prototypes/workbench.html); [coordinated workspace](UI_Workspace_And_Windows.md); [information display](Information_Display.md) |
+| Contextual workbench search | [Toolbar search and optional filters](UI_Workspace_And_Windows.md#contextual-toolbar-search); [filtered Logs](Prototypes/workbench.html#logs); [Audit defaults](Prototypes/workbench.html#audit) |
+| Chat details and component viewing/editing | [Shared document panel](UI_Workspace_And_Windows.md#shared-document-panel); [document panel study](Prototypes/documents.html) |
 | User-facing wording, text and speech | [Plain-English text and voice](Information_Display.md#plain-english-text-and-voice) owns messages, questions, feedback, answers, settings copy, accessibility labels and end-user help |
 | Shared questions and device recovery | [Interaction fallback](Interaction_Fallback.md) |
 | Preferences and setup | [User configuration](User_Configuration.md); [environment setup](Environment_Setup.md); [dependency catalogue](Dependency_Catalogue.md) |

@@ -1,0 +1,1029 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kora — Visual study · 100%</title>
+<style>
+*{box-sizing:border-box}
+:root{
+  color-scheme:dark;
+  --desk:#090b0f;--canvas:#111419;--sidebar:#14181e;--rail:#0e1116;--float:#1b2029;
+  --line:#282e37;--edge:#383f4b;--field:#596573;--text:#e5e9f0;--body:#ced5df;--muted:#9ba7b8;
+  --blue:#85c6ff;--tint:#1e3449;--on:#cfe9ff;--press:#2583cc;--green:#6ed9b5;--amber:#f1c282;
+  --shadow:0 18px 50px #0003;--bubble:#1c2c3e
+}
+:root:has(.theme[open]){
+  color-scheme:light;
+  --desk:#e7ebf1;--canvas:#fff;--sidebar:#f7f8fa;--rail:#eff2f6;--float:#fff;
+  --line:#e2e6ec;--edge:#cbd2dc;--field:#85909e;--text:#141e2b;--body:#293548;--muted:#566477;
+  --blue:#0763aa;--tint:#e1efff;--on:#144e81;--press:#146bb0;--green:#127257;--amber:#8c5005;
+  --shadow:0 16px 50px #22385614;--bubble:#eaf3ff
+}
+body{margin:0;background:var(--desk);color:var(--text);font:400 12px/18px "Segoe UI Variable Text","Segoe UI",Inter,sans-serif;letter-spacing:.005em;overflow-wrap:anywhere}
+a{color:inherit;text-decoration:none}
+a,summary{cursor:pointer}
+summary{list-style:none}
+summary::-webkit-details-marker{display:none}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+.defs,.target{position:absolute;top:0;height:0;width:0;overflow:hidden}
+h1,h2,p{margin:0}
+h1{font-size:16px;line-height:22px;letter-spacing:-.015em;font-weight:600}
+h2{font-size:13px;line-height:19px;font-weight:600}
+strong,b{font-weight:600}
+.study{width:min(1110px,calc(100% - 48px));margin:clamp(16px,5vh,58px) auto 32px}
+.line,.between,nav,.tools,.title,.rail,.label,.action,.mini,.state,.avatar,.modes,.option,.theme summary,.toggle,.choice,.convo,.tab ul li,.dock,.reader,.small-menu{display:flex;align-items:center}
+.line,.label,.tools,.option,.state,.mini,.action,.choice,.theme summary,.convo,.small-menu{gap:8px}
+.between{justify-content:space-between;gap:12px;flex-wrap:wrap}
+.board{padding:0 2px 17px;display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;color:var(--muted)}
+.board b{color:var(--text);font-size:13px}
+.board .line{gap:12px}
+.board .line span{border-left:1px solid var(--edge);padding-left:12px}
+.modes{gap:2px;padding:3px;background:var(--sidebar);border-radius:8px;border:1px solid var(--line)}
+.modes a{padding:5px 14px;border-radius:5px}
+.modes a:hover,.theme summary:hover{color:var(--text)}
+.theme{justify-self:end}
+.theme summary{padding:4px}
+.theme[open] .light,.theme:not([open]) .dark{display:none}
+.shell{position:relative;container:frame / inline-size;border:1px solid var(--edge);box-shadow:var(--shadow);border-radius:10px;background:var(--canvas);overflow:hidden}
+.title{position:relative;height:40px;background:var(--rail);justify-content:space-between;border-bottom:1px solid var(--line);padding:0 14px;user-select:none}
+.title .line{gap:10px;font-size:12px;font-weight:600}
+.brand{width:19px;height:19px}
+.title .windows{gap:0;margin-right:-12px;color:var(--muted)}
+.windows>svg,.windows .chat-mode{box-sizing:content-box;padding:10px 17px;width:12px;height:12px}
+.windows .chat-mode{display:none;border-radius:4px}
+.windows .chat-mode:hover{background:var(--line);color:var(--text)}
+.windows .chat-mode svg{display:block;width:12px;height:12px}
+@media(max-width:390px){
+ .windows>svg,.windows .chat-mode{padding-inline:10px}
+}
+.windows .chat-panel-switch svg,.windows .release-switch svg{width:16px;height:16px}
+body:has(.chat-state:target) .toolbar-search{max-width:calc(100% - 492px)}
+@media(max-width:760px){
+ body:has(.chat-state:target) .toolbar-search{max-width:100%}
+}
+.toolbar-search{position:absolute;left:50%;transform:translateX(-50%);width:min(40%,520px);height:28px;display:flex;align-items:center;gap:8px;padding:0 5px 0 9px;background:var(--sidebar);border:1px solid var(--field);border-radius:5px;color:var(--muted)}
+.toolbar-search svg{width:14px;height:14px}
+.toolbar-search:focus-within,.toolbar-search:has(.filters[open]){border-color:var(--blue)}
+.toolbar-search .prompt,.toolbar-search .log-only,.log-only,.audit-only,.filters,.activity,.compact-search{display:none}
+body:not(:has(:target)) .source-prompt,body:has(#sources:target) .source-prompt,
+body:has(#instructions:target,#locations:target) .instruction-prompt,
+body:has(#settings:target) .settings-prompt,body:has(.chat-state:target) .chat-prompt,
+body:has(#logs:target) .log-only,body:has(#audit:target) .audit-only{display:inline-flex}
+body:has(#locations:target) .toolbar-search{opacity:.5;pointer-events:none;interactivity:inert}
+body:has(#logs:target,#audit:target) :is(.filters,.activity){display:block}
+body:has(#logs:target) .logs-link,body:has(#audit:target) .audit-link{color:var(--blue);background:var(--tint)}
+.search-scope{font-size:11px;padding-right:9px;border-right:1px solid var(--edge);color:var(--on)}
+.query{color:var(--text);flex:1}
+.filters{margin-left:auto}
+.filters>summary{display:flex;align-items:center;justify-content:center;gap:5px;min-width:28px;min-height:26px;padding:0 4px 0 9px;box-shadow:-1px 0 var(--edge);color:var(--body)}
+.filters[open]>summary,.filters>summary:hover,body:has(#logs:target) .filters>summary{color:var(--blue)}
+.filters .badge{font-size:11px;line-height:17px;border-radius:10px;background:var(--tint);color:var(--on);padding:0 5px}
+.filter-sheet{position:absolute;right:0;top:calc(100% + 6px);z-index:4;width:min(320px,calc(100vw - 48px));padding:16px;background:var(--float);color:var(--text);border:1px solid var(--edge);border-radius:8px;box-shadow:0 10px 32px #0003}
+.filter-field{display:grid;grid-template-columns:94px minmax(0,1fr);align-items:center;gap:8px;margin-top:12px}
+.filter-field .choice{background:var(--canvas);min-width:0}
+.filter-sheet .foot{margin-top:16px;padding-top:10px}
+.activity .between{margin-bottom:12px}
+.activity .meta{margin-top:5px}
+.activity .entries{flex-direction:column;width:100%}
+.activity .collapsed-query{display:none}
+.activity .error{color:#ff99a4}
+:root:has(.theme[open]) .activity .error{color:#b52732}
+.activity .chips{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:16px;font-size:11px}
+.filter-chip{display:inline-flex;align-items:center;gap:8px;padding:4px 8px;background:var(--tint);color:var(--on);border-radius:5px}
+.filter-chip svg{width:12px;height:12px}
+.record{display:grid;grid-template-columns:92px 100px 1fr;gap:12px;align-items:baseline;border-top:1px solid var(--line);padding:13px 0}
+.record time{color:var(--muted);font-variant-numeric:tabular-nums}
+.chat-panel-switch,.chat-document,.artifact-examples,.offer,.artifact-view{display:none}
+.layout-state{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+.release-only,.back-to-project,.release-switch{display:none}
+.artifact-examples label,.chat label,.release-switch{cursor:pointer}
+.artifact-examples label{color:var(--blue)}
+.artifact-examples label:hover{text-decoration:underline}
+.artifact-examples:has(:focus-visible) label,.release-switch:has(:focus-visible){outline:2px solid var(--blue)}
+body:has(.chat-state:target):has(#release-chat:checked){
+ .artifact-examples a,.artifact-examples .to-release,.project-only,.chat-panel-switch{display:none}
+ .back-to-project,.release-only{display:block}
+ .convo.release-only{display:flex}
+ .release-switch{display:flex;align-items:center;gap:5px;padding:0 5px;height:28px;border-radius:5px}
+ .release-switch:has(:checked){background:var(--tint);color:var(--blue)}
+ .chat .message-scroll.project-only{display:none}
+}
+.release-document .doc-tab{--tab-edge:var(--blue);--selected-ink:var(--text);--tab-fill:var(--canvas)}
+.release-document .file-choice{--row-fill:var(--tint)}
+body:has(.chat-state:target) .artifact-examples{display:flex;gap:6px 16px;flex-wrap:wrap;justify-content:center;margin:0 0 14px;color:var(--muted)}
+.artifact-examples .narrow-control{display:inline-flex;align-items:center;gap:5px;color:var(--muted)}
+.artifact-examples .split-example{display:none;align-items:center;gap:5px;color:var(--muted)}
+@media(min-width:801px){
+ body:has(.reading:target):not(:has(#release-chat:checked)) .artifact-examples .project-split,
+ body:has(#release-chat:checked):has(#release-panel:checked) .artifact-examples .release-split{display:inline-flex}
+}
+.split-example input{margin:0;accent-color:var(--blue)}
+.chat{--chat-share:30fr;--document-share:54fr;--files-share:29%}
+body:not(:has(#release-chat:checked)):has(#project-wide:checked) .chat,
+body:has(#release-chat:checked):has(#release-wide:checked) .chat{--chat-share:25fr;--document-share:59fr;--files-share:24%}
+.chatmain,.chat-document,.artifact-body{position:relative}
+.chatmain::before,.chat-document::before,.artifact-body::after{
+ content:"";position:absolute;top:0;bottom:0;left:-3px;width:6px;z-index:2;cursor:col-resize;
+ background:linear-gradient(var(--field),var(--field)) center/2px 24px no-repeat
+}
+.chatmain::before{display:var(--docked,block)}
+.artifact-body::after{grid-area:1/2}
+.chat-document:not(:has(.file-toggle input:checked)) .artifact-body::after,
+body:has(.compact-chat:target) .chatmain::before{display:none}
+.chatmain:hover::before,.chat-document:hover::before,.artifact-body:has(.session-files:hover)::after{
+ background-image:linear-gradient(var(--muted),var(--muted))
+}
+@media(max-width:940px){
+ .artifact-body::after{display:none}
+}
+@media(max-width:800px){
+ .chat-document::before{display:none}
+}
+.narrow-control input{margin:0;accent-color:var(--blue)}
+body:has(.chat-state:target:not(.compact-chat)) .study:has(#narrow-preview:checked) .shell{max-width:1000px;margin:auto}
+body:has(.compact-chat:target) .artifact-examples :is(label,.layout-state){display:none}
+.artifact-examples a:hover,.artifact-link:hover,.return-chat:hover{text-decoration:underline}
+body:has(.compact-chat:target) .shell{max-width:470px;margin:auto}
+body:has(.compact-chat:target) .shell .workspace{display:block;min-height:0}
+body:has(.compact-chat:target) .shell :is(.rail,aside,.toolbar-search,.compact-search,.earlier,.earlier-prompt,.earlier-time){display:none}
+body:has(.compact-chat:target) .shell .chat{grid-template-columns:1fr;grid-template-rows:auto;min-height:470px}
+body:has(#chat:target) .chat-mode[href="#later"],
+body:has(#offer:target,#later:target) .chat-mode[href="#chat"],
+body:has(#decision:target) .chat-mode[href="#compact-decision"],
+body:has(#compact-decision:target) .chat-mode[href="#decision"],
+body:has(#template:target) .chat-mode[href="#compact-template"],
+body:has(#compact-template:target) .chat-mode[href="#template"],
+body:has(#comparison:target) .chat-mode[href="#compact-comparison"],
+body:has(#compact-comparison:target) .chat-mode[href="#comparison"],
+body:has(#sent-file:target) .chat-mode[href="#compact-sent-file"],
+body:has(#compact-sent-file:target) .chat-mode[href="#sent-file"],
+body:has(#script:target) .chat-mode[href="#compact-script"],
+body:has(#compact-script:target) .chat-mode[href="#script"],
+body:has(#website:target) .chat-mode[href="#compact-website"],
+body:has(#compact-website:target) .chat-mode[href="#website"]{display:block}
+body:has(.compact-chat:target) .title{margin-bottom:0}
+body:has(.compact-chat:target) .reader{width:calc(100% - 32px);margin:20px auto 16px}
+body:has(.chat-state:target:not(.reading)) .show-documents,
+body:has(.reading:target) .hide-documents{display:flex;align-items:center;gap:5px;min-width:28px;height:28px;padding:0 5px;border-radius:5px}
+.chat-panel-switch .count{font-size:11px;font-weight:500;line-height:16px}
+.hide-documents,.chat-panel-switch:hover{color:var(--blue);background:var(--tint)}
+body:has(.reading:target):not(:has(#release-chat:checked)) .chat-document.project-only,
+body:has(.chat-state:target:not(.compact-chat)):has(#release-chat:checked):has(#release-panel:checked) .chat-document.release-document{
+ display:flex;flex-direction:column;border-left:1px solid var(--edge);min-width:0
+}
+body:has(.reading:target):not(:has(#release-chat:checked)),
+body:has(.chat-state:target:not(.compact-chat)):has(#release-chat:checked):has(#release-panel:checked){
+ .study{width:min(1580px,calc(100% - 32px))}
+ .shell .chat{grid-template-columns:var(--session-column, ) minmax(345px,var(--chat-share)) minmax(0,var(--document-share))}
+ @media(min-width:941px){
+  .workspace{min-height:0;height:clamp(540px,calc(100dvh - 226px),820px);grid-template-rows:minmax(0,1fr)}
+  .chat{grid-template-rows:minmax(0,1fr)}
+  .chatmain{min-height:0}
+  .reader{min-height:0;margin:16px auto;width:calc(100% - 24px);padding:0 6px}
+  .message-scroll,.reader>.release-only{overflow:auto;scrollbar-width:thin;margin-bottom:12px}
+  .message-scroll{display:flex;flex-direction:column-reverse}
+  .message-list{flex:none;padding-right:5px}
+  .reader .composer{flex:none}
+  .reader .reply{margin:12px 0 18px}
+  .chat-document .artifact-body{min-height:0;grid-template-rows:minmax(0,1fr)}
+  .chat-document article,.session-files{overflow:auto;scrollbar-width:thin}
+ }
+ @media(max-width:800px){
+  .shell .chat{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
+  .shell .chatmain{grid-row:1}
+  .chatmain .reader,.chatmain .local-actions{display:none}
+  .chat .chat-document{border-left:0}
+  .title :is(.toolbar-search,.compact-search){display:none}
+  .shell .title{margin-bottom:0}
+ }
+}
+body:has(#decision:target) .decision,body:has(#template:target) .template,body:has(#comparison:target) .comparison,
+body:has(#sent-file:target) .sent-file,body:has(#script:target) .script,body:has(#website:target) .website{display:block}
+.artifact-link,.return-chat{display:inline-flex;align-items:center;gap:7px;color:var(--blue);font-size:12px;min-height:28px}
+.artifact-link svg{width:15px;height:15px}
+.artifact-link small{color:var(--muted);font-size:11px}
+.artifacts{display:flex;flex-wrap:wrap;gap:0 16px}
+.earlier-prompt .artifact-link{margin-top:5px}
+.earlier-prompt .artifact-link svg{flex:none}
+body:has(#decision:target) .chat [href="#decision"],body:has(#template:target) .chat [href="#template"],
+body:has(#comparison:target) .chat [href="#comparison"],body:has(#sent-file:target) .chat [href="#sent-file"],
+body:has(#script:target) .chat [href="#script"],body:has(#website:target) .chat [href="#website"]{
+  --row-fill:var(--tint);--tab-fill:var(--canvas);--tab-edge:var(--blue);--selected-ink:var(--text);font-weight:500
+}
+.chat .earlier{margin-top:14px;margin-bottom:22px;padding-bottom:15px;border-bottom:1px solid var(--line)}
+body:has(#offer:target) .offer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:16px;border-top:1px solid var(--line);padding-top:12px;font-size:12px}
+.offer .line{gap:6px;flex:1 1 auto}
+.offer .line svg{color:var(--muted);width:14px}
+.offer a{padding:5px 10px;border-radius:5px}
+.offer a:hover{background:var(--line)}
+.offer a:first-of-type{background:var(--tint);color:var(--on)}
+.document-head{display:flex;align-items:center;background:var(--rail);border-bottom:1px solid var(--line);padding-right:5px}
+.chat-document .doc-strip{display:flex;align-items:stretch;overflow:auto;scrollbar-width:thin;min-width:0;flex:1}
+.file-toggle{display:grid;place-items:center;flex:none;width:28px;height:28px;position:relative;color:var(--muted);border-radius:5px;margin-left:4px;cursor:pointer}
+.file-toggle input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
+.file-toggle:hover,.file-toggle:has(:checked){color:var(--blue);background:var(--tint)}
+.file-toggle:has(:focus-visible){outline:2px solid var(--blue);outline-offset:-2px}
+.chat-document:not(:has(.file-toggle input:checked)) .session-files{display:none}
+.chat-document:not(:has(.file-toggle input:checked)) .artifact-body{grid-template-columns:1fr}
+.chat-document .doc-tab{color:var(--selected-ink,var(--muted));background:var(--tab-fill,transparent);border-right:1px solid var(--line);border-top:2px solid var(--tab-edge,transparent);padding:7px 12px;gap:6px;white-space:nowrap}
+.doc-tab svg{width:14px;height:14px}
+body:has(#sent-file:target,#script:target,#template:target,#website:target) .doc-tab.table-tab{display:none}
+.artifact-body{display:grid;grid-template-columns:minmax(0,1fr) max(185px,var(--files-share));flex:1}
+.session-files{grid-column:2;grid-row:1;display:block;background:var(--sidebar);border-left:1px solid var(--line);padding:14px 8px}
+.chat-document .session-files h3{margin:0 6px 14px;font-size:12px;display:flex;align-items:center;gap:7px}
+.session-files details+details{margin-top:11px}
+.session-files summary{display:flex;align-items:center;gap:6px;font-weight:500;color:var(--text);padding:5px 4px;border-radius:4px}
+.session-files summary:hover{background:var(--line)}
+.session-files summary svg{width:13px;height:13px;color:var(--muted)}
+.session-files details:not([open]) summary svg{transform:rotate(-90deg)}
+.file-choice{display:flex;gap:7px;align-items:center;padding:6px 5px 6px 22px;border-radius:4px;font-size:12px;line-height:17px;color:var(--selected-ink,var(--body));background:var(--row-fill,transparent)}
+.file-choice svg{color:var(--blue);width:14px;height:14px}
+.file-choice .data-icon{color:var(--green)}
+.file-choice .code-icon{color:var(--amber)}
+.file-choice .web-icon{color:var(--muted)}
+.file-choice small{display:block;color:var(--muted);font-size:11px}
+.file-choice:hover{background:var(--line)}
+.script pre{font:12px/20px Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--body)}
+.web-address{background:var(--sidebar);border-bottom:1px solid var(--line);padding:9px 12px;font-size:11px;gap:10px;flex-wrap:wrap}
+.chat-document article.website{padding:0}
+.web-sample{padding:20px}
+.web-sample .site-name{display:flex;align-items:center;gap:8px;color:var(--blue);font-size:14px;font-weight:600;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.web-sample p{margin-bottom:12px}
+.chat-document .web-sample h2{margin-top:24px}
+.chat-document .web-sample kbd{border:1px solid var(--edge);padding:1px 5px;border-radius:4px;background:var(--sidebar)}
+.chat-document .comparison table{border-collapse:collapse;width:100%;text-align:left;font-size:12px}
+.comparison :is(th,td){border-bottom:1px solid var(--line);padding:9px 8px 9px 0;vertical-align:top}
+.comparison th{font-weight:500;color:var(--muted)}
+.chat-document .doc-strip .doc-tab:hover{background:var(--sidebar);color:var(--text)}
+.chat-document article{grid-column:1;grid-row:1;padding:20px;font-size:13px;line-height:21px;color:var(--body);min-width:0}
+.chat-document h2{font-size:16px;line-height:22px;margin:8px 0 12px;color:var(--text)}
+.chat-document h3{font-size:13px;line-height:19px;margin:20px 0 4px;color:var(--text)}
+.chat-document footer{padding:5px 12px;margin-top:auto;border-top:1px solid var(--line);background:var(--sidebar)}
+.chat-document article .meta:last-child{margin-top:18px}
+@media(max-width:940px){
+ .artifact-body{display:flex;flex-direction:column}
+ .session-files{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));border-left:0;border-bottom:1px solid var(--line);padding:8px 12px}
+ .chat-document .session-files h3{grid-column:1/-1;margin:0 4px 3px}
+ .session-files details+details{margin-top:0}
+ .session-files .file-choice{padding-block:4px}
+}
+@media(max-width:800px){.chat-document article{padding:16px}}
+@media(max-width:520px){
+ .session-files{grid-template-columns:1fr;max-height:196px;overflow:auto}
+ .session-files .file-choice{display:inline-flex}
+ .chat-document .doc-tab{padding-inline:8px}
+ .chat-document .doc-strip{flex-wrap:wrap}
+ .chat-document .comparison table{table-layout:fixed}
+}
+.workspace{display:grid;grid-template-columns:46px minmax(0,1fr);min-height:636px}
+.rail{flex-direction:column;padding:10px 0;gap:5px;background:var(--rail);border-right:1px solid var(--line);color:var(--muted)}
+.rail a,.rail>span{width:34px;height:34px;display:grid;place-items:center;border-radius:7px}
+.rail svg{width:18px;height:18px}
+.rail .bottom{margin-top:auto}
+.panel{display:none;grid-template-columns:200px minmax(0,1fr)}
+.sources{display:grid}
+body:has(:target) .sources{display:none}
+body:has(#sources:target) .sources,body:has(#instructions:target,#locations:target) .instructions,body:has(.chat-state:target) .chat,body:has(#settings:target) .settings{display:grid}
+body:not(:has(:target)) .custom,body:has(#sources:target,#instructions:target) .custom,body:has(#locations:target) :is(.rail .custom,.modal-link),body:has(.chat-state:target) .chatlink,body:has(#settings:target) .settingslink{color:var(--blue);background:var(--tint)}
+aside{background:var(--sidebar);padding:20px 10px 12px;border-right:1px solid var(--line);color:var(--body)}
+aside h2{margin:2px 10px 18px;color:var(--text)}
+.option,.convo{padding:7px 10px;border-radius:5px;min-height:32px;gap:10px}
+.option svg,.convo svg,.sub,.mini,.choice,.label{color:var(--muted)}
+.option.active,.convo.active{background:var(--tint);color:var(--on);font-weight:500}
+.active svg{color:var(--blue)}
+.menu{display:grid;gap:2px}
+.rail a:hover,aside a:hover,.row:hover,.setting:hover,.tool:hover,details.pop>summary:hover{background:var(--line);color:var(--text)}
+.page{padding:26px clamp(20px,3vw,36px) 24px;min-width:0}
+.heading{margin-bottom:22px}
+.tools{flex-wrap:wrap}
+.choice,.action{border-radius:5px;padding:5px 10px;min-height:30px}
+.action svg,.choice svg,.mini svg,.state svg,.small-menu svg{width:14px;height:14px}
+.action{color:var(--on);background:var(--tint);font-weight:500}
+.label,.meta,.state,.small,.foot,.hint,.clock{font-size:11px;line-height:16px}
+.label{font-weight:500;min-height:27px}
+.label.plus{color:var(--text);font-size:12px;font-weight:600}
+.label svg{width:13px;height:13px}
+.count{padding:0 6px;border-radius:10px;font-size:11px;line-height:17px;background:var(--line);font-weight:400;color:var(--body)}
+.row,.setting{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;padding:15px 8px;border-radius:5px}
+.rows .row+.row,.setting+.setting{border-top:1px solid var(--line)}
+.rows,.settings-list{margin:0 -8px}
+.ico{color:var(--muted);align-self:start;padding-top:1px}
+.ico svg{width:18px;height:18px}
+.name{font-weight:600;line-height:18px}
+.meta,.foot,.clock,.hint{color:var(--muted)}
+.meta{margin-top:2px}
+.state{margin-top:5px;color:var(--muted);gap:6px;flex-wrap:wrap}
+.state span,.line span{display:inline-flex;align-items:center;gap:4px}
+.green{color:var(--green)}
+.amber{color:var(--amber)}
+.blue{color:var(--blue)}
+.stripe{width:170px;height:2px;background:var(--edge);margin-top:8px;max-width:100%}
+.stripe:before{content:"";display:block;height:2px;width:62%;background:var(--blue)}
+.dot:before{content:"";width:2px;height:2px;border-radius:5px;background:currentColor;opacity:.8;margin-right:4px}
+.toggle{background:var(--press);width:28px;height:15px;border-radius:20px;padding:3px;justify-content:end;flex:none}
+.toggle:before{content:"";width:10px;height:10px;border-radius:10px;background:white}
+.toggle.off{background:#667281;justify-content:start}
+.tool{display:grid;place-items:center;width:28px;height:28px;color:var(--muted);border-radius:5px}
+.tool svg{width:16px;height:16px}
+.foot{margin-top:8px;border-top:1px solid var(--line);padding-top:14px}
+.hint{padding:18px 2px 6px;display:flex;gap:16px;justify-content:space-between;flex-wrap:wrap}
+.hint b{font-weight:500;color:var(--body)}
+.hint .line{gap:16px;flex-wrap:wrap}
+.hint .line span{gap:6px}
+.hint .line span:before{content:"";height:6px;width:6px;background:var(--blue);border-radius:50%}
+.hint .line span+span:before{background:var(--muted)}
+.pop{position:relative}
+.pop[open]>summary{color:var(--blue);background:var(--tint)}
+.popup{position:absolute;min-width:174px;right:0;top:calc(100% + 5px);z-index:3;border:1px solid var(--edge);background:var(--float);padding:4px;box-shadow:0 8px 26px #0003;border-radius:7px}
+.small-menu{padding:6px 9px;gap:10px;color:var(--body);border-radius:4px}
+.small-menu:first-child{background:var(--tint);color:var(--on)}
+.small-menu svg{color:var(--muted)}
+.sep{margin:4px 6px;border-top:1px solid var(--edge)}
+.slim{grid-template-columns:minmax(0,1fr) auto;padding:6px 8px;margin:0 -8px 0 10px;min-height:34px;border:none}
+.slim .name{font-weight:400}
+.group{margin:18px 0 4px}
+.group .label{color:var(--body)}
+.group+.row{border:0}
+.settings .group{margin-top:22px}
+.setting{grid-template-columns:minmax(0,1fr) auto;padding:13px 8px}
+.setting .line{gap:12px}
+.setting .sub{font-size:12px;margin-top:3px}
+.choice{border:1px solid var(--field);min-width:100px;justify-content:space-between;color:var(--body)}
+.shell button{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0}
+.shell .sessions-rail,.session-name,.session-signals,.session-search,.shell .dismiss-list{display:none}
+.chat aside{padding-top:15px}
+.chat aside .between{margin:0 4px 14px 10px}
+.chat aside h2{margin:0}
+.chat aside .label{padding:0 10px;margin-top:15px}
+.convo{gap:8px;padding:6px 10px;min-height:30px}
+.convo svg{width:13px;height:13px}
+.session-state{display:flex;align-items:center;gap:5px;font-size:11px;line-height:16px;margin-top:2px}
+.progress-ring{width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:working 1.15s linear infinite}
+@keyframes working{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.progress-ring{animation:none}}
+.session-state svg{color:inherit}
+.chatmain{min-width:0;display:flex;flex-direction:column}
+.chatmain>.between{padding:12px 22px;border-bottom:1px solid var(--line)}
+.chatmain .tools{gap:4px}
+.chat .conversation-head{anchor-name:--conversation-head;gap:6px;padding:10px 14px}
+.chat .release-only{display:none}
+.chat .session-name{align-items:center;gap:6px;padding:5px 7px;font-size:13px;line-height:19px;font-weight:600;border-radius:5px}
+.session-name svg{width:13px;height:13px;color:var(--muted)}
+.session-signals,.session-signals span{align-items:center;gap:5px}
+.session-signals{margin-left:auto;font-size:11px;line-height:16px}
+.session-signals span{display:flex}
+.session-signals .progress-ring{height:11px;width:11px}
+.session-signals .waiting-trigger{color:var(--amber);padding:6px;border-radius:5px}
+.session-name:hover,.waiting-trigger:hover,.chat:has(:popover-open) .session-name,.shell .dismiss-list:hover{background:var(--line)}
+.chat:has(:popover-open) .session-name svg{transform:rotate(180deg)}
+#session-list{position:static;inset:auto;margin:0;padding:12px 9px;width:auto;height:auto;min-width:0;max-height:none;overflow:auto;scrollbar-width:thin;background:var(--sidebar);color:var(--body);border:0;border-right:1px solid var(--line)}
+#session-list:not(:popover-open){display:var(--docked,block)}
+body:has(.compact-chat:target) #session-list{display:none}
+#session-list h2{display:block}
+#session-list .between{margin:0 0 8px 9px}
+#session-list details .label{margin:8px 0 2px;padding:0 7px;gap:6px}
+#session-list details:not([open]) .label svg{transform:rotate(-90deg)}
+#session-list label.convo:hover,#session-list .label:hover{background:var(--line)}
+.attention-filter{display:flex;align-items:center;gap:7px;padding:5px 9px;font-size:11px;color:var(--muted)}
+.attention-filter input{margin:0;accent-color:var(--blue)}
+.attention-filter .count{margin-left:auto;color:var(--amber)}
+#session-list:has(.attention-filter input:checked) .regular-sessions,
+.chat:has(.waiting-trigger:focus) #session-list:popover-open :is(.regular-sessions,.attention-filter){display:none}
+.waiting-heading{display:none}
+.chat:has(.waiting-trigger:focus) #session-list:popover-open .waiting-heading{display:block;color:var(--amber);padding:4px 9px}
+#session-list:popover-open{display:block;position:fixed;position-anchor:--conversation-head;left:anchor(left,12px);top:anchor(bottom,104px);margin:3px 0 0 8px;width:min(300px,calc(100vw - 56px));max-height:min(410px,calc(100dvh - anchor(bottom,104px) - 20px));padding:8px;border:1px solid var(--edge);border-radius:8px;background:var(--float);box-shadow:0 12px 35px #0005}
+#session-list:popover-open .dismiss-list{display:grid}
+.shell .sessions-rail svg{margin:auto}
+.shell .sessions-rail{place-items:center;width:34px;height:34px;border-radius:7px;color:var(--blue);background:var(--tint)}
+.session-search{position:absolute;inset:0}
+body:has(.chat-state:target:not(.compact-chat)){
+ .shell .chat{--session-column:clamp(195px,16%,260px);grid-template-columns:var(--session-column, ) minmax(0,1fr)}
+ @container frame (width < 740px){
+  .shell .chat{--session-column: ;--docked:none;--drawer:flex}
+  .rail,.title{--docked:none;--drawer:flex}
+ }
+ .chat :is(.session-name,.session-signals),.rail .sessions-rail,.title .session-search{display:var(--drawer,none)}
+ .chat .docked-title{display:var(--docked,block)}
+ .rail a.chatlink{display:var(--docked,grid)}
+}
+body:has(.chat-state:target:not(.compact-chat)) .shell:has(#session-list:popover-open) :is(.chat,.rail,.title){
+ --session-column: ;--docked:none;--drawer:flex
+}
+body:has(.reading:target):not(:has(#release-chat:checked)),
+body:has(.chat-state:target):has(#release-chat:checked):has(#release-panel:checked){
+ @container frame (width < 1070px){
+  .shell .chat,.rail,.title{--session-column: ;--docked:none;--drawer:flex}
+ }
+}
+@container frame (1070px <= width < 1290px){
+ body:has(.reading:target):not(:has(#release-chat:checked)) .shell:has(.project-only .file-toggle input:checked),
+ body:has(.chat-state:target):has(#release-chat:checked):has(#release-panel:checked) .shell:has(.release-document .file-toggle input:checked){
+  :is(.chat,.rail,.title){--session-column: ;--docked:none;--drawer:flex}
+ }
+ .chatmain{container:conversation / inline-size}
+ @container conversation (max-width:440px){
+  .chatmain .conversation-head{padding-inline:9px;gap:3px}
+  .chatmain .local-actions .tool:first-child{display:none}
+ }
+}
+.reader{width:min(640px,calc(100% - 48px));align-self:center;flex:1;flex-direction:column;align-items:stretch;margin:34px auto 21px;font-size:13px;line-height:21px}
+.message-list{display:flex;flex-direction:column}
+.user{background:var(--bubble);padding:10px 15px;align-self:end;max-width:82%;border-radius:13px 13px 4px 13px}
+.user+.clock{align-self:flex-end;margin:4px 3px 0 0}
+.reply{margin:20px 0 36px;max-width:96%;color:var(--body)}
+.reply p{margin-bottom:11px}
+.reply strong{color:var(--text)}
+.reply ul{margin:8px 0 14px;padding-left:18px}
+.reply li{padding:2px 0 2px 3px}
+.reply li::marker{color:var(--muted)}
+.reply .mini{margin-top:15px;gap:14px;font-size:11px;line-height:16px;flex-wrap:wrap}
+.composer{position:relative;margin-top:auto;background:var(--sidebar);border:1px solid var(--field);border-radius:12px;padding:13px 14px 10px;box-shadow:0 3px 12px #0000000a}
+.composer .prompt-bar{margin-top:18px}
+.composer .mini{font-size:12px;min-height:28px;padding:4px 6px;border-radius:4px;color:var(--body);gap:4px}
+.composer .send-split{--foreground:var(--canvas)}
+.prompt-input{
+ display:block;width:100%;min-width:0;padding:0;border:0;background:transparent;color:var(--text);
+ font:inherit;letter-spacing:inherit;caret-color:var(--blue);field-sizing:content;resize:none;
+ min-height:1lh;max-height:min(7lh,30dvh);overflow-y:auto;overflow-wrap:anywhere;scrollbar-width:thin
+}
+.prompt-input:focus-visible{outline:none}
+.composer:has(.prompt-input:focus-visible){border-color:var(--blue)}
+.composer .popup{top:auto;bottom:calc(100% + 8px);left:0;right:auto;width:195px;white-space:normal}
+.composer .pop{line-height:18px;font-size:12px}
+.composer .popup .label{padding:1px 9px}
+@container prompt (width < 410px){
+ .composer .prompt-bar{margin-top:10px}
+ .composer .pop{position:static}
+ .composer .popup{left:auto;right:0;max-width:100cqw}
+}
+.veil{display:none;position:absolute;inset:40px 0 0;place-items:center;padding:18px;background:#03070d99;z-index:5}
+body:has(#locations:target) .veil{display:grid}
+body:has(#locations:target) .workspace{interactivity:inert;pointer-events:none;user-select:none}
+body:has(#locations:target) .instructions .popup{display:none}
+:root:has(.theme[open]) .veil{background:#1b2b4247}
+.modal{width:min(480px,100%);max-height:100%;overflow:auto;border-radius:11px;background:var(--float);border:1px solid var(--edge);box-shadow:0 16px 55px #0004,0 4px 12px #0002}
+.modal-body{padding:17px 22px 12px}
+.modal h2{font-size:15px;line-height:21px;letter-spacing:-.01em}
+.modal p{color:var(--body);margin:5px 24px 18px 0;line-height:18px}
+.modal .between{flex-wrap:nowrap}
+.modal .tool{flex:none}
+.folders{margin-top:8px}
+.location{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;min-height:48px;border-top:1px solid var(--line);padding:6px 0}
+.location .line{gap:2px}
+.location>svg{color:var(--muted)}
+.modal-footer{display:flex;justify-content:flex-end;padding:12px 22px;border-top:1px solid var(--line);background:var(--sidebar)}
+.done{background:var(--blue);color:var(--canvas);font-weight:600;border-radius:5px;min-width:72px;text-align:center;padding:6px 14px}
+.veil-note{display:none;margin:14px auto 0;max-width:62ch;text-align:center;color:var(--muted)}
+body:has(#locations:target) .veil-note{display:block}
+@media(max-width:900px){
+ .modes a{padding-inline:9px}
+ .study{width:calc(100% - 24px);margin:16px auto}
+ .panel{grid-template-columns:172px minmax(0,1fr)}
+ .workspace{min-height:590px;grid-template-columns:42px minmax(0,1fr)}
+ .page{padding:22px 20px}
+ .board .line span{display:none}
+}
+@media(max-width:760px){
+ .compact-search{display:block;margin-left:auto}
+ .compact-search summary{display:grid;place-items:center;width:28px;height:28px;border-radius:5px;color:var(--muted)}
+ .compact-search[open] summary{background:var(--tint);color:var(--blue)}
+ .shell:not(:has(.compact-search[open])) .collapsed-query{display:inline}
+ .title:not(:has(.compact-search[open])) .toolbar-search{display:none}
+ .toolbar-search{top:100%;width:calc(100% - 20px);margin-top:5px;z-index:4}
+ .toolbar-search .filter-sheet{width:min(320px,100%)}
+ .title:has(.compact-search[open]){margin-bottom:38px}
+ body:has(#locations:target) :is(.compact-search,.toolbar-search){display:none}
+ body:has(#locations:target) .title{margin-bottom:0}
+ .record{grid-template-columns:auto 1fr;gap:3px 12px}
+ .record>span:last-child{grid-column:1/-1}
+ .board{grid-template-columns:1fr auto}.modes{grid-row:2;grid-column:1/-1;justify-self:start;flex-wrap:wrap}
+ .modes a{padding:4px 9px}.panel{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+ aside{border:0;border-bottom:1px solid var(--line);padding:7px 10px}
+ aside h2,.menu .optional,.chat aside,.settings aside{display:none}
+ .menu{display:flex;flex-wrap:wrap}.option{padding:5px 8px}.option svg{width:14px;height:14px}
+ .page{padding:18px 16px}.workspace{min-height:0}
+ .heading{margin-bottom:14px}.reader{width:calc(100% - 32px);margin-top:22px}
+ .chatmain,.settings .page{grid-row:1/-1}
+ .chatmain>.between{padding:9px 16px}.reader .user{max-width:93%}
+ .setting{grid-template-columns:1fr;gap:6px}
+}
+@media(max-width:480px){
+ .study{width:calc(100% - 16px)}.rail{display:none}.workspace{grid-template-columns:1fr}
+ .ico{display:none}.row{grid-template-columns:minmax(0,1fr) auto;gap:6px}
+ .row .line{gap:5px}.page{padding:16px}
+ .hint{gap:6px}.hint .line{gap:8px}.reply .mini{gap:8px}
+ .veil{padding:8px}.modal-body{padding:12px}.location{gap:6px}.location>svg{display:none}.location{grid-template-columns:1fr auto}
+ .modes a{padding:4px 6px}
+ .option{gap:5px}.board .line{gap:4px}
+}
+</style>
+<link rel="stylesheet" href="send.css">
+<body>
+<span id="chat" class="target chat-state"></span><span id="sources" class="target"></span><span id="instructions" class="target"></span><span id="settings" class="target"></span><span id="locations" class="target"></span>
+<span id="offer" class="target chat-state compact-chat"></span><span id="later" class="target chat-state compact-chat"></span>
+<span id="compact-decision" class="target chat-state compact-chat"></span><span id="compact-template" class="target chat-state compact-chat"></span>
+<span id="compact-comparison" class="target chat-state compact-chat"></span><span id="compact-sent-file" class="target chat-state compact-chat"></span>
+<span id="compact-script" class="target chat-state compact-chat"></span><span id="compact-website" class="target chat-state compact-chat"></span>
+<span id="decision" class="target chat-state reading"></span><span id="template" class="target chat-state reading"></span><span id="comparison" class="target chat-state reading"></span>
+<span id="sent-file" class="target chat-state reading"></span><span id="script" class="target chat-state reading"></span><span id="website" class="target chat-state reading"></span>
+<span id="logs" class="target"></span><span id="audit" class="target"></span>
+<svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></symbol>
+  <symbol id="minus" viewBox="0 0 24 24"><path d="M4 12h16"/></symbol>
+  <symbol id="max" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1"/></symbol>
+  <symbol id="panel-icon" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M14 4v16"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M3 10V3h7M3 3l7 7m4 4 7 7m-7 0h7v-7"/></symbol>
+  <symbol id="collapse" viewBox="0 0 24 24"><path d="m3 3 7 7m0-6v6H4m17 11-7-7m0 6v-6h6"/></symbol>
+  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></symbol>
+  <symbol id="table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M10 9v11"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+  <symbol id="msg" viewBox="0 0 24 24"><path d="M21 11.5a9 9 0 0 1-12.7 8.2L3 21l1.3-5.1A9 9 0 1 1 21 11.5Z"/><path d="M8 10h8m-8 4h5"/></symbol>
+  <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1.5"/><path d="m17 2 5 5-5 5-5-5z"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="13" y="14" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><path d="m9.5 2 5 0 .6 2.6 2 .9 2.4-1.2 2.4 4.1-2 1.9v3.4l2 1.9-2.4 4.1-2.4-1.2-2 .9-.6 2.6h-5l-.6-2.6-2-.9-2.4 1.2-2.4-4.1 2-1.9v-3.4l-2-1.9 2.4-4.1 2.4 1.2 2-.9z"/><circle cx="12" cy="12" r="3.4"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5Z M8 12l3 3 5-6"/></symbol>
+  <symbol id="doc" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H5V3Z M14 3v5h5M9 12h6M9 16h4"/></symbol>
+  <symbol id="library" viewBox="0 0 24 24"><path d="M4 4v16M9 4v16m5-15 5-1 3 15-5 1z"/></symbol>
+  <symbol id="plug" viewBox="0 0 24 24"><path d="M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0Zm7 10v4"/></symbol>
+  <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></symbol>
+  <symbol id="terminal" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m7 0h4"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+  <symbol id="filter" viewBox="0 0 24 24"><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+  <symbol id="clip" viewBox="0 0 24 24"><path d="m7 13 9-9a4 4 0 0 1 5 6L11 20a6 6 0 0 1-8-9l9-9m5 6-9 9a2 2 0 0 1-2-3l8-8"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><path d="M4 12h.1m7.9 0h.1m7.9 0h.1" stroke-width="3.3"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M2 18V6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 10h20"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="ok" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10" stroke-width="2"/></symbol>
+  <symbol id="warn" viewBox="0 0 24 24"><path d="M3.5 20a1 1 0 0 1-1-1.5L11 3.8a1.2 1.2 0 0 1 2 0l8.5 14.7a1 1 0 0 1-1 1.5ZM12 9v4m0 3v.1"/></symbol>
+  <symbol id="reload" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/></symbol>
+  <symbol id="pencil" viewBox="0 0 24 24"><path d="m4 15 12-12 5 5-12 12-6 1ZM13 6l5 5"/></symbol>
+  <symbol id="remove" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/></symbol>
+  <symbol id="volume" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6"/></symbol>
+  <symbol id="send" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+  <symbol id="display" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-4 0h8"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q6 5 12 5t10 7q-4 7-10 7T2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+</svg>
+<main class="study">
+  <div class="board">
+    <div class="line"><b>Visual study</b><span>100% text size</span></div>
+    <nav class="modes" aria-label="Preview different screens"><a class="chatlink" href="#chat">Chat</a><a class="custom" href="#sources">Customizations</a><a class="settingslink" href="#settings">Settings</a><a class="logs-link" href="#logs">Logs</a><a class="audit-link" href="#audit">Audit</a><a class="modal-link" href="#locations">Modal</a></nav>
+    <details class="theme"><summary><svg><use href="#sun"/></svg><span class="light">Light theme</span><span class="dark">Dark theme</span></summary></details>
+  </div>
+  <nav class="artifact-examples" aria-label="Conversation result examples">
+    <label class="narrow-control"><input id="narrow-preview" type="checkbox">Narrow preview</label>
+    <label class="split-example project-split"><input id="project-wide" type="checkbox">Wider document</label>
+    <label class="split-example release-split"><input id="release-wide" type="checkbox">Wider document</label>
+    <a href="#offer">Compact · Spoken offer</a><a href="#later">Link only</a>
+    <a href="#chat">Conversation</a><a href="#decision">Session files</a><a href="#script">Script</a><a href="#website">Web page</a>
+    <input class="layout-state" type="checkbox" id="release-chat" aria-label="Switch between Project notes and Release checklist">
+    <label for="release-chat"><span class="to-release">Switch to Release checklist · 1 item</span><span class="back-to-project">Switch to Project notes · 6 items</span></label>
+  </nav>
+  <div class="shell project-demo">
+    <div class="title"><div class="line"><img class="brand" alt="" src="../Branding/Kora.Mark.Primary.svg">Kora</div>
+      <details class="compact-search"><summary aria-label="Toggle search"><svg><use href="#search"/></svg></summary></details>
+      <div class="toolbar-search">
+        <svg><use href="#search"/></svg>
+        <span class="prompt source-prompt">Search knowledge sources</span>
+        <span class="prompt instruction-prompt">Search instructions</span>
+        <span class="prompt settings-prompt">Search settings</span>
+        <span class="prompt chat-prompt">Search conversations</span>
+        <button class="session-search" popovertarget="session-list" aria-label="Search conversations"></button>
+        <span class="audit-only">Search audit</span>
+        <span class="log-only search-scope">Logs</span>
+        <span class="log-only query">microphone</span>
+        <span class="log-only tool" title="Clear search text"><svg><use href="#x"/></svg></span>
+        <details class="filters">
+          <summary aria-label="Show search filters" title="Filters"><svg><use href="#filter"/></svg><span class="log-only badge">2</span></summary>
+          <div class="filter-sheet">
+            <div class="between"><h2>Filter <span class="log-only">logs</span><span class="audit-only">audit</span></h2><span class="blue">Reset filters</span></div>
+            <div class="filter-field">Scope <span class="choice">All activity <svg><use href="#down"/></svg></span></div>
+            <div class="filter-field">When <span class="choice">Last 24 hours <svg><use href="#down"/></svg></span></div>
+            <div class="filter-field">
+              <span class="log-only">Minimum level</span><span class="audit-only">Result</span>
+              <span class="choice"><span class="log-only">Warning</span><span class="audit-only">Any result</span><svg><use href="#down"/></svg></span>
+            </div>
+            <div class="foot">Changes update the results automatically.</div>
+          </div>
+        </details>
+      </div>
+      <div class="line windows">
+      <label class="release-switch" title="Toggle document panel">
+        <input class="layout-state" type="checkbox" id="release-panel" aria-label="Document panel, 1 item in Release checklist">
+        <svg><use href="#panel-icon"/></svg><span class="count">1</span>
+      </label>
+      <a class="chat-panel-switch show-documents" href="#decision" title="Show files and pages in this chat" aria-label="Show document panel, 6 items in Project notes"><svg><use href="#panel-icon"/></svg><span class="count">6</span></a>
+      <a class="chat-panel-switch hide-documents" href="#chat" title="Hide document panel" aria-label="Hide document panel, 6 items in Project notes"><svg><use href="#panel-icon"/></svg><span class="count">6</span></a>
+      <a class="chat-mode" href="#later" title="Collapse to Chat" aria-label="Collapse to Chat"><svg><use href="#collapse"/></svg></a>
+      <a class="chat-mode" href="#compact-decision" title="Collapse to Chat" aria-label="Collapse to Chat"><svg><use href="#collapse"/></svg></a>
+      <a class="chat-mode" href="#compact-template" title="Collapse to Chat" aria-label="Collapse to Chat"><svg><use href="#collapse"/></svg></a>
+      <a class="chat-mode" href="#compact-comparison" title="Collapse to Chat" aria-label="Collapse to Chat"><svg><use href="#collapse"/></svg></a>
+      <a class="chat-mode" href="#compact-sent-file" title="Collapse to Chat" aria-label="Collapse to Chat"><svg><use href="#collapse"/></svg></a>
+      <a class="chat-mode" href="#compact-script" title="Collapse to Chat" aria-label="Collapse to Chat"><svg><use href="#collapse"/></svg></a>
+      <a class="chat-mode" href="#compact-website" title="Collapse to Chat" aria-label="Collapse to Chat"><svg><use href="#collapse"/></svg></a>
+      <a class="chat-mode" href="#chat" title="Open the workbench" aria-label="Open the workbench"><svg><use href="#expand"/></svg></a>
+      <a class="chat-mode" href="#decision" title="Open the workbench" aria-label="Open the workbench"><svg><use href="#expand"/></svg></a>
+      <a class="chat-mode" href="#template" title="Open the workbench" aria-label="Open the workbench"><svg><use href="#expand"/></svg></a>
+      <a class="chat-mode" href="#comparison" title="Open the workbench" aria-label="Open the workbench"><svg><use href="#expand"/></svg></a>
+      <a class="chat-mode" href="#sent-file" title="Open the workbench" aria-label="Open the workbench"><svg><use href="#expand"/></svg></a>
+      <a class="chat-mode" href="#script" title="Open the workbench" aria-label="Open the workbench"><svg><use href="#expand"/></svg></a>
+      <a class="chat-mode" href="#website" title="Open the workbench" aria-label="Open the workbench"><svg><use href="#expand"/></svg></a>
+      <svg><use href="#minus"/></svg><svg><use href="#max"/></svg><svg><use href="#x"/></svg>
+    </div></div>
+    <div class="workspace">
+      <nav class="rail" aria-label="Workspace">
+        <a href="#chat" class="chatlink" aria-label="Chat"><svg><use href="#msg"/></svg></a>
+        <button class="sessions-rail" popovertarget="session-list" aria-label="Show conversations"><svg><use href="#msg"/></svg></button>
+        <span aria-label="Automations"><svg><use href="#clock"/></svg></span>
+        <a href="#sources" class="custom" aria-label="Customizations"><svg><use href="#grid"/></svg></a>
+        <span aria-label="Permissions"><svg><use href="#shield"/></svg></span>
+        <a href="#audit" class="audit-link" aria-label="Audit"><svg><use href="#doc"/></svg></a>
+        <a href="#logs" class="logs-link" aria-label="Logs"><svg><use href="#terminal"/></svg></a>
+        <a href="#settings" class="bottom settingslink" aria-label="Settings"><svg><use href="#gear"/></svg></a>
+      </nav>
+      <div class="panel sources">
+        <aside>
+          <h2>Customizations</h2>
+          <div class="menu">
+            <a class="option" href="#instructions"><svg><use href="#doc"/></svg>Instructions</a>
+            <a class="option optional" href="documents.html"><svg><use href="#grid"/></svg>Skills</a>
+            <div class="option optional"><svg><use href="#person"/></svg>Agents</div>
+            <div class="option optional"><svg><use href="#plug"/></svg>MCP servers</div>
+            <div class="option optional"><svg><use href="#terminal"/></svg>Prompts</div>
+            <a class="option active" href="#sources"><svg><use href="#library"/></svg>Knowledge sources</a>
+          </div>
+        </aside>
+        <div class="page">
+          <div class="between heading"><h1>Knowledge sources</h1><span class="action"><svg><use href="#plus"/></svg>Add folder</span></div>
+          <div class="between"><div class="label plus"><svg><use href="#down"/></svg>My sources <span class="count">4</span></div><div class="mini"><svg><use href="#reload"/></svg>Refresh</div></div>
+          <div class="rows">
+            <div class="row">
+              <div class="ico"><svg><use href="#folder"/></svg></div>
+              <div><div class="name">Engineering handbook</div><div class="meta">D:\Work\Engineering\Handbook</div><div class="state"><span class="green"><svg><use href="#ok"/></svg>Up to date</span><span class="dot">24 files</span><span class="dot">3 minutes ago</span></div></div>
+              <div class="line"><details class="pop"><summary class="tool" aria-label="Example source actions"><svg><use href="#more"/></svg></summary><div class="popup"><div class="small-menu"><svg><use href="#folder"/></svg>Open source</div><div class="small-menu"><svg><use href="#reload"/></svg>Refresh copy</div><div class="sep"></div><div class="small-menu">Remove source…</div></div></details><span class="toggle" aria-label="On"></span></div>
+            </div>
+            <div class="row">
+              <div class="ico"><svg><use href="#folder"/></svg></div>
+              <div><div class="name">Architecture decisions</div><div class="meta">D:\Work\Architecture\Decisions</div><div class="state"><span class="blue">Updating copy</span><span class="dot">10 of 16 files</span></div><div class="stripe"></div></div>
+              <div class="line"><span class="tool"><svg><use href="#more"/></svg></span><span class="toggle" aria-label="On"></span></div>
+            </div>
+            <div class="row">
+              <div class="ico"><svg><use href="#folder"/></svg></div>
+              <div><div class="name">Project notes</div><div class="meta">D:\Work\Projects\Notes</div><div class="state"><span class="amber"><svg><use href="#warn"/></svg>Folder not found</span><span class="dot">Reconnect the drive, then refresh the copy.</span></div></div>
+              <div class="line"><span class="tool"><svg><use href="#more"/></svg></span><span class="toggle off" aria-label="Off"></span></div>
+            </div>
+            <div class="row">
+              <div class="ico"><svg><use href="#folder"/></svg></div>
+              <div><div class="name">Personal reference</div><div class="meta">D:\Personal\Reference</div><div class="state"><span>Off</span><span class="dot">12 files</span></div></div>
+              <div class="line"><span class="tool"><svg><use href="#more"/></svg></span><span class="toggle off" aria-label="Off"></span></div>
+            </div>
+          </div>
+          <div class="foot between"><span>4 sources &nbsp; · &nbsp; 2 on</span><span class="line"><svg><use href="#shield"/></svg>Copies stay on this device</span></div>
+        </div>
+      </div>
+      <div class="panel instructions">
+        <aside>
+          <h2>Customizations</h2>
+          <div class="menu">
+            <a class="option active" href="#instructions"><svg><use href="#doc"/></svg>Instructions</a>
+            <a class="option optional" href="documents.html"><svg><use href="#grid"/></svg>Skills</a>
+            <div class="option optional"><svg><use href="#person"/></svg>Agents</div>
+            <div class="option optional"><svg><use href="#plug"/></svg>MCP servers</div>
+            <div class="option optional"><svg><use href="#terminal"/></svg>Prompts</div>
+            <a class="option" href="#sources"><svg><use href="#library"/></svg>Knowledge sources</a>
+          </div>
+        </aside>
+        <div class="page">
+          <div class="between heading"><h1>Instructions</h1><a href="#locations" class="action"><svg><use href="#folder"/></svg>Locations</a></div>
+          <div class="between group"><div class="label plus"><svg><use href="#down"/></svg>Built-in <span class="count">1</span></div></div>
+          <div class="row slim"><div>Keep secrets out of scripts and definitions</div><span class="meta">Required</span></div>
+          <div class="between group"><div class="label plus"><svg><use href="#down"/></svg>Kora <span class="count">1</span></div><span class="tool"><svg><use href="#plus"/></svg></span></div>
+          <div class="row slim"><div>My writing preferences</div><span class="toggle" aria-label="On"></span></div>
+          <div class="between group"><div class="label plus"><svg><use href="#down"/></svg>User <span class="count">3</span></div>
+            <details class="pop"><summary class="tool" aria-label="Example add menu"><svg><use href="#plus"/></svg></summary>
+              <div class="popup"><div class="small-menu"><svg><use href="#doc"/></svg>New instruction…</div><div class="sep"></div><div class="small-menu"><svg><use href="#folder"/></svg>Add folder…</div></div>
+            </details>
+          </div>
+          <div class="row slim">C# development<span class="toggle" aria-label="On"></span></div>
+          <div class="row slim">Code review conventions<span class="toggle" aria-label="On"></span></div>
+          <div class="row slim">Documentation standards<span class="toggle off" aria-label="Off"></span></div>
+        </div>
+      </div>
+      <div class="panel chat">
+        <aside id="session-list" popover="auto" aria-label="Conversations">
+          <div class="between"><h2>Conversations</h2><div class="tools">
+            <a class="tool" href="conversations.html#new" title="New conversation" aria-label="New conversation"><svg><use href="#plus"/></svg></a>
+            <button class="tool dismiss-list" popovertarget="session-list" popovertargetaction="hide" aria-label="Close conversations"><svg><use href="#x"/></svg></button>
+          </div></div>
+          <div class="waiting-heading">Needs attention · 2</div>
+          <label class="attention-filter"><input type="checkbox">Needs attention <span class="count">2</span></label>
+          <details open>
+            <summary class="label"><svg><use href="#down"/></svg>Active</summary>
+            <div class="regular-sessions">
+              <div class="convo active project-only">Project notes</div>
+              <label class="convo release-only" for="release-chat">Project notes</label>
+              <label class="convo project-only" for="release-chat">Release checklist</label>
+              <div class="convo active release-only">Release checklist</div>
+            </div>
+            <div class="convo"><div>Accessibility review<div class="session-state amber"><svg><use href="#msg"/></svg>Needs an answer</div></div></div>
+            <div class="convo"><div>Reading list<div class="session-state amber"><svg><use href="#shield"/></svg>Needs permission</div></div></div>
+            <div class="convo regular-sessions"><div>Weekly update<div class="session-state blue"><span class="progress-ring" aria-hidden="true"></span>Working</div></div></div>
+          </details>
+          <details class="regular-sessions">
+            <summary class="label"><svg><use href="#down"/></svg>Done</summary>
+            <div class="convo">Planning a workshop</div><div class="convo">Team conventions</div><div class="convo">Local model options</div>
+          </details>
+        </aside>
+        <div class="chatmain">
+          <div class="between conversation-head">
+            <h2 class="docked-title"><span class="project-only">Project notes</span><span class="release-only">Release checklist</span></h2>
+            <button class="session-name" popovertarget="session-list" title="Switch conversation">
+              <span class="project-only">Project notes</span><span class="release-only">Release checklist</span><svg><use href="#down"/></svg>
+            </button>
+            <div class="session-signals">
+              <span class="blue" aria-label="One other conversation is working" title="One conversation working"><span class="progress-ring"></span>1</span>
+              <button class="waiting-trigger" popovertarget="session-list" title="Show conversations needing attention">2 waiting</button>
+            </div>
+            <div class="tools local-actions"><span class="tool"><svg><use href="#search"/></svg></span><span class="tool"><svg><use href="#more"/></svg></span></div>
+          </div>
+          <div class="reader">
+            <div class="release-only">
+              <div class="message-list">
+                <div class="user">Make a short checklist for the release.</div>
+                <time class="clock" datetime="11:02">11:02 am</time>
+                <div class="reply">
+                  <p>Check the installer and release notes together, then verify the published download.</p>
+                  <label class="artifact-link" for="release-panel"><svg><use href="#doc"/></svg>Release checklist <small>Markdown</small></label>
+                  <div class="meta">Answered by the on-device model; check important facts.</div>
+                </div>
+              </div>
+            </div>
+            <div class="message-scroll project-only"><div class="message-list">
+            <div class="user earlier-prompt">Use these notes to make a decision log template and a script to format the titles.
+              <div class="artifacts">
+                <a class="artifact-link" href="#sent-file"><svg><use href="#clip"/></svg>Meeting notes.txt</a>
+                <a class="artifact-link" href="#website"><svg><use href="#globe"/></svg>Atlas search guide</a>
+              </div>
+            </div>
+            <time class="clock earlier-time" datetime="10:35">10:35 am</time>
+            <div class="reply earlier">
+              <p>Use the same four fields for each decision so you can find it later.</p>
+              <div class="artifacts">
+                <a class="artifact-link" href="#template" aria-label="Open Decision log template, Markdown, from Project notes"><svg><use href="#doc"/></svg>Decision log template <small>Markdown</small></a>
+                <a class="artifact-link" href="#script"><svg><use href="#terminal"/></svg>Format titles <small>TypeScript</small></a>
+              </div>
+              <div class="meta">Answered by the on-device model; check important facts.</div>
+            </div>
+            <div class="user">Write up our decision to keep search in the sidebar.</div>
+            <time class="clock" datetime="10:41">10:41 am</time>
+            <div class="reply">
+              <p>Keep search in the sidebar so people can check other notes without losing their place.</p>
+              <div class="artifacts">
+                <a class="artifact-link" href="#comparison" aria-label="Open Search options, CSV, from Project notes"><svg><use href="#table"/></svg>Search options <small>CSV</small></a>
+                <a class="artifact-link" href="#decision" aria-label="Open Sidebar search decision, Markdown, from Project notes"><svg><use href="#doc"/></svg>Sidebar search decision <small>Markdown</small></a>
+              </div>
+              <div class="mini"><svg><use href="#copy"/></svg><svg><use href="#volume"/></svg><svg><use href="#more"/></svg><span>Answered by the on-device model; check important facts.</span></div>
+              <div class="offer">
+                <div class="line"><svg aria-label="Spoken offer"><use href="#volume"/></svg>Would you like to see the details?</div>
+                <a href="#decision" aria-label="Yes, open Sidebar search decision">Yes</a><a href="#later">Not now</a>
+              </div>
+            </div>
+            </div></div>
+            <div class="composer">
+              <textarea class="prompt-input project-only" rows="1" aria-label="Message to Project notes" placeholder="Message Kora" autocomplete="off">Add a note about keyboard navigation.</textarea>
+              <textarea class="prompt-input release-only" rows="1" aria-label="Message to Release checklist" placeholder="Message Kora" autocomplete="off">Add the rollback steps.</textarea>
+              <div class="prompt-bar">
+                <div class="prompt-add">
+                  <a class="tool" href="composer.html#add" aria-label="Tools and commands"><svg><use href="#plus"/></svg></a>
+                  <a class="tool" href="composer.html#attachments" aria-label="Attachments"><svg><use href="#clip"/></svg></a>
+                </div>
+                <div class="prompt-choices">
+                  <a class="mini" href="composer.html#permissions"><svg><use href="#shield"/></svg>Review all <svg><use href="#down"/></svg></a>
+                  <details class="pop"><summary class="mini" title="Ollama · qwen3:4b · On this device"><svg class="blue"><use href="#display"/></svg><span class="model">Ollama · qwen3:4b</span><svg><use href="#down"/></svg></summary>
+                    <div class="popup"><div class="label">Answer with</div><div class="small-menu"><svg><use href="#ok"/></svg>On-device model</div><div class="small-menu">Claude</div></div>
+                  </details>
+                </div>
+                <div class="prompt-actions">
+                  <a class="tool" href="composer.html#preview" title="Preview Markdown example" aria-label="Preview Markdown example"><svg><use href="#eye"/></svg></a>
+                  <span class="tool" title="Hold to talk"><svg><use href="#mic"/></svg></span>
+                  <div class="send-split">
+                    <div class="send-main" aria-label="Send message" title="Send message"><svg><use href="#send"/></svg></div>
+                    <details><summary aria-label="Send options" title="Send options"></summary>
+                      <div class="send-menu">
+                        <div class="send-choice steer">Steer with message<small>Guide the answer already in progress.</small></div>
+                        <div class="send-choice enqueue">Queue message<small>Wait for the current answer and earlier messages.</small></div>
+                        <div class="send-choice">Stop and send<small>Stop this answer and send your message next.</small></div>
+                      </div>
+                    </details>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <section class="chat-document release-document" aria-label="Release checklist documents">
+          <div class="document-head">
+            <nav class="doc-strip" aria-label="Session documents"><span class="doc-tab line"><svg><use href="#doc"/></svg>Release checklist</span></nav>
+            <label class="file-toggle" title="Toggle file browser"><input type="checkbox" aria-label="File browser for Release checklist"><svg><use href="#folder"/></svg></label>
+          </div>
+          <div class="artifact-body">
+            <nav class="session-files" aria-label="Files and pages for Release checklist">
+              <h3>In this chat</h3>
+              <details open>
+                <summary><svg><use href="#down"/></svg>Generated <span class="count">1</span></summary>
+                <span class="file-choice"><svg><use href="#doc"/></svg>Release checklist.md</span>
+              </details>
+            </nav>
+            <article>
+              <div class="meta">Release checklist · Answer to the 11:02 am message</div>
+              <h2>Release checklist</h2>
+              <h3>Before publishing</h3><p>Test a fresh installation and an upgrade. Compare the version in the installer with the release notes.</p>
+              <h3>After publishing</h3><p>Open the public download page and verify that the link points to the intended version.</p>
+              <p class="meta">Answered by the on-device model; check important facts.</p>
+            </article>
+          </div>
+          <footer class="small between"><span>Read-only · Release checklist</span><label class="return-chat" for="release-panel">Back to conversation</label></footer>
+        </section>
+        <section class="chat-document project-only" aria-label="Project notes documents">
+          <div class="document-head">
+          <nav class="doc-strip" aria-label="Session documents">
+            <a class="doc-tab line" href="#decision"><svg><use href="#doc"/></svg>Sidebar search decision</a>
+            <a class="doc-tab line table-tab" href="#comparison"><svg><use href="#table"/></svg>Search options</a>
+            <a class="doc-tab artifact-view sent-file" href="#sent-file"><svg><use href="#clip"/></svg> Meeting notes</a>
+            <a class="doc-tab artifact-view template" href="#template"><svg><use href="#doc"/></svg> Decision log template</a>
+            <a class="doc-tab artifact-view script" href="#script"><svg><use href="#terminal"/></svg> Format titles</a>
+            <a class="doc-tab artifact-view website" href="#website"><svg><use href="#globe"/></svg> Atlas search guide</a>
+          </nav>
+          <label class="file-toggle" title="Toggle file browser"><input type="checkbox" checked aria-label="File browser for Project notes"><svg><use href="#folder"/></svg></label>
+          </div>
+          <div class="artifact-body">
+          <nav class="session-files" aria-label="Files and pages for Project notes">
+            <h3>In this chat</h3>
+            <details open>
+              <summary><svg><use href="#down"/></svg>Sent files <span class="count">1</span></summary>
+              <a class="file-choice" href="#sent-file"><svg><use href="#clip"/></svg>Meeting notes.txt</a>
+            </details>
+            <details open>
+              <summary><svg><use href="#down"/></svg>Generated <span class="count">4</span></summary>
+              <a class="file-choice" href="#comparison"><svg class="data-icon"><use href="#table"/></svg>Search options.csv</a>
+              <a class="file-choice" href="#decision"><svg><use href="#doc"/></svg>Sidebar search decision.md</a>
+              <a class="file-choice" href="#template"><svg><use href="#doc"/></svg>Decision log template.md</a>
+              <a class="file-choice" href="#script"><svg class="code-icon"><use href="#terminal"/></svg>Format titles.ts</a>
+            </details>
+            <details open>
+              <summary><svg><use href="#down"/></svg>Web pages <span class="count">1</span></summary>
+              <a class="file-choice" href="#website"><svg class="web-icon"><use href="#globe"/></svg><span>Atlas search guide<small>atlas.example</small></span></a>
+            </details>
+          </nav>
+          <article class="artifact-view sent-file">
+            <div class="meta">Project notes · Sent at 10:35 am · Saved copy</div>
+            <h2>Meeting notes</h2>
+            <p>12 December 2026 · Design meeting</p>
+            <h3>Finding a note</h3>
+            <p>People often check a name or date while writing. Search should not hide the note they’re working on.</p>
+            <h3>Decision</h3>
+            <p>Keep search in the sidebar. Compare this with a separate page and a floating search box. Reconsider if people start comparing multiple results at once.</p>
+          </article>
+          <article class="artifact-view script">
+            <div class="meta">Project notes · Generated for the 10:35 am message</div>
+            <h2>Format titles.ts</h2>
+            <p class="meta">TypeScript · Read-only source · Not run</p>
+            <pre><span class="blue">function</span> formatTitle(
+  date: <span class="green">string</span>,
+  decision: <span class="green">string</span>
+) {
+  <span class="blue">return</span> <span class="amber">`${date} · ${decision.trim()}`</span>;
+}</pre>
+            <p class="meta">Generated by the on-device model; check important facts.</p>
+          </article>
+          <article class="artifact-view website">
+            <div class="line web-address"><svg><use href="#globe"/></svg>https://atlas.example/guide/search <span class="meta">Offline example</span></div>
+            <div class="web-sample">
+              <div class="site-name"><svg><use href="#library"/></svg>Atlas · Help</div>
+              <h2>Search your notebooks</h2>
+              <p>Open the sidebar and type a few words into the search box. Choose a result to see the matching text.</p>
+              <h3>Keep your place</h3>
+              <p>Press <kbd>Esc</kbd> to return to the note you were editing.</p>
+            </div>
+          </article>
+          <article class="artifact-view comparison">
+            <div class="meta">Project notes · Answer to the 10:41 am message</div>
+            <h2>Search options</h2>
+            <table>
+              <thead><tr><th>Location</th><th>Benefit</th><th>Trade-off</th></tr></thead>
+              <tbody>
+                <tr><td>Sidebar</td><td>Keep writing while searching</td><td>Shorter excerpts</td></tr>
+                <tr><td>Separate page</td><td>Compare longer excerpts</td><td>Leave the open note</td></tr>
+                <tr><td>Floating box</td><td>Search near the cursor</td><td>May cover the note</td></tr>
+              </tbody>
+            </table>
+            <p class="meta">Answered by the on-device model; check important facts.</p>
+          </article>
+          <article class="artifact-view decision">
+            <div class="meta">Project notes · Answer to the 10:41 am message</div>
+            <h2>Keep search in the sidebar</h2>
+            <p>12 December 2026 · Design meeting</p>
+            <h3>Decision</h3>
+            <p>Keep search above the notebook list. Show matches in the sidebar so the open note stays visible.</p>
+            <h3>Reason</h3>
+            <p>Readers often check a date or a name in another note while writing. They need to see the search results without losing their place.</p>
+            <h3>Alternatives considered</h3>
+            <p>A separate search page would have room for longer excerpts, but it would hide the note being edited. A floating search box could cover the text the reader needs to compare.</p>
+            <h3>How to test it</h3>
+            <p>Ask someone to verify a date in a second notebook while drafting a note. Check whether they can return to the same line without scrolling or reopening the draft.</p>
+            <h3>Revisit when</h3>
+            <p>Review this choice if people need to compare several results side by side.</p>
+            <p class="meta">Answered by the on-device model; check important facts.</p>
+          </article>
+          <article class="artifact-view template">
+            <div class="meta">Project notes · Answer to the 10:35 am message</div>
+            <h2>Decision log template</h2>
+            <h3>Decision</h3><p>What did the group agree to? Give the entry a searchable title.</p>
+            <h3>Reason</h3><p>What mattered most? Note the alternatives and their trade-offs.</p>
+            <h3>How to test it</h3><p>Describe one situation where the choice should help and how to check it.</p>
+            <h3>Revisit when</h3><p>What new evidence would change the decision?</p>
+            <p class="meta">Answered by the on-device model; check important facts.</p>
+          </article>
+          </div>
+          <footer class="small between"><span>Read-only · Project notes</span><a class="return-chat" href="#chat">Back to conversation</a></footer>
+        </section>
+      </div>
+      <div class="panel settings">
+        <aside>
+          <h2>Settings</h2>
+          <div class="menu">
+            <div class="option active"><svg><use href="#display"/></svg>Appearance</div>
+            <div class="option"><svg><use href="#mic"/></svg>Speech and audio</div>
+            <div class="option"><svg><use href="#msg"/></svg>Conversations</div>
+            <div class="option"><svg><use href="#shield"/></svg>Privacy</div>
+          </div>
+        </aside>
+        <div class="page">
+          <div class="between heading"><h1>Appearance</h1></div>
+          <div class="label group">Theme and reading</div>
+          <div class="settings-list">
+            <div class="setting"><div><div class="name">Application theme</div><div class="sub">Match Windows or choose a light or dark theme.</div></div><div class="line"><span class="choice">Use Windows setting <svg><use href="#down"/></svg></span><span class="tool"><svg><use href="#gear"/></svg></span></div></div>
+            <div class="setting"><div><div class="name">App text size</div><div class="sub">Change the size of text throughout Kora.</div></div><div class="line"><span class="choice">100% <svg><use href="#down"/></svg></span><span class="tool"><svg><use href="#gear"/></svg></span></div></div>
+            <div class="setting"><div><div class="name">Reduced motion</div><div class="sub">Use fewer animations.</div></div><div class="line"><span class="toggle off" aria-label="Off"></span><span class="tool"><svg><use href="#gear"/></svg></span></div></div>
+          </div>
+          <div class="label group">Chat window</div>
+          <div class="settings-list">
+            <div class="setting"><div><div class="name">Visibility</div><div class="sub">Choose when the chat window hides.</div></div><div class="line"><span class="choice">Hide when idle <svg><use href="#down"/></svg></span><span class="tool"><svg><use href="#gear"/></svg></span></div></div>
+            <div class="setting"><div><div class="name">Hide after</div><div class="sub">How long to wait after activity stops.</div></div><div class="line"><span class="choice">30 seconds <svg><use href="#down"/></svg></span><span class="tool"><svg><use href="#gear"/></svg></span></div></div>
+            <div class="setting"><div><div class="name">Hide with Esc</div><div class="sub">Press Esc to hide the chat window.</div></div><div class="line"><span class="toggle" aria-label="On"></span><span class="tool"><svg><use href="#gear"/></svg></span></div></div>
+          </div>
+        </div>
+      </div>
+      <section class="page activity">
+        <div class="between">
+          <div>
+            <h1><span class="log-only">Logs</span><span class="audit-only">Audit</span></h1>
+            <div class="meta">
+              <span class="log-only">All activity · 3 records<span class="collapsed-query">&nbsp;· “microphone”</span></span>
+              <span class="audit-only">All activity · Last 24 hours · Any result · 4 records</span>
+            </div>
+          </div>
+          <span class="mini"><svg><use href="#reload"/></svg>Refresh</span>
+        </div>
+        <div class="log-only entries">
+          <div class="chips">
+            <span class="filter-chip">Last 24 hours <svg><use href="#x"/></svg></span>
+            <span class="filter-chip">Warning and above <svg><use href="#x"/></svg></span>
+            <span class="blue">Reset filters</span>
+          </div>
+          <div class="record"><time>9:08:36 pm</time><span class="amber">Warning</span><span>The selected microphone is disconnected.</span></div>
+          <div class="record"><time>8:52:14 pm</time><span class="error">Error</span><span>Could not start microphone capture.</span></div>
+          <div class="record"><time>7:12:42 pm</time><span class="amber">Warning</span><span>Microphone access is unavailable.</span></div>
+        </div>
+        <div class="audit-only entries">
+          <div class="record"><time>9:04:12 pm</time><span class="green">Succeeded</span><span>The new microphone selection was saved.</span></div>
+          <div class="record"><time>9:04:11 pm</time><span class="blue">Requested</span><span>A change to the selected microphone was requested.</span></div>
+          <div class="record"><time>8:41:06 pm</time><span class="amber">Denied</span><span>Access to the selected folder was denied.</span></div>
+          <div class="record"><time>8:41:03 pm</time><span class="blue">Requested</span><span>Access to the selected folder was requested.</span></div>
+        </div>
+      </section>
+    </div>
+    <div class="veil">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="location-title" aria-describedby="location-description">
+        <div class="modal-body">
+          <div class="between"><h2 id="location-title">Instruction locations</h2><a class="tool" href="#instructions" aria-label="Close locations"><svg><use href="#x"/></svg></a></div>
+          <p id="location-description">Kora looks for instructions in these folders. Removing a folder from this list doesn’t delete its files.</p>
+          <div class="between"><span class="label">Folders <span class="count">3</span></span><span class="mini blue"><svg><use href="#plus"/></svg>Add folder</span></div>
+          <div class="folders">
+            <div class="location"><svg><use href="#folder"/></svg><span>D:\Work\Team\Instructions</span><div class="line"><span class="tool" aria-label="Change folder"><svg><use href="#pencil"/></svg></span><span class="tool" aria-label="Remove from list"><svg><use href="#remove"/></svg></span></div></div>
+            <div class="location"><svg><use href="#folder"/></svg><span>D:\Projects\Engineering\Guidelines</span><div class="line"><span class="tool" aria-label="Change folder"><svg><use href="#pencil"/></svg></span><span class="tool" aria-label="Remove from list"><svg><use href="#remove"/></svg></span></div></div>
+            <div class="location"><svg><use href="#folder"/></svg><span>D:\Personal\Writing</span><div class="line"><span class="tool" aria-label="Change folder"><svg><use href="#pencil"/></svg></span><span class="tool" aria-label="Remove from list"><svg><use href="#remove"/></svg></span></div></div>
+          </div>
+        </div>
+        <div class="modal-footer"><a class="done" href="#instructions">Done</a></div>
+      </div>
+    </div>
+  </div>
+  <div class="hint"><div class="line"><span><b>12</b> Interface</span><span><b>13</b> Conversation</span><span><b>11</b> Metadata</span><span><b>16</b> Page title</span></div><span>Design concept · Sample content, not live controls</span></div>
+  <p class="veil-note">One short task, in place. Close with Done or × to return to Instructions.</p>
+</main>
+</body>
+</html>

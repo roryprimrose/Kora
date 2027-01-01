@@ -1,0 +1,133 @@
+.composer { container:prompt / inline-size; min-width:0 }
+.composer .prompt-bar {
+  display:grid;
+  grid-template-areas:"add choices actions";
+  grid-template-columns:auto minmax(0,1fr) auto;
+  gap:4px;
+  align-items:center;
+  font-size:12px;
+  line-height:18px;
+}
+.prompt-bar :is(.prompt-add,.prompt-choices,.prompt-actions) {
+  display:flex;
+  align-items:center;
+  flex-wrap:nowrap;
+  gap:4px;
+  min-width:0;
+}
+.prompt-add { grid-area:add }
+.prompt-choices { grid-area:choices }
+.prompt-actions { grid-area:actions; justify-self:end }
+.prompt-bar .prompt-choices>* { min-height:28px; white-space:nowrap }
+.prompt-bar .prompt-choices>:first-child { flex:none }
+.prompt-bar .prompt-choices .model {
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.prompt-bar .prompt-icon {
+  display:grid;
+  place-items:center;
+  width:28px;
+  height:28px;
+  border-radius:5px;
+  color:var(--sub,var(--muted));
+  flex:none;
+}
+.prompt-bar .prompt-icon:hover { background:var(--line) }
+.prompt-bar .send-split { flex:none }
+@container prompt (max-width:475px) {
+  .composer .prompt-bar,.prompt-bar :is(.prompt-add,.prompt-choices,.prompt-actions) { gap:1px }
+  .composer .prompt-choices>:is(a,span),.composer .prompt-choices summary { padding-inline:3px; gap:3px }
+}
+@container prompt (width < 410px) {
+  .composer .prompt-bar {
+    grid-template-areas:"choices choices" "add actions";
+    grid-template-columns:minmax(0,1fr) auto;
+    gap:5px 4px;
+    reading-flow:grid-rows;
+  }
+  .prompt-bar :is(.prompt-add,.prompt-actions) { gap:4px }
+  .prompt-bar .prompt-choices {
+    justify-content:space-between;
+    gap:6px;
+    padding-bottom:4px;
+    border-bottom:1px solid var(--line);
+  }
+  .prompt-bar .prompt-choices>:last-child { min-width:0 }
+  .composer .prompt-bar .send-split .send-menu { width:min(268px,100cqw) }
+}
+
+.send-split {
+  --fill:var(--accent,var(--blue));
+  --foreground:var(--on);
+  --menu:var(--raised,var(--float));
+  --muted-text:var(--sub,var(--muted));
+  position:relative;
+  display:inline-flex;
+  align-items:stretch;
+  border-radius:7px;
+  color:var(--foreground);
+  background:var(--fill);
+  font:500 12px/18px "Segoe UI",sans-serif;
+}
+.send-split .send-main,.send-split summary {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-width:28px;
+  min-height:28px;
+  gap:6px;
+  padding:5px 8px;
+  color:inherit;
+  border-radius:7px 0 0 7px;
+}
+.send-split summary {
+  padding:5px;
+  border-left:1px solid color-mix(in srgb,currentColor 30%,transparent);
+  border-radius:0 7px 7px 0;
+  list-style:none;
+  cursor:pointer;
+}
+.send-split summary::-webkit-details-marker { display:none }
+.send-split summary::after {
+  content:"";
+  width:6px;
+  height:6px;
+  margin-top:-3px;
+  border:solid currentColor;
+  border-width:0 1.5px 1.5px 0;
+  transform:rotate(45deg);
+}
+.send-split :is(.send-main,summary):hover,.send-split details[open] summary {
+  color:inherit;
+  background:color-mix(in srgb,currentColor 10%,transparent);
+  text-decoration:none;
+}
+.send-split :is(.send-main,summary):focus-visible { outline:2px solid currentColor; outline-offset:-3px }
+.send-split .send-menu {
+  position:absolute;
+  right:0;
+  bottom:calc(100% + 7px);
+  z-index:4;
+  width:min(268px,calc(100vw - 76px));
+  background:var(--menu);
+  border:1px solid var(--edge);
+  box-shadow:0 10px 32px #0003;
+  border-radius:8px;
+  color:var(--text);
+  padding:4px;
+}
+.send-split .only { display:none }
+.send-choice { display:block; position:relative; padding:7px 9px 7px 28px; border-radius:5px; color:inherit }
+.send-choice small { display:block; color:var(--muted-text); font-size:11px; font-weight:400; line-height:16px }
+.send-choice:hover { background:var(--line) }
+.send-choice.steer,body:has(.queue-default:target) .send-choice.enqueue { background:var(--selection,var(--tint)); color:var(--fill) }
+.send-choice.steer::before,body:has(.queue-default:target) .send-choice.enqueue::before {
+  content:"\2713";
+  position:absolute;
+  left:9px;
+}
+body:has(.queue-default:target) .send-choice.steer { background:none; color:var(--muted-text); interactivity:inert; pointer-events:none }
+body:has(.queue-default:target) .send-choice.steer::before { content:none }

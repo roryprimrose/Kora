@@ -1,0 +1,662 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kora · Conversations</title>
+<style>
+* { box-sizing:border-box }
+:root {
+  color-scheme:dark; --desk:#090b0f; --bar:#0e1116; --side:#14181e; --page:#111419;
+  --raised:#1b2029; --line:#282e37; --edge:#414c5d; --ink:#e5e9f0; --text:#ced5df;
+  --sub:#9ba7b8; --accent:#85c6ff; --on:#08243b; --selection:#1e3449; --bubble:#1c2c3e;
+  --ok:#6ed9b5; --warning:#f1c282; --error:#ff9ca6; --dim:#03070d99;
+}
+:root:has(.theme[open]) {
+  color-scheme:light; --desk:#e7ebf1; --bar:#eff2f6; --side:#f7f8fa; --page:white;
+  --raised:white; --line:#e2e6ec; --edge:#9cabbc; --ink:#141e2b; --text:#293548;
+  --sub:#566477; --accent:#0763aa; --on:white; --selection:#e1efff; --bubble:#eaf3ff;
+  --ok:#127257; --warning:#8c5005; --error:#ac2136; --dim:#15283d55;
+}
+body { margin:0; background:var(--desk); color:var(--text); font:12px/18px "Segoe UI Variable Text","Segoe UI",sans-serif; overflow-wrap:anywhere }
+h1,h2,h3,b,strong { margin:0; font-weight:600; color:var(--ink) }
+h1 { font-size:16px; line-height:22px }
+h2 { font-size:13px; line-height:19px }
+h3 { font-size:15px; line-height:21px }
+p { margin:0 0 10px }
+a { color:inherit; text-decoration:none }
+summary { cursor:pointer; list-style:none }
+summary::-webkit-details-marker { display:none }
+:focus-visible { outline:2px solid var(--accent); outline-offset:-2px }
+svg { width:16px; height:16px; stroke:currentColor; fill:none; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; flex:none; vertical-align:middle }
+.defs,.target { position:absolute; width:0; height:0; top:0; overflow:hidden }
+.line,.between,.tools,.icon,.button,.search,.rail,.group,.row,.badge,.meta,.tag,.nav a,.theme summary,.head,.foot,.item,.notice,.app-title { display:flex; align-items:center }
+.line,.between,.button,.row,.meta,.theme summary,.group,.search,.notice,.app-title { gap:8px }
+.between { justify-content:space-between; flex-wrap:wrap }
+.tools { gap:4px; flex-wrap:wrap }
+.meta,small,.tag,.group,.clock,.tip { color:var(--sub); font-size:11px; line-height:16px }
+.quiet,.icon,.group,.foot { color:var(--sub) }
+.link,.link b { color:var(--accent) }
+a.link:hover,.note a:hover { text-decoration:underline }
+.warning { color:var(--warning) }
+.error { color:var(--error) }
+.good { color:var(--ok) }
+.icon { justify-content:center; width:28px; height:28px; border-radius:5px; flex:none }
+a.icon:hover,summary:hover,.row:hover,.item:hover,.button:hover,.nav a:hover { background:var(--line); color:var(--ink) }
+.button { justify-content:center; padding:5px 11px; min-height:28px; border-radius:5px; font-weight:500 }
+.primary { color:var(--on); background:var(--accent); font-weight:600 }
+.button.primary:hover { background:var(--accent); color:var(--on) }
+.danger { background:var(--error); color:var(--bar); font-weight:600 }
+.study { max-width:1152px; padding:22px 20px; margin:auto }
+.study>header { margin:0 0 14px }
+.theme summary { padding:4px 8px; border-radius:5px; color:var(--sub) }
+.theme[open] .light,.theme:not([open]) .dark { display:none }
+.nav { display:flex; gap:4px; flex-wrap:wrap; margin:0 0 16px; color:var(--sub) }
+.nav a { padding:4px 9px; border-radius:5px }
+.nav a:first-child { margin-left:0 }
+.nav .divide { width:1px; background:var(--edge); margin:5px 3px }
+.window { position:relative; margin:auto; border:1px solid var(--edge); border-radius:10px; background:var(--page); box-shadow:0 12px 38px #0002; overflow:hidden }
+.caption { min-height:40px; padding-left:13px; background:var(--bar); border-bottom:1px solid var(--line); flex-wrap:nowrap; position:relative }
+.app-title img { width:16px; height:19px }
+.caption .tools { gap:0; flex-wrap:nowrap }
+.caption .icon { width:42px; height:32px }
+.caption .icon svg { width:13px; height:13px }
+.search { position:absolute; left:50%; transform:translateX(-50%); height:28px; width:min(40%,520px); padding:0 8px; border:1px solid var(--edge); border-radius:5px; color:var(--sub); background:var(--side) }
+.search svg,.meta svg,.tag svg { width:14px; height:14px }
+.search .query { color:var(--ink); flex:1 }
+.search .domain { border-right:1px solid var(--edge); padding-right:8px; font-size:11px }
+.workspace { display:grid; grid-template-columns:46px 220px minmax(0,1fr); min-height:640px }
+.rail { flex-direction:column; padding:10px 0; gap:5px; background:var(--bar); border-right:1px solid var(--line) }
+.rail .icon { width:34px; height:34px }
+.rail .icon svg { width:18px; height:18px }
+.selected,.rail .selected { color:var(--accent); background:var(--selection) }
+.bottom { margin-top:auto }
+aside { position:relative; min-width:0; background:var(--side); padding:13px 10px; border-right:1px solid var(--line) }
+aside>.between { padding-left:10px }
+.group { padding:5px 9px; margin:14px 0 3px; border-radius:5px; font-weight:500 }
+.group svg { width:12px; height:12px }
+details:not([open])>.group svg { transform:rotate(-90deg) }
+.badge { justify-content:center; min-width:17px; padding:0 5px; border-radius:9px; background:var(--line); font-size:11px }
+.row { padding:0 8px 0 10px; min-height:34px; border-radius:5px; margin-bottom:2px; justify-content:space-between }
+.row>a:first-child { flex:1; padding:7px 0 }
+.row .tag { gap:4px }
+.active-row { background:var(--selection); color:var(--ink) }
+.row.active-row:hover { background:var(--selection) }
+.session-name { position:relative; display:block; min-width:0 }
+.signal { display:flex; align-items:center; gap:5px; font-size:11px; line-height:16px; font-weight:400 }
+.signal svg,.spinner { width:13px; height:13px; flex:none }
+.spinner { display:inline-block; border-radius:50%; border:2px solid currentColor; border-right-color:transparent; animation:working 1.15s linear infinite }
+@keyframes working { to { transform:rotate(360deg) } }
+@media(prefers-reduced-motion:reduce) { .spinner { animation:none } }
+.signal.busy { color:var(--accent) }
+.signal.needs { color:var(--warning) }
+.signal.busy,.signal.needs { margin-top:2px }
+.rail .sessions { position:relative }
+.rail .attention-count { position:absolute; top:-3px; right:-3px; border-radius:9px; background:var(--warning); color:var(--bar); font-size:10px; line-height:16px; width:16px; text-align:center; font-weight:600 }
+.row.with-status { padding-block:6px }
+.row.with-status .session-name { width:100% }
+.row .pending-label,.row .running-label,.row .ask-label,.attention-count { display:none }
+body:has(#work:target,#steer:target,#queue:target,.sent-state:target,.retry-state:target,#resent:target,#stop:target) .running-label,
+body:has(.question-state:target) .ask-label,body:has(#attention:target) .pending-label { display:flex }
+body:has(.question-state:target) .one-request,body:has(#attention:target) .two-requests { display:block }
+body:has(#attention:target) .pending-row { padding-block:6px }
+.popup { background:var(--raised); border:1px solid var(--edge); border-radius:7px; padding:5px; box-shadow:0 9px 26px #0003; width:205px; max-width:calc(100% - 12px); position:absolute; z-index:3 }
+.row-menu { right:7px; top:120px }
+.session-menu { right:14px; top:43px; width:246px }
+.session-menu details { padding:0 }
+.session-menu details .item { padding-left:24px }
+.session-menu summary { display:flex; justify-content:space-between; padding:6px 9px; border-radius:4px }
+.item { gap:10px; padding:6px 9px; border-radius:4px }
+.item svg { width:14px; height:14px }
+.sep { border:0; border-top:1px solid var(--line); margin:4px 6px }
+.chat { display:flex; flex-direction:column; min-width:0; position:relative }
+.chat-head { padding:10px 18px; border-bottom:1px solid var(--line); gap:5px }
+.chat-head .line { flex-wrap:wrap }
+.stream { flex:1; display:flex; flex-direction:column; width:min(660px,calc(100% - 44px)); margin:26px auto 18px; gap:20px; font-size:13px; line-height:21px }
+.prompt { align-self:flex-end; max-width:84%; flex-direction:column }
+.bubble { background:var(--bubble); color:var(--ink); border-radius:13px 13px 4px 13px; padding:10px 15px }
+.prompt .meta { justify-content:flex-end; margin:4px 3px 0 0; gap:6px }
+.correction { width:100%; gap:9px; background:var(--side); padding:12px; border-radius:9px; border:1px solid var(--edge); font-size:12px }
+.correction .field { font-size:13px; line-height:21px; background:var(--page); padding:10px }
+.correction .tools { justify-content:flex-end }
+.correction mark { background:var(--selection); color:var(--ink) }
+.answer { max-width:96% }
+.agenda { margin:14px 0; display:grid; gap:7px; font-variant-numeric:tabular-nums }
+.slot { display:grid; grid-template-columns:65px 1fr; gap:10px }
+.slot time { color:var(--sub); white-space:nowrap; font-size:12px }
+.answer .tools { margin:3px 0 0 -6px }
+.answer .tools a { padding:3px 6px; color:var(--sub); font-size:12px; border-radius:5px }
+.answer .tools a:hover { color:var(--ink); background:var(--line) }
+.bottom-zone { margin-top:auto; display:grid; gap:10px; font-size:12px; line-height:18px }
+.composer { border:1px solid var(--edge); border-radius:11px; padding:12px 13px 8px; background:var(--side) }
+.composer .input { font-size:13px; line-height:21px; color:var(--ink); margin-bottom:18px }
+.composer .button { padding:4px 6px; gap:5px }
+.composer .button svg { width:13px; height:13px }
+@container prompt (width < 410px) {
+  .composer .input { margin-bottom:10px }
+}
+.send-split .unavailable,.steer-model { display:none }
+body:has(#steer:target,#steered:target) .steer-model { display:inline }
+body:has(.queue-default:target) .unavailable { display:block }
+body:has(#steer:target,#steered:target) .local-model,body:has(.queue-default:target) .can-steer,
+body:has(#steer:target,.queue-default:target) .ordinary-send { display:none }
+body:has(#steer:target) :is(.steer-status,.steer-send),body:has(.queue-default:target) .queue-send,
+body:has(#steered:target) .steered,body:has(#queued:target) .queued,body:has(#stop-send:target) .stopping { display:flex }
+body:has(#steer:target,.send-result:target) .answer,
+body:has(.sent-state:target,#new:target) .send-menu { display:none }
+body:has(.sent-state:target,#new:target) .send-split { background:var(--line); color:var(--sub); interactivity:inert; pointer-events:none }
+.notice { border-left:2px solid var(--accent); background:var(--side); padding:10px 12px; border-radius:3px; align-items:flex-start; font-size:12px; line-height:18px }
+.notice .body { flex:1 }
+.notice .tools { margin:8px 0 0 }
+.notice p { margin:3px 0 }
+.notice.alert { border-color:var(--warning) }
+.notice.failure { border-color:var(--error) }
+.notice svg { margin-top:1px }
+.question-examples { display:none; margin-bottom:14px; color:var(--sub) }
+body:has(.question-state:target) .question-examples { display:flex; flex-wrap:wrap; align-items:center; gap:4px }
+.question-examples a { padding:4px 9px; border-radius:5px }
+.question-examples a:hover { background:var(--line) }
+body:has(#question:target) [href="#question"].sample,
+body:has(#question-text:target) [href="#question-text"],
+body:has(#question-checks:target) [href="#question-checks"],
+body:has(#questions:target) [href="#questions"],
+body:has(#compact-questions:target) [href="#compact-questions"] { color:var(--accent); background:var(--selection) }
+.question { --met:0; --materials:0; --goal:0; gap:10px; min-width:0; border:1px solid var(--edge); padding:13px 15px; border-radius:9px; background:var(--side) }
+.question header { display:flex; gap:8px; align-items:center; font-weight:500; color:var(--warning) }
+.question header .meta { margin-left:auto }
+.question-list { display:grid; min-width:0; gap:13px; overflow:auto; max-height:min(360px,45vh); scrollbar-width:thin }
+.question fieldset { display:none; border:0; margin:0; padding:0 2px 2px; min-width:0 }
+.question legend { padding:0; color:var(--ink); font-weight:600; font-size:13px; line-height:19px; margin-bottom:6px }
+.question .options { display:grid; gap:3px }
+.question .option { display:flex; align-items:center; gap:8px; min-height:30px; cursor:pointer; padding:5px 8px; border-radius:5px }
+.question .option:hover { background:var(--line) }
+.question .option:has(:checked) { background:var(--selection); color:var(--ink) }
+.question input { accent-color:var(--accent); width:14px; height:14px; margin:0; flex:none }
+.question textarea { display:block; box-sizing:border-box; width:100%; resize:vertical; min-height:58px; max-height:130px; background:var(--page); border:1px solid var(--edge); border-radius:5px; color:var(--ink); font:inherit; padding:8px 10px }
+.question textarea::placeholder { color:var(--sub) }
+.question textarea:focus-visible { border-color:var(--accent); outline:1px solid var(--accent) }
+.question .footer { border-top:1px solid var(--line); padding-top:9px }
+.question .footer .tools { margin-left:auto }
+.question .submit { color:var(--sub); background:var(--line) }
+.question :is(.many,.single,.help-text) { display:none }
+.question legend small { font-size:11px; font-weight:400; margin-left:4px }
+body:has(.set-state:target) .question .many,
+body:has(.question-state:target:not(.set-state)) .question .single { display:inline }
+body:has(#question:target,.set-state:target) .meeting,
+body:has(#question-checks:target,.set-state:target) .materials,
+body:has(#question-text:target,.set-state:target) .goal,
+body:has(#question-text:target) .help-text { display:block }
+body:has(.set-state:target) .question-list { gap:14px }
+body:has(.set-state:target) .options { grid-template-columns:repeat(auto-fit,minmax(118px,1fr)) }
+.question:has(.meeting :checked) { --met:1 }
+.question:has(.materials :checked) { --materials:1 }
+.question:has(textarea:not(:placeholder-shown)) { --goal:1 }
+.question .total { counter-reset:complete calc(var(--met) + var(--materials) + var(--goal)) }
+.question .total:before { content:counter(complete) " of 3 answered" }
+body:has(#question:target) .question:has(.meeting :checked) .submit,
+body:has(#question-checks:target) .question:has(.materials :checked) .submit,
+body:has(#question-text:target) .question:has(textarea:not(:placeholder-shown)) .submit,
+body:has(.set-state:target) .question:has(.meeting :checked):has(.materials :checked):has(textarea:not(:placeholder-shown)) .submit { color:var(--on); background:var(--accent) }
+body:has(.question-state:target) .stream { gap:14px }
+body:has(.question-state:target) .bottom-zone { margin-top:0 }
+body:has(.question-state:target) .composer { border-color:var(--line) }
+body:has(.set-state:target) .caption .normal-size { display:none }
+body:has(#questions:target) .caption .collapse-set,body:has(#compact-questions:target) .caption .expand-set { display:flex }
+.empty { display:grid; align-content:center; justify-items:center; text-align:center; gap:8px; margin:auto; max-width:330px; color:var(--sub) }
+.empty>svg { color:var(--accent); width:27px; height:27px; margin-bottom:5px }
+.inline-edit { width:100%; padding:4px 8px; border-radius:4px; background:var(--page); border:1px solid var(--accent); color:var(--ink) }
+.inline-edit span { border-right:1px solid var(--accent); padding-right:1px }
+.rename-demo { display:none; align-items:center; justify-content:center; flex-wrap:wrap; gap:10px; margin-top:12px; color:var(--sub) }
+.rename-demo a { color:var(--accent) }
+kbd { background:var(--side); color:var(--text); padding:1px 5px; border:1px solid var(--edge); border-radius:4px; font:11px "Segoe UI",sans-serif }
+.field { border:1px solid var(--accent); border-radius:4px; background:var(--side); padding:6px 8px; color:var(--ink) }
+.life { border-top:1px solid var(--line); padding-top:12px; font-size:12px }
+.life .tools { margin-top:8px }
+.event { padding:12px 0; border-bottom:1px solid var(--line) }
+.event .meta { margin-top:3px }
+.saved { font-size:12px; margin-top:10px; color:var(--sub) }
+.queue-row { display:flex; gap:10px; padding:4px 0; align-items:center }
+.overlay { position:absolute; inset:40px 0 0; background:var(--dim); z-index:5; display:none; padding:14px; align-items:center; justify-content:center }
+.dialog { background:var(--raised); border:1px solid var(--edge); box-shadow:0 16px 52px #0004; border-radius:10px; max-height:100%; overflow:auto; width:min(440px,100%) }
+.head { padding:18px 20px 0; justify-content:space-between }
+.body-copy { padding:12px 20px 18px; line-height:19px }
+.body-copy p:last-child { margin:0 }
+.body-copy .quote { padding:12px; background:var(--side); border-radius:5px; margin:10px 0 }
+.foot { flex-wrap:wrap; justify-content:flex-end; gap:8px; background:var(--side); border-top:1px solid var(--line); padding:12px 18px }
+.note { margin:16px auto; max-width:78ch; text-align:center; color:var(--sub); font-size:12px }
+.note a { color:var(--accent) }
+.only,.mobile { display:none }
+body:has(.compact-state:target) .window { max-width:470px }
+body:has(.compact-state:target) .workspace { grid-template-columns:minmax(0,1fr); min-height:525px }
+body:has(.compact-state:target) :is(.rail,aside,.search,.widened,.extra) { display:none }
+body:has(.compact-state:target) .compact-only { display:flex }
+body:has(.compact-state:target) .stream { margin-top:18px; gap:16px; width:calc(100% - 30px) }
+body:has(.compact-state:target) .compact-max { opacity:.4 }
+body:has(.sent-state:target) .empty-input,
+body:has(.sent-state:target:not(.send-result)) :is(.sent-message,.working),
+body:has(#resent:target) :is(.resent-message,.working),
+body:has(#spoken:target) .spoken-actions { display:flex }
+body:has(#spoken:target) .spoken-message,body:has(#correct:target) .correction,
+body:has(#spoken:target,#correct:target) .old-reply { display:grid }
+body:has(#spoken:target,#correct:target,#resent:target,#queue:target) .waiting-list { display:block }
+body:has(.sent-state:target) .draft,
+body:has(#spoken:target,#correct:target,#resent:target) :is(.original,.answer) { display:none }
+body:has(#rename:target) .active-row { padding:0; background:transparent }
+body:has(#rename:target) .active-row>a,body:has(#renamed:target,#voice-rename:target) .old-title { display:none }
+body:has(#rename:target) .inline-edit,body:has(#renamed:target,#voice-rename:target) .changed-title { display:block }
+body:has(#rename:target,#renamed:target,#voice-rename:target) .rename-demo,
+body:has(#rename:target) .keyboard-demo,body:has(#voice-rename:target) .voice-demo,
+body:has(#renamed:target) .renamed-demo { display:flex }
+body:has(#actions:target) .row-menu,body:has(#menu:target) .session-menu,
+body:has(#activity:target) .activity-intro, body:has(#records:target,#stop:target) .records,
+body:has(#queue:target) .queue, body:has(.question-state:target) .question,
+body:has(#done:target) .done-note,body:has(#no-results:target) .no-results { display:grid }
+body:has(#new:target) .new-only,body:has(#search:target) .matched,
+body:has(#search:target,#no-results:target) .domain,
+body:has(#no-results:target) .unmatched,body:has(#attention:target) .waiting,
+body:has(#failure:target) .failure,body:has(#work:target) .working,body:has(.retry-state:target) .retrying,
+body:has(#done:target) .done-only,body:has(#activity:target,#records:target,#stop:target) .activity-only { display:flex }
+body:has(#new:target) :is(.regular,.answer,.prompt),
+body:has(#search:target,#no-results:target) :is(.placeholder,.unrelated),
+body:has(#no-results:target) .groups,
+body:has(#activity:target,#records:target,#stop:target) :is(.answer,.prompt,.bottom-zone,.normal-actions),
+body:has(#done:target) :is(.bottom-zone,.normal-actions,.active-row,.edit-actions),
+body:has(#work:target,#failure:target,#queue:target,.question-state:target,.retry-state:target) .answer { display:none }
+body:has(#new:target) .active-row { background:none; color:var(--text) }
+body:has(#done:target) .past { background:var(--selection) }
+body:has(#search:target) mark { background:var(--selection); color:var(--ink); border-bottom:1px solid var(--accent) }
+mark { background:none; color:inherit }
+body:has(#discard:target) .discard,body:has(#delete:target) .delete,
+body:has(#stop:target) .stop { display:flex }
+body:has(.modal-state:target) :is(.workspace,.caption) { interactivity:inert; pointer-events:none; user-select:none }
+body:has(#chat:target) .nav [href="#chat"],body:not(:has(:target)) .nav [href="#chat"],
+body:has(#compact:target) .nav [href="#compact"],body:has(.sent-state:target) .nav [href="#sent"],
+body:has(#spoken:target) .nav [href="#spoken"],body:has(#correct:target) .nav [href="#correct"],
+body:has(#resent:target) .nav [href="#resent"],
+body:has(#new:target) .nav [href="#new"],body:has(#search:target) .nav [href="#search"],
+body:has(#no-results:target) .nav [href="#no-results"],body:has(#actions:target) .nav [href="#actions"],
+body:has(#rename:target,#renamed:target,#voice-rename:target) .nav [href="#rename"],body:has(#done:target) .nav [href="#done"],body:has(#menu:target) .nav [href="#menu"],
+body:has(#delete:target) .nav [href="#delete"],body:has(#discard:target) .nav [href="#discard"],
+body:has(.retry-state:target) .nav [href="#retry"],body:has(.question-state:target) .nav [href="#question"],
+body:has(#attention:target) .nav [href="#attention"],body:has(#activity:target) .nav [href="#activity"],
+body:has(#records:target) .nav [href="#records"],body:has(#queue:target) .nav [href="#queue"],
+body:has(#steer:target) .nav [href="#steer"],body:has(#work:target) .nav [href="#work"],body:has(#failure:target) .nav [href="#failure"],
+body:has(#stop:target) .nav [href="#stop"] { background:var(--selection); color:var(--accent) }
+@media(max-width:870px) {
+  .study { padding:12px }
+  .workspace { grid-template-columns:40px 185px minmax(0,1fr) }
+  .search { width:42% }
+  .caption .icon { width:33px }
+  .stream { width:calc(100% - 30px) }
+  .row { padding-left:6px }
+  body:has(#search:target,#no-results:target) .search .domain { display:none }
+}
+@media(max-width:700px) {
+  .workspace { grid-template-columns:minmax(0,1fr); min-height:580px }
+  .rail,aside,.nav .divide { display:none }
+  .caption { padding-left:8px }
+  .caption .icon { width:28px }
+  .caption .app-title b { display:none }
+  .search { left:36px; transform:none; width:calc(100% - 160px) }
+  .search .placeholder { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+  .nav { gap:2px }
+  .nav a { padding:4px 7px }
+  .mobile { display:inline-flex }
+  body:has(#actions:target,.rename-state:target,#search:target,#no-results:target) aside { display:block; border:0 }
+  body:has(#actions:target,.rename-state:target,#search:target,#no-results:target) .chat { display:none }
+  body:has(#actions:target) .row-menu { right:12px }
+  .chat-head { padding:8px 12px }
+  .stream { gap:14px; margin:16px auto; width:calc(100% - 24px) }
+  .prompt { max-width:94% }
+  .composer .button { padding:4px }
+  .overlay { align-items:flex-start; padding:10px }
+  .dialog { margin-top:18px; max-height:calc(100% - 18px) }
+}
+</style>
+<link rel="stylesheet" href="send.css">
+<body>
+<span id="chat" class="target"></span><span id="compact" class="target compact-state"></span><span id="new" class="target"></span>
+<span id="sent" class="target sent-state"></span><span id="compact-sent" class="target sent-state compact-state"></span>
+<span id="spoken" class="target"></span><span id="correct" class="target"></span><span id="resent" class="target queue-default"></span>
+<span id="search" class="target"></span><span id="no-results" class="target"></span><span id="actions" class="target"></span>
+<span id="rename" class="target rename-state"></span><span id="renamed" class="target rename-state"></span><span id="voice-rename" class="target rename-state"></span>
+<span id="done" class="target"></span><span id="menu" class="target"></span>
+<span id="question" class="target question-state"></span><span id="question-text" class="target question-state"></span>
+<span id="question-checks" class="target question-state"></span><span id="questions" class="target question-state set-state"></span>
+<span id="compact-questions" class="target question-state set-state compact-state"></span>
+<span id="attention" class="target"></span><span id="activity" class="target"></span><span id="records" class="target"></span>
+<span id="queue" class="target queue-default"></span><span id="work" class="target queue-default"></span><span id="failure" class="target"></span>
+<span id="steer" class="target"></span>
+<span id="steered" class="target sent-state send-result"></span>
+<span id="queued" class="target sent-state send-result"></span>
+<span id="stop-send" class="target sent-state send-result"></span>
+<span id="discard" class="target modal-state"></span>
+<span id="delete" class="target modal-state"></span><span id="retry" class="target retry-state queue-default"></span>
+<span id="compact-retry" class="target compact-state retry-state queue-default"></span>
+<span id="stop" class="target modal-state"></span>
+<svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="msg" viewBox="0 0 24 24"><path d="M21 11.5a9 9 0 0 1-12.7 8.2L3 21l1.3-5.1A9 9 0 1 1 21 11.5Z M8 10h8m-8 4h5"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1"/><path d="m17 2 5 5-5 5-5-5z"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="13" y="14" width="7" height="7" rx="1"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5Z M8 12l3 3 5-6"/></symbol>
+  <symbol id="find" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+  <symbol id="clip" viewBox="0 0 24 24"><path d="m7 13 9-9a4 4 0 0 1 5 6L11 20a6 6 0 0 1-8-9l9-9m5 6-9 9a2 2 0 0 1-2-3l8-8"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><path d="M4 12h.1m7.9 0h.1m7.9 0h.1" stroke-width="3.2"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M3 10V3h7M3 3l7 7m4 4 7 7m-7 0h7v-7"/></symbol>
+  <symbol id="collapse" viewBox="0 0 24 24"><path d="m3 3 7 7m0-6v6H4m17 11-7-7m0 6v-6h6"/></symbol>
+  <symbol id="min" viewBox="0 0 24 24"><path d="M4 12h16"/></symbol>
+  <symbol id="max" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+  <symbol id="pen" viewBox="0 0 24 24"><path d="m4 15 12-12 5 5-12 12-6 1ZM13 6l5 5"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q6 5 12 5t10 7q-4 7-10 7T2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="monitor" viewBox="0 0 24 24"><rect x="2" y="3.5" width="20" height="13.5" rx="2"/><path d="M12 17v4m-4 0h8"/></symbol>
+  <symbol id="cloud" viewBox="0 0 24 24"><path d="M7 19a5 5 0 1 1 0-10 6 6 0 0 1 12 1 4.5 4.5 0 0 1-1 9Z"/></symbol>
+  <symbol id="send" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+  <symbol id="ok" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3v.2"/></symbol>
+  <symbol id="ask" viewBox="0 0 24 24"><path d="M4 4h16v13H9l-5 4zM9.5 9a2.5 2.5 0 1 1 4 2L12 12m0 2v.1"/></symbol>
+  <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></symbol>
+</svg>
+<main class="study">
+  <header class="between"><div class="line"><h2>01 &nbsp; Conversations</h2><span class="quiet">·</span><a class="link" href="workbench.html#chat">Workbench</a></div>
+    <details class="theme"><summary><span class="light">Light theme</span><span class="dark">Dark theme</span></summary></details>
+  </header>
+  <nav class="nav" aria-label="Example states">
+    <a href="#chat">Chat</a><a href="#compact">Compact</a><a href="#new">New</a><a href="#sent">Sent</a>
+    <span class="divide"></span><a href="#spoken">Spoken</a><a href="#correct">Edit</a><a href="#resent">Resent</a>
+    <span class="divide"></span><a href="#search">Search</a><a href="#no-results">No matches</a><a href="#actions">Row menu</a><a href="#rename">Rename</a><a href="#done">Done</a><a href="#delete">Delete</a>
+    <span class="divide"></span><a href="#menu">Session menu</a><a href="#discard">Discard text</a><a href="#retry">Retry</a><a href="#question">Question</a><a href="#attention">Attention</a><a href="#work">Working</a><a href="#failure">Failed</a>
+    <span class="divide"></span><a href="#activity">Activity</a><a href="#records">Records</a><a href="#steer">Steer</a><a href="#queue">Queue</a><a href="#stop">Stop all</a>
+  </nav>
+  <div class="question-examples" aria-label="Question examples">
+    <a href="#question" class="sample">Single choice</a><a href="#question-text">Text input</a>
+    <a href="#question-checks">Checkboxes</a><a href="#questions">Multiple questions</a><a href="#compact-questions">Compact set</a>
+  </div>
+  <div class="window">
+    <div class="caption between">
+      <div class="app-title"><img src="../Branding/Kora.Mark.Primary.svg" alt=""><b>Kora</b></div>
+      <div class="search">
+        <svg><use href="#find"/></svg><a class="placeholder" href="#search">Search conversations</a>
+        <span class="domain only">Conversations</span><span class="only query matched">workshop</span><span class="only query unmatched">orchard</span>
+        <a class="only matched unmatched" href="#chat" aria-label="Clear conversation search"><svg><use href="#x"/></svg></a>
+      </div>
+      <div class="tools">
+        <a class="icon widened normal-size" href="#compact" title="Switch to Chat" aria-label="Switch to compact Chat"><svg><use href="#collapse"/></svg></a>
+        <a class="icon only compact-only normal-size" href="#chat" title="Open the workbench" aria-label="Open the workbench"><svg><use href="#expand"/></svg></a>
+        <a class="icon only collapse-set" href="#compact-questions" aria-label="Switch to compact Chat"><svg><use href="#collapse"/></svg></a>
+        <a class="icon only expand-set" href="#questions" aria-label="Open the workbench"><svg><use href="#expand"/></svg></a>
+        <span class="icon"><svg><use href="#min"/></svg></span><span class="icon compact-max"><svg><use href="#max"/></svg></span><span class="icon"><svg><use href="#x"/></svg></span>
+      </div>
+    </div>
+    <div class="workspace">
+      <nav class="rail" aria-label="Workbench">
+        <a class="icon selected sessions" href="#chat" aria-label="Conversations"><svg><use href="#msg"/></svg><span class="attention-count one-request">1</span><span class="attention-count two-requests">2</span></a>
+        <span class="icon"><svg><use href="#clock"/></svg></span>
+        <a class="icon" href="workbench.html#sources" aria-label="Customizations"><svg><use href="#grid"/></svg></a>
+        <span class="icon"><svg><use href="#shield"/></svg></span>
+        <a class="icon bottom" href="workbench.html#settings" aria-label="Settings">⚙</a>
+      </nav>
+      <aside>
+        <div class="between"><h2>Conversations</h2><a href="#new" class="icon" aria-label="New conversation"><svg><use href="#plus"/></svg></a></div>
+        <div class="groups">
+          <details open>
+            <summary class="group"><svg><use href="#down"/></svg>Active</summary>
+            <div class="row active-row">
+              <a href="#chat" class="session-name">
+                <span class="old-title">Design <mark>workshop</mark></span><span class="only changed-title">Workshop agenda</span>
+                <span class="signal busy running-label"><span class="spinner" aria-hidden="true"></span>Working</span>
+                <span class="signal needs ask-label"><svg><use href="#ask"/></svg>Needs an answer</span>
+              </a>
+              <a class="icon" href="#actions" aria-label="Conversation actions"><svg><use href="#more"/></svg></a>
+              <div class="only inline-edit" role="textbox" aria-label="Conversation name" aria-readonly="true"><span>Workshop agenda</span></div>
+            </div>
+            <div class="row unrelated pending-row"><div class="session-name">Project notes
+              <span class="signal needs pending-label"><svg><use href="#ask"/></svg>Needs an answer</span>
+            </div></div>
+            <div class="row unrelated with-status"><div class="session-name">Team agreements
+              <span class="signal busy"><span class="spinner" aria-hidden="true"></span>Working</span>
+            </div></div>
+            <div class="row unrelated pending-row"><div class="session-name">Reading list
+              <span class="signal needs pending-label"><svg><use href="#shield"/></svg>Needs permission</span>
+            </div></div>
+          </details>
+          <details open>
+            <summary class="group"><svg><use href="#down"/></svg>Done</summary>
+            <div class="row past only done-only">Design workshop <a class="icon" href="#delete" aria-label="Delete Design workshop"><svg><use href="#trash"/></svg></a></div>
+            <div class="row"><span>April <mark>workshop</mark></span></div>
+            <div class="row unrelated">Research plan</div>
+          </details>
+        </div>
+        <div class="only no-results" style="padding:18px 9px;gap:9px">
+          <b>No matches for “orchard”</b>
+          <span class="quiet">No saved titles or messages match. Unsent text isn’t searched.</span>
+          <a class="link" href="#chat">Clear search</a>
+        </div>
+        <div class="only popup row-menu">
+          <a class="item" href="#rename"><svg><use href="#pen"/></svg>Rename</a>
+          <a class="item" href="#done"><svg><use href="#ok"/></svg>Mark done</a>
+          <span class="item"><svg><use href="#shield"/></svg>Permissions…</span>
+          <div class="sep"></div>
+          <a class="item error" href="#delete"><svg><use href="#trash"/></svg>Delete session…</a>
+        </div>
+      </aside>
+      <section class="chat">
+        <div class="between chat-head">
+          <div class="line">
+            <a href="#actions" class="mobile link widened">Sessions</a>
+            <h2 class="regular"><span class="old-title">Design workshop</span><span class="only changed-title">Workshop agenda</span></h2><h2 class="only new-only">New conversation</h2>
+            <span class="tag only done-only">Done</span><span class="tag only activity-only">/ Activity</span>
+          </div>
+          <div class="tools normal-actions regular">
+            <a class="button quiet widened" href="#activity">Activity</a>
+            <a class="icon widened" href="#menu" aria-label="More session actions"><svg><use href="#more"/></svg></a>
+          </div>
+          <a class="link only done-only" href="#chat">Restore session</a>
+          <a class="link only activity-only" href="#chat">Back to conversation</a>
+        </div>
+        <div class="popup only session-menu">
+          <a class="item" href="#done">Mark session done</a>
+          <a class="item" href="#discard">Discard unsent message…</a>
+          <div class="sep"></div>
+          <details>
+            <summary>What Kora uses to answer <svg><use href="#down"/></svg></summary>
+            <a class="item" href="chat-tools.html#memories">Memories…</a><a class="item" href="chat-tools.html#instructions">Instructions for this conversation…</a>
+            <span class="item">Use an instruction once…</span><a class="item" href="chat-tools.html#history">Use earlier messages…</a>
+            <a class="item" href="chat-tools.html#history">Combine messages, instructions and memories…</a><a class="item" href="chat-tools.html#knowledge">Knowledge source…</a>
+          </details>
+          <details><summary>Logs and audit <svg><use href="#down"/></svg></summary><span class="item">Session logs</span><span class="item">Session audit</span></details>
+          <a class="item" href="#activity">Activity</a>
+          <div class="sep"></div>
+          <a class="item error" href="#delete">Delete session…</a>
+        </div>
+        <div class="stream">
+          <div class="only new-only empty">
+            <svg><use href="#msg"/></svg><h1>Start a conversation</h1>
+            <p>Write a message below. You can choose a model before you send it.</p>
+          </div>
+          <div class="only matched between"><span class="meta">Match 1 of 1</span><a class="link" href="#chat">Clear search</a></div>
+          <div class="prompt original">
+            <div class="bubble">Plan a 45-minute design <mark>workshop</mark> for six people. We need to pick one idea to test.</div>
+            <div class="meta"><time datetime="10:23">10:23 am</time></div>
+          </div>
+          <div class="prompt spoken-message only">
+            <div class="bubble">Plan a 15-minute design workshop for six people.</div>
+            <div class="meta"><svg><use href="#mic"/></svg>Spoken · <time datetime="10:23">10:23 am</time> <a class="link only spoken-actions" href="#correct">Edit</a></div>
+          </div>
+          <div class="correction only">
+            <div class="meta"><svg><use href="#mic"/></svg>Edit spoken message</div>
+            <div class="field">Plan a <mark>45-minute</mark> design workshop for six people.</div>
+            <p>Resending replaces this message and removes the reply below from this chat. Both queued messages stay in order.</p>
+            <div class="tools"><a href="#spoken" class="button">Cancel</a><a href="#resent" class="button primary">Resend</a></div>
+          </div>
+          <div class="only old-reply">
+            <p>For 15 minutes, spend 3 minutes framing the problem, 8 gathering ideas and 4 choosing one to test.</p>
+            <div class="meta">Answered by the on-device model; check important facts.</div>
+          </div>
+          <div class="only prompt resent-message">
+            <div class="bubble">Plan a 45-minute design workshop for six people.</div>
+            <div class="meta">Edited · <time datetime="10:25">10:25 am</time></div>
+          </div>
+          <div class="answer">
+            <p>Give everyone time to think alone before the group starts comparing ideas.</p>
+            <div class="agenda">
+              <div class="slot"><time>0–5 min</time><span><b>Frame the problem.</b> Agree on one question to answer.</span></div>
+              <div class="slot"><time>5–15 min</time><span><b>Sketch quietly.</b> Ask each person for one idea.</span></div>
+              <div class="slot"><time>15–30 min</time><span><b>Share and group.</b> Give each person two minutes.</span></div>
+              <div class="slot"><time>30–40 min</time><span><b>Choose.</b> Vote for the idea that teaches you the most.</span></div>
+              <div class="slot"><time>40–45 min</time><span><b>Assign the test.</b> Name an owner and a date.</span></div>
+            </div>
+            <p class="extra">If two ideas tie, start with the one you can test sooner.</p>
+            <div class="meta">Answered by the on-device model; check important facts.</div>
+            <div class="tools edit-actions">
+              <a class="widened" href="#retry">Retry</a><a class="only compact-only" href="#compact-retry">Retry</a>
+              <span class="quiet">·</span><span class="quiet">Read aloud</span>
+            </div>
+          </div>
+          <div class="only prompt sent-message">
+            <div class="bubble">Adapt this for an online meeting.</div>
+            <div class="meta"><time datetime="10:26">10:26 am</time></div>
+          </div>
+          <div class="only done-note life">
+            <b>This conversation is done.</b>
+            <p class="quiet">Restore it to continue writing. Restoring won’t restart earlier work or restore permissions.</p>
+          </div>
+          <div class="only activity-intro empty">
+            <svg><use href="#clock"/></svg><h1>Activity for Design workshop</h1>
+            <p>Choose Read activity to load this conversation’s recorded work and decisions.</p>
+            <a class="button primary" href="#records">Read activity</a>
+          </div>
+          <div class="only records">
+            <div class="between"><h2>Recorded activity</h2><span class="meta">Read-only</span></div>
+            <div class="event"><b>Request finished</b><div class="meta">Entry 14 · On-device answer</div></div>
+            <div class="event"><b>Question answered</b><div class="meta">Entry 13 · Six participants</div></div>
+            <div class="event"><b>Question asked</b><p>How many people will join?</p><div class="meta">Entry 12</div></div>
+            <div class="event"><b>Request started</b><div class="meta">Entry 11 · Workshop agenda</div></div>
+            <div class="between" style="margin-top:18px"><a href="chat-tools.html#notices" class="link">Check work</a><a href="#stop" class="link">Stop all work…</a></div>
+          </div>
+          <div class="bottom-zone">
+            <div class="notice only steer-status"><svg class="blue"><use href="#clock"/></svg><div class="body between"><span>Writing an answer with Copilot…</span><span class="link" title="Stop this answer">Stop</span></div></div>
+            <div class="notice only steered"><svg class="blue"><use href="#clock"/></svg><div class="body"><b>Guidance added to the current answer</b><p>Adapt this for an online meeting.</p></div></div>
+            <div class="notice only queued"><svg class="blue"><use href="#clock"/></svg><div class="body"><b>Queued after the current answer</b><p>Adapt this for an online meeting.</p></div></div>
+            <div class="notice only stopping"><svg class="blue"><use href="#clock"/></svg><div class="body"><b>Stopping the current answer…</b><p>Next: Adapt this for an online meeting.</p></div></div>
+            <div class="notice only retrying" role="status"><svg class="blue"><use href="#clock"/></svg><div class="body between"><span>Retrying this message on this device…</span><span class="link" title="Stop this answer">Stop</span></div></div>
+            <div class="notice only working"><svg class="blue"><use href="#clock"/></svg><div class="body between"><span>Writing an answer on this device…</span><span class="link" title="Stop this answer">Stop</span></div></div>
+            <div class="notice alert only waiting"><svg class="warning"><use href="#alert"/></svg><div class="body"><b>Project notes needs an answer</b><p>Your unsent message stays in this conversation.</p><span class="link">Open next conversation</span></div></div>
+            <div class="notice failure only failure"><svg class="error"><use href="#alert"/></svg><div class="body"><b>The selected model is no longer installed.</b><p>Kora couldn’t answer this message. Choose an installed model below and send a new message.</p><a class="link" href="workbench.html#settings">Open Settings</a></div></div>
+            <section class="only question" aria-label="Questions for Design workshop">
+              <header>
+                <svg><use href="#ask"/></svg>
+                <span class="single">One question</span><span class="many">Workshop details</span>
+                <span class="meta many total" aria-live="polite"></span>
+              </header>
+              <div class="question-list">
+                <fieldset class="meeting">
+                  <legend>Where will the group meet? <small>Choose one</small></legend>
+                  <div class="options">
+                    <label class="option"><input type="radio" name="meeting" value="room">In person</label>
+                    <label class="option"><input type="radio" name="meeting" value="online">Online</label>
+                    <label class="option"><input type="radio" name="meeting" value="both">Both</label>
+                  </div>
+                </fieldset>
+                <fieldset class="materials">
+                  <legend>Which materials should I include? <small>Choose one or more</small></legend>
+                  <div class="options">
+                    <label class="option"><input type="checkbox" value="agenda">Agenda</label>
+                    <label class="option"><input type="checkbox" value="notes">Facilitator notes</label>
+                    <label class="option"><input type="checkbox" value="ballot">Voting sheet</label>
+                  </div>
+                </fieldset>
+                <fieldset class="goal">
+                  <legend><label for="goal-text">What should the group decide?</label> <small>Up to 500 characters</small></legend>
+                  <textarea id="goal-text" rows="2" maxlength="500" autocomplete="off" placeholder="For example, which idea to test first"></textarea>
+                </fieldset>
+              </div>
+              <div class="footer between">
+                <span class="meta help-text">Enter adds a new line.</span>
+                <span class="meta many">All three required</span>
+                <div class="tools"><a href="#chat" class="button">Cancel</a><span class="button submit"><span class="single">Submit answer</span><span class="many">Submit answers</span></span></div>
+              </div>
+            </section>
+            <div class="only queue notice"><div class="body">
+              <div class="between"><b>Sending paused · 2 waiting</b><span class="link">Resume sending</span></div>
+              <p>The current answer continues. Queued messages wait until you resume sending.</p>
+            </div></div>
+            <div class="only waiting-list">
+              <div class="meta">Queued messages · 2</div>
+              <div class="queue-row"><span class="quiet">1</span>List materials for each person.</div>
+              <div class="queue-row"><span class="quiet">2</span>Suggest a tie-breaker.</div>
+            </div>
+            <div class="composer">
+              <div class="input regular draft">Adapt this for an online meeting.</div>
+              <div class="input only new-only empty-input"><span class="quiet">Message Kora</span></div>
+              <div class="prompt-bar">
+                <div class="prompt-add">
+                  <a class="icon" href="composer.html#add" aria-label="Tools and commands"><svg><use href="#plus"/></svg></a>
+                  <a class="icon" href="composer.html#attachments" aria-label="Attachments"><svg><use href="#clip"/></svg></a>
+                </div>
+                <div class="prompt-choices">
+                  <a class="button" href="composer.html#permissions"><svg><use href="#shield"/></svg>Review all <svg><use href="#down"/></svg></a>
+                  <span class="button"><svg class="local-model"><use href="#monitor"/></svg><svg class="steer-model"><use href="#cloud"/></svg><span class="local-model model">On-device model</span><span class="steer-model model">Copilot</span><svg><use href="#down"/></svg></span>
+                </div>
+                <div class="prompt-actions">
+                  <a class="icon" href="composer.html#preview" title="Preview Markdown example" aria-label="Preview Markdown example"><svg><use href="#eye"/></svg></a>
+                  <span class="icon" title="Hold to talk"><svg><use href="#mic"/></svg></span>
+                  <div class="send-split">
+                    <a class="send-main ordinary-send widened" href="#sent" aria-label="Send message" title="Send message"><svg><use href="#send"/></svg></a>
+                    <a class="send-main ordinary-send only compact-only" href="#compact-sent" aria-label="Send message" title="Send message"><svg><use href="#send"/></svg></a>
+                    <a class="send-main only steer-send" href="#steered" aria-label="Steer with message" title="Steer with message"><svg><use href="#send"/></svg></a>
+                    <a class="send-main only queue-send" href="#queued" aria-label="Queue message" title="Queue message"><svg><use href="#send"/></svg></a>
+                    <details>
+                      <summary aria-label="Send options" title="Send options"></summary>
+                      <div class="send-menu">
+                        <a class="send-choice steer" href="#steered">Steer with message<small class="can-steer">Guide the answer already in progress.</small><small class="unavailable">This model can’t steer a running answer.</small></a>
+                        <a class="send-choice enqueue" href="#queued">Queue message<small>Wait for the current answer and earlier messages.</small></a>
+                        <a class="send-choice" href="#stop-send">Stop and send<small>Stop this answer and send your message next.</small></a>
+                      </div>
+                    </details>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+    <div class="overlay discard">
+      <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="discard-title">
+        <div class="head"><h3 id="discard-title">Discard unsent message?</h3></div>
+        <div class="body-copy">This removes the text you haven’t sent in <b>Design workshop</b>. The conversation and its earlier messages stay.</div>
+        <div class="foot"><a class="button" href="#chat">Keep writing</a><span class="button danger">Discard text</span></div>
+      </section>
+    </div>
+    <div class="overlay delete">
+      <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="delete-title">
+        <div class="head"><h3 id="delete-title">Delete “Design workshop”?</h3></div>
+        <div class="body-copy">This deletes the conversation and its unsent message. You can’t undo this.</div>
+        <div class="foot"><a class="button" href="#chat">Cancel</a><span class="button danger">Delete conversation</span></div>
+      </section>
+    </div>
+    <div class="overlay stop">
+      <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="stop-title">
+        <div class="head"><h3 id="stop-title">Stop work in all conversations?</h3></div>
+        <div class="body-copy">
+          <p>Stop both running answers and cancel the two waiting messages across these conversations.</p>
+          <div class="quote"><div class="between"><b>Design workshop</b><span>1 running · 2 waiting</span></div><div class="between"><b>Team agreements</b><span>1 running</span></div></div>
+          <p>Kora stays open. This doesn’t delete messages, change unsent text or undo completed actions.</p>
+        </div>
+        <div class="foot"><a class="button" href="#records">Cancel</a><span class="button danger">Stop all work</span></div>
+      </section>
+    </div>
+  </div>
+  <div class="rename-demo">
+    <div class="line only keyboard-demo"><a href="#renamed"><kbd>Enter</kbd> Apply</a><a href="#chat"><kbd>Esc</kbd> Cancel</a></div>
+    <span class="only renamed-demo">Renamed in place.</span>
+    <span class="only voice-demo">“Kora, rename Design workshop to Workshop agenda.”</span>
+    <a href="#rename">Inline edit</a> · <a href="#voice-rename">Spoken result</a>
+  </div>
+  <div class="note">Choose a state above the window. Links change examples; nothing is sent, stopped or deleted. <a href="workbench.html#chat">See Chat with document details</a></div>
+</main>
+</body>
+</html>

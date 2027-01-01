@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kora · Working with a conversation</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--desk:#090b0f;--bar:#0e1116;--page:#111419;--side:#14181e;--raised:#1b2029;--line:#282e37;--edge:#485464;--ink:#e5e9f0;--text:#ced5df;--sub:#9ba7b8;--blue:#85c6ff;--on:#08243b;--tint:#1e3449;--bubble:#1c2c3e;--warning:#f1c282;--error:#ff9ca6;--green:#6ed9b5;--dim:#02050a99}
+:root:has(.theme[open]){color-scheme:light;--desk:#e7ebf1;--bar:#eff2f6;--page:white;--side:#f7f8fa;--raised:white;--line:#e2e6ec;--edge:#94a2b2;--ink:#141e2b;--text:#293548;--sub:#566477;--blue:#0763aa;--on:white;--tint:#e1efff;--bubble:#eaf3ff;--warning:#8c5005;--error:#ac2136;--green:#127257;--dim:#15283d55}
+body{margin:0;background:var(--desk);font:12px/18px "Segoe UI Variable Text","Segoe UI",sans-serif;color:var(--text);overflow-wrap:anywhere}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+summary{cursor:pointer}
+:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+h1,h2,h3,p,ul{margin:0}
+h1,h2,h3,b,strong{font-weight:600;color:var(--ink)}
+h1{font-size:16px;line-height:22px}
+h2{font-size:13px;line-height:19px}
+h3{font-size:12px;line-height:18px}
+small,.sub,.scope,time{color:var(--sub);font-size:11px;line-height:16px}
+.amber{color:var(--warning)}.green{color:var(--green)}.red{color:var(--error)}
+.line,.between,.buttons,nav,.caption,.caption a,.toolbar,.tab,.bubble-row,.row,.block,.composer footer,.identity,.theme summary{display:flex;align-items:center;gap:8px}
+.between,.caption,.row,.composer footer{justify-content:space-between}
+.between,.line,.buttons,nav,.row,.composer footer{flex-wrap:wrap}
+.buttons{justify-content:flex-end}
+.buttons>*{color:var(--text);padding:5px 11px;border-radius:5px;min-height:28px;text-align:center}
+.buttons a:hover,nav a:hover,.theme summary:hover{background:var(--line);text-decoration:none}
+.buttons .primary{background:var(--blue);color:var(--on);font-weight:600}
+.buttons .danger{color:var(--bar);background:var(--error);font-weight:600}
+.buttons .primary:hover{background:var(--blue);outline:1px solid var(--ink)}
+.study{width:min(1100px,calc(100% - 40px));margin:24px auto}
+.theme summary{color:var(--sub);padding:4px 7px;border-radius:5px}
+.theme:not([open]) .dark,.theme[open] .light{display:none}
+nav{margin:12px 0 16px;gap:3px}
+nav a{padding:5px 10px;color:var(--sub);border-radius:5px}
+.window{border:1px solid var(--edge);background:var(--page);border-radius:10px;overflow:hidden;position:relative;box-shadow:0 16px 44px #0002}
+.caption{height:40px;background:var(--bar);border-bottom:1px solid var(--line);padding:0 14px}
+.identity img{width:17px;height:19px}
+.caption .toolbar{color:var(--sub);gap:16px}
+.caption a{color:var(--blue);background:var(--tint);border-radius:5px;padding:6px}
+svg{width:16px;height:16px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:middle}
+.defs{position:absolute;width:0;height:0;overflow:hidden}
+.stage{display:grid;grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr);min-height:612px}
+.conversation{display:flex;flex-direction:column;border-right:1px solid var(--edge);min-width:0}
+.conversation header{border-bottom:1px solid var(--line);padding:12px 18px}
+.conversation header a{color:var(--sub)}
+.messages{display:flex;flex-direction:column;flex:1;gap:18px;padding:21px;font-size:13px;line-height:21px}
+.bubble-row{flex-direction:column;align-items:end;gap:4px;align-self:end;max-width:87%}
+.bubble-row p{background:var(--bubble);border-radius:12px 12px 4px 12px;padding:10px 14px}
+.bubble-row time{margin-right:3px}
+.messages p+small{display:block;margin-top:6px}
+.message-actions{font-size:11px;gap:14px;margin-top:5px}
+.message-actions a{color:var(--sub)}
+.message-actions a:hover{color:var(--blue)}
+.chip{padding:3px 8px;border-radius:5px;background:var(--tint);font-size:11px}
+.composer{border:1px solid var(--edge);background:var(--side);padding:12px;border-radius:10px;margin-top:auto}
+.composer footer{margin-top:18px;font-size:12px;color:var(--sub)}
+.composer .prompt-choices a{display:flex;align-items:center;gap:4px;padding:4px;min-width:0}
+@container prompt (width < 410px){.composer footer{margin-top:10px}}
+.composer .send-split{margin-left:auto}
+.composer .send-split summary{display:flex}
+.composer a{color:var(--text)}
+.panel{min-width:0;display:flex;flex-direction:column}
+.panel>section{display:none;scroll-margin-top:210px}
+.panel>section:target,body:not(:has(:target)) #attachments{display:flex;flex-direction:column;flex:1}
+.tab{border-bottom:1px solid var(--line);background:var(--bar);justify-content:space-between;padding-right:12px}
+.tab h2{background:var(--page);border-top:2px solid var(--blue);border-right:1px solid var(--line);padding:8px 15px;font-size:12px;font-weight:500}
+.tab a{color:var(--sub);font-size:11px}
+.content{padding:22px 24px;display:grid;gap:14px;align-content:start;flex:1}
+.content>p,.body p{line-height:19px}
+.content>p:first-child{color:var(--sub)}
+.list{display:grid}
+.row{padding:12px 0;border-bottom:1px solid var(--line);gap:8px 12px}
+.row:first-child{border-top:1px solid var(--line)}
+.row>div:first-child{flex:1;min-width:135px}
+.row small{display:block;margin-top:3px}
+.row a{white-space:normal}
+.field,.file{padding:9px 11px;border:1px solid var(--edge);border-radius:5px;background:var(--side);white-space:pre-wrap;overflow-wrap:anywhere}
+.file{border:0;font:12px/20px Consolas,monospace;padding:14px}
+.field{margin-top:5px}
+.field.multiline{min-height:72px}
+.field .sub{float:right}
+.tabs{display:flex;gap:16px;border-bottom:1px solid var(--line)}
+.tabs>*{color:var(--sub);padding:0 2px 7px}
+.tabs .current{border-bottom:2px solid var(--blue);color:var(--ink)}
+.tip{background:var(--side);padding:10px 12px;border-left:2px solid var(--blue);border-radius:3px}
+.tip.caution{border-color:var(--warning)}
+.tip.error{border-color:var(--error)}
+.quote{padding:0 0 0 12px;border-left:2px solid var(--edge);font-size:13px;line-height:21px;margin:5px 0 0}
+.block{align-items:flex-start;padding:9px 0}
+.block:before{content:"✓";background:var(--blue);color:var(--on);border-radius:3px;width:14px;height:14px;font-size:11px;line-height:14px;font-weight:700;text-align:center;margin-top:2px;flex:none}
+.block.off:before{content:"";background:none;border:1px solid var(--edge)}
+.block small{display:block;margin-bottom:3px}
+.choice{border-radius:5px;padding:9px 12px}
+.choice.active{background:var(--tint)}
+.choice b{display:block;margin-bottom:2px}
+.panel footer,.modal footer{border-top:1px solid var(--line);background:var(--side);padding:12px 18px}
+.modal{display:none;position:absolute;inset:40px 0 0;z-index:2;background:var(--dim);padding:14px;align-items:center;justify-content:center;scroll-margin-top:190px}
+.modal:target{display:flex}
+.modal article{border:1px solid var(--edge);border-radius:10px;background:var(--raised);box-shadow:0 16px 45px #0004;width:min(100%,445px);max-height:100%;overflow:auto}
+.modal .body{padding:20px;display:grid;gap:12px}
+.modal h2{font-size:15px}
+.window:has(.modal:target) :is(.stage,.caption){interactivity:inert;pointer-events:none}
+.window:has(#remove:target) #attachments,.window:has(#forget:target) #memories,.window:has(#delete:target) #notices{display:flex;flex-direction:column;flex:1}
+.window:has(#privacy:target) .stage,.window:has(#compatibility:target) .stage{display:block;min-height:0}
+.window:has(#privacy:target,#compatibility:target) :is(.conversation,.caption a){display:none}
+.window:has(#privacy:target,#compatibility:target){max-width:570px}
+#privacy .content{min-height:350px;align-content:center;justify-items:center;text-align:center;max-width:385px;margin:auto}
+#privacy .content svg{width:28px;height:28px;color:var(--blue)}
+.note{text-align:center;margin-top:16px;color:var(--sub);font-size:12px}
+body:not(:has(:target)) .files,body:has(#attachments:target,#file:target,#remove:target,#ask:target,#catalogue:target) .files,
+body:has(#memories:target,#account:target,#memory-review:target,#memory-save:target,#forget:target) .memory,
+body:has(#context:target,#history:target,#instructions:target,#knowledge:target) .context,
+body:has(#reply:target,#used:target,#export:target) .answer,body:has(#model:target,#route:target) .destination,
+body:has(#notices:target,#blocked:target,#delete:target) .work,body:has(#privacy:target) .privacy,body:has(#compatibility:target) .compat{background:var(--tint);color:var(--blue)}
+@media(max-width:780px){
+ .study{width:calc(100% - 20px);margin:12px auto}
+ .stage{grid-template-columns:1fr;min-height:520px}
+ .conversation{display:none}
+ .panel .content{padding:16px}
+ .caption .toolbar{gap:10px}
+ nav a{padding:4px 7px}
+ .modal{padding:9px}
+}
+</style>
+<link rel="stylesheet" href="send.css">
+<body>
+<svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="panel" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M14 4v16"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+  <symbol id="clip" viewBox="0 0 24 24"><path d="m8 12 7-7a4 4 0 0 1 6 6L11 21A6 6 0 0 1 3 12l10-10m4 6-8 8a1.5 1.5 0 0 1-2-2l7-7"/></symbol>
+  <symbol id="send" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q6 5 12 5t10 7q-4 7-10 7T2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6"/></symbol>
+  <symbol id="monitor" viewBox="0 0 24 24"><rect x="2" y="3.5" width="20" height="13.5" rx="2"/><path d="M12 17v4m-4 0h8"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></symbol>
+</svg>
+<main class="study">
+  <header class="between">
+    <div class="line"><h2>01B &nbsp; Working with a conversation</h2><a href="conversations.html#chat">Back to Chat</a></div>
+    <details class="theme"><summary><span class="light">Light theme</span><span class="dark">Dark theme</span></summary></details>
+  </header>
+  <nav aria-label="Example workflows">
+    <a class="files" href="#attachments">Attachments</a><a class="memory" href="#memories">Memories</a>
+    <a class="context" href="#context">Answer context</a><a class="answer" href="#reply">Answer actions</a>
+    <a class="destination" href="#model">Model and destination</a><a class="work" href="#notices">Work and notices</a>
+    <a class="privacy" href="#privacy">Private recovery</a><a class="compat" href="#compatibility">Other compact window</a>
+  </nav>
+  <div class="window">
+    <div class="caption">
+      <div class="identity"><img src="../Branding/Kora.Mark.Primary.svg" alt=""><b>Kora</b></div>
+      <div class="toolbar"><a href="conversations.html#chat" aria-label="Return to Chat"><svg><use href="#panel"/></svg></a> −　 □　 ×</div>
+    </div>
+    <div class="stage">
+      <section class="conversation" aria-label="Current conversation">
+        <header class="between"><h2>Design workshop</h2><div class="line"><a href="#notices">Activity</a><a href="conversations.html#menu" aria-label="More session actions">•••</a></div></header>
+        <div class="messages">
+          <div class="bubble-row"><p>How should we choose between two ideas?</p><time datetime="10:18">10:18 am</time></div>
+          <div>
+            <p>Test the idea that answers your biggest question. If both do, choose the one you can test sooner.</p>
+            <small>Answered by the on-device model; check important facts.</small>
+            <div class="line message-actions"><a href="#reply">Reply</a><a href="#used">Context</a><a href="#export">Export…</a></div>
+          </div>
+          <div class="composer">
+            <p>Adapt this for an online meeting.</p>
+            <footer class="prompt-bar">
+              <div class="prompt-add"><a class="prompt-icon" href="composer.html#add" aria-label="Tools and commands"><svg><use href="#plus"/></svg></a><a class="prompt-icon" href="#attachments" aria-label="Attachments"><svg><use href="#clip"/></svg></a></div>
+              <div class="prompt-choices"><a href="#context">Context ⌄</a><a href="#model"><svg><use href="#monitor"/></svg><span class="model">On-device model</span> ⌄</a></div>
+              <div class="prompt-actions">
+                <a class="prompt-icon" href="composer.html#preview" aria-label="Preview Markdown example"><svg><use href="#eye"/></svg></a>
+                <span class="prompt-icon" title="Hold to talk"><svg><use href="#mic"/></svg></span>
+                <div class="send-split">
+                <div class="send-main" aria-label="Send message" title="Send message"><svg><use href="#send"/></svg></div>
+                <details><summary aria-label="Send options" title="Send options"></summary>
+                  <div class="send-menu">
+                    <div class="send-choice steer">Steer with message<small>Guide the answer already in progress.</small></div>
+                    <div class="send-choice enqueue">Queue message<small>Wait for the current answer and earlier messages.</small></div>
+                    <div class="send-choice">Stop and send<small>Stop this answer and send your message next.</small></div>
+                  </div>
+                </details>
+                </div>
+              </div>
+            </footer>
+          </div>
+        </div>
+      </section>
+      <div class="panel">
+        <section id="attachments">
+          <div class="tab"><h2>Attachments</h2><a href="conversations.html#chat">Back to Chat</a></div>
+          <div class="content">
+            <div class="between"><h1>Design workshop</h1><span class="line"><svg><use href="#clip"/></svg> Attach a file…</span></div>
+            <p>Kora keeps a copy with this conversation. Attaching a file doesn’t share it with a model.</p>
+            <div class="list">
+              <div class="row"><div><a href="#file">Agenda.md</a><small>Markdown · Saved copy</small></div><a href="#ask">Ask about this file…</a></div>
+              <div class="row"><div><b>Room layout.png</b><small>Image · Saved copy</small></div><span class="sub">Preview</span></div>
+            </div>
+            <a href="#catalogue">Find attachments across sessions →</a>
+          </div>
+        </section>
+        <section id="file">
+          <div class="tab"><h2>Agenda.md</h2><a href="#attachments">All attachments</a></div>
+          <div class="content">
+            <div class="between"><span class="scope">Design workshop · Saved copy · Read-only</span><a class="red" href="#remove">Remove copy…</a></div>
+            <h1>Workshop agenda</h1>
+            <div class="list">
+              <div class="row"><b>Choose a question</b>5 min</div><div class="row"><b>Sketch individually</b>10 min</div>
+              <div class="row"><b>Compare ideas</b>15 min</div><div class="row"><b>Vote</b>10 min</div><div class="row"><b>Assign the test</b>5 min</div>
+            </div>
+            <span class="sub">45 minutes in total</span>
+          </div>
+          <footer class="buttons"><a class="primary" href="#ask">Ask about this file…</a></footer>
+        </section>
+        <section id="ask">
+          <div class="tab"><h2>Use an attachment</h2><a href="#file">View saved copy</a></div>
+          <div class="content">
+            <h1>Use Agenda.md for one answer?</h1>
+            <p>Only the question and text below go to the on-device model in Design workshop. This won’t send the file online.</p>
+            <div><h3>Question</h3><div class="field">What can we shorten to finish in 30 minutes?</div></div>
+            <div><h3>Text from the saved copy</h3><div class="file">Workshop agenda
+Choose a question — 5 min
+Sketch individually — 10 min
+Compare ideas — 15 min
+Vote — 10 min
+Assign the test — 5 min</div></div>
+          </div>
+          <footer class="buttons"><a href="#attachments">Cancel</a><span class="primary">Use once on this device</span></footer>
+        </section>
+        <section id="catalogue">
+          <div class="tab"><h2>Saved attachments</h2><a href="#attachments">Back to Design workshop</a></div>
+          <div class="content">
+            <div class="between"><h1>Across conversations</h1><span class="sub">Active and Done ⌄</span></div>
+            <div class="field">agenda <span class="sub">×</span></div>
+            <details><summary>More filters and sorting</summary><div class="row">Media type <b>Any ⌄</b></div><div class="row">Saved copy <b>Any ⌄</b></div><div class="row">Order on this page <b>Source order ⌄</b></div></details>
+            <div class="between"><span class="sub">2 matches · Removed files excluded</span><span class="sub">Search</span></div>
+            <div class="list">
+              <div class="row"><div><a href="#file">Agenda.md</a><small>Design workshop · Active</small></div><span class="green">Saved copy</span></div>
+              <div class="row"><div><b>Agenda.txt</b><small>April workshop · Done</small></div><span class="green">Saved copy</span></div>
+            </div>
+          </div>
+        </section>
+        <section id="memories">
+          <div class="tab"><h2>Memories</h2><a href="#context">Answer context</a></div>
+          <div class="content">
+            <div class="tabs"><b class="current">This conversation</b><a href="#account">This Windows account</a></div>
+            <p>These memories stay with Design workshop. Saving them doesn’t include them in an answer.</p>
+            <div class="row"><div><b>Use time boxes of five minutes.</b><small>Response preference · On</small></div><a href="#forget" class="red">Forget…</a></div>
+            <div class="between"><span class="sub">Turn off memory</span><a href="#memory-review">Copy to this Windows account…</a></div>
+          </div>
+        </section>
+        <section id="account">
+          <div class="tab"><h2>Memories</h2><a href="#context">Answer context</a></div>
+          <div class="content">
+            <div class="tabs"><a href="#memories">This conversation</a><b class="current">This Windows account</b></div>
+            <p>Available to other conversations on this PC. Deleting a conversation doesn’t remove these memories.</p>
+            <div class="row"><div><b>Prefer short examples.</b><small>Response preference · On</small></div><span class="sub">Edit…</span></div>
+            <span class="line">＋ Add memory…</span>
+          </div>
+        </section>
+        <section id="memory-review">
+          <div class="tab"><h2>Review memory copy</h2><a href="#memories">Back to memories</a></div>
+          <div class="content">
+            <h1>Keep this preference for other conversations?</h1>
+            <div class="quote">Use time boxes of five minutes.</div>
+            <div class="list"><div class="row">From <b>Design workshop</b></div><div class="row">Category <b>Response preference</b></div><div class="row">Copy to <b>This Windows account on this PC</b></div></div>
+            <p>The copy stays even if you delete the conversation. It isn’t automatically sent to a model.</p>
+            <div class="tip">Accepting this review doesn’t save the copy yet.</div>
+          </div>
+          <footer class="buttons"><a href="#memories">Cancel</a><a class="primary" href="#memory-save">Accept copy</a></footer>
+        </section>
+        <section id="memory-save">
+          <div class="tab"><h2>Save memory copy</h2><a href="#memory-review">Review details</a></div>
+          <div class="content">
+            <h1>Copy accepted, not yet saved</h1>
+            <div class="quote">Use time boxes of five minutes.</div>
+            <p>Save this response preference to your Windows account on this PC. It will be available outside Design workshop.</p>
+          </div>
+          <footer class="buttons"><a href="#memories">Cancel copy</a><span class="primary">Save and turn on copy</span></footer>
+        </section>
+        <section id="context">
+          <div class="tab"><h2>Answer context</h2><a href="conversations.html#chat">Back to Chat</a></div>
+          <div class="content">
+            <h1>What Kora uses to answer</h1>
+            <div class="list">
+              <div class="row"><div><a href="#history">Earlier messages</a><small>Choose what to use for one answer.</small></div>›</div>
+              <div class="row"><div><a href="#memories">Memories</a><small>Inspect this conversation or Windows account.</small></div>›</div>
+              <div class="row"><div><a href="#instructions">Instructions for this conversation</a><small>Choose ongoing guidance for local answers.</small></div>›</div>
+              <div class="row"><div><a href="#knowledge">Knowledge source</a><small>Choose a saved folder copy.</small></div>›</div>
+              <div class="row"><div><a href="#used">What Kora used for the last answer</a><small>View the original record without sending again.</small></div>›</div>
+            </div>
+          </div>
+        </section>
+        <section id="history">
+          <div class="tab"><h2>Combine context</h2><a href="#context">All sources</a></div>
+          <div class="content">
+            <h1>Use these sources once</h1>
+            <p>Only the selected items and this question go to the on-device model in Design workshop. No tools will run.</p>
+            <div>
+              <div class="block"><div><small>Earlier answer · Design workshop</small>Test the idea that answers your biggest question. If both do, choose the one you can test sooner.</div></div>
+              <div class="block"><div><small>Conversation memory</small>Use time boxes of five minutes.</div></div>
+              <div class="block off"><div><small>Instruction · Not included</small>My writing preferences</div></div>
+            </div>
+            <div><h3>Question</h3><div class="field">Adapt this for an online meeting.</div></div>
+            <span class="sub">2 sources · Permission for one answer only</span>
+          </div>
+          <footer class="buttons"><a href="#context">Cancel</a><span class="primary">Use selected sources once</span></footer>
+        </section>
+        <section id="instructions">
+          <div class="tab"><h2>Conversation instructions</h2><a href="#context">All sources</a></div>
+          <div class="content">
+            <h1>My writing preferences</h1>
+            <span class="sub">Kora · Enabled instruction · Complete text</span>
+            <div class="file">Use short sentences. Start with the decision and give one concrete example.</div>
+            <p>Apply this guidance to future ordinary on-device requests in <b>Design workshop</b> while the instruction remains current and enabled. It doesn’t grant permission to take actions.</p>
+          </div>
+          <footer class="buttons"><a href="#context">Cancel</a><span class="primary">Apply to this conversation</span></footer>
+        </section>
+        <section id="knowledge">
+          <div class="tab"><h2>Knowledge source</h2><a href="#context">All sources</a></div>
+          <div class="content">
+            <h1>Link a source to Design workshop</h1>
+            <div class="field">Engineering handbook <span class="sub">⌄</span></div>
+            <div class="list"><div class="row">Saved copy <b>24 files</b></div><div class="row">Folder <b>D:\Work\Engineering\Handbook</b></div></div>
+            <p>Linking doesn’t ask a question or send files to a model. You choose separately when to use this source.</p>
+            <a href="workbench.html#sources">Manage knowledge sources →</a>
+          </div>
+          <footer class="buttons"><a href="#context">Cancel</a><span class="primary">Review link</span></footer>
+        </section>
+        <section id="reply">
+          <div class="tab"><h2>Reply to an answer</h2><a href="conversations.html#chat">Back to Chat</a></div>
+          <div class="content">
+            <div class="line"><h1>Use one earlier answer</h1></div>
+            <p>Only this answer and your follow-up go to the on-device model. No other messages, files or tools are included.</p>
+            <div><h3>Earlier answer · Design workshop</h3><div class="quote">Test the idea that answers your biggest question. If both do, choose the one you can test sooner.</div></div>
+            <div><h3>Follow-up</h3><div class="field">Adapt this for an online meeting.</div></div>
+            <div class="line"><a href="#used">Context</a> · <a href="#export">Export this answer…</a></div>
+          </div>
+          <footer class="buttons"><a href="conversations.html#chat">Cancel reply</a><span class="primary">Use this answer once</span></footer>
+        </section>
+        <section id="used">
+          <div class="tab"><h2>Answer details</h2><a href="#reply">Reply</a></div>
+          <div class="content">
+            <h1>What Kora used for this answer</h1>
+            <div class="quote">How should we choose between two ideas?</div>
+            <div class="list">
+              <div class="row">Conversation <b>Design workshop</b></div><div class="row">Service <b>On-device model</b></div>
+              <div class="row">Earlier messages <b>None</b></div><div class="row">Added instructions and memories <b>None</b></div>
+            </div>
+            <span class="sub">Read-only record for this answer. Later changes to your settings aren’t shown.</span>
+          </div>
+        </section>
+        <section id="export">
+          <div class="tab"><h2>Export answer</h2><a href="#used">Answer details</a></div>
+          <div class="content">
+            <h1>Save a new file</h1>
+            <div><h3>Design workshop · Answer to the 10:18 am message</h3><div class="quote">Test the idea that answers your biggest question. If both do, choose the one you can test sooner.</div></div>
+            <div><h3>Destination</h3><div class="field">D:\Notes\Choosing an idea.md</div><small>Markdown · UTF-8 without a byte order mark</small></div>
+            <div class="tip caution">The exported file stays on disk even if you delete this conversation. Anyone with access to the file can read it.</div>
+          </div>
+          <footer class="buttons"><a href="conversations.html#chat">Cancel</a><span class="primary">Save new file</span></footer>
+        </section>
+        <section id="model">
+          <div class="tab"><h2>Model choice</h2><a href="#route">Destination</a></div>
+          <div class="content">
+            <h1>For this message only</h1>
+            <p>Design workshop will keep its usual model for later messages.</p>
+            <div class="choice active"><b>✓ &nbsp; On-device model</b>This message stays on this PC.</div>
+            <div class="choice"><b>Claude</b><span class="sub">Online service · Sends the request outside this device.</span></div>
+            <div class="tip">Changing the model here does not change the conversation’s permissions.</div>
+            <a href="#route">Choose a conversation →</a>
+          </div>
+        </section>
+        <section id="route">
+          <div class="tab"><h2>Request destination</h2><a href="#model">Model choice</a></div>
+          <div class="content">
+            <h1>Where should this request go?</h1>
+            <div class="quote">Adapt this for an online meeting.</div>
+            <div>
+              <div class="choice active"><b>✓ &nbsp; Design workshop</b>Current conversation · Ready</div>
+              <div class="choice"><b>Team agreements</b>Working · Request will queue</div>
+              <div class="choice"><b>New conversation</b>Start without an earlier conversation.</div>
+            </div>
+            <p>Choosing a destination doesn’t stop work or include earlier messages.</p>
+          </div>
+          <footer class="buttons"><a href="conversations.html#chat">Cancel</a><span class="primary">Use Design workshop</span></footer>
+        </section>
+        <section id="notices">
+          <div class="tab"><h2>Work and notices</h2><a href="conversations.html#records">Activity</a></div>
+          <div class="content">
+            <h1>Design workshop</h1>
+            <div class="list">
+              <div class="row"><div><b>Reply may not have played</b><small>Choose Read to see the complete answer.</small></div><span class="line">Read · Listen · Mark reviewed</span></div>
+              <div class="row"><div><b>Workshop reminder</b><small>Notification · Today at 10:21 am</small></div><span class="line">Dismiss · Snooze 15 minutes</span></div>
+              <div class="row"><div><b>Preparing the workshop plan</b><small>Working · 2 messages waiting</small></div><a href="conversations.html#queue">View queue</a></div>
+            </div>
+            <a href="#blocked">Example: a queued message needs permission →</a>
+            <div class="list"><div class="row"><a class="red" href="#delete">Stop work and delete this conversation…</a></div><div class="row"><a href="conversations.html#stop">Stop all work across conversations…</a></div></div>
+          </div>
+        </section>
+        <section id="blocked">
+          <div class="tab"><h2>Queued messages</h2><a href="#notices">Work and notices</a></div>
+          <div class="content">
+            <h1>Waiting for permission</h1>
+            <div class="tip caution">Access to Agenda.md needs a new decision. Both messages keep their place while you decide.</div>
+            <div class="list">
+              <div class="row"><div><b>1 &nbsp; List materials from Agenda.md.</b><small>Needs permission</small></div><span class="amber">Review access…</span></div>
+              <div class="row"><div><b>2 &nbsp; Suggest a tie-breaker.</b><small>Waiting for the previous message</small></div></div>
+            </div>
+          </div>
+        </section>
+        <section id="privacy">
+          <div class="content"><svg><use href="#lock"/></svg><h1>Reopen your conversation</h1>
+            <p>Private content was cleared when the desktop locked. Choose a conversation to open it again. Text that hadn’t been saved may be missing.</p>
+            <div class="buttons"><a class="primary" href="conversations.html#chat">Show conversations</a></div>
+          </div>
+        </section>
+        <section id="compatibility">
+          <div class="tab"><h2>Design workshop</h2><a href="conversations.html#chat">Sessions</a></div>
+          <div class="content">
+            <h1>Conversation history</h1>
+            <p>Choose Load conversation to read earlier messages. Questions and approvals appear separately.</p>
+            <div class="between"><a href="conversations.html#chat">Load conversation</a><a href="#notices">Check work</a></div>
+            <div class="tip caution"><b>Literal dictation isn’t available</b><p>Windows capture doesn’t support literal transcription here. Type your message below instead.</p></div>
+            <div><h3>Message to Design workshop</h3><div class="field multiline">Adapt this for an online meeting.</div></div>
+          </div>
+          <footer class="buttons"><span class="primary">Submit</span></footer>
+        </section>
+      </div>
+    </div>
+    <div class="modal" id="remove">
+      <article role="dialog" aria-modal="true" aria-labelledby="remove-heading"><div class="body">
+        <h2 id="remove-heading">Remove the saved copy of Agenda.md?</h2>
+        <p>Kora will remove its copy from Design workshop. The original file on your device won’t change.</p>
+      </div><footer class="buttons"><a href="#attachments">Cancel</a><span class="danger">Remove copy</span></footer></article>
+    </div>
+    <div class="modal" id="forget">
+      <article role="dialog" aria-modal="true" aria-labelledby="forget-heading"><div class="body">
+        <h2 id="forget-heading">Forget this memory?</h2>
+        <div class="quote">Use time boxes of five minutes.</div>
+        <p>This removes the memory from Design workshop. A separate copy on your Windows account won’t change.</p>
+      </div><footer class="buttons"><a href="#memories">Cancel</a><span class="danger">Forget memory</span></footer></article>
+    </div>
+    <div class="modal" id="delete">
+      <article role="dialog" aria-modal="true" aria-labelledby="delete-heading"><div class="body">
+        <h2 id="delete-heading">Stop work and delete Design workshop?</h2>
+        <p>Stop the current answer, cancel both queued messages and delete this conversation. You can’t undo the deletion.</p>
+        <div><h3>Queued</h3>1. List materials for each person.<br>2. Suggest a tie-breaker.</div>
+        <div><h3>Unsent</h3>Adapt this for an online meeting.</div>
+        <p>Messages, conversation memories and saved attachment copies will be removed. Original files, exports, account memories, audit records and diagnostics stay separate.</p>
+        <p>Other conversations keep running.</p>
+      </div><footer class="buttons"><a href="#notices">Cancel</a><span class="danger">Confirm stop and delete</span></footer></article>
+    </div>
+  </div>
+  <p class="note">Offline examples · Links change the view. No file, model, memory, permission or conversation is changed.</p>
+</main>
+</body>
+</html>

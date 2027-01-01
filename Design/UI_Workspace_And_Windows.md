@@ -15,6 +15,676 @@ Apply the [approved realignment](MVP_Scope.md#approved-retirement-and-simplifica
 
 Technical provenance and internal validation remain authoritative; Evidence retains its diagnostic purpose. Saved-draft and public diagnostic scheduling controls are removed. Unsent input follows the [conversation contract](Interaction_And_Sessions.md#conversation-input-realignment), not a document lifecycle.
 
+## Desktop design principles
+
+**Approved visual direction, not a description of delivery.** Open the
+[offline visual study](Prototypes/workbench.html) at 100% browser zoom. Compare
+Chat, Customizations, Settings and Modal in both themes. Under Customizations,
+switch between Knowledge sources and Instructions. The examples illustrate
+hierarchy and density, not a feature list, final copy or new permissions.
+The measurements below are design targets. Existing delivery descriptions
+and surface-specific safety and accessibility requirements still apply.
+
+### Keep the current task obvious
+
+- Start with what the person is doing, not everything the system can do.
+  Give the task one title. Show the current item, its state and the next
+  useful action. Do not repeat a title as a subtitle, tab and heading.
+- **Every extra control needs a reason to be visible now.** Put collection
+  actions beside the collection, item actions on their row and infrequent
+  actions in a nearby menu. Prefer one clear primary action, or none for a
+  reader. Do not turn a list of things into a stack of buttons.
+- Start with the content. Before a selection, omit empty editors, inactive
+  toolbars and instructions for later steps. Distinguish not loaded, empty,
+  no matches, loading and failed. Explain what happened and how to proceed.
+  Keep active filters and the affected scope apparent.
+- Reveal detail on demand, not essential information. Keep consequences,
+  warnings, consent, destination, unavailable reasons and recovery visible
+  where the person decides. Preserve exact text when required. Follow
+  [plain-English text and voice](Information_Display.md#plain-english-text-and-voice).
+
+### Choose the smallest interaction that completes the task
+
+| User intent | Presentation |
+| --- | --- |
+| Change one value | Inline switch, choice or field next to its label. Follow the [Settings controls rule](#settings-controls). |
+| Filter the current collection | Use [contextual toolbar search](#contextual-toolbar-search). Keep Find inside the document it searches. |
+| Pick a short option or action | Menu anchored to the invoking control. Show the current choice; do not turn a menu into a form. |
+| Inspect occasional detail | Expand in place. Use a companion pane only when the person needs both views at once. |
+| Complete a short, self-contained task and return | One modal overlay within the current window, for example [managing instruction locations](Prototypes/workbench.html#locations). |
+| Read, edit or compare documents | Use the [shared document panel](#shared-document-panel), not a modal or a separate editor on each page. |
+
+**Modal overlays.** Keep the parent visible but dimmed and inactive. Centre an
+opaque, content-sized surface over the owning workspace, not the desktop.
+Start around 480 DIPs wide for a short list. Allow the body to scroll with
+large text or little space; keep the title, exit and decision reachable.
+Use one short title, only the explanation needed for this task and a quiet
+footer. Use **Done** to close after immediate changes; for staged changes,
+name the committing action and offer **Cancel**. Never imply that closing
+reverts a saved change.
+
+Do not stack modals, replace the parent page or open another Kora window for
+a short secondary task. Keep focus inside the modal. Escape and Close follow
+the safe cancellation path, never approval or silent loss of edits. Do not
+dismiss a decision by clicking the backdrop. Return focus to the invoker and
+preserve selection, scroll and unsent text while the parent remains eligible.
+An overlay does not bypass a required review, system picker, authentication,
+privacy boundary or the restrictions on new Settings actions.
+
+### Compact, readable defaults
+
+Use these type roles at **100% app text size**, in device-independent pixels.
+Use regular weight for reading and controls; reserve semibold for titles and
+the names that people scan. Do not simulate compact design by lowering the
+user's text scale or shrinking the entire window.
+
+| Role | Size / line height |
+| --- | --- |
+| Page title | 16 / 22 |
+| Modal title | 15 / 21 |
+| Conversation and reading text | 13 / 21 |
+| Section heading | 13 / 19 |
+| Navigation, control labels and list rows | 12 / 18 |
+| Supporting metadata, counts and times | 11 / 16 |
+
+- **Space:** use 4 DIPs between related lines, 8 between controls, 12–16
+  within detailed groups and 20–36 at page edges as width allows. Align
+  headings, rows and trailing actions. Aim for 32–36 DIP single-line rows;
+  grow for details and wrapping. A 16 DIP icon keeps at least a 28 DIP target.
+  Preserve larger required targets. Bound reading width, not the length of
+  the answer. Reflow rather than shrinking or clipping.
+- **Surfaces:** use a flat canvas, quiet navigation and thin separators
+  between detailed rows. Avoid cards inside cards, heavy borders, decorative
+  badges and repeated outlines. Reserve raised surfaces for the composer,
+  menus and dialogs. Use small, consistent corners and restrained shadows.
+- **Colour:** use one blue interaction accent and a soft selection tint.
+  Separate foreground, secondary text and dividers. Reserve green for
+  confirmed success, amber for attention and red for errors. Pair colour
+  with words or another visible cue. Keep focus distinct from selection and
+  hover. Use theme roles, not per-screen colours; the study shows light and
+  dark examples. [Brand and presence colours](Branding.md) have their own roles.
+
+### Review for complexity
+
+1. At first glance, can someone identify the task, scope and next action?
+   What can be removed, combined or deferred without hiding a consequence?
+2. Can they finish and return without losing context, opening a chain of
+   windows or reading a paragraph of operating instructions?
+3. Check empty, populated, busy, blocked and error states. Try a long name
+   and a narrow pane at 75%, 100% and 200% text. Verify both themes, high
+   contrast, keyboard reachability, accessible names and focus return.
+   Never make hover the only way to discover a necessary action.
+4. Compare the result at 100% with the visual study. A matching colour or
+   font alone is not enough if the task still feels crowded.
+
+### Send ordinary messages directly
+
+Show the local **sent time** as quiet, right-aligned subtext immediately
+below the user's prompt, outside the bubble. Do not repeat the assistant
+icon, name or a response timestamp above each answer. Start with the
+answer itself. Keep required source and model disclosures with the answer.
+
+In [Chat](Prototypes/conversations.html#chat) and [compact Chat](Prototypes/conversations.html#compact),
+do not ask people to review their own wording before an ordinary send.
+Send typed text directly on the user's send gesture. For a spoken request,
+show what Kora heard in the conversation. Let the person
+[edit and resend](Prototypes/conversations.html#spoken) a correction in place.
+Explain the consequence beside **Resend**, without a separate wording review.
+Once accepted, replace the original entry and drop any subsequent replies
+from the active chat and future model context. Do not append a duplicate.
+Keep queued messages in their original order and preserve sending holds.
+Preserve unrelated unsent text. Cancel leaves the original
+entry and replies intact. Do not rewrite private history or audit, undo
+earlier actions or replay them. Required disclosure, authentication,
+permission and action reviews remain separate decisions.
+
+**Retry** starts one eligible attempt immediately in [Chat](Prototypes/conversations.html#retry)
+or [compact Chat](Prototypes/conversations.html#compact-retry). No confirmation
+dialog or second click. Show progress in place, keep the original prompt and
+unsent text visible, and prevent duplicate attempts while one is pending.
+Use the normal send checks. Retry never grants permission to repeat a tool
+action or bypass a required disclosure.
+
+### Conversation questions
+
+Show a pending clarification in one card above the original conversation's
+composer. Keep the sent prompt visible and the unsent message separate.
+The session row shows **Needs an answer** until the question is resolved.
+
+- Use [radio buttons](Prototypes/conversations.html#question) for one choice
+  and [checkboxes](Prototypes/conversations.html#question-checks) for several.
+  State the permitted number beside the question. Start with no choices
+  selected. Selecting or clearing a choice is not submission.
+- Give a [text answer](Prototypes/conversations.html#question-text) its own
+  labelled field, with the applicable limit and an inline explanation for
+  invalid text. Enter adds a line here, never sends the chat composer.
+- Show [related questions](Prototypes/conversations.html#questions) from one
+  request together. Count answered questions, not checked options. Mark
+  optional fields. Keep the question body scrollable and the footer reachable
+  in [compact Chat](Prototypes/conversations.html#compact-questions).
+- Use one **Submit answer** or **Submit answers** action. Explain any unmet
+  requirements and enable submission only for a complete, valid answer.
+  Keep the same draft across layout changes. Cancel is not an answer.
+  Never group unrelated requests or turn a clarification into an approval.
+
+The mixed example illustrates the design, not expanded provider support.
+The [question contract](Interaction_And_Sessions.md#structured-questions-and-mixed-channel-replies)
+still governs available fields, validation, expiry and voice interaction.
+
+### Prompt controls and menus
+
+**Design reference:** [composer and menus](Prototypes/composer.html).
+The shared **+** and **/** picker and separate paperclip are the approved
+direction for tool discovery and attachments, not a claim of delivery.
+The existing controls make the right choices available, but a separate
+Preview label, a row of similar glyphs and repeated menu descriptions give
+occasional commands as much prominence as the current choice. Keep the
+draft and the next action easy to find in both window sizes.
+
+- **Composer:** keep one quiet footer. On the left, **+** opens
+  [tools and commands](Prototypes/composer.html#add). Keep a separate
+  [paperclip for attachments](Prototypes/composer.html#attachments) beside
+  it, followed by the current permission level and model. On the right, use consistent outline
+  icons for [Markdown preview](Prototypes/composer.html#preview) and hold
+  to talk, then the accent split Send button. Keep Preview out of the text
+  area. Use **Stop** beside the running status for the current chat's answer
+  (accessible name: **Stop this answer**). Keep **Stop and send**, **Stop
+  speaking** and **Stop all work** distinct. Use **Cancel** to back out of
+  a pending decision.
+- **Keyboard discovery:** a [leading slash](Prototypes/composer.html#slash)
+  opens the same picker as **+**. The [text after the slash](Prototypes/composer.html#filtered)
+  filters the list in place. No second search box. Keep the established
+  skill, prompt, instruction and agent prefixes. Show tools separately,
+  with their source. Choosing a command inserts it; choosing a tool opens
+  its inputs and review. Neither sends, connects or runs anything by itself.
+  Keep the draft when browsing through **+**. Escape closes the picker
+  without sending; [no matches](Prototypes/composer.html#empty) must not
+  forward an unrecognised command as an ordinary prompt.
+- **Permissions:** [show all three levels](Prototypes/composer.html#permissions)
+  with a check on the current level. State the effect beside each choice.
+  Explain the conversation scope and common limits once. Never hide the
+  effect of Approve all on actions and data sharing behind hover or selection.
+- **Model location:** put a small outline monitor before an
+  [on-device model](Prototypes/composer.html#ollama) and a cloud before an
+  [online model](Prototypes/composer.html#models). Keep the same position,
+  size and accent in compact and expanded Chat. Use the actual processing
+  location, not the provider name. Say **On this device** or **Online**
+  in the picker, tooltip and accessible name. The icon describes model
+  processing, not whether tools can use the network.
+- **Models:** keep [search local to the picker](Prototypes/composer.html#models).
+  Open the current service first; keep other services discoverable. Show
+  each model once per service, combining starting, pinned and current state.
+  Use a check and a subdued selection tint, not an opaque accent block.
+  Show existing pins; reveal other pin controls on hover or keyboard focus
+  without moving labels. Keep them visible without hover on touch.
+- **Cost and privacy:** keep on-device versus online, sign-in, availability
+  and relevant price differences visible before a choice takes effect.
+  Put conditional pricing beside the [context size](Prototypes/composer.html#options)
+  that incurs it. If a direct pick would already incur a higher price,
+  disclose that on the row. Keep the online history disclosure visible,
+  not buried in model settings. Show recovery by an unavailable choice.
+- **Secondary actions:** use one anchored surface above the composer. Replace
+  its contents for [effort and context](Prototypes/composer.html#options)
+  rather than stacking menus. Back restores the originating list and focus.
+  Keep the draft visible, the full selection accessible and the split button
+  reachable at narrow widths. Every icon needs a name, a tooltip and visible
+  keyboard focus. The [model picker contract](#composer-model-picker---proposed-2026-12-04)
+  still governs application, pinning and access.
+
+### Prompt size and layout
+
+Start the [message input](Prototypes/workbench.html#decision) at one line.
+Grow upwards for each visible line, whether it comes from an explicit line
+break, pasted text or wrapping as the pane narrows. Keep the footer anchored
+below the input. Count visual lines, not characters or newline markers.
+Preserve the configured Enter-to-send behaviour; Shift+Enter adds a line.
+
+At 100% the design allows seven 21 DIP lines (147 DIPs of text). Cap the
+text area sooner on short windows to leave the conversation visible. Once
+the limit is reached, scroll only the text, keeping the caret in view and
+the controls accessible. Shrink back as text is removed, sent or reflows
+at a wider width. Do not truncate the draft, reset the selection, move a
+reader away from earlier messages or let preview resize the composer.
+
+#### Narrow prompt layout
+
+Size the footer to the **composer**, not the outer window. A wide workbench
+can still have a [narrow Chat pane](Prototypes/workbench.html#decision).
+Keep one row while the controls fit. When they no longer fit, move whole
+groups together rather than letting individual buttons wrap.
+
+- **First row:** permission on the left, model on the right. Keep the
+  location icon and selection visible. Only shorten a long model name if
+  needed; keep the full choice in its accessible name, tooltip and picker.
+- **Second row:** **+** and the paperclip on the left; Preview, hold to talk
+  and the icon-only split Send button on the right. Use a quiet divider
+  between the two rows. Keep Send at the bottom right in both layouts.
+
+Use the **309 px** preset in the [prompt study](Prototypes/composer.html#compose)
+to check this layout. The sample switches below 410 px of usable footer
+width at 100%. In the app, measure the actual labels, text scale and targets.
+Keep at least 28 DIP targets, logical keyboard order and room for menus.
+Do not shrink the text, hide actions behind an overflow menu or let an
+isolated control wrap to a third row. Resizing never changes a choice or
+the unsent text.
+
+### Hold to preview a prompt
+
+Keep the eye in the composer footer. **Hold to preview Markdown** replaces
+the raw draft with its local rendering in the same space, only while the
+pointer is down or Space is held on the focused eye. Never show both copies,
+resize the composer or move the eye, microphone or Send. For a long prompt,
+start at the section being edited, not the beginning.
+
+Capture the gesture. Release anywhere, including over Send, or an interrupted
+gesture, lost capture or window deactivation returns to the editor without
+activating another control. Preserve the exact draft, selection, caret and
+scroll position while the conversation remains eligible. Privacy or session
+loss clears the preview under the same rules as the source.
+
+Provide a named, keyboard-accessible **Keep preview open** toggle after
+the eye for people who cannot hold a key. Tab to it and press Enter or
+Space to toggle. Announce the preview state. Escape returns to editing
+before any window-level action. Preview never sends, follows links or
+changes the message. This interaction is specific to the [Chat composer](Prototypes/composer.html#preview);
+the document panel still supports Source, Preview and Split.
+
+### Split Send button
+
+Use one compact, icon-only split button in Chat and the Workbench. Keep the
+up arrow and chevron the same size and position in every mode. Put the
+current action in the up arrow's tooltip and accessible name, not beside
+the icon. When idle, the up arrow sends normally. While answering, it uses
+the app-level **Send button** preference in **Settings > Sessions > Sending**.
+
+The chevron opens a short menu above the composer. Show the full action
+names there and check the effective default. Choosing another action applies
+to this message only. Opening or dismissing the menu sends nothing.
+
+| Choice | Effect while an answer is running |
+| --- | --- |
+| **Steer with message** (default) | Give the [running answer](Prototypes/conversations.html#steer) additional guidance without stopping it or starting a separate answer. |
+| **Queue message** | Wait behind the running answer and earlier queued messages. |
+| **Stop and send** | Once the new message is accepted, stop only the current answer and send the new message next. Earlier queued messages keep their relative order. No additional stop confirmation. |
+
+If steering is the default but the current model cannot steer a running
+answer, use **Queue message** instead. Check it in the menu, update the
+tooltip and accessible name, and explain the limitation in the menu.
+[Compare the fallback](Prototypes/conversations.html#work).
+Never silently stop an answer, switch providers or change a saved preference.
+Keep both halves keyboard accessible. The ordinary send shortcut follows
+the main action. A separate voice default is not changed by the split button.
+
+This is a design target. The [delivered two-mode decision](Decision_Register.md#send-while-an-answer-is-running---2026-11-29)
+describes the existing capability boundary. A visual example is not support
+for live steering, model access or a shortcut around the normal send checks.
+
+### Queued messages do not expire
+
+Waiting in the [conversation queue](Prototypes/conversations.html#queue)
+has no time limit. Do not show countdowns or drop a message because it
+waited too long, including while another answer runs or sending is paused.
+Show the order, reason for waiting and relevant action. A time limit on
+running work is not a queue deadline.
+
+Waiting does not extend permission, consent or access. If dispatch needs
+fresh approval, keep the message queued and show what needs attention.
+Do not silently bypass the check, skip the message or replay it. Explicit
+cancellation, ending work, session deletion and privacy rules still apply.
+
+### Manage conversation retention in Settings
+
+Keep automatic archive and deletion periods in **Settings > Sessions**.
+The Chat and session row menus offer no retention dialog or per-conversation
+override. Mark done, restore and explicit deletion remain separate actions.
+This design does not remove existing holds, change stored deadlines or
+combine conversation retention with diagnostic or audit retention.
+
+### Rename a conversation in place
+
+Choose **Rename** on a conversation row. Replace only that row's title with
+a [single-line input](Prototypes/conversations.html#rename), focus it and
+select the current name. **Enter** applies a valid name. **Esc** cancels
+and restores the original title. Return focus to the row. No dialog, extra
+button row or navigation. Keep an invalid name in the field with a red
+border and explain what to fix. Update the row and any open title only
+after the rename succeeds.
+
+For a [spoken rename](Prototypes/conversations.html#voice-rename), a matched
+command such as “Kora, rename Design workshop to Workshop agenda” supplies
+the new name directly. Do not open the editor or ask the person to repeat
+the name. Clarify ambiguous targets; never guess from ordinary speech or
+apply a stale command to a different conversation. Both paths use the same
+name validation and leave selection, Active/Done state, messages and queued
+work alone. This is a design target, not a change to the
+[currently documented voice command](../docs/commands-window-tasks.md).
+
+## Contextual toolbar search
+
+**Approved design direction, not a global search or a delivery claim.** The
+workbench provides one search field in the title bar. The current view owns
+what it searches, its query, filters, results and access rules. Moving the
+field must not broaden what Kora reads or introduce a new search operation.
+
+- **Search a collection in the toolbar.** For example, search
+  [conversations](Prototypes/workbench.html#chat),
+  [settings](Prototypes/workbench.html#settings), help pages or the selected
+  [component type](Prototypes/documents.html). Remove the duplicate field
+  from the page. Navigation sets the scope; the field is not a scope picker.
+- **Search within an object locally.** Keep Ctrl+F in the active document,
+  Find in activity with that activity, and model, session-picker and dialog
+  searches inside their respective controls. A component search filters its
+  catalogue, not the open file. A session diagnostic snapshot is not a
+  general Logs search.
+- Show the field only where the collection can be searched. Keep it inactive
+  behind a modal. Never transfer words or filters between views, component
+  types or sessions. Preserve each view's own state only while eligible;
+  leaving a view must not expose its query or publish its results elsewhere.
+
+### Appearance and interaction
+
+Centre the field between the app identity and window controls. Aim for 40%
+of the window width, up to 520 DIPs, 26–28 DIPs high at 100%, with 12 DIP
+text, a 14 DIP search icon, 5 DIP corners, a quiet tinted surface and an
+accent focus outline. Preserve usable window drag space and caption controls.
+At narrow widths collapse to a search icon that expands on demand. Keep
+active filtering visible even when the field collapses.
+
+Use a specific placeholder such as **Search skills**. While populated,
+show a short, non-interactive scope label before the text and an inset
+**×** after it. Give the field and clear action accessible names that
+identify the scope. For simple filters, update as the person types, without
+Search or Clear buttons. Do not automatically select, open or run a result.
+Clearing text keeps focus in the field and preserves the selection where
+possible. Escape dismisses an open flyout first, then clears a focused
+non-empty field before any window-level action.
+
+### Optional structured filters
+
+Only views with additional criteria show a filter icon at the right edge of
+the field. Open a **non-modal flyout** anchored to that icon. Keep results
+visible. Dismiss with Escape, the icon or a click outside without undoing
+applied changes. Do not add a permanent form, a separate page or an Apply
+step for ordinary choices.
+
+| View | Scope | When | Additional field |
+| --- | --- | --- | --- |
+| [Logs](Prototypes/workbench.html#logs) | All activity by default, application only or one session | Last hour by default | Minimum level, Information by default |
+| [Audit](Prototypes/workbench.html#audit) | All activity by default, application only or one session | Last 24 hours by default | Recorded result, any result by default |
+
+Show local **From** and **To** dates and times only for **Custom**. Apply a
+complete, valid interval together; explain invalid input in place. For Logs
+and Audit, retain the 300 ms pause after changes and explicit **Refresh**
+for a fresh read. Keep their sources distinct. Linked records retain their
+exact scope; never offer a filter reset that converts them to a wider query.
+
+Show the effective scope and restrictions, including defaults, in the
+results summary. Count only non-default structured fields on the filter
+icon, not the search text. Show those fields as removable chips above the
+results only when present. Count a custom interval once. Keep the same
+information available by keyboard and to screen readers.
+
+| Action | Effect |
+| --- | --- |
+| **×** inside search | Clear words only. Keep structured filters. |
+| **×** on a chip | Restore that field's default. Keep the other fields and words. |
+| **Reset filters** | Restore this view's structured defaults. Keep the words. |
+
+For no matches, name the active restrictions and offer the relevant clear
+or reset action. Never present partial, failed or unavailable reads as zero
+matches. Preserve the [evidence contract](#evidence-mode) for bounded reads,
+source labels, gaps, cancellation and paging.
+
+## Shared document panel
+
+**Approved design direction, not a delivery claim.** Open the
+[component study](Prototypes/documents.html) at 100%, or use the panel
+icon next to the window controls in the [Chat study](Prototypes/workbench.html#chat).
+**The panel belongs to the
+workbench, not to Skills.** Chat details and component viewing and editing
+use the same panel, tab strip, file browser and document views.
+
+### Detailed answers and session files
+
+**Give the answer in Chat; put the supporting material in the workbench.**
+For example, a person asking for a design decision hears the outcome and
+reason, not the full report. The original answer has a named link such as
+**Sidebar search decision**. A short answer that stands alone needs no
+extra document or spoken question.
+
+- Follow [detail routing and offer interaction](Information_Display.md#detail-routing-and-offer-interaction)
+  for the decision to separate a finalized answer. Use the validated brief
+  without dropping essential caveats, warnings or sources. If no suitable
+  brief exists, say that details are available. Do not cut the answer at an
+  arbitrary length, invent a summary or call the model again to open it.
+- Track the complete answer and any related files as **artifacts of the
+  originating conversation**. Put a descriptive, keyboard-accessible link
+  and content type under the message for each result. The shared panel's
+  [In this chat browser](Prototypes/workbench.html#decision) collects those same references
+  across turns, with enough origin information to distinguish similar names.
+  It is not another global file manager. An answer need not be exported to
+  disk to appear here.
+- When the foreground offer is eligible and speech is allowed, speak the
+  brief and ask once: **“Would you like to see the details?”** An accepted
+  **Yes** and activating the corresponding [message link](Prototypes/workbench.html#offer)
+  invoke the same open action. Expand compact Chat in place, or reuse the
+  open workbench. Focus the [exact read-only tab](Prototypes/workbench.html#decision)
+  in the shared panel. Keep the conversation, reading position, queue and
+  unsent message intact. Do not read the whole document aloud.
+- Only a unique, current offer can accept a spoken confirmation. Bind it to
+  the first Markdown artifact produced by **that answer** or, if there is
+  none, the first artifact in the answer's original order. Do this before
+  offering, not when the user replies. Never search earlier turns for a
+  preferred file. An explicit link always opens the named item, regardless
+  of order or format. If the request itself is ambiguous between answers,
+  clarify the target. **Not now**, silence or offer
+  expiry leaves the [link available](Prototypes/workbench.html#later) while
+  its source remains accessible. Respect Link only and other presentation
+  preferences. No automatic listening, new reply channel or change to an
+  approval follows from the offer.
+- The host binds each link to the original session, message, item and
+  revision. Recheck access on every open. A later answer cannot retarget an
+  earlier link. If the source is gone, say so; never substitute another file,
+  rerun work, follow a model-supplied path or export a copy. A link does not
+  extend source retention or make content visible in another conversation.
+
+The mockup illustrates the intended interaction. The [current request-local
+offer rules](Information_Display.md#explicit-request-local-details-question)
+still apply; the study does not enable speech or change persistence.
+
+### Finding artifacts in a conversation
+
+Use two levels of navigation. **At the message**, show compact links with
+recognisable names and types. **For the conversation**, show the document
+panel icon with a small neutral count of distinct available items in the
+current chat. Count references once, not tabs or repeated links. It is not
+an unread or attention badge. Include the scope and count in the accessible
+name. No items means no artifact badge or empty browser. Other valid panel
+uses still follow the contextual title-bar rule below.
+
+Opening a Chat artifact shows the shared document panel. Keep the selected
+row and active tab in sync. When the browser is visible, open the
+selected group and bring its item into view. Use **In this chat** as the
+heading and group by where the item came from, not by file extension:
+
+| Virtual folder | Contents | Example |
+| --- | --- | --- |
+| Sent files | Copies the person attached or sent in this conversation. | [Meeting notes](Prototypes/workbench.html#sent-file) |
+| Generated | Detailed answers, reports, tables, diagrams, generated files and scripts. Use type icons and file extensions where available. | [Decision](Prototypes/workbench.html#decision), [comparison table](Prototypes/workbench.html#comparison), [script](Prototypes/workbench.html#script) |
+| Web pages | Pages deliberately associated with the conversation, not every URL in the text or the user's browsing history. Show the page title and host. | [Offline browser example](Prototypes/workbench.html#website) |
+
+These are collapsible views, not disk folders. Omit empty groups. Show a
+count per group, newest turn first and original item order within a turn.
+Use the originating message and local time to distinguish duplicate names.
+The tab strip shows open documents, not the whole inventory. Closing a tab
+does not remove the item from the browser or the original message.
+At narrow widths stack navigation above the document and keep a clear
+return to the conversation. No second window or separate files page.
+
+Opening a script shows inert source, never Run. The browser tab for a web
+address must display the actual destination and retain the [browser
+boundary](Information_Display.md#browser-content). Listing, selecting or
+accepting a details offer never authorizes a network request, script
+execution, model disclosure or file write. If live browsing is unavailable,
+show the address and the permitted recovery route rather than inventing a
+loaded page. Never load an entire session's contents just to count its items.
+
+### Session navigation while reading
+
+Keep the current conversation identifiable and other sessions reachable
+without closing a document. In the [adaptive workbench](Prototypes/workbench.html#decision),
+dock the conversation list on the left when the chat, document and any
+visible file browser all fit comfortably. Use the space actually available
+at the current text scale. Hiding the file browser may free enough room to
+dock the list. Never change a chat's file browser preference to make room.
+
+When space is tighter, make the conversation name a switcher. It opens the
+same Active and Done list over Chat without shifting the document. The
+Sessions rail icon and conversation search also reveal the list. Show
+working and waiting counts separately in the header when the list is
+hidden. Selecting the waiting count narrows the list to conversations
+needing attention. Do not move focus to a different chat automatically.
+
+Keep the selected conversation highlighted. Dismissing the list, including
+with Escape or an outside click, preserves the active document, reading
+position and unsent text. Choosing another conversation restores that
+conversation's own state. At document-only widths retain the session-name
+switcher and a direct way back to the conversation. Keep session navigation
+separate from the file browser, which always belongs to the current chat.
+
+### Resizing workbench panes
+
+Give each boundary between adjacent docked panes a splitter: **session
+list / conversation**, **conversation / document**, and **document / file
+browser**. A hidden or floating pane takes no width and has no splitter.
+Use a quiet divider with a small grip, a wider hit area, a resize cursor
+and a visible focus state. Support dragging and keyboard adjustment. Name
+the two panes for assistive technology and expose the current split.
+
+Save the user's chosen proportions **per chat**, alongside its document
+panel and browser visibility, including across restarts. Store relative
+shares rather than pixel widths. Apply them to the usable width after
+subtracting fixed chrome and dividers. For example, a 40:60 split of
+1,000 available DIPs becomes 480:720 at 1,200 DIPs. Each divider adjusts
+the two adjoining panes without changing the others unnecessarily.
+
+Respect readable minimum widths at the current text scale. If a pane
+temporarily collapses or floats, redistribute the available width among
+the visible panes. Do not save an automatic width adjustment over the
+user's chosen split. Restore it when space returns. Resizing must not
+switch chats, re-open a source, reset reading position or change input.
+
+### Document panel and file browser visibility
+
+Keep **Collapse to Chat** (inward arrows) immediately before Minimize,
+after the document panel control when present. In compact Chat the same
+position shows **Open the workbench** (outward arrows). Collapsing is not
+closing the document panel; preserve the selected conversation, draft
+and eligible document layout on return.
+
+The **title-bar panel icon** shows or hides the document area. The **folder
+icon** beside the tabs toggles only the file browser. Keep the active
+document open. Give the folder toggle a visible selected state, keyboard
+focus, an accessible name and an announced on/off state.
+
+- Without a previous choice, start the browser **visible for more than one
+  artifact in this chat**, hidden for one and absent for none. Count all
+  available chat artifacts, not open tabs or just the latest answer.
+  A new result alone does not disturb the current layout.
+- Remember **panel visibility and file browser visibility separately per
+  chat session**. A deliberate browser choice overrides the count default.
+  Switching conversations, hiding the panel or adapting to a narrow window
+  must not overwrite that choice. A link or accepted offer opens the panel
+  on its exact item, even if previously hidden. Respect the browser choice.
+- Save both visibility choices with the private conversation on this device.
+  Restore them when the person reopens **that chat, including after Kora
+  restarts**, subject to current access checks. Preserve the distinction
+  between no browser preference and an explicit choice to hide it.
+- Restore layout, not authority. Startup alone must not reveal private
+  content. Do not persist document bodies, URLs or permission decisions
+  as layout state. If no document can be re-admitted, leave the panel closed
+  or offer the eligible item list. Never auto-navigate to a website.
+  Discard the layout with the conversation.
+
+### Component folder hierarchy
+
+Use the same file browser and folder toggle for components, but show the
+**actual relative directory tree** beneath the selected component root,
+not the chat groups. Preserve all levels and sibling files. Use recursive
+indentation, quiet guide lines, a chevron for each expandable directory,
+and distinct file icons. Expanding a folder changes navigation only.
+
+For example, [scripts/format.ts](Prototypes/documents.html#format) and
+[scripts/shared/format.ts](Prototypes/documents.html#nested) have the same
+leaf name. Show the shortest distinguishing parent in each tab and the
+full relative path in the breadcrumb and accessible name. Select by exact
+component, revision and relative path, never by leaf name. Keep the active
+tab, breadcrumb and highlighted file aligned. Opening from a tab reveals
+its ancestors; collapsing a branch does not close its documents or lose edits.
+The tree contains only files admitted for that component. It does not
+enumerate adjacent folders on disk.
+
+### Keep the originating task in place
+
+| Starting point | What opens | What stays in place |
+| --- | --- | --- |
+| Chat | Open a message's detailed answer, report, attachment or evidence in a named, read-only tab. Open another result alongside it rather than replacing the first. | The conversation and composer stay beside the panel when space permits. Return to the originating message without losing position or unsent text. |
+| Component inspection | Open the selected component's file in a tab. Show its related files in the tree, not a second file list above the document. | The component list keeps its selection. Enablement, running and other component actions stay with the component, not in the document toolbar. |
+| Component editing | Enter edit mode explicitly for an editable file. Use the same source view and Markdown preview, with a visible modified indicator on its tab. | Preserve pending edits when switching tabs or changing the layout. Offer the owning component's save/review and discard paths. Never silently save or discard when closing. |
+
+**Show the title-bar panel icon only when it works in the current view.**
+Show it to hide an open panel, or to open a document or chooser that the
+current task can actually present. For example, a conversation with a
+detail reference or a selected component with accessible files qualifies.
+Hide it in Settings, on an unselected list, in a chat without details and
+while a modal blocks the parent. Do not leave a disabled placeholder.
+Re-evaluate on view, selection and access changes. A previous task's open
+tabs never qualify the current one. Unknown availability does not qualify;
+show any required explanation and recovery at the source instead.
+
+The title-bar panel icon shows or hides the workspace **in place**. Hiding the
+panel gives space back to the originating task; it is not Close all. In a
+narrow window, prioritise the active document and provide a clear return to
+the task. Focus view temporarily hides the originating pane. Let people hide
+the file tree independently. Restore focus to the invoking control on return.
+
+### Give the document most of the space
+
+- **Top:** one compact strip of open tabs across document types. Use a file
+  icon and short name, an accent edge for the active tab and a close action
+  reachable by keyboard. Disambiguate identical names with their path or
+  origin. Reopening the same item focuses its tab. Keep the selection in
+  sync with the tree. Do not repeat the tab title as a large page heading.
+- **Centre:** a short breadcrumb and only the controls relevant to this
+  document, then an uninterrupted reading or editing area. Show Find and
+  Go to line on request, not as permanent forms. Put secondary actions in
+  one menu. Keep read-only or editing state, origin and language easy to find.
+- **Right:** a collapsible, hierarchical file browser for related files.
+  Respect [each chat's layout](#document-panel-and-file-browser-visibility)
+  and preserve [component directories](#component-folder-hierarchy). The tree represents
+  the current task's available content, not the machine's filesystem.
+- **Viewing modes:** show [highlighted source](Prototypes/documents.html#format)
+  with line numbers, a [rendered Markdown preview](Prototypes/documents.html#preview)
+  or [both together](Prototypes/documents.html#split) in the same tab. Preview
+  reflects the same source; it never replaces exact text. Keep plain text
+  readable when highlighting is unavailable. Give structured evidence its
+  own record layout rather than flattening it into source text.
+- **Browser tab:** place the page in the same strip, with a distinct web
+  icon, visible address and navigation local to that tab. The
+  [offline browser example](Prototypes/documents.html#browser) is illustrative;
+  it does not enable browsing or change how links are handled.
+
+Share presentation, not access. A chat tab belongs to its conversation; a
+component tab belongs to its exact source and revision. Never carry private
+content, permissions or edit rights between them. Restore a document only
+after the owning route rechecks access. Reading, previewing or switching tabs
+does not run a file, send a message or approve a change.
+
+The [session content contract](#integrated-session-content-pane---2026-10-25)
+describes current scope, including the hide-only caption action. The two-way
+toggle is a design target, not permission to bypass explicit reopening,
+privacy checks or the [reader and review rules](#detail-history-and-script-review).
+
 ## Settings controls
 
 Settings stays clean, simple to understand and simple to change. A setting is
@@ -215,7 +885,7 @@ Changing render scale revalidates the normal window against its current work are
 
 Automatic chat opening owns list loading and the following conversation selection as one joined operation. A list-loaded notification cannot start another opening while it is still running ([native selection owner](../src/Kora/SessionInteractionView.axaml.cs), [regression](../tests/Kora.Windows.IntegrationTests/AdaptiveInteractionTests.ChatTitle.cs)).
 
-- Expand, Minimize and Close are in the title bar; compact Maximize/Restore is visible but disabled. Send and the available microphone are session actions; Cancel task and Stop speaking appear on the Kora status line only when relevant.
+- Expand, Minimize and Close are in the title bar; compact Maximize/Restore is visible but disabled. Send and the available microphone are session actions; Stop and Stop speaking appear on the Kora status line only when relevant.
 - Kora messages that are not a command reply use a dismissible [status line](../src/Kora/ResponseWindow.KoraActivity.cs) above the message box (W10). It shows the response title and text, plus any response actions, web results, read proposal, details offer, Cancel and Stop speaking. Dismissing hides only that message; a later message shows it again. A reply kept in the session does not repeat on the status line. The existing **Always show** setting and response timeout still control auto-hide.
 - Conversation status uses the same left colour band and status icons. A blocked model send or Settings recovery shows the error band and warning icon; its full text wraps, and its recovery link stays inside the same notice. Later routine status clears the failure styling rather than inheriting it.
 - Expand and Collapse use outward- and inward-pointing arrows respectively, retaining the same 12-unit size, medium 1.5-unit stroke and caption foreground colour. All caption buttons use equal 46-by-32 targets with centred glyphs and evenly spaced centres; the toggle has no narrower hover area or optical offset. Both modes use the title-bar Close button rather than a duplicate content Hide button; existing unsent-input protection remains authoritative.
@@ -422,6 +1092,7 @@ primary window, not another top-level window:
   Markdown renderer with links and code actions inactive ([W7](Decision_Register.md#simplified-session-chat-workbench---2026-11-27)).
   **Preview** toggles a live, local rendering below the editable Markdown source.
   An empty or whitespace-only draft disables the toggle and hides the preview without changing the draft.
+  The [composer study](#hold-to-preview-a-prompt) proposes a temporary in-place view instead.
   Only answers omit the brief/detail markers. Drafts, submission, search matches
   and reviews keep the original source. Provisional output remains plain text.
   **+** commits one empty Active "New session" session through the ordinary audited
@@ -844,6 +1515,8 @@ Captured-folder selection and citation navigation clear the old Find subject/que
 
 The Chat model picker saves the selected conversation's model. A [one-message model command](Model_Providers_Memory_And_Knowledge.md#readable-request-only-model-selection) or [copy command](User_Configuration.md#exact-sparse-copy-between-sessions) has its own review and separate confirmation, not a picker action. Stale input never saves or retargets a review.
 
+**Settings > Models > For new chats** sets starting choices for new conversations only. Existing chats keep their choices until explicitly changed in that chat.
+
 Individual reset commands restore one field from the chat's starting choices; resetting the whole session profile reviews replacing those choices with the current new-chat settings and clearing all four overrides. The same [exact typed/current-name activated service](Model_Providers_Memory_And_Knowledge.md#session-overrides-and-effective-resolution) owns commits. No selection means select a session, never app fallback.
 
 The independent model/reasoning/context pickers change only one sparse field from the current effective tuple; reasoning/context options come from the effective model, not the separate complete-profile draft. Review displays the field, old/new whole effective tuple, sparse changes and revisions. Missing/incompatible tuples require complete-profile recovery; picker changes invalidate native confirmation and cancel writes nothing.
@@ -867,7 +1540,10 @@ layout.
 **Chip.** The [composer](../src/Kora/SessionInteractionView.axaml) bottom row
 gains a model chip beside the permission chip on every named-session composer,
 shared by Sessions and the compact surface. Its label is
-`Service · Model · Effort`, for example **Claude · Sonnet 5.5 · High**. Context
+`Service · Model · Effort`, for example **Claude · Sonnet 5.5 · High**.
+In the [proposed composer](#prompt-controls-and-menus), omit the effort
+label and its divider when the model offers no effort choice, for example
+**Ollama · qwen3:4b**. Context
 size appears in the tooltip and detail view. Starting values are marked
 "saved for this chat" in the tooltip. An unavailable effective profile shows a
 warning glyph and **Unavailable**, and the accessible name includes the reason.
@@ -892,6 +1568,10 @@ cannot be chosen.
   or **On this device**), a pin toggle and a details chevron;
 - **Reset pinned models** only when the saved pins cannot be read. There is no
   general action footer. Manual provider refresh is in **Settings > Models**.
+
+**Study only.** The [model picker study](Prototypes/composer.html#models) proposes **Refresh** beside search and a single footer action, [For this message only...](Prototypes/chat-tools.html#model). It opens a separate review without changing the chat's usual model.
+
+Review and confirmation bind the exact session, generation, policy revision, private control and selection epoch. Stale, hidden or closed reviews never save or retarget.
 
 Groups whose service is unavailable show the reason and recovery, never
 invented rows. **Sign in** opens the existing native sign-in window.
@@ -935,8 +1615,7 @@ Browsing, search, pinning and cached publication never select a service or
 save model settings. An explicit provider selection saves just that selection.
 Only a model from that provider can change its tuple; missing required options
 stay inline with no model write until complete. **For new chats** follows
-confirmed readback. Existing chats keep their starting choices until an explicit
-reset; opening a chat never picks the first available model. Unavailable saved choices stay
+confirmed readback. Opening a chat never picks the first available model. Unavailable saved choices stay
 visible. Canonical field review, reset and suggestion routes are unchanged.
 The separate new-session mode dropdown prepares its local static choices
 while Models is shown; it grants no model, account or processing authority.
@@ -1001,6 +1680,9 @@ details. Each session keeps its own unsent text. The original question owns full
 review, authentication, spoken readback and input-channel restrictions.
 
 ### Delivered Native Exact-Session Retention Controls - 2026-10-10
+
+This section describes the delivered behaviour. The [new Chat design](#manage-conversation-retention-in-settings)
+does not carry the per-conversation controls forward.
 
 Session search does not provide an ID-based retention action. The separate exact-address retention commands and selected-conversation review do not create implicit resume authority. Removed/purged observations are nonmutable.
 
@@ -1308,6 +1990,14 @@ reset commands keep their own filter and source rules.
 
 ### Session row indicators
 
+In the [conversation list](Prototypes/conversations.html#attention), give
+every running conversation a small animated progress ring and **Working**
+beside it, including background conversations. Use a static ring with reduced
+motion. Never invent a completion percentage. When a prompt needs attention,
+replace the progress indicator with a steady question or shield icon and
+**Needs an answer** or **Needs permission**. Put this short status under the
+title, independent of selection. Do not count running work as a pending prompt.
+
 Show **Active** and **Done** once as [group headings](../src/Kora/SessionInteractionView.axaml), not as row subtitles. Tint the selected row independently of title weight and status.
 
 The [leading icon and short reason](../src/Kora/SessionsViewModel.SessionAttention.cs) prioritize permission, answer, intervention, working, missed reply, notification or scheduled result, then unseen output and finally quiet. The last two use dots without a second line.
@@ -1377,7 +2067,9 @@ detail without changing session lifecycle or executing anything.
 
 The current **Activity history** surface uses **Audit** and **Logs** tabs
 with both descriptions visible and a shared, responsive search row. The X
-inside the text box clears all filters and returns focus there. Related
+inside the text box clears search text and returns focus there. The
+[toolbar search design](#optional-structured-filters) describes the target
+placement and separate structured reset behaviour. Related
 records are reached from the event's own links. Selected records use formatted
 statements, with permitted exact references available through single-record copy. There is no whole-page
 raw viewer, dedicated Find, AI question panel, page export or

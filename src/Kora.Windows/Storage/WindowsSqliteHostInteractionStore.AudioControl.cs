@@ -9,14 +9,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : IAudioControlSes
 {
     public ValueTask<WorkSessionAuthorization> CreateAudioControlSessionAsync(
         HostRequest request, Func<bool> admitted, CancellationToken cancellationToken) =>
-        RunHostMutationAsync(request, "session.create.audio-control", (connection, transaction, intent, audit) =>
-        {
-            if (ReadSession(connection, request.SessionId) is not null || !admitted())
-            {
-                throw new InvalidOperationException("Audio control session admission changed or identity already exists.");
-            }
-            return WriteNamedHostSession(connection, transaction, intent, audit, request.SessionId, "Audio control");
-        }, cancellationToken, admitted, requireIdle: false);
+        CreateHostControlSessionAsync(request, AudioControlArea, admitted,
+            "Audio control session admission changed or identity already exists.", cancellationToken);
 
     public ValueTask<T> WithAudioControlSessionAsync<T>(HostRequest request, HostRevision generation,
         Func<T> operation, CancellationToken cancellationToken)

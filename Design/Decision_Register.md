@@ -546,8 +546,8 @@ the shipped product.
   request needs the Claude model list, with content-derived catalogue revisions,
   so the branch's separate send-time reconnect is not used.
 - **Local model answers are available in every build**, even though no model has
-  passed Kora's answer-quality checks. Every on-device answer is labelled
-  "Answered by the on-device model; check important facts." The host's request
+  passed Kora's answer-quality checks. **Full answer** labels each on-device
+  answer "Answered by the on-device model; check important facts." The host's request
   bounds, cancellation, runtime and model identity health checks and the absence
   of any automatic remote fallback are unchanged. Answer quality is tracked, not
   an availability gate ([model source](../src/Kora.Windows/Dependencies/WindowsOllamaModelSource.cs)).
@@ -1567,8 +1567,8 @@ message, the setting stays on, and listening still needs the existing consent.
 *On-device answers (product owner, 2026-12-05):* on-device answers don't need
 the reviewed Ollama evaluation or its one-hour admission. Any installed model
 chosen through the per-provider model picker answers through the exact running
-runtime, with the runtime identity and health checks kept and every answer
-labelled "Answered by the on-device model; check important facts." The
+runtime, with the runtime identity and health checks kept. The on-device label
+remains in **Full answer**, not in the chat message list (2026-12-30). The
 [Development Preview removal](#development-preview-removed---2026-12-04) applies.
 
 

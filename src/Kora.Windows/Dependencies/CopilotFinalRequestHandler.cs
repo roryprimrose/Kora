@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Copilot;
 using Kora.Core.Dependencies;
+using Kora.Core.Diagnostics;
 using Kora.Core.Providers;
 using Kora.Core.Screen;
 
@@ -16,7 +17,8 @@ internal sealed partial class CopilotFinalRequestHandler : CopilotRequestHandler
     private readonly ProviderProfileTuple profile;
     private readonly string sessionId;
     private readonly Func<bool> live;
-    private readonly Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admit;
+    private readonly Func<CopilotTransmission, ModelDispatchTiming.CopilotHandlerEntry?, CancellationToken, ValueTask<bool>> admit;
+    private ModelDispatchTiming.CopilotSend? firstSend;
     private readonly CancellationToken turnToken;
     private readonly Func<Uri, HttpResponseMessage, CancellationToken, Task>? observeResponse;
     private readonly Lock imageGate = new();
@@ -40,7 +42,8 @@ internal sealed partial class CopilotFinalRequestHandler : CopilotRequestHandler
     internal int? FirstStatusCode { get; private set; }
 
     internal CopilotFinalRequestHandler(HttpClient http, ModelTurnProvenance provenance, ProviderProfileTuple profile,
-        string sessionId, Func<bool> live, Func<CopilotTransmission, CancellationToken, ValueTask<bool>> admit,
+        string sessionId, Func<bool> live,
+        Func<CopilotTransmission, ModelDispatchTiming.CopilotHandlerEntry?, CancellationToken, ValueTask<bool>> admit,
         CancellationToken turnToken,
         Func<Uri, HttpResponseMessage, CancellationToken, Task>? observeResponse = null,
         Func<CancellationToken, ValueTask<bool>>? startupCurrent = null) : base(http)
@@ -57,12 +60,16 @@ internal sealed partial class CopilotFinalRequestHandler : CopilotRequestHandler
         inferenceReady = startupCurrent is null;
     }
 
+    internal void MarkSdkSend(TimeProvider time) =>
+        Interlocked.Exchange(ref firstSend, ModelDispatchTiming.BeginCopilotSend(time));
+
     protected override Task<HttpResponseMessage> SendRequestAsync(HttpRequestMessage request, CopilotRequestContext ctx) =>
         SendFinalAsync(request, ctx.SessionId, ctx.ParentAgentId, ctx.Url, ctx.CancellationToken);
 
     internal async Task<HttpResponseMessage> SendFinalAsync(HttpRequestMessage request, string? sdkSessionId,
         string? parentAgentId, string url, CancellationToken cancellationToken)
     {
+        var entry = request.Method == HttpMethod.Post ? Interlocked.Exchange(ref firstSend, null)?.EnterHandler() : null;
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(turnToken, cancellationToken);
         var token = linked.Token;
         token.ThrowIfCancellationRequested();
@@ -123,7 +130,7 @@ internal sealed partial class CopilotFinalRequestHandler : CopilotRequestHandler
         var headers = outgoing.Headers.Where(header => !string.Equals(header.Key, "Authorization", StringComparison.OrdinalIgnoreCase))
             .Concat(outgoing.Content.Headers).Select(header => KeyValuePair.Create(header.Key, string.Join(", ", header.Value)));
         var transmission = new CopilotTransmission(provenance, profile, uri, bytes, headers);
-        if (!await admit(transmission, token).ConfigureAwait(false) || Denied || !live())
+        if (!await admit(transmission, entry, token).ConfigureAwait(false) || Denied || !live())
         {
             throw Reject(Refusal.Review);
         }

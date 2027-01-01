@@ -5,7 +5,7 @@ internal static class HostInteractionSchema
     internal const string Partition = "InteractionStorageV1";
     internal const string FileName = "interaction.db";
     internal const int ApplicationId = 1263489587;
-    internal const int Version = 28;
+    internal const int Version = 31;
     internal const string LegacyObservationTable = """
         CREATE TABLE host_observations(
             request_id TEXT PRIMARY KEY NOT NULL,
@@ -384,6 +384,71 @@ internal static class HostInteractionSchema
             audit_sequence INTEGER REFERENCES security_audit_events(sequence),
             FOREIGN KEY(session_id,sequence) REFERENCES conversation_messages(session_id,sequence) ON DELETE CASCADE) STRICT
         """;
-    internal static readonly string[] CurrentTables =
+    internal static readonly string[] PresentationTables =
         [.. SavedScriptTables, PresentationTable, VisibleOutputTable, WindowsSqliteHostInteractionStore.AutomationTable];
+
+    internal static readonly string[] CurrentAuthorityTables =
+    [
+        """
+        CREATE TABLE task_original_control(
+            task_id TEXT PRIMARY KEY NOT NULL REFERENCES host_tasks(task_id),
+            generation INTEGER NOT NULL CHECK(generation>0),
+            source INTEGER NOT NULL CHECK(source IN (1,2)),
+            run_id TEXT NOT NULL CHECK(length(run_id)=36),
+            audit_sequence INTEGER NOT NULL CHECK(audit_sequence>0),
+            digest TEXT NOT NULL CHECK(length(digest)=64)) STRICT
+        """,
+        """
+        CREATE TABLE session_metadata_source(
+            session_id TEXT PRIMARY KEY NOT NULL REFERENCES work_sessions(session_id),
+            revision INTEGER NOT NULL CHECK(revision>0),
+            source INTEGER NOT NULL CHECK(source BETWEEN 0 AND 3),
+            audit_sequence INTEGER REFERENCES security_audit_events(sequence)) STRICT
+        """,
+        """
+        CREATE TABLE host_control_sessions(
+            session_id TEXT PRIMARY KEY NOT NULL REFERENCES work_sessions(session_id),
+            area TEXT NOT NULL CHECK(length(area) BETWEEN 1 AND 128),
+            digest TEXT NOT NULL CHECK(length(digest)=64),
+            audit_sequence INTEGER NOT NULL CHECK(audit_sequence>0)) STRICT
+        """,
+        """
+        CREATE TABLE session_provider_state(
+            session_id TEXT PRIMARY KEY NOT NULL REFERENCES work_sessions(session_id),
+            revision INTEGER NOT NULL CHECK(revision>=0),
+            phase INTEGER NOT NULL CHECK(phase BETWEEN 0 AND 3),
+            task_id TEXT REFERENCES host_tasks(task_id),
+            generation INTEGER CHECK(generation>0),
+            staged TEXT CHECK(length(CAST(staged AS BLOB)) BETWEEN 1 AND 16384),
+            digest TEXT NOT NULL CHECK(length(digest)=64),
+            audit_sequence INTEGER REFERENCES security_audit_events(sequence),
+            CHECK((phase IN (1,2))=(task_id IS NOT NULL)),
+            CHECK((phase IN (1,2))=(generation IS NOT NULL)),
+            CHECK((phase IN (1,2))=(audit_sequence IS NOT NULL)),
+            CHECK((phase=2)=(staged IS NOT NULL))) STRICT
+        """,
+    ];
+    internal static readonly string[] OperationalTables = [.. PresentationTables, .. CurrentAuthorityTables];
+    internal const string ConversationRecoveryTable = """
+        CREATE TABLE conversation_recovery_state(
+            request_id TEXT PRIMARY KEY NOT NULL REFERENCES conversation_messages(request_id) DEFERRABLE INITIALLY DEFERRED,
+            session_id TEXT NOT NULL REFERENCES work_sessions(session_id),
+            payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB)) BETWEEN 1 AND 65536),
+            digest TEXT NOT NULL CHECK(length(digest)=64),
+            audit_sequence INTEGER NOT NULL REFERENCES security_audit_events(sequence)) STRICT
+        """;
+    internal static readonly string[] ConversationRecoveryTables = [.. OperationalTables, ConversationRecoveryTable];
+    // Current attachment publication and hold state. It is operational authority; audit only binds it.
+    internal const string AttachmentStateTable = """
+        CREATE TABLE session_file_state(
+            session_id TEXT PRIMARY KEY NOT NULL REFERENCES session_file(session_id),
+            revision INTEGER NOT NULL CHECK(revision>0),
+            phase INTEGER NOT NULL CHECK(phase BETWEEN 0 AND 3),
+            storage_revision INTEGER NOT NULL CHECK(storage_revision>0),
+            task_id TEXT REFERENCES host_tasks(task_id),
+            digest TEXT NOT NULL CHECK(length(digest)=64),
+            audit_sequence INTEGER REFERENCES security_audit_events(sequence),
+            CHECK((phase IN (2,3))=(task_id IS NOT NULL))) STRICT
+        """;
+    internal static readonly string[] CurrentTables = [.. ConversationRecoveryTables, AttachmentStateTable];
 }

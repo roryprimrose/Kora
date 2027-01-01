@@ -34,7 +34,6 @@ internal sealed partial class SessionsViewModel
         set
         {
             if (ReferenceEquals(selectedAnswerRecord, value)) { return; }
-            CancelLocalRequestProfile();
             ClearExpiredOrdinary();
             CancelAnswerRead();
             answerReadStatus = null;

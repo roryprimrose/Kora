@@ -15,7 +15,7 @@ public sealed class ConversationRetryReview
         ConversationPathSnapshot path, ModelTurnHost.RetryProviderReview provider,
         ImmutableArray<ConversationHistorySelection> history, int omitted, int ineligible, DateTimeOffset expires,
         Func<bool> current, ScopedInstructionUseBroker.InstructionContextReview? instruction, bool hostedTools, int laterCommandReplies,
-        string? editedBody)
+        string? editedBody, SessionConversationService.QueuedTimeoutTail? queued = null)
     {
         Owner = owner; Target = target; Source = source; Path = path; Provider = provider;
         History = history; Omitted = omitted; Ineligible = ineligible; ExpiresAt = expires;
@@ -23,7 +23,12 @@ public sealed class ConversationRetryReview
         HostedTools = hostedTools;
         LaterCommandReplies = laterCommandReplies;
         EditedBody = editedBody;
+        Queued = queued;
     }
+    /// <summary>The frozen held tail this timed-out retry runs ahead of; null for an ordinary replacement.</summary>
+    internal SessionConversationService.QueuedTimeoutTail? Queued { get; }
+    /// <summary>Whether later messages stay in the active chat and waiting messages stay held after this retry.</summary>
+    public bool PreservesLaterMessages => Queued is not null;
     internal SessionConversationService Owner { get; }
     public SessionWorkspaceEntry Target { get; }
     public ConversationMessage Source { get; }
@@ -45,7 +50,12 @@ public sealed class ConversationRetryReview
         ? profile.Service + ": " + profile.Model.Value + ", thinking " + profile.Reasoning.Value + ", context " + profile.Context.Value
         : Provider.Selection.Provider + " (current model)";
     internal bool Accepted { get; set; }
-    internal bool Current => Volatile.Read(ref retired) == 0 && current() && Provider.IsCurrent();
+    internal bool Current => Volatile.Read(ref retired) == 0 && current() && Provider.IsCurrent()
+        && (Queued is null || Accepted || Owner.QueuedTimeoutTailCurrent(this));
+    /// <summary>Number of held messages this retry runs ahead of; they stay held until an explicit Resume.</summary>
+    public int WaitingMessages => Queued?.Waiting.Length ?? 0;
+    /// <summary>Later messages that expired without being sent; they stay in the chat as expired.</summary>
+    public int ExpiredMessages => Queued is { } queued ? queued.Tail.Length - queued.Waiting.Length : 0;
     internal void Retire()
     {
         Interlocked.Exchange(ref retired, 1);

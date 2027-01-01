@@ -65,9 +65,9 @@ public sealed partial class WindowsSqliteSessionProviderProfileTests
         await f.Store.InitializeAsync(f.Token);
         var saved = await f.Store.ReadProviderProfile(f.Request.SessionId, f.Token);
         saved.Held.Should().BeTrue();
-        saved.HostedProcessing.Should().Be(phase == 3 ? SessionHostedProcessingAuthorization.AllowEligibleHistory
-            : SessionHostedProcessingAuthorization.ExistingSessionMode);
-        saved.Desired.Service.Should().Be(phase == 3 ? ProviderService.Copilot : null);
+        saved.HostedProcessing.Should().Be(SessionHostedProcessingAuthorization.ExistingSessionMode);
+        saved.Desired.Service.Should().BeNull();
+        saved.Revision.Should().Be(0);
     }
 
     [Theory]

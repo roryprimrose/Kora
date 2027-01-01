@@ -3,6 +3,7 @@ using System.Security.Principal;
 using System.Text;
 
 using Kora.Core.Dependencies;
+using Kora.Core.Diagnostics;
 using Kora.Core.Providers;
 
 using Microsoft.Extensions.Logging;
@@ -59,11 +60,14 @@ public sealed partial class WindowsOllamaRuntimeObservation(ILogger<WindowsOllam
     {
         if (!await IsCurrentAsync(runtime, token).ConfigureAwait(false))
         { throw new InvalidDataException("The local runtime changed before its metadata was read."); }
+        using var timing = ModelDispatchTiming.Begin(ModelDispatchStage.OllamaMetadataRead, token);
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(WindowsOllamaToolTransport.Endpoint, path));
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
         if (WindowsOllamaToolTransport.Status(response, request) != ModelTurnOutcome.Succeeded)
         { throw new InvalidDataException("Local metadata was refused or redirected; no other runtime is used."); }
-        return await WindowsOllamaToolTransport.ReadBoundedAsync(response.Content,
+        var bytes = await WindowsOllamaToolTransport.ReadBoundedAsync(response.Content,
             ModelToolProtocol.MaximumOutputUtf8Bytes, token).ConfigureAwait(false);
+        timing?.Complete();
+        return bytes;
     }
 }

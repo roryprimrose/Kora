@@ -38,15 +38,9 @@ public sealed partial class SessionWorkspaceService
             if (!target.Authority.IsActive
                 || await store.ReadMetadataAsync(target.Authority.SessionId, token).ConfigureAwait(false) != target)
             { throw new InvalidOperationException("The exact Active conversation source changed. Review again explicitly."); }
-            foreach (var source in sources)
-            {
-                RequireCurrent();
-                var actual = await Conversations.ReadConversationMessageAsync(target.Authority.SessionId,
-                    source.Request.RequestId, token).ConfigureAwait(false);
-                RequireCurrent();
-                if (actual != source)
-                { throw new InvalidOperationException("A selected retained message changed or was deleted. No newer source was substituted."); }
-            }
+            if (!await Conversations.MatchesConversationSourcesAsync(target, [.. sources], RequireCurrent, token)
+                .ConfigureAwait(false))
+            { throw new InvalidOperationException("A selected retained message changed or was deleted. No newer source was substituted."); }
             if (await store.ReadMetadataAsync(target.Authority.SessionId, token).ConfigureAwait(false) != target)
             { throw new InvalidOperationException("History session generation or metadata changed during private inspection."); }
             RequireCurrent();

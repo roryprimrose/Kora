@@ -141,8 +141,12 @@ user path. A candidate is admitted only on a fixed volume without reparse
 ancestors, with cached Authenticode trust and leaf publisher exactly
 `GitHub, Inc.` (no thumbprint pin, because Trusted Signing leaves rotate), and a
 1.x product version at least the SDK's declared 1.0.129. It holds the file
-read-only, re-verifies file identity before reuse, and allocates private runtime
-directories. The SDK protocol handshake still gates first use. Missing, untrusted
+read-only and allocates private runtime directories. Each resolution of an
+unexpired approval checks the ancestors, reopens the path, compares its file ID
+with the held handle and checks expiry again after I/O. The locator returns that
+result without a second discovery pass; it never caches path checks across
+resolutions. A failed check retires the approval before fresh discovery.
+The SDK protocol handshake still gates first use. Missing, untrusted
 or unsupported runtimes fail closed with install/update guidance and nothing is
 executed during discovery.
 
@@ -281,6 +285,19 @@ admission and every source/retention/transmission decision remain independent
 
 The [Windows tool-turn lease](../src/Kora.Windows/Dependencies/CopilotSdkTurnRuntime.Tools.cs) implements [the canonical host-loop contract](../src/Kora.Core/Dependencies/ICopilotToolTurnRuntime.cs) without sending at open. It buffers each physical response and holds the complete matched callback batch; only the next canonical host request can supply results. SDK callbacks execute no host tools.
 
+For each interactive round, the [host bridge](../src/Kora.Application/Dependencies/AgentFrameworkModelChatClient.cs)
+and the Windows transport independently [validate and serialize the request](../src/Kora.Core/Dependencies/ModelToolProtocol.cs).
+Each uses its own final bytes, serializing again if the optional title policy is removed.
+The first SDK prompt uses the transport's bytes. Later rounds resume the same pending send.
+The input charge is the greater of that round's canonical length and the actual native body
+length excluding the exact admitted image payloads. No wire buffer, approval or charge is
+shared across rounds. The mutable SDK chat companion is not canonical input.
+
+Opt-in timing follows only the first SDK send to its first POST handler entry, then to
+the start of transmission review. Both intervals are recorded together under the restored
+host request only when the callback reaches review. They exclude startup GETs, review
+itself and the HTTP response; they do not measure provider latency.
+
 The [wire projection](../src/Kora.Windows/Dependencies/CopilotToolTransport.cs) accepts bounded chat-completion JSON/SSE and completed Responses JSON/SSE. Unsupported or incomplete shapes, foreign callbacks, changed call IDs/results and budget overflow fail closed. Every physical request passes the [existing final-send gate](../src/Kora.Windows/Dependencies/CopilotFinalRequestHandler.cs); account identity remains stable throughout the lease.
 
 The complete HTTP body is bounded to 262,144 bytes, including SSE event
@@ -296,6 +313,17 @@ validated text, including any optional session title frame, before display
 and title are separated. Only a new host round may send again. On failure
 the host reports the first POST's HTTP status (if known) and a closed
 `Stage` category, never response text, headers or reasoning.
+
+For a buffered successful HTTP response, the first validation failure in a
+turn records a host-correlated `Reason` at the observer (event 11). It
+distinguishes stream errors, missing completion, trailing data, unsupported
+media, output limits, exchange and call checks, read failure and cancellation.
+`Projection` covers other failures converting the response to a host message.
+A separate event (12) records a submission blocked because the same round
+already entered admission. It does not mean a user refused review or a second
+POST was sent. Neither event includes provider identifiers or exception text.
+The first POST stage and first refusal remain cleanup diagnostics (10 and 9);
+an SDK send failure after submission still leaves the outcome unconfirmed.
 
 [Deterministic seam regressions](../tests/Kora.Windows.IntegrationTests/Dependencies/CopilotSdkTurnRuntimeTests.Tools.cs) cover complete batches, clarification, denial, account loss and joined cancellation/disposal. This is not pinned-runtime scheduling/hold-duration proof or measured-budget enablement.
 [Settings and retry routing](../src/Kora.Application/Hosting/SessionConversationService.HostedHistory.cs) admits buffered tools through the [composed exact signed-in profile source](../src/Kora/ProviderProfileComposition.cs), as approved by [D13](Decision_Register.md#signed-in-copilot-conversation-tool-admission---2026-12-05-d13).

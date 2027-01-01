@@ -8,14 +8,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : IAuditRetentionS
 {
     public ValueTask<WorkSessionAuthorization> CreateAuditRetentionSessionAsync(
         HostRequest request, Func<bool> admitted, CancellationToken cancellationToken) =>
-        RunHostMutationAsync(request, "session.create.audit-retention-control", (connection, transaction, intent, audit) =>
-        {
-            if (ReadSession(connection, request.SessionId) is not null || !admitted())
-            {
-                throw new InvalidOperationException("Audit retention admission changed or identity already exists.");
-            }
-            return WriteNamedHostSession(connection, transaction, intent, audit, request.SessionId, "Audit retention");
-        }, cancellationToken, admitted, requireIdle: false);
+        CreateHostControlSessionAsync(request, AuditRetentionControlArea, admitted,
+            "Audit retention admission changed or identity already exists.", cancellationToken);
 
     public ValueTask<T> WithAuditRetentionSessionAsync<T>(HostRequest request, HostRevision generation,
         Func<T> operation, CancellationToken cancellationToken) =>

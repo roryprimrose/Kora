@@ -78,11 +78,14 @@ internal sealed partial class KnowledgeSourceAutoRefresh : IAsyncDisposable
                 _ = await signal.Reader.ReadAsync(token).ConfigureAwait(false);
                 while (signal.Reader.TryRead(out _)) { }
                 var through = await WaitForQuietAsync(token).ConfigureAwait(false);
-                if (captureAdmission() is not { } current) { continue; }
+                if (captureAdmission() is not { } eligible) { continue; }
+                // Linked refresh tokens observe shutdown only after CancelAsync callbacks run, so the lifetime is
+                // checked directly to stop capture as soon as disposal starts.
+                bool Current() => !token.IsCancellationRequested && eligible();
                 try
                 {
                     await HostRequestRunner.RunAsync(RequestOrigin.HostSystem,
-                        () => ReconcileAsync(through, current, token)).ConfigureAwait(false);
+                        () => ReconcileAsync(through, Current, token)).ConfigureAwait(false);
                 }
                 catch (Exception exception) when (KnowledgeSourceManager.IsRefreshFailure(exception)
                     && !token.IsCancellationRequested)

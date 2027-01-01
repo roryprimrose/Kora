@@ -48,11 +48,16 @@ public sealed class WindowsSqliteAudioControlAdmissionTests
     {
         using var fixture = new InteractionStorageFixture();
         await fixture.InitializeAsync();
+        // An upgraded store holds no reusable control area, so the audio session is created after the migration.
+        fixture.StageLegacy(2);
+        fixture.Reopen();
+        await fixture.Store.InitializeAsync(fixture.Token);
+        fixture.Count("host_control_sessions").Should().Be(0);
+        (await fixture.Store.FindControlSessionAsync("session.create.audio-control", fixture.Token)).Should().BeNull();
         await using var admission = new AudioControlAdmission(fixture.Store, fixture.Store, new(fixture.Tasks));
         var request = await admission.RunAsync(RequestOrigin.LocalUi, static () => true,
             static (request, _) => request, fixture.Token);
         var authority = await fixture.Store.ReadMetadataAsync(request.SessionId, fixture.Token);
-        fixture.StageLegacy(2);
         fixture.Reopen();
         await fixture.Store.InitializeAsync(fixture.Token);
         fixture.Request = InteractionStorageFixture.NewRequest(request.SessionId);
@@ -107,6 +112,52 @@ public sealed class WindowsSqliteAudioControlAdmissionTests
         await named.Should().ThrowAsync<ArgumentException>();
     }
 
+    [Theory]
+    [InlineData("session.create")]
+    [InlineData("session.create.named")]
+    [InlineData("session.create.audio-control-x")]
+    [InlineData("session.create.audio")]
+    [InlineData("SESSION.CREATE.AUDIO-CONTROL")]
+    public async Task Only_the_exact_reserved_creator_identifies_a_control_area_and_ordinary_sessions_are_never_found(string action)
+    {
+        using var fixture = new InteractionStorageFixture();
+        await fixture.InitializeAsync();
+        await WindowsSqliteSessionWorkspaceTests.FinishAsync(fixture, HostTaskState.Succeeded);
+        await WindowsSqliteSessionWorkspaceTests.Service(fixture, new())
+            .CreateAsync(new("Audio control"), RequestOrigin.LocalUi, fixture.Token);
+        (await fixture.Store.FindControlSessionAsync("session.create.audio-control", fixture.Token)).Should().BeNull();
+        await using var admission = new AudioControlAdmission(fixture.Store, fixture.Store, new(fixture.Tasks));
+        var created = await admission.RunAsync(RequestOrigin.LocalUi, static () => true,
+            static (request, _) => request, fixture.Token);
+        fixture.Count("host_control_sessions").Should().Be(1);
+        fixture.Reopen();
+        await fixture.Store.InitializeAsync(fixture.Token);
+        (await fixture.Store.FindControlSessionAsync("session.create.audio-control", fixture.Token))!.SessionId
+            .Should().Be(created.SessionId);
+        var unknown = () => fixture.Store.FindControlSessionAsync(action, fixture.Token).AsTask();
+        await unknown.Should().ThrowAsync<ArgumentException>();
+    }
+
+    [Theory]
+    [InlineData("UPDATE host_control_sessions SET area='bundled-control';")]
+    [InlineData("UPDATE host_control_sessions SET area='unknown-control';")]
+    [InlineData("UPDATE host_control_sessions SET digest=printf('%064d',0);")]
+    [InlineData("UPDATE host_control_sessions SET audit_sequence=audit_sequence-1;")]
+    [InlineData("DELETE FROM host_control_sessions;")]
+    [InlineData("INSERT INTO host_control_sessions SELECT m.session_id,c.area,c.digest,c.audit_sequence "
+        + "FROM session_metadata m,host_control_sessions c WHERE m.session_id<>c.session_id;")]
+    public async Task Tampered_lost_or_transplanted_control_areas_refuse_startup(string sql)
+    {
+        using var fixture = new InteractionStorageFixture();
+        await fixture.InitializeAsync();
+        await using var admission = new AudioControlAdmission(fixture.Store, fixture.Store, new(fixture.Tasks));
+        await admission.RunAsync(RequestOrigin.LocalUi, static () => true, static (request, _) => request, fixture.Token);
+        fixture.Mutate(sql);
+        fixture.Reopen();
+        await fixture.Store.Invoking(store => store.InitializeAsync(fixture.Token).AsTask())
+            .Should().ThrowAsync<InvalidDataException>();
+    }
+
     [Fact]
     public async Task Missing_intent_unknown_host_and_denied_original_owner_do_not_create_audio_session()
     {
@@ -121,5 +172,7 @@ public sealed class WindowsSqliteAudioControlAdmissionTests
         var denied = () => fixture.RunAsync(() => fixture.Store.CreateAudioControlSessionAsync(fixture.Request, static () => false, fixture.Token));
         await denied.Should().ThrowAsync<InvalidOperationException>();
         fixture.Count("work_sessions").Should().Be(0);
+        fixture.Count("host_control_sessions").Should().Be(0);
+        (await fixture.Store.FindControlSessionAsync("session.create.audio-control", fixture.Token)).Should().BeNull();
     }
 }

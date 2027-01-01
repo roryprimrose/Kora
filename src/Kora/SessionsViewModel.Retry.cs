@@ -89,10 +89,19 @@ internal sealed partial class SessionsViewModel
         ? "Send to " + review.Model + ".\n"
             + "Earlier context: " + review.Included + " included, " + review.Omitted
             + " omitted to fit, " + review.Ineligible + " unavailable.\n"
-            + "Once accepted, this replaces the message and removes its original answer and all later messages "
-            + "from the active chat and future context, even if the new answer fails.\n"
-            + "Later messages: " + review.LaterMessages + ". Command replies: " + review.LaterCommandReplies
-            + ". Private history and audit stay. Actions aren't undone or replayed. Repeating an action needs a new review.\n\n"
+            + (review.PreservesLaterMessages
+                ? "Once accepted, this sends the message again ahead of the later messages. It replaces only this message "
+                    + "and its timed-out answer in the active chat and future context, even if the new answer fails.\n"
+                    + (review.WaitingMessages == 0 ? string.Empty
+                        : "Waiting messages: " + review.WaitingMessages + ". They stay held in order and may still expire. "
+                            + "Choose Resume after a problem to send them.")
+                    + (review.ExpiredMessages == 0 ? string.Empty
+                        : (review.WaitingMessages == 0 ? string.Empty : " ")
+                            + "Expired messages: " + review.ExpiredMessages + ". They stay in the chat as expired and won't be sent.")
+                : "Once accepted, this replaces the message and removes its original answer and all later messages "
+                    + "from the active chat and future context, even if the new answer fails.\n"
+                    + "Later messages: " + review.LaterMessages + ". Command replies: " + review.LaterCommandReplies + ".")
+            + " Private history and audit stay. Actions aren't undone or replayed. Repeating an action needs a new review.\n\n"
             + review.Body : string.Empty;
 
     internal void BeginMessageEdit(ConversationMessage message)

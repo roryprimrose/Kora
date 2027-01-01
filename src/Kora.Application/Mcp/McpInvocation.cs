@@ -436,10 +436,17 @@ internal sealed partial class McpInvocation(
             if (stage == McpReviewStage.Connection && receipt is not null && presented.Completed.Question is { } answered
                 && answered.AnswerChannel != receipt.CreatorChannel)
             { throw new InvalidOperationException("The exact MCP approval channel does not match the consumed grant."); }
+            // Set before awaiting: a lost dispatch confirmation must never leave a possible native process launch unflagged.
+            if (processAction is not null && turn is not null) { turn.ConsequentialToolDispatched = true; }
             var dispatched = await authorization.DispatchAsync(invocation, admission, token).ConfigureAwait(false);
             if (dispatched.Outcome != HostInteractionOutcome.Consumed || dispatched.Admission is not { } dispatch)
             { throw new InvalidOperationException("The exact MCP policy admission was retired before dispatch."); }
-            if (processAction is not null && turn is not null) { turn.ConsequentialToolDispatched = true; }
+            // Generic dispatch stays Blocked; only the native launch is durably marked as a possible effect before it
+            // can start. Cleanup follows a marked launch and must remain able to stop the process after the turn ends.
+            if (processAction is "launch" && turn is not null
+                && await Dependencies.ModelTurnHost.EnterEffectBoundaryAsync(workspace, turn, () => Live(token), token)
+                    .ConfigureAwait(false) is not null)
+            { throw new InvalidOperationException("The conversation could not be kept out of recovery before the MCP server started."); }
             if (dispatch.Basis == Kora.Core.Authorization.SessionPermission.SessionPermissionBasis.ApproveAll)
             {
                 if (updateAutomaticDisclosureAdmission is { } update) { update(dispatch); }

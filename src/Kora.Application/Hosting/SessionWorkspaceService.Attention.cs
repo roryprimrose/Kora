@@ -39,12 +39,14 @@ public sealed partial class SessionWorkspaceService
     public Task<IReadOnlyDictionary<HostId<SessionIdentity>, HostId<RequestIdentity>>> ReadUnseenOutputsAsync(
         CancellationToken token) => ReadAsync(() => OutputVisibility.ReadUnseenOutputsAsync(token), token);
 
-    public Task<bool> MarkOutputVisibleAsync(SessionWorkspaceEntry target, ConversationMessage answer,
+    public async Task<bool> MarkOutputVisibleAsync(SessionWorkspaceEntry target, ConversationMessage answer,
         Func<bool> visible, CancellationToken token)
     {
         var control = access.ControlRevision;
         bool Current() => access.CanInspect && access.CanControl && access.ControlRevision == control && visible();
-        return ReadAsync(() => OutputVisibility.MarkOutputVisibleAsync(target, answer, Current, token), token);
+        var audit = await ReadAsync(() => OutputVisibility.MarkOutputVisibleAsync(target, answer, Current, token),
+            token, committedAuditSequence: static sequence => sequence).ConfigureAwait(false);
+        return audit.HasValue;
     }
 
     private ISessionAttentionStore Attention => store as ISessionAttentionStore

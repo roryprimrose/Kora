@@ -158,10 +158,61 @@ public sealed partial class KnowledgeSourceManagerTests
         fixture.Events.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Cancelled);
     }
 
+    [Fact]
+    public async Task ShutdownStopsCaptureBeforeCancellationReachesTheInFlightRefresh()
+    {
+        var fixture = new Fixture { Listed = [] };
+        fixture.Listed = [fixture.Source()];
+        var settled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var inspecting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var terminal = new ManualResetEventSlim();
+        var manager = fixture.Manager();
+        manager.Ownership.InventoryChanged += (_, _) => settled.TrySetResult();
+        var time = new DebounceClock();
+        var watcher = new Watcher();
+        await using var service = new KnowledgeSourceAutoRefresh(watcher, manager, fixture, time,
+            NullLogger<KnowledgeSourceAutoRefresh>.Instance, () => () => true);
+        await settled.Task.WaitAsync(Token);
+        var held = default(CancellationTokenRegistration);
+        fixture.AfterAudit = item => { if (item.Outcome != SecurityAuditOutcome.Requested) { terminal.Set(); } };
+        fixture.InspectWait = release.Task;
+        fixture.OnInspect = () =>
+        {
+            // Registered after the refresh links its token, so it runs first and holds that propagation while
+            // the inspection completes.
+            held = watcher.Lifetime.Register(() =>
+            {
+                release.TrySetResult();
+                terminal.Wait(TimeSpan.FromSeconds(30));
+            });
+            inspecting.TrySetResult();
+        };
+        watcher.Raise();
+        var timer = await time.Timers.Reader.ReadAsync(Token);
+        time.Advance(timer.Duration);
+        timer.Fire();
+        await inspecting.Task.WaitAsync(Token);
+
+        try { await service.DisposeAsync(); }
+        finally
+        {
+            release.TrySetResult();
+            await held.DisposeAsync();
+        }
+
+        terminal.IsSet.Should().BeTrue();
+        watcher.Disposals.Should().Be(1);
+        fixture.Reads.Should().Be(0);
+        fixture.Published.Should().BeNull();
+        fixture.Events.Select(item => item.Outcome).Should().Equal(SecurityAuditOutcome.Requested, SecurityAuditOutcome.Cancelled);
+    }
+
     private sealed class Watcher : IKnowledgeSourceDirectoryWatcher
     {
         private Action<KnowledgeSourceDirectoryChange>? changed;
         internal List<KnowledgeSourceScope> Scopes { get; } = [];
+        internal CancellationToken Lifetime { get; private set; }
         internal int Disposals { get; private set; }
         internal Action<int>? OnWatch { get; init; }
         internal Action<int>? OnDispose { get; init; }
@@ -171,6 +222,7 @@ public sealed partial class KnowledgeSourceManagerTests
             CancellationToken cancellationToken)
         {
             Scopes.Add(source.Scope);
+            Lifetime = cancellationToken;
             OnWatch?.Invoke(Scopes.Count);
             if (WatchFailure is { } failure) { throw failure; }
             this.changed = changed;

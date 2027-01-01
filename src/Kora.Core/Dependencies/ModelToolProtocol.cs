@@ -20,6 +20,12 @@ public static partial class ModelToolProtocol
 
     public static ModelToolRequest CreateRequest(ModelTurnProvenance provenance, ProviderProfileTuple? profile,
         ModelToolContext context, IEnumerable<ModelToolMessage> messages, int round, ModelToolBudget? budget = null,
+        bool clarificationAllowed = false, IEnumerable<ChatMessage>? chatMessages = null) =>
+        CreateSerializedRequest(provenance, profile, context, messages, round, budget, clarificationAllowed, chatMessages).Request;
+
+    /// <summary>Validates one round and returns its final canonical bytes. The caller owns the array; the request never retains it.</summary>
+    public static (ModelToolRequest Request, byte[] Wire) CreateSerializedRequest(ModelTurnProvenance provenance, ProviderProfileTuple? profile,
+        ModelToolContext context, IEnumerable<ModelToolMessage> messages, int round, ModelToolBudget? budget = null,
         bool clarificationAllowed = false, IEnumerable<ChatMessage>? chatMessages = null)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -74,14 +80,16 @@ public static partial class ModelToolProtocol
         if (request.Budget.InputUtf8Bytes > InputBudget(context.ToolMode, provenance.Selection.Provider, context.Constraints)
             || request.Budget.OutputUtf8Bytes > (context.Constraints?.OutputUtf8Bytes ?? MaximumOutputUtf8Bytes))
         { throw new InvalidDataException("The transport budget exceeds the exact turn constraints."); }
-        if (SerializeRequest(request).Length > request.Budget.InputUtf8Bytes && context.SessionTitleNonce is not null)
+        var wire = SerializeRequest(request);
+        if (wire.Length > request.Budget.InputUtf8Bytes && context.SessionTitleNonce is not null)
         {
             var ordinary = Conversation.ConversationTitleProposal.OmitPolicy(context);
             request = new(provenance, profile, ordinary, history, round, request.Budget, clarificationAllowed, request.ChatMessages);
+            wire = SerializeRequest(request);
         }
-        if (SerializeRequest(request).Length > request.Budget.InputUtf8Bytes)
+        if (wire.Length > request.Budget.InputUtf8Bytes)
         { throw new InvalidDataException("The complete model request exceeds the input limit."); }
-        return request;
+        return (request, wire);
     }
 
     public static byte[] SerializeRequest(ModelToolRequest request)

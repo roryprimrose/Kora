@@ -58,7 +58,7 @@ public sealed partial class WindowsCustomizationStore : ICustomizationStore, ICu
                 if (!Directory.Exists(configured.Path)) { continue; }
                 List<(Root Root, bool Refused)> folders;
                 try { folders = Folders(configured, token); }
-                // Location failures are reported by CheckFolder/ReadMcpFile, never as component identities.
+                // Location failures belong to the location overlay, not to a component row.
                 catch (Exception exception) when (IsLocationFailure(exception)) { continue; }
                 foreach (var (root, refused) in folders)
                 {
@@ -68,7 +68,16 @@ public sealed partial class WindowsCustomizationStore : ICustomizationStore, ICu
                     {
                         foreach (var target in ListRoot(root, token)) { Add(found, CheckFormat(target, token)); }
                     }
-                    catch (Exception exception) when (IsLocationFailure(exception)) { continue; }
+                    catch (Exception exception) when (IsLocationFailure(exception))
+                    {
+                        // A registered metadata lookup must distinguish an unreadable MCP file from an absent server.
+                        if (root.Kind == CustomizationKind.McpServer)
+                        {
+                            var path = Path.Combine(root.Path, "mcp.json");
+                            found.Add(new(ArtifactUseIdentity.File(path), root.Kind, root.Scope, "mcp.json", path,
+                                "mcp.json", IsReadOnly: true, UnavailableReason: "Kora couldn't read this MCP configuration file."));
+                        }
+                    }
                     if (found.Count > 512) { throw new InvalidDataException("Customization inventory exceeds 512 entries."); }
                 }
             }

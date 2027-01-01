@@ -20,7 +20,8 @@ internal static class ChatModelPicker
     public static string ChipLabel(SessionProviderDraft? draft)
     {
         if (draft is null) { return "Model"; }
-        if (draft.Saved.Held) { return "Model change held"; }
+        if (draft.Saved.Held)
+        { return SessionProviderProfileConfigurationService.RequiresFreshPick(draft) ? "Choose a model again" : "Model change held"; }
         if (draft.Availability is ProviderSelectionAvailability.ServiceUnset or ProviderSelectionAvailability.NoSavedChoice)
         { return "Choose a model"; }
         if (draft.Availability != ProviderSelectionAvailability.Available) { return "Model unavailable"; }
@@ -62,7 +63,8 @@ internal static class ChatModelPicker
             // Without a live catalogue the absence of a saved starting choice is still known independently.
             var showDefault = !hosted || hasModels || refresh is null && appTuple is null;
             IReadOnlyList<ChatModelRow> defaults = query.Length == 0 && showDefault
-                ? [AppDefaultRow(draft, service, appTuple, appState, blocked)] : [];
+                ? [AppDefaultRow(draft, service, appTuple, appState, blocked ?? (SessionProviderProfileConfigurationService.RequiresFreshPick(draft)
+                    ? "choose a specific model to replace the unconfirmed choice" : null))] : [];
             var (pinned, other) = Sections(service, listable ? draft.Observation.For(service).Models : [], listable, pins, query, model =>
             {
                 var current = draft.Effective is { } effective && effective.Service == service && effective.Model == model.Id;

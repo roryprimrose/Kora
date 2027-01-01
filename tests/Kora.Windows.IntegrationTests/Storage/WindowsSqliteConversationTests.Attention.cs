@@ -24,12 +24,12 @@ public sealed partial class WindowsSqliteConversationTests
         var newest = await WindowsSqliteAnswerReviewTests.Answer(f, session, "latest");
         using (HostActivity.BeginRoot(first.Request, HostActivityLayer.Desktop, HostOperation.Presentation))
         {
-            (await f.Store.MarkOutputVisibleAsync(target, first, static () => true, f.Token)).Should().BeFalse();
+            (await f.Store.MarkOutputVisibleAsync(target, first, static () => true, f.Token)).Should().BeNull();
         }
         using (HostActivity.BeginRoot(newest.Request, HostActivityLayer.Desktop, HostOperation.Presentation))
         {
             await f.Store.RecordDeliveryAsync(newest, ReplyDelivery.Played, f.Token);
-            (await f.Store.MarkOutputVisibleAsync(target, newest, static () => false, f.Token)).Should().BeFalse();
+            (await f.Store.MarkOutputVisibleAsync(target, newest, static () => false, f.Token)).Should().BeNull();
         }
         var page = await f.Store.ReadAnswerReviewsAsync(target, ConversationAnswerReviewFilter.All, null, 25, f.Token);
         await WindowsSqliteAnswerReviewTests.Mark(f, page, page.Rows.Single(row => row.RequestId == newest.Request.RequestId), true);
@@ -41,8 +41,11 @@ public sealed partial class WindowsSqliteConversationTests
         f.Time.Now = f.Time.Now.AddHours(1);
         using (HostActivity.BeginRoot(newest.Request, HostActivityLayer.Desktop, HostOperation.Presentation))
         {
-            (await f.Store.MarkOutputVisibleAsync(target, newest, static () => true, f.Token)).Should().BeTrue();
-            (await f.Store.MarkOutputVisibleAsync(target, newest, static () => true, f.Token)).Should().BeFalse();
+            var before = await f.Store.ValidatePassiveInspectionAsync(f.Token);
+            var audit = await f.Store.MarkOutputVisibleAsync(target, newest, static () => true, f.Token);
+            audit.Should().Be(before + 1);
+            (await f.Store.MarkOutputVisibleAsync(target, newest, static () => true, f.Token)).Should().BeNull();
+            audit.Should().Be(await f.Store.ValidatePassiveInspectionAsync(f.Token));
         }
         f.Count("conversation_answer_reviews").Should().Be(1);
         f.Count("host_tasks").Should().Be(tasks);
@@ -128,7 +131,7 @@ public sealed partial class WindowsSqliteConversationTests
         using (HostActivity.BeginRoot(request, HostActivityLayer.Desktop, HostOperation.Presentation))
         {
             var answer = await f.Store.ReadConversationMessageAsync(session, request.RequestId, f.Token);
-            (await f.Store.MarkOutputVisibleAsync(missed.Target, answer, static () => true, f.Token)).Should().BeTrue();
+            (await f.Store.MarkOutputVisibleAsync(missed.Target, answer, static () => true, f.Token)).Should().NotBeNull();
         }
         (await f.Store.ReadUnseenOutputsAsync(f.Token)).Should().BeEmpty();
         (await f.Store.ReadAttentionAsync(f.Token)).Should().Equal(items);

@@ -51,7 +51,7 @@ public sealed partial class CustomizationDiscoveryWindowTests
             await f.InitializeAsync();
             f.Main.BindVoiceOwnershipGate(static () => true);
             var profile = Path.Combine(f.LocalRoot, "profile");
-            var store = new WindowsCustomizationStore(f, Path.Combine(f.LocalRoot, "editor"), profile);
+            var store = new WindowsCustomizationStore(f, profile, profile);
             var source = await store.Create(CustomizationKind.Skill, CustomizationScope.User, "concise-review", f.Token);
             const string text = "---\nname: concise-review\nversion: 1.0.0\ndescription: Review prose\n---\nReview the original prose concisely.";
             var bytes = Encoding.UTF8.GetBytes(text);

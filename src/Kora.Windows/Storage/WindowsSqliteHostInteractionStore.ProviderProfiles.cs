@@ -64,7 +64,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionProvider
         }
     }
 
-    private static SessionProviderBaseline? ReadProviderBaseline(SqliteConnection connection, HostId<SessionIdentity> session, long state)
+    private static SessionProviderBaseline? ReadProviderBaseline(SqliteConnection connection, HostId<SessionIdentity> session,
+        long state, bool validateEvidence = false)
     {
         using var command = connection.CreateCommand();
         command.CommandText = """
@@ -77,7 +78,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionProvider
         if (state == 2 || reader.IsDBNull(0))
         { throw new InvalidDataException("Invalid captured session provider defaults."); }
         var baseline = SessionProviderBaseline.Parse(reader.GetString(0));
-        if (!reader.IsDBNull(1)) { ValidateRowAuthority(connection, reader.GetInt64(1), BaselineChange(session, baseline)); }
+        if (validateEvidence && !reader.IsDBNull(1))
+        { ValidateRowAuthority(connection, reader.GetInt64(1), BaselineChange(session, baseline)); }
         return baseline;
     }
 
@@ -144,7 +146,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionProvider
         {
             using var lease = database.AcquireReadLease(token);
             using var connection = Open(created: false, token);
-            return ReadCurrentProviderProfile(connection, session);
+            return ReadCurrentProviderProfile(connection, RequireSession(connection, session));
         }, token));
     }
 
@@ -158,20 +160,36 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionProvider
             using var lease = database.AcquireReadLease(token);
             using var connection = Open(created: false, token);
             using var transaction = connection.BeginTransaction(deferred: true);
-            var (entry, observation) = ReadSessionTask(connection, session, task, token);
-            var profile = ReadCurrentProviderProfile(connection, session);
+            var owner = RequireSession(connection, session);
+            var (entry, observation) = ReadSessionTask(connection, owner, task, token);
+            var profile = ReadCurrentProviderProfile(connection, owner);
             token.ThrowIfCancellationRequested();
             return (entry, observation, profile);
         }, token));
     }
 
-    private SessionProviderProfile ReadCurrentProviderProfile(SqliteConnection connection, HostId<SessionIdentity> session)
+    private SessionProviderProfile ReadCurrentProviderProfile(SqliteConnection connection, SessionRow owner)
     {
-        var row = ReadProviderProfileRow(connection, session);
+        var row = ReadOwnedProviderProfileRow(connection, owner);
         database.VerifyFiles();
         if (providerProfilePreferences is not null && row.Baseline is null)
         { throw new InvalidDataException("This session has no captured provider defaults; live preferences cannot replace them."); }
-        return row with { Held = row.Held || heldProviderProfiles.ContainsKey(session) };
+        return heldProviderProfiles.ContainsKey(owner.Authority.SessionId)
+            ? row with { Held = true, RequiresFreshPick = false } : row;
+    }
+
+    public ValueTask<SessionProviderProfile> RecoverProviderProfileAsync(HostRequest request, SessionProviderProfile expected,
+        SessionProviderProfileUpdate update, Func<bool> admitted, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+        if (request.Origin != RequestOrigin.LocalUi || request.InvocationId is not null || !expected.Held || !expected.RequiresFreshPick
+            || update.Baseline is not null || update.Desired is not
+                { Service: ProviderService.Local or ProviderService.Copilot or ProviderService.Claude,
+                    Model: not null, Reasoning: not null, Context: not null, Binding: not null }
+            || update.Desired.Service == ProviderService.Local && update.HostedProcessing != SessionHostedProcessingAuthorization.ExistingSessionMode)
+        { throw new InvalidOperationException("A fresh native selection must name the complete model and its processing choice."); }
+        return CommitProviderProfileCore(request, expected, update, admitted, null,
+            ProviderProfileChangeKind.UserSelection, token, recovering: true);
     }
 
     public ValueTask<SessionProviderProfile> CommitProviderProfile(HostRequest request, SessionProviderProfile expected,
@@ -190,7 +208,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionProvider
 
     private ValueTask<SessionProviderProfile> CommitProviderProfileCore(HostRequest request, SessionProviderProfile expected,
         SessionProviderProfileUpdate update, Func<bool> admitted, SessionProviderProfile? source,
-        ProviderProfileChangeKind kind, CancellationToken token, bool legacyPayload = false)
+        ProviderProfileChangeKind kind, CancellationToken token, bool legacyPayload = false, bool recovering = false)
     {
         var reason = ProviderProfileChanges.Reason(kind);
         RequireLive(request);
@@ -214,7 +232,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionProvider
                     {
                         if (!admitted()) { return false; }
                         if (source is null) { return true; }
-                        var current = ReadProviderProfileRow(connection, source.Session.SessionId);
+                        var current = ReadCurrentProviderProfile(connection, RequireSession(connection, source.Session.SessionId));
                         return source.Session.SessionId != request.SessionId && !source.Held && !current.Held
                             && !heldProviderProfiles.ContainsKey(source.Session.SessionId)
                             && current.Session == source.Session && current.Revision == source.Revision
@@ -224,10 +242,11 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionProvider
                             && update.HostedProcessing == expected.HostedProcessing
                             && Same(desired.Serialize(), source.Desired.Serialize());
                     }
-                    var previous = ReadProviderProfileRow(connection, request.SessionId);
+                    var previous = ReadCurrentProviderProfile(connection, RequireSession(connection, request.SessionId));
                     if (request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
-                        || request.InvocationId is not null || !previous.Session.IsActive || previous.Held
-                        || heldProviderProfiles.ContainsKey(request.SessionId) || expected.Held
+                        || request.InvocationId is not null || !previous.Session.IsActive || ReadRun(connection, request.TaskId) != runId
+                        || previous.Held != recovering || previous.RequiresFreshPick != recovering
+                        || expected.Held != recovering || expected.RequiresFreshPick != recovering
                         || previous.Session != expected.Session || previous.Revision != expected.Revision
                         || previous.Baseline != expected.Baseline
                         || previous.HostedProcessing != expected.HostedProcessing
@@ -238,11 +257,15 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionProvider
                         ? desired.Serialize() : (update with { Baseline = baseline }).Serialize();
                     var requested = ProviderProfileAudit(request, SecurityAuditOutcome.Requested, kind, reason);
                     using var activity = HostActivity.BeginAudit(request, requested);
-                    // An unresolved durable requested receipt holds even the old policy across restart.
+                    var initial = new ProviderState(request.SessionId, previous.Revision,
+                        recovering ? ProviderPhase.LegacyUncertain : ProviderPhase.Ready);
+                    var pending = initial with { Phase = ProviderPhase.Requested, Task = request.TaskId, Generation = previous.Session.Generation };
+                    var staged = pending with { Phase = ProviderPhase.Staged, Staged = payload };
                     heldProviderProfiles.TryAdd(request.SessionId, 0);
                     using (var preflight = connection.BeginTransaction())
                     {
-                        AppendAudit(connection, preflight, intent, previous.Session, requested);
+                        var sequence = AppendAudit(connection, preflight, intent, previous.Session, requested, changes: [pending.Binding()]);
+                        AdvanceProviderState(connection, preflight, initial, pending, sequence);
                         Commit(preflight, request, token, Live);
                     }
                     var revision = checked(previous.Revision + 1);
@@ -252,20 +275,17 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionProvider
                     using (var transaction = connection.BeginTransaction())
                     {
                         var sequence = AppendAudit(connection, transaction, intent, previous.Session, writing,
-                            changes: [ProviderProfileChange(request.SessionId, previous.Session.Generation, revision, payload)]);
-                        Execute(connection, transaction, """
-                            INSERT INTO session_provider_profile VALUES($id,$generation,$revision,$payload,$audit)
-                            ON CONFLICT(session_id) DO UPDATE SET generation=excluded.generation,revision=excluded.revision,
-                                payload=excluded.payload,audit_sequence=excluded.audit_sequence;
-                            """, ("$id", Id(request.SessionId)), ("$generation", previous.Session.Generation.Value),
-                            ("$revision", revision), ("$payload", payload), ("$audit", sequence));
+                            changes: [ProviderProfileChange(request.SessionId, previous.Session.Generation, revision, payload), staged.Binding()]);
+                        AdvanceProviderState(connection, transaction, pending, staged, sequence);
                         Commit(transaction, request, token, Live);
                         saved.Complete(HostOperationOutcome.Completed);
                     }
                     database.VerifyFiles();
-                    var readback = ReadProviderProfileRow(connection, request.SessionId);
-                    if (readback.Revision != revision || !readback.Held
-                        || readback.Baseline != baseline
+                    var savedState = ReadProviderState(connection, request.SessionId, previous.Revision, validateEvidence: true);
+                    if (savedState != staged || savedState.Staged is null)
+                    { throw new InvalidDataException("The staged model choice does not match the exact operation."); }
+                    var readback = SessionProviderProfileUpdate.Parse(savedState.Staged);
+                    if (readback.Baseline != baseline
                         || readback.HostedProcessing != update.HostedProcessing || !Same(readback.Desired.Serialize(), desired.Serialize())
                         || kind == ProviderProfileChangeKind.LegacyOllamaThinkingDefaultV1 && !Live())
                     { throw new InvalidDataException("Held provider policy readback conflicts with the exact proposal."); }
@@ -275,15 +295,26 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionProvider
                     {
                         var sequence = AppendAudit(connection, transaction, intent, previous.Session, terminal,
                             changes: [ProviderProfileChange(request.SessionId, previous.Session.Generation, revision, payload), TaskChange(completed)]);
-                        Execute(connection, transaction, "UPDATE session_provider_profile SET audit_sequence=$audit WHERE session_id=$id;",
-                            ("$audit", sequence), ("$id", Id(request.SessionId)));
+                        if (Execute(connection, transaction, """
+                            INSERT INTO session_provider_profile VALUES($id,$generation,$revision,$payload,$audit)
+                            ON CONFLICT(session_id) DO UPDATE SET generation=excluded.generation,revision=excluded.revision,
+                                payload=excluded.payload,audit_sequence=excluded.audit_sequence
+                            WHERE session_provider_profile.revision=$previous;
+                            """, ("$id", Id(request.SessionId)), ("$generation", previous.Session.Generation.Value),
+                            ("$revision", revision), ("$payload", savedState.Staged), ("$audit", sequence),
+                            ("$previous", previous.Revision)) != 1)
+                        { throw new InvalidDataException("The published model revision changed during save."); }
+                        AdvanceProviderState(connection, transaction, staged,
+                            new(request.SessionId, revision, ProviderPhase.Ready), null);
                         WindowsSqliteHostTaskStore.WriteTask(connection, transaction, completed);
                         Commit(transaction, request, token, Live);
                         receipt.Complete(HostOperationOutcome.Completed);
                     }
                     database.VerifyFiles();
-                    var confirmed = ReadProviderProfileRow(connection, request.SessionId);
+                    var confirmed = ReadOwnedProviderProfileRow(connection, RequireSession(connection, request.SessionId),
+                        validateEvidence: true);
                     if (confirmed.Held || confirmed.Revision != revision
+                        || ReadTask(connection, request.TaskId) != completed
                         || confirmed.Baseline != baseline
                         || confirmed.HostedProcessing != update.HostedProcessing || !Same(confirmed.Desired.Serialize(), desired.Serialize())
                         || kind == ProviderProfileChangeKind.LegacyOllamaThinkingDefaultV1 && !Live())
@@ -316,10 +347,13 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionProvider
         long revision, string payload) => Change("session-provider-profile", Id(session), revision,
             generation.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\n" + payload);
 
-    private static SessionProviderProfile ReadProviderProfileRow(SqliteConnection connection, HostId<SessionIdentity> session,
-        bool hasBaselineTable = true)
+    private static SessionProviderProfile ReadProviderProfileRow(SqliteConnection connection, HostId<SessionIdentity> session) =>
+        ReadOwnedProviderProfileRow(connection, RequireSession(connection, session));
+
+    private static SessionProviderProfile ReadOwnedProviderProfileRow(SqliteConnection connection, SessionRow owner,
+        bool hasBaselineTable = true, bool validateEvidence = false, bool legacySchema = false)
     {
-        var owner = RequireSession(connection, session);
+        var session = owner.Authority.SessionId;
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT generation,revision,CASE WHEN typeof(payload)='text' AND length(CAST(payload AS BLOB))<=16384
@@ -330,7 +364,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionProvider
         using var reader = command.ExecuteReader();
         SessionProviderOverrides desired = SessionProviderOverrides.Inherit;
         var processing = SessionHostedProcessingAuthorization.ExistingSessionMode;
-        var baseline = hasBaselineTable ? ReadProviderBaseline(connection, session, owner.State) : null;
+        var baseline = hasBaselineTable ? ReadProviderBaseline(connection, session, owner.State, validateEvidence) : null;
         var revision = 0L;
         if (reader.Read())
         {
@@ -345,22 +379,15 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionProvider
             desired = profile.Desired;
             processing = profile.HostedProcessing;
             baseline = profile.Baseline ?? baseline;
-            ValidateRowAuthority(connection, reader.GetInt64(3), ProviderProfileChange(session, generation, revision, payload));
+            if (validateEvidence)
+            { ValidateRowAuthority(connection, reader.GetInt64(3), ProviderProfileChange(session, generation, revision, payload)); }
         }
-        using var pending = connection.CreateCommand();
-        pending.CommandText = """
-            SELECT 1 FROM security_audit_events a
-            WHERE json_extract(a.envelope,'$.Request.SessionId.Value')=$id
-                AND json_extract(a.envelope,'$.Audit.ActionId')='session.provider-profile'
-                AND json_extract(a.envelope,'$.Audit.Outcome')=0
-                AND NOT EXISTS(SELECT 1 FROM security_audit_events t
-                    WHERE json_extract(t.envelope,'$.Request.TaskId.Value')=json_extract(a.envelope,'$.Request.TaskId.Value')
-                        AND json_extract(t.envelope,'$.Request.SessionId.Value')=$id
-                        AND json_extract(t.envelope,'$.Audit.ActionId')='session.provider-profile'
-                        AND t.sequence>a.sequence AND json_extract(t.envelope,'$.Audit.Outcome')=1) LIMIT 1;
-            """;
-        pending.Parameters.AddWithValue("$id", Id(session));
-        return new(owner.Authority, revision, desired, pending.ExecuteScalar() is not null, processing, baseline);
+        var phase = legacySchema || owner.State == 2 ? (ProviderPhase?)null : ReadProviderState(connection, session, revision).Phase;
+        // v28 may have overwritten the processing choice before publishing it. Keep the original
+        // bytes for inspection, but never expose an uncertain expansion to a mode resolver.
+        if (phase == ProviderPhase.LegacyUncertain) { processing = SessionHostedProcessingAuthorization.ExistingSessionMode; }
+        return new(owner.Authority, revision, desired, phase != ProviderPhase.Ready, processing, baseline)
+        { RequiresFreshPick = phase == ProviderPhase.LegacyUncertain };
     }
 
     private static void ValidateProviderProfiles(SqliteConnection connection)
@@ -371,14 +398,19 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionProvider
         command.CommandText = "SELECT session_id FROM session_provider_profile;";
         using (var reader = command.ExecuteReader())
         {
-            while (reader.Read()) { _ = ReadProviderProfileRow(connection, new(ParseId(reader.GetString(0))), hasBaselineTable); }
+            while (reader.Read())
+            {
+                var owner = RequireSession(connection, new(ParseId(reader.GetString(0))));
+                _ = ReadOwnedProviderProfileRow(connection, owner, hasBaselineTable, validateEvidence: true, legacySchema: true);
+            }
         }
         if (hasBaselineTable)
         {
             command.CommandText = "SELECT b.session_id, s.state FROM session_provider_baseline b JOIN work_sessions s USING(session_id);";
             using (var reader = command.ExecuteReader())
             {
-                while (reader.Read()) { _ = ReadProviderBaseline(connection, new(ParseId(reader.GetString(0))), reader.GetInt64(1)); }
+                while (reader.Read())
+                { _ = ReadProviderBaseline(connection, new(ParseId(reader.GetString(0))), reader.GetInt64(1), validateEvidence: true); }
             }
             command.CommandText = """
                 SELECT 1 FROM security_audit_events a,json_each(a.envelope,'$.Changes') c
@@ -393,7 +425,9 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionProvider
             SELECT 1 FROM (
                 SELECT json_extract(c.value,'$.Id') AS id,MAX(a.sequence) AS sequence
                 FROM security_audit_events a,json_each(a.envelope,'$.Changes') c
-                WHERE json_extract(c.value,'$.Kind')='session-provider-profile' GROUP BY json_extract(c.value,'$.Id')
+                WHERE json_extract(c.value,'$.Kind')='session-provider-profile'
+                    AND json_extract(a.envelope,'$.Changes[1].Kind') IS NOT 'session-provider-operation'
+                GROUP BY json_extract(c.value,'$.Id')
             ) latest LEFT JOIN session_provider_profile p ON p.session_id=latest.id
                 JOIN work_sessions s ON s.session_id=latest.id
             WHERE s.state<>2 AND (p.audit_sequence IS NULL OR p.audit_sequence<>latest.sequence) LIMIT 1;
@@ -401,14 +435,22 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionProvider
         if (command.ExecuteScalar() is not null) { throw new InvalidDataException("Missing or stale exact-session provider authority."); }
         command.CommandText = """
             SELECT 1 FROM security_audit_events t
+            LEFT JOIN work_sessions s ON s.session_id=json_extract(t.envelope,'$.Request.SessionId.Value')
+            LEFT JOIN host_tasks h ON h.task_id=json_extract(t.envelope,'$.Request.TaskId.Value')
+            LEFT JOIN host_task_runs run ON run.task_id=h.task_id
             WHERE json_extract(t.envelope,'$.Audit.ActionId')='session.provider-profile'
-                AND json_extract(t.envelope,'$.Audit.Outcome')=1
+                AND (s.session_id IS NULL OR s.state<>2 AND
+                    (h.session_id IS NOT s.session_id OR h.request_id IS NOT json_extract(t.envelope,'$.Request.RequestId.Value')
+                    OR h.origin IS NOT json_extract(t.envelope,'$.Request.Origin') OR h.invocation_id IS NOT NULL
+                    OR run.task_id IS NULL)
+                OR json_extract(t.envelope,'$.Audit.Outcome')=1
                 AND NOT EXISTS(SELECT 1 FROM security_audit_events r
                     WHERE r.sequence<t.sequence AND json_extract(r.envelope,'$.Audit.ActionId')='session.provider-profile'
                         AND json_extract(r.envelope,'$.Audit.Outcome')=0
                         AND json_extract(r.envelope,'$.Request')=json_extract(t.envelope,'$.Request')
-                        AND json_extract(r.envelope,'$.SessionGeneration')=json_extract(t.envelope,'$.SessionGeneration')) LIMIT 1;
+                        AND json_extract(r.envelope,'$.SessionGeneration')=json_extract(t.envelope,'$.SessionGeneration'))) LIMIT 1;
             """;
-        if (command.ExecuteScalar() is not null) { throw new InvalidDataException("Provider policy lost its exact requested audit."); }
+        if (command.ExecuteScalar() is not null)
+        { throw new InvalidDataException("Provider evidence lacks its exact control task or requested commitment."); }
     }
 }

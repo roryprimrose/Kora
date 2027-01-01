@@ -401,7 +401,7 @@ public sealed partial class SessionsConversationTests
         using (HostActivity.BeginRoot(earlier.Request, HostActivityLayer.Desktop, HostOperation.Presentation))
         {
             var current = await f.Store.ReadMetadataAsync(target.Authority.SessionId, f.Token);
-            (await f.Store.MarkOutputVisibleAsync(current, earlier, static () => true, f.Token)).Should().BeTrue();
+            (await f.Store.MarkOutputVisibleAsync(current, earlier, static () => true, f.Token)).Should().NotBeNull();
         }
         var result = (await pending.Completion).RequireReceipt();
         result.Message.OrdinaryText.Should().BeTrue();

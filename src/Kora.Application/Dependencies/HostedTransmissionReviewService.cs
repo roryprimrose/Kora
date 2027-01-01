@@ -84,7 +84,17 @@ public sealed class HostedTransmissionReviewService(ISecurityAuditLog audit, Tim
 
     internal async ValueTask<bool> PermissionCurrentAsync(HostedTurnAuthorization authorization, CancellationToken token) =>
         authorization.AutomaticPermission is not { } expected
-            || await expected.Store.ReadSessionPermissionAsync(authorization.Context.Request.SessionId, token).ConfigureAwait(false) == expected.Policy;
+            || await ReadPermissionAsync(authorization, expected.Store, token).ConfigureAwait(false) == expected.Policy;
+
+    private async ValueTask<SessionPermissionPolicy> ReadPermissionAsync(HostedTurnAuthorization authorization,
+        ISessionPermissionStore store, CancellationToken token)
+    {
+        using var timing = authorization is CopilotTurnAuthorization
+            ? ModelDispatchTiming.Begin(ModelDispatchStage.CopilotPermissionRead, token, time) : null;
+        var policy = await store.ReadSessionPermissionAsync(authorization.Context.Request.SessionId, token).ConfigureAwait(false);
+        timing?.Complete();
+        return policy;
+    }
 
     private bool Live(HostActivity issuer, ModelContextEnvelope context, Hosting.ScheduledConversation? scheduled) =>
         IssuerLive(issuer, context, scheduled) && context.CreatedAt <= time.GetUtcNow() && context.ExpiresAt > time.GetUtcNow();
@@ -104,11 +114,19 @@ public sealed class HostedTransmissionReviewService(ISecurityAuditLog audit, Tim
         Func<CancellationToken, ValueTask<bool>> current, CancellationToken token)
     {
         using var activity = HostActivity.BeginChild(HostActivityLayer.Application, HostOperation.Policy);
+        void WriteAudit(SecurityAuditEvent record)
+        {
+            using var timing = authorization is CopilotTurnAuthorization
+                ? ModelDispatchTiming.Begin(ModelDispatchStage.CopilotAuditWrite, CancellationToken.None, time) : null;
+            audit.Write(record);
+            timing?.Complete();
+        }
+
         var requested = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.SecurityApproval,
             authorization.Profile.Service == ProviderService.Claude ? "model.claude.transmission" : "model.copilot.transmission",
             SecurityAuditOutcome.Requested, SecurityAuditInitiator.System,
             transmission.Provenance.Turn.Value.ToString("D"));
-        audit.Write(requested);
+        WriteAudit(requested);
         var outcome = SecurityAuditOutcome.Denied;
         string? reason = null;
         try
@@ -120,8 +138,7 @@ public sealed class HostedTransmissionReviewService(ISecurityAuditLog audit, Tim
             { return false; }
             if (permissions is not null)
             {
-                var policy = await permissions.ReadSessionPermissionAsync(
-                    authorization.Context.Request.SessionId, token).ConfigureAwait(false);
+                var policy = await ReadPermissionAsync(authorization, permissions, token).ConfigureAwait(false);
                 if (!Current(authorization) || !await current(token).ConfigureAwait(false)) { return false; }
                 if (policy.Level == SessionPermissionLevel.ApproveAll)
                 {
@@ -132,9 +149,12 @@ public sealed class HostedTransmissionReviewService(ISecurityAuditLog audit, Tim
                         accountDigest: Hash(JsonSerializer.Serialize(transmission.Profile.Account)),
                         profileDigest: Hash(JsonSerializer.Serialize(transmission.Profile)),
                         requestBodyDigest: bodyDigest);
+                    using var timing = authorization is CopilotTurnAuthorization
+                        ? ModelDispatchTiming.Begin(ModelDispatchStage.CopilotAuditWrite, token, time) : null;
                     await permissions.RecordAutomaticApprovalAsync(authorization.Context.Request, policy, details,
                         () => Current(authorization) && !token.IsCancellationRequested, token).ConfigureAwait(false);
                     authorization.AutomaticPermission = (permissions, policy);
+                    timing?.Complete();
                 }
             }
             var admitted = Current(authorization) && await current(token).ConfigureAwait(false)
@@ -151,7 +171,7 @@ public sealed class HostedTransmissionReviewService(ISecurityAuditLog audit, Tim
         { outcome = SecurityAuditOutcome.Unknown; throw; }
         finally
         {
-            audit.Write(requested.WithOutcome(outcome, reason));
+            WriteAudit(requested.WithOutcome(outcome, reason));
             activity.Complete(outcome == SecurityAuditOutcome.Succeeded ? HostOperationOutcome.Completed
                 : outcome == SecurityAuditOutcome.Cancelled ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
         }

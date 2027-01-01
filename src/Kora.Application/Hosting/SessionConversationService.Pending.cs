@@ -26,10 +26,14 @@ public sealed partial class SessionConversationService
         internal bool Paused
         {
             get;
-            set { field = value; FailedPromptPause = null; }
+            set { field = value; FailedPromptPause = null; TimeoutPause = null; ExpiredOnlyPause = false; }
         }
+        // Only held messages that expired without being sent paused this lane, so a later timeout can still retry ahead.
+        internal bool ExpiredOnlyPause;
         internal HostRequest? UnconfirmedPause;
         internal HostRequest? FailedPromptPause;
+        // The settled native timeout that paused this lane; only it may be retried ahead of the held messages.
+        internal HostRequest? TimeoutPause;
         internal bool PendingClearHeld;
         internal bool MarkDoneHeld;
         internal ConversationDispatchHoldReason ManualHoldReason;
@@ -120,7 +124,7 @@ public sealed partial class SessionConversationService
             ObjectDisposedException.ThrowIf(pendingClosed, this);
             RequireConversationDispatchOpen(target.Authority.SessionId);
             lane = GetConversationLane(target);
-            if (nativeRetry is not null && lane.Entries.Count != 0)
+            if (nativeRetry is { Queued: null } && lane.Entries.Count != 0)
             { throw new InvalidOperationException("Native retry cannot hide or resume other submitted work."); }
         }
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, pendingLifetime.Token);
@@ -141,10 +145,14 @@ public sealed partial class SessionConversationService
                 if (continuation is not null && (ContinuationStore is null || origin != RequestOrigin.LocalUi
                     || !continuation.IsDistinct(body) || !ContinuationCurrent(target, lane, continuation)))
                 { throw new InvalidOperationException("The independent request or earlier work changed before submission."); }
+                var queuedRetry = nativeRetry?.Queued is not null;
+                if (queuedRetry && !QueuedTimeoutTailCurrent(lane, nativeRetry!))
+                { throw new InvalidOperationException("The waiting messages changed after retry review."); }
                 if (lane.Entries.Count == 0) { lane.ControlRevision = access.ControlRevision; lane.Target = target; }
                 if (lane.Entries.Count(item => item.Phase == ConversationPendingPhase.Pending) >= SessionQueueLimits.MaximumPendingPerSession)
                 { throw new InvalidOperationException("The conversation queue is full. Remove or defer pending work; nothing was evicted."); }
-                pending = new(target, lane.Entries.Where(item => item.Retained is not null)
+                // A retry ahead of held messages has no predecessor, so it takes the fresh per-send admission check.
+                pending = new(target, queuedRetry ? [] : lane.Entries.Where(item => item.Retained is not null)
                     .Select(item => item.Retained!.Message.Request).ToArray(), accepted, retry, fresh)
                 { Output = taskOutput, ReadbackPermission = readbackPermission, QuestionPresenter = questionPresenter,
                     NativeRetry = nativeRetry, Continuation = continuation,
@@ -154,7 +162,8 @@ public sealed partial class SessionConversationService
                 stopTarget = mode == PromptSubmissionMode.StopAndSend
                     ? lane.Entries.Find(item => item.Phase == ConversationPendingPhase.Dispatching) : null;
                 var waiting = lane.Entries.FindIndex(item => item.Phase == ConversationPendingPhase.Pending);
-                lane.Entries.Insert(mode == PromptSubmissionMode.StopAndSend && waiting >= 0 ? waiting : lane.Entries.Count, pending);
+                lane.Entries.Insert(queuedRetry ? 0
+                    : mode == PromptSubmissionMode.StopAndSend && waiting >= 0 ? waiting : lane.Entries.Count, pending);
                 // The worker owns the original source token, issuer and terminal join, not the acceptance caller.
                 pending.Worker = RunPendingConversationAsync(lane, pending, body, admitted,
                     validateSource, links?.ToArray(), origin, localAnswer, token);
@@ -250,13 +259,29 @@ public sealed partial class SessionConversationService
                 var outcome = completion.Receipt?.Message.Outcome;
                 if (!lane.Paused && outcome == ModelTurnOutcome.Unknown)
                 { lane.UnconfirmedPause = completion.Receipt!.Message.Request; }
+                var wasPaused = lane.Paused;
+                var timeoutPause = lane.TimeoutPause;
+                var expiredOnlyPause = lane.ExpiredOnlyPause;
                 if (pending.Retained is not null && outcome != ModelTurnOutcome.Succeeded
                     && !(pending.Superseded && outcome == ModelTurnOutcome.Cancelled))
                 {
-                    var wasPaused = lane.Paused;
                     lane.Paused = true;
                     if (!wasPaused && completion.Receipt?.Message is { RetryModel: not null } failed)
                     { lane.FailedPromptPause = failed.Request; }
+                }
+                if (pending.Retained is not null && completion.Receipt?.Message is { } finished)
+                {
+                    // A retry sits after the held messages, so only an original timeout can be retried ahead of them.
+                    // A held message that expires without being sent keeps that offer; it stays in the chat as expired.
+                    // A held message that expires before an earlier timeout pauses the lane keeps the offer for that timeout too.
+                    var expiredUnsent = pending.Phase == ConversationPendingPhase.Pending && pending.NativeRetry is null
+                        && finished is { Outcome: ModelTurnOutcome.Denied, Reason: ModelTurnReason.ContextExpired, Execution: null };
+                    lane.TimeoutPause = pending.NativeRetry?.Queued is not null ? null
+                        : (!wasPaused || expiredOnlyPause && timeoutPause is null)
+                            && pending.OrdinaryPrompt && pending.Continuation is null && IsNativeTimeout(finished)
+                            ? finished.Request
+                        : wasPaused && expiredUnsent ? timeoutPause : lane.TimeoutPause;
+                    lane.ExpiredOnlyPause = expiredUnsent && (!wasPaused || expiredOnlyPause);
                 }
                 lane.Pulse();
                 if (!pending.Accepted.Task.IsCompleted)
@@ -292,11 +317,13 @@ public sealed partial class SessionConversationService
             pending.ExpiresAt = context.ExpiresAt;
             pending.Cause = new(HostActivity.RequireCurrent().Activity!.Context);
             pending.OnAccepted?.Invoke();
-            if ((pending.NativeRetry is not null || pending.Continuation is not null
+            // A retry ahead of held messages dispatches while the lane stays paused for them.
+            var ahead = pending.NativeRetry?.Queued is not null;
+            if ((pending.NativeRetry is { Queued: null } or { Queued.Waiting.Length: 0 } || pending.Continuation is not null
                     && lane.Revision == pending.Continuation.Control.LaneRevision)
                 && lane.Entries.Count == 1)
             { lane.Paused = false; lane.UnconfirmedPause = null; }
-            if (!lifecycleHeld && !lane.Paused && !lane.PendingClearHeld && !lane.MarkDoneHeld
+            if (!lifecycleHeld && (!lane.Paused || ahead) && !lane.PendingClearHeld && !lane.MarkDoneHeld
                 && lane.ManualHoldReason == ConversationDispatchHoldReason.None
                 && ReferenceEquals(lane.Entries[0], pending))
             { pending.Phase = ConversationPendingPhase.Dispatching; }
@@ -316,7 +343,8 @@ public sealed partial class SessionConversationService
                 remaining = pending.ExpiresAt - time.GetUtcNow();
                 if (remaining <= TimeSpan.Zero || time.GetUtcNow() < context.CreatedAt) { return ModelTurnReason.ContextExpired; }
                 token.ThrowIfCancellationRequested();
-                if (!lifecycleHeld && !lane.Paused && !lane.PendingClearHeld && !lane.MarkDoneHeld
+                if (!lifecycleHeld && (!lane.Paused || pending.NativeRetry?.Queued is not null)
+                    && !lane.PendingClearHeld && !lane.MarkDoneHeld
                     && (lane.ManualHoldReason == ConversationDispatchHoldReason.None || pending.Phase == ConversationPendingPhase.Dispatching)
                     && ReferenceEquals(lane.Entries[0], pending))
                 {

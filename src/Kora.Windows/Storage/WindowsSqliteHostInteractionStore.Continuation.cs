@@ -34,12 +34,23 @@ public sealed partial class WindowsSqliteHostInteractionStore : IConversationCon
             ordinaryText: ordinaryText, continuation: observed);
 
     private bool IndependentMessageAllowed(SqliteConnection connection, HostRequest request, string body,
-        ConversationContinuation? observed = null)
+        ConversationContinuation observed)
     {
-        var sources = IndependentMessageSources(connection, request.SessionId, observed is null ? request : null);
+        var sources = IndependentMessageSources(connection, request.SessionId, null);
         return sources is not null && !sources.ContainsValue(ConversationContinuation.PromptKey(body))
-            && (observed is null || sources.Count == observed.Unconfirmed.Count
-                && sources.All(pair => observed.Unconfirmed.Contains(pair)));
+            && sources.Count == observed.Unconfirmed.Count && sources.All(pair => observed.Unconfirmed.Contains(pair));
+    }
+
+    private bool IndependentMessageCurrent(SqliteConnection connection, ConversationMessage message, RecoveryBinding binding)
+    {
+        // Only explicit independent submission records these peers. A previously queued
+        // prompt cannot inherit the exception when its predecessor becomes uncertain.
+        if (message.Request.Origin != RequestOrigin.LocalUi || message.OriginalTextSource is not null
+            || message.Revision is not (1 or 2) || binding.Run != runId
+            || binding.Message != ConversationMessageReference.From(message)) { return false; }
+        var current = IndependentMessageSources(connection, message.Request.SessionId, message.Request);
+        return current is not null && !current.ContainsValue(ConversationContinuation.PromptKey(message.Body))
+            && current.Count == binding.Peers.Length && binding.Peers.All(current.ContainsKey);
     }
 
     // Inspect all durable peers, not a bounded work page. The original Unknown remains a hold everywhere else.
@@ -52,31 +63,11 @@ public sealed partial class WindowsSqliteHostInteractionStore : IConversationCon
         { return null; }
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT t.task_id, m.audit_sequence
-            FROM host_tasks t LEFT JOIN conversation_messages m ON m.request_id=t.request_id
+            SELECT t.task_id FROM host_tasks t
             WHERE t.session_id=$session AND t.state IN (0,1,7) AND t.task_id<>$current;
             """;
         command.Parameters.AddWithValue("$session", Id(session));
         command.Parameters.AddWithValue("$current", admitted is null ? string.Empty : Id(admitted.TaskId));
-        long? submission = null;
-        if (admitted is not null)
-        {
-            // Never release a request that was already queued when an earlier reply became uncertain.
-            using var source = connection.CreateCommand();
-            // The message row points to execution after dispatch. Keep checking the original submission instead.
-            source.CommandText = """
-                SELECT min(sequence) FROM security_audit_events
-                WHERE json_extract(envelope,'$.Request.RequestId.Value')=$id
-                    AND json_extract(envelope,'$.Request.TaskId.Value')=$task
-                    AND json_extract(envelope,'$.Request.SessionId.Value')=$session
-                    AND json_extract(envelope,'$.Audit.ActionId')='conversation.submit';
-                """;
-            source.Parameters.AddWithValue("$id", Id(admitted.RequestId));
-            source.Parameters.AddWithValue("$task", Id(admitted.TaskId));
-            source.Parameters.AddWithValue("$session", Id(session));
-            if (source.ExecuteScalar() is not long sequence) { return null; }
-            submission = sequence;
-        }
         var replies = ImmutableDictionary.CreateBuilder<HostRequest, string>();
         using var rows = command.ExecuteReader();
         while (rows.Read())
@@ -84,8 +75,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IConversationCon
             var task = ReadTask(connection, new(ParseId(rows.GetString(0))))!;
             if (task.State != HostTaskState.Unknown) { return null; }
             if (!ConversationTaskBlocks(connection, task)) { continue; }
-            if (rows.IsDBNull(1) || rows.GetInt64(1) >= submission
-                || ReadConversationMessage(connection, task.Request.RequestId) is not { } message
+            if (ReadConversationMessage(connection, task.Request.RequestId) is not { } message
                 || !IsUnconfirmedReply(message) || message.Request != task.Request
                 || ConversationTaskBlocks(connection, task, check: WorkHoldCheck.ExplicitLifecycle))
             { return null; }

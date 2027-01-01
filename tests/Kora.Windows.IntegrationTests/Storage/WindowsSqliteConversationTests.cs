@@ -14,6 +14,49 @@ namespace Kora.Windows.IntegrationTests.Storage;
 public sealed partial class WindowsSqliteConversationTests
 {
     [Fact]
+    public async Task Exact_history_sources_share_one_fresh_open_without_renewing_or_accepting_changed_content()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.InitializeAsync();
+        await FinishInitial(f);
+        var session = f.Request.SessionId;
+        var messages = new List<ConversationMessage>();
+        for (var i = 0; i < 4; i++) { messages.Add((await Submit(f, session, $"source {i}")).Message); }
+        var target = await f.Store.ReadMetadataAsync(session, f.Token);
+        var retention = await f.Store.ReadRetentionAsync(session, f.Token);
+        var before = f.Store.AuthorityReceiptReads;
+        foreach (var message in messages)
+        {
+            (await f.Store.ReadConversationMessageAsync(session, message.Request.RequestId, f.Token)).Should().Be(message);
+        }
+        var separate = f.Store.AuthorityReceiptReads - before;
+        separate.Should().Be(messages.Count);
+        for (var pass = 0; pass < 2; pass++)
+        {
+            before = f.Store.AuthorityReceiptReads;
+            (await f.Store.MatchesConversationSourcesAsync(target, [.. messages], static () => { }, f.Token)).Should().BeTrue();
+            var combined = f.Store.AuthorityReceiptReads - before;
+            combined.Should().Be(1);
+            TestContext.Current.TestOutputHelper!.WriteLine("History receipt reads: separate={0}, batch={1}", separate, combined);
+        }
+        var stale = messages[^1] with { Body = "not retained" };
+        (await f.Store.MatchesConversationSourcesAsync(target, [messages[0], stale], static () => { }, f.Token)).Should().BeFalse();
+        (await f.Store.MatchesConversationSourcesAsync(target with { Metadata = null }, [messages[0]], static () => { }, f.Token))
+            .Should().BeFalse();
+        var missing = stale with { Request = Fresh(session) };
+        var absent = () => f.Store.MatchesConversationSourcesAsync(target, [messages[0], missing], static () => { }, f.Token).AsTask();
+        await absent.Should().ThrowAsync<InvalidOperationException>().WithMessage("*record is unavailable*");
+        using var cancellation = new CancellationTokenSource();
+        var checks = 0;
+        var cancel = () => f.Store.MatchesConversationSourcesAsync(target, [.. messages], () =>
+        {
+            if (++checks == 4) { cancellation.Cancel(); }
+        }, cancellation.Token).AsTask();
+        await cancel.Should().ThrowAsync<OperationCanceledException>();
+        (await f.Store.ReadRetentionAsync(session, f.Token)).LastMeaningfulActivity.Should().Be(retention.LastMeaningfulActivity);
+    }
+
+    [Fact]
     public async Task ActualPrivateStoreRetainsExactOriginalBodyTaskAndRequestedTerminalAuditAcrossRestartWithoutReplay()
     {
         using var f = new InteractionStorageFixture();

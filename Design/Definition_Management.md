@@ -37,6 +37,8 @@ when a recognized root has not yet been created, including when several parent
 directories are absent. These fallback subscriptions are nonrecursive,
 directory-membership-only watches; each expected ancestor creation rearms them
 closer to the source rather than watching unrelated descendant traffic.
+Catalogue discovery does not create missing, unbound Kora instruction or
+prompt directories. Loss of an already bound directory is still an error.
 External creation then refreshes the same catalogue
 without a restart or configuration toggle. Directory rename, move and deletion
 within discovery depth also refresh it, including dotted directory names.

@@ -2227,7 +2227,12 @@ their independent rules. Unavailable ordinary policy reports explicit
 independent delivery gaps without waiving mandatory trusted audit. This is logical
 row pruning, not recoverable-copy disposal or forensic erasure. Authoritative
 audit-prefix expiry uses its [independent bounded operation](Architecture.md#bounded-authoritative-audit-prefix-retention);
-diagnostic audit-projection expiry remains unavailable.
+the segmented SQLite diagnostic audit projection uses each copy's saved audit
+deadline (90 days by default, configurable for future copies) during
+[capacity compaction](Architecture.md#bounded-desktop-evidence-segments).
+Due copies can remain readable as expired until their segment is compacted.
+Compaction does not change authoritative audit, daily-file retention, or
+existing deadlines, and does not promise forensic erasure.
 The independent [ordinary diagnostic impact preview](User_Configuration.md#read-only-ordinary-diagnostic-shortening-impact-preview)
 only observes hypothetically newly-due ordinary logs/spans/owned links at one
 fixed cutoff. It never counts security audit; bounded protected-prefix and

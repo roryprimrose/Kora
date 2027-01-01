@@ -39,6 +39,7 @@ public sealed partial class WindowsSegmentedEvidenceSink
                 {
                     Generation = checked(inventory.Generation + 1),
                     Segments = segments.Select(item => item.Entry).ToArray(),
+                    CompactionDigest = null,
                 };
                 PublishInventory(first: false, cancellationToken: CancellationToken.None);
                 if (!result.HasMore) { retentionPosition = (retentionPosition + 1) % segments.Count; }

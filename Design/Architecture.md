@@ -1019,8 +1019,27 @@ before/after database digests, changed-history validation and synchronous FULL
 commit. A maximum-32 batch is still atomic. Unexpected capacity or write failure
 holds subsequent writes, rather than retrying an uncertain audit or losing
 accepted evidence. Inventory capacity is 128 registered segments, including any
-legacy segment, and 128 KiB of serialized metadata. Capacity exhaustion is
-explicitly unavailable, not permission to discard retained records.
+legacy segment, and 128 KiB of serialized metadata. Before a rotation at that
+limit, the writer tries adjacent sealed pairs in age order. It copies the
+still-retained diagnostics, spans and owned links, and secondary SQLite audit
+copies into one checked sealed replacement under the same page cap. Only rows
+whose saved effective deadline is at or before the compaction cutoff are
+omitted. This reclaims space from old use rather than accumulating one slot per
+past rotation. If not even one pair fits, or if validation or storage fails,
+the write is explicitly unavailable; physical capacity is not unlimited and
+does not permit discarding still-retained records.
+
+A compaction intent binds the current inventory digest, source seals and next
+generation. One atomic inventory replacement registers the sealed candidate and
+retires both originals, including legacy history if selected. Restart discards
+only the inventoried provisional files if the original inventory is still
+committed, or validates the committed replacement and finishes removing its
+retired copies. Unknown, unrelated or inconsistent state is preserved and
+fails closed. Compaction uses generation-derived segment identities so retired
+IDs are never recycled. Retained evidence IDs and audit order are unchanged;
+secondary audit sequences and following offsets are recalculated contiguously
+after expiry. The independent authoritative audit ledger and its hash chain
+are not read or changed by compaction.
 
 The approved validation scope is per-active-segment on append, not a rescan of
 all historical databases for every new audit. Sealed and legacy segments receive
@@ -1034,9 +1053,10 @@ integrity, envelopes, links and audit continuity.
 
 Rotation seals the predecessor, creates a checked candidate, flushes a bounded
 inventory staging file and atomically publishes the registered successor before
-accepting its first record. Unregistered candidates or a remaining staging file
+accepting its first record. Unregistered rotation candidates or a remaining rotation staging file
 hold later admission; they are preserved for explicit supported investigation,
-not automatically deleted or replayed. Local audit sequences are combined with
+not automatically deleted or replayed. Only the separately bound compaction
+intent admits automatic compaction recovery. Local audit sequences are combined with
 registered predecessor offsets to preserve global order. A fixed 4 MiB identity
 filter accelerates only definite-negative duplicate checks; possible matches
 receive exact checked lookup, so a false positive cannot reject a valid record.
@@ -1046,7 +1066,8 @@ eventual destination; preparing an ordinary record does not wait on storage.
 Evidence reads merge registered segments under the existing global scan/page
 limits, preserve cross-segment causal references and session isolation, and bind
 continuations to store identity, inventory generation and original segment
-ceilings. Added segments cannot leak into an existing snapshot. Versioned signed
+ceilings. Added segments cannot leak into an existing snapshot; a continuation
+whose segment was compacted must start a new search. Versioned signed
 Brotli cursors retain legacy cursor decoding and enforce wire and inflated
 payload bounds. Diagnostic retention operates on one segment per bounded call,
 temporarily releases its pins under the operation gate, preserves audit rows,

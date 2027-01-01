@@ -32,6 +32,8 @@ public sealed partial class WindowsSegmentedEvidenceSink : IBatchedEvidenceSink,
     private readonly AuditRetentionPolicy? auditPolicy;
     private readonly int maximumPages;
     private readonly int rotationPages;
+    private readonly int maximumSegments;
+    private readonly Action<CompactionPhase>? compactionCheckpoint;
     private readonly TimeProvider? integrityTimeProvider;
     private readonly WindowsSqliteEvidenceSink admissionSink;
     private readonly List<Segment> segments = [];
@@ -54,11 +56,14 @@ public sealed partial class WindowsSegmentedEvidenceSink : IBatchedEvidenceSink,
     internal WindowsSegmentedEvidenceSink(IApplicationDataPaths paths,
         EvidenceRetentionPolicy? retentionPolicy, TimeProvider? timeProvider,
         DiagnosticRetentionPolicy? diagnosticPolicy, AuditRetentionPolicy? auditPolicy,
-        int maximumPages, int rotationPages, TimeProvider? integrityTimeProvider = null)
+        int maximumPages, int rotationPages, TimeProvider? integrityTimeProvider = null,
+        int maximumSegments = MaximumSegments, Action<CompactionPhase>? compactionCheckpoint = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maximumPages, 64);
         ArgumentOutOfRangeException.ThrowIfLessThan(rotationPages, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(rotationPages, maximumPages);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maximumSegments, 3);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maximumSegments, MaximumSegments);
         this.paths = paths;
         retention = retentionPolicy;
         time = timeProvider;
@@ -66,6 +71,8 @@ public sealed partial class WindowsSegmentedEvidenceSink : IBatchedEvidenceSink,
         this.auditPolicy = auditPolicy;
         this.maximumPages = maximumPages;
         this.rotationPages = rotationPages;
+        this.maximumSegments = maximumSegments;
+        this.compactionCheckpoint = compactionCheckpoint;
         this.integrityTimeProvider = integrityTimeProvider;
         directory = new(paths, includeKeys: false, partitionName: PartitionName);
         admissionSink = new(paths, retentionPolicy, timeProvider);
@@ -187,7 +194,7 @@ public sealed partial class WindowsSegmentedEvidenceSink : IBatchedEvidenceSink,
         try { write(); }
         catch (Exception exception) when (exception is IOException or InvalidDataException
             or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException or JsonException
-            or OverflowException)
+            or OverflowException or System.ComponentModel.Win32Exception)
         {
             failure = exception;
             throw new IOException("The bounded evidence store cannot confirm a durable checked write; new writes are held.", exception);
@@ -228,10 +235,13 @@ public sealed partial class WindowsSegmentedEvidenceSink : IBatchedEvidenceSink,
     }
 
     private sealed record Inventory(int Version, string StoreIdentity, long Generation,
-        int MaximumPages, SegmentEntry[] Segments);
+        int MaximumPages, SegmentEntry[] Segments,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CompactionDigest = null);
 
     private sealed record SegmentEntry(string Id, bool Sealed, long AuditBase, long AuditCount,
         string? DatabaseDigest, string? JournalDigest, string? DatabaseIdentity, string? JournalIdentity);
+
+    internal enum CompactionPhase { BeforePublication, AfterPublication }
 
     private sealed class PreparedWrite(WindowsSegmentedEvidenceSink owner,
         WindowsSqliteEvidenceSink source, IPreparedEvidenceWrite inner) : IPreparedEvidenceWrite

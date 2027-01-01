@@ -14,7 +14,6 @@ using Kora.Application.Presentation;
 using Kora.Application.ViewModels;
 using Kora.Controls;
 using Kora.Core.Context;
-using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Core.KnowledgeSources;
 
@@ -79,7 +78,7 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
 
     internal KnowledgeSourcesView(Window owner, MainViewModel host, KnowledgeSourceManager manager, IUserFolderPicker? picker = null,
         KnowledgeSourceAnswerWorkflow? answers = null, KnowledgeSourceCaptureLimitsConfigurationService? captureLimits = null,
-        bool spokenManagement = false, TimeProvider? managementTime = null, IApplicationDataPaths? dataPaths = null,
+        bool spokenManagement = false, TimeProvider? managementTime = null,
         Func<Guid, KnowledgeSourceRefreshIssue>? refreshIssue = null)
     {
         Owner = owner;
@@ -98,7 +97,7 @@ internal sealed partial class KnowledgeSourcesView : UserControl, IDisposable
             if (presentation.IsPresented) { OnInventoryChanged(this, EventArgs.Empty); }
             else if (!closing) { Close(); }
         };
-        sources = new(ComponentCategories.FolderClassifier(dataPaths), new FuncDataTemplate<KnowledgeSource>((item, _) => new TextBlock
+        sources = new(new FuncDataTemplate<KnowledgeSource>((item, _) => new TextBlock
         {
             Text = item is null ? string.Empty : $"{item.Name} - {DescribeState(item.State, this.refreshIssue(item.Id))}\n{item.Folder.CanonicalPath}\n"
                 + $"{Count(item.Folder.Files.Count, "file")}, {item.Folder.CombinedBytes} bytes; "

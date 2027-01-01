@@ -30,6 +30,21 @@ public sealed partial class WindowsOllamaToolTransportTests
     }
 
     [Fact]
+    public async Task Turning_off_the_built_in_secrets_instruction_sends_only_the_host_policy()
+    {
+        await using var fixture = new Fixture(new SecretsInstructionOffPolicy());
+        using var root = fixture.Root();
+
+        var reply = await fixture.Transport.CompleteAsync(fixture.Request(), Token);
+
+        reply.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        using var sent = JsonDocument.Parse(fixture.Bodies.Should().ContainSingle().Subject);
+        var first = sent.RootElement.GetProperty("messages")[0];
+        first.GetProperty("role").GetString().Should().Be("system");
+        first.GetProperty("content").GetString().Should().Be("Tools are host-mediated observations.");
+    }
+
+    [Fact]
     public async Task Native_tool_call_and_inert_result_continue_once_to_a_genuine_final_answer()
     {
         await using var fixture = new Fixture();
@@ -191,7 +206,7 @@ public sealed partial class WindowsOllamaToolTransportTests
         internal readonly ModelTurnProvenance Provenance;
         internal readonly WindowsOllamaToolTransport Transport;
         internal readonly Handler HttpHandler;
-        internal Fixture()
+        internal Fixture(Kora.Core.Artifacts.IArtifactUsePolicy? usePolicy = null)
         {
             ActivitySource.AddActivityListener(listener);
             Provenance = new(new(Guid.NewGuid()), RequestIdentity, ModelProviderSelection.OllamaCandidate);
@@ -214,7 +229,7 @@ public sealed partial class WindowsOllamaToolTransportTests
             });
             Transport = new(new HttpClient(HttpHandler), request => MissingBinding ? null : Binding(),
                 (_, token) => { token.ThrowIfCancellationRequested(); Observations++; return Task.FromResult(ProcessCurrent); },
-                Time, NullLogger<WindowsOllamaToolTransport>.Instance);
+                Time, NullLogger<WindowsOllamaToolTransport>.Instance, usePolicy);
         }
         internal WindowsOllamaToolEndpointBinding Binding() => new(Provenance, Profile, BoundModel, Digest, "fake-runtime",
             4242, Time.GetUtcNow(), @"C:\fake\ollama.exe", Digest,

@@ -287,7 +287,7 @@ public sealed partial class InstructionEditorTests
     }
 
     [Fact]
-    public async Task RequiredInstructionIgnoresSavedOffStateAndRefusesUseChangesOrWrites()
+    public async Task BuiltInInstructionCanBeTurnedOffAndOnButStaysReadOnly()
     {
         await using var f = new Fixture();
         var files = new CustomizationFiles();
@@ -297,22 +297,43 @@ public sealed partial class InstructionEditorTests
         {
             Id = SensitiveDataInstruction.Id, Scope = CustomizationScope.BuiltIn, IsReadOnly = true,
         };
-        use.SetDisabled(source.Id, true);
-        var revision = use.Revision;
         service.IsDisabled(source).Should().BeFalse();
-        foreach (var disabled in new[] { true, false })
-        {
-            var change = () => service.SetDisabled(source, disabled, (_, _) => Task.FromResult(true), f.Eligible,
-                TestContext.Current.CancellationToken);
-            await change.Should().ThrowAsync<InvalidOperationException>().WithMessage("*always on*");
-        }
+        SensitiveDataInstruction.IsIncluded(use).Should().BeTrue();
+
+        await service.SetDisabled(source, true, (_, _) => Task.FromResult(true), f.Eligible,
+            TestContext.Current.CancellationToken);
+        service.IsDisabled(source).Should().BeTrue();
+        SensitiveDataInstruction.IsIncluded(use).Should().BeFalse();
+
+        await service.SetDisabled(source, false, (_, _) => Task.FromResult(true), f.Eligible,
+            TestContext.Current.CancellationToken);
+        service.IsDisabled(source).Should().BeFalse();
+        SensitiveDataInstruction.IsIncluded(use).Should().BeTrue();
+
         var save = () => service.Save(source, null, files.Current.Files, _ => Task.FromResult(true), f.Eligible,
             TestContext.Current.CancellationToken);
         await save.Should().ThrowAsync<InvalidOperationException>().WithMessage("*read-only*");
-        use.Revision.Should().Be(revision);
-        files.Reads.Should().Be(0);
         files.Writes.Should().Be(0);
-        f.Audit.Events.Should().BeEmpty();
+        f.Audit.Events.Select(entry => (entry.ActionId, entry.Outcome)).Should().Equal(
+            ("definition.use.disable", SecurityAuditOutcome.Requested), ("definition.use.disable", SecurityAuditOutcome.Succeeded),
+            ("definition.use.allow", SecurityAuditOutcome.Requested), ("definition.use.allow", SecurityAuditOutcome.Succeeded));
+    }
+
+    [Fact]
+    public void BuiltInInstructionStaysIncludedWhenSavedChoicesCannotBeRead()
+    {
+        var store = new LocalSharedSkillPreferencesTests.Store();
+        var use = new ArtifactUsePreferences(store);
+        use.SetDisabled(SensitiveDataInstruction.Id, true);
+        store.FailWrite = true;
+
+        var change = () => use.SetDisabled("kora.other", true);
+
+        change.Should().Throw<IOException>();
+        use.IsDisabled(SensitiveDataInstruction.Id).Should().BeTrue();
+        use.IsTurnedOffByUser(SensitiveDataInstruction.Id).Should().BeFalse();
+        SensitiveDataInstruction.IsIncluded(use).Should().BeTrue();
+        SensitiveDataInstruction.IsIncluded(null).Should().BeTrue();
     }
 
     [Fact]
@@ -351,7 +372,7 @@ public sealed partial class InstructionEditorTests
         files.Writes.Should().Be(0);
     }
 
-    private sealed class CustomizationFiles : ICustomizationStore
+    private sealed class CustomizationFiles : ICustomizationStore, IUserInstructionCreation
     {
         internal readonly CustomizationSource Source;
         internal CustomizationSnapshot Current;
@@ -366,6 +387,8 @@ public sealed partial class InstructionEditorTests
         internal bool Registered;
         internal Action? BeforeRegister;
         internal CustomizationSource? CreatedSource;
+        internal InstructionDestination? Destination = new("user-folder", "original-binding");
+        private InstructionDestination? chosenFolder;
         internal Action? BeforeCommit;
         internal CustomizationSnapshot? CopySource;
         public Task Delete(CustomizationSnapshot reviewed, Func<bool> eligible, Func<Action, Task> commit, CancellationToken token)
@@ -404,6 +427,21 @@ public sealed partial class InstructionEditorTests
             Task.FromResult<IReadOnlyList<CustomizationSource>>([Source]);
         public Task<CustomizationSource> Create(CustomizationKind kind, CustomizationScope scope, string name, CancellationToken token)
         { Creates++; AfterCreate?.Invoke(); return Task.FromResult(CreatedSource ?? Source); }
+        public Task<IReadOnlyList<InstructionDestination>> ListInstructionDestinations(CancellationToken token) =>
+            Task.FromResult<IReadOnlyList<InstructionDestination>>(Destination is null ? [] : [Destination]);
+        public Task<CustomizationSource> CreateInstruction(InstructionDestination destination, string name, CancellationToken token)
+        {
+            if (destination != Destination || !string.Equals(name, Source.Name, StringComparison.Ordinal))
+            { throw new InvalidOperationException("Unknown instruction destination."); }
+            chosenFolder = destination;
+            return Task.FromResult(Source);
+        }
+        public Task RequireInstructionDestination(CustomizationSource source, CancellationToken token)
+        {
+            if (chosenFolder is null || chosenFolder != Destination || source != Source)
+            { throw new InvalidOperationException("The selected folder changed."); }
+            return Task.CompletedTask;
+        }
         public Task<CustomizationSnapshot> Read(CustomizationSource source, CancellationToken token)
         { Reads++; AfterRead?.Invoke(); return Task.FromResult(Current); }
         public Task<CustomizationSnapshot> ReadRecovery(CustomizationSource source, CancellationToken token) =>

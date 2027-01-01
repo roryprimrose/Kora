@@ -303,7 +303,7 @@ public sealed partial class MainViewModel
         var privacy = privacyObservation.Current.TopologyRevision;
         var recovery = Interlocked.Read(ref voiceRecoveryRevision);
         var pending = new PendingAppearance(value, SecurityAuditInitiator.LocalUser, propertyName,
-            () => !disposed && IsLocalPresentationEligible && privacyObservation.Current.TopologyRevision == privacy
+            () => !disposed && IsHostInputEligible && privacyObservation.Current.TopologyRevision == privacy
                 && Interlocked.Read(ref voiceRecoveryRevision) == recovery,
             HostActivity.CaptureContinuation(HostActivityLayer.Application, HostOperation.Storage, RequestOrigin.LocalUi));
         // A slider may change faster than storage can commit. Retain only its latest absolute value.
@@ -467,7 +467,7 @@ public sealed partial class MainViewModel
         var optionState = appearanceConfiguration.Get(option);
         await ApplyAppearanceProposalAsync(appearanceConfiguration.ProposeReset(
             optionState.Descriptor.Option, optionState.Revision, SecurityAuditInitiator.LocalUser,
-            RequestOrigin.LocalUi, () => IsLocalPresentationEligible));
+            RequestOrigin.LocalUi, () => IsHostInputEligible));
     }
 
     internal async Task ExecuteAppearanceCommandAsync(AppearanceCommand command, SecurityAuditInitiator initiator)
@@ -582,7 +582,7 @@ public sealed partial class MainViewModel
 
     private bool AdmitAppearanceRequest()
     {
-        if (IsLocalPresentationEligible)
+        if (IsHostInputEligible)
         {
             return true;
         }

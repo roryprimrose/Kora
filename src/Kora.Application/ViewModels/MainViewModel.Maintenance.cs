@@ -148,7 +148,7 @@ public sealed partial class MainViewModel
             title, body, requestWindow: false, refreshOutput: false, actions: actions);
         forceVisualResponse = true;
         NotifyOutputPolicyChanged();
-        if (CanRevealPrivatePresentation)
+        if (CanShowPrivatePresentation)
         {
             WindowActionRequested?.Invoke(this, WindowAction.Show);
         }

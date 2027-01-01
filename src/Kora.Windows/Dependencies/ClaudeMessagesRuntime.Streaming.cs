@@ -53,8 +53,10 @@ public sealed partial class ClaudeMessagesRuntime
                 && ContextLive(context, turnLifetime);
             http = create();
             var sender = new ClaudeFinalRequestHandler(http, accounts);
+            var includeSensitiveData = SensitiveDataInstruction.IsIncluded(usePolicy);
             using var handler = new ClaudeSdkRequestHandler(sender, account, provenance, profile, inputLimit,
-                outputLimit, admit, Live, Quarantine, usage => tokenUsage = usage, streamAnswer: true);
+                outputLimit, admit, Live, Quarantine, usage => tokenUsage = usage, streamAnswer: true,
+                includeSensitiveData: includeSensitiveData);
             try
             {
                 using var sdkHttp = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
@@ -63,7 +65,7 @@ public sealed partial class ClaudeMessagesRuntime
                 var answer = new StringBuilder();
                 ChatFinishReason? finishReason = null;
                 await foreach (var update in chat.GetStreamingResponseAsync(
-                    CreateMessages(context),
+                    CreateMessages(context, includeSensitiveData),
                     CreateChatOptions(profile, outputLimit), token).ConfigureAwait(false))
                 {
                     token.ThrowIfCancellationRequested();

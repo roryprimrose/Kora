@@ -1,55 +1,52 @@
-<UserControl
-    x:Class="Kora.ContentLocationsView"
+<UserControl x:Class="Kora.ContentLocationsView"
     xmlns="https://github.com/avaloniaui"
-    xmlns:assistant="using:Kora"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:Kora.Controls">
+    xmlns:controls="using:Kora.Controls"
+    KeyboardNavigation.TabNavigation="Cycle"
+    Focusable="True" IsTabStop="False">
   <UserControl.Styles>
-    <StyleInclude Source="/Controls/SettingsEditorStyles.axaml" />
+    <Style Selector="Border.location">
+      <Setter Property="Background" Value="{DynamicResource KoraSurfaceAltBrush}" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="12" />
+    </Style>
+    <Style Selector="TextBox.invalid">
+      <Setter Property="BorderBrush" Value="{DynamicResource KoraErrorBrush}" />
+    </Style>
+    <Style Selector="Button#CloseEditor:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#C42B1C" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
   </UserControl.Styles>
-  <!-- The folders (or MCP files) searched for the selected content type; bound to the shared path-list view model. -->
-  <StackPanel Spacing="8">
-    <StackPanel Spacing="2">
-      <TextBlock Text="Locations" Classes="settings-title" />
-      <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='{}{0} lists everything it finds in these locations. Removing a location doesn’t delete its files.'}"
-          Classes="settings-description" TextWrapping="Wrap" />
-    </StackPanel>
-    <StackPanel Spacing="8">
-      <ItemsControl Classes="source-list" ItemsSource="{Binding ArtifactSourceRows}"
-          AutomationProperties.Name="Locations">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate>
-            <Border Classes="source-row">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                <!-- One line per location; narrow windows shorten middle folders and the tooltip shows the full path. -->
-                <TextBlock Text="{Binding Path}" VerticalAlignment="Center"
-                    TextWrapping="NoWrap" TextTrimming="PathSegmentEllipsis" ToolTip.Tip="{Binding Path}" />
-                <StackPanel Grid.Column="1" Classes="row-actions" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center"
-                    IsEnabled="{Binding $parent[ItemsControl].DataContext.CanEditArtifactDirectories}">
-                  <Button Classes="compact-action" Command="{Binding EditCommand}"
-                      ToolTip.Tip="{Binding $parent[ItemsControl].DataContext.ArtifactPathKind, StringFormat='Choose a different {0}'}"
-                      AutomationProperties.Name="{Binding Path, StringFormat='Change {0}'}">
-                    <Path Data="M11,2.5 L13.5,5 L5,13.5 L2.5,13.5 L2.5,11 Z M9.5,4 L12,6.5" />
-                  </Button>
-                  <Button Classes="compact-action" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove"
-                      AutomationProperties.Name="{Binding Path, StringFormat='Remove {0}'}">
-                    <Path Data="M2.5,4 H13.5 M6,4 V2.5 H10 V4 M3.5,4 L4.5,13.5 H11.5 L12.5,4 M6.5,6.5 V11 M9.5,6.5 V11" />
-                  </Button>
-                </StackPanel>
-              </Grid>
-            </Border>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-      <Button
-          Content="{Binding ArtifactPathKind, StringFormat='Add {0}'}"
-          Command="{Binding AddArtifactDirectoryCommand}" />
-      <controls:NamedTextBlock
-          Text="{Binding ArtifactDirectoryStatus}"
-          AutomationProperties.Name="Locations status"
-          AutomationProperties.LiveSetting="Polite"
-          Classes="settings-description"
-          TextWrapping="Wrap" />
-    </StackPanel>
-  </StackPanel>
+  <Grid>
+    <Border x:Name="Backdrop" Background="#66000000" />
+    <Border x:Name="Card" MaxWidth="960" MaxHeight="620" Margin="16" VerticalAlignment="Center"
+      Background="{DynamicResource KoraWindowBackgroundBrush}"
+      BorderBrush="{DynamicResource KoraBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="20">
+    <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="12">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <StackPanel Spacing="4">
+          <TextBlock x:Name="Heading" TextWrapping="Wrap" FontSize="{DynamicResource KoraSize20}" FontWeight="SemiBold" />
+          <TextBlock x:Name="Explanation" TextWrapping="Wrap" Foreground="{DynamicResource KoraMutedForegroundBrush}" />
+        </StackPanel>
+        <Button x:Name="CloseEditor" Grid.Column="1" VerticalAlignment="Top" AutomationProperties.Name="Close" ToolTip.Tip="Close">
+          <PathIcon Width="12" Height="12" Data="M 0,1 L 1,0 L 8,7 L 15,0 L 16,1 L 9,8 L 16,15 L 15,16 L 8,9 L 1,16 L 0,15 L 7,8 Z" />
+        </Button>
+      </Grid>
+      <ScrollViewer x:Name="Viewport" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" AllowAutoHide="False">
+        <StackPanel x:Name="Rows" Spacing="8" Margin="0,0,6,0" />
+      </ScrollViewer>
+      <controls:NamedTextBlock x:Name="Feedback" Grid.Row="2" TextWrapping="Wrap"
+          AutomationProperties.LiveSetting="Polite" IsVisible="False" />
+      <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <WrapPanel x:Name="Actions" ItemSpacing="8" LineSpacing="6">
+          <Button x:Name="AddLocation" Content="Add folder" />
+          <Button x:Name="RestoreDefaults" Content="Restore default folders" />
+          <Button x:Name="RefreshLocations" Content="Refresh" />
+        </WrapPanel>
+        <Button Grid.Column="1" x:Name="CloseLocations" Content="Close" VerticalAlignment="Bottom" />
+      </Grid>
+    </Grid>
+    </Border>
+  </Grid>
 </UserControl>

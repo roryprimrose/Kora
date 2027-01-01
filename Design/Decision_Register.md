@@ -16,6 +16,22 @@ The named owner is a role until an individual is assigned.
 A decision is not complete because an implementation was started; its evidence and affected documents must be updated together.
 An Accepted direction status records the agreed behavior, not completed contracts, tested enforcement, or release readiness. Remaining schema/integration/proof work stays open until its acceptance evidence passes.
 
+## Windows lock stops only voice - 2027-01-01
+
+**Accepted.** Locking Windows isn't a Kora privacy control. Whoever can unlock
+the Windows session owns its windows. On lock, disconnect or an unknown session
+state, Kora closes microphone capture, clears buffered audio and stops speech.
+It leaves every window, its content, unsent text and pending work as they were.
+**Always show** and an open Workbench therefore stay visible across lock
+(product owner, 2027-01-01).
+
+A normal unlock restores previously enabled listening and push-to-talk without
+Show Kora. Disconnected and unknown sessions still need **Enable listening**.
+Desktop-owner loss, audit failure and explicit privacy actions keep their
+existing closure. Presented sessions, open details and unsent text stay
+readable while Windows isn't unlocked; new input, voice, tools and new
+pop-up output wait for unlock.
+
 ## One document panel for session Details and Customizations - 2026-12-31
 
 **Accepted.** Session Details and the Customizations (components) document

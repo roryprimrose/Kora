@@ -30,12 +30,14 @@ public sealed class WindowsDiskArtifactDiscoveryTests : IDisposable
         var discovery = new WindowsDiskArtifactDiscovery(paths,
             new([personalSkills], [], [], [agents], [], [], false), profile, userProfileRoot: user);
         discovery.Load().Select(item => item.CommandName).Should().BeEquivalentTo("personal", "helper");
-        discovery.WatchRoots.Select(item => item.Path).Should().BeEquivalentTo(personalSkills, agents);
+        string[] fixedRoots = [defaults.SkillDirectories[0], defaults.InstructionDirectories[0],
+            defaults.PromptDirectories[0], defaults.AgentDirectories[0]];
+        discovery.WatchRoots.Select(item => item.Path).Should().BeEquivalentTo(fixedRoots.Append(personalSkills).Append(agents));
         discovery.WatchRoots.Single(item => string.Equals(item.Path, personalSkills, StringComparison.Ordinal)).MaximumDepth.Should().Be(3);
         discovery.Load().Single(item => item.Kind == ArtifactKind.Skill).Source.Should().Be("copilot-profile");
         var selected = discovery.Load().Single(item => item.Kind == ArtifactKind.Agent);
         var removed = new WindowsDiskArtifactDiscovery(paths, new([], [], [], [], [], [], false), profile, userProfileRoot: user);
-        removed.RootPaths.Should().BeEmpty();
+        removed.RootPaths.Should().BeEquivalentTo(fixedRoots);
         removed.Load().Should().BeEmpty();
         ((Action)(() => removed.ResolveAgentPath(selected, TestContext.Current.CancellationToken)))
             .Should().Throw<InvalidOperationException>();

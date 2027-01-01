@@ -13,7 +13,7 @@ internal sealed class ClaudeSdkRequestHandler(
     Func<CancellationToken, ValueTask<bool>> current, Action quarantine,
     Action<ModelTokenUsage> observeUsage, bool streamAnswer = false, ModelToolRequest? toolRequest = null,
     ModelContextEnvelope? selectedContext = null, SelectedHostedDefinition? selection = null,
-    ModelContextEnvelope? historyContext = null) : HttpMessageHandler
+    ModelContextEnvelope? historyContext = null, bool includeSensitiveData = true) : HttpMessageHandler
 {
     private int sent;
     private HttpResponseMessage? streamingResponse;
@@ -61,7 +61,7 @@ internal sealed class ClaudeSdkRequestHandler(
                 || selectedContext.ToolMode != ModelToolMode.None || !selectedContext.Evidence.IsEmpty
                 || selectedContext.McpTool is not null)
             { throw new InvalidDataException("Selected Claude input cannot acquire tools, streaming or another request."); }
-            ValidateSelectedInput(root, selectedContext, selection);
+            ValidateSelectedInput(root, selectedContext, selection, includeSensitiveData);
         }
         if (historyContext is not null)
         {
@@ -69,7 +69,7 @@ internal sealed class ClaudeSdkRequestHandler(
             if (selection is not null || selectedContext is not null || streamAnswer || toolRequest is not null
                 || !ReferenceEquals(historyContext.Request, provenance.Request)
                 || !Kora.Core.Conversation.HostedConversationHistoryContext.Supports(historyContext)
-                || !ExactText(root.GetProperty("system"), SensitiveDataInstruction.ApplyTo(historyContext.SystemPolicy))
+                || !ExactText(root.GetProperty("system"), SensitiveDataInstruction.ApplyTo(historyContext.SystemPolicy, includeSensitiveData))
                 || messages.ValueKind != JsonValueKind.Array || messages.GetArrayLength() != 1
                 || !ExactUser(messages[0], System.Text.Encoding.UTF8.GetString(historyContext.Serialize())))
             { throw new InvalidDataException("The complete hosted history input changed before physical transmission."); }
@@ -77,7 +77,7 @@ internal sealed class ClaudeSdkRequestHandler(
         if (toolRequest is not null && Kora.Core.Conversation.HostedConversationHistoryContext.Supports(toolRequest.Context))
         {
             var messages = root.GetProperty("messages");
-            if (!ExactText(root.GetProperty("system"), SensitiveDataInstruction.ApplyTo(toolRequest.Context.SystemPolicy))
+            if (!ExactText(root.GetProperty("system"), SensitiveDataInstruction.ApplyTo(toolRequest.Context.SystemPolicy, includeSensitiveData))
                 || messages.ValueKind != JsonValueKind.Array || messages.GetArrayLength() == 0
                 || !ExactUser(messages[0], Kora.Core.Conversation.HostedConversationHistoryContext.NativeInput(toolRequest.Context)))
             { throw new InvalidDataException("The ordinary tool history input changed before physical transmission."); }
@@ -173,10 +173,11 @@ internal sealed class ClaudeSdkRequestHandler(
         return memory.ToArray();
     }
 
-    private static void ValidateSelectedInput(JsonElement root, ModelContextEnvelope context, SelectedHostedDefinition selected)
+    private static void ValidateSelectedInput(JsonElement root, ModelContextEnvelope context, SelectedHostedDefinition selected,
+        bool includeSensitiveData)
     {
         var messages = root.GetProperty("messages");
-        if (!ExactText(root.GetProperty("system"), SensitiveDataInstruction.ApplyTo(context.SystemPolicy))
+        if (!ExactText(root.GetProperty("system"), SensitiveDataInstruction.ApplyTo(context.SystemPolicy, includeSensitiveData))
             || messages.ValueKind != JsonValueKind.Array || messages.GetArrayLength() != 2
             || !ExactUser(messages[0], selected.SourceText) || !ExactUser(messages[1], context.UserRequest))
         { throw new InvalidDataException("The serialized Claude SystemPolicy, selected USER source and final original USER task must match the exact review."); }

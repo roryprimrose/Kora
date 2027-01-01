@@ -10,7 +10,7 @@ public static class EmbeddedInstructionCatalogue
     {
         var file = SensitiveDataInstruction.File;
         var source = new CustomizationSource(SensitiveDataInstruction.Id, CustomizationKind.Instruction,
-            CustomizationScope.BuiltIn, "Keep secrets out of scripts and definitions", "Always on", file.Name, IsReadOnly: true);
+            CustomizationScope.BuiltIn, "Keep secrets out of scripts and definitions", "Bundled with Kora", file.Name, IsReadOnly: true);
         return [new(source, file.Digest, [file])];
     }
 }

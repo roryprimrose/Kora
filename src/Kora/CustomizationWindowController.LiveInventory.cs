@@ -104,6 +104,7 @@ internal sealed partial class CustomizationWindowController
     {
         var revision = Interlocked.Read(ref liveInventoryRevision);
         var disk = await management.ListObserved(current, token);
+        await ReadLocationHealth(current, token);
         RequireCurrent(current, token);
         if (revision != Interlocked.Read(ref liveInventoryRevision)) { return; }
         if (bundled.Count == 0)

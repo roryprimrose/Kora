@@ -92,7 +92,7 @@ public sealed partial class MainViewModelTests
         await using var originalOwner = original;
         var clock = new SubmittedActivityClock(() =>
         {
-            if (change is "privacy") { f.Session.IsUnlocked = false; }
+            if (change is "privacy") { f.ViewModel.BindCallOwnershipGate(static () => false); }
             if (change is "topology")
             {
                 f.PrivacyObservation.Current = f.PrivacyObservation.Current with { TopologyRevision = 100 };

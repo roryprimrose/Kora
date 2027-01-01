@@ -106,13 +106,17 @@ public sealed partial class MainViewModel
 
     public bool IsPrivacyPresentationHeld => Volatile.Read(ref privacyPresentationHeld) != 0;
 
-    private bool IsLocalPresentationEligible => !auditEvidenceUnavailable && !lifecycleAdmissionClosed && !IsPrivacyPresentationHeld
+    // A Windows lock, disconnect or unknown session keeps presented content; only new input waits for an unlocked session.
+    private bool IsLocalPresentationEligible => !auditEvidenceUnavailable && !lifecycleAdmissionClosed && !IsPrivacyPresentationHeld;
+
+    private bool IsHostInputEligible => IsLocalPresentationEligible
         && sessionController.IsCurrentSessionUnlocked()
         && privacyObservation.Current.SessionState == WindowsSessionState.Unlocked;
 
-    private bool IsHostInputEligible => IsLocalPresentationEligible;
-
     public bool CanRevealPrivatePresentation => !disposed && IsLocalPresentationEligible && callOwnershipEligible();
+
+    // Presented windows stay across a lock, but Kora doesn't pop a window open until the session is unlocked.
+    public bool CanShowPrivatePresentation => CanRevealPrivatePresentation && sessionController.IsCurrentSessionUnlocked();
 
     internal string ActivityHistoryAccessFailure()
     {
@@ -166,8 +170,9 @@ public sealed partial class MainViewModel
                 && eventArgs.Reason != WindowsPrivacyChangeReason.Unknown && !voicePrivacyChanged
                 && snapshot.MicrophoneAccess == MicrophoneAccessState.Allowed
                 && (IsVoiceEnabled || Interlocked.Read(ref automaticUnlockRecoveryRevision) >= 0);
+            // Whoever can unlock this Windows session owns its windows, so a lock stops only voice input and speech.
             CloseForObservedPrivacyEvent("Windows session is " + snapshot.SessionState,
-                hidePresentation: true, sessionState: snapshot.SessionState, restoreOnUnlock: restoreOnUnlock);
+                hidePresentation: false, sessionState: snapshot.SessionState, restoreOnUnlock: restoreOnUnlock);
         }
         else if (snapshot.MicrophoneAccess != MicrophoneAccessState.Allowed
             || SelectedMicrophone is { } microphone && IsVoiceEnabled && !snapshot.CanCaptureFrom(microphone))
@@ -554,10 +559,12 @@ public sealed partial class MainViewModel
         HoldVoiceInput("Microphone closed · " + reason + "; use Enable listening", sessionState, restoreOnUnlock);
         textToSpeech.InvalidateOutput();
         settingsUndo.Clear();
-        privacyClosureTask = CompletePrivacyClosureAsync(reason, hidePresentation, presentationRevision);
+        privacyClosureTask = CompletePrivacyClosureAsync(reason, hidePresentation, presentationRevision,
+            sessionClosure: sessionState is not null);
     }
 
-    private async Task CompletePrivacyClosureAsync(string reason, bool hidePresentation, long presentationRevision)
+    private async Task CompletePrivacyClosureAsync(string reason, bool hidePresentation, long presentationRevision,
+        bool sessionClosure)
     {
         try
         {
@@ -579,7 +586,7 @@ public sealed partial class MainViewModel
                     lockOnlyNotice = (ResponseTitle, ResponseBody);
                     PrivacyClosureRequested?.Invoke(this, EventArgs.Empty);
                 }
-                else
+                else if (!sessionClosure)
                 {
                     ShowInformation("Voice recovery is required.", reason + ". Refresh microphones and explicitly enable listening.");
                 }

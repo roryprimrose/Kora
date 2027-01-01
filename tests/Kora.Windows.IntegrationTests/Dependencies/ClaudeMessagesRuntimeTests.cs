@@ -65,6 +65,39 @@ public sealed partial class ClaudeMessagesRuntimeTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task Turning_off_the_built_in_secrets_instruction_sends_and_verifies_only_the_host_policy()
+    {
+        var f = new ClaudeAccountBrokerTests.Fixture();
+        await using var broker = f.Create();
+        var request = HostRequest.Create(RequestOrigin.LocalUi);
+        using var root = HostActivity.BeginRoot(request, HostActivityLayer.Windows, HostOperation.Request);
+        await broker.SignInAsync(ClaudeAccountBrokerTests.Fixture.Credential, () => true, Token);
+        var catalogue = await broker.ObserveAsync(Token);
+        var profile = f.Profile(catalogue);
+        var context = new ModelContextEnvelope(request, "trusted policy", "body", [],
+            f.Time.GetUtcNow(), f.Time.GetUtcNow().AddMinutes(1), ModelToolMode.None);
+        f.Respond = message => ClaudeAccountBrokerTests.Fixture.Json(message.RequestUri!.AbsolutePath.EndsWith("count_tokens", StringComparison.Ordinal)
+            ? "{\"input_tokens\":25}" : Answer);
+        await using var runtime = new ClaudeMessagesRuntime(broker, f.Time, NullLogger<ClaudeMessagesRuntime>.Instance, f.CreateHttp,
+            new SecretsInstructionOffPolicy());
+
+        var result = await runtime.RunAsync(new(new(Guid.NewGuid()), request, catalogue.Models[0].Selection), profile,
+            context, (_, _) => ValueTask.FromResult(true), _ => ValueTask.FromResult(true), Token);
+
+        result.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        var posts = f.Requests.Where(post => post.Method is "POST").ToArray();
+        posts.Should().HaveCount(2);
+        foreach (var post in posts)
+        {
+            using var wire = JsonDocument.Parse(post.Body);
+            var system = wire.RootElement.GetProperty("system");
+            var text = system.ValueKind == JsonValueKind.String ? system.GetString()
+                : system.EnumerateArray().Single().GetProperty("text").GetString();
+            text.Should().Be("trusted policy");
+        }
+    }
+
     [Theory]
     [InlineData(0, 0, ModelTurnOutcome.DeniedEgress)]
     [InlineData(1, 1, ModelTurnOutcome.DeniedEgress)]

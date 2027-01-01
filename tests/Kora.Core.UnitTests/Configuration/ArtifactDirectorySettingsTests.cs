@@ -20,6 +20,14 @@ public sealed class ArtifactDirectorySettingsTests
         defaults.PromptDirectories[0].Should().Be(Path.Combine("kora", "Prompts"));
         defaults.AgentDirectories[0].Should().Be(Path.Combine("kora", "Agents"));
         defaults.McpConfigurationFiles.Should().BeEmpty();
+        ArtifactDirectorySettings.FixedPath("kora", ArtifactSourceKind.McpServerConfiguration)
+            .Should().Be(Path.Combine("kora", "Mcp", "mcp.json"));
+        ArtifactDirectorySettings.AutomaticMcpFiles("roaming").Should().Equal(
+            Path.Combine("roaming", "Code", "User", "mcp.json"),
+            Path.Combine("roaming", "Code - Insiders", "User", "mcp.json"),
+            Path.Combine("roaming", "Claude", "claude_desktop_config.json"));
+        FluentActions.Invoking(() => ArtifactDirectorySettings.FixedPath("kora", (ArtifactSourceKind)99))
+            .Should().Throw<ArgumentOutOfRangeException>();
         defaults.IncludedMcpServerIds.Should().BeEmpty();
     }
 

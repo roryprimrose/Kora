@@ -264,8 +264,8 @@ disables only the matching timeout slider without changing its saved value.
 
 With **Show presence** on, set [Presence visibility](setting:settings.appearance.presence.always-show)
 to **Always show** to keep the dots visible at startup and while idle. You can
-still hide Kora. After a Windows lock, unlock the PC and choose **Show Kora**
-from the tray to reopen it.
+still hide Kora. Locking Windows turns off the microphone and stops speech, but
+leaves Kora's windows and their content as they were.
 
 With **Hide when idle** (default), presence hides when it is idle or listening
 and no prompt needs attention. New Kora interaction restarts its timer.

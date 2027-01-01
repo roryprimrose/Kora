@@ -280,6 +280,8 @@ internal sealed partial class CustomizationView : IWorkbenchDetailsPane
         adapt.IsVisible = adapt.IsEnabled && saveSplit?.IsVisible != true && !builtInSkillPanel.IsVisible;
         SourceSizeStatus.IsVisible = editing && bufferFindPanel.IsVisible;
         documentPanel.Notice = source is null || shownWritable || shownRecovery ? null
+            : actions["Review original registration"].IsEnabled
+                ? "To edit or delete this shared instruction, choose … > Review original registration. Each change needs separate confirmation."
             : adapt.IsEnabled ? "This is read-only. To change it, create a Kora adaptation, your own copy that you can edit."
             : menuItems["Save as copy"].IsEnabled ? "This is read-only. To change it, choose Save as copy in the … menu and edit the copy."
             : "This is read-only, so it can't be changed here.";

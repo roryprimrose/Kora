@@ -21,7 +21,7 @@ public sealed class DesktopLockRecoveryTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public Task PrivateLossRetiresAllComposedSessionSurfacesAndExplicitReopenReadsFreshSources(bool ownerLoss) =>
+    public Task OwnerLossRetiresSessionSurfacesButWindowsLockKeepsThem(bool ownerLoss) =>
         HeadlessSession.RunAsync(async () =>
         {
             using var native = new NativeUxFixtureSession(Path.GetFullPath("."), syntheticVoice: true);
@@ -78,7 +78,36 @@ public sealed class DesktopLockRecoveryTests
                 native.Main.BindCallOwnershipGate(static () => false);
                 native.Main.CloseForObservedPrivacyEvent("Synthetic desktop owner loss", hidePresentation: true);
             }
-            else { native.Access.SetLocked(); }
+            else
+            {
+                native.Access.SetLocked();
+                Dispatcher.UIThread.RunJobs();
+                void ShouldKeepWorkspace()
+                {
+                    oldInteraction.IsSessionWorkspacePresented.Should().BeTrue("a Windows lock stops only voice");
+                    oldInteraction.IsVisible.Should().BeTrue();
+                    oldCompact.IsVisible.Should().BeTrue();
+                    native.Main.CanRevealPrivatePresentation.Should().BeTrue("presented content stays presentable while locked");
+                    original.CanPresentDetails.Should().BeTrue();
+                    original.ConversationMessages.Should().Contain(message => message.Body == "Exact retained private original");
+                    original.ComposerBody.Should().Be("Never auto-submit this input");
+                    oldInteraction.SessionView.DetailsVisible.Should().BeTrue();
+                    oldReader.FindControl<TextBox>("ContentReader")!.Text.Should().Be(source.Body);
+                    oldInteraction.SessionView.FindControl<TextBox>("SessionComposer")!.Text.Should().Be("Never auto-submit this input");
+                    native.Main.IsPrivacyPresentationHeld.Should().BeFalse();
+                }
+                ShouldKeepWorkspace();
+                native.Voice.PendingLiteralStop.SetResult();
+                await native.Main.PrivacyClosureTask;
+                Dispatcher.UIThread.RunJobs();
+                ShouldKeepWorkspace();
+                native.Access.SetOpen(true);
+                Dispatcher.UIThread.RunJobs();
+                ShouldKeepWorkspace();
+                interaction.Should().BeSameAs(oldInteraction);
+                admission.Calls.Should().Be(0);
+                return;
+            }
             Dispatcher.UIThread.RunJobs();
             oldInteraction.IsSessionWorkspacePresented.Should().BeFalse();
             oldCompact.IsVisible.Should().BeFalse();
@@ -94,8 +123,7 @@ public sealed class DesktopLockRecoveryTests
             interaction.Should().BeSameAs(oldInteraction);
             native.Voice.PendingLiteralStop.SetResult();
             await native.Main.PrivacyClosureTask;
-            if (ownerLoss) { native.Main.BindCallOwnershipGate(static () => true); }
-            else { native.Access.SetOpen(true); }
+            native.Main.BindCallOwnershipGate(static () => true);
             Dispatcher.UIThread.RunJobs();
             native.Main.IsPrivacyPresentationHeld.Should().BeTrue();
             oldInteraction.IsVisible.Should().BeFalse();

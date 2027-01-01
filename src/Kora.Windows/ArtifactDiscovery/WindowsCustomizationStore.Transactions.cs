@@ -25,7 +25,13 @@ public sealed partial class WindowsCustomizationStore
         var frozen = CustomizationSnapshot.ValidateFiles(source, files).ToArray();
         return Task.Run(async () => await commit(() =>
         {
-            lock (gate) { return Publish(Resolve(source), expected, frozen, eligible, copiedFrom, token); }
+            lock (gate)
+            {
+                var target = Resolve(source);
+                if (target.InstructionCreationBinding is not null && !ReferenceEquals(target.Source, source))
+                { throw new InvalidOperationException("This instruction draft no longer has its original destination."); }
+                return Publish(target, expected, frozen, eligible, copiedFrom, token);
+            }
         }).ConfigureAwait(false), token);
     }
 

@@ -105,7 +105,7 @@ public sealed partial class CustomizationManagementService(ICustomizationStore s
                 return true;
             }, admitted).AsTask(), token);
 
-    public bool IsDisabled(CustomizationSource source) => !source.IsRequiredInstruction && use.IsDisabled(source.Id);
+    public bool IsDisabled(CustomizationSource source) => use.IsDisabled(source.Id);
 
     /// <summary>Whether the item changed outside Kora since it was last turned on or saved in Kora.</summary>
     public bool IsChangedOutside(CustomizationSource source) =>
@@ -137,6 +137,26 @@ public sealed partial class CustomizationManagementService(ICustomizationStore s
         Require(Current, token);
         return inventory;
     }
+
+    private IUserInstructionCreation InstructionCreation => store as IUserInstructionCreation
+        ?? throw new InvalidOperationException("Choosing a User instruction folder is unavailable in this editor.");
+
+    public Task<IReadOnlyList<InstructionDestination>> ListInstructionDestinations(Func<bool> eligible, CancellationToken token) =>
+        admission.Run(eligible, async (_, _, current, admitted) =>
+        {
+            var destinations = await InstructionCreation.ListInstructionDestinations(admitted).ConfigureAwait(false);
+            Require(current, admitted);
+            return destinations;
+        }, token);
+
+    public Task<CustomizationSource> CreateInstruction(InstructionDestination destination, string name,
+        Func<bool> eligible, CancellationToken token) =>
+        admission.Run(eligible, async (_, _, current, admitted) =>
+        {
+            var source = await InstructionCreation.CreateInstruction(destination, name, admitted).ConfigureAwait(false);
+            Require(current, admitted);
+            return source;
+        }, token);
 
     public Task<CustomizationSource> Create(CustomizationKind kind, CustomizationScope scope, string name,
         Func<bool> eligible, CancellationToken token) =>
@@ -172,7 +192,9 @@ public sealed partial class CustomizationManagementService(ICustomizationStore s
         Func<bool> current, CancellationToken token)
     {
         Require(current, token);
-        if (expected is null)
+        if (expected is null && source is { Scope: CustomizationScope.User, Kind: CustomizationKind.Instruction })
+        { await InstructionCreation.RequireInstructionDestination(source, token).ConfigureAwait(false); }
+        else if (expected is null)
         {
             var destination = await store.Create(source.Kind, source.Scope, source.Name, token).ConfigureAwait(false);
             if (destination != source) { throw new InvalidOperationException("The original draft destination changed."); }
@@ -188,9 +210,7 @@ public sealed partial class CustomizationManagementService(ICustomizationStore s
 
     public Task<bool> SetDisabled(CustomizationSource source, bool disabled,
         Func<CustomizationSnapshot?, CancellationToken, Task<bool>> confirm, Func<bool> eligible, CancellationToken token) =>
-        source.IsRequiredInstruction
-            ? throw new InvalidOperationException("This built-in instruction is always on. You can read it in Customizations under Instructions.")
-            : admission.Run(eligible, async (request, session, current, admitted) =>
+        admission.Run(eligible, async (request, session, current, admitted) =>
         {
             var controlRevision = use.Revision;
             var snapshot = !disabled && source.Scope != CustomizationScope.BuiltIn
@@ -242,7 +262,7 @@ public sealed partial class CustomizationManagementService(ICustomizationStore s
         CustomizationSnapshot? copiedFrom = null,
         Func<CancellationToken, Task<InstructionMutationAnswer>>? answerConfirmation = null)
     {
-        if (source.IsRequiredInstruction)
+        if (source.IsBuiltInInstruction)
         { throw new InvalidOperationException("This built-in instruction is read-only. Add a separate instruction to give your own guidance."); }
         var proposal = CustomizationSnapshot.ValidateFiles(source, files).ToArray();
         ValidatePrimary(source, proposal);
@@ -256,6 +276,8 @@ public sealed partial class CustomizationManagementService(ICustomizationStore s
             if (answer is null ? !await confirm(admitted).ConfigureAwait(false) : !answer.Accepted) { return null; }
             if (validateSource is not null) { await validateSource(admitted).ConfigureAwait(false); }
             bool WriteCurrent() => current() && (answer is null || answer.IsCurrent());
+            if (original is null && source is { Scope: CustomizationScope.User, Kind: CustomizationKind.Instruction })
+            { await InstructionCreation.RequireInstructionDestination(source, admitted).ConfigureAwait(false); }
             await admission.Publish(request, session, WriteCurrent, static () => true, admitted, answer).ConfigureAwait(false);
             if (source is { Scope: CustomizationScope.User, Kind: CustomizationKind.Instruction }
                 && original is not null && proposal.Single().CopyBytes().AsSpan().SequenceEqual(original.Files.Single().CopyBytes()))

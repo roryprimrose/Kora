@@ -225,15 +225,20 @@ public sealed partial class InstructionEditorTests
     public async Task OriginalSaveKeepsTheItemOnAndRejectsChangedOrUncertainSources(string state)
     {
         await using var f = new Fixture();
-        var files = new CustomizationFiles(scope: CustomizationScope.User) { Registered = true };
+        var files = new CustomizationFiles(scope: CustomizationScope.User) { Registered = state is not "new" };
         var use = new ArtifactUsePreferences(new LocalSharedSkillPreferencesTests.Store());
         var service = new CustomizationManagementService(files, f.Admission, use, f.Catalogue, f.Audit);
+        var token = TestContext.Current.CancellationToken;
+        var source = state is "new"
+            ? await service.CreateInstruction((await service.ListInstructionDestinations(f.Eligible, token)).Single(),
+                files.Source.Name, f.Eligible, token)
+            : files.Source;
         var original = files.Current;
         var changed = original.Files.Select(file => file.WithText(file.Text + "\nChanged.")).ToArray();
         if (state is "replaced") { files.Current = new(files.Source, "replaced", files.Current.Files); }
         if (state is "foreign") { files.Current = new(files.Source with { Id = "file.other" }, original.Revision, original.Files); }
         if (state is "revoked") { files.AfterRead = () => f.Open = false; }
-        var action = () => service.Save(files.Source, state is "new" ? null : original,
+        var action = () => service.Save(source, state is "new" ? null : original,
             state is "changed" or "new" ? changed : original.Files, _ => Task.FromResult(true),
             f.Eligible, TestContext.Current.CancellationToken);
         if (state is "replaced" or "foreign" or "revoked")
@@ -254,6 +259,34 @@ public sealed partial class InstructionEditorTests
             if (state is "unchanged") { f.Audit.Events.Should().BeEmpty(); }
             else { f.Audit.Events.Last().Outcome.Should().Be(SecurityAuditOutcome.Succeeded); }
         }
+    }
+
+    [Fact]
+    public async Task UserInstructionFolderRemovedDuringConfirmationPreventsWritesAndDoesNotRegisterAnOriginal()
+    {
+        await using var f = new Fixture();
+        var files = new CustomizationFiles(scope: CustomizationScope.User);
+        var use = new ArtifactUsePreferences(new LocalSharedSkillPreferencesTests.Store());
+        var service = new CustomizationManagementService(files, f.Admission, use, f.Catalogue, f.Audit);
+        var token = TestContext.Current.CancellationToken;
+        var folder = (await service.ListInstructionDestinations(f.Eligible, token)).Single();
+        var draft = await service.CreateInstruction(folder, files.Source.Name, f.Eligible, token);
+        var validate = service.CaptureAuthoringSourceValidation(draft, null, f.Eligible);
+        await validate(token);
+        var save = () => service.Save(draft, null, files.Current.Files, _ =>
+        {
+            files.Destination = null;
+            return Task.FromResult(true);
+        }, f.Eligible, token);
+        await save.Should().ThrowAsync<InvalidOperationException>();
+        var recheck = () => validate(token);
+        await recheck.Should().ThrowAsync<InvalidOperationException>();
+        var delete = () => service.Delete(files.Current, _ => Task.FromResult(true), f.Eligible, token);
+        await delete.Should().ThrowAsync<InvalidOperationException>();
+        files.Registered.Should().BeFalse();
+        files.Writes.Should().Be(0);
+        use.IsDisabled(draft.Id).Should().BeFalse();
+        f.Audit.Events.Should().BeEmpty();
     }
 
     [Fact]

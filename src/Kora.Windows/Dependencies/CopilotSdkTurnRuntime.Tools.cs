@@ -191,7 +191,8 @@ public sealed partial class CopilotSdkTurnRuntime
                     Description = ModelToolProtocol.AskUserDescription })).ToArray();
             if (functions.Select(function => function.Name).Distinct(StringComparer.Ordinal).Count() != functions.Length)
             { return false; }
-            var configuration = CreateSessionConfiguration(account, SessionId, files, functions, contextOption);
+            var configuration = CreateSessionConfiguration(account, SessionId, files, functions, contextOption,
+                SensitiveDataInstruction.IsIncluded(owner.usePolicy));
             Operation = RpcOperation.CreateSession;
             session = await client.CreateAsync(configuration, lifetime.Token).ConfigureAwait(false);
             Operation = RpcOperation.ConfirmContext;

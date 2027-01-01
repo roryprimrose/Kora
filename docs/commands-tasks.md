@@ -282,7 +282,7 @@ requests.
 
 **Where disk artifacts are loaded from**
 
-Open **Customizations** from the window's left rail and choose a type to see every item Kora found, grouped under **Built-in**, **Kora** and **User** with each item's location. Each item has a switch: when it's on, Kora uses the item whenever you ask for it; turning it off stops Kora using it and keeps its files. If an item's file changes outside Kora, the list shows **Changed outside Kora** under its name. Items that can't be used show the reason and have no switch. A location Kora can't read, such as a folder that belongs to another Windows account, appears as one unavailable item and doesn't hide the other locations. Under **Locations**, choose **Add directory** to pick a folder in the standard Windows folder picker (or **Add file** to pick an MCP `.json` file). Point at a row to show its icons: the pencil picks a replacement, and remove stops Kora looking in that location without deleting its files. Paths are never typed, so only existing locations can be chosen ([Customizations](customizations.md#browse-by-type-and-source)).
+Open **Customizations** from the window's left rail and choose a type to see items grouped under **Built-in**, **Kora** and **User** with each item's location. Turning an item's switch off stops Kora using it and keeps its files. If an item's file changes outside Kora, the list shows **Changed outside Kora** under its name. Choose the **Manage folders** cog beside **User** to add, change or remove a folder. Choose a group's unavailable location count to see the affected paths and **Refresh**. Other readable locations still work. See [Manage User folders](customizations.md#manage-user-folders).
 The initial list includes Kora's roaming `Skills`, `Instructions`, `Prompts` and `Agents` folders, personal `.copilot/skills` and `.agents/skills`, and the supported VS Code and VS Code Insiders prompt/profile locations. Editor profile roots retain their bounded two-level search; other added instruction, prompt and agent folders are not recursive.
 The complete list is bounded to 32 directories per kind, including defaults; MCP retains its separate 16-file limit. Existing saved additions are combined with defaults without writing until you change a setting. Removed defaults remain removed after restart, including an empty list. Embedded definitions are not directory entries and remain available.
 These settings are separate from the read-only shared skill source
@@ -312,8 +312,8 @@ skill/task invocation remains separately admitted.
 
 **MCP server configuration files**
 
-Choose **MCP Servers** in **Customizations** to add an absolute JSON file
-under **Locations** rather than a directory. Kora also inspects its roaming
+Choose **MCP Servers** in **Customizations**, then the **Manage configuration files**
+cog beside **User**. Choose **Add file** to include a local `.json` file. Kora also inspects its roaming
 `Mcp\mcp.json`, VS Code/VS Code Insiders `User\mcp.json`, and Claude Desktop
 `claude_desktop_config.json` when present. Supported files contain exactly one
 `servers` or `mcpServers` object. Each entry must declare either a non-empty

@@ -9,9 +9,6 @@ internal enum ComponentCategory
     /// <summary>Stored under Kora's app data folders, including items Kora creates in conversations.</summary>
     Kora,
 
-    /// <summary>Stored under the user's profile.</summary>
+    /// <summary>Personal sources, including explicitly chosen locations outside the profile.</summary>
     User,
-
-    /// <summary>Anything else that was added explicitly.</summary>
-    Other,
 }

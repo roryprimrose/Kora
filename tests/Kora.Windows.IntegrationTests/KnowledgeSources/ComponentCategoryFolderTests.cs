@@ -14,8 +14,8 @@ public sealed class ComponentCategoryFolderTests
     [InlineData(@"C:\Users\pat\AppData\Local\KoraOther", "User")]
     [InlineData(@"C:\Users\pat\Documents\Notes", "User")]
     [InlineData(@"C:\Users\pat", "User")]
-    [InlineData(@"C:\Users\patricia\Notes", "Other")]
-    [InlineData(@"D:\Shared\Notes", "Other")]
+    [InlineData(@"C:\Users\patricia\Notes", "User")]
+    [InlineData(@"D:\Shared\Notes", "User")]
     public void FolderIsClassifiedByTheWholeFolderItIsIn(string path, string expected) =>
-        ComponentCategories.ForFolder(path, KoraRoots, @"C:\Users\pat").ToString().Should().Be(expected);
+        ComponentCategories.ForFolder(path, KoraRoots).ToString().Should().Be(expected);
 }

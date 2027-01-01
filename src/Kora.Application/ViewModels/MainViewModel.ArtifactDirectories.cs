@@ -110,6 +110,41 @@ public sealed partial class MainViewModel
         && !artifactDirectoryControlActive
         && !IsResponseInteractionPending;
 
+    public Task<IReadOnlyList<ArtifactLocation>> ReadArtifactLocationsAsync(ArtifactSourceKind kind, CancellationToken token) =>
+        Task.Run(() => RequireLocationService().ReadLocations(kind, token), token);
+
+    private ArtifactDirectoryConfigurationService RequireLocationService() => artifactDirectoryConfiguration
+        ?? throw new ArtifactLocationException("This instance of Kora can't manage locations. Open Customizations in the desktop app.");
+
+    public async Task ChangeArtifactLocationAsync(ArtifactSourceKind kind, ArtifactLocationChange change,
+        string? originalPath, string? path, Func<bool> current, CancellationToken token)
+    {
+        var service = RequireLocationService();
+        RequireEligible();
+        if (change is ArtifactLocationChange.Add or ArtifactLocationChange.Replace && path is not null)
+        {
+            await Task.Run(() => service.ValidateLocation(kind, path, token), token);
+            RequireEligible();
+        }
+        var settings = (change, originalPath, path) switch
+        {
+            (ArtifactLocationChange.Add, null, not null) => service.Add(kind, path),
+            (ArtifactLocationChange.Replace, not null, not null) => service.ReplacePath(kind, originalPath, path),
+            (ArtifactLocationChange.Remove, not null, null) => service.Remove(kind, originalPath),
+            (ArtifactLocationChange.RestoreDefaults, null, null) => service.RestoreDefaults(kind),
+            _ => throw new ArtifactLocationException("Select a current location and choose the change again."),
+        };
+        AdditionalArtifactDirectories = service.UserPaths(settings, SelectedArtifactDirectoryKind);
+        NotifyArtifactDirectoryControlChanged();
+
+        void RequireEligible()
+        {
+            token.ThrowIfCancellationRequested();
+            if (!CanChangeArtifactDirectories || !current())
+            { throw new ArtifactLocationException("Kora can't change locations now. Finish the current interaction and reopen Customizations."); }
+        }
+    }
+
     public string ArtifactDirectoryStatus =>
         artifactDirectoryConfiguration is null
             ? "Additional definition sources aren't available in this app instance. There is no available setup action here."
@@ -139,7 +174,7 @@ public sealed partial class MainViewModel
             var settings = publishConfigurationChange
                 ? artifactDirectoryConfiguration.Load()
                 : artifactDirectoryConfiguration.ReadCurrent();
-            AdditionalArtifactDirectories = settings.GetPaths(SelectedArtifactDirectoryKind);
+            AdditionalArtifactDirectories = artifactDirectoryConfiguration.UserPaths(settings, SelectedArtifactDirectoryKind);
             NotifyArtifactDirectoryControlChanged();
         }
         catch (Exception exception) when (exception is IOException
@@ -208,7 +243,7 @@ public sealed partial class MainViewModel
         try
         {
             var settings = change();
-            AdditionalArtifactDirectories = settings.GetPaths(SelectedArtifactDirectoryKind);
+            AdditionalArtifactDirectories = RequireLocationService().UserPaths(settings, SelectedArtifactDirectoryKind);
             OnPropertyChanged(nameof(ArtifactDirectoryStatus));
         }
         catch (Exception exception) when (exception is IOException

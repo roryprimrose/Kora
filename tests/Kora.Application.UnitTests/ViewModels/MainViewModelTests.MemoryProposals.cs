@@ -47,11 +47,9 @@ public sealed partial class MainViewModelTests
         await fixture.RunAsync("memory list " + session);
         fixture.ViewModel.ResponseBody.Should().NotContain(value);
         fixture.ViewModel.CommandText = "memory propose " + session + " Decision \"discard draft\"";
-        PublishVoiceSession(fixture, WindowsSessionState.Locked);
+        fixture.ViewModel.CloseForObservedPrivacyEvent("Synthetic privacy closure", hidePresentation: true);
         await fixture.ViewModel.PrivacyClosureTask;
         fixture.ViewModel.CommandText.Should().BeEmpty();
-        PublishVoiceSession(fixture, WindowsSessionState.Unlocked);
-        await fixture.ViewModel.VoiceUnlockRecoveryTask;
         fixture.ViewModel.IsPrivacyPresentationHeld.Should().BeTrue();
         fixture.ViewModel.ShowApplication();
         var listed = await service.ExecuteAsync(new(Kora.Core.Commands.MemoryCommandOperation.List,

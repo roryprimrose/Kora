@@ -238,8 +238,9 @@ In the **Appearance** group under **Settings > Appearance**, configure:
   default **5 seconds**.
 
 Presence and response visibility are independent. **Always show** only prevents
-the selected window or dots from hiding when idle. After a Windows lock,
-unlock the PC and choose **Show Kora** from the tray.
+the selected window or dots from hiding when idle. Locking Windows turns off the
+microphone and stops speech; Kora's windows and their content stay as they were.
+If listening was on, it resumes when you unlock the PC.
 
 See [presence states](presence-states.md) for a picture of each state's colour.
 

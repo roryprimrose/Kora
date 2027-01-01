@@ -3,7 +3,6 @@ using Kora.Application.Configuration;
 using Kora.Application.KnowledgeSources;
 using Kora.Application.ViewModels;
 using Kora.Core.Context;
-using Kora.Core.Dependencies;
 using Kora.Core.KnowledgeSources;
 
 namespace Kora.KnowledgeSources;
@@ -13,11 +12,11 @@ internal sealed class KnowledgeSourcesWindow : Window, IDisposable
     internal KnowledgeSourcesView View { get; }
     internal KnowledgeSourcesWindow(MainViewModel host, KnowledgeSourceManager manager, IUserFolderPicker? picker = null,
         KnowledgeSourceAnswerWorkflow? answers = null, KnowledgeSourceCaptureLimitsConfigurationService? captureLimits = null,
-        IApplicationDataPaths? dataPaths = null, Func<Guid, KnowledgeSourceRefreshIssue>? refreshIssue = null)
+        Func<Guid, KnowledgeSourceRefreshIssue>? refreshIssue = null)
     {
         Title = "Knowledge sources";
         Width = 840; Height = 780;
-        View = new(this, host, manager, picker, answers, captureLimits, dataPaths: dataPaths, refreshIssue: refreshIssue);
+        View = new(this, host, manager, picker, answers, captureLimits, refreshIssue: refreshIssue);
         Content = View;
     }
 

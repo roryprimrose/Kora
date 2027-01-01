@@ -202,7 +202,8 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         bool enableOutputChoices = false,
         ConversationalReplyConfigurationService? conversationalReplies = null,
         InCallFeedbackConfigurationService? inCallFeedbackConfiguration = null,
-        ProviderModeConfigurationService? providerModeConfiguration = null, bool firstLaunch = false)
+        ProviderModeConfigurationService? providerModeConfiguration = null, bool firstLaunch = false,
+        ArtifactDirectoryConfigurationService? artifactDirectoryConfiguration = null)
     {
         using var setup = BeginPhase(NativeFixturePhase.Setup);
         await setup.RunAsync(() => InitializeCoreAsync(webPageGet, webSummary, callState, dispatcher,
@@ -210,7 +211,7 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
             speechSetupComparison, logonStartupConfiguration, detailPresentationConfiguration, startupPresentationConfiguration,
             voiceRecognition, speechInputConfiguration, foregroundPtt, voiceCaptureTimingConfiguration, quietHoursConfiguration,
             audioPlaybackSettings, providerProfileConfiguration, markdownDisplayConfiguration, enableOutputChoices,
-            conversationalReplies, inCallFeedbackConfiguration, providerModeConfiguration, firstLaunch));
+            conversationalReplies, inCallFeedbackConfiguration, providerModeConfiguration, firstLaunch, artifactDirectoryConfiguration));
     }
 
     private async Task InitializeCoreAsync(Kora.Tools.Network.WebPageGet? webPageGet,
@@ -234,7 +235,8 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
         bool enableOutputChoices,
         ConversationalReplyConfigurationService? conversationalReplies,
         InCallFeedbackConfigurationService? inCallFeedbackConfiguration,
-        ProviderModeConfigurationService? providerModeConfiguration, bool firstLaunch)
+        ProviderModeConfigurationService? providerModeConfiguration, bool firstLaunch,
+        ArtifactDirectoryConfigurationService? artifactDirectoryConfiguration)
     {
         if (initialized) { throw new InvalidOperationException("A fixture session may be initialized only once."); }
         using (var context = BeginPhase(NativeFixturePhase.Context))
@@ -315,6 +317,7 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
             audioPlaybackSettings ?? new Kora.Application.Presentation.AudioPlaybackSettings(dispatcher ?? new AvaloniaUiDispatcher(),
                 NullLogger<Kora.Application.Presentation.AudioPlaybackSettings>.Instance),
             speechTextConfiguration: captionConfiguration,
+            artifactDirectoryConfiguration: artifactDirectoryConfiguration,
             inCallFeedbackConfiguration: inCallFeedbackConfiguration,
             preapprovedUriList: WebsiteRules is null ? null : new(WebsiteRules),
             preapprovedUriAdd: WebsiteRules is null ? null : new(WebsiteRules),
@@ -339,7 +342,7 @@ internal sealed partial class NativeUxFixtureSession : IApplicationDataPaths, ID
             responseModeConfiguration: outputAdmission is null ? null
                 : new ResponseModeConfigurationService(responseOutputPreferences, outputAdmission, Audit, speech));
         if (webSummary is not null) { Main.BindWebSummaryWorkflow(webSummary); }
-        Main.BindCallOwnershipGate(() => Access.Open);
+        Main.BindCallOwnershipGate(() => Access.PresentationOpen);
         Main.BindClipboardOwnershipGate(static () => false);
         Main.BindVoiceRoutingConfiguration(new(new LocalVoiceRoutingPreferences(this),
             new AudioControlAdmission(Interactions, Interactions, new(Tasks)), Audit));

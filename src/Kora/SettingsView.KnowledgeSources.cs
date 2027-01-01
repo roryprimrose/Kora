@@ -4,7 +4,6 @@ using Kora.Application.Infrastructure;
 using Kora.Application.KnowledgeSources;
 using Kora.Core.Auditing;
 using Kora.Core.KnowledgeSources;
-using Kora.Core.Dependencies;
 using Kora.KnowledgeSources;
 using Kora.Windows.KnowledgeSources;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,7 +31,6 @@ public sealed partial class SettingsView
     private KnowledgeSourcesView OpenKnowledgeSources()
     {
         if (knowledgeSources is not null) { return knowledgeSources; }
-        var paths = App.Services.GetRequiredService<IApplicationDataPaths>();
         var limitsPreferences = App.Services.GetRequiredService<IKnowledgeSourceCaptureLimitsPreferences>();
         var store = App.Services.GetRequiredService<WindowsKnowledgeSourceStore>();
         var manager = App.NewKnowledgeSourceManager();
@@ -41,8 +39,8 @@ public sealed partial class SettingsView
             App.Services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<KnowledgeSourceCaptureLimitsConfigurationService>>());
         var workflow = ActivatorUtilities.CreateInstance<KnowledgeSourceAnswerWorkflow>(App.Services, manager);
         var window = owner is ResponseWindow ? new KnowledgeSourcesView(owner, model, manager, answers: workflow,
-            captureLimits: limits, dataPaths: paths, refreshIssue: App.KnowledgeSourceIssue)
-            : new KnowledgeSourcesWindow(model, manager, answers: workflow, captureLimits: limits, dataPaths: paths,
+            captureLimits: limits, refreshIssue: App.KnowledgeSourceIssue)
+            : new KnowledgeSourcesWindow(model, manager, answers: workflow, captureLimits: limits,
                 refreshIssue: App.KnowledgeSourceIssue).View;
         knowledgeSources = window;
         window.Closed += (_, _) => knowledgeSources = null;

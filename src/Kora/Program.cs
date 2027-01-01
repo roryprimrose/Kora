@@ -434,6 +434,7 @@ internal static class Program
         services.AddSingleton<McpCapabilityPreferences>();
         services.AddSingleton<Kora.Application.Mcp.KoraMcpServer>();
         services.AddSingleton<WindowsCustomizationStore>();
+        services.AddSingleton<IArtifactLocationProbe>(provider => provider.GetRequiredService<WindowsCustomizationStore>());
         services.AddSingleton<Kora.Core.Customizations.ICustomizationStore>(provider => provider.GetRequiredService<WindowsCustomizationStore>());
         services.AddSingleton<Kora.Core.Customizations.ICustomizationMetadataStore>(provider => provider.GetRequiredService<WindowsCustomizationStore>());
         services.AddSingleton<Kora.Application.Tools.CustomizationDiscoveryService>();

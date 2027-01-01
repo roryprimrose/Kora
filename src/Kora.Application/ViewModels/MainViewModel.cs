@@ -2464,7 +2464,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
 
     public void ShowPresentation()
     {
-        if (CanRevealPrivatePresentation)
+        if (CanShowPrivatePresentation)
         {
             WindowActionRequested?.Invoke(this, WindowAction.Show);
         }
@@ -5152,7 +5152,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
                 spokenSummaryRecovery = recovery;
                 forceVisualResponse = true;
                 NotifyOutputPolicyChanged();
-                if (CanRevealPrivatePresentation) { WindowActionRequested?.Invoke(this, WindowAction.Show); }
+                if (CanShowPrivatePresentation) { WindowActionRequested?.Invoke(this, WindowAction.Show); }
             }
             completedSpeech = startedSpeech && Eligible() && !textToSpeech.IsSpeaking;
         }
@@ -5162,7 +5162,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
             ApplicationLog.Information(logger, "Spoken response was invalidated by a privacy transition");
             forceVisualResponse = true;
             NotifyOutputPolicyChanged();
-            if (CanRevealPrivatePresentation) { WindowActionRequested?.Invoke(this, WindowAction.Show); }
+            if (CanShowPrivatePresentation) { WindowActionRequested?.Invoke(this, WindowAction.Show); }
         }
         catch (PlaybackVolumeUnavailableException exception)
         {
@@ -5338,7 +5338,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable, IAsyn
         if (action is not null) { PublishResponseActions([action]); }
         forceVisualResponse = true;
         NotifyOutputPolicyChanged();
-        if (CanRevealPrivatePresentation)
+        if (CanShowPrivatePresentation)
         {
             WindowActionRequested?.Invoke(this, WindowAction.Show);
         }

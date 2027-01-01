@@ -150,9 +150,11 @@ Type a new name in **new-artifact-id**, then choose **▾ > Save as copy** (or
 
 ## Edit one registered profile instruction original
 
-Personal instructions from your VS Code profile are edited in Customizations after
+User instructions in configured local folders are edited in Customizations after
 you register them. See
 [Edit one registered personal instruction original](customizations.md#edit-one-registered-personal-instruction-original).
+Use **+** beside **User** to [add an instruction](customizations.md#add-a-user-instruction).
+To [delete an instruction file](customizations.md#delete-a-user-instruction), register it first, then choose **⋯ > Delete**.
 
 ## Create a disabled Kora copy of a personal instruction
 

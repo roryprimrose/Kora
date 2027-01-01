@@ -125,9 +125,10 @@ public sealed partial class ClaudeMessagesRuntime
                     return new(ModelTurnOutcome.DeniedEgress, provenance);
                 }
                 var sender = new ClaudeFinalRequestHandler(http, owner.accounts);
+                var includeSensitiveData = SensitiveDataInstruction.IsIncluded(owner.usePolicy);
                 using var handler = new ClaudeSdkRequestHandler(sender, account, provenance, profile, inputLimit,
                     outputLimit, admit, Live, () => owner.quarantined = true, usage => tokenUsage = usage,
-                    toolRequest: request);
+                    toolRequest: request, includeSensitiveData: includeSensitiveData);
                 using var sdkHttp = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
                 // The qualified legacy tool envelope omits the SDK-required caller field; strict raw host validation is authoritative.
                 using var sdk = ClaudeSdkClient.Create(sdkHttp, account.Credential, validateResponse: false, turnLifetime: turnLifetime);
@@ -137,7 +138,7 @@ public sealed partial class ClaudeMessagesRuntime
                 ChatResponse response;
                 try
                 {
-                    response = await chat.GetResponseAsync(ClaudeToolMessages.CreateMessages(request),
+                    response = await chat.GetResponseAsync(ClaudeToolMessages.CreateMessages(request, includeSensitiveData),
                         options, token).ConfigureAwait(false);
                 }
                 catch (Exception) when (handler.Denied)

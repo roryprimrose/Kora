@@ -2,7 +2,7 @@ using Avalonia.Controls;
 
 namespace Kora;
 
-// While nothing is selected and the editor side has nothing to show, the list and its Locations take the editor's
+// While nothing is selected and the editor side has nothing to show, the list takes the editor's
 // width too. Selecting an item, or any status for the editor side, brings the editor column back.
 internal sealed partial class CustomizationView
 {

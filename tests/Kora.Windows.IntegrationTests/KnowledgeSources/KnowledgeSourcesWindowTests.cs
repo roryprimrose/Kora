@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.VisualTree;
 using AwesomeAssertions;
 using Kora.Application.Configuration;
@@ -481,15 +482,61 @@ public sealed class KnowledgeSourcesWindowTests
                 window.GetVisualDescendants().OfType<ListBox>().Should().OnlyContain(item => !item.IsEffectivelyVisible);
                 window.GetVisualDescendants().OfType<Expander>().Where(group => group.Classes.Contains("content-group"))
                     .Select(AutomationProperties.GetName)
-                    .Should().Equal(["Built-in (0)", "Kora (0)", "User (0)", "Other (0)"], "every category is listed even when empty");
+                    .Should().Equal(["User (0)"], "knowledge sources are always user-provided");
                 window.GetVisualDescendants().OfType<Button>().Where(button => button.Classes.Contains("content-group-add"))
-                    .Select(AutomationProperties.GetName).Should().Equal(["Add to User", "Add to Other"],
+                    .Select(AutomationProperties.GetName).Should().Equal(["Add to User"],
                         "people add folders they choose; Kora and Built-in sources aren't added here");
+                window.GetVisualDescendants().OfType<Button>().Should().NotContain(button => button.Classes.Contains("content-group-manage"));
                 IsShown(window, "Open selected source").Should().BeFalse();
                 IsShown(window, "Search").Should().BeFalse();
                 IsShown(window, "Choose folder").Should().BeTrue();
             }
             finally { await window.StopAsync(); }
+        });
+
+    [Fact]
+    public Task AllLocationsShareUserGroupAndKeepTheirSelectionWhenFiltered() =>
+        HeadlessSession.RunAsync(() =>
+        {
+            static KnowledgeSource Source(string name, string path) => new(Guid.NewGuid(), 1, name,
+                new(path, "dir", KnowledgeSourceScope.ImmediateFiles, [new(path, "dir")],
+                    [new(path + @"\notes.md", "file", 10, DateTimeOffset.UnixEpoch)]),
+                KnowledgeSourceState.Enabled, DateTimeOffset.UnixEpoch, 10);
+            var external = Source("Shared", @"D:\Shared\Notes");
+            var local = Source("Local", @"C:\Users\pat\AppData\Local\Kora\Notes");
+            var list = new KnowledgeSourceCategoryList(
+                new FuncDataTemplate<KnowledgeSource>((source, _) => new TextBlock { Text = source?.Name }), [])
+            {
+                ItemsSource = [],
+            };
+            var window = new Window { Content = list };
+            try
+            {
+                window.Show();
+                string?[] Groups()
+                {
+                    window.UpdateLayout();
+                    return list.GetVisualDescendants().OfType<Expander>().Select(AutomationProperties.GetName).ToArray();
+                }
+                Groups().Should().Equal("User (0)");
+                list.ItemsSource = [Source("Personal", @"C:\Users\pat\Notes"), external, local];
+                Groups().Should().Equal("User (3)");
+                list.SelectedItem = external;
+                KnowledgeSourceLists.Shown(window).SelectedItems!.Add(local);
+                list.Filter = "user";
+                Groups().Should().Equal("User (3)");
+                list.SelectedItems.Should().Equal(external, local);
+                list.Filter = @"D:\Shared";
+                Groups().Should().Equal("User (1)");
+                list.SelectedItem.Should().BeSameAs(external);
+                list.Filter = "Kora";
+                Groups().Should().Equal("User (1)");
+                KnowledgeSourceLists.Shown(window).Items.Single().Should().BeSameAs(local);
+                list.Filter = "no match";
+                Groups().Should().Equal("User (0)");
+                list.SelectedItems.Should().BeEmpty();
+            }
+            finally { window.Close(); }
         });
 
     [Fact]

@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Anthropic.Models.Messages;
+using Kora.Core.Artifacts;
 using Kora.Core.Dependencies;
 using Kora.Core.Providers;
 using Microsoft.Extensions.Logging;
@@ -16,6 +17,7 @@ public sealed partial class ClaudeMessagesRuntime : IClaudeToolTurnRuntime, ICla
     private readonly TimeProvider time;
     private readonly ILogger<ClaudeMessagesRuntime> logger;
     private readonly Func<HttpClient> create;
+    private readonly IArtifactUsePolicy? usePolicy;
     private readonly SemaphoreSlim operation = new(1, 1);
     private readonly CancellationTokenSource lifetime = new();
     private readonly Lock disposalGate = new();
@@ -24,11 +26,12 @@ public sealed partial class ClaudeMessagesRuntime : IClaudeToolTurnRuntime, ICla
     private volatile bool quarantined;
     public bool IsQuiescent => !quarantined && operation.CurrentCount != 0;
 
-    public ClaudeMessagesRuntime(ClaudeAccountBroker accounts, TimeProvider time, ILogger<ClaudeMessagesRuntime> logger)
-        : this(accounts, time, logger, ClaudeAccountBroker.CreateHttpClient) { }
+    public ClaudeMessagesRuntime(ClaudeAccountBroker accounts, TimeProvider time, ILogger<ClaudeMessagesRuntime> logger,
+        IArtifactUsePolicy? usePolicy = null)
+        : this(accounts, time, logger, ClaudeAccountBroker.CreateHttpClient, usePolicy) { }
     internal ClaudeMessagesRuntime(ClaudeAccountBroker accounts, TimeProvider time,
-        ILogger<ClaudeMessagesRuntime> logger, Func<HttpClient> create)
-    { this.accounts = accounts; this.time = time; this.logger = logger; this.create = create; }
+        ILogger<ClaudeMessagesRuntime> logger, Func<HttpClient> create, IArtifactUsePolicy? usePolicy = null)
+    { this.accounts = accounts; this.time = time; this.logger = logger; this.create = create; this.usePolicy = usePolicy; }
 
     public Task<ClaudeTurnReply> RunAsync(ModelTurnProvenance provenance, ProviderProfileTuple profile,
         ModelContextEnvelope context, Func<ClaudeTransmission, CancellationToken, ValueTask<bool>> admit,
@@ -79,17 +82,18 @@ public sealed partial class ClaudeMessagesRuntime : IClaudeToolTurnRuntime, ICla
                     && ContextLive(context, turnLifetime) && await accounts.CurrentAsync(account, ct).ConfigureAwait(false)
                     && await current(ct).ConfigureAwait(false)
                     && !disposed && !quarantined && !ct.IsCancellationRequested && ContextLive(context, turnLifetime);
+                var includeSensitiveData = SensitiveDataInstruction.IsIncluded(usePolicy);
                 using var handler = new ClaudeSdkRequestHandler(sender, account, provenance, profile,
                     inputLimit.Value, outputLimit, admit, Live, Quarantine, usage => tokenUsage = usage,
                     selectedContext: selection is null ? null : context, selection: selection,
-                    historyContext: HasHostedHistory(context) ? context : null);
+                    historyContext: HasHostedHistory(context) ? context : null, includeSensitiveData: includeSensitiveData);
                 using var sdkHttp = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
                 using var sdk = ClaudeSdkClient.Create(sdkHttp, account.Credential, turnLifetime: turnLifetime);
                 using var chat = sdk.AsIChatClient(profile.Model.Value, outputLimit);
                 ChatResponse response;
                 try
                 {
-                    response = await chat.GetResponseAsync(CreateMessages(context, selection),
+                    response = await chat.GetResponseAsync(CreateMessages(context, includeSensitiveData, selection),
                         CreateChatOptions(profile, outputLimit), token).ConfigureAwait(false);
                 }
                 catch (Exception) when (handler.Denied) { return new(ModelTurnOutcome.DeniedEgress); }
@@ -161,9 +165,10 @@ public sealed partial class ClaudeMessagesRuntime : IClaudeToolTurnRuntime, ICla
         (!context.Evidence.IsEmpty || context.ToolMode == ModelToolMode.InteractiveConversation)
         && Kora.Core.Conversation.HostedConversationHistoryContext.Supports(context);
 
-    private static List<ChatMessage> CreateMessages(ModelContextEnvelope context, SelectedHostedDefinition? selection = null)
+    private static List<ChatMessage> CreateMessages(ModelContextEnvelope context, bool includeSensitiveData,
+        SelectedHostedDefinition? selection = null)
     {
-        List<ChatMessage> messages = [new(ChatRole.System, SensitiveDataInstruction.ApplyTo(context.SystemPolicy))];
+        List<ChatMessage> messages = [new(ChatRole.System, SensitiveDataInstruction.ApplyTo(context.SystemPolicy, includeSensitiveData))];
         if (selection is not null) { messages.Add(new(ChatRole.User, selection.SourceText)); }
         messages.Add(new(ChatRole.User, HasHostedHistory(context)
             ? Kora.Core.Conversation.HostedConversationHistoryContext.NativeInput(context) : context.UserRequest));

@@ -7,7 +7,8 @@ The optional Markdown search by meaning below uses a separately selected AI mode
 Adding a folder doesn't give AI access to it; AI only uses a source when you ask a question about it.
 
 The knowledge sources manager fills the Customizations page while that type is selected. A knowledge source command opens the same page.
-Your sources appear automatically. Actions for a source appear when you select it, and search appears when you open one.
+All your sources appear under **User**, wherever their folders are. Search the list by name, folder or status.
+Actions for a source appear when you select it, and search within its files appears when you open it.
 Choosing another type, leaving, hiding or minimizing Kora clears what's shown and cancels anything you were checking. Saved copies aren't removed.
 
 ## Add a folder

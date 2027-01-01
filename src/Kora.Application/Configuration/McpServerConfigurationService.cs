@@ -150,21 +150,25 @@ public sealed partial class McpServerConfigurationService : IDisposable
             .Select(group => group.OrderByDescending(source => source.Required).First());
         var servers = new List<McpServerConfigurationSummary>();
         var candidates = new Dictionary<string, string>(StringComparer.Ordinal);
+        Exception? firstFailure = null;
         foreach (var source in sources)
         {
-            if (!File.Exists(source.Path))
+            var parsed = new List<McpServerConfigurationSummary>();
+            string digest;
+            try
             {
-                if (source.Required)
-                {
-                    throw new FileNotFoundException(
-                        "A configured MCP server configuration file is unavailable.",
-                        source.Path);
-                }
+                if (!source.Required && !File.Exists(source.Path)) { continue; }
+                digest = LoadFile(source.Path, settings.IncludedMcpServerIds, parsed);
+            }
+            catch (Exception exception) when (source.Required && exception is IOException or UnauthorizedAccessException
+                or InvalidDataException or ArgumentException or NotSupportedException)
+            {
+                // An unavailable additional file has its own location warning. Never publish a partial parse.
+                firstFailure ??= exception;
                 continue;
             }
-            var start = servers.Count;
-            var digest = LoadFile(source.Path, settings.IncludedMcpServerIds, servers);
-            foreach (var server in servers.Skip(start))
+            servers.AddRange(parsed);
+            foreach (var server in parsed)
             {
                 candidates.Add(server.Id, digest + (server.IsIncluded ? ":included" : ":excluded")
                     + settings.McpCapabilities.Fingerprint(server.Id));
@@ -174,6 +178,7 @@ public sealed partial class McpServerConfigurationService : IDisposable
                 throw new InvalidDataException($"MCP configuration exceeds the {MaximumServers}-server limit.");
             }
         }
+        if (servers.Count == 0 && firstFailure is not null) { throw firstFailure; }
         var result = servers
             .Select(server => usePolicy?.IsDisabled(ArtifactUseIdentity.Mcp(server.Id)) == true
                 || capabilities?.IsServerEnabled(server.Id) == false
@@ -261,13 +266,8 @@ public sealed partial class McpServerConfigurationService : IDisposable
     private McpCapabilitySelection RequireObservedCapabilities() => observedCapabilities
         ?? throw new InvalidOperationException("MCP capability preferences require a successful current source observation.");
 
-    private IEnumerable<string> DefaultFiles()
-    {
-        yield return Path.Combine(paths.RoamingRoot, "Mcp", "mcp.json");
-        yield return Path.Combine(profileRoamingRoot, "Code", "User", "mcp.json");
-        yield return Path.Combine(profileRoamingRoot, "Code - Insiders", "User", "mcp.json");
-        yield return Path.Combine(profileRoamingRoot, "Claude", "claude_desktop_config.json");
-    }
+    private IEnumerable<string> DefaultFiles() => ArtifactDirectorySettings.AutomaticMcpFiles(profileRoamingRoot)
+        .Prepend(ArtifactDirectorySettings.FixedPath(paths.RoamingRoot, ArtifactSourceKind.McpServerConfiguration));
 
     private static string LoadFile(
         string path,

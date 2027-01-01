@@ -1,14 +1,16 @@
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
+using Avalonia.Automation.Provider;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 
 using AwesomeAssertions;
 
-using Kora.Application.Infrastructure;
-using Kora.Application.ViewModels;
 using Kora.Application.Voice;
 using Kora.Core.Customizations;
 using Kora.NativeUxFixture;
@@ -109,83 +111,78 @@ public sealed partial class CustomizationWindowTests
             warning.IsEffectivelyVisible.Should().BeFalse();
         });
 
-    [Fact]
-    public Task OverflowingListKeepsEverySwitchClearOfTheScrollBar() =>
+    [Theory]
+    [InlineData(900)]
+    [InlineData(1240)]
+    public Task OverflowingListKeepsEverySwitchClearOfTheScrollBar(int width) =>
         HeadlessSession.RunAsync(async () =>
         {
             using var f = OwnedSession();
             await f.InitializeAsync();
-            var window = new CustomizationWindow(_ => { }, f.Main) { Width = 900, Height = 500, Kind = CustomizationKind.Skill };
+            var window = new CustomizationWindow(_ => { }, f.Main) { Width = width, Height = 600, Kind = CustomizationKind.Skill };
             try
             {
                 window.Show();
                 var sources = Enumerable.Range(0, 30).Select(index => new CustomizationSource("skill-" + index, CustomizationKind.Skill,
                     CustomizationScope.User, "skill-" + index, @"C:\Profiles\skills\skill-" + index, "SKILL.md")).ToArray();
-                window.ShowSources(sources, _ => false, _ => false, _ => { }, (_, _) => { });
+                var changes = new List<bool>();
+                window.ShowSources(sources, source => source == sources[1], _ => false, _ => { }, (_, enabled) => changes.Add(enabled));
                 window.UpdateLayout();
                 var switches = window.GetVisualDescendants().OfType<ToggleSwitch>().ToArray();
                 switches.Should().HaveCount(30);
                 var viewer = switches[0].FindAncestorOfType<ScrollViewer>()!;
                 var bar = viewer.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ScrollBar>()
                     .Single(item => item.Orientation == Avalonia.Layout.Orientation.Vertical);
-                bar.IsEffectivelyVisible.Should().BeTrue("thirty rows overflow a 500 pixel window");
-                var barLeft = Avalonia.VisualExtensions.TranslatePoint(bar, default, window)!.Value.X;
+                bar.IsEffectivelyVisible.Should().BeTrue("thirty rows overflow the window");
+                var barLeft = bar.TranslatePoint(default, window)!.Value.X;
+                var adds = viewer.GetVisualDescendants().OfType<Button>().Where(button => button.Classes.Contains("content-group-add")).ToArray();
+                adds.Should().HaveCount(2);
+                foreach (var control in switches.Cast<Control>().Concat(adds))
+                {
+                    var right = control.TranslatePoint(new(control.Bounds.Width, 0), window)!.Value.X;
+                    (barLeft - right).Should().BeApproximately(12, 0.5);
+                    control.Bounds.Width.Should().Be(40);
+                }
                 foreach (var use in switches)
                 {
-                    var right = Avalonia.VisualExtensions.TranslatePoint(use, new(use.Bounds.Width, 0), window)!.Value.X;
-                    right.Should().BeLessThanOrEqualTo(barLeft + 0.5, "the scroll bar mustn't cover a switch or its On/Off label");
+                    use.Bounds.Height.Should().BeGreaterThanOrEqualTo(32);
+                    use.GetVisualDescendants().OfType<TextBlock>().Should().NotContain(text => text.IsEffectivelyVisible);
+                    var track = use.GetVisualDescendants().OfType<Border>().First(border => border.IsEffectivelyVisible);
+                    track.Bounds.Size.Should().Be(new Size(32, 16));
+                    track.TranslatePoint(default, use).Should().Be(new Point(4, 8));
+                    var thumb = use.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>()
+                        .Single(ellipse => ellipse.IsEffectivelyVisible && ellipse.Opacity > 0);
+                    var centre = thumb.TranslatePoint(new(thumb.Bounds.Width / 2, thumb.Bounds.Height / 2), use);
+                    centre.Should().Be(new Point(use.IsChecked == true ? 28 : 12, 16));
                 }
+
+                var first = switches[0];
+                var peer = ControlAutomationPeer.CreatePeerForElement(first)!;
+                peer.GetName().Should().Be("Use skill-0");
+                var provider = peer.GetProvider<IToggleProvider>()!;
+                provider.ToggleState.Should().Be(ToggleState.On);
+                first.BringIntoView();
+                window.UpdateLayout();
+                using var frame = window.CaptureRenderedFrame();
+                var point = first.TranslatePoint(new(20, 4), window)!.Value;
+                var hit = window.InputHitTest(point) as Visual;
+                (ReferenceEquals(hit, first) || hit?.GetVisualAncestors().Contains(first) == true)
+                    .Should().BeTrue($"the padding at {point} must hit the switch, not {hit?.GetType().Name}");
+                window.MouseMove(point);
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                provider.ToggleState.Should().Be(ToggleState.Off);
+                first.Focus(NavigationMethod.Tab).Should().BeTrue();
+                window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                provider.ToggleState.Should().Be(ToggleState.On);
+                changes.Should().Equal(false, true);
             }
             finally { window.Close(); }
         });
 
     [Fact]
-    public Task NarrowLocationsKeepEachPathOnOneLineWithTheFullPathAndMatchingActions() =>
-        HeadlessSession.RunAsync(async () =>
-        {
-            using var f = OwnedSession();
-            await f.InitializeAsync();
-            var window = new CustomizationWindow(_ => { }, f.Main) { Width = 900, Kind = CustomizationKind.Agent };
-            try
-            {
-                window.Show();
-                // A selected item keeps the editor beside the list, the narrowest Locations layout.
-                window.View.SetSource(new CustomizationSource("helper", CustomizationKind.Agent, CustomizationScope.Kora, "helper",
-                    @"C:\Definitions\helper", "helper.agent.md"), false);
-                window.UpdateLayout();
-                window.GetVisualDescendants().OfType<Button>().Single(button => button.IsEffectivelyVisible
-                    && string.Equals(AutomationProperties.GetName(button), "Back to the customization list", StringComparison.Ordinal))
-                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                window.UpdateLayout();
-                window.View.Locations.IsEffectivelyVisible.Should().BeTrue("← List brings the list back beside the item");
-                const string prefix = @"C:\Profiles\Shared\Documents\Customizations\VeryLongDirectoryNameWithoutSpaces\";
-                static AsyncCommand Command() => new(() => Task.CompletedTask, exception => Assert.Fail(exception.Message));
-                ArtifactSourceRow[] rows = [new(prefix + "first", Command(), Command()), new(prefix + "second", Command(), Command())];
-                var list = window.View.Locations.GetLogicalDescendants().OfType<ItemsControl>().Single();
-                list.ItemsSource = rows;
-                window.UpdateLayout();
-                foreach (var row in rows)
-                {
-                    var controls = list.GetVisualDescendants().OfType<Control>().Where(control => ReferenceEquals(control.DataContext, row));
-                    var path = controls.OfType<TextBlock>().Single(block => string.Equals(block.Text, row.Path, StringComparison.Ordinal));
-                    path.Bounds.Width.Should().BePositive().And.BeLessThan(400);
-                    path.TextLayout.TextLines.Should().ContainSingle("a location never wraps onto more lines");
-                    path.TextLayout.TextLines[0].HasCollapsed.Should().BeTrue("a path wider than the list is shortened");
-                    path.TextLayout.Width.Should().BeLessThanOrEqualTo(path.Bounds.Width + 0.5);
-                    ToolTip.GetTip(path).Should().Be(row.Path);
-                    ControlAutomationPeer.CreatePeerForElement(path)!.GetName().Should().Be(row.Path);
-                    var actions = controls.OfType<Button>().ToArray();
-                    actions.Single(button => string.Equals(AutomationProperties.GetName(button), "Change " + row.Path, StringComparison.Ordinal))
-                        .Command.Should().BeSameAs(row.EditCommand);
-                    actions.Single(button => string.Equals(AutomationProperties.GetName(button), "Remove " + row.Path, StringComparison.Ordinal))
-                        .Command.Should().BeSameAs(row.RemoveCommand);
-                }
-            }
-            finally { window.Close(); }
-        });
-
-    [Fact]
-    public Task LocationsUseTheEditorWidthOnlyWhileNothingIsSelectedAndTheEditorSideIsEmpty() =>
+    public Task SourceListUsesTheEditorWidthOnlyWhileNothingIsSelectedAndTheEditorSideIsEmpty() =>
         HeadlessSession.RunAsync(async () =>
         {
             using var f = OwnedSession();
@@ -194,32 +191,78 @@ public sealed partial class CustomizationWindowTests
             try
             {
                 window.Show();
-                static AsyncCommand Command() => new(() => Task.CompletedTask, exception => Assert.Fail(exception.Message));
-                var row = new ArtifactSourceRow(@"C:\Users\person\AppData\Roaming\Code - Insiders\User\prompts", Command(), Command());
-                var list = window.View.Locations.GetLogicalDescendants().OfType<ItemsControl>().Single();
-                list.ItemsSource = new[] { row };
                 window.UpdateLayout();
-                var path = list.GetVisualDescendants().OfType<TextBlock>().Single(block => string.Equals(block.Text, row.Path, StringComparison.Ordinal));
-                window.View.Locations.Bounds.Width.Should().BeGreaterThan(900, "nothing is selected, so Locations takes the editor's width");
-                path.TextLayout.TextLines.Should().ContainSingle();
-                path.TextLayout.TextLines[0].HasCollapsed.Should().BeFalse("the full path fits on one line");
+                window.View.SourceList.Bounds.Width.Should().BeGreaterThan(900, "nothing is selected, so the list takes the editor's width");
 
                 var source = new CustomizationSource("notes", CustomizationKind.Instruction, CustomizationScope.Kora, "notes",
                     @"C:\Definitions\notes", "notes.instructions.md");
                 window.View.SetSource(source, false);
                 window.UpdateLayout();
-                window.View.Locations.Bounds.Width.Should().BeLessThanOrEqualTo(380, "a selected item keeps the editor beside the list");
+                window.View.SourceList.Bounds.Width.Should().BeLessThanOrEqualTo(380, "a selected item keeps the editor beside the list");
                 window.Editor.Bounds.Width.Should().BeGreaterThan(500);
 
                 window.View.SetSource(null, false);
                 window.Status.Text = "Renamed to notes-2. Select it to keep editing.";
                 window.UpdateLayout();
-                window.View.Locations.Bounds.Width.Should().BeLessThanOrEqualTo(380, "a status message keeps the editor side visible");
+                window.View.SourceList.Bounds.Width.Should().BeLessThanOrEqualTo(380, "a status message keeps the editor side visible");
                 window.Status.IsEffectivelyVisible.Should().BeTrue();
 
                 window.Status.Text = string.Empty;
                 window.UpdateLayout();
-                window.View.Locations.Bounds.Width.Should().BeGreaterThan(900);
+                window.View.SourceList.Bounds.Width.Should().BeGreaterThan(900);
+            }
+            finally { window.Close(); }
+        });
+
+    [Fact]
+    public Task UnusableItemsAreHiddenButSwitchedOffItemsStayListedWithTheirSwitch() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new NativeUxFixtureSession(Path.GetTempPath());
+            await f.InitializeAsync();
+            var sources = Enum.GetValues<CustomizationKind>().SelectMany(sourceKind => new[]
+            {
+                new CustomizationSource(sourceKind + "-on", sourceKind, CustomizationScope.User,
+                    "Lookup on", @"C:\Profiles\on", "source.md"),
+                new CustomizationSource(sourceKind + "-off", sourceKind, CustomizationScope.BuiltIn,
+                    "Lookup off", @"C:\Definitions\off", "source.md", IsReadOnly: true),
+                new CustomizationSource(sourceKind + "-unusable", sourceKind, CustomizationScope.Kora,
+                    "Lookup unusable", @"C:\Profiles\unusable", "source.md",
+                    UnavailableReason: "Kora can't use this file because its format isn't supported."),
+            }).ToArray();
+            var uses = new List<(CustomizationSource Source, bool Enabled)>();
+            CustomizationWindow? window = null;
+            void Render() => window!.ShowSources(sources, source => source.Id.EndsWith("-off", StringComparison.Ordinal), _ => false, _ => { },
+                (source, enabled) => uses.Add((source, enabled)));
+            window = new(action => { if (action is "Filter") { Render(); } }, f.Main);
+            try
+            {
+                window.Show();
+                window.Kind = CustomizationKind.Instruction;
+                Render();
+                Grid[] Items() => window.GetLogicalDescendants().OfType<Expander>()
+                    .SelectMany(group => ((StackPanel)group.Content!).Children.OfType<Grid>()).ToArray();
+                string[] Names() => Items().Select(item => ((StackPanel)item.Children.OfType<Button>()
+                    .Single(button => button is not ToggleSwitch).Content!).Children.OfType<TextBlock>().First().Text!).ToArray();
+
+                Names().Should().BeEquivalentTo("Lookup on", "Lookup off");
+                Items().Select(item => item.Children.OfType<ToggleSwitch>().Single().IsChecked)
+                    .Should().BeEquivalentTo(new bool?[] { true, false });
+                var koraGroup = window.GetLogicalDescendants().OfType<Expander>()
+                    .Single(group => AutomationProperties.GetName(group)?.StartsWith("Kora", StringComparison.Ordinal) == true);
+                AutomationProperties.GetName(koraGroup).Should().Be("Kora (0)", "a location with only unusable files has nothing to list");
+                ((StackPanel)koraGroup.Content!).Children.OfType<Grid>().Should().BeEmpty();
+                window.Search.Text = "lookup";
+                window.UpdateLayout();
+                window.Kinds.GetVisualDescendants().OfType<Border>().Where(badge => badge.Classes.Contains("count-badge") && badge.IsVisible)
+                    .Select(badge => ((TextBlock)badge.Child!).Text).Should().Equal(Enumerable.Repeat("2", 5),
+                    "counts leave out items Kora can't use");
+
+                var off = Items().Single(item => item.Children.OfType<ToggleSwitch>().Single().IsChecked == false)
+                    .Children.OfType<ToggleSwitch>().Single();
+                off.IsChecked = true;
+                off.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                uses.Should().ContainSingle().Which.Enabled.Should().BeTrue();
             }
             finally { window.Close(); }
         });
@@ -311,7 +354,9 @@ public sealed partial class CustomizationWindowTests
                 uses.Should().BeEmpty();
                 Expect("no such artifact", 0);
                 window.GetLogicalDescendants().OfType<Expander>().Select(AutomationProperties.GetName)
-                    .Should().Equal(["Built-in (0)", "Kora (0)", "User (0)", "Other (0)"], "every category stays listed with its count");
+                    .Should().Equal(["Built-in (0)", "Kora (0)", "User (0)"], "every category stays listed with its count");
+                var manage = window.GetLogicalDescendants().OfType<Button>().Single(button => button.Classes.Contains("content-group-manage"));
+                AutomationProperties.GetName(manage).Should().Be(kind == CustomizationKind.McpServer ? "Manage configuration files" : "Manage folders");
                 var adds = window.GetLogicalDescendants().OfType<Button>().Where(button => button.Classes.Contains("content-group-add")).ToArray();
                 adds.Select(AutomationProperties.GetName).Should().Equal(kind == CustomizationKind.McpServer
                     ? ["Add to Kora"] : ["Add to Kora", "Add to User"]);

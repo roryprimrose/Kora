@@ -41,13 +41,13 @@ public sealed partial class CustomizationWindowTests
                 view.SetSource(PanelSource("notes"), false);
                 window.UpdateLayout();
                 view.IsListCollapsed.Should().BeFalse("a wide window keeps the list beside the document");
-                view.Locations.IsEffectivelyVisible.Should().BeTrue();
+                view.SourceList.IsEffectivelyVisible.Should().BeTrue();
                 view.BackToList.IsVisible.Should().BeFalse();
 
                 window.Width = 900;
                 Relayout(window);
                 view.IsListCollapsed.Should().BeTrue("below 1000 units the document takes the whole width");
-                view.Locations.IsEffectivelyVisible.Should().BeFalse();
+                view.SourceList.IsEffectivelyVisible.Should().BeFalse();
                 view.BackToList.IsEffectivelyVisible.Should().BeTrue("there is always a visible way back to the list");
                 AutomationProperties.GetName(view.BackToList).Should().Be("Back to the customization list");
                 window.Editor.Bounds.Width.Should().BeGreaterThan(700);
@@ -55,7 +55,7 @@ public sealed partial class CustomizationWindowTests
                 window.Width = 1250;
                 Relayout(window);
                 view.IsListCollapsed.Should().BeFalse("widening past 1000 brings the list back");
-                view.Locations.IsEffectivelyVisible.Should().BeTrue();
+                view.SourceList.IsEffectivelyVisible.Should().BeTrue();
                 view.BackToList.IsVisible.Should().BeFalse();
 
                 window.Width = 900;
@@ -65,7 +65,7 @@ public sealed partial class CustomizationWindowTests
                 view.BackToList.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 window.UpdateLayout();
                 view.IsListCollapsed.Should().BeFalse("the back button shows the list and types again");
-                view.Locations.IsEffectivelyVisible.Should().BeTrue();
+                view.SourceList.IsEffectivelyVisible.Should().BeTrue();
 
                 view.SetSource(PanelSource("other"), false);
                 window.UpdateLayout();
@@ -75,7 +75,7 @@ public sealed partial class CustomizationWindowTests
                 window.UpdateLayout();
                 view.IsListCollapsed.Should().BeFalse("closing the item brings the list back");
                 view.BackToList.IsVisible.Should().BeFalse();
-                view.Locations.Bounds.Width.Should().BeGreaterThan(380, "with nothing selected the list still spans the window");
+                view.SourceList.Bounds.Width.Should().BeGreaterThan(380, "with nothing selected the list still spans the window");
             }
             finally { window.Close(); }
         });

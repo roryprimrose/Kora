@@ -371,7 +371,7 @@ public sealed partial class ResponseWindow : Window
 
     internal void ShowResponse(bool restoreMinimized = false, bool openChat = true)
     {
-        if (sessionWindowClosed || !viewModel.CanRevealPrivatePresentation) { return; }
+        if (sessionWindowClosed || !viewModel.CanShowPrivatePresentation) { return; }
         if (!presentationModeSelected && savedExpanded)
         { SetExpanded(true, preservePresentation: true, openChat: openChat, restorePlacement: true); }
         if (!IsVisible)

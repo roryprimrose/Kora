@@ -119,8 +119,10 @@ public sealed partial class WindowsCustomizationStore : IInstructionOriginalOver
         { throw new InvalidDataException("Select one existing personal native v1 instruction original; other kinds and destinations are not registered by this operation."); }
         OwnedInstructionNames.WriteName(source.Name);
         if (!string.Equals(target.FileName, source.Name + ".instructions.md", StringComparison.Ordinal)
-            || !WindowsProfileInstructionReader.SupportedLocation(source.Location, profileRoaming))
-        { throw new InvalidDataException("The original must be one exact canonical personal Code or Code - Insiders instruction file."); }
+            || !IsUserInstructionDirectory(target.Directory)
+            || !UserInstructionRoots().Any(root => string.Equals(target.Directory, root.Path, StringComparison.Ordinal)
+                || target.Directory.StartsWith(root.Path + '\\', StringComparison.Ordinal)))
+        { throw new InvalidDataException("Select a canonical instruction file inside a configured User instruction folder."); }
         return target;
     }
 
@@ -159,46 +161,54 @@ public sealed partial class WindowsCustomizationStore : IInstructionOriginalOver
     private CustomizationSnapshot PublishInstructionOriginalCore(Target target, CustomizationSnapshot? expected,
         CustomizationFile[] files, Func<bool> eligible, CancellationToken token)
     {
-        var registration = RequireInstructionRegistration(target, token);
-        if (expected is null || expected.Source != target.Source || expected.RecoveryDetails is not null)
-        { throw new InvalidDataException("Original editing requires the exact inspected base; create, delete, rename and transaction recovery are not approved."); }
+        var creating = expected is null && target.InstructionCreationBinding is not null;
+        var registration = creating ? null : RequireInstructionRegistration(target, token);
+        if (!creating && (expected is null || expected.Source != target.Source || expected.RecoveryDetails is not null))
+        { throw new InvalidDataException("Original editing requires the exact inspected base without pending recovery."); }
         var proposed = ArtifactFileDocument.Parse(files.Single().CopyBytes(), ArtifactKind.Instruction,
             "profile-instruction", target.Source.Name);
         proposed.RequireProfileInstructionSource();
         using var parent = WindowsOwnedDefinitionFileAccess.PinDefinitionDirectory(target.Directory, false, token);
-        bool Current() => ReferenceEquals(Volatile.Read(ref registeredInstruction), registration) && eligible();
+        bool Current() => (creating || ReferenceEquals(Volatile.Read(ref registeredInstruction), registration)) && eligible();
         void Compare()
         {
             RequireEligible(Current, token);
+            ResolveInstructionOriginal(target.Source);
+            if (creating) { RequireNewInstruction(target, token); return; }
             var observed = Capture(target, token);
             WindowsOwnedDefinitionFileAccess.InspectInstructionOriginal(target.Source.Location, token);
-            if (!string.Equals(observed.DirectoryIdentity, registration.DirectoryIdentity, StringComparison.Ordinal)
-                || !string.Equals(observed.Revision, expected.Revision, StringComparison.Ordinal))
+            if (!string.Equals(parent.BindingIdentity, registration!.DirectoryBinding, StringComparison.Ordinal)
+                || !string.Equals(observed.Revision, expected!.Revision, StringComparison.Ordinal))
             { throw new InstructionOriginalConflictException(); }
         }
         Compare();
-        var before = expected.Files.Single();
-        if (before.CopyBytes().AsSpan().SequenceEqual(proposed.CopyBytes())) { return expected; }
+        if (expected is not null && expected.Files.Single().CopyBytes().AsSpan().SequenceEqual(proposed.CopyBytes())) { return expected; }
         var published = false;
         try
         {
             var identity = WindowsOwnedDefinitionFileAccess.WriteDefinitionFile(target.Directory, parent,
-                target.FileName, proposed.CopyBytes(), true, Current, token, () =>
+                target.FileName, proposed.CopyBytes(), !creating, Current, token, () =>
                 {
                     BeforeInstructionFinalComparison?.Invoke();
                     Compare();
                     AfterInstructionFinalComparison?.Invoke();
+                    ResolveInstructionOriginal(target.Source);
                     RequireEligible(Current, token);
-                }, target.Source.Location, () => published = true);
+                }, creating ? null : target.Source.Location, () => published = true);
+            if (creating)
+            {
+                WithdrawInstruction(target.Source);
+                targets[target.Source.Id] = target with { InstructionCreationBinding = null };
+            }
             AfterComponentPublished?.Invoke(target.FileName);
             RequireEligible(Current, token);
             var observed = Capture(target, token);
             var actual = observed.Files.Single();
-            if (!string.Equals(observed.DirectoryIdentity, registration.DirectoryIdentity, StringComparison.Ordinal)
+            if (!string.Equals(observed.DirectoryIdentity, parent.Identity, StringComparison.Ordinal)
                 || !string.Equals(actual.Identity, identity, StringComparison.Ordinal)
                 || !actual.Bytes.AsSpan().SequenceEqual(proposed.CopyBytes()))
             { throw new IOException("Original publication readback is unconfirmed."); }
-            registration.FileIdentity = identity;
+            if (registration is not null) { registration.FileIdentity = identity; }
             return Expose(target, observed);
         }
         catch (Exception exception) when (published && exception is not OutOfMemoryException)

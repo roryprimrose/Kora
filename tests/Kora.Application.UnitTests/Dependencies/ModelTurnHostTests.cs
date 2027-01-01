@@ -692,6 +692,7 @@ public sealed partial class ModelTurnHostTests : IDisposable
         {
             if (BeforeTaskRead is { } before) { await before().ConfigureAwait(false); }
             if (handoffSources.TryGetValue(task, out var source)) { return source; }
+            if (TrackPendingRecords && ReadExplicitTaskBesidePending && Task?.Task.Request.TaskId == task) { return Task; }
             return TrackPendingRecords
                 ? PendingRecords.Values.Where(item => item.Task.Request.TaskId == task)
                     .Select(item => new HostTaskObservation(item.Task, item.Message.Generation, "host", true, null)).SingleOrDefault()

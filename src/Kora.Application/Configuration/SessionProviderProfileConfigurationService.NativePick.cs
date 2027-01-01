@@ -113,8 +113,9 @@ public sealed partial class SessionProviderProfileConfigurationService
         {
             if (draft.Origin != RequestOrigin.LocalUi || !RequiresFreshPick(draft) || applying || !drafts.Contains(draft)
                 || !draft.RemainsAdmitted() || !draft.Saved.Session.IsActive || !IsCompleteChoice(desired)
-                || fresh && (desired.Service is not (ProviderService.Copilot or ProviderService.Claude)
-                    || modes?.CanAuthorizeHostedProcessing(session) != true)
+                // A complete choice names an active service, so a fresh history decision is always for Copilot or Claude.
+                // Without a mode source this service's drafts are HostedPreferred, so a fresh decision implies one.
+                || fresh && !modes!.CanAuthorizeHostedProcessing(session)
                 || !ModeAllows(session, desired, processing)
                 || desired.Service == ProviderService.Local && draft.Observation.Installation != LocalProviderInstallation.Installed
                 || ProviderProfileRules.Resolve(desired.Binding!, draft.Observation.For(desired.Binding!.Service), time.GetUtcNow()) is null)
@@ -187,8 +188,9 @@ public sealed partial class SessionProviderProfileConfigurationService
         desired is { Service: { } service, Model: not null, Reasoning: not null, Context: not null, Binding: not null }
         && ProviderProfileRules.ActiveServices.Contains(service);
 
+    // RecoverNativeAsync has already proved the expected draft profile is a held fresh-pick profile.
     private static bool SameHeldProfile(SessionProviderProfile expected, SessionProviderProfile current) =>
-        expected is { Held: true, RequiresFreshPick: true } && current is { Held: true, RequiresFreshPick: true }
+        current is { Held: true, RequiresFreshPick: true }
         && expected.Session == current.Session && expected.Revision == current.Revision
         && expected.HostedProcessing == current.HostedProcessing && expected.Baseline == current.Baseline
         && string.Equals(expected.Desired.Serialize(), current.Desired.Serialize(), StringComparison.Ordinal);

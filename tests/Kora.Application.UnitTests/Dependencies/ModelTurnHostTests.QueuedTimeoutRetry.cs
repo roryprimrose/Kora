@@ -131,6 +131,8 @@ public sealed partial class ModelTurnHostTests
         var lone = await service.ReviewNativeRetryAsync(target, repeated.Message, static () => true, Token);
         lone.PreservesLaterMessages.Should().BeFalse("with nothing waiting the ordinary reviewed retry applies");
         lone.LaterMessages.Should().Be(0);
+        lone.WaitingMessages.Should().Be(0);
+        lone.ExpiredMessages.Should().Be(0);
         f.Adapter.Calls.Should().Be(3);
         f.NativeLinks.Should().ContainSingle();
     }
@@ -398,6 +400,285 @@ public sealed partial class ModelTurnHostTests
         f.NativeLinks.Should().BeEmpty();
         held[0].Completion.IsCompleted.Should().BeFalse();
         (await service.ReadPendingConversationAsync(target, static () => true, Token)).Paused.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ATimeoutWithNothingWaitingTakesTheOrdinaryReviewedRetry()
+    {
+        using var f = NativeRetryFixture();
+        f.QueuedTimeoutRetrySupported = true;
+        var host = f.ConfiguredProfiles();
+        await using var service = f.ConversationService(host, execution: host);
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        var (timedOut, _) = await TimeOutWithHeldMessagesAsync(f, service, target, 0);
+        using var root = f.Root();
+
+        var review = await service.ReviewNativeRetryAsync(target, timedOut.Message, static () => true, Token);
+        review.PreservesLaterMessages.Should().BeFalse("nothing is held behind the timeout");
+        review.WaitingMessages.Should().Be(0);
+        var retried = await service.ConfirmNativeRetryAsync(review, Token);
+
+        retried.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        f.Adapter.Calls.Should().Be(2);
+        f.NativeLinks.Should().ContainSingle().Which.PreservesTail.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("changed-reference", "*conversation path changed*")]
+    [InlineData("missing-waiting", "*waiting messages changed during review*")]
+    [InlineData("not-denied", "*already started or finished*")]
+    [InlineData("other-reason", "*already started or finished*")]
+    [InlineData("was-sent", "*already started or finished*")]
+    [InlineData("later-revision", "*already started or finished*")]
+    [InlineData("task-not-denied", "*already started or finished*")]
+    [InlineData("task-later-revision", "*already started or finished*")]
+    [InlineData("task-missing", "*already started or finished*")]
+    [InlineData("task-other-request", "*already started or finished*")]
+    public async Task ATimeoutIsNotRetriedAheadUnlessEveryLaterMessageIsStillHeldOrProvablyExpiredUnsent(string change, string refusal)
+    {
+        using var f = NativeRetryFixture();
+        f.QueuedTimeoutRetrySupported = true;
+        var host = f.ConfiguredProfiles();
+        await using var service = f.ConversationService(host, execution: host);
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        var (timedOut, held) = await TimeOutWithHeldMessagesAsync(f, service, target, 1);
+        if (change is "changed-reference")
+        {
+            f.NativePathProjection = path => path with
+            {
+                Head = path.Head with { MessageRevision = path.Head.MessageRevision + 1 },
+                Messages = path.Messages.SetItem(path.Messages.Length - 1, path.Messages[^1] with { Revision = path.Messages[^1].Revision + 1 }),
+            };
+        }
+        if (change is "missing-waiting")
+        {
+            f.NativePathProjection = path => path with
+            {
+                Head = path.Head with { Ceiling = path.Head.Ceiling - 1, MessageRevision = path.Head.MessageRevision - path.Messages[^1].Revision },
+                Messages = path.Messages.RemoveAt(path.Messages.Length - 1),
+            };
+        }
+        if (change is not ("changed-reference" or "missing-waiting"))
+        {
+            var expired = await ExpireHeldAsync(f, held[0]);
+            var message = expired.Message;
+            var request = expired.Task.Request;
+            f.PendingRecords[message.Request.RequestId] = change switch
+            {
+                "not-denied" => expired with { Message = message with { Outcome = ModelTurnOutcome.Cancelled } },
+                "other-reason" => expired with { Message = message with { Reason = ModelTurnReason.DeadlineExceeded } },
+                "was-sent" => expired with { Message = message with { Execution = timedOut.Message.Execution } },
+                "later-revision" => expired with { Message = message with { Revision = 3 } },
+                "task-not-denied" => expired with { Task = new(request, new(2), HostTaskState.Cancelled) },
+                "task-later-revision" => expired with { Task = new(request, new(3), HostTaskState.Denied) },
+                "task-missing" => expired with
+                { Task = new(new(request.RequestId, request.SessionId, new(Guid.NewGuid()), request.Origin), new(2), HostTaskState.Denied) },
+                _ => expired with
+                { Task = new(new(new(Guid.NewGuid()), request.SessionId, request.TaskId, request.Origin), new(2), HostTaskState.Denied) },
+            };
+        }
+        using var root = f.Root();
+
+        await service.Invoking(value => value.ReviewNativeRetryAsync(target, timedOut.Message, static () => true, Token))
+            .Should().ThrowAsync<InvalidOperationException>().WithMessage(refusal);
+        f.Adapter.Calls.Should().Be(1);
+        f.NativeLinks.Should().BeEmpty();
+        f.PendingRecords[timedOut.Message.Request.RequestId].Message.Should().Be(timedOut.Message);
+    }
+
+    [Fact]
+    public async Task ATimeoutIsNotRetriedAheadWhileAWaitingMessageIsStillBeingAdded()
+    {
+        using var f = NativeRetryFixture();
+        f.QueuedTimeoutRetrySupported = true;
+        var host = f.ConfiguredProfiles();
+        await using var service = f.ConversationService(host, execution: host);
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        var (timedOut, held) = await TimeOutWithHeldMessagesAsync(f, service, target, 1);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.BeforeRead = async () =>
+        {
+            f.BeforeRead = null;
+            entered.TrySetResult();
+            await release.Task;
+        };
+        var adding = service.SubmitQueuedAsync(target, "message still being added", static () => true, Token);
+        await entered.Task.WaitAsync(Token);
+        using var root = f.Root();
+
+        try
+        {
+            await service.Invoking(value => value.ReviewNativeRetryAsync(target, timedOut.Message, static () => true, Token))
+                .Should().ThrowAsync<InvalidOperationException>().WithMessage("MissingCompleteJoin: a waiting message is still being added*");
+        }
+        finally { release.TrySetResult(); }
+
+        var added = await adding;
+        added.Completion.IsCompleted.Should().BeFalse("the new message joins the held messages");
+        held[0].Completion.IsCompleted.Should().BeFalse();
+        f.Adapter.Calls.Should().Be(1);
+        f.NativeLinks.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AHoldPlacedAfterTheFinalRetryChecksStopsTheRetryAheadBeforeItIsSent()
+    {
+        using var f = NativeRetryFixture();
+        f.QueuedTimeoutRetrySupported = true;
+        var host = f.ConfiguredProfiles();
+        await using var service = f.ConversationService(host, execution: host);
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        var (timedOut, held) = await TimeOutWithHeldMessagesAsync(f, service, target, 1);
+        using var root = f.Root();
+        var review = await service.ReviewNativeRetryAsync(target, timedOut.Message, static () => true, Token);
+        var control = (await service.ReadPendingConversationAsync(target, static () => true, Token)).DispatchControl!;
+        Task? hold = null;
+        f.AfterProfileRead = () =>
+        {
+            f.AfterProfileRead = null;
+            hold = service.SetManualDispatchHoldAsync(control, ConversationDispatchHoldReason.OriginalUser, static () => true, Token);
+        };
+
+        await service.Invoking(value => value.ConfirmNativeRetryAsync(review, Token))
+            .Should().ThrowAsync<InvalidOperationException>().WithMessage("*waiting messages changed after retry review*");
+
+        await hold!;
+        f.Adapter.Calls.Should().Be(1);
+        f.NativeLinks.Should().BeEmpty();
+        held[0].Completion.IsCompleted.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ATimeoutIsNotRetriedAheadWhileAnotherChatChangeIsSaving()
+    {
+        using var f = NativeRetryFixture();
+        f.QueuedTimeoutRetrySupported = true;
+        var host = f.ConfiguredProfiles();
+        await using var service = f.ConversationService(host, execution: host);
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        var (timedOut, held) = await TimeOutWithHeldMessagesAsync(f, service, target, 1);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.BeforeRead = async () =>
+        {
+            f.BeforeRead = null;
+            entered.TrySetResult();
+            await release.Task;
+        };
+        using var root = f.Root();
+        var saving = service.SaveUnsentAsync(f.Session, "unsent text", static () => true, Token);
+        await (await Task.WhenAny(entered.Task, saving).WaitAsync(Token));
+        saving.IsCompleted.Should().BeFalse();
+
+        try
+        {
+            await service.Invoking(value => value.ReviewNativeRetryAsync(target, timedOut.Message, static () => true, Token))
+                .Should().ThrowAsync<InvalidOperationException>().WithMessage("*still owns running or reviewed work*");
+        }
+        finally { release.TrySetResult(); }
+
+        await saving;
+        f.Adapter.Calls.Should().Be(1);
+        f.NativeLinks.Should().BeEmpty();
+        held[0].Completion.IsCompleted.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ARetryAheadReviewedBeforeResumeIsRefusedOnceTheWaitingMessagesStartSending()
+    {
+        using var f = NativeRetryFixture();
+        f.QueuedTimeoutRetrySupported = true;
+        var host = f.ConfiguredProfiles();
+        await using var service = f.ConversationService(host, execution: host);
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        var (timedOut, held) = await TimeOutWithHeldMessagesAsync(f, service, target, 1);
+        using var root = f.Root();
+        var review = await service.ReviewNativeRetryAsync(target, timedOut.Message, static () => true, Token);
+        var provider = new TaskCompletionSource<ModelProviderReply>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var running = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.Adapter.Pending = provider.Task;
+        f.Adapter.OnRun = () => running.TrySetResult();
+        var queue = await service.ReadPendingConversationAsync(target, static () => true, Token);
+        await service.ResumePendingConversationAsync(target, queue.Revision, static () => true, Token);
+        await (await Task.WhenAny(running.Task, held[0].Completion).WaitAsync(TimeSpan.FromSeconds(30), Token));
+        held[0].Completion.IsCompleted.Should().BeFalse();
+
+        try
+        {
+            await service.Invoking(value => value.ConfirmNativeRetryAsync(review, Token))
+                .Should().ThrowAsync<InvalidOperationException>().WithMessage("This exact retry review changed, expired or was already*");
+        }
+        finally
+        {
+            f.Adapter.OnRun = null;
+            f.Adapter.Pending = null;
+            provider.SetResult(new(ModelTurnOutcome.Succeeded, ModelProviderSelection.OllamaCandidate, new("held answer", null)));
+        }
+
+        await held[0].Completion.WaitAsync(Token);
+        f.NativeLinks.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ATimeoutIsNotRetriedAheadWhileAnExplicitToolCallIsRunning()
+    {
+        using var f = NativeRetryFixture();
+        f.QueuedTimeoutRetrySupported = true;
+        var host = f.ConfiguredProfiles();
+        using var source = new McpSource();
+        var pending = new TaskCompletionSource<ImmutableArray<byte>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var broker = new McpBroker(source.Account) { PendingCall = pending, EnteredCall = entered };
+        var approvals = new McpApprovals(f);
+        await using var service = McpService(f, host, source, broker, approvals, await source.Policy());
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        var (timedOut, held) = await TimeOutWithHeldMessagesAsync(f, service, target, 1);
+        f.ReadExplicitTaskBesidePending = true;
+        var tool = service.InvokeMcpAsync(target, source.ServerId, source.Account,
+            approvals.Present, McpSelect, ExplicitMcpInput, static () => true, Token);
+        await (await Task.WhenAny(entered.Task, tool).WaitAsync(TimeSpan.FromSeconds(30), Token));
+        tool.IsCompleted.Should().BeFalse();
+        using var root = f.Root();
+
+        try
+        {
+            await service.Invoking(value => value.ReviewNativeRetryAsync(target, timedOut.Message, static () => true, Token))
+                .Should().ThrowAsync<InvalidOperationException>().WithMessage("*still owns running or reviewed work*");
+        }
+        finally { pending.TrySetException(new OperationCanceledException("synthetic transport-owned cancellation")); }
+
+        (await tool.WaitAsync(TimeSpan.FromSeconds(30), Token)).Outcome.Should().Be(Kora.Application.Mcp.McpExplicitOutcome.Failed);
+        f.Adapter.Calls.Should().Be(1);
+        f.NativeLinks.Should().BeEmpty();
+        held[0].Completion.IsCompleted.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ATimeoutFollowedByACommandReplyIsNotRetriedAheadWhenInstructionsApply()
+    {
+        using var f = NativeRetryFixture();
+        f.QueuedTimeoutRetrySupported = true;
+        var host = f.ConfiguredProfiles();
+        var (sources, catalogue, _) = InstructionBroker(f, new InstructionSource());
+        var workspace = new SessionWorkspaceService(f, new(f), f,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<SessionWorkspaceService>.Instance);
+        using var scopes = new SessionInstructionScopeBroker(sources, workspace,
+            new Kora.Application.UnitTests.Configuration.ProviderProfileConfigurationFixture.ProfileAudit(), f.Time);
+        await using var service = f.ConversationService(host, execution: host, instructionScopes: scopes);
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        var (timedOut, held) = await TimeOutWithHeldMessagesAsync(f, service, target, 1);
+        await scopes.ConfirmAsync(await scopes.ReviewAsync(target, catalogue.Artifacts.Single(),
+            static () => true, static () => true, Token), static () => true, Token);
+        f.NativeCommandEntries = [new(f.Request, f.Session.Generation, 1, timedOut.Message.Sequence, f.Time.Now, f.Time.Now,
+            "version", KoraEntryRetention.Content, KoraEntryOutcome.Information, "Version", "later command")];
+        using var root = f.Root();
+
+        await service.Invoking(value => value.ReviewNativeRetryAsync(target, timedOut.Message, static () => true, Token))
+            .Should().ThrowAsync<InvalidOperationException>().WithMessage("*command reply follows this message*");
+        f.Adapter.Calls.Should().Be(1);
+        f.NativeLinks.Should().BeEmpty();
+        held[0].Completion.IsCompleted.Should().BeFalse();
     }
 
     private sealed partial class Fixture

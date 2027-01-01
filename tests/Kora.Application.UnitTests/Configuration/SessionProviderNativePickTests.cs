@@ -419,15 +419,31 @@ public sealed class SessionProviderNativePickTests
     [InlineData("history-review-revoked")]
     [InlineData("changed")]
     [InlineData("admission")]
+    [InlineData("discarded")]
+    [InlineData("inactive")]
+    [InlineData("local-missing")]
+    [InlineData("unlisted")]
+    [InlineData("saved-released")]
+    [InlineData("saved-confirmed")]
+    [InlineData("saved-session")]
+    [InlineData("saved-revision")]
+    [InlineData("saved-processing")]
+    [InlineData("saved-baseline")]
+    [InlineData("saved-choice")]
     public async Task OnlyAnExactCompleteNativePickCanReplaceAnUnconfirmedLegacyChoice(string refusal)
     {
         await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
         f.Modes.Mode = ModelProviderMode.LocalOnly;
         f.Snapshot = LegacyHeld(f, freshPick: !string.Equals(refusal, "runtime-hold", StringComparison.Ordinal));
+        if (string.Equals(refusal, "inactive", StringComparison.Ordinal)) { f.Snapshot = f.Snapshot with { Session = f.Snapshot.Session with { IsActive = false } }; }
         var held = f.Snapshot;
         var draft = await f.Inspect(string.Equals(refusal, "typed", StringComparison.Ordinal) ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
-        var desired = string.Equals(refusal, "service-only", StringComparison.Ordinal) ? new SessionProviderOverrides(ProviderService.Local)
-            : f.Service.PlanManualPick(draft, new(ProviderService.Copilot, new("exact-model"))).Desired!;
+        var desired = refusal switch
+        {
+            "service-only" => new SessionProviderOverrides(ProviderService.Local),
+            "local-missing" => f.Service.PlanManualPick(draft, new(ProviderService.Local, new("exact-model"))).Desired!,
+            _ => f.Service.PlanManualPick(draft, new(ProviderService.Copilot, new("exact-model"))).Desired!,
+        };
         switch (refusal)
         {
             case "no-history-review": f.Modes.AllowHostedProcessingReview = false; break;
@@ -435,13 +451,96 @@ public sealed class SessionProviderNativePickTests
             case "history-review-revoked": f.AfterProfileRead = _ => f.Modes.AllowHostedProcessingReview = false; break;
             case "changed": f.AfterProfileRead = _ => f.Snapshot = f.Snapshot with { Revision = 7 }; break;
             case "admission": f.Eligible = false; break;
+            case "discarded": f.Service.Discard(draft); break;
+            // The pick was planned from an earlier list; this chat's current draft no longer offers it.
+            case "local-missing":
+                f.Profiles.Catalogue.Installation = LocalProviderInstallation.Missing;
+                draft = await f.Inspect();
+                break;
+            case "unlisted":
+                f.Profiles.Catalogue.Model = "other";
+                draft = await f.Inspect();
+                break;
         }
+        // The saved profile changed between inspection and recovery.
+        f.Snapshot = refusal switch
+        {
+            "saved-released" => f.Snapshot with { Held = false },
+            "saved-confirmed" => f.Snapshot with { RequiresFreshPick = false },
+            "saved-session" => f.Snapshot with { Session = f.Snapshot.Session with { IsActive = false } },
+            "saved-revision" => f.Snapshot with { Revision = 7 },
+            "saved-processing" => f.Snapshot with { HostedProcessing = SessionHostedProcessingAuthorization.AllowEligibleHistory },
+            "saved-baseline" => f.Snapshot with { Baseline = SessionProviderBaseline.Capture(null) },
+            "saved-choice" => f.Snapshot with { Desired = new SessionProviderOverrides(ProviderService.Local) },
+            _ => f.Snapshot,
+        };
+        var saved = f.Snapshot;
 
         await f.Service.Invoking(owner => owner.RecoverNativeAsync(draft, desired, () => f.Eligible, f.Token))
             .Should().ThrowAsync<InvalidOperationException>();
 
         f.Store.Recoveries.Should().BeEmpty();
-        f.Snapshot.Should().Be(held with { Revision = string.Equals(refusal, "changed", StringComparison.Ordinal) ? 7 : held.Revision });
+        f.Snapshot.Should().Be(string.Equals(refusal, "changed", StringComparison.Ordinal) ? held with { Revision = 7 } : saved);
         if (string.Equals(refusal, "runtime-hold", StringComparison.Ordinal)) { Kora.Application.Presentation.ChatModelPicker.ChipLabel(draft).Should().Be("Model change held"); }
+    }
+
+    [Fact]
+    public async Task ASecondRecoveryStartedWhileOneIsApplyingIsRefused()
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        f.Snapshot = LegacyHeld(f);
+        var draft = await f.Inspect();
+        var other = await f.Inspect();
+        var desired = f.Service.PlanManualPick(draft, new(ProviderService.Local, new("exact-model"))).Desired!;
+        Task? second = null;
+        f.AfterProfileRead = _ => second ??= f.Service.RecoverNativeAsync(other, desired, () => f.Eligible, f.Token);
+
+        await f.Service.RecoverNativeAsync(draft, desired, () => f.Eligible, f.Token);
+
+        await second!.Invoking(task => task).Should().ThrowAsync<InvalidOperationException>();
+        f.Store.Recoveries.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task AnOnlinePickInAChatWithoutAModePolicyKeepsTheExistingHistoryDecision()
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true, modes: false);
+        f.Snapshot = LegacyHeld(f);
+        var draft = await f.Inspect();
+        var desired = f.Service.PlanManualPick(draft, new(ProviderService.Copilot, new("exact-model"))).Desired!;
+
+        f.Service.RecoveryAllowsHistory(draft, desired).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("unset", "no model")]
+    [InlineData("listed", "GitHub Copilot Advertised fake model")]
+    [InlineData("unlisted", "GitHub Copilot exact-model")]
+    public async Task AnUnconfirmedChoiceIsShownAsDataOnly(string saved, string shown)
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        var pick = f.Service.PlanManualPick(await f.Inspect(), new(ProviderService.Copilot, new("exact-model"))).Desired!;
+        f.Snapshot = f.Snapshot with
+        {
+            Desired = string.Equals(saved, "unset", StringComparison.Ordinal) ? new SessionProviderOverrides(ProviderService.Unset) : pick,
+            Held = true, RequiresFreshPick = true,
+        };
+        if (string.Equals(saved, "unlisted", StringComparison.Ordinal)) { f.Profiles.Catalogue.Model = "other"; }
+        var draft = await f.Inspect();
+
+        Kora.Application.Presentation.ModelSelectionText.ChatModel(draft).Should().Contain("saved choice (" + shown + ").");
+    }
+
+    [Fact]
+    public async Task AChatNeedingAFreshPickExplainsWhyItsModelCantBeUsed()
+    {
+        await using var f = new SessionProviderProfileConfigurationTests.Fixture(current: true);
+        f.Snapshot = LegacyHeld(f);
+        var draft = await f.Inspect();
+
+        draft.Status.Should().StartWith("Unavailable: an earlier model change couldn't be confirmed");
+        var groups = Kora.Application.Presentation.ChatModelPicker.Build(draft, null, null, new());
+        groups.SelectMany(group => group.Defaults).Should().Contain(row =>
+            row.Label == "Starting model · unavailable: choose a specific model to replace the unconfirmed choice");
     }
 }

@@ -180,32 +180,29 @@ public sealed partial class SessionConversationService
 
     private async Task<bool> IsExpiredBeforeSendingAsync(SessionWorkspaceEntry target, ConversationMessage message, CancellationToken token)
     {
-        if (message is not { Outcome: ModelTurnOutcome.Denied, Reason: ModelTurnReason.ContextExpired, Execution: null, Revision: 2 }) { return false; }
+        if (message.Outcome != ModelTurnOutcome.Denied || message.Reason != ModelTurnReason.ContextExpired
+            || message.Execution is not null || message.Revision != 2)
+        { return false; }
         // Only proof that it expired before dispatch is needed; it is never sent again, so no bare-text source check applies.
-        var task = await store.ReadTaskAsync(target.Authority.SessionId, message.Request.TaskId, token).ConfigureAwait(false);
-        return task?.Task is { State: HostTaskState.Denied, Revision.Value: 2 } record && record.Request == message.Request;
+        var task = (await store.ReadTaskAsync(target.Authority.SessionId, message.Request.TaskId, token).ConfigureAwait(false))?.Task;
+        return task is not null && task.State == HostTaskState.Denied && task.Revision.Value == 2 && task.Request == message.Request;
     }
 
+    // A queued review captured its lane, and lanes are never removed, so the lane still exists on every re-check.
     private bool QueuedTimeoutTailCurrent(SessionWorkspaceEntry target, ConversationMessage source, QueuedTimeoutTail queued)
     {
         lock (cancellationGate)
-        {
-            return conversationLanes.TryGetValue(target.Authority.SessionId, out var lane)
-                && QueuedTimeoutTailCurrent(lane, target, source, queued, submitting: null);
-        }
+        { return QueuedTimeoutTailCurrent(conversationLanes[target.Authority.SessionId], target, source, queued, submitting: null); }
     }
 
     internal bool QueuedTimeoutTailCurrent(ConversationRetryReview review)
     {
-        lock (cancellationGate)
-        {
-            return review.Queued is { } queued && conversationLanes.TryGetValue(review.Target.Authority.SessionId, out var lane)
-                && QueuedTimeoutTailCurrent(lane, review.Target, review.Source, queued, review);
-        }
+        lock (cancellationGate) { return QueuedTimeoutTailCurrent(conversationLanes[review.Target.Authority.SessionId], review); }
     }
 
+    // Callers re-check only a queued review.
     private bool QueuedTimeoutTailCurrent(ConversationLane lane, ConversationRetryReview review) =>
-        review.Queued is { } queued && QueuedTimeoutTailCurrent(lane, review.Target, review.Source, queued, review);
+        QueuedTimeoutTailCurrent(lane, review.Target, review.Source, review.Queued!, review);
 
     private bool QueuedTimeoutTailCurrent(ConversationLane lane, SessionWorkspaceEntry target, ConversationMessage source,
         QueuedTimeoutTail queued, ConversationRetryReview? submitting)
@@ -238,12 +235,14 @@ public sealed partial class SessionConversationService
         lock (cancellationGate)
         {
             RequireConversationDispatchOpen(target.Authority.SessionId);
-            if (runningConversations.ContainsKey(target.Authority.SessionId)
-                || workspace.ObserveNameControl(target.Authority.SessionId).Pending
-                || titleCommits.Contains(target.Authority.SessionId))
+            if (OwnsRunningOrNamingWork(target.Authority.SessionId))
             { throw new InvalidOperationException("This session still owns running or reviewed work. Finish or separately stop that work before retry."); }
         }
     }
+
+    // Callers first run RequireConversationDispatchOpen, which already refuses an in-progress automatic name commit.
+    private bool OwnsRunningOrNamingWork(HostId<SessionIdentity> session) =>
+        runningConversations.ContainsKey(session) || workspace.ObserveNameControl(session).Pending;
 
     private void RequireIdleRetryLane(SessionWorkspaceEntry target, ConversationRetryReview? submitting = null)
     {
@@ -255,8 +254,7 @@ public sealed partial class SessionConversationService
                 || conversationLanes.TryGetValue(target.Authority.SessionId, out var lane)
                     && (lane.Entries.Any(item => submitting is null || !ReferenceEquals(item.NativeRetry, submitting))
                         || submitting is { SameModel: true } && lane.Paused && lane.FailedPromptPause != submitting.Source.Request
-                        || lane.ManualHoldReason != ConversationDispatchHoldReason.None)
-                || titleCommits.Contains(target.Authority.SessionId))
+                        || lane.ManualHoldReason != ConversationDispatchHoldReason.None))
             { throw new InvalidOperationException("This session still owns running, pending or reviewed work. Finish or separately stop that work before retry."); }
         }
     }

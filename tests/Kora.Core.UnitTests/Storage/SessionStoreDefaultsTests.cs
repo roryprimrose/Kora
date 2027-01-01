@@ -77,6 +77,19 @@ public sealed class SessionStoreDefaultsTests
         backing.ManualWrites.Should().Be(0);
     }
 
+    [Fact]
+    public async Task AStoreThatCannotCheckForActiveChatsNeverCreatesOrReportsNone()
+    {
+        var backing = new LegacyWorkspace();
+        ISessionWorkspaceStore store = backing;
+        var request = HostRequest.Create(RequestOrigin.LocalUi);
+        await store.Invoking(value => value.CreateAutomaticSessionIfNoActiveAsync(request, static () => true,
+            TestContext.Current.CancellationToken).AsTask()).Should().ThrowAsync<InvalidOperationException>();
+        await store.Invoking(value => value.HasListedActiveConversationAsync(TestContext.Current.CancellationToken).AsTask())
+            .Should().ThrowAsync<InvalidOperationException>();
+        backing.ManualWrites.Should().Be(0);
+    }
+
     private sealed class ProfileStore : ISessionProviderProfileStore
     {
         internal int Writes { get; private set; }

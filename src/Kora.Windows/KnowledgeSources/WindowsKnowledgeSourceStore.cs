@@ -18,6 +18,7 @@ public sealed partial class WindowsKnowledgeSourceStore(IApplicationDataPaths pa
     internal int ReusedIndexEntries { get; private set; }
     private const int MaximumSources = 16;
     private const int MaximumSnapshotBytes = 2 * 1024 * 1024;
+    private readonly Lock leaseAdmission = new();
     private static readonly JsonSerializerOptions Json = new()
     {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -155,7 +156,7 @@ public sealed partial class WindowsKnowledgeSourceStore(IApplicationDataPaths pa
         Task.Run(() =>
         {
             using var operation = new StorageOperation("knowledge.storage", token);
-            using var lease = database.AcquireLease(out var created, token);
+            using var lease = AcquireLease(out var created, token);
             using var storageIdentity = HoldStorageIdentity(created);
             T result;
             using (var connection = database.Open(created, RestrictedSqliteDatabase.DefaultProgressTimeout, token))
@@ -194,6 +195,12 @@ public sealed partial class WindowsKnowledgeSourceStore(IApplicationDataPaths pa
             operation.Complete();
             return result;
         }, token);
+
+    private FileStream AcquireLease(out bool created, CancellationToken token)
+    {
+        // First use creates the partition and its lease in separate steps; another caller must not observe the gap.
+        lock (leaseAdmission) { return database.AcquireLease(out created, token); }
+    }
 
     private static System.Collections.ObjectModel.ReadOnlyCollection<KnowledgeSource> List(SqliteConnection connection)
     {

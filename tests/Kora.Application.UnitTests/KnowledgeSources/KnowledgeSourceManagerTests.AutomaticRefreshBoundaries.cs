@@ -193,7 +193,14 @@ public sealed partial class KnowledgeSourceManagerTests
             if (item.Outcome == SecurityAuditOutcome.Succeeded) { published.TrySetResult(); }
         };
         var time = new DebounceClock();
-        var watcher = new Watcher();
+        var watchReopened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var watcher = new Watcher
+        {
+            OnWatch = count =>
+            {
+                if (count == 3) { watchReopened.TrySetResult(); }
+            },
+        };
         await using var service = new KnowledgeSourceAutoRefresh(watcher, manager, fixture, time,
             NullLogger<KnowledgeSourceAutoRefresh>.Instance, () => () => true);
         await changes.Reader.ReadAsync(Token);
@@ -211,7 +218,8 @@ public sealed partial class KnowledgeSourceManagerTests
         fixture.DescendantIdentity = "moved";
         fixture.Listed = [fixture.Listed![0] with { Folder = fixture.Metadata }];
         service.Recheck();
-        await Until(changes, () => watcher.Scopes.Count == 3);
+        await watchReopened.Task.WaitAsync(TimeSpan.FromSeconds(10), Token);
+        watcher.Scopes.Should().HaveCount(3);
         watcher.Disposals.Should().Be(2);
         fixture.Reads.Should().Be(1);
     }
@@ -295,10 +303,16 @@ public sealed partial class KnowledgeSourceManagerTests
     {
         var fixture = new Fixture();
         fixture.Listed = [fixture.Source()];
-        fixture.AfterList = () => throw new NotSupportedException("Synthetic defect.");
+        var listed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.AfterList = () =>
+        {
+            listed.TrySetResult();
+            throw new NotSupportedException("Synthetic defect.");
+        };
         var watcher = new Watcher();
         var service = new KnowledgeSourceAutoRefresh(watcher, fixture.Manager(), fixture, new DebounceClock(),
             NullLogger<KnowledgeSourceAutoRefresh>.Instance, () => () => true);
+        await listed.Task.WaitAsync(Token);
 
         var stop = async () => await service.DisposeAsync();
 

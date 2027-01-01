@@ -24,14 +24,16 @@ internal sealed partial class WindowsOwnedDefinitionFileAccess(IApplicationDataP
     internal Action? AfterFinalComparison { get; set; }
     internal Action? AfterPublication { get; set; }
 
-    public Task<IReadOnlyList<string>> List(CancellationToken token) => Task.Run(() => ListVerified(token), token);
+    public Task<IReadOnlyList<string>> List(CancellationToken token) =>
+        Task.Run(() => ListVerified(createWhenMissing: true, token), token);
 
-    internal IReadOnlyList<string> ListVerified(CancellationToken token)
+    internal IReadOnlyList<string> ListVerified(bool createWhenMissing, CancellationToken token)
     {
         lock (gate)
         {
             RequireNoInstructionRename(paths, kind, token);
-            using var pinned = PinRoot(token);
+            using var pinned = PinRoot(createWhenMissing, token);
+            if (pinned is null) { return []; }
             var files = Directory.EnumerateFiles(directory, "*" + extension, SearchOption.TopDirectoryOnly)
                 .Select(Path.GetFileName).OfType<string>().ToArray();
             if (files.Length > maximumFiles) { throw new InvalidDataException("The owned kind inventory exceeds 128 files."); }
@@ -242,7 +244,9 @@ internal sealed partial class WindowsOwnedDefinitionFileAccess(IApplicationDataP
         { RootBindingIdentity = pinned.BindingIdentity };
     }
 
-    private Pinned PinRoot(CancellationToken token)
+    private Pinned PinRoot(CancellationToken token) => PinRoot(createWhenMissing: true, token)!;
+
+    private Pinned? PinRoot(bool createWhenMissing, CancellationToken token)
     {
         var root = Path.GetFullPath(paths.RoamingRoot).TrimEnd('\\');
         if (root.Length < 3 || root[1] != ':' || root[2] != '\\'
@@ -259,6 +263,12 @@ internal sealed partial class WindowsOwnedDefinitionFileAccess(IApplicationDataP
                 if (component.Length > 0) { current = Path.Combine(current, component); }
                 var handle = CreateFile(current, 0x80, 3, nint.Zero, 3, 0x02200000, nint.Zero);
                 var error = Marshal.GetLastWin32Error();
+                if (handle.IsInvalid && error is 2 or 3 && binding is null && !createWhenMissing)
+                {
+                    handle.Dispose();
+                    pinned.Dispose();
+                    return null;
+                }
                 if (handle.IsInvalid && error is 2 or 3 && binding is null
                     && string.Equals(current, root, StringComparison.OrdinalIgnoreCase))
                 {
@@ -271,14 +281,21 @@ internal sealed partial class WindowsOwnedDefinitionFileAccess(IApplicationDataP
                 pinned.Add(handle);
                 VerifyDirectory(handle, current);
             }
-            if (!Directory.Exists(directory))
+            var owned = CreateFile(directory, 0x200A0, 3, nint.Zero, 3, 0x02200000, nint.Zero);
+            if (owned.IsInvalid && Marshal.GetLastWin32Error() is 2 or 3)
             {
+                owned.Dispose();
                 if (binding is not null) { throw new InvalidDataException("The previously bound instruction source is missing; no implicit recreation."); }
+                if (!createWhenMissing)
+                {
+                    pinned.Dispose();
+                    return null;
+                }
                 using var ownerIdentity = WindowsIdentity.GetCurrent();
                 RestrictedStorageDirectory.CreateRestrictedDirectory(directory,
                     ownerIdentity.User ?? throw new InvalidOperationException("The current storage owner is unknown."));
+                owned = CreateFile(directory, 0x200A0, 3, nint.Zero, 3, 0x02200000, nint.Zero);
             }
-            var owned = CreateFile(directory, 0x200A0, 3, nint.Zero, 3, 0x02200000, nint.Zero);
             pinned.Add(owned);
             VerifyDirectory(owned, directory);
             VerifyOwner(owned);

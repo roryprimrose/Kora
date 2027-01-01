@@ -359,6 +359,33 @@ name validation and leave selection, Active/Done state, messages and queued
 work alone. This is a design target, not a change to the
 [currently documented voice command](../docs/commands-window-tasks.md).
 
+## Automations
+
+**Design target, not current delivery.** In the [schedule](Prototypes/automations.html),
+show the name, schedule and next run or paused state. Expand one row in
+place for the prompt, saved model and recent runs. Keep **Edit** and **Run
+now** here. Put less frequent actions in the row menu. Distinguish a
+[missed run](Prototypes/automations.html#missed) from a
+[blocked start](Prototypes/automations.html#blocked); changing the model
+does not retry a run.
+
+For manual [creation](Prototypes/automations.html#new) and
+[editing](Prototypes/automations.html#edit), **the editor is the review**.
+Keep one in-place modal. Show the exact prompt, applicable timing fields,
+zone, local next run, model and processing destination, including online
+and locked-PC consequences, alongside the controls. Show invalid values
+and their corrections inline. Use **Save automation** or **Save changes**
+as the explicit confirmation, not a second screen repeating the fields.
+Saving does not send the prompt now. Edits affect future runs only.
+
+For a delay, preview **Next run if saved now** and measure the interval
+from Save. Revalidate the exact selection and schedule at Save. If the
+displayed choice is no longer valid, keep the draft and explain what
+needs attention rather than substituting another model or occurrence.
+Retain the [scheduled session](Work_Management.md#scheduled-sessions)
+review for proposed voice or chat changes and other management actions.
+Saving a schedule does not grant permission for the actions in its prompt.
+
 ## Contextual toolbar search
 
 **Approved design direction, not a global search or a delivery claim.** The

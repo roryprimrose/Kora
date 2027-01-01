@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kora · Automations</title>
+<style>
+*{box-sizing:border-box}
+:root{
+ color-scheme:dark;
+ --desk:#090b0f;--canvas:#111419;--sidebar:#14181e;--rail:#0e1116;--float:#1b2029;
+ --line:#282e37;--edge:#383f4b;--field:#596573;--text:#e5e9f0;--body:#ced5df;--muted:#9ba7b8;
+ --blue:#85c6ff;--tint:#1e3449;--on:#cfe9ff;--green:#6ed9b5;--amber:#f1c282;--red:#ff9898;
+}
+:root:has(.theme[open]){
+ color-scheme:light;
+ --desk:#e7ebf1;--canvas:#fff;--sidebar:#f7f8fa;--rail:#eff2f6;--float:#fff;
+ --line:#e2e6ec;--edge:#cbd2dc;--field:#85909e;--text:#141e2b;--body:#293548;--muted:#566477;
+ --blue:#0763aa;--tint:#e1efff;--on:#144e81;--green:#127257;--amber:#8c5005;--red:#ac292d;
+}
+body{margin:0;background:var(--desk);color:var(--text);font:400 12px/18px "Segoe UI Variable Text","Segoe UI",Inter,sans-serif;letter-spacing:.005em;overflow-wrap:anywhere}
+svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+.defs,.target{position:absolute;top:0;height:0;width:0;overflow:hidden}
+a{color:inherit;text-decoration:none}
+summary,a,select,button{cursor:pointer}
+summary{list-style:none}
+summary::-webkit-details-marker{display:none}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+h1,h2,h3,p,dl,dd{margin:0}
+h1{font:600 16px/22px "Segoe UI Variable Text","Segoe UI",sans-serif;letter-spacing:-.015em}
+h2{font-size:15px;line-height:21px}
+h3{font-size:13px;line-height:19px}
+h2,h3,b,strong{font-weight:600}
+.study{width:min(1110px,calc(100% - 48px));margin:clamp(16px,5vh,58px) auto 32px}
+.line,.bar,.board,.modes,.theme summary,.windows,.title,.search,.action,.rail,.tool,.run,.model,.foot{display:flex;align-items:center;gap:8px}
+.bar,.board,.title,.foot{justify-content:space-between}
+.board,.foot,.muted,.rail,.windows,.search,dt,.tool{color:var(--muted)}
+.board{padding:0 2px 17px;flex-wrap:wrap}
+.board b{color:var(--text);font-size:13px}
+.modes{padding:3px;gap:2px;background:var(--sidebar);border:1px solid var(--line);border-radius:8px;flex-wrap:wrap}
+.modes a{padding:5px 12px;border-radius:5px}
+.theme summary{padding:4px}
+.theme[open] .light,.theme:not([open]) .dark{display:none}
+.modes a:hover,.theme summary:hover,.link:hover{color:var(--text)}
+.shell{position:relative;border:1px solid var(--edge);box-shadow:0 18px 50px #0003;border-radius:10px;background:var(--canvas);overflow:hidden}
+.title{height:40px;background:var(--rail);border-bottom:1px solid var(--line);padding-left:14px}
+.title img{width:19px;height:19px}
+.search{position:absolute;left:50%;transform:translateX(-50%);width:min(40%,520px);height:28px;padding:0 9px;background:var(--sidebar);border:1px solid var(--field);border-radius:5px}
+.windows{gap:0}
+.windows svg{width:46px;height:32px;padding:10px 17px}
+.workspace{display:grid;grid-template-columns:46px minmax(0,1fr);min-height:636px}
+.rail{flex-direction:column;padding:10px 0;gap:5px;background:var(--rail);border-right:1px solid var(--line)}
+.rail>*{width:34px;height:34px;display:grid;place-items:center;border-radius:7px}
+.rail svg{width:18px;height:18px}
+.rail .bottom{margin-top:auto}
+.rail .current,body:not(:has(.scenario:target)) .modes [href="#list"],body:has(.late:target) .mode[href="#missed"],
+body:has(.problem:target) .mode[href="#blocked"],body:has(.first:target) .mode[href="#empty"]{color:var(--blue);background:var(--tint)}
+.page{width:100%;max-width:964px;margin:0 auto;padding:28px 36px 48px}
+.heading{margin-bottom:22px}
+.action,.tool{justify-content:center;min-height:28px;border-radius:5px;padding:5px 10px;gap:6px;font:inherit}
+.tool{background:none;border:none;min-width:28px;padding:5px}
+.rail a:hover,.tool:hover,.action:hover,.menu a:hover,.item>summary:hover{background:var(--line);color:var(--text)}
+.primary{background:var(--blue);color:var(--canvas);font-weight:600;border:0}
+.confirm:disabled{cursor:default}
+.primary:hover{background:color-mix(in srgb,var(--blue) 86%,var(--text));color:var(--canvas)}
+.link{color:var(--blue)}
+.link:hover{text-decoration:underline}
+.danger{color:var(--red)}
+.columns{display:grid;align-items:center;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,.85fr);gap:16px;padding:0 12px 0 36px}
+.labels{font-size:11px;line-height:16px;color:var(--muted);padding-bottom:8px;border-bottom:1px solid var(--line)}
+.item{border-bottom:1px solid var(--line)}
+.item>summary{min-height:46px;padding-block:9px;color:var(--body);position:relative}
+.item>summary b{color:var(--text)}
+.item>summary>svg{position:absolute;left:9px;width:14px;color:var(--muted)}
+.item[open]>summary>svg{transform:rotate(90deg);color:var(--blue)}
+.item[open]>summary{background:var(--tint);border-radius:5px;color:var(--on)}
+.item[open]>summary b{color:var(--on)}
+.info{padding:16px 12px 16px 36px}
+.info .bar{align-items:flex-start;gap:14px;flex-wrap:wrap}
+.info .bar>div:first-child{flex:1 1 320px}
+.text{font-size:13px;line-height:21px;color:var(--body);max-width:68ch}
+.model{margin-top:8px;color:var(--muted);flex-wrap:wrap;gap:6px}
+.model svg{width:15px}
+.history{margin-top:18px}
+.history h3{margin-bottom:5px}
+.run{padding:5px 0;color:var(--body);gap:10px;flex-wrap:wrap}
+.run svg{width:14px;height:14px;color:var(--green)}
+.run time{width:134px}
+.run .link{margin-left:auto}
+.run .link svg{color:inherit}
+.menu{position:relative}
+.menu nav{position:absolute;z-index:2;right:0;top:calc(100% + 4px);background:var(--float);border:1px solid var(--edge);border-radius:7px;width:174px;padding:4px;box-shadow:0 8px 22px #0003}
+.menu a{display:flex;align-items:center;gap:10px;padding:6px 9px;border-radius:4px}
+.menu hr{border:0;border-top:1px solid var(--edge);margin:4px}
+.menu[open] summary{background:var(--line)}
+.notice{color:var(--amber)}
+.issue{display:none;align-items:center;flex-wrap:wrap;gap:8px;padding:14px 0 14px 36px;border-bottom:1px solid var(--line)}
+.issue>div:first-child{flex:1 1 280px}
+.issue p{color:var(--body);margin-top:4px}
+.blank{display:none;max-width:330px;margin:106px auto 0;text-align:center}
+.blank svg{width:28px;height:28px;color:var(--muted);margin-bottom:12px}
+.blank p{margin-top:6px;color:var(--muted)}
+body:has(.first:target) :is(.listing,.heading [href="#new"]),body:not(:has(.first:target)) .heading [href="#first"],
+body:has(.late:target,.problem:target) .regular{display:none}
+body:has(.first:target) .blank{display:block}
+body:has(.late:target) .missed,body:has(.problem:target) .blocked{display:flex}
+.foot{font-size:11px;line-height:16px;flex-wrap:wrap;padding:12px 2px}
+.shade{display:none;position:absolute;inset:0;z-index:3;background:#04070b80;grid-template:minmax(0,1fr) / minmax(0,1fr);place-items:center;padding:16px}
+body:has(.overlay:target) .shade{display:grid}
+body:has(.overlay:target) :is(.workspace,.title){interactivity:inert;pointer-events:none;user-select:none}
+body:has(.overlay:target) .menu nav{display:none}
+.dialog{display:flex;flex-direction:column;width:min(100%,516px);min-width:0;max-height:min(100%,calc(100dvh - 56px));background:var(--float);border:1px solid var(--edge);border-radius:10px;box-shadow:0 18px 54px #0005}
+.dialog header{padding:15px 16px 12px 20px}
+.body{overflow:auto;padding:4px 20px 18px}
+.dialog footer{justify-content:flex-end;border-top:1px solid var(--line);padding:12px 18px;flex-wrap:wrap}
+.draft-form{--day:"Mon 4 Jan 2027";--time:"9:00 am";--zone:"Sydney";--delay:"9:10 am"}
+.draft-form label,.field{display:block;font-weight:600}
+.draft-form label+label,.group{margin-top:16px}
+.draft-form input,.draft-form textarea,select{font:inherit;font-weight:400;color:var(--text);border:1px solid var(--field);background:var(--canvas);border-radius:5px;min-height:30px;padding:5px 8px;max-width:100%}
+.draft-form input,.draft-form textarea{display:block;width:100%;margin-top:6px}
+.draft-form textarea{font-size:13px;line-height:21px;field-sizing:content;resize:none;min-height:86px;max-height:168px}
+.draft-form label:focus-within :is(input,textarea){outline:none;border-color:var(--blue);box-shadow:0 0 0 1px var(--blue)}
+.hint{color:var(--muted);margin-top:6px;font-weight:400}
+.when,.model-options{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:6px}
+.when select{flex:1 1 auto}
+.model-options .provider{flex:1 1 154px;min-width:0}
+.model-options svg{color:var(--muted)}
+.draft-form:not(:has(.provider [value=online]:checked)) :is(.hosted,.price),
+.draft-form:has(.provider [value=online]:checked) .device,
+.draft-form:not(:has([value=large]:checked)) .price,
+.draft-form:not(:has([value=delay]:checked)) .delay,
+.draft-form:has([value=delay]:checked) .clock-fields,
+.draft-form:not(:has([value=once]:checked)) .date{display:none}
+.draft-form:has([value=once]:checked){--day:"Fri 8 Jan 2027"}
+.draft-form:has([value=once]:checked):has([value=monday]:checked){--day:"Mon 11 Jan 2027"}
+.draft-form:has([value=afternoon]:checked){--time:"3:00 pm"}
+.draft-form:has([value=evening]:checked){--time:"6:00 pm"}
+.draft-form:has([value=short]:checked){--delay:"8:55 am"}
+.draft-form:has([value=hour]:checked){--delay:"9:40 am"}
+.draft-form:not(:has([value=delay]:checked)):has([value=melbourne]:checked){--zone:"Melbourne (Sydney time)"}
+.next-run{display:flex;align-items:center;gap:6px;color:var(--muted);margin-top:7px;flex-wrap:wrap}
+.next-run::after{content:var(--day) ", " var(--time) " · " var(--zone);color:var(--body)}
+.draft-form:has([value=delay]:checked) .next-run::after{content:"Mon 4 Jan 2027, " var(--delay) " · " var(--zone)}
+.price{color:var(--amber);margin-top:6px}
+.error{display:none}
+.draft-form:has([value=once]:checked):has([value=past]:checked) .next-run{display:none}
+.draft-form:has([value=once]:checked):has([value=past]:checked) .error.date-error,
+.draft-form :invalid+.error{display:block;color:var(--red);font-weight:400;margin-top:5px}
+.draft-form:has([value=once]:checked):has([value=past]:checked) .date,
+.draft-form label :is(input,textarea):invalid{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
+body:has(.create:target):has(.new :invalid),
+body:has(.create:target):has(.new [value=once]:checked):has(.new [value=past]:checked),
+body:has(#edit:target):has(.edit :invalid),
+body:has(#edit:target):has(.edit [value=once]:checked):has(.edit [value=past]:checked){
+ footer .confirm{opacity:.5}
+}
+.save-note{flex:1 1 190px;color:var(--body)}
+.dialog dl{display:grid;grid-template-columns:86px minmax(0,1fr);gap:10px 12px;margin:15px 0}
+.dialog .text{margin-top:6px}
+.effect{border-top:1px solid var(--line);margin-top:16px;padding-top:13px;color:var(--body)}
+.effect p+p{margin-top:8px}
+.sample,.review,.repair{display:none}
+body:not(:has(.draft:target)) .review,body:has(.problem:target) .repair,
+body:has(#run:target) .run-now,body:has(#skip:target) .skip,body:has(#pause:target) .pause,body:has(#delete:target) .delete,
+body:has(#catch-up:target) .catch-up,body:has(#skip-missed:target) .skip-missed,
+body:has(.create:target) .new,body:has(#edit:target) .edit{display:revert}
+body:has(.problem:target) .dialog .local{display:none}
+body:has(.late:target,.problem:target) .ordinary,
+body:has(.scenario:target) .dialog [href="#list"],
+body:not(:has(.first:target)) .dialog [href="#empty"]{display:none}
+body:has(#delete:target) .confirm{background:var(--red)}
+.dialog a.action{display:flex}
+@media(max-width:800px){
+ .study{width:calc(100% - 24px);margin-top:16px}
+ .page{padding:22px 18px}
+ .board .modes{order:3;flex-basis:100%;justify-content:center}
+ .columns{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}
+ .item>summary b{grid-column:1}
+ .item>summary>:nth-child(3){grid-column:1;grid-row:2;color:var(--muted)}
+ .item>summary>:last-child{grid-column:2;grid-row:1/3}
+ .labels>:nth-child(2){display:none}
+ .info,.issue{padding:14px 10px}
+ .dialog{max-height:calc(100dvh - 32px)}
+ .shade{position:fixed;padding:10px}
+}
+@media(max-width:590px){
+ .study{width:calc(100% - 12px)}
+ .rail{display:none}.workspace{grid-template-columns:1fr}
+ .search{position:static;transform:none;width:auto;background:none;border:0;margin-left:auto}
+ .search span{display:none}
+ .page{padding:18px 12px}
+ .heading{flex-wrap:wrap;margin-bottom:16px}
+ .columns{padding-left:28px;padding-right:6px;grid-template-columns:minmax(0,1fr) minmax(0,36%)}
+ .columns>:last-child{text-align:right}
+ .item>summary>svg{left:6px}
+ .run{gap:4px 8px}.run time{width:auto}
+ .run .link{width:100%;margin-left:22px}
+ .modes a{padding:5px 8px}
+ .body{padding:4px 14px 14px}
+ .dialog dl{grid-template-columns:1fr;gap:3px}.dialog dt:not(:first-child){margin-top:7px}
+ .save-note{flex-basis:100%}
+ .windows svg{width:32px;padding-inline:10px}
+}
+@media(max-height:740px){.shade{position:fixed;padding:10px}.dialog{max-height:calc(100dvh - 32px)}}
+@media(forced-colors:active){.primary,.item[open]>summary,.rail .current{outline:1px solid Highlight}}
+</style>
+<body>
+<span id="list" class="target"></span>
+<span id="missed" class="target scenario late"></span><span id="blocked" class="target scenario problem"></span><span id="empty" class="target scenario first"></span>
+<span id="new" class="target overlay draft create"></span>
+<span id="first" class="target overlay draft create scenario first"></span>
+<span id="edit" class="target overlay draft"></span>
+<span id="repair" class="target overlay scenario problem"></span>
+<span id="run" class="target overlay"></span><span id="skip" class="target overlay"></span>
+<span id="pause" class="target overlay"></span><span id="delete" class="target overlay"></span>
+<span id="catch-up" class="target overlay scenario late"></span><span id="skip-missed" class="target overlay scenario late"></span>
+<svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+ <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+ <symbol id="chat" viewBox="0 0 24 24"><path d="M21 11.5a9 9 0 0 1-12.7 8.2L3 21l1.3-5.1A9 9 0 1 1 21 11.5Z"/><path d="M8 10h8m-8 4h5"/></symbol>
+ <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1.5"/><path d="m17 2 5 5-5 5-5-5z"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="13" y="14" width="7" height="7" rx="1.5"/></symbol>
+ <symbol id="shield" viewBox="0 0 24 24"><path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5Z M8 12l3 3 5-6"/></symbol>
+ <symbol id="doc" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H5V3Z M14 3v5h5M9 12h6M9 16h4"/></symbol>
+ <symbol id="terminal" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m7 0h4"/></symbol>
+ <symbol id="gear" viewBox="0 0 24 24"><path d="m9.5 2 5 0 .6 2.6 2 .9 2.4-1.2 2.4 4.1-2 1.9v3.4l2 1.9-2.4 4.1-2.4-1.2-2 .9-.6 2.6h-5l-.6-2.6-2-.9-2.4 1.2-2.4-4.1 2-1.9v-3.4l-2-1.9 2.4-4.1 2.4 1.2 2-.9z"/><circle cx="12" cy="12" r="3.4"/></symbol>
+ <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+ <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4M19 5l-1.4 1.4M5 19l1.4-1.4M19 19l-1.4-1.4"/></symbol>
+ <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+ <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+ <symbol id="next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+ <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+ <symbol id="monitor" viewBox="0 0 24 24"><rect x="2" y="3.5" width="20" height="13.5" rx="2"/><path d="M12 17v4m-4 0h8"/></symbol>
+ <symbol id="cloud" viewBox="0 0 24 24"><path d="M7 19a5 5 0 1 1 0-10 6 6 0 0 1 12 1 4.5 4.5 0 0 1-1 9Z"/></symbol>
+ <symbol id="more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+ <symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l14-8z"/></symbol>
+ <symbol id="paused" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3"/></symbol>
+ <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+ <symbol id="alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3v.2"/></symbol>
+ <symbol id="bin" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7"/></symbol>
+</svg>
+<main class="study">
+ <div class="board">
+  <div class="line"><b>Visual study</b> · Automations</div>
+  <nav class="modes" aria-label="Example states">
+   <a href="#list">Schedule</a><a class="mode" href="#missed">Missed run</a><a class="mode" href="#blocked">Model issue</a><a class="mode" href="#empty">Empty</a>
+  </nav>
+  <details class="theme"><summary><svg><use href="#sun"/></svg><span class="light">Light theme</span><span class="dark">Dark theme</span></summary></details>
+ </div>
+ <div class="shell">
+  <div class="title">
+   <b class="line"><img alt="" src="../Branding/Kora.Mark.Primary.svg">Kora</b>
+   <span class="search" aria-label="Search automations"><svg><use href="#search"/></svg><span>Search automations</span></span>
+   <div class="windows" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12h16"/></svg><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1"/></svg><svg><use href="#close"/></svg></div>
+  </div>
+  <div class="workspace">
+   <nav class="rail" aria-label="Workspace">
+    <a href="workbench.html#chat" title="Chat" aria-label="Chat"><svg><use href="#chat"/></svg></a>
+    <span class="current" aria-label="Automations" aria-current="page"><svg><use href="#clock"/></svg></span>
+    <a href="workbench.html#sources" title="Customizations" aria-label="Customizations"><svg><use href="#grid"/></svg></a>
+    <span aria-label="Permissions"><svg><use href="#shield"/></svg></span>
+    <a href="workbench.html#audit" title="Audit" aria-label="Audit"><svg><use href="#doc"/></svg></a>
+    <a href="workbench.html#logs" title="Logs" aria-label="Logs"><svg><use href="#terminal"/></svg></a>
+    <a class="bottom" href="workbench.html#settings" title="Settings" aria-label="Settings"><svg><use href="#gear"/></svg></a>
+   </nav>
+   <section class="page">
+    <div class="bar heading"><h1>Automations</h1><a class="action primary" href="#new"><svg><use href="#plus"/></svg>New automation</a><a class="action primary" href="#first"><svg><use href="#plus"/></svg>New automation</a></div>
+    <div class="blank"><svg><use href="#clock"/></svg><h3>No automations yet</h3><p>Choose <b>New automation</b> to run a prompt once, daily or on weekdays.</p></div>
+    <div class="listing">
+     <div class="columns labels"><span>Name</span><span>Schedule</span><span>Next run</span></div>
+     <div class="issue missed">
+      <div><b>Morning planning</b><p class="line"><span class="notice"><svg><use href="#alert"/></svg> Missed today at 9:00 am</span></p><p>More than 30 minutes have passed. Run it now or skip today. Tomorrow’s run won’t change.</p></div>
+      <a class="action" href="#skip-missed">Skip</a><a class="action primary" href="#catch-up">Run now</a>
+     </div>
+     <div class="issue blocked">
+      <div><b>Morning planning</b><p><span class="notice"><svg><use href="#alert"/></svg> Couldn’t start at 9:00 am</span></p><p>Ollama · qwen3:4b is no longer installed. Choose another model for future runs. Today’s run won’t start automatically.</p></div>
+      <span class="link">Open chat</span><a class="action primary" href="#repair">Change model</a>
+     </div>
+     <details class="item regular" name="selection" open>
+      <summary class="columns"><svg><use href="#next"/></svg><b>Morning planning</b><span>Weekdays at 9:00 am</span><span>Today, 9:00 am</span></summary>
+      <div class="info">
+       <div class="bar">
+        <div>
+         <p class="text">Ask me which three tasks matter most today. After I reply, help me plan my morning.</p>
+         <div class="model"><svg><use href="#monitor"/></svg>Ollama · qwen3:4b <span>·</span> On this device</div>
+        </div>
+        <div class="line">
+         <a class="action" href="#edit">Edit</a>
+         <a class="action link" href="#run"><svg><use href="#play"/></svg>Run now</a>
+         <details class="menu">
+          <summary class="tool" title="More actions" aria-label="More actions for Morning planning"><svg><use href="#more"/></svg></summary>
+          <nav aria-label="Morning planning actions">
+           <a href="#skip"><svg><use href="#next"/></svg>Skip next run</a>
+           <a href="#pause"><svg><use href="#paused"/></svg>Pause</a><hr>
+           <a class="danger" href="#delete"><svg><use href="#bin"/></svg>Delete automation</a>
+          </nav>
+         </details>
+        </div>
+       </div>
+       <div class="history">
+        <h3>Recent runs</h3>
+        <div class="run"><svg><use href="#check"/></svg><time>Fri 1 Jan, 9:00 am</time>Completed<span class="link">Open chat <svg><use href="#next"/></svg></span></div>
+        <div class="run"><svg><use href="#check"/></svg><time>Thu 31 Dec, 9:00 am</time>Completed<span class="link">Open chat <svg><use href="#next"/></svg></span></div>
+        <div class="run muted"><svg style="color:inherit"><use href="#next"/></svg><time>Wed 30 Dec, 9:00 am</time>Skipped</div>
+       </div>
+      </div>
+     </details>
+     <details class="item" name="selection">
+      <summary class="columns"><svg><use href="#next"/></svg><b>Call the dentist</b><span>Once on 4 Jan</span><span>Today, 11:30 am</span></summary>
+      <div class="info"><p class="text">Remind me to call the dentist to move my appointment.</p><div class="model"><svg><use href="#monitor"/></svg>Ollama · qwen3:4b · On this device</div><p class="history muted">No runs yet. The first is today at 11:30 am.</p></div>
+     </details>
+     <details class="item" name="selection">
+      <summary class="columns"><svg><use href="#next"/></svg><b>French practice</b><span>Daily at 6:00 pm</span><span>Today, 6:00 pm</span></summary>
+      <div class="info"><p class="text">Give me one short French conversation to practise ordering food. Ask one question at a time.</p><div class="model"><svg><use href="#cloud"/></svg>GitHub Copilot · GPT-6 Sol · High · 272K · Online</div><div class="history"><h3>Recent runs</h3><div class="run"><svg><use href="#check"/></svg><time>Yesterday, 6:00 pm</time>Completed<span class="link">Open chat <svg><use href="#next"/></svg></span></div></div></div>
+     </details>
+     <details class="item" name="selection">
+      <summary class="columns"><svg><use href="#next"/></svg><b>Renew the library books</b><span>Once on 8 Jan</span><span>Fri 8 Jan, 1:00 pm</span></summary>
+      <div class="info"><p class="text">Remind me to renew my library books before the weekend.</p><div class="model"><svg><use href="#monitor"/></svg>Ollama · qwen3:4b · On this device</div><p class="history muted">No runs yet. The first is on Friday at 1:00 pm.</p></div>
+     </details>
+     <details class="item" name="selection">
+      <summary class="columns"><svg><use href="#next"/></svg><b>Evening reflection</b><span>Daily at 8:30 pm</span><span class="muted"><svg><use href="#paused"/></svg> Paused</span></summary>
+      <div class="info"><div class="bar"><div><p class="text">Ask me what went well today and what I’d like to change tomorrow.</p><div class="model"><svg><use href="#monitor"/></svg>Ollama · qwen3:4b · On this device</div></div><span class="action link"><svg><use href="#play"/></svg>Resume</span></div></div>
+     </details>
+    </div>
+   </section>
+  </div>
+  <div class="shade">
+   <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="heading">
+    <header class="bar">
+     <h2 id="heading">
+      <span class="sample new">New automation</span><span class="sample edit">Edit automation</span>
+      <span class="repair">Review model change</span>
+      <span class="sample run-now">Run now?</span><span class="sample pause">Pause automation?</span><span class="sample skip">Skip the next run?</span>
+      <span class="sample delete">Delete automation?</span><span class="sample catch-up">Start the missed run?</span><span class="sample skip-missed">Skip the missed run?</span>
+     </h2>
+     <a class="tool ordinary" aria-label="Close" href="#list"><svg><use href="#close"/></svg></a>
+     <a class="tool" aria-label="Close" href="#empty"><svg><use href="#close"/></svg></a>
+     <span class="repair"><a class="tool" aria-label="Close" href="#blocked"><svg><use href="#close"/></svg></a></span>
+     <span class="sample catch-up"><a class="tool" aria-label="Close" href="#missed"><svg><use href="#close"/></svg></a></span>
+     <span class="sample skip-missed"><a class="tool" aria-label="Close" href="#missed"><svg><use href="#close"/></svg></a></span>
+    </header>
+    <div class="body">
+      <section class="sample new draft-form">
+       <label>Name
+        <input aria-label="Name" required maxlength="120" pattern=".*\S.*" value="Afternoon check-in" placeholder="Name your automation">
+        <span class="error">Enter a name.</span>
+       </label>
+       <label>Prompt
+        <textarea aria-label="Prompt" required maxlength="4096" placeholder="What should Kora do?">Ask me what I’ve finished today and help me choose one thing to focus on next.</textarea>
+        <span class="error">Enter a prompt for the new chat.</span>
+       </label>
+       <p class="hint">Each run starts a new chat without earlier messages or attachments.</p>
+       <div class="group">
+        <span class="field">Schedule</span>
+        <div class="when">
+         <select aria-label="Schedule"><option value="delay">After a delay</option><option value="once">On a date</option><option value="daily">Daily</option><option value="weekdays">Weekdays</option></select>
+         <select class="delay" aria-label="Delay"><option value="short">15 minutes</option><option selected>30 minutes</option><option value="hour">1 hour</option></select>
+         <select class="date" aria-label="Date"><option value="past">Sun 3 Jan</option><option selected>Fri 8 Jan</option><option value="monday">Mon 11 Jan</option></select>
+         <select class="clock-fields" aria-label="Time"><option>9:00 am</option><option selected value="afternoon">3:00 pm</option><option value="evening">6:00 pm</option></select>
+         <select class="clock-fields" aria-label="Time zone"><option>Sydney</option><option value="melbourne">Melbourne</option></select>
+        </div>
+        <p class="error date-error">That date has passed. Choose a future date.</p>
+        <p class="next-run"><svg><use href="#clock"/></svg>Next run<span class="delay">if saved now</span></p>
+       </div>
+       <div class="group">
+        <span class="field">Model for future runs</span>
+        <div class="model-options">
+         <svg class="device"><use href="#monitor"/></svg><svg class="hosted"><use href="#cloud"/></svg>
+         <select class="provider" aria-label="Model"><option>Ollama · qwen3:4b</option><option value="online">GitHub Copilot · GPT-6 Sol</option></select>
+         <select class="hosted" aria-label="Effort"><option>Low</option><option>Medium</option><option selected>High</option></select>
+         <select class="hosted" aria-label="Context size"><option>272K</option><option value="large">922K</option></select>
+        </div>
+        <p class="price">922K costs 2× the input price and 1.5× the output price per token compared with 272K.</p>
+        <p class="hint device">Runs on this device, even when your PC is locked.</p>
+        <p class="hint hosted">Kora can send the prompt online to GitHub Copilot if allowed, even when your PC is locked.</p>
+       </div>
+      </section>
+      <section class="sample edit draft-form">
+       <label>Name
+        <input aria-label="Name" required maxlength="120" pattern=".*\S.*" value="Morning planning" placeholder="Name your automation">
+        <span class="error">Enter a name.</span>
+       </label>
+       <label>Prompt
+        <textarea aria-label="Prompt" required maxlength="4096" placeholder="What should Kora do?">Ask me which three tasks matter most today. After I reply, help me plan my morning.</textarea>
+        <span class="error">Enter a prompt for the new chat.</span>
+       </label>
+       <p class="hint">Each run starts a new chat without earlier messages or attachments.</p>
+       <div class="group">
+        <span class="field">Schedule</span>
+        <div class="when">
+         <select aria-label="Schedule"><option value="delay">After a delay</option><option value="once">On a date</option><option value="daily">Daily</option><option value="weekdays" selected>Weekdays</option></select>
+         <select class="delay" aria-label="Delay"><option value="short">15 minutes</option><option selected>30 minutes</option><option value="hour">1 hour</option></select>
+         <select class="date" aria-label="Date"><option value="past">Sun 3 Jan</option><option selected>Fri 8 Jan</option><option value="monday">Mon 11 Jan</option></select>
+         <select class="clock-fields" aria-label="Time"><option>9:00 am</option><option value="afternoon">3:00 pm</option><option value="evening">6:00 pm</option></select>
+         <select class="clock-fields" aria-label="Time zone"><option>Sydney</option><option value="melbourne">Melbourne</option></select>
+        </div>
+        <p class="error date-error">That date has passed. Choose a future date.</p>
+        <p class="next-run"><svg><use href="#clock"/></svg>Next run<span class="delay">if saved now</span></p>
+       </div>
+       <div class="group">
+        <span class="field">Model for future runs</span>
+        <div class="model-options">
+         <svg class="device"><use href="#monitor"/></svg><svg class="hosted"><use href="#cloud"/></svg>
+         <select class="provider" aria-label="Model"><option>Ollama · qwen3:4b</option><option value="online">GitHub Copilot · GPT-6 Sol</option></select>
+         <select class="hosted" aria-label="Effort"><option>Low</option><option>Medium</option><option selected>High</option></select>
+         <select class="hosted" aria-label="Context size"><option>272K</option><option value="large">922K</option></select>
+        </div>
+        <p class="price">922K costs 2× the input price and 1.5× the output price per token compared with 272K.</p>
+        <p class="hint device">Runs on this device, even when your PC is locked.</p>
+        <p class="hint hosted">Kora can send the prompt online to GitHub Copilot if allowed, even when your PC is locked.</p>
+       </div>
+      </section>
+     <div class="review">
+       <h3>Morning planning</h3>
+       <p class="text">Ask me which three tasks matter most today. After I reply, help me plan my morning.</p>
+       <dl>
+        <dt>Schedule</dt><dd>Monday to Friday at 9:00 am · Sydney</dd>
+        <dt>Next run</dt><dd><span class="ordinary">Mon 4 Jan 2027, 9:00 am</span><span class="sample catch-up">Tue 5 Jan 2027, 9:00 am</span><span class="sample skip-missed">Tue 5 Jan 2027, 9:00 am</span><span class="repair">Tue 5 Jan 2027, 9:00 am</span> local time</dd>
+        <dt>Model</dt><dd><span class="local"><svg><use href="#monitor"/></svg> Ollama · qwen3:4b · On this device</span><span class="repair"><svg><use href="#monitor"/></svg> Ollama · llama3.2:3b · On this device</span></dd>
+       </dl>
+      <div class="effect">
+       <p class="repair">Replace qwen3:4b for future runs only. Today’s run won’t restart. Each run starts a new chat on this device and can run while your PC is locked.</p>
+       <p class="sample run-now">Start a new chat now with this prompt. The schedule won’t change.</p>
+       <p class="sample skip">Skip only today’s 9:00 am run. The next run will be tomorrow at 9:00 am.</p>
+       <p class="sample pause">No new runs will start until you resume. Existing chats will continue.</p>
+       <p class="sample delete">This removes the saved prompt and schedule. Existing chats won’t stop or be deleted.</p>
+       <p class="sample catch-up">Start today’s missed 9:00 am run in a new chat now. Tomorrow’s run won’t change.</p>
+       <p class="sample skip-missed">Skip only today’s missed 9:00 am run.</p>
+      </div>
+     </div>
+    </div>
+    <footer class="line">
+     <span class="sample new save-note">Saving won’t run the prompt now.</span>
+     <span class="sample edit save-note">Only future runs change. Nothing runs now.</span>
+     <a class="action ordinary" href="#list">Cancel</a>
+     <a class="action" href="#empty">Cancel</a>
+     <span class="sample catch-up"><a class="action" href="#missed">Cancel</a></span>
+     <span class="sample skip-missed"><a class="action" href="#missed">Cancel</a></span>
+     <span class="repair"><a class="action" href="#blocked">Cancel</a></span>
+     <button class="action primary confirm" type="button" disabled title="Design example only">
+      <span class="sample new">Save automation</span><span class="sample edit">Save changes</span>
+      <span class="repair">Change model</span><span class="sample run-now">Run now</span><span class="sample pause">Pause</span>
+      <span class="sample delete">Delete automation</span><span class="sample skip">Skip</span><span class="sample catch-up">Run now</span><span class="sample skip-missed">Skip</span>
+     </button>
+    </footer>
+   </section>
+  </div>
+ </div>
+ <div class="foot"><span>Sample · Mon 4 Jan 2027, 8:40 am · Sydney</span><span>Example times and models · Nothing is saved or run</span></div>
+</main>
+</body>
+</html>

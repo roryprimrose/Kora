@@ -3,7 +3,7 @@
 Open the HTML files locally in a browser at **100% zoom**. Keep each file
 beside its styles. Start with the [workbench](workbench.html#chat),
 [conversations](conversations.html#chat), [prompt controls](composer.html),
-[Chat tools](chat-tools.html),
+[Chat tools](chat-tools.html), [automations](automations.html),
 [document panel](documents.html) or [ambient interface](ambient-ui.html).
 The examples use sample content.
 They show design intent, not which features are available in the app.
@@ -152,6 +152,29 @@ tree icons change the layout.
   [small sizes](../Branding/Kora.Mark.SmallSizes.svg) and
   [animated mark](../Branding/Kora.Mark.Animated.svg).
 
+## Automations
+
+Open the [schedule](automations.html#list) or choose the clock in the
+[workbench](workbench.html#chat). Expand one row at a time. **Morning
+planning** is the interactive example; the other rows illustrate different
+schedules, providers and a paused state. The examples use local Sydney time.
+
+| Open | What to inspect |
+| --- | --- |
+| [Schedule and run history](automations.html#list) | Compare the schedule with the next run. Expand **Morning planning** for its prompt, model and recent runs. Only runs with a retained conversation show **Open chat**. |
+| [New automation](automations.html#new) | Change the name and prompt. Choose a delay, date, daily or weekday schedule. Check the next run in place before **Save automation**. Clear a required field or pick **On a date** → **Sun 3 Jan** to see inline validation. |
+| [Edit](automations.html#edit) | Start from the saved weekday schedule. Pick **GitHub Copilot** to show effort and context options, then **922K** for the price difference. The destination and consequences appear in the editor. **Save changes** affects future runs only. |
+| [Run now](automations.html#run) · [Skip next run](automations.html#skip) · [Pause](automations.html#pause) · [Delete](automations.html#delete) | **Run now** is beside **Edit**. Open **…** for less frequent actions. Review the affected run or schedule before confirming. |
+| [Missed run](automations.html#missed) | Compare [Run now](automations.html#catch-up) with [Skip](automations.html#skip-missed) for one missed occurrence. |
+| [Unavailable model](automations.html#blocked) | [Review a sample replacement](automations.html#repair) for future runs, without retrying the blocked one. |
+| [Empty](automations.html#empty) | Open the [first automation](automations.html#first) or cancel back to the empty list. |
+
+This is a layout study, not a scheduler. Add and Edit have separate sample
+drafts. Reload to reset them. Dates, times, zones and models are presets
+relative to the sample clock, not live availability or scheduling limits.
+Search, **Open chat**, **Resume**, Save and final confirmation controls are
+illustrations. Nothing is sent or saved.
+
 ## Design pass by review group
 
 The groups below map user tasks, not implementation classes. A standalone
@@ -166,7 +189,7 @@ and [user guides](../../docs/readme.md) describe the underlying tasks.
 | 2. Customizations | [Instructions](workbench.html#instructions), [locations](workbench.html#locations), [knowledge sources](workbench.html#sources), [selected skill](documents.html) | Discover and filter components; inspect, create, edit, compare, save, recover, rename and remove; instruction scope and use; built-in, owned and shared skills; agent profiles, runs and results; observation workflows; prompt parameters; MCP server access, capability selection, tool use and result follow-up; knowledge copy, limits, inspection, linking and answers. |
 | 3. Settings, models and voice | [Appearance](workbench.html#settings), [presence](ambient-ui.html), model menu in [Chat](workbench.html#chat) | Startup and appearance controls, Speech & audio, Responses, Sessions (including app-wide retention), Logging, Calls, Models, Readiness and Maintenance. Include device choice, speech downloads, listening consent, account and model availability, settings search, proposals, validation, caption placement, call privacy and recovery. |
 | 4. Permissions, reviews and evidence | [Logs](workbench.html#logs), [Audit](workbench.html#audit) | Session permissions, grants, scope, history and removal; waiting questions and native approvals; file, clipboard, screen and browser reviews; model handoff; exact request evidence, linked events, gaps, custom dates, empty and failed reads, copies and problem reports. |
-| 5. Other workbench and desktop surfaces | [Ambient desktop](ambient-ui.html) | Automations list, scheduling, review, history and deletion; Help; tray; setup, owner conflicts and recovery; release and installer review; restart, exit and countdown. |
+| 5. Other workbench and desktop surfaces | [Automations](automations.html), [ambient desktop](ambient-ui.html) | Review the schedule and overlays above. Remaining examples include resuming, clock changes and model availability checks; Help; tray; setup, owner conflicts and recovery; release and installer review; restart, exit and countdown. |
 
 Do not treat optional, legacy or proposed surfaces as permission to reintroduce
 retired functionality.

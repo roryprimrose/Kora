@@ -239,7 +239,12 @@ public sealed partial class SessionsConversationTests
                 var confirmation = model.ConfirmStopAndDeleteAsync();
                 confirmation.IsCompleted.Should().BeFalse();
                 await accepted.Task;
-                if (change is "cancel") { model.CancelStopAndDeleteReview(); }
+                if (change is "cancel")
+                {
+                    model.CancelStopAndDeleteReview();
+                    model.StopAndDeleteStatus.Should().Be(
+                        "Deletion cancelled. Kora is still stopping the running work, but won't delete the conversation.");
+                }
                 if (change is "expiry") { f.Time.Now = f.Time.Now.AddMinutes(2); }
                 if (change is "rename")
                 {
@@ -267,7 +272,8 @@ public sealed partial class SessionsConversationTests
                     model.StopAndDeleteStatus.Should().Contain("The previously reviewed work has physically stopped. This fresh review permits only logical deletion; it will not stop another request.");
                     await model.ConfirmStopAndDeleteAsync();
                     model.StopAndDeleteStatus.Should().BeEmpty("a completed stop and delete is routine");
-                    model.ComposerBody.Should().BeEmpty();
+                    AssertBlankReplacement(model, target.Authority.SessionId);
+                    (await f.Store.ReadHistoryAsync(target.Authority.SessionId, null, 50, f.Token)).Disposed.Should().BeTrue();
                 }
             }
             finally

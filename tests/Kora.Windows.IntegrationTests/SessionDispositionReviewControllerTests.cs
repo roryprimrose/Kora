@@ -210,7 +210,18 @@ public sealed class SessionDispositionReviewControllerTests
                     controller.CaptureRetentionApplyConfirmation(command with { Confirm = true }).Should().BeNull();
                 });
                 if (closeOwner) { return; }
-                model.Status.Should().BeEmpty();
+                model.Status.Should().Be(effect == SessionRetentionApplyEffect.Delete
+                    ? "Kora started a new conversation." : string.Empty);
+                if (effect == SessionRetentionApplyEffect.Delete)
+                {
+                    (await storage.Store.ReadHistoryAsync(id, null, 25, storage.Token)).Disposed.Should().BeTrue();
+                    var replacement = model.SelectedSessionRecord!;
+                    replacement.Should().NotBeNull();
+                    replacement.Authority.SessionId.Should().NotBe(id);
+                    replacement.Authority.IsActive.Should().BeTrue();
+                    replacement.Metadata!.NameSource.Should().Be(SessionNameSource.AutomaticPlaceholder);
+                    model.ConversationMessages.Should().BeEmpty();
+                }
                 var after = await storage.Store.ReadRetentionAsync(id, storage.Token);
                 after.ArchiveDue.Should().Be(before.LastMeaningfulActivity.AddDays(1));
                 after.DeleteDue.Should().Be(before.LastMeaningfulActivity.AddDays(3));
@@ -226,7 +237,6 @@ public sealed class SessionDispositionReviewControllerTests
                     audit.Parameters.AddWithValue("$voice", (int)SecurityAuditInitiator.VoiceCommand);
                     audit.ExecuteScalar().Should().Be(2L);
                 }
-                model.Status.Should().BeEmpty();
                 window.Close();
             }
             finally

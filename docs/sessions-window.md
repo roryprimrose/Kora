@@ -228,9 +228,12 @@ Choose **Delete** to delete it, or **Cancel** or **Escape** to keep the
 conversation and its unsent message.
 
 When you delete the last Active conversation, Kora opens a blank session and
-adds it to the list. Done sessions don't count as Active. If Kora couldn't check
-for other Active sessions, or isn't sure the new session was started, check the
-list, then choose **New session** if there isn't one.
+adds it to the list. This also applies after a confirmed stop and delete or a
+retention review that deletes the conversation. If the request came from voice,
+Kora shows a notice that it started a new conversation. Done sessions don't
+count as Active. If Kora couldn't check for other Active sessions, or isn't sure
+the new session was started, check the list, then choose **New session** if
+there isn't one.
 
 #### What deleting a session removes and keeps
 

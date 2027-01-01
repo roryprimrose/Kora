@@ -283,6 +283,7 @@ public sealed partial class SessionsConversationTests
             model.SessionFilter = Kora.Core.Storage.SessionListFilter.All;
             var window = new ChatTestWindow(model);
             window.Show();
+            WorkSessionAuthorization? replacement = null;
             try
             {
                 await model.RefreshAsync();
@@ -335,6 +336,11 @@ public sealed partial class SessionsConversationTests
                 await Click("ChatDeleteSession");
                 await Click("ConfirmSessionDelete");
                 (await f.Store.ReadHistoryAsync(session, null, 25, f.Token)).Disposed.Should().BeTrue(model.Status);
+                if (deleteActive)
+                {
+                    AssertBlankReplacement(model, session);
+                    replacement = model.SelectedSessionRecord!.Authority;
+                }
                 (await f.Tasks.ReadTaskAsync(request.TaskId, f.Token))!.State.Should().Be(HostTaskState.Unknown);
                 f.Count("scoped_grants").Should().Be(0);
                 adapter.Calls.Should().Be(0);
@@ -342,7 +348,9 @@ public sealed partial class SessionsConversationTests
             finally { window.Close(); model.Close(); }
             f.Reopen();
             await f.Store.InitializeAsync(f.Token);
-            (await f.Store.ReadSessionsAsync(null, 25, f.Token)).Records.Should().BeEmpty();
+            var remaining = (await f.Store.ReadSessionsAsync(null, 25, f.Token)).Records;
+            if (deleteActive) { remaining.Should().ContainSingle().Which.Should().Be(replacement); }
+            else { remaining.Should().BeEmpty(); }
             (await new HostTaskCoordinator(f.Tasks).RecoverAsync(100, f.Token)).Should().BeEmpty();
             (await f.Tasks.ReadTaskAsync(request.TaskId, f.Token))!.State.Should().Be(HostTaskState.Unknown);
             f.Count("conversation_messages").Should().Be(0);

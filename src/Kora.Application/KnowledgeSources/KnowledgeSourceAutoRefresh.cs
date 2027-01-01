@@ -73,8 +73,9 @@ internal sealed partial class KnowledgeSourceAutoRefresh : IAsyncDisposable
         var token = lifetime.Token;
         try
         {
-            while (await signal.Reader.WaitToReadAsync(token).ConfigureAwait(false))
+            while (true)
             {
+                _ = await signal.Reader.ReadAsync(token).ConfigureAwait(false);
                 while (signal.Reader.TryRead(out _)) { }
                 var through = await WaitForQuietAsync(token).ConfigureAwait(false);
                 if (captureAdmission() is not { } current) { continue; }
@@ -226,7 +227,6 @@ internal sealed partial class KnowledgeSourceAutoRefresh : IAsyncDisposable
     {
         manager.Ownership.InventoryChanged -= OnInventoryChanged;
         await lifetime.CancelAsync().ConfigureAwait(false);
-        signal.Writer.TryComplete();
         #pragma warning disable VSTHRD003 // The owned worker starts on the thread pool and never joins the caller.
         try { await worker.ConfigureAwait(false); }
         #pragma warning restore VSTHRD003

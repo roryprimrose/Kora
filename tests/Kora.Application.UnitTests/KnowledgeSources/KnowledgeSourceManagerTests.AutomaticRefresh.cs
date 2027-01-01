@@ -164,17 +164,20 @@ public sealed partial class KnowledgeSourceManagerTests
         internal List<KnowledgeSourceScope> Scopes { get; } = [];
         internal int Disposals { get; private set; }
         internal Action<int>? OnWatch { get; init; }
+        internal Action<int>? OnDispose { get; init; }
+        internal Exception? WatchFailure { get; set; }
 
         public IDisposable Watch(KnowledgeSourceMetadata source, Action<KnowledgeSourceDirectoryChange> changed,
             CancellationToken cancellationToken)
         {
             Scopes.Add(source.Scope);
-            this.changed = changed;
             OnWatch?.Invoke(Scopes.Count);
-            return new Registration(() => Disposals++);
+            if (WatchFailure is { } failure) { throw failure; }
+            this.changed = changed;
+            return new Registration(() => { Disposals++; OnDispose?.Invoke(Disposals); });
         }
 
-        internal void Raise() => changed?.Invoke(KnowledgeSourceDirectoryChange.Contents);
+        internal void Raise(KnowledgeSourceDirectoryChange kind = KnowledgeSourceDirectoryChange.Contents) => changed?.Invoke(kind);
 
         private sealed class Registration(Action dispose) : IDisposable
         {

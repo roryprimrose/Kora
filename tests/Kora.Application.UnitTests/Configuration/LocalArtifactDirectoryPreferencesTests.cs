@@ -224,6 +224,59 @@ public sealed class LocalArtifactDirectoryPreferencesTests
     }
 
     [Fact]
+    public void Location_checks_explain_each_problem_and_full_lists_refuse_more_paths()
+    {
+        var root = Path.GetFullPath("location-checks");
+        var probe = new TestLocationProbe(root);
+        var store = new Store();
+        var service = new ArtifactDirectoryConfigurationService(new LocalArtifactDirectoryPreferences(store, probe.Defaults), new Audit(), probe);
+        var token = TestContext.Current.CancellationToken;
+        const ArtifactSourceKind kind = ArtifactSourceKind.Skill;
+        FluentActions.Invoking(() => new ArtifactDirectoryConfigurationService(new LocalArtifactDirectoryPreferences(new Store(), probe.Defaults), new Audit())
+            .ReadLocations(kind, token)).Should().Throw<ArtifactLocationException>().WithMessage("*can't check locations*");
+        var missing = Path.Combine(root, "missing");
+        probe.Errors[missing] = new DirectoryNotFoundException();
+        FluentActions.Invoking(() => service.ValidateLocation(kind, missing, token))
+            .Should().Throw<ArtifactLocationException>().WithMessage("*Enter the path of an existing folder*");
+        FluentActions.Invoking(() => service.ValidateLocation(kind, Path.Combine(root, new string('a', 1100)), token))
+            .Should().Throw<ArtifactLocationException>().WithMessage("*up to 1,024 characters*");
+        FluentActions.Invoking(() => service.ValidateLocation(kind, "relative", token))
+            .Should().Throw<ArtifactLocationException>().WithMessage("*local folder*");
+        var observed = store.Markers;
+        service.ValidateLocation(kind, probe.Defaults.SkillDirectories[1], token);
+        store.Markers.Should().NotBe(observed, "a checked default is remembered only as warning evidence");
+
+        var blocked = Path.Combine(root, "blocked");
+        service.Add(kind, blocked);
+        probe.Errors[blocked] = new ArtifactLocationException("Kora can't use this location.");
+        service.ReadLocations(kind, token).Single(item => string.Equals(item.Path, blocked, StringComparison.Ordinal)).Problem
+            .Should().Be("Kora can’t load items from this folder. Kora can't use this location.");
+        var crowded = Path.Combine(root, "crowded.json");
+        service.Add(ArtifactSourceKind.McpServerConfiguration, crowded);
+        probe.Contents[crowded] = "{\"servers\":{" + string.Join(',', Enumerable.Range(0, 129).Select(index => $"\"s{index}\":{{\"command\":\"s.exe\"}}")) + "}}";
+        service.ReadLocations(ArtifactSourceKind.McpServerConfiguration, token).Single(item => string.Equals(item.Path, crowded, StringComparison.Ordinal)).Problem
+            .Should().Contain("more than 128 servers");
+
+        void Fill(ArtifactSourceKind target, string extension)
+        {
+            for (var index = 0; ; index++)
+            {
+                if (index > ArtifactDirectorySettings.MaximumConfiguredDirectoriesPerKind)
+                { throw new InvalidOperationException("The list never became full."); }
+                try { service.Add(target, Path.Combine(root, $"{target}{index}{extension}")); }
+                catch (ArtifactLocationException exception) when (exception.Message.StartsWith("The list is full", StringComparison.Ordinal)) { return; }
+            }
+        }
+        Fill(ArtifactSourceKind.McpServerConfiguration, ".json");
+        service.Load().McpConfigurationFiles.Should().HaveCount(ArtifactDirectorySettings.MaximumPathsPerKind);
+        foreach (var path in probe.Defaults.SkillDirectories.Skip(1)) { service.Remove(kind, path); }
+        Fill(kind, "");
+        service.Load().SkillDirectories.Should().HaveCount(ArtifactDirectorySettings.MaximumConfiguredDirectoriesPerKind);
+        FluentActions.Invoking(() => service.RestoreDefaults(kind))
+            .Should().Throw<ArtifactLocationException>().WithMessage("There isn't room*");
+    }
+
+    [Fact]
     public void Malformed_default_history_does_not_rewrite_registrations_or_invent_an_observation()
     {
         var probe = new TestLocationProbe(Path.GetFullPath("marker-root"));

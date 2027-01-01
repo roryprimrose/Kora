@@ -323,7 +323,7 @@ public sealed partial class MainViewModel
         new(ResponseActionKind.OpenSettings, "Open readiness settings", "settings.readiness");
 
     public SettingsFeedbackActions OllamaReadinessFeedback => new([OpenReadinessSettings],
-        () => !disposed && CanRevealPrivatePresentation);
+        () => !disposed && CanRevealPrivatePresentation && IsHostInputEligible);
 
     public SettingsFeedbackActions? ProviderSelectedServiceStatusFeedback
     {

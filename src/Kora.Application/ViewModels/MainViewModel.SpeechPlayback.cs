@@ -13,7 +13,8 @@ public sealed partial class MainViewModel
 
     public void RefreshSpeechPlaybackFrame()
     {
-        if (disposed || !CanRevealPrivatePresentation)
+        // Speech stops on a Windows lock even though presented windows stay.
+        if (disposed || !CanRevealPrivatePresentation || !IsHostInputEligible)
         {
             RetireSpeechCaption();
             SetSpeechPlaybackFrame(SpeechPlaybackFrame.Inactive);

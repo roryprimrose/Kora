@@ -1132,6 +1132,27 @@ public sealed partial class MainViewModelTests
     }
 
     [Fact]
+    public async Task Unlock_keeps_a_newer_message_that_replaced_the_listening_paused_notice()
+    {
+        var fixture = CreateVoicePrivacyFixture();
+        fixture.Session.IsUnlocked = false;
+        await fixture.ViewModel.InitializeAsync();
+        fixture.ViewModel.ResponseTitle.Should().Be("Listening is paused.");
+        fixture.ViewModel.CloseForObservedPrivacyEvent("Synthetic microphone loss", hidePresentation: false);
+        await fixture.ViewModel.PrivacyClosureTask;
+        fixture.ViewModel.ResponseTitle.Should().Be("Voice recovery is required.");
+        var unlocked = fixture.PrivacyObservation.Current with { SessionState = WindowsSessionState.Unlocked };
+        fixture.Session.IsUnlocked = true;
+        fixture.PrivacyObservation.Current = unlocked;
+
+        fixture.PrivacyObservation.Publish(new WindowsPrivacyChangedEventArgs(
+            unlocked with { SessionState = WindowsSessionState.Locked }, unlocked, WindowsPrivacyChangeReason.Session));
+        await fixture.ViewModel.VoiceUnlockRecoveryTask;
+
+        fixture.ViewModel.ResponseTitle.Should().Be("Voice recovery is required.");
+    }
+
+    [Fact]
     public async Task Explicit_recovery_clears_session_status_without_opening_capture()
     {
         var fixture = CreateVoicePrivacyFixture();

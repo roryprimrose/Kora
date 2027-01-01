@@ -372,6 +372,56 @@ public sealed partial class InstructionEditorTests
         files.Writes.Should().Be(0);
     }
 
+    [Fact]
+    public async Task Passive_inventory_refresh_needs_a_host_request_and_the_presented_editor()
+    {
+        await using var f = new Fixture();
+        var files = new CustomizationFiles();
+        var use = new ArtifactUsePreferences(new LocalSharedSkillPreferencesTests.Store());
+        var service = new CustomizationManagementService(files, f.Admission, use, f.Catalogue, f.Audit);
+        var token = TestContext.Current.CancellationToken;
+        using (Kora.Core.Diagnostics.HostActivity.BeginRoot(Kora.Core.Hosting.HostRequest.Create(Kora.Core.Hosting.RequestOrigin.HostSystem),
+            Kora.Core.Diagnostics.HostActivityLayer.Application, Kora.Core.Diagnostics.HostOperation.Request))
+        {
+            (await service.ListObserved(static () => true, token)).Should().Equal(files.Source);
+            var presented = true;
+            Func<Task> hidden = () => service.ListObserved(() => presented, token);
+            presented = false;
+            await hidden.Should().ThrowAsync<InvalidOperationException>();
+        }
+        foreach (var origin in new[] { Kora.Core.Hosting.RequestOrigin.LocalUi, Kora.Core.Hosting.RequestOrigin.HostSystem })
+        {
+            var request = origin == Kora.Core.Hosting.RequestOrigin.LocalUi
+                ? Kora.Core.Hosting.HostRequest.Create(origin)
+                : new Kora.Core.Hosting.HostRequest(new(Guid.NewGuid()), new(Guid.NewGuid()), new(Guid.NewGuid()), origin, new(Guid.NewGuid()));
+            using var root = Kora.Core.Diagnostics.HostActivity.BeginRoot(request,
+                Kora.Core.Diagnostics.HostActivityLayer.Application, Kora.Core.Diagnostics.HostOperation.Request);
+            Func<Task> user = () => service.ListObserved(static () => true, token);
+            await user.Should().ThrowAsync<InvalidOperationException>().WithMessage("*host-owned request*");
+        }
+        var bare = new CustomizationManagementService(new BareStore(), f.Admission, use, f.Catalogue, f.Audit);
+        Func<Task> destinations = () => bare.ListInstructionDestinations(f.Eligible, token);
+        await destinations.Should().ThrowAsync<InvalidOperationException>().WithMessage("Choosing a User instruction folder is unavailable*");
+        files.Writes.Should().Be(0);
+    }
+
+    private sealed class BareStore : ICustomizationStore
+    {
+        public Task<InstructionOriginalRegistration> PrepareInstructionRegistration(CustomizationSource source, CancellationToken token) => throw new NotSupportedException();
+        public Task RegisterInstruction(InstructionOriginalRegistration proposal, Func<bool> eligible, CancellationToken token) => throw new NotSupportedException();
+        public void WithdrawInstruction(CustomizationSource source) => throw new NotSupportedException();
+        public bool IsInstructionRegistered(CustomizationSource source) => false;
+        public Task<IReadOnlyList<CustomizationSource>> List(CancellationToken token) => Task.FromResult<IReadOnlyList<CustomizationSource>>([]);
+        public Task<CustomizationSource> Create(CustomizationKind kind, CustomizationScope scope, string name, CancellationToken token) => throw new NotSupportedException();
+        public Task<CustomizationSnapshot> Read(CustomizationSource source, CancellationToken token) => throw new NotSupportedException();
+        public Task<CustomizationSnapshot> Save(CustomizationSource source, CustomizationSnapshot? expected,
+            IReadOnlyList<CustomizationFile> files, Func<bool> eligible,
+            Func<Func<CustomizationSnapshot>, Task<CustomizationSnapshot>> commit, CancellationToken token,
+            CustomizationSnapshot? copiedFrom = null) => throw new NotSupportedException();
+        public Task<CustomizationSnapshot> ReadRecovery(CustomizationSource source, CancellationToken token) => throw new NotSupportedException();
+        public Task Delete(CustomizationSnapshot reviewed, Func<bool> eligible, Func<Action, Task> commit, CancellationToken token) => throw new NotSupportedException();
+    }
+
     private sealed class CustomizationFiles : ICustomizationStore, IUserInstructionCreation
     {
         internal readonly CustomizationSource Source;

@@ -921,17 +921,22 @@ public sealed partial class MainViewModelTests
         f.HostStore.Records.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task ComposerActivityOpeningCannotAcquirePrivateAccessAfterCapture()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ComposerActivityOpeningCannotAcquirePrivateAccessAfterCapture(bool locked)
     {
         var f = await Fixture.CreateInitializedAsync();
         f.CallState.SetState(CallState.Active);
         await f.Dispatcher.LastInvocation;
         var calls = 0;
         f.ViewModel.WorkspaceSurfaceRequested += _ => { calls++; return Task.CompletedTask; };
-        f.Session.IsUnlocked = false;
+        var owner = false;
+        if (locked) { f.Session.IsUnlocked = false; }
+        else { f.ViewModel.BindCallOwnershipGate(() => owner); }
         var send = f.ViewModel.CaptureComposerCommand("open activity history", static () => true, dictated: false);
         f.Session.IsUnlocked = true;
+        owner = true;
         await send();
         calls.Should().Be(0);
         f.HostStore.Records.Should().BeEmpty();
@@ -998,7 +1003,11 @@ public sealed partial class MainViewModelTests
         f.CallState.SetState(CallState.Active);
         await f.Dispatcher.LastInvocation;
         f.PrivacyObservation.Current = f.PrivacyObservation.Current with { SessionState = state };
-        f.ViewModel.CanRevealPrivatePresentation.Should().BeFalse();
+        var calls = 0;
+        f.ViewModel.WorkspaceSurfaceRequested += _ => { calls++; return Task.CompletedTask; };
+        await f.RunAsync("open activity history");
+        calls.Should().Be(0, "presented windows stay across a lock, but opening Activity history waits for an unlocked session");
+        f.ViewModel.ResponseBody.Should().Be(f.ViewModel.ActivityHistoryAccessFailure());
         f.ViewModel.ActivityHistoryAccessFailure().Should().Contain(guidance).And.Contain("workbench").And.NotContain("call");
     }
 

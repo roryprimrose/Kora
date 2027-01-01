@@ -58,6 +58,7 @@ public sealed partial class MainViewModelTests
     [Theory]
     [InlineData("unbound")]
     [InlineData("private")]
+    [InlineData("privacy")]
     [InlineData("disposed")]
     [InlineData("rebound")]
     public async Task SubmittedActivityUnavailableNeverClaimsIdleOrReusesAnOldOwner(string fault)
@@ -68,6 +69,7 @@ public sealed partial class MainViewModelTests
         f.ViewModel.SubmittedWorkActivityStatus.Should().Contain("Submitted activity observed");
         if (fault is "unbound") { await conversation.DisposeAsync(); }
         if (fault is "private") { f.Session.IsUnlocked = false; }
+        if (fault is "privacy") { f.ViewModel.BindCallOwnershipGate(static () => false); }
         if (fault is "disposed") { f.ViewModel.Dispose(); }
         if (fault is "rebound")
         {
@@ -82,6 +84,7 @@ public sealed partial class MainViewModelTests
 
     [Theory]
     [InlineData("privacy")]
+    [InlineData("lock")]
     [InlineData("binding")]
     [InlineData("disposed")]
     [InlineData("topology")]
@@ -93,6 +96,7 @@ public sealed partial class MainViewModelTests
         var clock = new SubmittedActivityClock(() =>
         {
             if (change is "privacy") { f.ViewModel.BindCallOwnershipGate(static () => false); }
+            if (change is "lock") { f.Session.IsUnlocked = false; }
             if (change is "topology")
             {
                 f.PrivacyObservation.Current = f.PrivacyObservation.Current with { TopologyRevision = 100 };

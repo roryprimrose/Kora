@@ -168,7 +168,7 @@ list. See [Browse by type and source](customizations.md#browse-by-type-and-sourc
 
 ## Find in the displayed owned buffer
 
-Press Ctrl+F to open the Find bar at the top right of the text. **Find** selects
+To find text, press Ctrl+F to open the Find bar at the top right of the text. **Find** selects
 the first match and **Next** and **Previous** (or F3 and Shift+F3) move between
 matches. Find matches exact text, including capital letters, on one line.
 Escape closes the bar and clears the match. A result is cleared when the text changes or you

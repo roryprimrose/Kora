@@ -280,6 +280,38 @@ public sealed partial class MainViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Location_overlay_rejects_incomplete_changes_and_instances_without_location_management()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var root = Path.GetFullPath("locations");
+        var fixture = new Fixture(enableArtifactConfiguration: true, locationProbe: new Configuration.TestLocationProbe(root));
+        var original = Path.Combine(root, "original");
+        var path = Path.Combine(root, "path");
+        var changes = Enum.GetValues<ArtifactLocationChange>().Append((ArtifactLocationChange)99);
+        var valid = new HashSet<(ArtifactLocationChange, bool, bool)>
+        {
+            (ArtifactLocationChange.Add, false, true), (ArtifactLocationChange.Replace, true, true),
+            (ArtifactLocationChange.Remove, true, false), (ArtifactLocationChange.RestoreDefaults, false, false),
+        };
+        foreach (var change in changes)
+        {
+            foreach (var hasOriginal in new[] { false, true })
+            {
+                foreach (var hasPath in new[] { false, true })
+                {
+                    if (valid.Contains((change, hasOriginal, hasPath))) { continue; }
+                    Func<Task> act = () => fixture.ViewModel.ChangeArtifactLocationAsync(ArtifactSourceKind.Skill, change,
+                        hasOriginal ? original : null, hasPath ? path : null, () => true, token);
+                    await act.Should().ThrowAsync<ArtifactLocationException>().WithMessage("Select a current location*");
+                }
+            }
+        }
+        fixture.ArtifactPreferences.Settings.Should().BeSameAs(ArtifactDirectorySettings.Empty);
+        Func<Task> read = () => new Fixture().ViewModel.ReadArtifactLocationsAsync(ArtifactSourceKind.Skill, token);
+        await read.Should().ThrowAsync<ArtifactLocationException>().WithMessage("*can't manage locations*");
+    }
+
+    [Fact]
     public async Task Artifact_locations_are_added_changed_and_removed_with_the_windows_folder_picker()
     {
         var fixture = new Fixture(enableArtifactConfiguration: true);

@@ -12,7 +12,6 @@ internal sealed partial class SessionInteractionView
 
     private void BindContextActions()
     {
-        BindRequestChoices();
         NativeSessionGesture.Bind(ChooseTaskOutput, () =>
         {
             var current = CaptureChatSource();
@@ -248,7 +247,6 @@ internal sealed partial class SessionInteractionView
             TaskOutputOptions.IsVisible = false;
             observedModel?.CancelTaskOutputReview();
         }
-        CloseProfileChoice();
         CloseInstruction();
         CloseChatMemory();
         CloseSourceReview();

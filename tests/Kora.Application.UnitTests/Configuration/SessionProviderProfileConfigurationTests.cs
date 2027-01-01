@@ -556,6 +556,23 @@ public sealed partial class SessionProviderProfileConfigurationTests
         internal sealed class SessionStore(Fixture owner) : AudioControlTestStore, ISessionProviderProfileStore
         {
             internal List<ProviderProfileChangeKind> Kinds { get; } = [];
+            internal List<SessionProviderProfileUpdate> Recoveries { get; } = [];
+            public ValueTask<SessionProviderProfile> RecoverProviderProfileAsync(HostRequest request, SessionProviderProfile expected,
+                SessionProviderProfileUpdate update, Func<bool> admitted, CancellationToken token)
+            {
+                token.ThrowIfCancellationRequested();
+                if (!admitted() || !expected.RequiresFreshPick || !owner.Snapshot.RequiresFreshPick || update.Baseline is not null
+                    || expected.Session != owner.Snapshot.Session || expected.Revision != owner.Snapshot.Revision)
+                { throw new InvalidOperationException(); }
+                Recoveries.Add(update);
+                owner.Snapshot = owner.Snapshot with
+                {
+                    Revision = owner.Snapshot.Revision + 1, Desired = update.Desired, HostedProcessing = update.HostedProcessing,
+                    Held = false, RequiresFreshPick = false,
+                };
+                Tasks.Add(Tasks.Last(record => record.Request.TaskId == request.TaskId).Next(HostTaskState.Succeeded));
+                return ValueTask.FromResult(owner.Snapshot);
+            }
             public ValueTask<SessionProviderProfile> CommitProviderProfile(HostRequest request, SessionProviderProfile expected,
                 SessionProviderProfileUpdate update, Func<bool> admitted, SessionProviderProfile? source,
                 ProviderProfileChangeKind kind, CancellationToken token)

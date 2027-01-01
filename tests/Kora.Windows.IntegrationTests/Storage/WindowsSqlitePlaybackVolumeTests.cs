@@ -30,6 +30,10 @@ public sealed class WindowsSqlitePlaybackVolumeTests
         using var fixture = new InteractionStorageFixture();
         await fixture.Tasks.InitializeAsync(fixture.Token);
         await fixture.Store.InitializeAsync(fixture.Token);
+        // An upgraded store holds no reusable control area, so the audio session is created after the migration.
+        fixture.StageLegacy(2);
+        fixture.Reopen();
+        await fixture.Store.InitializeAsync(fixture.Token);
         var sink = new WindowsSqliteEvidenceSink(fixture.Paths);
         sink.Initialize();
         var observed = new Observed();
@@ -47,7 +51,6 @@ public sealed class WindowsSqlitePlaybackVolumeTests
         volume.Get().AllowsSpeech.Should().BeFalse();
         var request = observed.Audits.Last().Diagnostic.Host!;
         var before = await fixture.Store.ReadMetadataAsync(request.SessionId, fixture.Token);
-        fixture.StageLegacy(2);
         fixture.Reopen();
         await fixture.Store.InitializeAsync(fixture.Token);
         await Apply("1");

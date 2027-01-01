@@ -22,6 +22,39 @@ public sealed partial class WindowsOllamaToolTransportTests
     private const string Final = """{"model":"deterministic-fake:one","message":{"role":"assistant","content":"Genuine answer"},"done":true,"done_reason":"stop"}""";
     private const string Call = """{"model":"deterministic-fake:one","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"application.get_version","arguments":{}}}]},"done":true}""";
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Metadata_timing_excludes_process_checks_and_the_chat_exchange(bool available)
+    {
+        await using var fixture = new Fixture();
+        using var root = fixture.Root();
+        using var timings = new ModelDispatchMeasurements();
+        fixture.OnProcess = () => fixture.Time.Elapsed += TimeSpan.FromMilliseconds(13);
+        fixture.Metadata = (message, _) =>
+        {
+            fixture.Time.Elapsed += TimeSpan.FromMilliseconds(5);
+            if (!available) { return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound) { RequestMessage = message }); }
+            return Task.FromResult(Json(message, message.RequestUri!.AbsolutePath is "/api/version"
+                ? """{"version":"fake-runtime"}"""
+                : JsonSerializer.Serialize(new { models = new[] { new { name = Model, digest = Digest } } })));
+        };
+        fixture.Chat = (message, _) =>
+        {
+            fixture.Time.Elapsed += TimeSpan.FromMilliseconds(97);
+            return Task.FromResult(Json(message, Final));
+        };
+
+        var reply = await fixture.Transport.CompleteAsync(fixture.Request(), Token);
+
+        reply.Outcome.Should().Be(available ? ModelTurnOutcome.Succeeded : ModelTurnOutcome.Unavailable);
+        fixture.Bodies.Should().HaveCount(available ? 1 : 0);
+        var samples = timings.Read(fixture.RequestIdentity);
+        samples.Should().HaveCount(available ? 2 : 1);
+        samples.Should().OnlyContain(item => item.Stage == "OllamaMetadataRead" && item.Duration == 5
+            && item.Outcome == (available ? "Completed" : "Failed"));
+    }
+
     private static void AssertSystemInstruction(JsonElement body, string policy)
     {
         var first = body.GetProperty("messages")[0];
@@ -196,6 +229,7 @@ public sealed partial class WindowsOllamaToolTransportTests
         internal readonly List<byte[]> Bodies = [];
         internal bool MissingBinding;
         internal bool ProcessCurrent = true;
+        internal Action? OnProcess;
         internal bool Admitted = true;
         internal bool Expired;
         internal int Observations;
@@ -228,7 +262,7 @@ public sealed partial class WindowsOllamaToolTransportTests
                     : JsonSerializer.Serialize(new { models = new[] { new { name = BoundModel, digest = Digest } } }));
             });
             Transport = new(new HttpClient(HttpHandler), request => MissingBinding ? null : Binding(),
-                (_, token) => { token.ThrowIfCancellationRequested(); Observations++; return Task.FromResult(ProcessCurrent); },
+                (_, token) => { token.ThrowIfCancellationRequested(); Observations++; OnProcess?.Invoke(); return Task.FromResult(ProcessCurrent); },
                 Time, NullLogger<WindowsOllamaToolTransport>.Instance, usePolicy);
         }
         internal WindowsOllamaToolEndpointBinding Binding() => new(Provenance, Profile, BoundModel, Digest, "fake-runtime",
@@ -255,6 +289,9 @@ public sealed partial class WindowsOllamaToolTransportTests
     }
     private sealed class Clock : TimeProvider
     {
+        internal TimeSpan Elapsed;
+        public override long GetTimestamp() => Elapsed.Ticks;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
         internal DateTimeOffset Now = new(2026, 10, 19, 20, 30, 0, TimeSpan.Zero);
         public override DateTimeOffset GetUtcNow() => Now;
     }

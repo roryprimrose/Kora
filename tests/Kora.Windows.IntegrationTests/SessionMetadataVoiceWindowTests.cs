@@ -6,6 +6,7 @@ public sealed class SessionMetadataVoiceWindowTests
     [Theory]
     [InlineData("native")]
     [InlineData("confirm")]
+    [InlineData("delivery")]
     [InlineData("cancel")]
     [InlineData("generic")]
     [InlineData("unavailable")]

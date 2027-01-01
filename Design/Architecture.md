@@ -403,6 +403,54 @@ status; file trace navigation keeps DailyLog selected and reports the activity
 graph unavailable. User-modifiable file correlation never establishes identity,
 intent, permission, an audit commit, execution outcome or a complete history.
 
+### Model dispatch timings
+
+The local [dispatch meter](../src/Kora.Core/Diagnostics/ModelDispatchTiming.cs)
+(`Kora.ModelDispatch` v1.0.0, histogram `kora.model.dispatch.duration`, ms)
+records monotonic elapsed time only with a listener and a current host activity.
+A local `MeterListener` can enable `ModelDispatchTiming.Instrument` and capture
+the existing host activity at measurement time, including linked startup
+callbacks. Keep handlers nonblocking. There is no new per-check log, storage
+write or exporter. The only tags are [stage](../src/Kora.Core/Diagnostics/ModelDispatchStage.cs)
+and `outcome`: `Completed` for a completed operation or passed check;
+an incomplete exit is `Cancelled` if its token was cancelled, otherwise `Failed`.
+A completed permission read or audit write does **not** imply authorization.
+
+- `OllamaProcessProof` covers one full listener/process/image verification,
+  including the proofs nested in model discovery, resolution and transport.
+  `OllamaMetadataRead` starts **after** its process check and ends at the
+  bounded version or model-list response read. It excludes parsing and chat.
+- `CopilotSdkStartupInclusive` covers client construction through authentication,
+  model discovery, session setup, context confirmation and startup drain.
+  `CopilotStartupCheckInclusive` covers each linked authority callback around
+  a startup catalogue read, not the GET itself. Both include nested work.
+- `CopilotHostPolicy` times the adapter's host revalidation; `CopilotSource`
+  times its separate source callback, including any internal checks.
+  `CopilotPermissionRead` times startup and transmission permission reads.
+  `CopilotAuditWrite` times requested, automatic-approval and terminal
+  transmission writes. Checks can repeat after startup and on continuations.
+- `CopilotSdkSendToHandlerEntry` starts immediately before the first SDK
+  prompt send and stops at the first POST handler entry, not a startup GET.
+  `CopilotHandlerEntryToReview` runs from that entry through preparation
+  and pre-review checks, stopping **before** final transmission review.
+  The handler consumes the marker once. Both intervals are emitted together
+  only when the callback reaches review under the original live host request.
+  `Completed` means the boundary was reached, not that review passed.
+  Neither interval measures review-to-HTTP dispatch or time on the wire.
+
+The [opt-in Debug listener](../src/Kora/ModelDispatchTimingCapture.cs)
+subscribes only to the exact instrument. It groups bounded volatile samples by
+weakly keyed host request reference, so linked callbacks share an ephemeral
+ordinal without exposing activity tags or identifiers. It keeps the first
+1,024 samples and marks rejection or overflow. Formatting happens only on
+[debugger demand](../CONTRIBUTING.md#inspect-model-dispatch-timings-in-debug).
+It creates no activity, log, setting, exporter or additional model request.
+
+Do not add inclusive stages to their components or sum concurrent callbacks.
+Aggregate histograms alone cannot reconstruct a turn, isolate network time,
+or establish when bytes left the process. These measurements are not audit
+evidence, a speedup claim or a replacement for any admission check.
+
 ## Independent Management and Concurrent Sessions
 
 The work manager stays responsive independently of the task runtime's event loop, tool calls, and approval waits.

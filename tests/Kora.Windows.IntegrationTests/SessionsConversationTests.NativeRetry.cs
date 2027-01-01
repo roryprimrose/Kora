@@ -1039,7 +1039,7 @@ public sealed partial class SessionsConversationTests
                 rows.Where(block => block.Name is "MessageOutcome").Should().ContainSingle().Which.Text.Should()
                     .Be("The request timed out.");
                 rows.Select(block => block.Text).Should().NotContain("DeadlineExceeded").And.NotContain("ProviderOutcome")
-                    .And.Contain(ConversationResponse.OnDeviceAnswerNotice);
+                    .And.NotContain(ConversationResponse.OnDeviceAnswerNotice);
                 original.Reason.Should().Be(ModelTurnReason.DeadlineExceeded);
                 (await f.Store.ReadAttemptSettlementAsync(original.Request.SessionId, original.Request.RequestId, f.Token))
                     .Should().NotBeNull();

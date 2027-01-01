@@ -383,6 +383,48 @@ public sealed partial class ModelTurnHostTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task HostedHistoryIsFixedWhenPreparedSoALaterRowWrittenBeforeTheSendIsNeverIncluded(bool claude)
+    {
+        // A held message prepares before it waits, so a retry appended while it waits must not reach its provider.
+        using var f = new Fixture();
+        var earlier = Earlier(f);
+        var hosted = earlier.Execution! with { Selection = earlier.Execution.Selection with { Provider = ModelProviderIdentity.Copilot } };
+        earlier = earlier with { Execution = hosted, AssistantResponse = new(hosted, "prepared earlier answer") };
+        f.HistoryMessages[earlier.Request.RequestId] = earlier;
+        f.AfterRetain = () => f.Retained = f.Retained! with { Sequence = 2 };
+        f.HostedHistoryPage = (_, cursor, limit) =>
+        {
+            var messages = f.HistoryMessages.Values.Append(f.Retained!).OrderBy(item => item.Sequence).ToArray();
+            return new(f.Session, messages.Sum(item => item.Revision), messages.Max(item => item.Sequence),
+                [.. messages.Where(item => item.Sequence > (cursor?.After ?? 0)).Take(limit)], null);
+        };
+        void AppendLaterRetry()
+        {
+            var later = Earlier(f, 3);
+            var provenance = later.Execution! with { Selection = later.Execution.Selection with { Provider = ModelProviderIdentity.Copilot } };
+            f.HistoryMessages[later.Request.RequestId] = later with
+            { Body = "physically later retry question", Execution = provenance, AssistantResponse = new(provenance, "physically later retry answer") };
+        }
+        var copilot = new HostedRuntime { BeforeTransmission = AppendLaterRetry };
+        var anthropic = new ClaudeRuntime { BeforeAdmit = AppendLaterRetry };
+        var reviews = new HostedTransmissionReviewService(f, f.Time);
+        var host = claude ? f.ClaudeProfiles(anthropic, reviews) : f.CopilotProfiles(copilot, reviews);
+        f.ProviderPreferences.Mode = ModelProviderMode.LocalOnly;
+        f.HostedProcessing = Kora.Core.Storage.SessionHostedProcessingAuthorization.AllowEligibleHistory;
+        await using var service = f.ConversationService(host, execution: host);
+
+        var receipt = await service.SubmitAsync(new(f.Session, null), "held question", () => true, Token);
+
+        receipt.Message.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        f.HistoryMessages.Should().HaveCount(2, "the later row existed before the physical send");
+        var sent = System.Text.Encoding.UTF8.GetString(claude ? anthropic.Context!.Serialize() : copilot.ContextBytes!);
+        sent.Should().Contain("prepared earlier answer");
+        sent.Should().NotContain("physically later retry");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task HostedHistorySourceRevocationBeforePhysicalSendProducesNoAnswerOrTransmission(bool claude)
     {
         using var f = new Fixture();

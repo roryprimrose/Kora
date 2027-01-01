@@ -18,12 +18,16 @@ namespace Kora.Windows.IntegrationTests;
 
 public sealed partial class SessionAttachmentWindowTests
 {
-    [Fact]
-    public async Task ComposerUsesTheSameReviewedCopyForInspectionAndExplicitQuestions()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ComposerUsesTheSameReviewedCopyForInspectionAndExplicitQuestions(bool changeSelection)
     {
         await HeadlessSession.RunAsync(async () =>
         {
             using var storage = new InteractionStorageFixture();
+            var checkpoint = new InspectionCheckpoint();
+            storage.Reopen(checkpoint);
             await storage.InitializeAsync();
             await WindowsSqliteConversationTests.FinishInitial(storage);
             using var native = new NativeUxFixtureSession(Path.GetFullPath("."), silentCaption: true);
@@ -43,7 +47,7 @@ public sealed partial class SessionAttachmentWindowTests
             controller.BindWorkbench(responses.PrepareWorkbenchOwner);
             var conversation = new SessionConversationService(storage.Store, storage.Store, sessions, access,
                 new UnavailableModelAdmission(), storage.Time, NullLogger<SessionConversationService>.Instance);
-            using var workspace = new SessionsWindowController(native.Main, sessions, native.Evidence, access,
+            await using var workspace = new SessionsWindowController(native.Main, sessions, native.Evidence, access,
                 NullLogger<SessionsViewModel>.Instance, attachments: controller, conversation: conversation);
             workspace.CreateInteraction = (model, owner) => responses.PrepareSessions(model, owner);
             workspace.Bind();
@@ -52,36 +56,110 @@ public sealed partial class SessionAttachmentWindowTests
             var chat = shell.SessionView;
             var model = (SessionsViewModel)chat.DataContext!;
             model.SelectedSessionRecord!.Authority.SessionId.Should().Be(storage.Request.SessionId);
-            model.ComposerBody = "a different unsent message";
+            var toggle = chat.FindControl<ToggleButton>("AttachmentButton")!;
+            var attach = chat.FindControl<Button>("AttachFile")!;
+            var answer = chat.FindControl<Button>("AnswerAttachment")!;
+            var inspect = chat.FindControl<Button>("InspectAttachment")!;
+            var browse = chat.FindControl<Button>("BrowseAttachments")!;
+            var separator = chat.FindControl<Separator>("AttachmentSeparator")!;
+            chat.BindAttachmentCatalogue(() => throw new InvalidOperationException("The catalogue must not open."));
 
-            async Task<LocalFilePreviewView> Choose(string name)
+            async Task OpenMenu()
             {
-                chat.FindControl<ToggleButton>("AttachmentButton")!.IsChecked = true;
+                toggle.IsChecked = true;
                 Dispatcher.UIThread.RunJobs();
-                var button = chat.FindControl<Button>(name)!;
-                button.IsEffectivelyEnabled.Should().BeTrue(name);
+                await chat.Operation;
+                toggle.IsChecked.Should().BeTrue();
+                browse.IsVisible.Should().BeTrue();
+            }
+
+            async Task<LocalFilePreviewView> Choose(Button button)
+            {
+                button.IsVisible.Should().BeTrue($"{button.Name} should be offered");
+                button.IsEffectivelyEnabled.Should().BeTrue($"{button.Name} should be available");
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 await chat.Operation;
-                controller.View.Should().NotBeNull($"{name}: {model.Status} {model.ConversationStatus}");
+                controller.View.Should().NotBeNull($"{button.Name}: {model.Status} {model.ConversationStatus}");
                 return controller.View!;
             }
 
-            var review = await Choose("AttachFile");
+            static Task PressReview(LocalFilePreviewView view, string caption)
+            {
+                view.UpdateLayout();
+                var button = view.GetVisualDescendants().OfType<Button>().Single(item =>
+                    string.Equals(item.Content as string, caption, StringComparison.Ordinal));
+                return ((AsyncCommand)button.Command!).ExecuteAsync();
+            }
+
+            await OpenMenu();
+            answer.IsVisible.Should().BeFalse();
+            inspect.IsVisible.Should().BeFalse();
+            separator.IsVisible.Should().BeTrue();
+            inspect.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            controller.View.Should().BeNull();
+            toggle.IsChecked.Should().BeTrue();
+            var review = await Choose(attach);
             capture.Reads.Should().Be(0);
             storage.Count("session_file").Should().Be(0);
-            var confirm = review.GetVisualDescendants().OfType<Button>().Single(button =>
-                string.Equals(button.Content as string, "Confirm: capture and retain this exact file for this Session", StringComparison.Ordinal));
-            await ((AsyncCommand)confirm.Command!).ExecuteAsync();
+            await PressReview(review, "Confirm: capture and retain this exact file for this Session");
             var copy = await files.Read(storage.Request.SessionId, storage.Token);
             copy.Should().NotBeNull();
             review.ClearAndClose();
             Dispatcher.UIThread.RunJobs();
-            var inspect = await Choose("InspectAttachment");
-            inspect.GetVisualDescendants().OfType<Button>().Should().Contain(button =>
+            if (changeSelection)
+            {
+                checkpoint.MetadataRead = () => throw new IOException("Metadata unavailable.");
+                await OpenMenu();
+                inspect.IsVisible.Should().BeFalse();
+                answer.IsVisible.Should().BeFalse();
+                chat.FindControl<TextBlock>("AttachmentMenuStatus")!.Text.Should().Contain("couldn't check");
+                toggle.IsChecked = false;
+
+                var reading = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                using var release = new ManualResetEventSlim();
+                checkpoint.MetadataRead = () =>
+                {
+                    reading.TrySetResult();
+                    release.Wait(TimeSpan.FromSeconds(30), storage.Token).Should().BeTrue();
+                };
+                toggle.IsChecked = true;
+                Dispatcher.UIThread.RunJobs();
+                var pending = chat.Operation;
+                try
+                {
+                    await reading.Task.WaitAsync(TimeSpan.FromSeconds(30), storage.Token);
+                    await model.SelectAsync(null);
+                    toggle.IsChecked.Should().BeFalse();
+                }
+                finally { release.Set(); }
+                await pending;
+                await OpenMenu();
+                attach.IsVisible.Should().BeFalse();
+                inspect.IsVisible.Should().BeFalse();
+                answer.IsVisible.Should().BeFalse();
+                separator.IsVisible.Should().BeFalse();
+                browse.IsFocused.Should().BeTrue();
+                controller.View.Should().BeNull();
+                return;
+            }
+
+            model.ComposerBody = "a different unsent message";
+            access.CanControl = false;
+            await OpenMenu();
+            answer.IsVisible.Should().BeFalse();
+            inspect.IsVisible.Should().BeTrue();
+            inspect.IsFocused.Should().BeTrue();
+            toggle.IsChecked = false;
+            access.CanControl = true;
+            await OpenMenu();
+            answer.IsVisible.Should().BeTrue();
+            var inspection = await Choose(inspect);
+            inspection.GetVisualDescendants().OfType<Button>().Should().Contain(button =>
                 string.Equals(button.Content as string, "Review Remove attachment and Kora copies", StringComparison.Ordinal));
-            inspect.ClearAndClose();
+            inspection.ClearAndClose();
             Dispatcher.UIThread.RunJobs();
-            var ask = await Choose("AnswerAttachment");
+            await OpenMenu();
+            var ask = await Choose(answer);
             ask.GetVisualDescendants().OfType<TextBox>().Single(box =>
                 box.PlaceholderText?.StartsWith("Question about", StringComparison.Ordinal) == true).Text.Should().BeNullOrEmpty();
             ask.GetVisualDescendants().OfType<Button>().Single(button =>
@@ -91,6 +169,15 @@ public sealed partial class SessionAttachmentWindowTests
             storage.Count("conversation_messages").Should().Be(0);
             (await files.Read(storage.Request.SessionId, storage.Token))!.File.Reference.Should().Be(copy!.File.Reference);
             model.ComposerBody.Should().Be("a different unsent message");
+            await OpenMenu();
+            var removal = await Choose(inspect);
+            await PressReview(removal, "Review Remove attachment and Kora copies");
+            await PressReview(removal, "Confirm: Remove attachment and Kora copies");
+            await OpenMenu();
+            attach.IsVisible.Should().BeTrue();
+            inspect.IsVisible.Should().BeFalse();
+            answer.IsVisible.Should().BeFalse();
+            capture.Reads.Should().Be(1);
         });
     }
 

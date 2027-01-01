@@ -8,6 +8,9 @@ public sealed partial class WindowsSqliteHostInteractionStore
 {
     private bool ConversationPeersCurrent(SqliteConnection connection, Kora.Core.Conversation.ConversationMessage current, bool dispatch)
     {
+        var binding = ReadRecoveryBinding(connection, current.Request.RequestId);
+        if (binding is { Peers.IsEmpty: false })
+        { return IndependentMessageCurrent(connection, current, binding); }
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT task_id FROM host_tasks WHERE session_id=$session AND task_id<>$task AND state IN (0,1,7);";
         command.Parameters.AddWithValue("$session", Id(current.Request.SessionId));
@@ -17,16 +20,15 @@ public sealed partial class WindowsSqliteHostInteractionStore
         var dispatched = current.Execution is null ? 0 : 1;
         while (reader.Read())
         {
-            if (++count > SessionQueueLimits.MaximumPendingPerSession) { return false; }
             var taskId = new HostId<TaskIdentity>(Guid.Parse(reader.GetString(0)));
             var task = ReadTask(connection, taskId)!;
             if (!ConversationTaskBlocks(connection, task)) { continue; }
-            if (task.State == HostTaskState.Unknown && current.Request.Origin == RequestOrigin.LocalUi
-                && current.Revision is 1 or 2 && current.OriginalTextSource is null)
-            { return IndependentMessageAllowed(connection, current.Request, current.Body); }
+            if (++count > SessionQueueLimits.MaximumPendingPerSession) { return false; }
+            if (task.State == HostTaskState.Unknown) { return false; }
             var message = ReadConversationMessage(connection, task.Request.RequestId);
             if (!CurrentConversationTask(connection, task, message, current.Generation)
-                || dispatch && (task.State == HostTaskState.DispatchRecorded || message!.Sequence < current.Sequence))
+                || dispatch && (task.State == HostTaskState.DispatchRecorded || message!.Sequence < current.Sequence
+                    || ReadRetryLink(connection, task.Request)?.PreservesTail == true))
             { return false; }
             if (task.State == HostTaskState.DispatchRecorded && ++dispatched > 1) { return false; }
         }
@@ -41,7 +43,8 @@ public sealed partial class WindowsSqliteHostInteractionStore
         && message.Revision == task.Revision.Value && message.ExpectedTaskState == task.State;
 
     private void RequirePendingConversationPredecessors(SqliteConnection connection, HostRequest request,
-        HostRevision generation, IReadOnlyList<HostRequest> predecessors, IReadOnlySet<HostRequest>? retiring = null)
+        HostRevision generation, IReadOnlyList<HostRequest> predecessors, IReadOnlySet<HostRequest>? retiring = null,
+        bool priorityDispatch = false)
     {
         if (predecessors.Count > SessionQueueLimits.MaximumPendingPerSession
             || predecessors.Distinct().Count() != predecessors.Count
@@ -57,13 +60,16 @@ public sealed partial class WindowsSqliteHostInteractionStore
         {
             var taskId = new HostId<TaskIdentity>(Guid.Parse(reader.GetString(0)));
             var task = ReadTask(connection, taskId)!;
+            // The guarded recheck runs after inserting the priority attempt's own intent.
+            // It is the subject of the check, not another waiting predecessor.
+            if (priorityDispatch && task.Request == request) { continue; }
             if (!ConversationTaskBlocks(connection, task, retiring)) { continue; }
             var message = ReadConversationMessage(connection, task.Request.RequestId);
             if (!predecessors.Contains(task.Request) || !CurrentConversationTask(connection, task, message, generation))
             { throw new InvalidOperationException("Other live or Unknown work cannot become pending conversation authority."); }
             if (task.State == HostTaskState.IntentRecorded) { pending++; }
         }
-        if (pending >= SessionQueueLimits.MaximumPendingPerSession)
+        if (!priorityDispatch && pending >= SessionQueueLimits.MaximumPendingPerSession)
         { throw new InvalidOperationException("The pending conversation queue is full. Remove or defer work; nothing was evicted."); }
     }
 }

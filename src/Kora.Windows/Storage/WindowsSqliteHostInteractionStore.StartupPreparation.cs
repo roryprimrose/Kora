@@ -19,7 +19,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
         typeof(OperationGrant), typeof(SessionHistoryEvent), typeof(SessionHistoryPersistence.Source),
         typeof(SessionQueueEntry), typeof(SessionQueueOrder), typeof(MemoryData), typeof(AttachmentData),
         typeof(SavedConversationDraft), typeof(ConversationMessage), typeof(ConversationRetryLink),
-        typeof(ConversationAttemptSettlement), typeof(SessionPermissionAdmission), typeof(AnswerReview),
+        typeof(ConversationAttemptSettlement), typeof(RecoveryBinding), typeof(SessionPermissionAdmission), typeof(AnswerReview),
         typeof(SessionModelUsage), typeof(SessionKnowledgeSourceBinding), typeof(KoraConversationEntry),
         typeof(FileAccessRule), typeof(HostRequest),
     ]);

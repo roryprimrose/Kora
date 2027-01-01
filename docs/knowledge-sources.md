@@ -1,10 +1,11 @@
 # Knowledge sources
 
-Keep a private copy of a small folder of text files, then search it or ask questions about it. Open **Customizations** from the left rail and choose **Knowledge sources**,
-the last type in the list under **Prompts**.
-Managing and searching sources doesn't need voice, AI or a network connection.
-The optional Markdown search by meaning below uses a separately selected AI model on this PC.
-Adding a folder doesn't give AI access to it; AI only uses a source when you ask a question about it.
+Kora searches a private copy of a small folder of text files, not the original files. While the source is on, Kora [updates the copy when the folder changes](#keep-a-source-up-to-date).
+
+Open **Customizations** from the left rail and choose **Knowledge sources**, below **Prompts**.
+You can manage sources and search by words without voice, AI or a network connection.
+Adding a folder doesn't give AI access. Use the separate controls below to review excerpts for an answer or let a model on this PC [search Markdown by meaning](#optional-markdown-search-by-meaning).
+An ordinary AI reply in Chat doesn't search these folders. You can't use these saved copies with an online AI service through Kora.
 
 The knowledge sources manager fills the Customizations page while that type is selected. A knowledge source command opens the same page.
 All your sources appear under **User**, wherever their folders are. Search the list by name, folder or status.
@@ -54,7 +55,7 @@ Choose a file to see its text. To search, enter words in the search box and choo
 Search matches words, not meaning, and shows the file and line for each match, up to 8 matches. Choose **Show match** to see a match highlighted in the saved copy. Files with the same name in different subfolders are shown separately.
 Kora only searches the source you opened, never other sources.
 
-You're seeing the last successfully checked files. If the folder has changed or can't be reached, Kora won't open the source until it can update it. Closing the page or a privacy change clears what's shown.
+You're seeing the last successfully checked copy, not a live view of the files. If the folder has changed or can't be reached, Kora won't open the source until it can update it. If the update fails, follow the message beside the source, then choose **Refresh selected source**. Closing the page or a privacy change clears what's shown.
 
 ## One reviewed local answer
 

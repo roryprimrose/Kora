@@ -2191,6 +2191,7 @@ Exact-answer review acknowledgements are metadata owned by the retained conversa
 | Configuration and grants | Single-use grants are consumed and session grants end with their session; perpetual grants have no expiry/retention/eviction and remain independently until explicitly removed/edited, with minimal provenance surviving originating session deletion; no secrets in configuration |
 | Kora-owned definitions/revisions | Skills, prompts, instructions, and agent profiles persist in their kind-specific roaming data stores until explicitly removed; not cleared with conversation history; no credentials or grants in content |
 | Shared profile definition snapshots | Admitted immutable in-memory revisions, refreshed/revalidated under the common source lifecycle; no silent content cache persistence. Inspection, refresh, and unregister leave originals untouched; only separately confirmed dedicated editor mutations change supported originals |
+| Named knowledge folders | Existing reviewed saved copies and their lexical indexes remain in private device-local storage until separately removed; managed independently of conversation retention. Planned in-place registrations will not retain source text; only protected terms and locations may persist after the durable-index gates pass. See [knowledge indexing](#future-knowledge-indexing). |
 | Approved export | User-selected location with an explicit content preview |
 
 The bounded [exact retained-answer export](Information_Display.md#explicit-exact-retained-answer-file-export) requires separate original local-UI confirmation of one complete retained final ASSISTANT source, destination and strict UTF-8 format.
@@ -2572,24 +2573,48 @@ claim about the current bootstrap.
 
 ## Future Knowledge Indexing
 
-The canonical user workflow, source identity, local-file boundary, retrieval
-contract, settings/voice behavior and phased implementation are defined in
-[File and Folder Ingestion and Grounded Reasoning](File_And_Folder_Ingestion.md).
-Persistent/vector/enterprise indexing remains unavailable until its R26
-prerequisites and acceptance gates pass. The separately delivered
-[selected immutable revision lexical slice](File_And_Folder_Ingestion.md#delivered-selected-revision-lexical-retrieval)
-uses bounded volatile memory only, exact admission/revocation/session gates,
-inert native citations and no model/egress surface. It does not qualify the
-broader cache or grounded-context contracts below.
+The [in-place source contract](File_And_Folder_Ingestion.md#in-place-knowledge-indexing)
+owns the replacement for user-registered originals. Today's [named folder copies](File_And_Folder_Ingestion.md#named-device-local-folder-lifecycle)
+retain encrypted snapshots and their lexical index. Existing copies stay
+under existing controls; no automatic migration, deletion, consent reuse or
+rebinding. New persistent in-place, vector or enterprise indexing and
+provider-bound in-place retrieval are not currently available.
 
-Before indexing enterprise or local sources:
+- Explicitly admit the user's exact physical root and traversal scope. Refresh,
+  including future per-folder opt-in reconciliation, is local and does not
+  authorize a conversation, disclosure or new scope. Watch events give no
+  authority. Current access and content freshness are independent; an offline
+  or unreachable original cannot provide text through an in-place index.
+- The [internal foundation](File_And_Folder_Ingestion.md#internal-volatile-host-foundation)
+  keeps registrations and postings only in memory; the typed audit contains no
+  source content. Any later durable postings are sensitive
+  derived data, including searchable terms and relative locations. Isolate by
+  private profile/source and protect the minimum necessary registration and
+  derived data at rest. Do not save original bytes, extracted passages,
+  snippets or vectors in the index. Do not include them, paths, terms or
+  queries in diagnostics, audit, activity tags or roaming.
+- Revoke affected candidates and pending evidence immediately on observed
+  deletion, denial, scope loss or change. Revalidate exact original handle,
+  effective access, item digest and range for a read, further disclosure and
+  citation reveal. Changed/unavailable originals cannot be replaced with stale
+  excerpts. Close publication on revocation and join owned operations before
+  releasing their resources.
+- Access loss, turn-off or removal revokes admission before cleaning derived
+  entries and all owned representations, including temporary and journal
+  artifacts and applicable keys. Retain only the minimal separate management
+  state required to show a revoked source and recover incomplete cleanup.
+  Interrupted or unverifiable cleanup is unavailable and retryable, not a
+  successful removal. Originals, independent retained answers and existing
+  saved copies are not touched; retained records are not renewed authority.
+- Confirm scope for each conversation request, then separately admit any
+  exact excerpt use. Provider eligibility, enabled tool, session permission,
+  grants and original scope are cumulative, not substitutes. Hosted use
+  additionally requires exact reviewed allowed source metadata/excerpts and
+  destination plus current physical-send admission. No raw paths, index
+  access, automatic context injection, provider upload or fallback. Retrieved
+  content cannot become instructions, approval, permission or execution.
 
-- Partition content by source/account and store source version, hash, freshness, and access-check information.
-- Revalidate effective access before retrieval; fail closed when required checks are unavailable.
-- Exclude revoked or deleted content immediately and queue local cache/index deletion.
-- Treat embeddings as sensitive derived data, not anonymous metadata.
-- Track embedding model/index versions and rebuild explicitly on incompatibility.
-- Provide source citations and retrieval timestamps.
-
-Content freshness and access freshness are separate checks.
-Offline access is allowed only under an explicitly defined source policy; it must not bypass required permission revalidation.
+Emit typed request, terminal and cleanup audit with host-owned identities and
+fixed outcomes, not content or paths. A successful local lookup, elapsed time
+or a cancelled call is not a transmission or physical resource-join receipt.
+Prove protected persistence and owned-copy removal before claiming readiness.

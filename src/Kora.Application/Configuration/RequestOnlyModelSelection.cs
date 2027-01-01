@@ -35,6 +35,6 @@ public static class RequestOnlyModelSelection
         var matches = name is null ? options : ProviderSpokenNames.MatchOptions(name, options);
         if (matches.Count == 1) { return matches[0]; }
         throw new InvalidOperationException("Choose the " + kind + " explicitly: " + string.Join(", ", options.Select(option => option.Label))
-            + ". Use 'with <effort> effort and <size> context' before 'for this request only', or use the existing This request only controls. Nothing was sent.");
+            + ". Use 'with <effort> effort and <size> context' before 'for this request only'. Nothing was sent.");
     }
 }

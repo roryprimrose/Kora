@@ -22,12 +22,12 @@ To open an individual control, follow a setting name such as [Microphone](settin
 **Knowledge source limits:** in **Customizations > Knowledge sources**, select one source and use **Show limits**, **Lower limits** or **Reset limits** to set how many files and bytes its next refresh can copy. See [the controls and commands](knowledge-sources.md#lower-the-next-capture-limits-for-one-source). The new limits apply only when you next refresh that source, and only to that source.
 
 **AI answers come from the on-device model or an online service you sign in to.**
-On-device answers are labelled "Answered by the on-device model; check important
-facts." Online models are available after you sign in under [Accounts](#accounts).
+Choose **Full answer** to see whether a reply came from the on-device model.
+Online models are available after you sign in under [Accounts](#accounts).
 A saved preference is not proof that its model or service can run.
 
 Every build offers the same features. On-device answers use the installed,
-running Ollama model you choose in Settings and are labelled for you to check;
+running Ollama model you choose in Settings.
 Kora downloads nothing and starts no runtime. Listening for "Kora" needs its
 speech data downloaded and checked, and your permission to listen; Kora checks
 the data again each time it starts. Wake accuracy isn't measured, and wake
@@ -681,8 +681,7 @@ The model-location controls set where Kora is allowed to use AI:
   model. If the chosen model isn't installed, on-device answers are
   unavailable until you choose an installed one; Kora never picks another
   model or service for you. No model has passed Kora's answer-quality checks,
-  so every on-device answer is labelled
-  "Answered by the on-device model; check important facts."
+  so check important facts before relying on an answer.
 - [Allow online models](setting:settings.models.hosted-enabled) under **All chats** is off by default. This switch affects all chats. Sign in to Copilot or Claude under
   [Accounts](#accounts); Kora then sends their requests automatically and
   records each send. Enabling this permission neither signs in nor sends data,
@@ -792,9 +791,9 @@ Saving a Claude profile doesn't send anything. Settings-routed Claude answers ar
 
 ### Exact session provider overrides
 
-In **Sessions**, open the conversation and its [model picker](sessions-window.md#choose-this-sessions-model). **Use current new-chat settings** applies the current defaults to this chat once. Later changes in Settings don't affect this chat. Choosing a model in Chat doesn't change the default.
+In **Sessions**, open the conversation and choose a model in its [model picker](sessions-window.md#choose-this-sessions-model). This saves the choice for this chat without changing the default. Later changes in Settings don't affect this chat.
 
-To use another conversation's model and options, choose **Copy from another chat...**. For a single request, choose [For this message only...](sessions-window.md#choose-a-model-for-one-unsent-message) instead.
+Use [session commands](commands.md#inspect-or-change-an-exact-session-provider-profile) to apply the current new-chat settings once or copy another chat's model overrides. To keep the chat's usual model, [choose a model for one message](sessions-window.md#choose-a-model-for-one-unsent-message).
 
 A provider can remain selected even when unavailable. Model changes require a current list, available for Copilot and Claude only after signing in under [Accounts](#accounts). Changing the provider alone uses that provider's starting choices for this chat. If the account, available models or chat changes during review, Kora refuses the change rather than choosing a replacement.
 

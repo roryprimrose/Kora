@@ -100,11 +100,18 @@
           MinHeight="32" MaxHeight="160" TextWrapping="Wrap" IsEnabled="{Binding CanCompose}"
           PlaceholderText="Type your message (up to 4,096 characters)"
           AutomationProperties.Name="Shared exact-session memory draft, not question input or approval" />
-      <ToggleButton x:Name="PreviewMarkdown" Content="Preview" IsEnabled="{Binding CanCompose}"
+      <ToggleButton x:Name="PreviewMarkdown" Content="Preview" IsEnabled="{Binding HasEditableMessageText}"
           ToolTip.Tip="Preview Markdown as you type" AutomationProperties.Name="Preview Markdown as you type" />
-      <ScrollViewer MaxHeight="120" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding #PreviewMarkdown.IsChecked}">
-        <local:ChatMarkdownBlock x:Name="DraftPreview" Kind="Preview" IsVisible="{Binding #PreviewMarkdown.IsChecked}"
-            Markdown="{Binding ComposerBody}" AutomationProperties.Name="Markdown preview" />
+      <ScrollViewer MaxHeight="120" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding #DraftPreview.IsVisible}">
+        <local:ChatMarkdownBlock x:Name="DraftPreview" Kind="Preview"
+            Markdown="{Binding ComposerBody}" AutomationProperties.Name="Markdown preview">
+          <local:ChatMarkdownBlock.IsVisible>
+            <MultiBinding Converter="{x:Static BoolConverters.And}">
+              <Binding Path="#PreviewMarkdown.IsChecked" />
+              <Binding Path="HasEditableMessageText" />
+            </MultiBinding>
+          </local:ChatMarkdownBlock.IsVisible>
+        </local:ChatMarkdownBlock>
       </ScrollViewer>
       <controls:NamedTextBlock x:Name="DraftSizeFeedback" Text="{Binding ComposerDraftSizeFeedback}" TextWrapping="Wrap"
           AutomationProperties.Name="Current editable shared conversation draft size and shape" />

@@ -403,8 +403,8 @@ Broader natural-language multi-action examples remain proposed, not interpreted 
 
 #### Delivered local request-only profile
 
-The Chat model picker's **For this message only...** uses explicit service, model, effort and context choices for the unchanged composer input.
-**Review message** discloses the exact Active destination, complete tuple, original channel, input and expiry. **Send this request** separately confirms it. On-device execution uses the [ordinary local conversation/instruction-scope owner](../src/Kora.Application/Hosting/SessionConversationService.LocalRequestProfile.cs). Cancel submits and writes nothing.
+The [request-only command](#readable-request-only-model-selection) uses the unchanged composer input, independently of the chat model picker.
+The review discloses the exact Active destination, model, options, original channel, input and expiry before separate confirmation. On-device execution uses the [ordinary local conversation/instruction-scope owner](../src/Kora.Application/Hosting/SessionConversationService.LocalRequestProfile.cs). Cancel submits and writes nothing.
 
 Exact typed/current-name activated `session request once <session-id> <generation> <metadata-revision> <local-account-id> <catalogue-revision> <model-id> <reasoning-id> <context-id> -- <original body>` uses the same original-user request review and separate `session request confirm`/`cancel`. The body is not rewritten or relabelled; native confirmation of voice input preserves its original admission.
 
@@ -414,8 +414,8 @@ Unavailable production catalogues advertise no choices and no qualified adapter 
 
 #### Delivered hosted request-only profile
 
-The same [request-only picker](../src/Kora/SessionsViewModel.LocalRequestProfile.cs) also accepts explicit **Copilot** and **Claude** service selection.
-Refresh providers, explicitly choose one advertised model/reasoning/context tuple for an existing account, and separately review and confirm the unchanged original request. Changing service clears all dependent choices and retires its review.
+The same [composer review](../src/Kora/SessionsViewModel.ComposerRequest.cs) also accepts explicit **Copilot** and **Claude** service selection.
+Name one advertised model/reasoning/context tuple for an existing account and separately review and confirm the unchanged original request. A new model request retires the previous review.
 
 The [exact command](../src/Kora.Core/Commands/SessionCommand.Request.cs) adds an optional `local|copilot|claude` before the account ID in `session request once`; omitting it preserves the delivered local syntax.
 Typed and current-name activated input share the same original-channel capability. Protected-call voice, privacy, authentication and provider-mode exceptions remain authoritative.
@@ -449,13 +449,13 @@ Codex and model-origin selection are outside this slice.
 
 #### Exact sparse session-provider copy implementation - 2026-10-19
 
-Native **Review exact sparse provider copy** and exact `copy providers.session.profile from <source-session-id> to <destination-session-id>` both invoke `SessionProviderProfileConfigurationService.ReviewCopy`, then the existing separately admitted `Confirm`. The source is passive configuration data from exact admitted metadata; only a distinct, explicit, active destination receives a fresh host-owned original-user request. Reviews disclose both complete sparse policies, both session/generation/policy observations, current app revision and source/destination effective/unavailable state with account/catalogue provenance. Confirmation tokens are reference-owned, single-use and expire after five minutes or relevant catalogue expiry.
+The typed or activated command `copy providers.session.profile from <source-session-id> to <destination-session-id>` invokes `SessionProviderProfileConfigurationService.ReviewCopy`, then the existing separately admitted `Confirm`. The source is passive configuration data from exact admitted metadata; only a distinct, explicit, active destination receives a fresh host-owned original-user request. Reviews disclose both complete sparse policies, both session/generation/policy observations, current app revision and source/destination effective/unavailable state with account/catalogue provenance. Confirmation tokens are reference-owned, single-use and expire after five minutes or relevant catalogue expiry.
 
 The action copies the original immutable `SessionProviderOverrides`, never `Effective`. Every null/inherit flag and explicit field/binding is preserved. Service-only/all-inherit unavailable policy can be reviewed honestly; a bound dependent policy must still resolve against the exact current service/account/catalogue. Matching IDs/labels never rebind stale policy. There is no source credential/grant/approval/identity transfer, app write, login, provider execution, network or enablement.
 
 Confirmation rereads both exact saved policies/lifecycles and reobserves catalogue/account/installation/app-policy/private-control state. Revision ABA, source/destination lifecycle drift, private/control changes, edits/selections/cancel/close, expired or forged/reused tokens fail closed. The existing `ISessionProviderProfileStore.CommitProviderProfile` accepts the optional reviewed source fence: the same private destination transaction/audit writer rereads that source on its owned connection at every requested/save/terminal commit boundary. Its revision, lifecycle, sparse bytes and nonheld state must still match; no source control/audit mutation occurs. Even an identical-value copy uses the existing destination revision and terminal receipt.
 
-Storage/audit/readback uncertainty keeps the existing destination durable hold and inspection-only recovery; no retry or rollback claim is added. [Portable workflow tests](../tests/Kora.Application.UnitTests/Configuration/SessionProviderProfileConfigurationTests.Copy.cs), [typed/activated consumer tests](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.SessionProviderCopy.cs), [private SQLite boundary tests](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteSessionProviderProfileTests.Copy.cs) and [native tests](../tests/Kora.Windows.IntegrationTests/SessionsProviderProfileTests.Copy.cs) cover the configuration path, not runtime/provider E/Q qualification.
+Storage/audit/readback uncertainty keeps the existing destination durable hold and inspection-only recovery; no retry or rollback claim is added. [Portable workflow tests](../tests/Kora.Application.UnitTests/Configuration/SessionProviderProfileConfigurationTests.Copy.cs), [typed/activated consumer tests](../tests/Kora.Application.UnitTests/ViewModels/MainViewModelTests.SessionProviderCopy.cs), [private SQLite boundary tests](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteSessionProviderProfileTests.Copy.cs) and [command integration tests](../tests/Kora.Windows.IntegrationTests/SessionsProviderCopyTests.cs) cover the configuration path, not runtime/provider E/Q qualification.
 
 A Kora work session may store a sparse override of hosted service, model,
 reasoning level, and context size. Each field is either **Inherit app setting**
@@ -620,6 +620,22 @@ confirmation step is removed, and only for this native route.
 - **Uncertainty.** An unknown audit, save or readback outcome uses the existing
   durable hold and inspection recovery; the chip shows the held state, not
   either value as current.
+- **Unconfirmed legacy choice.** Only a legacy save whose interrupted change
+  can't be excluded is marked `RequiresFreshPick` (always also held). The chip
+  shows **Choose a model again** and the saved choice stays visible as data,
+  never as the current tuple. Only an explicit complete native picker row or
+  detail **Apply** supersedes it through
+  `ISessionProviderProfileStore.RecoverProviderProfileAsync`, keeping the
+  chat's captured baseline. Starting-model, reset, copy, voice, typed and
+  model-tool routes stay refused. Like any native online pick, an online fresh
+  pick in a chat that doesn't already allow online models also records a fresh
+  `AllowEligibleHistory` from that pick alone (user decision 2026-12-31); any
+  other pick keeps `ExistingSessionMode`. The need is judged from the chat's own
+  mode, never from the held profile's unconfirmed processing value, and no
+  on-device step is required first. Unknown mode or an unavailable history
+  review refuses the pick with the hold kept. No legacy processing permission is inherited,
+  and ordinary runtime holds and missing baselines keep their existing
+  inspection recovery. Confirmed chats never ask again.
 
 The pick is a deliberate exact UI action naming the service and model. Rows
 for online services say that requests are sent to that service, so the existing

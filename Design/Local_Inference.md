@@ -9,9 +9,10 @@ Since 2026-12-04 local answers are available in every build
 ([decision](Decision_Register.md#development-preview-removed---2026-12-04)).
 Kora uses the installed model chosen for the on-device service through
 [per-provider model selection](Decision_Register.md#per-provider-model-selection---2026-12-04-d11)
-(Readiness installs qwen3:1.7b) while the installed Ollama runtime is running and healthy. Every
-on-device answer is labelled "Answered by the on-device model; check important
-facts." Local inference is unavailable when the runtime isn't running, its
+(Readiness installs qwen3:1.7b) while the installed Ollama runtime is running and healthy.
+Every on-device answer retains its provenance. **Full answer** shows the label
+"Answered by the on-device model; check important facts." Neither chat layout
+repeats it in the message list. Local inference is unavailable when the runtime isn't running, its
 identity can't be confirmed or the chosen model isn't installed, and there is no
 automatic remote fallback.
 
@@ -285,9 +286,10 @@ The receipt stays the same instance while it remains current, is revoked when th
 models, digests or account change, and is replaced shortly before expiry while the old one lapses for running work.
 It never starts Ollama, downloads a model, initiates authentication or falls back to hosted inference.
 Each [process check](../src/Kora.Windows/Dependencies/WindowsOllamaToolProcessObservation.cs)
-buffers sequential reads of the executable only for that check. It still hashes
-the entire file and rechecks listener ownership and process lifetime before
-issuing an identity. No stream or digest proof is reused across checks.
+reads the executable in sequential chunks of up to 256 KiB into a pooled buffer.
+It feeds every byte through EOF into a fresh SHA-256 hash, clears the buffer
+on return and rechecks listener ownership and process lifetime before issuing
+an identity. No stream or digest proof is reused across checks.
 `IModelTurnAdmission` and `IModelTurnExecution` resolve the same host singleton.
 That host supplies the live continuation guard around each exchange/tool and
 retains the session consumer's current-source fence; native composition does

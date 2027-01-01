@@ -5,6 +5,7 @@ using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
 using Kora.Core.Interaction;
 using Kora.Core.Providers;
+using System.Collections.Immutable;
 
 namespace Kora.Core.Storage;
 
@@ -12,6 +13,12 @@ namespace Kora.Core.Storage;
 public interface ISessionConversationStore
 {
     bool SupportsConversationRetry => false;
+    bool SupportsQueuedTimeoutRetry => false;
+    /// <summary>Replaces only a settled timeout, preserving the exact paused tail. Does not resume it.</summary>
+    ValueTask<ConversationRetryRetention> RetainQueuedTimeoutRetryAsync(HostRequest request, SessionWorkspaceEntry target,
+        ConversationPathHead expected, ConversationMessageReference source, ImmutableArray<ConversationMessageReference> preservedTail,
+        Func<bool> admitted, CancellationToken token) =>
+        throw new InvalidOperationException("This store cannot retry a timeout ahead of waiting messages.");
     ValueTask<ConversationPathSnapshot> ReadConversationPathAsync(HostId<SessionIdentity> session, CancellationToken token) =>
         throw new InvalidOperationException("This store does not support native history retry.");
     ValueTask<ConversationAttemptSettlement?> ReadAttemptSettlementAsync(HostId<SessionIdentity> session,
@@ -88,6 +95,22 @@ public interface ISessionConversationStore
     /// <summary>Reads one actually retained original record from the exact session, without lifecycle or activity changes.</summary>
     ValueTask<ConversationMessage> ReadConversationMessageAsync(HostId<SessionIdentity> session,
         HostId<RequestIdentity> request, CancellationToken token);
+    /// <summary>Checks a bounded set of exact history sources, including any advisory source, without publishing bodies.
+    /// The synchronous guard must check current admission without opening the store.</summary>
+    async ValueTask<bool> MatchesConversationSourcesAsync(SessionWorkspaceEntry target,
+        System.Collections.Immutable.ImmutableArray<ConversationMessage> sources, Action requireCurrent, CancellationToken token)
+    {
+        ConversationHistoryContext.ValidateSourceSet(sources);
+        foreach (var source in sources)
+        {
+            requireCurrent();
+            var actual = await ReadConversationMessageAsync(target.Authority.SessionId, source.Request.RequestId, token)
+                .ConfigureAwait(false);
+            requireCurrent();
+            if (actual != source) { return false; }
+        }
+        return true;
+    }
     /// <summary>Whether this store keeps Kora chat entries; a store without them has none to read.</summary>
     bool SupportsKoraEntries => false;
     /// <summary>Admits a chat command before it runs: exact Active target, current generation/metadata and free entry capacity.</summary>

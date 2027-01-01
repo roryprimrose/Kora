@@ -30,8 +30,8 @@ public sealed partial class ModelTurnHost
             && !token.IsCancellationRequested;
         try
         {
-            turn.ConsequentialToolDispatched = true;
-            return await SetVisibility.ExecuteAsync(action, Current, present, token).ConfigureAwait(false);
+            return await InvokeAfterEffectBoundaryAsync(turn, Current,
+                () => new(SetVisibility.ExecuteAsync(action, Current, present, token)), token).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException or UnauthorizedAccessException)
         {

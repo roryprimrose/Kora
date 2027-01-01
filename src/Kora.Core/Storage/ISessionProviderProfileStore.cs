@@ -8,6 +8,12 @@ public interface ISessionProviderProfileStore
 {
     /// <summary>Reads validated desired state without admitting a turn or renewing activity.</summary>
     ValueTask<SessionProviderProfile> ReadProviderProfile(HostId<SessionIdentity> session, CancellationToken token);
+
+    /// <summary>Supersedes an ambiguous legacy save with a fresh native choice and independent processing decision.</summary>
+    ValueTask<SessionProviderProfile> RecoverProviderProfileAsync(HostRequest request, SessionProviderProfile expected,
+        SessionProviderProfileUpdate update, Func<bool> admitted, CancellationToken token) =>
+        throw new NotSupportedException("This store cannot supersede an unconfirmed model choice.");
+
     /// <summary>Commits an exact original-user proposal with requested/terminal audit and control receipt.
     /// A copy additionally requires the exact source observation at every destination commit boundary; it grants no source authority.</summary>
     ValueTask<SessionProviderProfile> CommitProviderProfile(HostRequest request, SessionProviderProfile expected,

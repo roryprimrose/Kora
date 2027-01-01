@@ -8,12 +8,8 @@ namespace Kora.Windows.Storage;
 public sealed partial class WindowsSqliteHostInteractionStore : ILogonStartupSessionStore
 {
     public ValueTask<WorkSessionAuthorization> CreateLogonStartupSession(HostRequest request, Func<bool> admitted, CancellationToken token) =>
-        RunHostMutationAsync(request, "session.create.logon-startup-control", (connection, transaction, intent, audit) =>
-        {
-            if (ReadSession(connection, request.SessionId) is not null || !admitted())
-            { throw new InvalidOperationException("Startup control session admission changed or identity already exists."); }
-            return WriteNamedHostSession(connection, transaction, intent, audit, request.SessionId, "Startup at sign-in");
-        }, token, admitted, requireIdle: false);
+        CreateHostControlSessionAsync(request, LogonStartupControlArea, admitted,
+            "Startup control session admission changed or identity already exists.", token);
 
     public ValueTask<T> WithLogonStartupSession<T>(HostRequest request, HostRevision generation, Func<T> operation, CancellationToken token)
     {

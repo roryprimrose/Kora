@@ -42,6 +42,9 @@ internal sealed partial class RestrictedSqliteDatabase
     private readonly RestrictedSqliteMigration? providerBaselineMigration;
     private readonly RestrictedSqliteMigration? savedScriptMigration;
     private readonly RestrictedSqliteMigration? presentationMigration;
+    private readonly RestrictedSqliteMigration? currentAuthorityMigration;
+    private readonly RestrictedSqliteMigration? conversationRecoveryMigration;
+    private readonly RestrictedSqliteMigration? attachmentStateMigration;
     private readonly Action<SqliteConnection>? migrationAdmission;
     private readonly int version;
 
@@ -70,7 +73,10 @@ internal sealed partial class RestrictedSqliteDatabase
         RestrictedSqliteMigration? conversationRetryMigration = null,
         RestrictedSqliteMigration? providerBaselineMigration = null,
         RestrictedSqliteMigration? savedScriptMigration = null,
-        RestrictedSqliteMigration? presentationMigration = null)
+        RestrictedSqliteMigration? presentationMigration = null,
+        RestrictedSqliteMigration? currentAuthorityMigration = null,
+        RestrictedSqliteMigration? conversationRecoveryMigration = null,
+        RestrictedSqliteMigration? attachmentStateMigration = null)
     {
         directory = new RestrictedStorageDirectory(paths, includeKeys: false, partitionName: partition);
         databasePath = Path.Combine(directory.Root, fileName);
@@ -104,6 +110,9 @@ internal sealed partial class RestrictedSqliteDatabase
         this.providerBaselineMigration = providerBaselineMigration;
         this.savedScriptMigration = savedScriptMigration;
         this.presentationMigration = presentationMigration;
+        this.currentAuthorityMigration = currentAuthorityMigration;
+        this.conversationRecoveryMigration = conversationRecoveryMigration;
+        this.attachmentStateMigration = attachmentStateMigration;
         this.migrationAdmission = migrationAdmission;
         version = currentVersion ?? savedScriptMigration?.ToVersion ?? providerBaselineMigration?.ToVersion ?? conversationRetryMigration?.ToVersion ?? providerProcessingMigration?.ToVersion ?? conversationMessageMigration?.ToVersion ?? providerBindingMigration?.ToVersion ?? fileAccessMigration?.ToVersion ?? observationMigration?.ToVersion ?? screenshotMigration?.ToVersion ?? koraEntryMigration?.ToVersion ?? knowledgeSourceBindingMigration?.ToVersion ?? modelUsageMigration?.ToVersion ?? auditRetentionMigration?.ToVersion ?? sessionPermissionMigration?.ToVersion ?? answerReviewMigration?.ToVersion ?? conversationExecutionMigration?.ToVersion ?? conversationMigration?.ToVersion ?? queueOrderMigration?.ToVersion ?? providerProfileMigration?.ToVersion ?? attachmentMigration?.ToVersion ?? memoryMigration?.ToVersion ?? retentionMigration?.ToVersion ?? latestMigration?.ToVersion ?? finalMigration?.ToVersion
             ?? continuation?.ToVersion ?? migration?.ToVersion ?? 1;
@@ -402,6 +411,13 @@ internal sealed partial class RestrictedSqliteDatabase
     private void Migrate(SqliteConnection connection, CancellationToken token)
     {
         migrationAdmission?.Invoke(connection);
+        // A single-step database already probes once. Only skip a chain; OpenCore still verifies the full schema.
+        if (continuation is not null)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA user_version;";
+            if (command.ExecuteScalar() is long current && current == version) { return; }
+        }
         ApplyMigration(connection, migration, continuation?.PreviousSchema ?? schema, token);
         ApplyMigration(connection, continuation, finalMigration?.PreviousSchema ?? schema, token);
         ApplyMigration(connection, finalMigration, latestMigration?.PreviousSchema ?? schema, token);
@@ -430,7 +446,10 @@ internal sealed partial class RestrictedSqliteDatabase
         ApplyMigration(connection, conversationRetryMigration, providerBaselineMigration?.PreviousSchema ?? schema, token);
         ApplyMigration(connection, providerBaselineMigration, savedScriptMigration?.PreviousSchema ?? schema, token);
         ApplyMigration(connection, savedScriptMigration, presentationMigration?.PreviousSchema ?? schema, token);
-        ApplyMigration(connection, presentationMigration, schema, token);
+        ApplyMigration(connection, presentationMigration, currentAuthorityMigration?.PreviousSchema ?? schema, token);
+        ApplyMigration(connection, currentAuthorityMigration, conversationRecoveryMigration?.PreviousSchema ?? schema, token);
+        ApplyMigration(connection, conversationRecoveryMigration, attachmentStateMigration?.PreviousSchema ?? schema, token);
+        ApplyMigration(connection, attachmentStateMigration, schema, token);
     }
 
     private void ApplyMigration(SqliteConnection connection, RestrictedSqliteMigration? step,

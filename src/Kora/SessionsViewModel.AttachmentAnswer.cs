@@ -1,10 +1,44 @@
 using Kora.Application.Hosting;
 using Kora.Core.Conversation;
+using Kora.Core.Diagnostics;
+using Kora.Core.Hosting;
+using Kora.Core.Storage;
 
 namespace Kora;
 
 internal sealed partial class SessionsViewModel
 {
+    internal async Task<AttachmentCopyStatus?> ReadAttachmentMenuAsync(Func<bool> admitted, CancellationToken token)
+    {
+        if (!CanInspectAttachment || selected is not { Authority: var target } || !admitted()) { return null; }
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, token);
+        using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), target.SessionId, viewer.TaskId,
+            RequestOrigin.LocalUi), HostActivityLayer.Desktop, HostOperation.Request);
+        try
+        {
+            var summary = await service.ReadAttachmentInspection(target.SessionId, admitted, cancellation.Token);
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (!admitted() || !CanInspectAttachment || selected?.Authority != target)
+            {
+                activity.Complete(HostOperationOutcome.Cancelled);
+                return null;
+            }
+            summary?.Validate();
+            if (summary is not null && (summary.Session != target.SessionId || summary.SessionGeneration != target.Generation
+                || summary.SessionState != (target.IsActive ? AttachmentSessionState.Active : AttachmentSessionState.Done)))
+            { throw new InvalidOperationException("The selected session changed during attachment inspection."); }
+            activity.Complete(HostOperationOutcome.Completed);
+            return summary?.CopyStatus ?? AttachmentCopyStatus.Unavailable;
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException
+            or UnauthorizedAccessException or System.Data.Common.DbException or ArgumentException or OperationCanceledException)
+        {
+            activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
+            if (!cancellation.IsCancellationRequested && admitted()) { Failure(logger, exception.GetType().Name); }
+            return null;
+        }
+    }
+
     public Task OpenAttachmentAnswerAsync() => RunConversationAsync(async (target, live) =>
     {
         if (!target.Authority.IsActive || !access.CanControl || conversationHeld || conversationSourceHeld)

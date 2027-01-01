@@ -9,6 +9,7 @@ using Kora.Core.Auditing;
 using Kora.Core.Authorization;
 using Kora.Core.Authorization.SessionPermission;
 using Kora.Core.Configuration;
+using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
@@ -112,8 +113,12 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             providerBaselineMigration: new(25, 26, HostInteractionSchema.ConversationRetryTables, MigrateProviderBaselines),
             savedScriptMigration: new(26, 27, HostInteractionSchema.ProviderBaselineTables,
                 static (connection, transaction, _) => Execute(connection, transaction, HostInteractionSchema.SavedScriptTable)),
-            presentationMigration: new(27, HostInteractionSchema.Version, HostInteractionSchema.SavedScriptTables,
-                MigratePresentation), currentVersion: HostInteractionSchema.Version);
+            presentationMigration: new(27, 28, HostInteractionSchema.SavedScriptTables, MigratePresentation),
+            currentAuthorityMigration: new(28, 29, HostInteractionSchema.PresentationTables, MigrateCurrentAuthority),
+            conversationRecoveryMigration: new(29, 30, HostInteractionSchema.OperationalTables,
+                MigrateConversationRecovery),
+            attachmentStateMigration: new(30, HostInteractionSchema.Version, HostInteractionSchema.ConversationRecoveryTables,
+                MigrateAttachmentStates), currentVersion: HostInteractionSchema.Version);
     }
 
     public ValueTask InitializeAsync(CancellationToken cancellationToken) =>
@@ -271,9 +276,11 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             }
             var session = new WorkSessionAuthorization(request.SessionId, new(1), true);
             var baseline = CaptureProviderBaseline();
+            var policy = InitialSessionPermission(session);
             var sequence = AppendAudit(connection, transaction, intent, session, audit,
+                permissionPolicy: policy,
                 changes: baseline is null ? [SessionChange(session, 0)] : [SessionChange(session, 0), BaselineChange(session.SessionId, baseline)]);
-            WriteSession(connection, transaction, session, state: 0, sequence);
+            WriteSession(connection, transaction, session, state: 0, sequence, policy);
             WriteProviderBaseline(connection, transaction, session.SessionId, baseline, sequence);
             return session;
         }, cancellationToken);
@@ -429,7 +436,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             };
             changes.AddRange(questions.Select(QuestionChange));
             changes.AddRange(grants.Select(GrantChange));
-            var sequence = AppendAudit(connection, transaction, intent, session.Authority, audit, changes: changes);
+            var sequence = AppendAudit(connection, transaction, intent, session.Authority, audit, changes: changes,
+                recoveryStep: proposal is null && grants.IsEmpty ? RecoveryStep.RootQuestion : RecoveryStep.Other);
             foreach (var question in questions)
             {
                 WriteQuestion(connection, transaction, question, sequence);
@@ -497,7 +505,10 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 var changes = questions.Select(QuestionChange).Concat(grants.Select(GrantChange))
                     .Concat(commit.Snapshot.Admissions.Where(item => !snapshot.Admissions.Contains(item))
                         .Select(AdmissionChange)).ToArray();
-                var sequence = AppendAudit(connection, transaction, intent, session, commit.Audit, commit.Decision, changes);
+                var recoveryStep = commit.Decision is { Question.Proposal: null, Grant: null, Admission: null }
+                    && grants.Length == 0 ? RecoveryStep.RootQuestion : RecoveryStep.Other;
+                var sequence = AppendAudit(connection, transaction, intent, session, commit.Audit, commit.Decision, changes,
+                    recoveryStep: recoveryStep);
                 foreach (var question in questions)
                 {
                     WriteQuestion(connection, transaction, question, sequence);
@@ -716,6 +727,10 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             ValidatePresentation(connection);
             ValidateVisibleOutputs(connection);
         }
+        if (Convert.ToInt32(version.ExecuteScalar(), CultureInfo.InvariantCulture) >= 29)
+        { ValidateCurrentAuthority(connection); }
+        if (Convert.ToInt32(version.ExecuteScalar(), CultureInfo.InvariantCulture) >= 30)
+        { ValidateRecoveryBindings(connection); }
     }
 
     private static void ValidateConsolidatedAuthority(SqliteConnection connection)
@@ -792,12 +807,12 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         HostRevision? requestedGrantRevision = null, DateTimeOffset? admissionTime = null,
         AuthorityChange[]? requestedGrants = null, SessionQueueMoveReceipt? queueMoveReceipt = null,
         SessionQueueCancelReceipt? queueCancelReceipt = null, SessionQueueRequeueReceipt? queueRequeueReceipt = null,
-        SessionPermissionPolicy? permissionPolicy = null, AuthorityChange[]? fileAccessRequestedRules = null)
+        SessionPermissionPolicy? permissionPolicy = null, AuthorityChange[]? fileAccessRequestedRules = null,
+        RecoveryStep recoveryStep = RecoveryStep.Other, ConversationMessage? recoveryMessage = null,
+        ConversationContinuation? continuation = null)
     {
-        if (sessionPermissionDefault is { } readDefault && session.IsActive
-            && ReadSession(connection, session.SessionId) is null && changes?.Any(change => Same(change.Kind, "session")) == true)
+        if (permissionPolicy is not null && changes?.Any(change => Same(change.Kind, "session")) == true)
         {
-            permissionPolicy = new(session.SessionId, session.Generation, new(2), readDefault());
             permissionPolicy.Validate(session);
             changes = [.. changes, PermissionChange(permissionPolicy)];
         }
@@ -806,12 +821,6 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             || audit.Category != SecurityAuditCategory.SecurityApproval || !Same(audit.TargetId, Id(intent.Request.TaskId)))
         {
             throw new InvalidDataException("Only the live typed host security path may append authority audit.");
-        }
-        if (audit.ActionId.StartsWith("session.create.", StringComparison.Ordinal)
-            && !Same(audit.ActionId, "session.create.named"))
-        {
-            // Host preference/control collaborators retain exact authority for this run. Never expire it underneath them.
-            liveControlSessions.Add(session.SessionId);
         }
         using var head = connection.CreateCommand();
         head.Transaction = transaction;
@@ -834,6 +843,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             requestedAudit ??= new SecurityAuditEvent(audit.CorrelationId, audit.Category, audit.ActionId,
                 SecurityAuditOutcome.Requested, audit.Initiator, audit.TargetId, audit.ApprovalId);
         }
+        var recovery = PrepareRecoveryWrite(connection, intent, live.Request, recoveryStep, recoveryMessage, continuation);
         var envelope = new AuthorityAudit(live.Request, intent.Revision, session.Generation, audit,
             trace.TraceId.ToHexString(), trace.SpanId.ToHexString(), committedAt,
             auditPolicy is null ? retentionPolicy.AuditDue(committedAt) : auditPolicy.Due(committedAt), decision?.Outcome,
@@ -845,7 +855,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             decision?.Question?.DetailsOffer is null ? null : decision.Question.AnswerChannel,
             (Same(audit.ActionId, "approval.confirm") || Same(audit.ActionId, "approval.cancel-reply"))
                 && decision?.Question is { Proposal: not null, Status: QuestionStatus.Answered or QuestionStatus.Cancelled } approval
-                ? approval.AnswerChannel : null, fileAccessRequestedRules);
+                ? approval.AnswerChannel : null, fileAccessRequestedRules, recovery?.Digest);
         var json = HostInteractionCodec.Encode(envelope);
         var hash = Hash(sequence, previousHash, json);
         checkpoint?.BeforeAudit(connection, transaction);
@@ -854,6 +864,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             UPDATE authority_head SET sequence=$sequence,hash=$hash WHERE singleton=1;
             """, ("$sequence", sequence), ("$correlation", audit.CorrelationId.ToString("D")),
             ("$previous", previousHash), ("$hash", hash), ("$envelope", json));
+        if (recovery is not null) { WriteRecoveryBinding(connection, transaction, intent.Request, sequence, recovery); }
         if (decision is not null)
         {
             SessionHistoryPersistence.Decision(connection, transaction, live.Request, session.Generation, decision.Outcome, sequence);
@@ -938,7 +949,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             || !IsHex(audit.TraceId, 32) || !IsHex(audit.SpanId, 16)
             || audit.Audit.Category != SecurityAuditCategory.SecurityApproval
             || !Same(audit.Audit.TargetId, Id(audit.Request.TaskId))
-            || audit.Changes.Any(change => !IsValidAuthorityChange(change)))
+            || audit.Changes.Any(change => !IsValidAuthorityChange(change))
+            || audit.RecoveryDigest is { Length: > 0 } digest && !IsHex(digest, 64))
         {
             throw new InvalidDataException("The typed interaction audit chain or identity is invalid.");
         }
@@ -973,9 +985,7 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
                 || audit.Audit.Outcome is not (SecurityAuditOutcome.Requested or SecurityAuditOutcome.Succeeded)
                 || audit.RequestedAudit is not null || audit.Audit.ApprovalId is not null || audit.ApprovalId is not null
                 || audit.Outcome is not null || audit.QuestionId is not null || audit.QuestionRevision is not null || audit.GrantRevision is not null
-                || audit.Audit.Outcome == SecurityAuditOutcome.Requested && (audit.Changes.Length > 1
-                    || audit.Changes.Length == 1 && (!Same(audit.Changes[0].Kind, "session-provider-profile")
-                        || !Same(audit.Changes[0].Id, Id(audit.Request.SessionId))))
+                || audit.Audit.Outcome == SecurityAuditOutcome.Requested && !ValidProviderRequestChanges(audit)
                 || audit.Audit.Outcome == SecurityAuditOutcome.Succeeded && (audit.Changes.Length != 2
                     || !audit.Changes.Any(change => Same(change.Kind, "session-provider-profile") && Same(change.Id, Id(audit.Request.SessionId)))
                     || !audit.Changes.Any(change => Same(change.Kind, "task") && Same(change.Id, Id(audit.Request.TaskId))
@@ -1332,8 +1342,11 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         return grants.ToImmutable();
     }
 
+    private SessionPermissionPolicy? InitialSessionPermission(WorkSessionAuthorization session) =>
+        sessionPermissionDefault is { } read ? new(session.SessionId, session.Generation, new(2), read()) : null;
+
     private void WriteSession(SqliteConnection connection, SqliteTransaction transaction,
-        WorkSessionAuthorization session, int state, long sequence)
+        WorkSessionAuthorization session, int state, long sequence, SessionPermissionPolicy? initialPolicy = null)
     {
         var created = ReadSession(connection, session.SessionId) is null;
         MarkSessionListChanged();
@@ -1345,16 +1358,13 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
             DELETE FROM session_permission WHERE session_id=$id;
             DELETE FROM session_admissions WHERE session_id=$id;
             """, ("$id", Id(session.SessionId)));
+        if (created)
+        {
+            SeedProviderState(connection, transaction, session.SessionId, 0, ProviderPhase.Ready);
+        }
         if (created && session.IsActive && sessionPermissionDefault is not null)
         {
-            using var command = connection.CreateCommand();
-            command.Transaction = transaction;
-            command.CommandText = "SELECT envelope FROM security_audit_events WHERE sequence=$sequence;";
-            command.Parameters.AddWithValue("$sequence", sequence);
-            var envelope = HostInteractionCodec.Decode<AuthorityAudit>((string)(command.ExecuteScalar()
-                ?? throw new InvalidDataException("The new session's audited permission policy is missing.")));
-            var policy = envelope.PermissionPolicy
-                ?? throw new InvalidDataException("The new session's default permission policy is missing.");
+            var policy = initialPolicy ?? throw new InvalidDataException("The new session's default permission policy is missing.");
             policy.Validate(session);
             Execute(connection, transaction, "INSERT INTO session_permission VALUES($id,$generation,$revision,$level,$audit);",
                 ("$id", Id(session.SessionId)), ("$generation", policy.Generation.Value),
@@ -1470,14 +1480,16 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Kora.Core.Presentation.DetailsOfferBinding? DetailsOffer = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RequestOrigin? DetailsAnswerChannel = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RequestOrigin? ApprovalAnswerChannel = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AuthorityChange[]? FileAccessRequestedRules = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AuthorityChange[]? FileAccessRequestedRules = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RecoveryDigest = null);
 
     private sealed record AuthorityChange(string Kind, string Id, long Revision, string Digest);
 
     private static bool IsValidAuthorityChange(AuthorityChange change) =>
         change is not null && change.Digest is not null && IsHex(change.Digest, 64) && change.Revision > 0
         && change.Kind is ("session" or "observation" or "question" or "grant" or "metadata" or "task" or "wait"
-            or "queue" or "queue-order" or "retention" or "memory" or "session-file" or "session-provider-profile" or "session-provider-baseline"
+            or "original-control" or "metadata-source" or "host-control" or "session-provider-operation"
+            or "queue" or "queue-order" or "retention" or "memory" or "session-file" or "session-file-operation" or "session-provider-profile" or "session-provider-baseline"
             or "conversation-draft" or "conversation-message" or "session-permission" or "session-admission" or "answer-review" or "presentation" or "output-visible" or "automation"
             or "session-source" or "kora-entry" or "file-access-rule" or "conversation-retry" or "attempt-settlement")
         && Guid.TryParseExact(change.Id, "D", out var id) && id != Guid.Empty && Same(change.Id, id.ToString("D"));
@@ -1493,16 +1505,18 @@ public sealed partial class WindowsSqliteHostInteractionStore : IHostInteraction
     private static AuthorityChange GrantChange(OperationGrant grant) =>
         Change("grant", Id(grant.Id), grant.Revision.Value, HostInteractionCodec.Encode(grant));
 
-    private static void ValidateRowAuthority(SqliteConnection connection, long sequence, AuthorityChange change)
+    private static AuthorityAudit ValidateRowAuthority(SqliteConnection connection, long sequence, AuthorityChange change)
     {
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT envelope FROM security_audit_events WHERE sequence=$sequence;";
         command.Parameters.AddWithValue("$sequence", sequence);
         var json = command.ExecuteScalar() as string
             ?? throw new InvalidDataException("The state record is missing its authoritative audit commit.");
-        if (!HostInteractionCodec.Decode<AuthorityAudit>(json).Changes.Contains(change))
+        var audit = HostInteractionCodec.Decode<AuthorityAudit>(json);
+        if (!audit.Changes.Contains(change))
         {
             throw new InvalidDataException("The state record is not bound to its typed authoritative audit commit.");
         }
+        return audit;
     }
 }

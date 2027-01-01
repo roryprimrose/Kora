@@ -135,6 +135,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             { CompleteRetentionApplication(connection, transaction, intent, removed, audit); }
             SessionHistoryPersistence.Redact(connection, transaction, request.SessionId);
             RemoveConversation(connection, transaction, request.SessionId);
+            RemoveCurrentAuthority(connection, transaction, request.SessionId);
             Execute(connection, transaction, """
                 DELETE FROM session_screenshots WHERE session_id=$id;
                 DELETE FROM session_model_usage WHERE session_id=$id;
@@ -330,6 +331,10 @@ public sealed partial class WindowsSqliteHostInteractionStore
             "SELECT * FROM session_knowledge_source WHERE session_id=$id ORDER BY session_id;",
             "SELECT * FROM session_provider_profile WHERE session_id=$id ORDER BY session_id;",
             "SELECT * FROM session_provider_baseline WHERE session_id=$id ORDER BY session_id;",
+            "SELECT * FROM session_provider_state WHERE session_id=$id;",
+            "SELECT * FROM session_metadata_source WHERE session_id=$id;",
+            "SELECT * FROM host_control_sessions WHERE session_id=$id;",
+            "SELECT c.* FROM task_original_control c JOIN host_tasks t USING(task_id) WHERE t.session_id=$id ORDER BY c.task_id;",
             "SELECT * FROM conversation_drafts WHERE session_id=$id ORDER BY session_id;",
             "SELECT * FROM conversation_answer_reviews WHERE session_id=$id ORDER BY request_id;",
             "SELECT * FROM conversation_presentation WHERE session_id=$id ORDER BY request_id;",
@@ -341,6 +346,7 @@ public sealed partial class WindowsSqliteHostInteractionStore
             FROM session_screenshots WHERE session_id=$id AND request_id<>$stoppedRequest ORDER BY screenshot_id;
             """,
             "SELECT * FROM conversation_messages WHERE session_id=$id AND request_id<>$stoppedRequest ORDER BY sequence;",
+            "SELECT * FROM conversation_recovery_state WHERE session_id=$id AND request_id<>$stoppedRequest ORDER BY request_id;",
             "SELECT * FROM conversation_kora_entries WHERE session_id=$id ORDER BY sequence;",
             "SELECT * FROM conversation_retry_links WHERE session_id=$id ORDER BY request_id;",
             "SELECT * FROM conversation_attempt_settlements WHERE session_id=$id AND request_id<>$terminalSettlementRequest ORDER BY request_id;",

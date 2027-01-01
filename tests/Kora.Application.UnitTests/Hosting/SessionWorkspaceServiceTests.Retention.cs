@@ -156,15 +156,9 @@ public sealed partial class SessionWorkspaceServiceTests
     public async Task Bound_passive_inspection_checks_current_policy_and_source_revision_without_cleanup(string scenario)
     {
         using var fixture = new Fixture();
-        var controlStore = new AudioControlTestStore();
-        await using var admission = new DiagnosticRetentionAdmission(controlStore, controlStore, new(controlStore));
-        var configuration = new SessionRetentionConfigurationService(new RetentionPreferences(),
-            new(), admission, new RetentionAudit());
-        configuration.Observe();
+        await using var admission = CreateRetentionAdmission();
         var retentionStore = new RetentionStore();
-        await using var retention = new SessionRetentionService(retentionStore, configuration, fixture,
-            new RetentionDispatcher(), TimeProvider.System, NullLogger<SessionRetentionService>.Instance);
-        fixture.Service.BindRetention(retention);
+        await using var retention = BindRetention(fixture, admission, retentionStore);
         using var root = HostActivity.BeginRoot(fixture.Request, HostActivityLayer.Application, HostOperation.Request);
         fixture.AfterListRead = () =>
         {
@@ -187,6 +181,24 @@ public sealed partial class SessionWorkspaceServiceTests
             await read.Should().ThrowAsync<InvalidOperationException>();
         }
         retentionStore.CleanupCalls.Should().Be(0);
+    }
+
+    private static DiagnosticRetentionAdmission CreateRetentionAdmission()
+    {
+        var controlStore = new AudioControlTestStore();
+        return new(controlStore, controlStore, new(controlStore));
+    }
+
+    private static SessionRetentionService BindRetention(Fixture fixture, DiagnosticRetentionAdmission admission,
+        RetentionStore store)
+    {
+        var configuration = new SessionRetentionConfigurationService(new RetentionPreferences(),
+            new(), admission, new RetentionAudit());
+        configuration.Observe();
+        var retention = new SessionRetentionService(store, configuration, fixture,
+            new RetentionDispatcher(), TimeProvider.System, NullLogger<SessionRetentionService>.Instance);
+        fixture.Service.BindRetention(retention);
+        return retention;
     }
 
     private sealed class RetentionPreferences : ISessionRetentionPreferences

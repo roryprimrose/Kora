@@ -65,12 +65,11 @@ selecting Copilot. Do not put credentials in request text.
 
 ## Choose a profile for this request only
 
-In Chat, enter your message. Open the model picker and choose **For this message only...**.
-Choose Copilot or Claude, the model, effort and context size. Choose **Review message**.
-Check the conversation, unchanged message, account, original channel and expiry before
-choosing **Send this request**. Changing the service clears its choices and review.
+In Chat, enter your message. Say or type `Use <model> from Copilot for this request only`
+or name Claude instead. [Review the message and destination](sessions-window.md#choose-a-model-for-one-unsent-message)
+before confirming. Choosing a model in the picker changes the chat's usual model instead.
 
-The equivalent exact typed/current-name activated command is:
+To specify the exact account and model options, type or say:
 
 ```text
 session request once <session-id> <generation> <metadata-revision> <copilot|claude> <account-id> <catalogue-revision> <model-id> <reasoning-id> <context-id> -- <original body>
@@ -83,7 +82,7 @@ This affects only that exact request: app defaults and session overrides stay
 unchanged, and the next request uses normal inheritance. Hosted physical sends
 are automatic, as described above. Existing credentials,
 model approval, privacy, voice/call admission and provider mode remain mandatory;
-the picker cannot make an unavailable account or provider ready.
+the command cannot make an unavailable account or provider ready.
 
 Unavailable catalogues offer no models. A stale, denied or deleted profile, failed
 send or cancellation yields no substitute answer or automatic retry. This

@@ -165,7 +165,7 @@ public sealed partial class ScriptRunWorkflow(IScriptHost host, HostAuthorizatio
                 accepted => Volatile.Write(ref approvedResources, new(accepted, review)), cancellationToken)
                 .ConfigureAwait(false);
             if (decision != ScriptAccessDecision.Allowed) { Volatile.Write(ref reviewed, 2); }
-            else { run.ExecutionAdmitted?.Invoke(); }
+            else if (run.ExecutionAdmitted is { } admit) { await admit(cancellationToken).ConfigureAwait(false); }
             return decision == ScriptAccessDecision.Allowed;
         }
 

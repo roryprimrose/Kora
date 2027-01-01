@@ -43,9 +43,15 @@ public sealed partial class CopilotSdkTurnRuntimeTests
         var calls = first.Message.Should().BeOfType<ModelAssistantToolCalls>().Which;
         var result = ScreenImageFixture.Result(calls.Calls.Single(), images);
         scenario.ExpectedResults = [result];
-        var second = await transport.CompleteAsync(scenario.Request([calls, result], first.Usage), Token);
+        var next = scenario.Request([calls, result], first.Usage);
+        var second = await transport.CompleteAsync(next, Token);
         second.Outcome.Should().Be(fault is null ? ModelTurnOutcome.Succeeded
             : fault is "image-size" or "image-count" ? ModelTurnOutcome.Denied : ModelTurnOutcome.DeniedEgress);
+        if (fault is null)
+        {
+            var textBytes = scenario.LastBodyBytes - images.Sum(image => ScreenImageFixture.Base64(image).Length);
+            second.Usage!.InputUtf8Bytes.Should().Be(Math.Max(textBytes, ModelToolProtocol.SerializeRequest(next).Length));
+        }
         fixture.Network.Sends.Should().Be(fault is null ? 2 : 1);
         scenario.ReturnedResults.Should().Be(fault is "image-size" or "image-count" ? 0 : 1);
         scenario.Reviews.Should().Be(fault is null or "denied-second-send" ? 2 : 1);
@@ -92,15 +98,27 @@ public sealed partial class CopilotSdkTurnRuntimeTests
     [InlineData(1, "responses-sse")]
     public async Task ToolTransportHoldsWholeBatchAndResumesOnlyWithCanonicalResults(int count, string framing)
     {
-        var fixture = new Fixture();
+        var clock = new SdkWaitClock();
+        var fixture = new Fixture(time: clock);
         using var root = fixture.Root();
+        using var timings = new ModelDispatchMeasurements();
         var scenario = new ToolScenario(fixture, count, framing);
+        fixture.Client.BeforeSend = _ => { clock.Advance(TimeSpan.FromMilliseconds(7)); return Task.CompletedTask; };
+        fixture.Current = _ =>
+        {
+            clock.Advance(TimeSpan.FromMilliseconds(3));
+            return ValueTask.FromResult(true);
+        };
         await using var transport = await scenario.Open();
         transport.Should().NotBeNull();
         fixture.Client.Sent.Should().BeFalse();
         fixture.Runtime.IsQuiescent.Should().BeFalse();
-        var first = await transport!.CompleteAsync(scenario.Request([]), Token);
+        var initial = scenario.Request([]);
+        var first = await transport!.CompleteAsync(initial, Token);
         first.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        var canonical = ModelToolProtocol.SerializeRequest(initial);
+        fixture.Client.Prompt.Should().Be(Encoding.UTF8.GetString(canonical));
+        first.Usage!.InputUtf8Bytes.Should().Be(Math.Max(scenario.LastBodyBytes, canonical.Length));
         var calls = first.Message.Should().BeOfType<ModelAssistantToolCalls>().Which;
         calls.Calls.Should().HaveCount(count);
         scenario.ReturnedResults.Should().Be(0);
@@ -111,10 +129,13 @@ public sealed partial class CopilotSdkTurnRuntimeTests
         scenario.ExpectedResults = results;
         var second = await transport.CompleteAsync(next, Token);
         second.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+        second.Usage!.InputUtf8Bytes.Should().Be(Math.Max(scenario.LastBodyBytes, ModelToolProtocol.SerializeRequest(next).Length));
         second.Message.Should().BeOfType<ModelFinalResponse>().Which.Answer.Should().Be("bounded-answer");
         scenario.ReturnedResults.Should().Be(count);
         scenario.Reviews.Should().Be(2);
         fixture.Network.Sends.Should().Be(2);
+        timings.Read(fixture.Request).Where(item => item.Stage is "CopilotSdkSendToHandlerEntry" or "CopilotHandlerEntryToReview")
+            .Should().Equal(("CopilotSdkSendToHandlerEntry", "Completed", 7d), ("CopilotHandlerEntryToReview", "Completed", 3d));
         await transport.DisposeAsync();
         fixture.Runtime.IsQuiescent.Should().BeTrue();
     }
@@ -228,6 +249,27 @@ public sealed partial class CopilotSdkTurnRuntimeTests
         reply.Outcome.Should().NotBe(ModelTurnOutcome.Succeeded);
         reply.Message.Should().BeNull();
         fixture.Network.Sends.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task TitleFallbackCannotReplaceTheContextBoundAtOpen()
+    {
+        var fixture = new Fixture();
+        using var root = fixture.Root();
+        var scenario = new ToolScenario(fixture, 0, "json", requestTitle: true);
+        await using var transport = await scenario.Open();
+        var initial = scenario.Request([]);
+        var limit = ModelToolProtocol.SerializeRequest(initial).Length - 1;
+        var fallback = ModelToolProtocol.CreateRequest(fixture.Provenance, fixture.Profile, initial.Context,
+            [], 1, new(limit, initial.Budget.OutputUtf8Bytes));
+        fallback.Context.SystemPolicy.Should().Be("policy");
+
+        var reply = await transport!.CompleteAsync(fallback, Token);
+
+        reply.Outcome.Should().Be(ModelTurnOutcome.Denied);
+        fixture.Client.Sent.Should().BeFalse();
+        scenario.Reviews.Should().Be(0);
+        fixture.Network.Sends.Should().Be(0);
     }
 
     [Theory]
@@ -353,6 +395,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests
     {
         var fixture = new Fixture();
         using var root = fixture.Root();
+        using var timings = new ModelDispatchMeasurements();
         var scenario = new ToolScenario(fixture, 0, "responses-sse");
         fixture.Network.Respond = (_, _) => Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.TooManyRequests));
         var send = fixture.Client.Send;
@@ -372,6 +415,8 @@ public sealed partial class CopilotSdkTurnRuntimeTests
         handler.FirstRefusal.Should().Be(CopilotFinalRequestHandler.Refusal.Review);
         handler.FirstStatusCode.Should().Be(429);
         handler.FirstResponseStage.Should().Be(CopilotFinalRequestHandler.ResponseStage.HttpError);
+        timings.Read(fixture.Request).Select(item => item.Stage).Should()
+            .Equal("CopilotSdkStartupInclusive", "CopilotSdkSendToHandlerEntry", "CopilotHandlerEntryToReview");
     }
 
     [Fact]
@@ -399,6 +444,92 @@ public sealed partial class CopilotSdkTurnRuntimeTests
         entry.Properties["StatusCode"].CanonicalValue.Should().Be("200");
         entry.Scopes.Single()["ResponseText"].CanonicalValue.Should().Be("[redacted]");
         entry.Scopes.Single()["AccessToken"].CanonicalValue.Should().Be("[redacted]");
+    }
+
+    [Theory]
+    [InlineData("error", "StreamFailure")]
+    [InlineData("truncated", "MissingCompletion")]
+    [InlineData("unsupported", "Projection")]
+    [InlineData("over-budget", "NativeOutputLimit")]
+    [InlineData("exact-budget", null)]
+    public async Task ValidationEvidencePrecedesAndSurvivesBlockedSdkResubmission(string scenarioName, string? reason)
+    {
+        var sink = new ExchangeEvidence();
+        using var provider = new EvidenceLoggerProvider([sink], sink);
+        using var factory = LoggerFactory.Create(builder => builder.AddProvider(provider));
+        var fixture = new Fixture(logger: factory.CreateLogger<CopilotSdkTurnRuntime>());
+        using var root = fixture.Root();
+        var scenario = new ToolScenario(fixture, 0, "responses-sse");
+        var request = scenario.Request([]);
+        var output = $"[{ResponseAnswer}]";
+        var padding = request.Budget.OutputUtf8Bytes - Encoding.UTF8.GetByteCount(output);
+        var body = scenarioName switch
+        {
+            "error" => "data: {\"type\":\"error\",\"message\":\"private-error\"}\n\n",
+            "truncated" => "data: [DONE]\n\n",
+            "unsupported" => CompletedResponse("[{\"type\":\"private-item\"}]"),
+            "over-budget" => CompletedResponse(output.Insert(1, new string(' ', padding + 1))),
+            "exact-budget" => CompletedResponse(output.Insert(1, new string(' ', padding))),
+            _ => throw new ArgumentOutOfRangeException(nameof(scenarioName)),
+        };
+        fixture.Network.Respond = (_, _) => Task.FromResult(StreamResponse(body));
+        var send = fixture.Client.Send;
+        fixture.Client.Send = async token =>
+        {
+            using var other = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.HostSystem),
+                HostActivityLayer.Windows, HostOperation.Runtime);
+            if (reason is null) { return await send(token); }
+            await Assert.ThrowsAsync<InvalidDataException>(() => send(token));
+            sink.Entries.Single(item => item.EventId == 11).Properties["Reason"].CanonicalValue.Should().Be(reason);
+            await Assert.ThrowsAsync<CopilotEgressDeniedException>(() => send(token));
+            sink.Entries.Should().ContainSingle(item => item.EventId == 12);
+            throw new InvalidOperationException("private-sdk-failure", new RemoteRpcException("private-rpc", -32603, null, null));
+        };
+
+        await using (var transport = await scenario.Open())
+        {
+            var reply = await transport!.CompleteAsync(request, Token);
+            if (reason is null)
+            {
+                reply.Outcome.Should().Be(ModelTurnOutcome.Succeeded);
+                reply.Message.Should().BeOfType<ModelFinalResponse>().Which.Answer.Should().Be("bounded-answer");
+                reply.Usage!.OutputUtf8Bytes.Should().Be(request.Budget.OutputUtf8Bytes);
+            }
+            else
+            {
+                reply.Outcome.Should().Be(ModelTurnOutcome.Unknown);
+                reply.Message.Should().BeNull();
+            }
+        }
+        fixture.Network.Sends.Should().Be(1);
+        scenario.Reviews.Should().Be(1);
+        scenario.ReturnedResults.Should().Be(0);
+        fixture.Runtime.IsQuiescent.Should().BeTrue();
+        if (reason is null)
+        {
+            sink.Entries.Should().NotContain(item => item.EventId == 11 || item.EventId == 12);
+            return;
+        }
+        var validation = sink.Entries.Single(item => item.EventId == 11);
+        var duplicate = sink.Entries.Single(item => item.EventId == 12);
+        validation.Properties.Keys.Should().Equal("Reason");
+        validation.Properties["Reason"].CanonicalValue.Should().Be(reason);
+        duplicate.Properties.Should().BeEmpty();
+        foreach (var entry in new[] { validation, duplicate })
+        {
+            entry.Host.Should().BeSameAs(fixture.Request);
+            entry.Trace.Should().NotBeNull();
+            entry.ExceptionType.Should().BeNull();
+            entry.ExceptionReport.Should().BeNull();
+            entry.MessageTemplate.Should().NotContain("private-");
+        }
+        var first = sink.Entries.Single(item => item.EventId == 10);
+        first.Properties["StatusCode"].CanonicalValue.Should().Be("200");
+        first.Properties["Stage"].CanonicalValue.Should().Be("Validating");
+        var blocked = sink.Entries.Single(item => item.EventId == 9);
+        blocked.Properties["Refusal"].CanonicalValue.Should().Be("Review");
+        blocked.Properties["ModelCalls"].CanonicalValue.Should().Be("1");
+        sink.Entries.Single(item => item.EventId == 7).Properties["ErrorCode"].CanonicalValue.Should().Be("-32603");
     }
 
     private sealed class ExchangeEvidence : IEvidenceSink, IEvidenceGapReporter
@@ -592,6 +723,7 @@ public sealed partial class CopilotSdkTurnRuntimeTests
         private int returnedResults;
         internal int ReturnedResults => Volatile.Read(ref returnedResults);
         internal int Reviews { get; private set; }
+        internal int LastBodyBytes { get; private set; }
         internal ModelToolResultMessage[] ExpectedResults { get; set; } = [];
         internal ModelQuestionAnswerMessage? ExpectedAnswer { get; set; }
         internal bool Question { get; init; }
@@ -754,10 +886,12 @@ public sealed partial class CopilotSdkTurnRuntimeTests
                 [responses ? "input" : "messages"] = messages,
                 ["padding"] = Fault is "budget" && answer ? new string('x', 8192) : string.Empty,
             };
+            var json = JsonSerializer.Serialize(payload, WireOptions);
+            LastBodyBytes = Encoding.UTF8.GetByteCount(json);
             using var request = new HttpRequestMessage(HttpMethod.Post, "https://" + Host + path)
             {
                 Headers = { Authorization = new("Bearer", "synthetic-credential") },
-                Content = new StringContent(JsonSerializer.Serialize(payload, WireOptions), Encoding.UTF8, "application/json"),
+                Content = new StringContent(json, Encoding.UTF8, "application/json"),
             };
             var handler = fixture.Options!.Models.RequestHandler.Should().BeOfType<CopilotFinalRequestHandler>().Which;
             using var response = await handler.SendFinalAsync(request, fixture.Client.SessionId, null,

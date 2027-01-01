@@ -12,13 +12,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : IOwnedSkillContr
     public async ValueTask<WorkSessionAuthorization> CreateOwnedSkillSession(
         HostRequest request, Func<bool> admitted, CancellationToken token)
     {
-        var session = await RunHostMutationAsync(request, "session.create.owned-skill-control",
-            (connection, transaction, intent, audit) =>
-            {
-                if (ReadSession(connection, request.SessionId) is not null || !admitted())
-                { throw new InvalidOperationException("Skill control admission changed or identity already exists."); }
-                return WriteNamedHostSession(connection, transaction, intent, audit, request.SessionId, "Skill control");
-            }, token, admitted, requireIdle: false).ConfigureAwait(false);
+        var session = await CreateHostControlSessionAsync(request, OwnedSkillControlArea, admitted,
+            "Skill control admission changed or identity already exists.", token).ConfigureAwait(false);
         lock (ownedSkillControlGate) { ownedSkillControlSessions.Add(session.SessionId); }
         return session;
     }

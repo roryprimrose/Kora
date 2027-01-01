@@ -187,10 +187,11 @@ public sealed class ConversationTitleProposalTests
         var ordinary = Context(body);
         var annotated = ConversationTitleProposal.Request(ordinary);
         annotated.SessionTitleNonce.Should().NotBeNull("the context fits, but its complete native frame has no title headroom");
-        var sent = ModelToolProtocol.CreateRequest(provenance, null,
+        var (sent, wire) = ModelToolProtocol.CreateSerializedRequest(provenance, null,
             ModelToolProtocol.ReadContext(annotated.Serialize(), provenance), [], 1,
             new(budget, ModelToolProtocol.MaximumOutputUtf8Bytes));
-        ModelToolProtocol.SerializeRequest(sent).Length.Should().Be(budget);
+        wire.Length.Should().Be(budget);
+        wire.Should().Equal(ModelToolProtocol.SerializeRequest(sent));
         sent.Context.UserRequest.Should().Be(body);
         sent.Context.SystemPolicy.Should().Be(ordinary.SystemPolicy);
         sent.Context.SessionTitleNonce.Should().Be(annotated.SessionTitleNonce, "an earlier round's optional suffix still cannot leak");

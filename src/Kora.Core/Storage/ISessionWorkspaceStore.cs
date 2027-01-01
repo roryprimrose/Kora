@@ -29,6 +29,13 @@ public interface ISessionWorkspaceStore
     ValueTask<NewChatReceipt> CreateAutomaticSessionAsync(HostRequest request,
         Func<bool> canControl, CancellationToken cancellationToken) =>
         throw new InvalidOperationException("The session store does not support automatic chat naming.");
+    /// <summary>Creates a blank chat only if no Active conversation qualifies for the ordinary list at commit.</summary>
+    ValueTask<NewChatReceipt?> CreateAutomaticSessionIfNoActiveAsync(HostRequest request,
+        Func<bool> canControl, CancellationToken cancellationToken) =>
+        throw new InvalidOperationException("The session store cannot check for existing Active conversations at creation.");
+    /// <summary>Reads the same rule as <see cref="CreateAutomaticSessionIfNoActiveAsync"/>, which rechecks it at commit.</summary>
+    ValueTask<bool> HasListedActiveConversationAsync(CancellationToken cancellationToken) =>
+        throw new InvalidOperationException("The session store cannot check for existing Active conversations.");
     ValueTask<SessionWorkspaceEntry> SetAutomaticSessionNameAsync(HostRequest request, SessionWorkspaceEntry expected,
         SessionName name, SessionNameSource source, string? prompt, Conversation.ConversationMessage? answer,
         Func<bool> canControl, CancellationToken cancellationToken) =>

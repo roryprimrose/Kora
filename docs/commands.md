@@ -773,6 +773,7 @@ Use the [model picker in Chat](sessions-window.md#choose-this-sessions-model) or
 - `set providers.session.<model|reasoning|context|profile> for <session-id> to <model-id> <reasoning-id> <context-id> for <account-id> at <catalogue-revision>` - Review one sparse field or all three dependent fields, bound to exact current advertised model/options/account/revision
 - `reset providers.session.<service|model|reasoning|context> for <session-id>` - Review restoring the chat's starting value for only that field
 - `reset providers.session.profile for <session-id>` - Review applying the current **For new chats** choices once and clearing all four overrides
+- `copy providers.session.profile from <source-session-id> to <destination-session-id>` - Review copying another chat's model overrides to a different active chat. This doesn't copy messages, sign-ins or permissions.
 - `confirm providers.session.profile <host-issued-confirmation-id>` - Separately confirm only the exact still-current original-input review
 
 Select an eligible session first. Changing the provider alone uses that provider's starting choices for this chat. Session commands never change Settings, and later changes to **For new chats** don't change existing chats. If the session, policy, settings, account or available models change during review, review the change again.

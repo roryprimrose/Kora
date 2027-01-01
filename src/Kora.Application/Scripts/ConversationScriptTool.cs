@@ -70,7 +70,7 @@ public sealed class ConversationScriptTool(ScriptRunWorkflow workflow, TimeProvi
             var run = new ScriptRunRequest(request, identity, new(identity.Name, script.Script, TimeLimit),
                 (review, admitted, cancellation) => bound.Present(review, turn.SessionGeneration,
                     () => Current && admitted(), cancellation),
-                () => Current) { ExecutionAdmitted = () => turn.ConsequentialToolDispatched = true };
+                () => Current) { ExecutionAdmitted = AdmitExecutionAsync };
             ScriptRunReport report;
             using (turn.BeginHostWait())
             {
@@ -82,6 +82,18 @@ public sealed class ConversationScriptTool(ScriptRunWorkflow workflow, TimeProvi
             var reply = ScriptTool.CreateReply(report.Result, budget);
             return reply with
             { ResourceUse = ConversationResourceResultUse.CreateScript(turn.Provenance, invocation, reply, budget) };
+        }
+
+        /// <summary>Set by the owning model host; a conversation turn without it can never start a script.</summary>
+        internal Func<Func<bool>, CancellationToken, ValueTask<string?>>? EffectBoundary { get; set; }
+
+        // Throwing before the host sends "start" stops the reviewed script without claiming the user declined it.
+        private async ValueTask AdmitExecutionAsync(CancellationToken token)
+        {
+            turn.ConsequentialToolDispatched = true;
+            if (turn.ConversationTarget is null) { return; }
+            if (EffectBoundary is not { } boundary || await boundary(() => Current, token).ConfigureAwait(false) is not null)
+            { throw new InvalidOperationException("The conversation could not be kept out of recovery before the script ran."); }
         }
 
         internal ValueTask<bool> ValidateAsync(CancellationToken token)

@@ -32,7 +32,7 @@ public sealed class CopilotFinalRequestHandlerTests
         var approval = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         CopilotTransmission? reviewed = null;
         var handler = new CopilotFinalRequestHandler(http, provenance, profile, "sdk-session", () => true,
-            (transmission, _) => { reviewed = transmission; return new(approval.Task); }, Token);
+            (transmission, _, _) => { reviewed = transmission; return new(approval.Task); }, Token);
         using var request = Request(destination);
         request.Headers.Authorization = new("Bearer", "synthetic-credential");
         request.Headers.Add("X-Request-Metadata", "review-me");
@@ -75,7 +75,7 @@ public sealed class CopilotFinalRequestHandlerTests
         var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), HostRequest.Create(RequestOrigin.LocalUi),
             ModelProviderSelection.CopilotCandidate);
         var handler = new CopilotFinalRequestHandler(http, provenance, Profile(), "sdk-session", () => true,
-            (_, _) => throw new InvalidOperationException("An unapproved destination reached final review."), Token);
+            (_, _, _) => throw new InvalidOperationException("An unapproved destination reached final review."), Token);
         using var request = Request(destination);
         await Assert.ThrowsAsync<CopilotEgressDeniedException>(() =>
             handler.SendFinalAsync(request, "sdk-session", null, destination, Token));
@@ -104,7 +104,7 @@ public sealed class CopilotFinalRequestHandlerTests
             ModelProviderSelection.CopilotCandidate);
         var handler = new CopilotFinalRequestHandler(http, provenance, Profile(), "sdk-session",
             () => !string.Equals(failure, "dead-authority", StringComparison.Ordinal),
-            (_, _) => ValueTask.FromResult(!string.Equals(failure, "denied", StringComparison.Ordinal)), Token);
+            (_, _, _) => ValueTask.FromResult(!string.Equals(failure, "denied", StringComparison.Ordinal)), Token);
         var destination = failure switch
         {
             "http" => "http://api.githubcopilot.com/chat/completions",
@@ -138,7 +138,7 @@ public sealed class CopilotFinalRequestHandlerTests
             ModelProviderSelection.CopilotCandidate);
         var reviews = 0;
         var handler = new CopilotFinalRequestHandler(http, provenance, Profile(), "sdk-session", () => true,
-            (_, _) => { reviews++; return ValueTask.FromResult(true); }, Token);
+            (_, _, _) => { reviews++; return ValueTask.FromResult(true); }, Token);
         using var blocked = Request("https://api.githubcopilot.com/responses?private=value");
         using var later = Request("https://api.githubcopilot.com/responses");
         await Assert.ThrowsAsync<CopilotEgressDeniedException>(() =>
@@ -160,7 +160,7 @@ public sealed class CopilotFinalRequestHandlerTests
             ModelProviderSelection.CopilotCandidate);
         var live = true;
         var handler = new CopilotFinalRequestHandler(http, provenance, Profile(), "sdk-session", () => live,
-            (_, _) => { live = false; return ValueTask.FromResult(true); }, Token);
+            (_, _, _) => { live = false; return ValueTask.FromResult(true); }, Token);
         using var request = Request();
         await Assert.ThrowsAsync<CopilotEgressDeniedException>(() =>
             handler.SendFinalAsync(request, "sdk-session", null, request.RequestUri!.AbsoluteUri, Token));
@@ -178,7 +178,7 @@ public sealed class CopilotFinalRequestHandlerTests
             ModelProviderSelection.CopilotCandidate);
         var reviews = 0;
         var handler = new CopilotFinalRequestHandler(http, provenance, Profile(), "sdk-session", () => true,
-            (_, _) => { reviews++; return ValueTask.FromResult(true); }, Token);
+            (_, _, _) => { reviews++; return ValueTask.FromResult(true); }, Token);
         const string prefix = "{\"model\":\"model-1\",\"padding\":\"";
         const string suffix = "\"}";
         var body = prefix + new string('x', bytes - prefix.Length - suffix.Length) + suffix;
@@ -211,7 +211,7 @@ public sealed class CopilotFinalRequestHandlerTests
         var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), HostRequest.Create(RequestOrigin.LocalUi),
             ModelProviderSelection.CopilotCandidate);
         var handler = new CopilotFinalRequestHandler(http, provenance, Profile(), "sdk-session", () => true,
-            (_, _) => ValueTask.FromResult(true), Token);
+            (_, _, _) => ValueTask.FromResult(true), Token);
         var image = ScreenImageFixture.Image(0, payloadBytes: 3000);
         if (variant is not "not-admitted") { handler.TryAdmitImages([image], 8).Should().BeTrue(); }
         var data = variant is "altered" ? ScreenImageFixture.Base64(ScreenImageFixture.Image(1, payloadBytes: 3000))
@@ -242,7 +242,7 @@ public sealed class CopilotFinalRequestHandlerTests
         var provenance = new ModelTurnProvenance(new(Guid.NewGuid()), HostRequest.Create(RequestOrigin.LocalUi),
             ModelProviderSelection.CopilotCandidate);
         var handler = new CopilotFinalRequestHandler(http, provenance, Profile(), "sdk-session", () => true,
-            (_, _) => ValueTask.FromResult(true), Token);
+            (_, _, _) => ValueTask.FromResult(true), Token);
         handler.TryAdmitImages(ScreenImageFixture.Images(2), 3).Should().BeTrue();
         handler.TryAdmitImages(ScreenImageFixture.Images(2, 2), 3).Should().BeFalse();
         handler.TryAdmitImages(ScreenImageFixture.Images(1, 4), 3).Should().BeTrue();

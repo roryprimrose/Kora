@@ -35,6 +35,12 @@ public sealed partial class SessionsConversationTests
             await using var transport = new ExactMetadataTransport();
             await using var adapter = new BoundedModelTurnAdapter(transport, storage.Time, NullLogger<BoundedModelTurnAdapter>.Instance);
             await using var composed = new Composition(storage, adapter: boundary is "unavailable" ? null : adapter);
+            if (boundary is "delivery")
+            {
+                // Production binds a voice-reply expectation; metadata has no reviewed task output, so the turn records its own delivery.
+                composed.Conversation.BindTaskResponseOutput((_, _) =>
+                    throw new InvalidOperationException("Metadata has no reviewed task output."), static () => true);
+            }
             var caller = await storage.Store.ReadMetadataAsync(storage.Request.SessionId, storage.Token);
             SessionWorkspaceEntry subject;
             using (HostActivity.BeginRoot(storage.Request, HostActivityLayer.Desktop, HostOperation.Request))
@@ -179,7 +185,9 @@ public sealed partial class SessionsConversationTests
                     message = (await composed.Conversation.ReadPageAsync(caller.Authority.SessionId, null, 25, storage.Token))
                         .Messages.Should().ContainSingle().Subject;
                 }
-                var confirmed = boundary is "confirm" or "native";
+                var confirmed = boundary is "confirm" or "native" or "delivery";
+                storage.Count("conversation_presentation").Should().Be(boundary is "delivery" ? 1 : 0,
+                    "only a bound voice reply records one delivery, and its own proof keeps the terminal confirmed");
                 transport.Calls.Should().Be(confirmed ? 2 : 0);
                 message.Request.Origin.Should().Be(voice ? RequestOrigin.ActivatedVoice : RequestOrigin.LocalUi);
                 message.AssistantResponse?.Body.Should().Be(confirmed ? "PRIVATE_ANSWER" : null);

@@ -88,9 +88,12 @@ public sealed partial class ModelToolProtocolTests
                 new Dictionary<string, object?>(StringComparer.Ordinal))]),
             new(ChatRole.Tool, [new FunctionResultContent("call_1", result)]),
         ];
-        var request = ModelToolProtocol.CreateRequest(provenance, null, context, history, 2, chatMessages: chat);
+        var (request, prepared) = ModelToolProtocol.CreateSerializedRequest(provenance, null, context, history, 2, chatMessages: chat);
         var canonicalOnly = ModelToolProtocol.CreateRequest(provenance, null, context, history, 2);
-        ModelToolProtocol.SerializeRequest(request).Should().Equal(ModelToolProtocol.SerializeRequest(canonicalOnly));
+        var expected = ModelToolProtocol.SerializeRequest(canonicalOnly);
+        prepared.Should().Equal(expected);
+        prepared[0] = 0;
+        ModelToolProtocol.SerializeRequest(request).Should().Equal(expected);
         canonicalOnly.ChatMessages.Should().BeEmpty();
         chat.Clear();
         history.Clear();
@@ -98,6 +101,8 @@ public sealed partial class ModelToolProtocolTests
         request.ChatMessages.Should().HaveCount(3);
         request.ChatMessages[0].Should().BeSameAs(user);
         ModelToolChatMessages.Validate(context, request.Messages, request.ChatMessages);
+        user.Contents.Clear();
+        ModelToolProtocol.SerializeRequest(request).Should().Equal(expected);
         request.Provenance.Should().BeSameAs(provenance);
         request.Profile.Should().BeNull();
         request.Round.Should().Be(2);

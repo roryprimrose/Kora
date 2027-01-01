@@ -693,12 +693,14 @@ internal sealed partial class SessionsViewModel(
         var nativeAdmission = dispositionNativeAdmission;
         var selection = selectionEpoch;
         var original = selected;
+        var control = access.ControlRevision;
         dispositionPreview = null;
         rowDeleteTarget = null;
         sidebarDeletePreview = null;
         dispositionNativeAdmission = static () => true;
         revokeHistoryDetails?.Invoke(preview.Session.Authority.SessionId);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, token);
+        automaticChatCreationSuppressed = true;
         await service.ConfirmDispositionAsync(preview, origin,
             () => !closed && access.CanControl && nativeAdmission() && admitted()
                 && selectionEpoch == selection && selected == original, cancellation.Token);
@@ -717,6 +719,7 @@ internal sealed partial class SessionsViewModel(
         RequestListReload();
         if (selected is null) { Detail = SessionDispositionPreview.Scope; }
         status = string.Empty;
+        await ReplaceDeletedActiveChatAsync(preview.Session.Authority, control, origin, cancellation.Token);
         return true;
     }
 
@@ -861,6 +864,7 @@ internal sealed partial class SessionsViewModel(
         ClearSelection();
         selected = record;
         if (record is null) { return; }
+        if (record.Authority.IsActive) { automaticChatCreationSuppressed = false; }
         nameDraft = record.Metadata?.Name.Value ?? string.Empty;
         historySessionId = record.Authority.SessionId.Value.ToString("D");
         questions = await service.ReadQuestionsAsync(record.Authority.SessionId, null, 25, lifetime.Token);

@@ -1,4 +1,5 @@
 using Kora.Core.Dependencies;
+using Kora.Core.Diagnostics;
 using Kora.Core.Providers;
 using Kora.Core.Tools;
 using Microsoft.Extensions.Logging;
@@ -57,13 +58,22 @@ internal sealed class CopilotModelTurnAdapter(ICopilotTurnRuntime runtime, Hoste
         Func<ModelClarificationQuestion, CancellationToken, Task<ModelQuestionAnswerMessage>>? ask = null,
         Func<CancellationToken, ValueTask<ModelTurnReason>>? validateContinuation = null)
     {
+        async ValueTask<bool> CheckAsync(ModelDispatchStage stage, Func<CancellationToken, ValueTask<bool>> check,
+            CancellationToken token)
+        {
+            using var timing = ModelDispatchTiming.Begin(stage, token, time);
+            var valid = await check(token).ConfigureAwait(false);
+            if (valid) { timing?.Complete(); }
+            return valid;
+        }
+
         async ValueTask<bool> IsCurrent(CancellationToken token) =>
             authorization is not null && current is not null && reviews.Current(authorization)
             && await reviews.PermissionCurrentAsync(authorization, token).ConfigureAwait(false)
-            && await current(token).ConfigureAwait(false)
+            && await CheckAsync(ModelDispatchStage.CopilotHostPolicy, current, token).ConfigureAwait(false)
             && (authorization.SourceCurrent is null
-                || await authorization.SourceCurrent(token).ConfigureAwait(false))
-            && reviews.Current(authorization) && await current(token).ConfigureAwait(false);
+                || await CheckAsync(ModelDispatchStage.CopilotSource, authorization.SourceCurrent, token).ConfigureAwait(false))
+            && reviews.Current(authorization) && await CheckAsync(ModelDispatchStage.CopilotHostPolicy, current, token).ConfigureAwait(false);
         if (authorization is null || current is null || profile != authorization.Profile
             || !ReferenceEquals(provenance.Request, authorization.Context.Request)
             || !context.Span.SequenceEqual(authorization.Context.Serialize()) || !reviews.Current(authorization)

@@ -17,14 +17,17 @@ public sealed partial class WindowsSqliteHostInteractionStore
         {
             using var task = connection.CreateCommand();
             task.CommandText = """
-                SELECT t.request_id,t.session_id,e.state FROM host_tasks t JOIN host_task_events e ON e.task_id=t.task_id
+                SELECT t.request_id,t.session_id,e.state,t.origin,t.invocation_id FROM host_tasks t JOIN host_task_events e ON e.task_id=t.task_id
                 WHERE t.task_id=$id AND e.revision=$revision;
                 """;
             task.Parameters.AddWithValue("$id", value.TaskId?.ToString("D") ?? string.Empty);
             task.Parameters.AddWithValue("$revision", value.SourceRevision);
             using var row = task.ExecuteReader();
             if (!row.Read() || !Same(row.GetString(0), value.RequestId?.ToString("D") ?? string.Empty)
-                || !Same(row.GetString(1), Id(value.SessionId)) || row.GetInt64(2) != (long?)value.TaskState)
+                || !Same(row.GetString(1), Id(value.SessionId)) || row.GetInt64(2) != (long?)value.TaskState
+                || source?.Task is { } recorded && ((int)recorded.Request.Origin != row.GetInt64(3)
+                    || !string.Equals(recorded.Request.InvocationId?.Value.ToString("D"),
+                        row.IsDBNull(4) ? null : row.GetString(4), StringComparison.Ordinal)))
             {
                 throw new InvalidDataException("History task provenance is missing or crosses session ownership.");
             }

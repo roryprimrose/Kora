@@ -758,6 +758,40 @@ public sealed class InPlaceKnowledgeSourceServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task InvocationScopedLocalRequestCannotRegisterAFolder()
+    {
+        var request = new HostRequest(new(Guid.NewGuid()), new(Guid.NewGuid()), new(Guid.NewGuid()),
+            RequestOrigin.LocalUi, new(Guid.NewGuid()));
+        using var host = HostActivity.BeginRoot(request,
+            HostActivityLayer.Application, HostOperation.Tool);
+        await AssertRegistrationDeniedBeforeFileAccess();
+    }
+
+    [Fact]
+    public async Task CompletedLocalRequestCannotRegisterAFolder()
+    {
+        using var host = Host();
+        host.Complete(HostOperationOutcome.Completed);
+        await AssertRegistrationDeniedBeforeFileAccess();
+    }
+
+    private static async Task AssertRegistrationDeniedBeforeFileAccess()
+    {
+        var files = new FakeFiles();
+        var fileSystemAccessed = false;
+        files.OnList = () => fileSystemAccessed = true;
+        using var service = Service(files);
+
+        await FluentActions.Awaiting(() => service.RegisterAsync("Notes", Root, () => true, Token))
+            .Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("Local source indexing is available only for a current local request.");
+
+        fileSystemAccessed.Should().BeFalse();
+        files.Audit.Should().BeEmpty();
+        service.List().Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task DisposalDuringAReconcileOrSearchKeepsAndShowsNothing()
     {
         using var host = Host();

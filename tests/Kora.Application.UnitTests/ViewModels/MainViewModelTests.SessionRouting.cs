@@ -134,6 +134,7 @@ public sealed partial class MainViewModelTests
     [InlineData("disable")]
     [InlineData("dispose")]
     [InlineData("privacy")]
+    [InlineData("presentation-closure")]
     public async Task RoutingVoiceOriginalBoundariesRetireAndJoinWithoutGlobalInput(string boundary)
     {
         var f = await RoutingReplyHostAsync();
@@ -153,6 +154,9 @@ public sealed partial class MainViewModelTests
                 case "disable": await f.ViewModel.DisableListeningFromTrayAsync(); break;
                 case "dispose": await f.ViewModel.DisposeAsync(); break;
                 case "privacy": PublishVoiceSession(f, WindowsSessionState.Locked); break;
+                case "presentation-closure":
+                    f.ViewModel.CloseForObservedPrivacyEvent("Synthetic routing presentation closure", hidePresentation: true);
+                    break;
             }
             reply.Revalidate();
             f.Voice.RaiseTranscriptForGeneration(generation);
@@ -234,11 +238,18 @@ public sealed partial class MainViewModelTests
             await entered.Task;
             if (delayed)
             {
-                PublishVoiceSession(f, WindowsSessionState.Locked);
-                f.ViewModel.CanRevealPrivatePresentation.Should().BeFalse();
-                f.ViewModel.PrivacyClosureTask.IsCompleted.Should().BeFalse();
-                operation.IsCompleted.Should().BeFalse();
-                f.Voice.StopGate!.SetResult();
+                try
+                {
+                    PublishVoiceSession(f, WindowsSessionState.Locked);
+                    f.ViewModel.CanShowPrivatePresentation.Should().BeFalse();
+                    f.ViewModel.PrivacyClosureTask.IsCompleted.Should().BeFalse();
+                    operation.IsCompleted.Should().BeFalse();
+                }
+                finally
+                {
+                    // Release the held stop even when an assertion fails, so a failure can't hang the test session.
+                    f.Voice.StopGate!.TrySetResult();
+                }
             }
             (await operation).Should().BeNull();
             await reply.DisposeAsync();

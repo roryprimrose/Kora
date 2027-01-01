@@ -21,6 +21,7 @@ namespace Kora;
 public sealed partial class DetailContentView : UserControl
 {
     internal event EventHandler? CloseRequested;
+    private readonly DocumentPanel panel;
     private readonly DetailViewerState state;
     private readonly DetailCopy copySource;
     private readonly TextBox reader;
@@ -51,6 +52,7 @@ public sealed partial class DetailContentView : UserControl
         this.copySource = copySource;
         typographyHost?.EnsureReaderTypographyAvailable();
         AvaloniaXamlLoader.Load(this);
+        panel = ComposePanel();
         reader = Required<TextBox>("ContentReader");
         search = Required<TextBox>("SearchInput");
         findSpan = Required<NamedTextBlock>("FindSpan");
@@ -214,7 +216,9 @@ public sealed partial class DetailContentView : UserControl
             state.SetFindHost(Required<CheckBox>("FindHostToggle").IsChecked == true);
         search.PropertyChanged += (_, args) =>
         {
-            if (!cleared && args.Property == TextBox.TextProperty) { state.EditFindQuery(search.Text ?? string.Empty); }
+            if (cleared || args.Property != TextBox.TextProperty) { return; }
+            if (!string.IsNullOrEmpty(search.Text)) { panel.ShowFind(); }
+            state.EditFindQuery(search.Text ?? string.Empty);
         };
         if (typographyHost is not null)
         {
@@ -243,6 +247,8 @@ public sealed partial class DetailContentView : UserControl
         var close = Required<Button>("CloseDetail");
         close.IsVisible = showCloseButton;
         if (showCloseButton) { close.Click += (_, _) => RequestClose(); }
+        Required<Button>("CloseFindBar").Click += (_, _) => panel.CloseBars();
+        panel.FindClosed += (_, _) => { if (!cleared && state.Content is not null) { state.CancelFind(false); } };
         Required<Button>("CopyAll").Click += OnCopyRequested;
         Required<Button>("CopySource").Click += OnCopySourceRequested;
         Required<Button>("CopySelection").Click += OnCopySelectionRequested;
@@ -272,7 +278,7 @@ public sealed partial class DetailContentView : UserControl
     internal void FocusReader()
     {
         if (reader.IsVisible) { reader.Focus(); }
-        else { source.Focus(); }
+        else { renderedViewport.Focus(); }
     }
 
     internal void BindDetailCopyVoice(MainViewModel host,
@@ -429,6 +435,7 @@ public sealed partial class DetailContentView : UserControl
         renderedViewport.IsVisible = structured;
         reader.IsVisible = !structured;
         wrapText.IsVisible = !structured;
+        UpdatePanelChrome();
         var feedback = Required<NamedTextBlock>("RenderStatus");
         feedback.IsVisible = !string.Equals(state.Status, renderStatus, StringComparison.Ordinal);
         feedback.Text = feedback.IsVisible ? state.Status : null;
@@ -444,6 +451,7 @@ public sealed partial class DetailContentView : UserControl
     private void Find(SnapshotFindDirection direction)
     {
         if (cleared || state.Content is null) { RequestClose(); return; }
+        panel.ShowFind();
         var generation = state.Generation;
         if (state.Find(search.Text ?? string.Empty, direction))
         {
@@ -604,7 +612,7 @@ public sealed partial class DetailContentView : UserControl
                 reader.SelectAll();
                 break;
             case DetailKeyboardNavigation.Action.FocusSearch:
-                if (state.FindAvailable) { search.Focus(); }
+                if (state.FindAvailable) { panel.OpenFind(search); }
                 else { RequestClose(); }
                 break;
             // Single-view Details have no source switch, so the shortcut leaves Find and the selection alone.
@@ -613,7 +621,10 @@ public sealed partial class DetailContentView : UserControl
                 break;
             case DetailKeyboardNavigation.Action.PreviousMatch: Find(SnapshotFindDirection.Previous); break;
             case DetailKeyboardNavigation.Action.NextMatch: Find(SnapshotFindDirection.Next); break;
-            case DetailKeyboardNavigation.Action.Close: RequestClose(); break;
+            // Escape closes an open Find bar first, then closes or hides Details.
+            case DetailKeyboardNavigation.Action.Close:
+                if (!panel.CloseBars()) { RequestClose(); }
+                break;
         }
     }
 

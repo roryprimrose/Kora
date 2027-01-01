@@ -27,6 +27,17 @@ public sealed partial class ResponseWindow
         openCustomizations = open;
         UpdateActivityNavigation();
     }
+
+    internal void ShowLocationEditor(ContentLocationsView editor, bool show)
+    {
+        if (show)
+        {
+            Grid.SetRowSpan(editor, WindowSurface.RowDefinitions.Count);
+            WindowSurface.Children.Add(editor);
+        }
+        else { WindowSurface.Children.Remove(editor); }
+        WorkbenchCaption.IsEnabled = ResponseViewport.IsEnabled = !show;
+    }
     internal void BindEvidenceNavigation(Action? open, Action? logs = null)
     {
         openEvidence = open;
@@ -82,6 +93,7 @@ public sealed partial class ResponseWindow
         view.IsVisible = true;
         ActiveActivity = activity;
         sessionPresentationEpoch++;
+        TrackHostedDetails(view);
         UpdateActivityNavigation();
     }
 
@@ -105,6 +117,7 @@ public sealed partial class ResponseWindow
             if (ReferenceEquals(HostedViewContent.Content, previous)) { HostedViewContent.Content = null; }
         }
         PresentedHostedView = null;
+        TrackHostedDetails(null);
         HostedViewContent.IsVisible = false;
         ActiveActivity = WorkbenchActivity.Sessions;
         UpdateActivityNavigation();

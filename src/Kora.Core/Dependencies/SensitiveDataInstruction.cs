@@ -1,3 +1,4 @@
+using Kora.Core.Artifacts;
 using Kora.Core.Customizations;
 
 namespace Kora.Core.Dependencies;
@@ -13,8 +14,12 @@ public static class SensitiveDataInstruction
 
     public static CustomizationFile File => Resource.Value;
 
+    /// <summary>Included unless the user turned it off in Customizations.</summary>
+    public static bool IsIncluded(IArtifactUsePolicy? usePolicy) => usePolicy?.IsTurnedOffByUser(Id) != true;
+
     // Compose only the native system message. Some providers also send the serialized context as user data.
-    public static string ApplyTo(string systemPolicy) => systemPolicy + "\n\n" + File.Text;
+    public static string ApplyTo(string systemPolicy, bool included) =>
+        included ? systemPolicy + "\n\n" + File.Text : systemPolicy;
 
     internal static CustomizationFile Load(Func<string, Stream?> openResource)
     {

@@ -9,12 +9,13 @@ public sealed partial class MainViewModel
     {
         get
         {
-            if (disposed || !CanRevealPrivatePresentation || remainingWorkConversation is not { } conversation)
+            // Presented windows stay across a Windows lock, but a new read of private work waits for an unlocked session.
+            if (disposed || !CanRevealPrivatePresentation || !IsHostInputEligible || remainingWorkConversation is not { } conversation)
             { return SubmittedActivityUnavailable; }
             var privacy = privacyObservation.Current.TopologyRevision;
             var binding = Interlocked.Read(ref remainingWorkBinding);
             var activity = conversation.ReadSubmittedWorkActivity();
-            return !disposed && CanRevealPrivatePresentation && privacyObservation.Current.TopologyRevision == privacy
+            return !disposed && CanRevealPrivatePresentation && IsHostInputEligible && privacyObservation.Current.TopologyRevision == privacy
                 && Interlocked.Read(ref remainingWorkBinding) == binding
                 ? activity.Format() : SubmittedActivityUnavailable;
         }

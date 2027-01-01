@@ -96,7 +96,7 @@ public sealed partial class MainViewModel
         var recovery = Interlocked.Read(ref voiceRecoveryRevision);
         var call = CallPolicyRevision;
         var ownership = Interlocked.Read(ref voiceOwnershipBindingRevision);
-        return () => CanRevealPrivatePresentation && !IsProtectedCall
+        return () => CanRevealPrivatePresentation && IsHostInputEligible && !IsProtectedCall
             && privacyObservation.Current.TopologyRevision == privacy
             && Interlocked.Read(ref voiceRecoveryRevision) == recovery && CallPolicyRevision == call
             && voiceOwnershipEligible() && Interlocked.Read(ref voiceOwnershipBindingRevision) == ownership;

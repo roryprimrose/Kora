@@ -86,7 +86,9 @@ public sealed class NativeTableAccessibilityTests
                 {
                     if (args.Property == AutomationElementIdentifiers.NameProperty) { nameEvents.Add(args); }
                 };
-                window.FindControl<TextBox>("SearchInput")!.Focus().Should().BeTrue();
+                window.KeyPress(Key.F, RawInputModifiers.Control, PhysicalKey.F, null);
+                window.KeyRelease(Key.F, RawInputModifiers.Control, PhysicalKey.F, null);
+                window.FindControl<TextBox>("SearchInput")!.IsFocused.Should().BeTrue("Ctrl+F opens Find and focuses it");
                 admitted = false;
                 peer.GetName().Should().BeNullOrEmpty();
                 state.Content.Should().BeNull();

@@ -8,9 +8,10 @@ using Kora.Core.Mcp;
 
 namespace Kora.Application.Configuration;
 
-public sealed class LocalArtifactDirectoryPreferences : IArtifactDirectoryPreferences
+public sealed class LocalArtifactDirectoryPreferences : IArtifactDirectoryPreferences, IArtifactLocationHistory
 {
     private const string FileName = "artifact-directories.json";
+    private const string ObservationsFile = "artifact-defaults-seen-v1.txt";
     private const int MaximumPreferenceBytes = 64 * 1024;
     private readonly IPreferenceStore store;
     private readonly ArtifactDirectorySettings? defaults;
@@ -25,6 +26,24 @@ public sealed class LocalArtifactDirectoryPreferences : IArtifactDirectoryPrefer
         this.store = store;
         this.defaults = defaults;
     }
+
+    IReadOnlyList<string> IArtifactLocationHistory.LoadObservedDefaults()
+    {
+        var text = store.ReadText(ObservationsFile, 4096);
+        if (text is null) { return []; }
+        try
+        {
+            var digests = text.Split('\n').Select(ArtifactDigest.Validate).ToArray();
+            if (digests.Distinct(StringComparer.Ordinal).Count() != digests.Length)
+            { throw new InvalidDataException("Duplicate default location observation."); }
+            return digests;
+        }
+        catch (ArgumentException exception)
+        { throw new InvalidDataException("Invalid default location observation.", exception); }
+    }
+
+    void IArtifactLocationHistory.SaveObservedDefaults(IReadOnlyList<string> digests) =>
+        store.WriteText(ObservationsFile, string.Join('\n', digests));
 
     public ArtifactDirectorySettings Load()
     {

@@ -22,7 +22,8 @@ internal sealed class OllamaModelTurnAdapter : IModelTurnAdapter, IModelQuestion
 
     internal OllamaModelTurnAdapter(WindowsOllamaRuntimeResolver resolver, WindowsOllamaModelReceipt receipt,
         TimeProvider time, ILoggerFactory logging,
-        Func<WindowsOllamaToolEndpointBinding, IModelToolTransport>? createTransport = null)
+        Func<WindowsOllamaToolEndpointBinding, IModelToolTransport>? createTransport = null,
+        Kora.Core.Artifacts.IArtifactUsePolicy? usePolicy = null)
     {
         this.resolver = resolver;
         this.receipt = receipt;
@@ -30,7 +31,7 @@ internal sealed class OllamaModelTurnAdapter : IModelTurnAdapter, IModelQuestion
         this.logging = logging;
         this.createTransport = createTransport ?? (binding => new WindowsOllamaToolTransport(
             request => request.Provenance == binding.Provenance && request.Profile == binding.Profile ? binding : null,
-            time, logging.CreateLogger<WindowsOllamaToolTransport>()));
+            time, logging.CreateLogger<WindowsOllamaToolTransport>(), usePolicy));
     }
 
     public Task<ModelProviderReply> RunAsync(ModelTurnProvenance provenance, ProviderProfileTuple? profile,

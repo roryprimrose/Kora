@@ -25,6 +25,114 @@ namespace Kora.Windows.IntegrationTests.ArtifactDiscovery;
 
 public sealed partial class CustomizationWindowTests
 {
+    [Fact]
+    public Task UserInstructionPickerCreatesOnlyInChosenLocationAndRegisteredReviewsEditAndDeleteThatFile() =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = OwnedSession();
+            await f.InitializeAsync();
+            var locations = new LocalArtifactDirectoryPreferences(f);
+            locations.Save(new([], [], [], [], [], [], false));
+            await using var host = OwnedHost.Create(f, locations: locations);
+            await host.Run("show instructions");
+            var editor = host.Window!;
+            async Task Add()
+            {
+                editor.UpdateLayout();
+                editor.GetVisualDescendants().OfType<Button>().Single(button => button.Classes.Contains("content-group-add")
+                    && string.Equals(Avalonia.Automation.AutomationProperties.GetName(button), "Add to User", StringComparison.Ordinal))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await host.Controller.WaitForOperation();
+                editor.View.IsNamePromptVisible.Should().BeTrue();
+            }
+            await Add();
+            editor.View.InstructionFolder.Should().BeNull();
+            editor.GetVisualDescendants().OfType<Button>().Single(button => Equals(button.Content, "Create")).IsEnabled.Should().BeFalse();
+            var profile = Path.Combine(f.LocalRoot, "owned-profile");
+            var prompts = Path.Combine(profile, "Code", "User", "prompts");
+            var instructions = Path.Combine(profile, "Code - Insiders", "User", "instructions");
+            var custom = Path.Combine(profile, "custom-location");
+            using var identity = WindowsIdentity.GetCurrent();
+            foreach (var folder in new[] { prompts, instructions, custom })
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(folder)!);
+                RestrictedStorageDirectory.CreateRestrictedDirectory(folder, identity.User!);
+            }
+            locations.Save(new([], [instructions], [], [], [], [], false));
+            await Add();
+            editor.View.InstructionFolder!.Path.Should().Be(instructions);
+            editor.View.InstructionFolders.IsVisible.Should().BeFalse();
+            locations.Save(new([], [prompts, instructions, custom], [], [], [], [], false));
+            await Add();
+            var picker = editor.View.InstructionFolders;
+            picker.IsVisible.Should().BeTrue();
+            picker.Items.OfType<InstructionDestination>().Select(item => item.Path).Should().BeEquivalentTo(prompts, instructions, custom);
+            editor.View.InstructionFolder.Should().BeNull();
+            picker.SelectedItem = picker.Items.OfType<InstructionDestination>().Single(item => string.Equals(item.Path, custom, StringComparison.Ordinal));
+            editor.NewName.Text = "shared-notes";
+            Click(editor, "Create");
+            await host.Controller.WaitForOperation();
+            var path = Path.Combine(custom, "shared-notes.instructions.md");
+            editor.Details.Text.Should().Contain(path);
+            editor.Editor.IsReadOnly.Should().BeFalse();
+            editor.View.ItemAction("Delete").IsEnabled.Should().BeFalse();
+            var draft = editor.Editor.Text + "\nFirst guidance.";
+            editor.Editor.Text = draft;
+            Click(editor, "Save");
+            var review = await host.NextDialog();
+            review.GetVisualDescendants().OfType<TextBox>().Single().Text.Should().Contain(path).And.Contain(draft);
+            Click(review, "Cancel");
+            await host.Controller.WaitForOperation();
+            editor.Editor.Text.Should().Be(draft);
+            File.Exists(path).Should().BeFalse();
+            locations.Save(new([], [prompts, instructions], [], [], [], [], false));
+            await host.Save();
+            editor.Editor.Text.Should().Be(draft);
+            File.Exists(path).Should().BeFalse();
+            locations.Save(new([], [prompts, instructions, custom], [], [], [], [], false));
+            await host.Save();
+            (await File.ReadAllTextAsync(path, f.Token)).Should().Be(draft);
+            var source = (await host.Store.List(f.Token)).Single(item => string.Equals(item.Location, path, StringComparison.Ordinal));
+            source.Scope.Should().Be(CustomizationScope.User);
+            host.Catalogue.SourceCandidates.Should().Contain(item => string.Equals(item.UseControlId, source.Id, StringComparison.Ordinal));
+            editor.Editor.IsReadOnly.Should().BeTrue();
+            editor.View.ItemAction("Delete").IsEnabled.Should().BeFalse();
+            var more = (MenuFlyout)editor.View.DocumentPanel.MoreFlyout!;
+            var register = more.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Review original registration"));
+            register.IsVisible.Should().BeTrue();
+            register.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Click(await host.NextDialog(), "Register exact original");
+            await host.Controller.WaitForOperation();
+            editor.Editor.IsReadOnly.Should().BeFalse();
+            editor.Editor.Text += "\nChanged.";
+            await host.Save();
+            (await File.ReadAllTextAsync(path, f.Token)).Should().Be(draft + "\nChanged.");
+            var unrelated = Path.Combine(custom, "unrelated.txt");
+            await File.WriteAllTextAsync(unrelated, "keep", f.Token);
+            editor.Editor.Text += "\nUnsaved.";
+            async Task Delete(string decision)
+            {
+                ChooseItemAction(editor, "Delete");
+                Click(await host.NextDialog(), "Continue deletion");
+                var confirmation = await host.NextDialog();
+                confirmation.GetVisualDescendants().OfType<TextBox>().Single().Text.Should().Contain(path).And.Contain("Other applications");
+                File.Exists(path).Should().BeTrue();
+                Click(confirmation, decision);
+                await host.Controller.WaitForOperation();
+                editor.Editor.Text.Should().EndWith("Unsaved.");
+            }
+            await Delete("Cancel");
+            File.Exists(path).Should().BeTrue();
+            await Delete("Delete instruction file");
+            File.Exists(path).Should().BeFalse(editor.Status.Text);
+            host.Store.IsInstructionRegistered(source).Should().BeFalse();
+            (await host.Store.List(f.Token)).Should().NotContain(source);
+            host.Catalogue.SourceCandidates.Should().NotContain(item => string.Equals(item.UseControlId, source.Id, StringComparison.Ordinal));
+            (await File.ReadAllTextAsync(unrelated, f.Token)).Should().Be("keep");
+            Directory.GetFiles(prompts).Should().BeEmpty();
+            Directory.GetFiles(instructions).Should().BeEmpty();
+        });
+
     [Theory]
     [InlineData("complete")]
     [InlineData("unavailable")]

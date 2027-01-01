@@ -53,7 +53,7 @@ public sealed partial class MainViewModel
         var binding = Interlocked.Read(ref settingsOwnershipBindingRevision);
         var call = CallPolicyRevision;
         var presenter = visibilityPresenter;
-        bool Current() => !token.IsCancellationRequested && admitted() && CanRevealPrivatePresentation
+        bool Current() => !token.IsCancellationRequested && admitted() && CanRevealPrivatePresentation && IsHostInputEligible
             && !IsProtectedCall && call == CallPolicyRevision && settingsOwnershipRevision() == owner
             && binding == Interlocked.Read(ref settingsOwnershipBindingRevision)
             && ReferenceEquals(presenter, visibilityPresenter)

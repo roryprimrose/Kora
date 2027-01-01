@@ -110,9 +110,8 @@ internal sealed partial class KnowledgeSourcesView : IKnowledgeSourceQuestionVoi
             if (!current() || !Eligible()) { throw new InvalidOperationException("Original source-answer input expired."); }
             await LoadAsync();
             if (!current() || !Eligible()) { throw new InvalidOperationException("Original source-answer input was revoked."); }
-            var choices = ((IEnumerable<KnowledgeSource>)sources.ItemsSource!).Where(item =>
+            var choices = sources.ItemsSource!.Where(item =>
                 item.State == KnowledgeSourceState.Enabled && string.Equals(item.Name, command.Name, StringComparison.OrdinalIgnoreCase)).ToArray();
-            sources.SelectedItems!.Clear();
             sources.SelectedItem = choices.Length == 1 ? choices[0] : null;
             answerQuestion.Text = command.Question;
             entryRequest = request;
@@ -134,7 +133,7 @@ internal sealed partial class KnowledgeSourcesView : IKnowledgeSourceQuestionVoi
     private async Task PrepareAnswerAsync(LocalMarkdownEmbeddingModel? embeddingModel)
     {
         if (answers is null) { throw new InvalidOperationException("Named-source local answering is unavailable in this host."); }
-        var selected = sources.SelectedItems!.Cast<KnowledgeSource>().ToArray();
+        var selected = sources.SelectedItems.ToArray();
         if (selected.Length is < 1 or > 2 || selected.Any(item => item.State != KnowledgeSourceState.Enabled))
         { throw new InvalidOperationException("Explicitly select one or two enabled source rows for this question."); }
         var question = answerQuestion.Text ?? string.Empty;

@@ -359,7 +359,7 @@ public sealed partial class MainViewModel
                     IsSpeaking = false;
                     activeSpokenText = null;
                 }
-                if (withhold && CanRevealPrivatePresentation)
+                if (withhold && CanShowPrivatePresentation)
                 {
                     WindowActionRequested?.Invoke(this, WindowAction.Show);
                 }

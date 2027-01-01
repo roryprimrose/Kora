@@ -156,10 +156,9 @@ public sealed class AgentProfileConversationalAuthoringTests
             {
                 await entry.Open();
                 entry.Window!.Kind = CustomizationKind.Agent;
-                entry.Window.NewName.Text = "example";
                 entry.Window.Request.Text = request;
                 next = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                Click(entry.Window, "Add");
+                ArtifactDiscovery.CustomizationWindowTests.AddNew(entry.Window, "Kora", "example");
                 generating = entry.Controller.WaitForOperation();
             }
             else if (scenario is "native-save")

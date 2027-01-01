@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 
+using Kora.Core.Artifacts;
 using Kora.Core.Dependencies;
 using Kora.Core.Diagnostics;
 
@@ -19,6 +20,7 @@ public sealed partial class WindowsOllamaToolTransport : IModelToolTransport, IM
     private readonly Func<WindowsOllamaToolEndpointBinding, CancellationToken, Task<bool>> observeProcess;
     private readonly TimeProvider time;
     private readonly ILogger<WindowsOllamaToolTransport> logger;
+    private readonly IArtifactUsePolicy? usePolicy;
     private readonly CancellationTokenSource lifetime = new();
     private readonly List<OllamaToolWire.Exchange> exchanges = [];
     private byte[][] admittedHistory = [];
@@ -45,16 +47,17 @@ public sealed partial class WindowsOllamaToolTransport : IModelToolTransport, IM
         : this(static _ => null, TimeProvider.System, NullLogger<WindowsOllamaToolTransport>.Instance) { }
 
     public WindowsOllamaToolTransport(Func<ModelToolRequest, WindowsOllamaToolEndpointBinding?> resolveBinding,
-        TimeProvider time, ILogger<WindowsOllamaToolTransport> logger)
+        TimeProvider time, ILogger<WindowsOllamaToolTransport> logger, IArtifactUsePolicy? usePolicy = null)
         : this(CreateOwnedClient(resolveBinding, time, logger), resolveBinding,
-            WindowsOllamaToolProcessObservation.IsCurrentAsync, time, logger)
+            WindowsOllamaToolProcessObservation.IsCurrentAsync, time, logger, usePolicy)
     { }
 
     internal WindowsOllamaToolTransport(HttpClient client,
         Func<ModelToolRequest, WindowsOllamaToolEndpointBinding?> resolveBinding,
         Func<WindowsOllamaToolEndpointBinding, CancellationToken, Task<bool>> observeProcess,
-        TimeProvider time, ILogger<WindowsOllamaToolTransport> logger)
+        TimeProvider time, ILogger<WindowsOllamaToolTransport> logger, IArtifactUsePolicy? usePolicy = null)
     {
+        this.usePolicy = usePolicy;
         this.client = client ?? throw new ArgumentNullException(nameof(client));
         this.resolveBinding = resolveBinding ?? throw new ArgumentNullException(nameof(resolveBinding));
         this.observeProcess = observeProcess ?? throw new ArgumentNullException(nameof(observeProcess));

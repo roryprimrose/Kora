@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -23,7 +23,9 @@ public sealed partial class WindowsOllamaToolTransport
         var thinking = OllamaChatMessages.Thinking(request);
         var modelDefaultThinking = thinking is null;
         var toolExchange = request.Context.ToolMode != ModelToolMode.None || request.ClarificationAllowed;
-        var nativeRequest = toolExchange ? OllamaChatMessages.CreateRequest(request, selected.Model, exchanges, nativeQuestion) : null;
+        var includeSensitiveData = SensitiveDataInstruction.IsIncluded(usePolicy);
+        var nativeRequest = toolExchange
+            ? OllamaChatMessages.CreateRequest(request, selected.Model, exchanges, nativeQuestion, includeSensitiveData) : null;
         var streaming = publish is not null && !toolExchange;
         var outputSchema = ModelOutputSchemas.GetSchema(request.Context.OutputFormat);
         HttpResponseMessage? physicalResponse = null;
@@ -70,7 +72,7 @@ public sealed partial class WindowsOllamaToolTransport
             {
                 var prefix = new StringBuilder();
                 var terminal = false;
-                await foreach (var update in chat.GetStreamingResponseAsync(OllamaChatMessages.CreateContext(request),
+                await foreach (var update in chat.GetStreamingResponseAsync(OllamaChatMessages.CreateContext(request, includeSensitiveData),
                     options, token).ConfigureAwait(false))
                 {
                     token.ThrowIfCancellationRequested();
@@ -100,7 +102,7 @@ public sealed partial class WindowsOllamaToolTransport
             }
             else
             {
-                var response = await chat.GetResponseAsync(OllamaChatMessages.CreateContext(request), options, token).ConfigureAwait(false);
+                var response = await chat.GetResponseAsync(OllamaChatMessages.CreateContext(request, includeSensitiveData), options, token).ConfigureAwait(false);
                 if (validated?.Message is not ModelFinalResponse final || !string.Equals(response.ModelId, selected.Model, StringComparison.Ordinal)
                     || response.Messages.Count != 1 || response.Messages[0].Role != Microsoft.Extensions.AI.ChatRole.Assistant
                     || response.Messages[0].Contents.Any(content => content is not TextContent)

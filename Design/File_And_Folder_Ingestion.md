@@ -690,8 +690,8 @@ Bounded Brotli compression precedes authenticated encryption; the existing 2-MiB
 Cold readback validates the complete index against the shared canonical chunk/token policy before indexed search or citation disclosure; malformed versions, digests, membership, spans or frequencies fail explicitly.
 The owning store retains at most two validated decoded revisions for repeated one/two-source use, checking current inventory and encrypted-body digest on every read; changed bytes trigger full validation, not cached disclosure.
 Disable/removal retire this bounded reuse state; unavailable refresh revisions cannot be read, even when retained entries are reused internally for replacement publication ([store-owned reuse](../src/Kora.Windows/KnowledgeSources/WindowsKnowledgeSourceStore.Index.cs)).
-Legacy version-1/2 snapshots retain query-time lexical behavior until a deliberate reviewed refresh publishes an index.
-No migration scan, separate cache, background watcher, embedding model or automatic refresh is introduced ([Windows regressions](../tests/Kora.Windows.IntegrationTests/KnowledgeSources/WindowsKnowledgeSourceTests.Index.cs)).
+Legacy version-1/2 snapshots retain query-time lexical behavior until a refresh publishes an index.
+The index adds no separate cache or embedding model ([Windows regressions](../tests/Kora.Windows.IntegrationTests/KnowledgeSources/WindowsKnowledgeSourceTests.Index.cs)).
 
 Immediate-file capture remains the default and preserves the existing volatile
 folder policy. Named sources separately support explicit bounded descendant
@@ -724,9 +724,9 @@ cover all existing store operations and unchanged durable state on rejection.
 
 Original native management and exact typed/current-name activated `source capture limits` commands get/review/lower/reset/confirm/cancel one uniquely selected registered source. Three positive limits independently lower file count, per-file original bytes and complete-source original bytes within the unchanged hard maxima. The exact source inventory, old/proposed tuple, independent retention and future-refresh-only effect are shown before separate one-shot two-minute confirmation ([configuration owner](../src/Kora.Application/Configuration/KnowledgeSourceCaptureLimitsConfigurationService.cs)).
 
-Only the stable source Guid and numeric tuple enter the shared atomic preference store, with requested/terminal audit, exact readback and an unconfirmed-write fence. Invalid new preferences fail explicitly. Saving or reset does not invoke refresh, revoke pinned answers, change in-flight metadata or change traversal/consent. The next explicit separately reviewed refresh freezes one confirmed tuple; inspector and metadata reject the complete excess source without truncation. Inspection and retained answer-use joins use the immutable captured tuple, never current desired limits ([source manager](../src/Kora.Application/KnowledgeSources/KnowledgeSourceManager.cs)).
+Only the stable source Guid and numeric tuple enter the shared atomic preference store, with requested/terminal audit, exact readback and an unconfirmed-write fence. Invalid new preferences fail explicitly. Saving or reset does not invoke refresh, revoke pinned answers, change in-flight metadata or change traversal/consent. The next capture freezes one confirmed tuple; inspector and metadata reject the complete excess source without truncation. Inspection and retained answer-use joins use the immutable captured tuple, never current desired limits ([source manager](../src/Kora.Application/KnowledgeSources/KnowledgeSourceManager.cs)).
 
-Registry version3/snapshot version4 require valid tuple metadata and retain existing exact item/revision/digest/index authority. Known legacy registry/snapshot formats decode at their historical hard maxima without automatic migration or widened consent. Removing copies also cleans the exact source's numeric preferences before deleting its revoked Removing registry row; failed numeric cleanup is visible, unavailable and retryable after reopen. This is original-user source configuration, not a generic model-controlled setting, path selection or source authority. See [user operation](../docs/knowledge-sources.md#lower-the-next-capture-limits-for-one-source) and [bounded native regressions](../tests/Kora.Windows.IntegrationTests/KnowledgeSources/WindowsKnowledgeSourceTests.CaptureLimits.cs).
+Registry version 3 and snapshot versions 4 and 5 require valid tuple metadata and retain existing exact item/revision/digest/index authority. Known legacy registry/snapshot formats decode at their historical hard maxima without automatic migration or widened capture limits. Removing copies also cleans the exact source's numeric preferences before deleting its revoked Removing registry row; failed numeric cleanup is visible, unavailable and retryable after reopen. This is original-user source configuration, not a generic model-controlled setting, path selection or source authority. See [user operation](../docs/knowledge-sources.md#lower-the-next-capture-limits-for-one-source) and [bounded native regressions](../tests/Kora.Windows.IntegrationTests/KnowledgeSources/WindowsKnowledgeSourceTests.CaptureLimits.cs).
 
 Inspection checks original access/identity/membership without rereading content.
 Old revisions become unavailable when refresh starts, including failed refresh.
@@ -747,7 +747,7 @@ trimmed. This introduces no new source purpose, persistence, retrieval engine or
 An unqualified local runtime remains unavailable; hosted disclosure and fallback are not admitted.
 The sibling volatile folder-answer route is independent. Source management remains native;
 the named answer entry additionally supports deliberate typed/current-name voice review.
-No embeddings, OCR, watchers or original-file deletion are included.
+No embeddings, OCR or original-file deletion are included.
 
 The [named manager](../src/Kora.Application/KnowledgeSources/KnowledgeSourceManager.cs)
 pins refresh to the registered physical root and exact traversal policy.
@@ -867,7 +867,7 @@ The first useful delivery is intentionally narrow:
 - UTF-8 plain text and Markdown (`.txt`, `.md`, `.markdown`);
 - deterministic decoding, heading/paragraph/line-aware chunking, lexical
   search, and bounded exact excerpts;
-- manual refresh only; and
+- changes in enabled named folders trigger bounded refresh; and
 - local-model reasoning first, after the local runtime/context gate is
   qualified.
 
@@ -884,8 +884,8 @@ Renaming an unsupported file does not make it supported. Macros, scripts,
 embedded objects, links, images, and document actions are never executed or
 automatically fetched.
 
-This initial boundary avoids making an embedding model, filesystem watcher,
-Office installation, browser renderer, or cloud parsing service a prerequisite.
+This boundary avoids making an embedding model, Office installation, browser
+renderer, or cloud parsing service a prerequisite.
 Semantic/vector retrieval is a later optional index strategy after its model,
 storage, privacy, compatibility, and quality gates pass. Lexical retrieval
 remains available and indexes never become the only retained provenance.
@@ -913,16 +913,29 @@ changing, Kora reports an unstable source instead of combining inconsistent
 files.
 
 Refresh never expands beyond the registered canonical root or automatically
-admits a new format. New and changed files are reprocessed; deleted, excluded,
-or inaccessible items are removed from the active revision and queued for
-derived-data deletion. A refresh does not extend session inactivity or source
-retention merely because Kora observed filesystem activity.
+admits a new format. New and changed files are reprocessed; deleted files
+are absent from a successful replacement. If any remaining item cannot be
+admitted, the whole named source becomes unavailable. A refresh does not
+extend session inactivity or source retention merely because Kora observed
+filesystem activity.
 
-No always-on watcher is part of the first delivery. A later scheduled refresh
-setting must be finite, resource-bounded, disabled by default for network
-paths, suspended during privacy/resource restrictions, and visible as Kora
-background work. Watcher notifications are hints to rescan, never trusted
-content or permission evidence.
+The [automatic update decision](Decision_Register.md#keep-registered-knowledge-sources-up-to-date---2026-12-31)
+applies only to enabled named folders on local fixed drives. Kora checks their
+metadata when it begins watching and uses debounced directory change
+notifications while it runs. Windows watches the registered physical root,
+walks only the bounded subfolder scope, and observes the root's named entry
+for removals or renames. Notifications are hints to recheck, not path, read,
+or disclosure authority. Work pauses when Windows is locked, during a
+protected call, or when private instance ownership is unavailable.
+
+The host-system refresh route uses the same immutable capture limits, exact
+root/scope admission, answer-use revocation and atomic store publication as a
+native refresh, with its own requested and terminal audit. It may include new
+eligible files and omit deleted ones; if the whole folder cannot be admitted,
+the old copy remains retained but unavailable. The list reports the failure.
+An automatic snapshot records host-system capture provenance (format 5).
+Manual management, session attachments, exact conversation links and model-use
+reviews do not gain standing authority or silently select a replacement.
 
 ## Retrieval and Context Budget
 
@@ -1023,13 +1036,12 @@ command, and model-proposal policy described in
 | Source enabled state | Enabled after successful confirmed admission | "Stop using Team TSGs" |
 | Default new-source scope | Ask every time: session attachment or managed source | "Attach this only to the current session" |
 | Folder recursion | On only when explicitly shown in folder preview | "Include subfolders for this source" |
-| Refresh mode | Manual | "Refresh Team TSGs" |
+| Named folder refresh | Automatic on directory changes while enabled; reviewed native refresh for recovery | No command needed for automatic updates |
 | Permitted formats | Implemented fixed allowlist; not user-extensible | Read-only discovery, no verbal arbitrary extension admission |
 | Per-file/source/context limits | Host defaults within verified bounds; user may lower, not exceed safety maxima | "Limit knowledge files to one megabyte" |
 | Retrieval strategy | Lexical in the initial slice; later verified hybrid option | "Use lexical retrieval for this source" |
 | Hosted source use | Ask for each exact outbound envelope; cannot be made Always by a convenience setting | "Use this source with the configured hosted model for this question" |
 | Citation detail | File and heading/page/line location | "Show detailed citations" |
-| Scheduled refresh | Off; later bounded interval only after watcher/background gates | "Refresh knowledge sources daily" |
 
 Voice may propose registration, refresh, enable/disable, removal, source
 selection, and safe limit changes. Destructive removal requires the same

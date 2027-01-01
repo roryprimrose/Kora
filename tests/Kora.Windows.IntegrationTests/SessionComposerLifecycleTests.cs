@@ -272,7 +272,7 @@ public sealed class SessionComposerLifecycleTests
             f.Native.Main.ShowSessions();
             await f.Controller.InteractionOperation;
             var fresh = (SessionsViewModel)f.Interaction.SessionView.DataContext!;
-            fresh.Should().NotBeSameAs(f.Model);
+            if (privacyClosure) { fresh.Should().NotBeSameAs(f.Model); }
             await fresh.RefreshAsync();
             await fresh.SelectAsync(fresh.Sessions.Single(row => row.Authority.SessionId == f.Other.Authority.SessionId));
             fresh.ComposerBody.Should().BeEmpty();

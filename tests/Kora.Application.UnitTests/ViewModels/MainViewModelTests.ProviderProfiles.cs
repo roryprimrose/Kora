@@ -24,6 +24,8 @@ public sealed partial class MainViewModelTests
         main.ConfigureCopilotAccountFromSettings(() => main.CanRevealPrivatePresentation);
         guard!().Should().BeTrue();
         f.Session.IsUnlocked = false;
+        guard().Should().BeTrue("a Windows lock keeps the presented Settings window");
+        main.BindCallOwnershipGate(static () => false);
         guard().Should().BeFalse();
         opened.Should().BeFalse();
     }

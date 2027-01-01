@@ -200,6 +200,26 @@ public sealed class McpServerConfigurationServiceTests : IDisposable
     }
 
     [Fact]
+    public void Unavailable_additional_files_withhold_every_entry_in_that_file_without_hiding_healthy_files()
+    {
+        Directory.CreateDirectory(root);
+        var bad = Path.Combine(root, "bad.json");
+        var good = Path.Combine(root, "good.json");
+        File.WriteAllText(bad, """{"servers":{"partial":{"command":"x"},"invalid":{}}}""");
+        File.WriteAllText(good, """{"servers":{"healthy":{"command":"y"}}}""");
+        var id = McpServerConfigurationService.CreateId(bad, "partial");
+        using var service = new McpServerConfigurationService(new Paths(Path.Combine(root, "kora")),
+            new Preferences(new([], [], [], [], [bad, good], [id])), Path.Combine(root, "profile"));
+        service.Load().Should().ContainSingle().Which.Name.Should().Be("healthy");
+        service.SourceControlRevision(id).Should().Be(-1);
+        File.WriteAllText(bad, """{"servers":{"partial":{"command":"x"}}}""");
+        service.Load().Single(server => server.IsIncluded).Id.Should().Be(id);
+        File.Delete(bad);
+        service.Load().Should().ContainSingle().Which.IsIncluded.Should().BeFalse();
+        service.SourceControlRevision(id).Should().Be(-1);
+    }
+
+    [Fact]
     public void Missing_required_file_fails_closed()
     {
         var missing = Path.Combine(root, "missing.json");

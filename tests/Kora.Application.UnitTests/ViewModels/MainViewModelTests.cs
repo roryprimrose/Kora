@@ -199,16 +199,116 @@ public sealed partial class MainViewModelTests : IDisposable
     [InlineData(ArtifactSourceKind.Agent)]
     public async Task Artifact_source_controls_display_and_remove_seeded_profile_defaults(ArtifactSourceKind kind)
     {
-        var fixture = new Fixture(enableArtifactConfiguration: true);
         var root = Path.GetFullPath("artifact-settings");
-        var defaults = ArtifactDirectorySettings.DefaultDirectories(root, Path.Combine(root, "roaming"), Path.Combine(root, "user"));
+        var probe = new Configuration.TestLocationProbe(root);
+        var fixture = new Fixture(enableArtifactConfiguration: true, locationProbe: probe);
+        var defaults = probe.Defaults;
         fixture.ArtifactPreferences.Settings = defaults;
         fixture.ViewModel.SelectedArtifactDirectoryKind = kind;
         await fixture.ViewModel.RefreshArtifactDirectoriesCommand.ExecuteAsync();
-        fixture.ViewModel.AdditionalArtifactDirectories.Should().Equal(defaults.GetPaths(kind));
-        await fixture.ViewModel.ArtifactSourceRows[0].RemoveCommand.ExecuteAsync();
         fixture.ViewModel.AdditionalArtifactDirectories.Should().Equal(defaults.GetPaths(kind).Skip(1));
+        await fixture.ViewModel.ArtifactSourceRows[0].RemoveCommand.ExecuteAsync();
+        fixture.ViewModel.AdditionalArtifactDirectories.Should().Equal(defaults.GetPaths(kind).Skip(2));
+        fixture.ArtifactPreferences.Settings.GetPaths(kind).Should().Contain(probe.FixedPath(kind));
         fixture.ArtifactPreferences.Settings.UseDefaultDirectories.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Location_overlay_probes_independently_and_revalidates_after_the_check()
+    {
+        var root = Path.GetFullPath("locations");
+        var probe = new Configuration.TestLocationProbe(root);
+        var fixture = new Fixture(enableArtifactConfiguration: true, locationProbe: probe);
+        var model = fixture.ViewModel;
+        var token = TestContext.Current.CancellationToken;
+        const ArtifactSourceKind kind = ArtifactSourceKind.Instruction;
+        var missing = probe.Defaults.InstructionDirectories[1];
+        var original = Path.Combine(root, "original");
+        var replacement = Path.Combine(root, "replacement");
+        probe.Errors[missing] = new DirectoryNotFoundException();
+        (await model.ReadArtifactLocationsAsync(kind, token)).Should().OnlyContain(item => item.Problem == null);
+        var calls = 0;
+        Func<Task> stale = () => model.ChangeArtifactLocationAsync(kind, ArtifactLocationChange.Add,
+            null, original, () => ++calls == 1, token);
+        await stale.Should().ThrowAsync<ArtifactLocationException>();
+        fixture.ArtifactPreferences.Settings.Should().BeSameAs(ArtifactDirectorySettings.Empty);
+        await model.ChangeArtifactLocationAsync(kind, ArtifactLocationChange.Add, null, original, () => true, token);
+        probe.Errors.Clear();
+        (await model.ReadArtifactLocationsAsync(kind, token)).Should().OnlyContain(item => item.Problem == null);
+        probe.Errors[missing] = new DirectoryNotFoundException();
+        probe.Errors[original] = new UnauthorizedAccessException();
+        probe.Errors[probe.FixedPath(kind)] = new IOException();
+        var rows = await model.ReadArtifactLocationsAsync(kind, token);
+        rows.Where(row => row.Problem != null).Select(row => row.Path).Should().BeEquivalentTo(
+            missing, original, probe.FixedPath(kind));
+        probe.Errors.Clear();
+        (await model.ReadArtifactLocationsAsync(kind, token)).Should().OnlyContain(item => item.Problem == null);
+        await model.ChangeArtifactLocationAsync(kind, ArtifactLocationChange.Replace, original, replacement, () => true, token);
+        await model.ChangeArtifactLocationAsync(kind, ArtifactLocationChange.Remove, replacement, null, () => true, token);
+        await model.ChangeArtifactLocationAsync(kind, ArtifactLocationChange.RestoreDefaults, null, null, () => true, token);
+        fixture.ArtifactPreferences.Settings.InstructionDirectories.Should().Equal(probe.Defaults.InstructionDirectories);
+        fixture.ArtifactPreferences.Settings.SkillDirectories.Should().Equal(probe.Defaults.SkillDirectories);
+    }
+
+    [Fact]
+    public async Task Location_overlay_rejects_bad_edits_and_manages_only_additional_Mcp_files()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var root = Path.GetFullPath("locations");
+        var probe = new Configuration.TestLocationProbe(root);
+        var fixture = new Fixture(enableArtifactConfiguration: true, locationProbe: probe);
+        var model = fixture.ViewModel;
+        const ArtifactSourceKind kind = ArtifactSourceKind.McpServerConfiguration;
+        var file = Path.Combine(root, "custom.json");
+        var invalid = Path.Combine(root, "invalid.json");
+        probe.Errors[invalid] = new InvalidDataException("secret");
+        foreach (var path in new[] { "relative", invalid, probe.AutomaticFile, Path.Combine(root, "other.md") })
+        {
+            Func<Task> add = () => model.ChangeArtifactLocationAsync(kind, ArtifactLocationChange.Add, null, path, () => true, token);
+            (await add.Should().ThrowAsync<ArtifactLocationException>()).Which.Message.Should().NotContain("secret");
+        }
+        Func<Task> restore = () => model.ChangeArtifactLocationAsync(kind, ArtifactLocationChange.RestoreDefaults, null, null, () => true, token);
+        await restore.Should().ThrowAsync<ArtifactLocationException>();
+        fixture.ArtifactPreferences.Settings.McpConfigurationFiles.Should().BeEmpty();
+        await model.ChangeArtifactLocationAsync(kind, ArtifactLocationChange.Add, null, file, () => true, token);
+        probe.Errors[file] = new FileNotFoundException();
+        var rows = await model.ReadArtifactLocationsAsync(kind, token);
+        rows.Select(item => item.Path).Should().Equal(probe.FixedPath(kind), file);
+        rows[1].Problem.Should().Contain("Refresh");
+        await model.ChangeArtifactLocationAsync(kind, ArtifactLocationChange.Remove, file, null, () => true, token);
+        fixture.ArtifactPreferences.Settings.McpConfigurationFiles.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Location_overlay_rejects_incomplete_changes_and_instances_without_location_management()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var root = Path.GetFullPath("locations");
+        var fixture = new Fixture(enableArtifactConfiguration: true, locationProbe: new Configuration.TestLocationProbe(root));
+        var original = Path.Combine(root, "original");
+        var path = Path.Combine(root, "path");
+        var changes = Enum.GetValues<ArtifactLocationChange>().Append((ArtifactLocationChange)99);
+        var valid = new HashSet<(ArtifactLocationChange, bool, bool)>
+        {
+            (ArtifactLocationChange.Add, false, true), (ArtifactLocationChange.Replace, true, true),
+            (ArtifactLocationChange.Remove, true, false), (ArtifactLocationChange.RestoreDefaults, false, false),
+        };
+        foreach (var change in changes)
+        {
+            foreach (var hasOriginal in new[] { false, true })
+            {
+                foreach (var hasPath in new[] { false, true })
+                {
+                    if (valid.Contains((change, hasOriginal, hasPath))) { continue; }
+                    Func<Task> act = () => fixture.ViewModel.ChangeArtifactLocationAsync(ArtifactSourceKind.Skill, change,
+                        hasOriginal ? original : null, hasPath ? path : null, () => true, token);
+                    await act.Should().ThrowAsync<ArtifactLocationException>().WithMessage("Select a current location*");
+                }
+            }
+        }
+        fixture.ArtifactPreferences.Settings.Should().BeSameAs(ArtifactDirectorySettings.Empty);
+        Func<Task> read = () => new Fixture().ViewModel.ReadArtifactLocationsAsync(ArtifactSourceKind.Skill, token);
+        await read.Should().ThrowAsync<ArtifactLocationException>().WithMessage("*can't manage locations*");
     }
 
     [Fact]
@@ -228,7 +328,7 @@ public sealed partial class MainViewModelTests : IDisposable
         model.AdditionalArtifactDirectories.Should().BeEmpty();
 
         var picker = new LocationPicker();
-        model.BindArtifactLocationPickers(picker, picker);
+        model.BindArtifactLocationPicker(picker);
         model.CanEditArtifactDirectories.Should().BeTrue();
         picker.Results.Enqueue(() => null);
         await model.AddArtifactDirectoryCommand.ExecuteAsync();
@@ -260,8 +360,9 @@ public sealed partial class MainViewModelTests : IDisposable
         await model.AddArtifactDirectoryCommand.ExecuteAsync();
         model.ResponseTitle.Should().Be("Artifact and MCP sources were not changed.");
         model.CanEditArtifactDirectories.Should().BeTrue("a failed picker doesn't leave the list locked");
-        picker.FolderCalls.Should().Be(6);
-        picker.FileCalls.Should().Be(0);
+        picker.FolderStarts.Should().Equal([null, null, null, directory, null, null],
+            "only changing a location starts the picker at that location");
+        picker.FileStarts.Should().BeEmpty();
 
         await model.ArtifactSourceRows.Single().RemoveCommand.ExecuteAsync();
         await model.RefreshArtifactDirectoriesCommand.ExecuteAsync();
@@ -283,7 +384,7 @@ public sealed partial class MainViewModelTests : IDisposable
             File.WriteAllText(file, """{"servers":{"review":{"command":"review.exe"}}}""");
             var fixture = new Fixture(enableArtifactConfiguration: true);
             var picker = new LocationPicker();
-            fixture.ViewModel.BindArtifactLocationPickers(picker, picker);
+            fixture.ViewModel.BindArtifactLocationPicker(picker);
             fixture.ViewModel.SelectedArtifactDirectoryKind = ArtifactSourceKind.McpServerConfiguration;
             fixture.ViewModel.IsMcpConfigurationSelected.Should().BeTrue();
             fixture.ViewModel.ArtifactPathKind.Should().Be("file");
@@ -308,8 +409,8 @@ public sealed partial class MainViewModelTests : IDisposable
             picker.Results.Enqueue(() => thirdFile);
             await fixture.ViewModel.ArtifactSourceRows[1].EditCommand.ExecuteAsync();
             fixture.ViewModel.AdditionalArtifactDirectories.Should().Equal(file, thirdFile);
-            picker.FileCalls.Should().Be(3);
-            picker.FolderCalls.Should().Be(0);
+            picker.FileStarts.Should().Equal([null, null, secondFile], "changing an MCP file starts at that file");
+            picker.FolderStarts.Should().BeEmpty();
         }
         finally
         {
@@ -323,7 +424,7 @@ public sealed partial class MainViewModelTests : IDisposable
         var fixture = new Fixture(enableArtifactConfiguration: true);
         fixture.ArtifactPreferences.SaveFailure = new IOException("write failed");
         var picker = new LocationPicker();
-        fixture.ViewModel.BindArtifactLocationPickers(picker, picker);
+        fixture.ViewModel.BindArtifactLocationPicker(picker);
         picker.Results.Enqueue(() => Path.Combine(Path.GetTempPath(), "Kora", Guid.NewGuid().ToString("N")));
 
         await fixture.ViewModel.AddArtifactDirectoryCommand.ExecuteAsync();
@@ -340,19 +441,19 @@ public sealed partial class MainViewModelTests : IDisposable
         fixture.ViewModel.ResponseTitle.Should().Be("Artifact changes could not be loaded.");
     }
 
-    private sealed class LocationPicker : Kora.Core.Context.IUserFolderPicker, Kora.Core.Context.IUserFilePicker
+    private sealed class LocationPicker : IContentLocationPicker
     {
         internal Queue<Func<string?>> Results { get; } = new();
-        internal int FolderCalls { get; private set; }
-        internal int FileCalls { get; private set; }
-        public Task<string?> SelectFolderAsync(CancellationToken cancellationToken)
+        internal List<string?> FolderStarts { get; } = [];
+        internal List<string?> FileStarts { get; } = [];
+        public Task<string?> SelectFolderAsync(string? current, CancellationToken cancellationToken)
         {
-            FolderCalls++;
+            FolderStarts.Add(current);
             return Task.FromResult(Results.Dequeue()());
         }
-        public Task<string?> SelectAsync(CancellationToken cancellationToken)
+        public Task<string?> SelectFileAsync(string? current, CancellationToken cancellationToken)
         {
-            FileCalls++;
+            FileStarts.Add(current);
             return Task.FromResult(Results.Dequeue()());
         }
     }
@@ -440,12 +541,12 @@ public sealed partial class MainViewModelTests : IDisposable
         change.Invoke(fixture.ViewModel,
             [new Func<ArtifactDirectorySettings>(() => throw new InvalidOperationException("Not reached."))]);
         var picker = new LocationPicker();
-        fixture.ViewModel.BindArtifactLocationPickers(picker, picker);
+        fixture.ViewModel.BindArtifactLocationPicker(picker);
         var pick = typeof(MainViewModel).GetMethod(
             "PickArtifactLocationAsync",
             BindingFlags.NonPublic | BindingFlags.Instance)!;
         await (Task)pick.Invoke(fixture.ViewModel, [null])!;
-        picker.FolderCalls.Should().Be(0, "a closed view model never opens the picker");
+        picker.FolderStarts.Should().BeEmpty("a closed view model never opens the picker");
     }
 
     [Fact]
@@ -6565,7 +6666,8 @@ public sealed partial class MainViewModelTests : IDisposable
             Func<Kora.Core.Providers.ProviderProfileTuple, Kora.Core.Providers.ProviderCapabilityCatalogue,
                 Kora.Core.Providers.ProviderProfileTuple?>? legacyProviderUpgrade = null,
             SpeechInputSelection? initialSpeechInput = null,
-            Action<SessionRetentionConfigurationService, FakeSessionRetentionPreferences>? prepareSessionRetention = null)
+            Action<SessionRetentionConfigurationService, FakeSessionRetentionPreferences>? prepareSessionRetention = null,
+            IArtifactLocationProbe? locationProbe = null)
         {
             Catalog = new BuiltInCommandCatalog();
             CaptionPreferences.LoadFailure = captionReadFailure;
@@ -6613,7 +6715,7 @@ public sealed partial class MainViewModelTests : IDisposable
             ConversationExecutionConfiguration?.Observe();
             ArtifactPreferences.LoadFailure = artifactReadFailure;
             ArtifactDirectoryConfiguration = enableArtifactConfiguration
-                ? new ArtifactDirectoryConfigurationService(ArtifactPreferences, Audit)
+                ? new ArtifactDirectoryConfigurationService(ArtifactPreferences, Audit, locationProbe)
                 : null;
             McpServerConfiguration = enableArtifactConfiguration && enableMcpServerConfiguration
                 ? new McpServerConfigurationService(

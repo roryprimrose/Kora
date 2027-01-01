@@ -11,11 +11,12 @@ internal sealed class KnowledgeSourcesWindow : Window, IDisposable
 {
     internal KnowledgeSourcesView View { get; }
     internal KnowledgeSourcesWindow(MainViewModel host, KnowledgeSourceManager manager, IUserFolderPicker? picker = null,
-        KnowledgeSourceAnswerWorkflow? answers = null, KnowledgeSourceCaptureLimitsConfigurationService? captureLimits = null)
+        KnowledgeSourceAnswerWorkflow? answers = null, KnowledgeSourceCaptureLimitsConfigurationService? captureLimits = null,
+        Func<Guid, KnowledgeSourceRefreshIssue>? refreshIssue = null)
     {
         Title = "Knowledge sources";
         Width = 840; Height = 780;
-        View = new(this, host, manager, picker, answers, captureLimits);
+        View = new(this, host, manager, picker, answers, captureLimits, refreshIssue: refreshIssue);
         Content = View;
     }
 

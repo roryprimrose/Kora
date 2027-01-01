@@ -5,6 +5,33 @@ namespace Kora.Application.UnitTests.ViewModels;
 
 public sealed partial class MainViewModelTests
 {
+    [Fact]
+    public async Task KnowledgeSourceRefreshAdmissionEndsWithPrivacyTopologyOrCallChanges()
+    {
+        var f = await Fixture.CreateInitializedAsync();
+        var admission = f.ViewModel.CaptureKnowledgeSourceRefreshAdmission();
+        admission.Should().NotBeNull();
+        admission!().Should().BeTrue();
+        f.PrivacyObservation.Current = f.PrivacyObservation.Current with { TopologyRevision = 100 };
+        admission().Should().BeFalse("a device change retires the captured admission");
+
+        admission = f.ViewModel.CaptureKnowledgeSourceRefreshAdmission()!;
+        f.CallState.SetState(Kora.Core.Communication.CallState.Active);
+        await f.Dispatcher.LastInvocation;
+        admission().Should().BeFalse();
+        f.ViewModel.CaptureKnowledgeSourceRefreshAdmission().Should().BeNull("a protected call refuses automatic refresh");
+        f.CallState.SetState(Kora.Core.Communication.CallState.Clear);
+        await f.Dispatcher.LastInvocation;
+        admission().Should().BeFalse("a newer call policy revision is not renewed authority");
+
+        var owner = true;
+        f.ViewModel.BindCallOwnershipGate(() => owner);
+        admission = f.ViewModel.CaptureKnowledgeSourceRefreshAdmission()!;
+        admission().Should().BeTrue();
+        owner = false;
+        admission().Should().BeFalse();
+        f.ViewModel.CaptureKnowledgeSourceRefreshAdmission().Should().BeNull();
+    }
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

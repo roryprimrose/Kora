@@ -108,7 +108,7 @@ public sealed partial class MainViewModel
             && (!HostActivity.HasScope || HostActivity.Current is { Outcome: HostOperationOutcome.Unknown } current
                 // Current guarantees a non-null Activity; every host scope owns a non-null Request.
                 && !current.Activity!.IsStopped && current.Request.Origin == RequestOrigin.LocalUi && current.Request.InvocationId is null)
-            && CanRevealPrivatePresentation
+            && CanRevealPrivatePresentation && IsHostInputEligible
             ? CaptureManualCallInput(RequestOrigin.LocalUi, CallPolicyRevision) : null;
         return () => RunChatCommandAsync(text, sourceCurrent, opening);
     }

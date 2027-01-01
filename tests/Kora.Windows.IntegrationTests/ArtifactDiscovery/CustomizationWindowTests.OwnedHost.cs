@@ -1,5 +1,6 @@
 using System.Threading.Channels;
 
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -39,6 +40,27 @@ public sealed partial class CustomizationWindowTests
         item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
     }
 
+    /// <summary>Chooses + on a group header, names the new item in the box that opens, then chooses Create.</summary>
+    internal static void AddNew(CustomizationWindow window, string group, string name)
+    {
+        window.GetVisualDescendants().OfType<Button>()
+            .Single(button => button.Classes.Contains("content-group-add")
+                && string.Equals(AutomationProperties.GetName(button), "Add to " + group, StringComparison.Ordinal))
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        window.View.IsNamePromptVisible.Should().BeTrue("+ asks for the new item's ID first");
+        window.NewName.Text = name;
+        Click(window, "Create");
+    }
+
+    /// <summary>Chooses Save as copy, names the copy in the name box that opens, then confirms it.</summary>
+    internal static void SaveCopyAs(CustomizationWindow window, string name)
+    {
+        ChooseItemAction(window, "Save as copy");
+        window.View.IsNamePromptVisible.Should().BeTrue("Save as copy asks for the copy's ID first");
+        window.NewName.Text = name;
+        Click(window, "Save copy");
+    }
+
     internal static void Click(Window window, string caption) => window.GetVisualDescendants().OfType<Button>()
         .Single(button => Equals(button.Content, caption)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
@@ -50,12 +72,13 @@ public sealed partial class CustomizationWindowTests
         private readonly ArtifactCatalogue bundled;
         private readonly bool ownsCatalogue;
 
-        private OwnedHost(NativeUxFixtureSession f, ComposerDictationService? dictation, ArtifactCatalogue? catalogue)
+        private OwnedHost(NativeUxFixtureSession f, ComposerDictationService? dictation, ArtifactCatalogue? catalogue,
+            LocalArtifactDirectoryPreferences? locations, LocationFolderPicker.Pick? locationFolderPicker)
         {
             F = f;
             Admission = new(f.Interactions, f.Interactions, new HostTaskCoordinator(f.Tasks));
             var profile = Path.Combine(f.LocalRoot, "owned-profile");
-            Store = new(f, profile, Path.Combine(f.LocalRoot, "owned-user"));
+            Store = new(f, profile, Path.Combine(f.LocalRoot, "owned-user"), locations);
             Use = new(f);
             bundled = EmbeddedArtifactCatalogue.Load();
             ownsCatalogue = catalogue is null;
@@ -68,13 +91,13 @@ public sealed partial class CustomizationWindowTests
             InstructionActions = new(Instructions, Admission, InstructionRevisions, Catalogue, f.Audit, controls);
             PromptActions = new(Prompts, Admission, PromptRevisions, Catalogue, f.Audit, controls, ArtifactKind.Prompt);
             Management = new(Store, Admission, Use, Catalogue, f.Audit);
-            var directories = new LocalArtifactDirectoryPreferences(f);
+            var directories = locations ?? new LocalArtifactDirectoryPreferences(f);
             Reload = new(Catalogue, f, directories, new ArtifactDirectoryConfigurationService(directories, f.Audit),
                 new McpServerConfigurationService(f, directories, profile), NullLogger<ArtifactCatalogueReloadService>.Instance,
                 InstructionRevisions, Instructions, profile, PromptRevisions, Prompts, Use);
             Controller = new(f.Main, Management, new Authoring(), Catalogue, Reload, () => OwnsHost, () => 1,
                 NullLogger<CustomizationWindowController>.Instance, ownedInstructions: InstructionActions,
-                ownedPrompts: PromptActions, dictation: dictation);
+                ownedPrompts: PromptActions, dictation: dictation, locationFolderPicker: locationFolderPicker);
             opened = Avalonia.Controls.Window.WindowOpenedEvent.AddClassHandler<Window>((view, _) =>
             {
                 if (view is CustomizationWindow selected) { Window = selected; }
@@ -101,7 +124,9 @@ public sealed partial class CustomizationWindowTests
         internal bool OwnsHost { get; set; } = true;
 
         internal static OwnedHost Create(NativeUxFixtureSession f, ComposerDictationService? dictation = null,
-            ArtifactCatalogue? catalogue = null) => new(f, dictation, catalogue);
+            ArtifactCatalogue? catalogue = null, LocalArtifactDirectoryPreferences? locations = null,
+            LocationFolderPicker.Pick? locationFolderPicker = null) =>
+            new(f, dictation, catalogue, locations, locationFolderPicker);
 
         internal static string PathOf(NativeUxFixtureSession f, CustomizationKind kind, string name)
         {

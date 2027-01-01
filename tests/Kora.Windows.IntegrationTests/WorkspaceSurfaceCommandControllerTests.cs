@@ -166,12 +166,13 @@ public sealed class WorkspaceSurfaceCommandControllerTests
             using var opened = Window.WindowOpenedEvent.AddClassHandler<ResponseWindow>((_, _) => opens++);
             f.Native.Access.SetOpen(false);
             await f.Run("open all work");
+            f.Native.Main.ResponseBody.Should().Be("That window was not opened because the original request or app access changed. Make a new request in the unlocked app.");
             f.Native.Access.SetOpen(true);
             await Dispatcher.UIThread.InvokeAsync(() => { });
             opens.Should().Be(0);
             f.Commands!.Dispose();
             await f.Run("open all work");
-            f.Native.Main.ResponseBody.Should().Be("That window was not opened because the original request or app access changed. Make a new request in the unlocked app.");
+            f.Native.Main.ResponseBody.Should().Be("That window is not available in this app instance because its window service is not connected. There is no available setup action here.");
             opens.Should().Be(0);
         });
     }

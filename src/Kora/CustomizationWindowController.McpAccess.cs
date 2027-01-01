@@ -68,6 +68,7 @@ internal sealed partial class CustomizationWindowController
             return approved ? answer : null;
         }
 
+        SupersedeObservation();
         busy = true;
         mcpAccessCancellation = cancellation;
         opened.SetMcpAccessPending(true);
@@ -140,6 +141,7 @@ internal sealed partial class CustomizationWindowController
             busy = false;
             if (ReferenceEquals(window, opened)) { opened.SetMcpAccessPending(false); }
             PublishVoiceTarget();
+            ScheduleLiveInventory();
         }
     }
 

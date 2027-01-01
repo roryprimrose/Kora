@@ -115,7 +115,21 @@ protected roots and with a trusted profile owner, and then read through that rea
 path with the normal pinned non-reparse boundary. Refused links are listed as
 unavailable ([folder rules](../src/Kora.Windows/ArtifactDiscovery/DefinitionFolders.cs),
 product-owner direction 2026-12-03).
-Settings exposes the complete editable discovery list, initially populated with Kora, personal `.copilot/skills` and `.agents/skills`, and recognized editor locations. Removing a location disables its discovery without deleting files; an empty list stays empty after restart. Version-two additions migrate in memory to defaults plus additions, with version-three persistence only on an explicit write ([preferences](../src/Kora.Application/Configuration/LocalArtifactDirectoryPreferences.cs)).
+Customizations keeps the active Kora profile's per-kind roots fixed, even when an old complete list omitted one.
+The User list for each kind includes all other configured folders, initially personal `.copilot/skills` and
+`.agents/skills` for skills, and Code and Code - Insiders `User\prompts` and `User\profiles` for editor definitions.
+Removing or changing a registration never moves or deletes files. An empty User list stays empty after restart;
+**Restore default folders** appends only missing defaults of the selected kind. Version-two additions migrate in
+memory to defaults plus additions; complete lists and MCP choices survive the next explicit version-four write
+([preferences](../src/Kora.Application/Configuration/LocalArtifactDirectoryPreferences.cs)).
+MCP manages additional JSON files, not the automatically discovered read-only files. Changing a location is not
+permission to edit a file, enable a component, run a server or transfer a review.
+The [location check](../src/Kora.Application/Configuration/ArtifactDirectoryConfigurationService.Locations.cs)
+reports unavailable paths independently of components, including when the catalogue is empty. A missing optional
+default is quiet until observed; an empty readable folder is healthy. A separate bounded device-local marker
+(`artifact-defaults-seen-v1.txt`) remembers only digests of successfully checked default paths and their kinds
+across restarts. It contains no paths or file contents and never grants access, registers a location or restores
+a removed default. Rechecking never creates a missing source folder or file.
 Each complete list is bounded to 32 absolute directories, preserving room for all 16 legacy additions alongside defaults; MCP remains bounded to 16 files. Additional directories use the same patterns and processing
 pipeline as default roots. Strict UTF-8, byte/file/depth bounds,
 frontmatter, skill folder/name agreement, `user-invocable`, and catalogue

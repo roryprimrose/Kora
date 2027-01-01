@@ -507,7 +507,7 @@ No A0/A1 demonstration or release note may claim the completed voice-first/local
 - Startup while locked, session disconnect, and unknown session state never acquire the microphone.
 - Lock immediately closes the host audio-generation gate: no post-event samples enter detection/transcription and no late transcript starts an action.
 - Device/worker capture is released within 500 ms of the observed Windows lock event in every reference-machine trial; record OS notification delay separately.
-- Audio/pre-roll is cleared and TTS/sensitive interactive presentation stops on lock.
+- Audio/pre-roll is cleared and TTS stops on lock. Lock, disconnect and unknown session states leave windows, their content and pending work unchanged; only microphone capture and speech stop ([decision](Decision_Register.md#windows-lock-stops-only-voice---2027-01-01)).
 - Voice/PTT/shortcut/skill/runtime requests cannot reopen capture while locked.
   Only a normal authoritative unlock may restore previously enabled readiness
   or separately qualified wake-only detection after confirmed closure and fresh

@@ -439,7 +439,7 @@ public sealed partial class WindowsCustomizationStoreTests
     }
 
     [Fact]
-    public async Task ConfiguredInstructionDirectoryDoesNotGrantProfileOriginalRegistrationOrWriteAuthority()
+    public async Task ConfiguredInstructionDirectoryStillRequiresRegistrationAndExactReviewBeforeEditsAndDeletion()
     {
         var directory = Path.Combine(root, "configured-instructions");
         Directory.CreateDirectory(root);
@@ -454,8 +454,7 @@ public sealed partial class WindowsCustomizationStoreTests
         var source = (await store.List(TestContext.Current.CancellationToken)).Should().ContainSingle().Subject;
         source.Scope.Should().Be(CustomizationScope.User);
         (await store.ListMetadataSources(TestContext.Current.CancellationToken)).Should().Equal(source);
-        await ((Func<Task>)(() => store.PrepareInstructionRegistration(source, TestContext.Current.CancellationToken)))
-            .Should().ThrowAsync<InvalidDataException>();
+        var proposal = await store.PrepareInstructionRegistration(source, TestContext.Current.CancellationToken);
         await ((Func<Task>)(() => store.Read(source, TestContext.Current.CancellationToken)))
             .Should().ThrowAsync<InvalidOperationException>();
         await ((Func<Task>)(() => Save(store, source, null, Primary(source, "Unapproved change"))))
@@ -464,6 +463,56 @@ public sealed partial class WindowsCustomizationStoreTests
         (await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken)).Should().Equal(bytes);
         Directory.Exists(Path.Combine(root, "local", "DefinitionTransactions")).Should().BeFalse();
         Directory.EnumerateFiles(directory).Should().Equal(path);
+        var token = TestContext.Current.CancellationToken;
+        await store.RegisterInstruction(proposal, () => true, token);
+        var inspected = await store.Read(source, token);
+        var edited = await Save(store, source, inspected, Primary(source, "Reviewed change"));
+        (await File.ReadAllBytesAsync(path, token)).Should().Equal(edited.Files.Single().CopyBytes());
+        var delete = () => store.Delete(edited, () => true, action => { action(); return Task.CompletedTask; }, token);
+        store.WithdrawInstruction(source);
+        await delete.Should().ThrowAsync<InvalidOperationException>();
+        await Register(store, source);
+        store.BeforeDeletionComparison = () => preferences.Save(new([], [], [], [], [], [], false));
+        await delete.Should().ThrowAsync<InvalidOperationException>();
+        (await File.ReadAllBytesAsync(path, token)).Should().Equal(edited.Files.Single().CopyBytes());
+    }
+
+    [Theory]
+    [InlineData("removed")]
+    [InlineData("replaced")]
+    [InlineData("occupied")]
+    public async Task UserInstructionCreationNeverRetargetsOrOverwritesAfterFolderSelection(string change)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var directory = Path.Combine(root, "custom");
+        Directory.CreateDirectory(root);
+        using var identity = WindowsIdentity.GetCurrent();
+        RestrictedStorageDirectory.CreateRestrictedDirectory(directory, identity.User!);
+        var preferences = new DirectoryPreferences(new([], [directory], [], [], [], [], false));
+        var store = new WindowsCustomizationStore(new Paths(root), Path.Combine(root, "editor-profile"),
+            Path.Combine(root, "user-profile"), preferences);
+        var destination = (await store.ListInstructionDestinations(token)).Should().ContainSingle().Subject;
+        var source = await store.CreateInstruction(destination, "example", token);
+        await store.RequireInstructionDestination(source, token);
+        if (change is "removed")
+        { store.BeforeInstructionFinalComparison = () => preferences.Save(new([], [], [], [], [], [], false)); }
+        else if (change is "replaced")
+        {
+            Directory.Move(directory, directory + "-old");
+            RestrictedStorageDirectory.CreateRestrictedDirectory(directory, identity.User!);
+        }
+        else { store.AfterInstructionFinalComparison = () => WindowsOwnedInstructionStoreTests.WriteOwnedFile(source.Location, "external"u8.ToArray()); }
+        var save = () => Save(store, source, null, Primary(source));
+        await save.Should().ThrowAsync<InvalidOperationException>();
+        if (change is "occupied")
+        {
+            (await File.ReadAllTextAsync(source.Location, token)).Should().Be("external");
+        }
+        else
+        {
+            Directory.EnumerateFileSystemEntries(directory).Should().BeEmpty();
+        }
+        Directory.Exists(Path.Combine(root, "roaming", "Instructions")).Should().BeFalse();
     }
 
     [Fact]

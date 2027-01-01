@@ -161,20 +161,40 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.IsPrivacyPresentationHeld.Should().BeFalse();
     }
 
-    [Fact]
-    public async Task PrivatePresentationRemainsRetiredAfterNormalUnlockRestoresOnlyVoiceReadiness()
+    [Theory]
+    [InlineData(WindowsSessionState.Locked)]
+    [InlineData(WindowsSessionState.Disconnected)]
+    [InlineData(WindowsSessionState.Unknown)]
+    public async Task WindowsSessionLossClosesOnlyVoiceAndKeepsWindowsAndContent(WindowsSessionState state)
     {
         var fixture = CreateVoicePrivacyFixture();
         await fixture.ViewModel.InitializeAsync();
-        PublishVoiceSession(fixture, WindowsSessionState.Locked);
+        fixture.ViewModel.CommandText = "unsent draft";
+        var title = fixture.ViewModel.ResponseTitle;
+        var body = fixture.ViewModel.ResponseBody;
+        var closures = 0;
+        fixture.ViewModel.PrivacyClosureRequested += (_, _) => closures++;
+        fixture.WindowActions.Clear();
+
+        PublishVoiceSession(fixture, state);
         await fixture.ViewModel.PrivacyClosureTask;
+
+        closures.Should().Be(0);
+        fixture.WindowActions.Should().BeEmpty();
+        fixture.ViewModel.IsPrivacyPresentationHeld.Should().BeFalse();
+        fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
+        fixture.Voice.IsListening.Should().BeFalse();
+        fixture.ViewModel.CommandText.Should().Be("unsent draft");
+        fixture.ViewModel.ResponseTitle.Should().Be(title);
+        fixture.ViewModel.ResponseBody.Should().Be(body);
+
         PublishVoiceSession(fixture, WindowsSessionState.Unlocked);
         await fixture.ViewModel.VoiceUnlockRecoveryTask;
-        fixture.ViewModel.IsVoiceEnabled.Should().BeTrue();
-        fixture.ViewModel.IsListening.Should().BeFalse();
-        fixture.ViewModel.IsPrivacyPresentationHeld.Should().BeTrue();
-        fixture.ViewModel.ShowSessions();
-        fixture.ViewModel.IsPrivacyPresentationHeld.Should().BeFalse();
-        fixture.Voice.IsListening.Should().BeFalse();
+
+        fixture.ViewModel.IsVoiceEnabled.Should().Be(state == WindowsSessionState.Locked);
+        fixture.ViewModel.CanRevealPrivatePresentation.Should().BeTrue();
+        fixture.ViewModel.CommandText.Should().Be("unsent draft");
+        fixture.WindowActions.Should().BeEmpty();
+        closures.Should().Be(0);
     }
 }

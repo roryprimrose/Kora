@@ -16,9 +16,12 @@ internal static class FixtureBoundaries
     {
         private bool disposed;
         private WindowsSessionState closedSessionState = WindowsSessionState.Unknown;
+        private long privacyRevision;
         public bool Open { get; private set; } = true;
-        public bool CanInspect => Open;
-        public bool CanControl => Open;
+        // Like desktop ownership and workspace access, a Windows lock keeps presented Sessions and evidence open; only host input closes.
+        internal bool PresentationOpen => Open || closedSessionState == WindowsSessionState.Locked;
+        public bool CanInspect => PresentationOpen;
+        public bool CanControl => PresentationOpen;
         public bool IsCurrentHost => Open;
         public long ControlRevision { get; private set; }
         internal Action? BeforePrivacyObservation { get; set; }
@@ -30,7 +33,7 @@ internal static class FixtureBoundaries
             {
                 BeforePrivacyObservation?.Invoke();
                 return new(Open ? WindowsSessionState.Unlocked : closedSessionState,
-                    syntheticVoice ? MicrophoneAccessState.Allowed : MicrophoneAccessState.Denied, ControlRevision,
+                    syntheticVoice ? MicrophoneAccessState.Allowed : MicrophoneAccessState.Denied, privacyRevision,
                     syntheticVoice ? [FixtureVoice.SyntheticMicrophone.Id] : [],
                     syntheticVoice ? FixtureVoice.SyntheticMicrophone.Id : null, null);
             }
@@ -48,9 +51,11 @@ internal static class FixtureBoundaries
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             var previous = Current;
+            var unlocking = open && !Open && closedSessionState == WindowsSessionState.Locked;
             Open = open;
             closedSessionState = WindowsSessionState.Unknown;
-            ControlRevision++;
+            if (!unlocking) { ControlRevision++; }
+            privacyRevision++;
             Changed?.Invoke(this, new(previous, Current));
         }
 
@@ -60,7 +65,7 @@ internal static class FixtureBoundaries
             var previous = Current;
             Open = false;
             closedSessionState = WindowsSessionState.Locked;
-            ControlRevision++;
+            privacyRevision++;
             Changed?.Invoke(this, new(previous, Current, WindowsPrivacyChangeReason.Session));
         }
 

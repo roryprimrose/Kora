@@ -6,64 +6,57 @@
     xmlns:controls="using:Kora.Controls"
     Background="{DynamicResource KoraWindowBackgroundBrush}"
     Foreground="{DynamicResource KoraForegroundBrush}">
-  <Grid RowDefinitions="*,Auto,5*,2*,Auto" Margin="12" RowSpacing="8">
+  <!-- Named parts are moved into the shared document panel by the code-behind. -->
+  <Panel x:Name="DetailParts">
+    <TextBlock x:Name="DetailTitle" FontSize="{DynamicResource KoraSize17}" FontWeight="SemiBold" TextWrapping="Wrap" />
     <!-- Trusted native chrome never enters the content viewport. -->
-    <ScrollViewer x:Name="ProvenanceViewport" Grid.Row="0" MaxHeight="180" VerticalScrollBarVisibility="Auto" Focusable="True"
+    <ScrollViewer x:Name="ProvenanceViewport" MaxHeight="180" VerticalScrollBarVisibility="Auto" Focusable="True"
                   AutomationProperties.Name="Scrollable detail provenance">
-    <StackPanel Spacing="4">
-      <TextBlock x:Name="DetailTitle" FontSize="{DynamicResource KoraSize20}" FontWeight="SemiBold" TextWrapping="Wrap" />
-      <TextBlock x:Name="ProvenanceLabel" TextWrapping="Wrap" />
-      <controls:NamedTextBlock x:Name="RendererStatus" TextWrapping="Wrap"
-                 AutomationProperties.Name="Document display information" />
-    </StackPanel>
+      <StackPanel Spacing="4">
+        <TextBlock x:Name="ProvenanceLabel" TextWrapping="Wrap" />
+        <controls:NamedTextBlock x:Name="RendererStatus" TextWrapping="Wrap"
+                   AutomationProperties.Name="Document display information" />
+      </StackPanel>
     </ScrollViewer>
-    <ScrollViewer Grid.Row="1" MaxHeight="300" VerticalScrollBarVisibility="Auto">
-      <ContentControl x:Name="MermaidContent" />
-    </ScrollViewer>
-    <ScrollViewer x:Name="RenderedViewport" Grid.Row="2" VerticalScrollBarVisibility="Auto"
-                  AutomationProperties.Name="Passive native Markdown structure">
-      <StackPanel x:Name="RenderedDocument" Spacing="4" Margin="12" />
-    </ScrollViewer>
-    <TextBox x:Name="ContentReader" Grid.Row="2" IsReadOnly="True" AcceptsReturn="True" IsUndoEnabled="False"
-             ClearSelectionOnLostFocus="False" IsInactiveSelectionHighlightEnabled="True"
-             TextWrapping="Wrap" TabIndex="16" ContextMenu="{x:Null}" ContextFlyout="{x:Null}"
-             AutomationProperties.Name="Passive immutable detail text"
-             Background="{DynamicResource KoraSurfaceAltBrush}"
-             Foreground="{DynamicResource KoraForegroundBrush}"
-             ScrollViewer.VerticalScrollBarVisibility="Auto"
-             ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
-    <ScrollViewer x:Name="ActionsViewport" Grid.Row="3" MaxHeight="220" VerticalScrollBarVisibility="Auto" Focusable="True"
-                  AutomationProperties.Name="Scrollable detail actions and literal Find">
-    <StackPanel Spacing="8">
-      <controls:NamedTextBlock x:Name="ConversationHostLabel" TextWrapping="Wrap" IsVisible="False"
-          AutomationProperties.Name="Request status" />
-      <WrapPanel>
-        <CheckBox x:Name="SourceToggle" Content="Original text (Ctrl+U)" TabIndex="0"
-                  AutomationProperties.Name="Show exact immutable source" Margin="0,0,12,0" />
-        <CheckBox x:Name="ReadingTextToggle" Content="Plain text (select and search)" TabIndex="1"
-                  AutomationProperties.Name="Read and select continuous semantic text" Margin="0,0,12,0" />
-        <CheckBox x:Name="WrapTextToggle" Content="Wrap reader text" IsChecked="True" TabIndex="2"
-                  AutomationProperties.Name="Wrap reader text"
-                  AutomationProperties.HelpText="Changes only how text is shown here, and isn't saved. Turn off to scroll long lines sideways."
-                  Margin="0,0,12,0" />
-        <TextBox x:Name="SearchInput" Width="220" TabIndex="3" IsUndoEnabled="False"
+    <Grid x:Name="DetailDocument" RowDefinitions="Auto,*" RowSpacing="8">
+      <ScrollViewer Grid.Row="0" MaxHeight="300" VerticalScrollBarVisibility="Auto">
+        <ContentControl x:Name="MermaidContent" />
+      </ScrollViewer>
+      <ScrollViewer x:Name="RenderedViewport" Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="True"
+                    AutomationProperties.Name="Passive native Markdown structure">
+        <StackPanel x:Name="RenderedDocument" Spacing="4" Margin="12" />
+      </ScrollViewer>
+      <TextBox x:Name="ContentReader" Grid.Row="1" Classes="document-text" IsReadOnly="True" AcceptsReturn="True" IsUndoEnabled="False"
+               ClearSelectionOnLostFocus="False" IsInactiveSelectionHighlightEnabled="True"
+               TextWrapping="Wrap" TabIndex="16" ContextMenu="{x:Null}" ContextFlyout="{x:Null}"
+               AutomationProperties.Name="Passive immutable detail text"
+               Foreground="{DynamicResource KoraForegroundBrush}"
+               ScrollViewer.VerticalScrollBarVisibility="Auto"
+               ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+    </Grid>
+    <StackPanel x:Name="FindBarContent" Spacing="6" MinWidth="300"
+                AutomationProperties.Name="Literal Find">
+      <StackPanel Orientation="Horizontal" Spacing="6">
+        <TextBox x:Name="SearchInput" Width="240" TabIndex="3" IsUndoEnabled="False"
                  ContextMenu="{x:Null}" ContextFlyout="{x:Null}"
-                 PlaceholderText="Find (Ctrl+F)" AutomationProperties.Name="Case-sensitive literal Find in current admitted text only" />
-        <CheckBox x:Name="FindHostToggle" Content="Find in request status" IsVisible="False" TabIndex="4" Margin="8,0"
-                  AutomationProperties.Name="Find in request status only" />
-      </WrapPanel>
+                 PlaceholderText="Find" AutomationProperties.Name="Case-sensitive literal Find in current admitted text only" />
+        <Button x:Name="CloseFindBar" Content="✕" TabIndex="9"
+                AutomationProperties.Name="Close Find (Escape)" ToolTip.Tip="Close Find (Escape)" />
+      </StackPanel>
+      <CheckBox x:Name="FindHostToggle" Content="Find in request status" IsVisible="False" TabIndex="4"
+                AutomationProperties.Name="Find in request status only" />
       <WrapPanel x:Name="FindActions">
-        <Button x:Name="FirstMatch" Content="Find first (Enter)" Margin="8,0" TabIndex="5"
+        <Button x:Name="FirstMatch" Content="Find first (Enter)" Margin="0,0,6,0" TabIndex="5"
                 AutomationProperties.Name="Find first literal match; no wrap" />
         <Button x:Name="PreviousMatch" Content="Previous (Shift+F3)" TabIndex="6" IsVisible="{Binding $self.IsEnabled}"
-                AutomationProperties.Name="Previous literal match; no wrap" Margin="6,0" />
+                AutomationProperties.Name="Previous literal match; no wrap" Margin="0,0,6,0" />
         <Button x:Name="NextMatch" Content="Next (F3)" TabIndex="7" IsVisible="{Binding $self.IsEnabled}"
-                AutomationProperties.Name="Next literal match; no wrap" />
-        <Button x:Name="CancelFind" Content="Cancel Find" Margin="8,0" TabIndex="8"
+                AutomationProperties.Name="Next literal match; no wrap" Margin="0,0,6,0" />
+        <Button x:Name="CancelFind" Content="Cancel Find" Margin="0,0,6,0" TabIndex="8"
                 AutomationProperties.Name="Cancel literal Find and release match; retain query" />
-        <Button x:Name="ClearFind" Content="Clear Find" TabIndex="9"
+        <Button x:Name="ClearFind" Content="Clear Find" TabIndex="9" Margin="0,0,6,0"
                 AutomationProperties.Name="Clear Find query and match" />
-        <Button x:Name="RevealMatch" Content="Show match in reader" Margin="8,0" TabIndex="10" IsVisible="{Binding $self.IsEnabled}"
+        <Button x:Name="RevealMatch" Content="Show match in reader" TabIndex="10" IsVisible="{Binding $self.IsEnabled}"
                 AutomationProperties.Name="Show the exact selected literal match in its admitted reader text"
                 AutomationProperties.HelpText="Selects this match and shows its surrounding text. Formatted results switch to Plain text. Matches in the request status stay there." />
       </WrapPanel>
@@ -76,13 +69,18 @@
         <controls:NamedTextBlock x:Name="FindSpan" Focusable="True" IsVisible="False" TextWrapping="Wrap" TabIndex="17"
                                 AutomationProperties.Name="Exact inert admitted detail literal match" />
       </ScrollViewer>
+    </StackPanel>
+    <StackPanel x:Name="MoreActions" Spacing="8" MaxWidth="420">
+      <CheckBox x:Name="SourceToggle" Content="Original text (Ctrl+U)" TabIndex="0"
+                AutomationProperties.Name="Show exact immutable source" />
+      <CheckBox x:Name="ReadingTextToggle" Content="Plain text (select and search)" TabIndex="1"
+                AutomationProperties.Name="Read and select continuous semantic text" />
+      <CheckBox x:Name="WrapTextToggle" Content="Wrap reader text" IsChecked="True" TabIndex="2"
+                AutomationProperties.Name="Wrap reader text"
+                AutomationProperties.HelpText="Changes only how text is shown here, and isn't saved. Turn off to scroll long lines sideways." />
       <StackPanel x:Name="CopyActions" Spacing="8">
         <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Copy all copies the complete active view: rendered Markdown as semantic plain text with inert HTML, or unchanged source/plain text. Copy source always preserves the original text. Clipboard content leaves {0}’s boundary and may be read by other apps or clipboard history/sync.'}"
                    TextWrapping="Wrap" />
-        <CheckBox x:Name="DisclosureConfirmation" TabIndex="11"
-                  AutomationProperties.Name="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Confirm private source disclosure outside {0}'}" >
-          <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='I confirm disclosure of this private source outside {0}.'}" TextWrapping="Wrap" />
-        </CheckBox>
         <WrapPanel>
           <Button x:Name="CopySelection" Content="Copy selection (Ctrl+C)" TabIndex="12"
                   AutomationProperties.Name="Copy selected text from the continuous reader" />
@@ -92,13 +90,25 @@
                   AutomationProperties.Name="Copy complete exact original source as Unicode plain text without rich formats" />
         </WrapPanel>
       </StackPanel>
-      <Button x:Name="CloseDetail" Content="Close (Escape)" TabIndex="15"
-              AutomationProperties.Name="Close passive details" />
-      <controls:NamedTextBlock x:Name="ConversationAssistantLabel" TextWrapping="Wrap" IsVisible="False"
-          AutomationProperties.Name="Saved assistant answer" />
     </StackPanel>
-    </ScrollViewer>
-    <controls:NamedTextBlock x:Name="RenderStatus" Grid.Row="4" TextWrapping="Wrap"
-               AutomationProperties.Name="Detail rendering and clipboard status" />
-  </Grid>
+    <CheckBox x:Name="DisclosureConfirmation" TabIndex="11"
+              AutomationProperties.Name="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Confirm private source disclosure outside {0}'}" >
+      <TextBlock Text="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='This is private. Before you copy it, confirm that it can leave {0}.'}" TextWrapping="Wrap" />
+    </CheckBox>
+    <StackPanel x:Name="DetailFooter" Spacing="6">
+      <ScrollViewer x:Name="ActionsViewport" MaxHeight="220" VerticalScrollBarVisibility="Auto" Focusable="True"
+                    AutomationProperties.Name="Scrollable request status and saved answer">
+        <StackPanel Spacing="8">
+          <controls:NamedTextBlock x:Name="ConversationHostLabel" TextWrapping="Wrap" IsVisible="False"
+              AutomationProperties.Name="Request status" />
+          <Button x:Name="CloseDetail" Content="Close (Escape)" TabIndex="15"
+                  AutomationProperties.Name="Close passive details" />
+          <controls:NamedTextBlock x:Name="ConversationAssistantLabel" TextWrapping="Wrap" IsVisible="False"
+              AutomationProperties.Name="Saved assistant answer" />
+        </StackPanel>
+      </ScrollViewer>
+      <controls:NamedTextBlock x:Name="RenderStatus" TextWrapping="Wrap"
+                 AutomationProperties.Name="Detail rendering and clipboard status" />
+    </StackPanel>
+  </Panel>
 </UserControl>

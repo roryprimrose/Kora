@@ -395,13 +395,40 @@ Use artifact-type navigation at the left in the order **Instructions**, **Skills
 **Agents**, **MCP Servers**, then **Prompts**, with Instructions initially selected.
 An explicit artifact-type command selects its requested category.
 Use a searchable catalogue in the middle,
-and a selected-artifact viewer/editor at the right. Group each type into
-**Built-in**, **Kora** and **User**, in that order, including empty groups.
-Kora means Kora-owned roaming profile definitions; User means explicitly
-identified supported Copilot/VS Code personal-profile locations, not the
-current repository or an arbitrary workspace. Display the actual source/profile
-and availability reason. These labels do not establish precedence: duplicate
-names require source-qualified selection, never automatic shadowing.
+and a selected-artifact viewer/editor at the right. The viewer/editor is the
+[shared document panel](UI_Workspace_And_Windows.md#shared-document-panel---2026-12-31)
+also used by session Details. Group each type into
+**Built-in**, **Kora** and **User**, in that order. Keep each heading and its
+count pill even when empty, collapsed or filtered to zero. Count only matching
+items, excluding invalid entries and unavailable locations. Kora means
+Kora-owned definitions in fixed locations. User includes explicitly configured
+sources outside the personal profile as well as supported personal-profile
+locations. This grouping moves no files, changes no stored IDs, locations or
+grants, and never authorizes workspace discovery. Display the actual source.
+Duplicate names require source-qualified selection, never automatic shadowing.
+
+**+** starts creation in its own group only where supported, including User
+instructions. Built-in has no creation or location actions. The separate User
+cog opens **Manage folders** (or **Manage configuration files** for MCP)
+directly in an overlay in the current view. A warning beside the count, such as
+**1 folder unavailable**, opens that overlay focused on problems, including
+recovery advice for fixed Kora locations without making those paths editable.
+Warnings count affected locations independently of search. These actions stay
+available when collapsed or empty and have equivalents on the heading's
+context menu.
+
+The overlay uses the available Workbench width up to a readable limit and
+wraps long paths without truncating them. **Change** on a User folder opens the
+Windows folder picker at the assigned folder; selection prepares a replacement
+for **Apply**, and cancelling the picker leaves the assignment unchanged.
+**Refresh** rechecks the locations. **Close**, Escape and a backdrop click
+return focus to the list without passing input through to it, unless an edit
+still needs to be finished or cancelled.
+
+Knowledge sources use the same three headings. Folders outside Kora's data
+roots belong to User, including those outside the profile. Only User offers
+**+** to start the existing source-add flow. There is no generic location cog:
+copy review, refresh status and authorization stay with the knowledge source.
 
 Customizations is the only home for this inventory; Settings has no copy of it.
 Each catalogue row has one switch for Kora use, replacing separate Allow/Disable
@@ -409,10 +436,9 @@ buttons. The switch uses the shared use-control operation: switching an item on 
 the user's confirmation for its current primary revision, so later source changes
 still require it to be switched on again. Typed and voice enable/disable commands
 keep their source-qualified review. MCP server and capability inclusion stays with
-the capability review. Below the catalogue, **Locations** edits the configured
-directories (or MCP files) for the selected type, and a location change lists the
-items again ([view](../src/Kora/CustomizationView.cs),
-[locations](../src/Kora/ContentLocationsView.axaml)).
+the capability review. A location change lists the items again for the selected
+type ([view](../src/Kora/CustomizationView.cs),
+[category actions](../src/Kora/Controls/ComponentCategoryHeader.cs)).
 
 Built-in content is immutable. Inspection can show its complete packaged file
 set, but editing requires **Create Kora copy** with a distinct destination,
@@ -1069,6 +1095,13 @@ new copy. Never overwrite the draft, auto-merge, or save over external edits.
 The same conflict and resolution are addressable by voice.
 Passive refresh does not steal focus, speak unsolicited private file contents,
 or count as user activity/approval.
+The Customizations host observes each completed debounced disk reload, including
+reloads that leave the invocation catalogue unchanged. It re-lists current
+metadata and MCP server summaries only in the same admitted private
+presentation, preserving the search, and retires affected editor voice targets.
+An open editor keeps its base and buffer and shows a notice when the selected
+file may have changed or is no longer listed. The existing selection, read
+consent, comparison and optimistic conflict checks still govern recovery.
 
 ## Delivery and Verification
 
@@ -1233,7 +1266,9 @@ Source/control retirement, private closure, window closure and disposal release 
 
 **Open registered profile original** additionally selects only the exact existing personal native v1 instruction already registered/read-consented by the dedicated Customizations source owner. No source registration or new discovery is performed by this editor. The same source-preserving writer remains authoritative for identity, local owner/root/file binding, non-reparse admission, final optimistic comparison, atomic replacement and exact readback ([writer](../src/Kora.Windows/ArtifactDiscovery/WindowsCustomizationStore.InstructionOriginal.cs)).
 The complete source is opened in this instruction editor, with supported metadata/BOM/line endings retained. Validate/Compare are memory-only; Save requires a separate complete native old/new confirmation. Detected content conflicts offer Reload/Overwrite/Cancel, with a fresh complete confirmation for every overwrite and another decision after a further detected change. Registration replacement/withdrawal and original input/privacy/call/ownership retirement invalidate pending work. Changed revisions remain disabled and uncertain publication requires explicit registration review plus Reload/reconciliation ([workflow](../src/Kora.Windows/ArtifactDiscovery/WindowsCustomizationStore.InstructionOriginal.cs), [native operation regressions](../tests/Kora.Windows.IntegrationTests/ArtifactDiscovery/CustomizationWindowTests.InstructionOriginal.cs)).
-Only strict UTF-8 native `kora-format: 1` canonical Code/Insiders personal User prompts/profile prompts instructions are admitted, under the existing 64 KiB/16-field/4,096-header-byte limits. Unknown metadata, scope/globs, executable kinds, arbitrary paths/roots, repository/workspace discovery, new originals and automatic applicability remain unavailable. This is bounded implementation, not general profile-format or installed-security qualification ([supported subset and recovery](../docs/instruction-editor.md#edit-one-registered-profile-instruction-original)).
+**User instruction files** support reviewed creation, editing and deletion in all eligible configured User instruction locations, not just Code/Insiders profile folders. The existing defaults remain `User\prompts` and profile prompts; `User\instructions` and custom folders are eligible when configured. The host offers existing pinned local folders only. A new draft binds one exact folder and name; save revalidates configuration and native ancestry and publishes create-only with exact readback. No missing directory creation, fallback destination or implicit registration. Existing originals require exact registration, including after creation. Deletion separately reviews and confirms the shared path, complete saved file and effect on other applications, then rechecks registration, configuration, native identity and bytes under the deletion handle. It removes neither the directory nor independent copies. Removing a location never deletes a file.
+
+Only strict UTF-8 native `kora-format: 1` instructions are admitted, under the existing 64 KiB/16-field/4,096-header-byte limits. Unknown metadata, scope/globs, executable kinds, arbitrary paths/roots and automatic applicability remain unavailable. This does not extend the separate profile-copy reader ([supported subset and recovery](../docs/instruction-editor.md#edit-one-registered-profile-instruction-original)).
 
 **Create Kora copy from profile instruction** is a separate native-only operation for one explicitly selected personal native v1 instruction original, not a general import or profile writer ([delivered workflow](../src/Kora/CustomizationWindowController.cs)).
 Exact-file memory-only read consent precedes content capture; the later complete original/proposed-source review separately confirms a fresh absent disabled owned destination. Existing editor drafts remain untouched ([native reviews](../src/Kora/NativeInstructionMutationReview.cs)).

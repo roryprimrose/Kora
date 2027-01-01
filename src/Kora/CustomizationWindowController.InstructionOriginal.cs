@@ -11,6 +11,8 @@ internal sealed partial class CustomizationWindowController
     private async Task RegisterOriginal(Func<bool> current, CancellationToken token)
     {
         var selected = source ?? throw new InvalidOperationException("Select one exact personal instruction original.");
+        if (NewUserInstruction || ReferenceEquals(selected, deletionRecoverySource))
+        { throw new InvalidOperationException("Select a saved instruction from the current list before registration."); }
         var revision = draftRevision;
         bool Exact() => current() && draftRevision == revision && source == selected;
         if (spokenReviewLifetime is not null)
@@ -26,7 +28,7 @@ internal sealed partial class CustomizationWindowController
                 + "\nStrict UTF-8; at most 65,536 file bytes including BOM; at most 16 scalar header fields / 4,096 header bytes."
                 + "\nUnsupported metadata, scope/globs, hooks, nonlocal sources and other kinds are refused rather than rewritten."
                 + "\nThis expands read-only source scope deliberately. It does NOT approve a write, activation, tool, model disclosure or external editor."
-                + "\nThe original is shared with other applications and external sync. Every write requires a separate complete native original/proposed review."
+                + "\nOther applications and sync services may use this file. Saving edits and deleting the file each require separate confirmation."
                 + "\nNative single-file writes use optimistic final identity/byte conflict detection, not content compare-and-swap."
                 + "\nWithdraw/close cancels pending access and writes without deleting originals or Kora copies. No registration persists to disk."
                 + "\nInstead, use the owned instruction editor's existing Create Kora copy from profile route for a compatible original.",

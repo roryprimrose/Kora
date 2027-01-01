@@ -1,6 +1,7 @@
 ﻿using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Markup.Xaml.Styling;
@@ -51,17 +52,38 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
     private readonly ContentControl knowledgeSources = new() { IsVisible = false };
     private CustomizationKind lastKind = kindOptions[0].Kind;
     internal bool IsKnowledgeSourcesSelected => Kinds.SelectedIndex == kindOptions.Length;
-    internal readonly ContentLocationsView Locations = new() { Margin = new(0, 16, 0, 0) };
-    internal readonly TextBox Search = new() { PlaceholderText = "Name, source or disabled state" };
+    internal readonly ScrollViewer SourceList = new() { AllowAutoHide = false };
+    // One search box, like Settings, filters every customization type and the knowledge source list.
+    internal readonly TextBox Search = new()
+    {
+        PlaceholderText = "Search customizations",
+        MaxWidth = 300,
+        MinWidth = 0,
+        MinHeight = 26,
+        HorizontalAlignment = HorizontalAlignment.Stretch,
+        VerticalAlignment = VerticalAlignment.Center,
+        VerticalContentAlignment = VerticalAlignment.Center,
+    };
     internal readonly Button ClearFilter = new();
     internal readonly NamedTextBlock FilterSummary = new()
     {
         Text = "The list hasn't loaded yet. Choose Refresh to check your customizations.",
         TextWrapping = TextWrapping.Wrap,
     };
-    internal readonly ComboBox Destination = new() { ItemsSource = new[] { CustomizationScope.Kora, CustomizationScope.User }, SelectedIndex = 0, MinWidth = 100 };
-    internal readonly TextBox NewName = new() { PlaceholderText = "new-artifact-id", MinWidth = 150 };
-    internal readonly ListBox Files = new() { MinHeight = 64, MaxHeight = 160 };
+    private readonly StackPanel listStatus = new() { Spacing = 4 };
+    internal readonly TextBox NewName = new() { PlaceholderText = "new-item-id", MinWidth = 150 };
+    // The name box for a new item: opened by a category's + button, Save as copy or Create Kora adaptation.
+    private readonly StackPanel namePrompt = new() { Spacing = 6, IsVisible = false };
+    private readonly TextBlock namePromptCaption = new() { FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
+    private readonly Button namePromptConfirm = new() { Content = "Create", Margin = new(2) };
+    private readonly TextBlock instructionLocation = new() { IsVisible = false, TextWrapping = TextWrapping.Wrap };
+    internal readonly ComboBox InstructionFolders = new() { IsVisible = false, HorizontalAlignment = HorizontalAlignment.Stretch };
+    internal InstructionDestination? InstructionFolder => InstructionFolders.SelectedItem as InstructionDestination;
+    internal event Action? InstructionFoldersRequested;
+    private string namePromptAction = "Create";
+    private CustomizationScope newScope = CustomizationScope.Kora;
+    private readonly Dictionary<string, (Border Badge, TextBlock Count)> kindMatches = new(StringComparer.Ordinal);
+    internal readonly ListBox Files = new() { Background = Brushes.Transparent };
     internal readonly TextBox FileName = new() { PlaceholderText = @"references\notes.md", MinWidth = 180 };
     internal readonly TextBox Editor = new()
     {
@@ -71,7 +93,8 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
         HorizontalAlignment = HorizontalAlignment.Stretch,
         VerticalAlignment = VerticalAlignment.Stretch,
     };
-    internal readonly TextBox Request = new() { PlaceholderText = $"Describe or discuss a change with {AssistantNameDisplay.Current.Name}...", AcceptsReturn = true, MinHeight = 64, MaxHeight = 120 };
+    // One line that grows as you type, up to a few lines.
+    internal readonly TextBox Request = new() { PlaceholderText = $"Describe or discuss a change with {AssistantNameDisplay.Current.Name}...", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 32, MaxHeight = 120 };
     internal readonly TextBox CopilotTarget = new() { PlaceholderText = "Exact existing Active conversation name for selected hosted request", IsVisible = false };
     private long copilotInputRevision;
     internal long CopilotInputRevision => Volatile.Read(ref copilotInputRevision);
@@ -87,7 +110,7 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
     internal event Action? PresentationLost;
     private readonly PushToTalkButtonBinding pushToTalk;
     private readonly StackPanel editorVoice = new() { Spacing = 8 };
-    private readonly StackPanel catalogue = new() { Spacing = 8 };
+    private readonly StackPanel catalogue = new() { Classes = { "component-list" }, Spacing = 8, Margin = new(0, 0, 12, 0) };
     private readonly WrapPanel sourceActions = new();
     private readonly WrapPanel components = new();
     private readonly WrapPanel authoring = new();
@@ -101,7 +124,10 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
         get => Kinds.SelectedIndex >= 0 && Kinds.SelectedIndex < kindOptions.Length ? kindOptions[Kinds.SelectedIndex].Kind : lastKind;
         set => Kinds.SelectedIndex = Array.FindIndex(kindOptions, option => option.Kind == value);
     }
-    internal CustomizationScope Scope => Destination.SelectedItem is CustomizationScope scope ? scope : CustomizationScope.Kora;
+    /// <summary>Where a new item is created: the category whose + button opened the name box.</summary>
+    internal CustomizationScope Scope => newScope;
+    internal bool IsNamePromptVisible => namePrompt.IsVisible;
+    internal string NamePromptCaption => namePromptCaption.Text ?? string.Empty;
 
     internal CustomizationView(Action<string> run, MainViewModel main, Window owner)
     {
@@ -131,94 +157,110 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
         {
             Setters = { new Setter(ForegroundProperty, new DynamicResourceExtension("KoraForegroundBrush")) },
         });
-        var root = new Grid { ColumnDefinitions = new("210,380,*"), Margin = new(16), ColumnSpacing = 16 };
+        var root = new Grid { ColumnDefinitions = new("210,380,*"), RowDefinitions = new("Auto,*"), Margin = new(16), ColumnSpacing = 16, RowSpacing = 12 };
+        // The heading and search share one row across every column, as in Settings.
+        var top = new Grid { ColumnSpacing = 16 };
+        top.ColumnDefinitions.Add(new(1, GridUnitType.Star));
+        top.ColumnDefinitions.Add(new(1, GridUnitType.Star) { MaxWidth = Search.MaxWidth });
+        top.Children.Add(new TextBlock
+        {
+            Classes = { "standalone-heading" },
+            Text = "Customizations",
+            [!TextBlock.FontSizeProperty] = DesktopTypography.Size(22),
+            FontWeight = FontWeight.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        Grid.SetColumn(Search, 1);
+        top.Children.Add(Search);
+        Grid.SetColumnSpan(top, 3);
+        root.Children.Add(top);
+        Kinds.ItemTemplate = new FuncDataTemplate<string>((label, _) => KindItem(label));
+        Grid.SetRow(Kinds, 1);
         root.Children.Add(Kinds);
-        Locations.DataContext = main;
-        main.SelectedArtifactDirectoryKind = LocationKind(Kind);
-        var browse = new DockPanel();
-        var detail = new DockPanel();
         Kinds.SelectionChanged += (_, _) =>
         {
-            browse.IsVisible = detail.IsVisible = !IsKnowledgeSourcesSelected;
+            UpdateBrowseWidth();
             knowledgeSources.IsVisible = IsKnowledgeSourcesSelected;
+            HideNamePrompt();
             if (IsKnowledgeSourcesSelected) { run(KnowledgeSourcesLabel); return; }
             // Leaving the tab detaches the knowledge source manager, which closes it.
             knowledgeSources.Content = null;
             lastKind = Kind;
-            Destination.IsEnabled = Kind != CustomizationKind.McpServer;
-            if (Kind == CustomizationKind.McpServer) { Destination.SelectedItem = CustomizationScope.Kora; }
-            main.SelectedArtifactDirectoryKind = LocationKind(Kind);
+            locationRows = [];
+            LocationKindChanged?.Invoke();
             SharedSkills.IsVisible = Kind == CustomizationKind.Skill;
             run("Filter");
         };
         var browseTop = new StackPanel { Spacing = 8 };
-        browseTop.Children.Add(new TextBlock { Classes = { "standalone-heading" }, Text = "Customizations", [!TextBlock.FontSizeProperty] = DesktopTypography.Size(22), FontWeight = FontWeight.SemiBold });
-        var filterLabel = new TextBlock { Text = "Filter artifacts" };
-        browseTop.Children.Add(filterLabel);
-        SearchClear.Attach(Search, "Clear artifact filter", button: ClearFilter);
-        browseTop.Children.Add(Search);
-        browseTop.Children.Add(FilterSummary);
-        var add = new WrapPanel();
-        add.Children.Add(Destination); add.Children.Add(NewName);
-        AddButton(add, "Add", "Create", run);
-        AddButton(add, "Refresh", "Refresh", run);
-        browseTop.Children.Add(add);
+        SearchClear.Attach(Search, "Clear search", button: ClearFilter);
+        // Loading and load-failure messages, with Refresh to try again; hidden while the list shows normally.
+        listStatus.Children.Add(FilterSummary);
+        var refresh = new WrapPanel();
+        AddButton(refresh, "Refresh", "Refresh", run);
+        listStatus.Children.Add(refresh);
+        FilterSummary.PropertyChanged += (_, change) =>
+        { if (change.Property == TextBlock.TextProperty) { listStatus.IsVisible = !string.IsNullOrEmpty(FilterSummary.Text); } };
+        browseTop.Children.Add(listStatus);
+        AddNamePrompt(browseTop, run);
         AddSharedSkills(browseTop, run);
         DockPanel.SetDock(browseTop, Dock.Top); browse.Children.Add(browseTop);
         var catalogues = new StackPanel { Spacing = 8 };
         catalogues.Children.Add(catalogue);
         BindCapabilityMetadata(run, browseTop, catalogues);
-        catalogues.Children.Add(Locations);
-        browse.Children.Add(new ScrollViewer { Content = catalogues });
-        Grid.SetColumn(browse, 1); root.Children.Add(browse);
+        // A fixed scrollbar column keeps it from covering the rows' on/off switches.
+        SourceList.Content = catalogues;
+        browse.Children.Add(SourceList);
+        Grid.SetColumn(browse, 1); Grid.SetRow(browse, 1); root.Children.Add(browse);
 
         var header = new StackPanel { Spacing = 8 };
-        header.Children.Add(Details);
         // The gesture binding owns button visibility across focus and listening changes.
         editorVoice.Children.Add(VoiceContext);
         editorVoice.Children.Add(PushToTalkButton);
-        header.Children.Add(editorVoice);
         pushToTalk = new(owner, PushToTalkButton, main);
         pushToTalk.SetAvailable(false);
         AutomationProperties.SetName(PushToTalkButton, "Speak to the selected artifact; hold while speaking");
         ToolTip.SetTip(PushToTalkButton, "Hold to speak to this artifact. Release to review local interpretation; nothing is saved or enabled.");
-        AddSaveButtons(sourceActions, run);
+        AddSaveButtons(primaryActions, run);
         foreach (var action in new[] { "Review original registration", "Withdraw original registration", "Compare external",
-            "Reload", "Create Kora adaptation", "Review recovery",
+            "Reload", "Review recovery",
             "Run selected with Copilot", "Stop selected Copilot request", "Run selected with Claude", "Stop selected Claude request" })
         { AddButton(sourceActions, action, action, run); }
+        var adapt = new Button { Content = "Create Kora adaptation", Margin = new(2) };
+        actions.Add("Create Kora adaptation", adapt);
+        adapt.Click += (_, _) => ShowNamePrompt("Name the Kora adaptation", "Create adaptation", "Create Kora adaptation",
+            shownSource?.Name.ToLowerInvariant() ?? string.Empty);
+        primaryActions.Children.Add(adapt);
         AddItemMenu(sourceActions, run);
-        header.Children.Add(sourceActions);
         AddItemPanels(header, run);
-        header.Children.Add(CopilotTarget); header.Children.Add(Files); header.Children.Add(McpFields);
         components.Children.Add(FileName);
         foreach (var action in new[] { "Add file", "Rename file", "Remove file" }) { AddButton(components, action, action, run); }
-        header.Children.Add(components);
-        header.Children.Add(CreateBufferFind());
-        AddGoToLine(header);
+        CreateBufferFind();
+        AddGoToLine();
         header.Children.Add(bodyDictationHost);
-        DockPanel.SetDock(header, Dock.Top); detail.Children.Add(header);
-        var bottom = new StackPanel { Spacing = 8, Margin = new(0, 8, 0, 0) };
         BindSourceSize();
-        bottom.Children.Add(SourceSizeStatus);
-        bottom.Children.Add(RequiredPromptInputs);
-        bottom.Children.Add(Request);
+        askHost.Children.Add(CopilotTarget);
+        askHost.Children.Add(RequiredPromptInputs);
+        askHost.Children.Add(Request);
         AddButton(authoring, $"Ask {AssistantNameDisplay.Current.Name} (review local disclosure)", "Refine", run);
         AddButton(authoring, "Cancel prompt authoring", "Cancel prompt authoring", run);
-        bottom.Children.Add(authoring); bottom.Children.Add(Status);
-        DockPanel.SetDock(bottom, Dock.Bottom); detail.Children.Add(bottom);
-        detail.Children.Add(Editor);
-        Grid.SetColumn(detail, 2); root.Children.Add(detail);
-        Grid.SetColumn(knowledgeSources, 1); Grid.SetColumnSpan(knowledgeSources, 2); root.Children.Add(knowledgeSources);
-        Content = root;
+        askHost.Children.Add(authoring);
+        askHost.Children.Add(editorVoice);
+        detail.Children.Add(ComposeDocumentPanel(sourceActions, header, components));
+        Grid.SetColumn(detail, 2); Grid.SetRow(detail, 1); root.Children.Add(detail);
+        rootGrid = root;
+        Grid.SetColumn(knowledgeSources, 1); Grid.SetColumnSpan(knowledgeSources, 2); Grid.SetRow(knowledgeSources, 1);
+        root.Children.Add(knowledgeSources);
+        surface.Children.Add(root);
+        Content = surface;
         Search.PropertyChanged += (_, change) =>
         {
             if (change.Property != TextBox.TextProperty) { return; }
+            if (knowledgeSources.Content is KnowledgeSources.KnowledgeSourcesView sourcesView) { sourcesView.SetFilter(Search.Text); }
             run("Filter");
         };
         AutomationProperties.SetName(Kinds, "Customization type");
-        AutomationProperties.SetLabeledBy(Search, filterLabel);
-        AutomationProperties.SetName(Search, "Filter artifacts by name, source or disabled state; no content reads");
+        AutomationProperties.SetName(Search, "Search customizations");
+        AutomationProperties.SetHelpText(Search, "Search every customization type by name, location, category or turned-off state.");
         AutomationProperties.SetName(FilterSummary, "Customization list");
         AutomationProperties.SetLiveSetting(FilterSummary, AutomationLiveSetting.Polite);
         AutomationProperties.SetName(Files, "Selected artifact components");
@@ -226,11 +268,11 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
         AutomationProperties.SetName(Request, "Definition authoring request");
         AutomationProperties.SetName(CopilotTarget, "Exact Active conversation name for selected hosted request");
         AutomationProperties.SetName(RequiredPromptInputs, "Host-declared required prompt literals, comma-separated in first-use order, at most eight; no defaults or expressions");
-        AutomationProperties.SetName(NewName, "New artifact ID");
-        AutomationProperties.SetName(Destination, "New artifact destination");
+        AutomationProperties.SetName(NewName, "New item ID");
         AutomationProperties.SetName(Status, "Customization operation status and recovery");
         BindMcpFields(run);
         AutomationProperties.SetLiveSetting(Status, AutomationLiveSetting.Polite);
+        WatchBrowseWidth();
         SetSource(null, false);
     }
 
@@ -238,6 +280,7 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
     {
         Kinds.SelectedIndex = kindOptions.Length;
         knowledgeSources.Content = view;
+        if (view is KnowledgeSources.KnowledgeSourcesView sourcesView) { sourcesView.SetFilter(Search.Text); }
     }
 
     internal void ClearKnowledgeSources(Control view)
@@ -247,6 +290,7 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
 
     private void OnNativePresentationChanged(object? sender, EventArgs args)
     {
+        UpdateLocationSurface();
         if (!nativeLifetime.IsPresented)
         {
             CancelReview();
@@ -293,7 +337,7 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
     }
 
     internal void SetSource(CustomizationSource? source, bool recovery, bool originalRegistered = true, bool owned = false,
-        bool disabled = false)
+        bool disabled = false, bool newInstruction = false, bool deletedInstruction = false)
     {
         if (!ReferenceEquals(shownSource, source))
         {
@@ -302,24 +346,26 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
             RetireBufferFind(clearQuery: true);
             CancelGoToLine();
             HideRename();
+            if (namePrompt.IsVisible) { HideNamePrompt(); }
             ValidationStatus.Text = string.Empty;
         }
         var original = source is { Kind: CustomizationKind.Instruction, Scope: CustomizationScope.User };
         var mcp = source?.Kind == CustomizationKind.McpServer;
-        var writable = source is { IsReadOnly: false } && (!original || originalRegistered)
+        var writable = source is { IsReadOnly: false } && (!original || newInstruction || originalRegistered && !deletedInstruction)
             && (!mcp || source.Scope == CustomizationScope.Kora);
-        actions["Review original registration"].IsEnabled = original;
-        actions["Withdraw original registration"].IsEnabled = original && originalRegistered;
-        actions["Compare external"].IsEnabled = original && originalRegistered;
+        actions["Review original registration"].IsEnabled = original && !newInstruction && !deletedInstruction;
+        actions["Withdraw original registration"].IsEnabled = original && originalRegistered && !newInstruction && !deletedInstruction;
+        actions["Compare external"].IsEnabled = actions["Withdraw original registration"].IsEnabled;
         var canEditComponents = writable && source?.Kind == CustomizationKind.Skill && !recovery;
         Editor.IsReadOnly = !writable || recovery;
         actions["Save"].IsEnabled = writable;
-        actions["Reload"].IsEnabled = writable;
-        SetSaveAsCopyAvailable(source is { IsRequiredInstruction: false } && !recovery && !mcp);
-        Editor.TextWrapping = source is { IsRequiredInstruction: true } ? TextWrapping.Wrap : TextWrapping.NoWrap;
+        actions["Reload"].IsEnabled = writable && !newInstruction;
+        SetSaveAsCopyAvailable(source is { IsBuiltInInstruction: false } && !recovery && !mcp && (!original || Files.ItemCount > 0));
+        Editor.TextWrapping = source is { IsBuiltInInstruction: true } ? TextWrapping.Wrap : TextWrapping.NoWrap;
         actions["Create Kora adaptation"].IsEnabled = source?.Kind == CustomizationKind.Skill && !recovery;
-        actions["Review recovery"].IsEnabled = writable && !mcp;
+        actions["Review recovery"].IsEnabled = writable && !mcp && !original;
         SetItemMenu(source, recovery, owned);
+        if (original) { menuItems["Delete"].IsEnabled &= writable && !newInstruction && Files.ItemCount > 0; }
         actions["Add file"].IsEnabled = canEditComponents;
         actions["Rename file"].IsEnabled = canEditComponents && !string.Equals(Files.SelectedItem as string, source?.PrimaryFile, StringComparison.Ordinal);
         actions["Remove file"].IsEnabled = actions["Rename file"].IsEnabled;
@@ -348,15 +394,17 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
         editorVoice.IsVisible = bodyDictationHost.IsVisible = Editor.IsVisible && !Editor.IsReadOnly;
         McpFields.IsVisible = mcp && writable;
         McpFields.IsEnabled = writable && !recovery;
+        UpdatePanel(source, writable, recovery, disabled);
     }
 
-    private static ArtifactSourceKind LocationKind(CustomizationKind kind) => kind switch
+    internal ArtifactSourceKind LocationKind => Kind switch
     {
         CustomizationKind.Instruction => ArtifactSourceKind.Instruction,
         CustomizationKind.Skill => ArtifactSourceKind.Skill,
         CustomizationKind.Agent => ArtifactSourceKind.Agent,
         CustomizationKind.Prompt => ArtifactSourceKind.Prompt,
-        _ => ArtifactSourceKind.McpServerConfiguration,
+        CustomizationKind.McpServer => ArtifactSourceKind.McpServerConfiguration,
+        _ => throw new InvalidOperationException("Unknown component type."),
     };
 
     internal void ShowSourceListMessage(string message)
@@ -366,49 +414,45 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
         FilterSummary.Text = message;
     }
 
-    // Each row selects its item for the editor; its switch turns the item's use on or off. A row that can't be used
-    // shows the reason instead of a switch, and a row whose content changed outside Kora says so.
+    // Each row selects its item for the editor; its switch turns the item's use on or off, and a row whose content
+    // changed outside Kora says so. Items and locations Kora can't use right now aren't listed or counted.
     internal void ShowSources(IReadOnlyList<CustomizationSource> sources, Func<CustomizationSource, bool> disabled,
         Func<CustomizationSource, bool> changedOutside, Action<CustomizationSource> select, Action<CustomizationSource, bool> setUse)
     {
         if (capabilityPrivacyClosed) { return; }
+        var restoreFocus = CaptureLocationFocus();
         catalogue.Children.Clear();
+        sources = sources.Where(source => source.UnavailableReason is null).ToArray();
         var filter = Search.Text?.Trim() ?? string.Empty;
+        // The hidden state word keeps the search able to find turned-off items.
+        bool Matches(CustomizationSource source, bool off) => CustomizationMetadataMatch.Matches(filter,
+            source.Name + (off ? " Disabled" : string.Empty), source.Location, ComponentCategories.Label(ComponentCategories.From(source.Scope)));
+        ShowKindMatches(filter.Length == 0 ? null
+            : kind => sources.Count(source => source.Kind == kind && Matches(source, disabled(source))));
         var matchingCount = 0;
         var totalCount = 0;
-        foreach (var scope in Enum.GetValues<CustomizationScope>())
+        // Every category is listed, even when empty, so its count and add (+) button stay visible.
+        foreach (var category in ComponentCategories.All)
         {
-            var scopeLabel = scope == CustomizationScope.BuiltIn ? "Built-in" : scope.ToString();
-            var candidates = sources.Where(source => source.Kind == Kind && source.Scope == scope).ToArray();
+            var candidates = sources.Where(source => source.Kind == Kind && ComponentCategories.From(source.Scope) == category).ToArray();
             totalCount += candidates.Length;
-            // The hidden state word keeps the filter able to find disabled items.
             var matches = candidates.Select(source => (Source: source, Off: disabled(source)))
-                .Where(item => CustomizationMetadataMatch.Matches(filter, item.Source.Name + (item.Off ? " Disabled" : string.Empty),
-                    item.Source.Location, scopeLabel)).ToArray();
+                .Where(item => Matches(item.Source, item.Off)).ToArray();
             matchingCount += matches.Length;
-            if (matches.Length == 0) { continue; }
+            var addActions = CategoryAddActions(category);
             var rows = new StackPanel { Spacing = 4 };
+            if (matches.Length == 0) { rows.Children.Add(ComponentCategories.EmptyNote(addActions.Count > 0)); }
             foreach (var (source, off) in matches)
             {
                 var label = new StackPanel();
                 label.Classes.Set("off", off);
                 label.Children.Add(new TextBlock { Text = source.Name, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
                 label.Children.Add(new TextBlock { Text = source.Location, [!TextBlock.FontSizeProperty] = DesktopTypography.Size(11), Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
-                if (source.UnavailableReason is null && changedOutside(source))
+                if (changedOutside(source))
                 {
                     label.Children.Add(new TextBlock
                     {
                         Text = "Changed outside " + AssistantNameDisplay.Current.Name,
-                        [!TextBlock.FontSizeProperty] = DesktopTypography.Size(11),
-                        TextWrapping = TextWrapping.Wrap,
-                        [!TextBlock.ForegroundProperty] = new DynamicResourceExtension("KoraWarningBrush"),
-                    });
-                }
-                if (source.UnavailableReason is { } reason)
-                {
-                    label.Children.Add(new TextBlock
-                    {
-                        Text = reason,
                         [!TextBlock.FontSizeProperty] = DesktopTypography.Size(11),
                         TextWrapping = TextWrapping.Wrap,
                         [!TextBlock.ForegroundProperty] = new DynamicResourceExtension("KoraWarningBrush"),
@@ -419,55 +463,181 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
                 button.Click += (_, _) => { SelectedSource = source; select(source); };
                 var row = new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 8 };
                 row.Children.Add(button);
-                if (source.UnavailableReason is null && !source.IsRequiredInstruction)
+                var use = new ToggleSwitch
                 {
-                    var use = new ToggleSwitch
-                    {
-                        OnContent = "On",
-                        OffContent = "Off",
-                        IsChecked = !off,
-                        VerticalAlignment = VerticalAlignment.Center,
-                    };
-                    AutomationProperties.SetName(use, "Use " + source.Name);
-                    use.Click += (_, _) => setUse(source, use.IsChecked == true);
-                    Grid.SetColumn(use, 1);
-                    row.Children.Add(use);
-                }
+                    OnContent = null,
+                    OffContent = null,
+                    IsChecked = !off,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                AutomationProperties.SetName(use, "Use " + source.Name);
+                use.Click += (_, _) => setUse(source, use.IsChecked == true);
+                Grid.SetColumn(use, 1);
+                row.Children.Add(use);
                 rows.Children.Add(row);
             }
-            var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            header.Children.Add(new TextBlock { Text = scopeLabel, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-            var count = new Border { Child = new TextBlock { Text = matches.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) } };
-            count.Classes.Add("count-badge");
-            header.Children.Add(count);
-            var group = new Expander
-            {
-                Header = header,
-                IsExpanded = true,
-                Content = rows,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-            };
-            group.Classes.Add("content-group");
-            AutomationProperties.SetName(group, scopeLabel + " (" + matches.Length + ")");
+            var group = ComponentCategories.Group(category, matches.Length, rows, addActions, CategoryLocations(category));
+            if (locationExpansion.TryGetValue(category, out var wasExpanded))
+            { group.IsExpanded = wasExpanded; }
             catalogue.Children.Add(group);
         }
         RenderCapabilityMetadata();
-        if (totalCount == 0)
+        FilterSummary.Text = string.Empty;
+        if (totalCount > 0 && matchingCount == 0)
         {
-            FilterSummary.Text = "No artifacts in this category. Enter a new ID and choose Add, or choose Refresh to check again.";
-            return;
-        }
-        FilterSummary.Text = matchingCount + " of " + totalCount + " artifacts";
-        if (capabilitySnapshotActive && Kind == CustomizationKind.McpServer)
-        { FilterSummary.Text += "; " + capabilityRows.CountText; }
-        if (matchingCount == 0)
-        {
-            catalogue.Children.Add(new TextBlock
+            catalogue.Children.Insert(0, new TextBlock
             {
-                Text = "No artifacts match this filter. Choose Clear to show all artifacts in this category.",
+                Text = "Nothing of this type matches your search. Other types with matches show a count in the list on the left. "
+                    + "To see everything, choose X in the search box.",
                 TextWrapping = TextWrapping.Wrap,
             });
         }
+        if (restoreFocus) { RestoreListPosition(); }
+    }
+
+    // While searching, each type in the list shows how many of its items match.
+    private void ShowKindMatches(Func<CustomizationKind, int>? count)
+    {
+        foreach (var (kind, label) in kindOptions)
+        {
+            if (!kindMatches.TryGetValue(label, out var shown)) { continue; }
+            var matches = count?.Invoke(kind);
+            shown.Badge.IsVisible = matches is not null;
+            shown.Count.Text = matches?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+    }
+
+    private Grid KindItem(string label)
+    {
+        var count = new TextBlock();
+        var badge = new Border { Child = count, IsVisible = false, VerticalAlignment = VerticalAlignment.Center };
+        badge.Classes.Add("count-badge");
+        kindMatches[label] = (badge, count);
+        var item = new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 8 };
+        item.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
+        Grid.SetColumn(badge, 1);
+        item.Children.Add(badge);
+        return item;
+    }
+
+    // New items can be created in Kora or User, except MCP servers, which Kora only adds to its own configuration.
+    private IReadOnlyList<ComponentCategoryAction> CategoryAddActions(ComponentCategory category)
+    {
+        var scope = category switch
+        {
+            ComponentCategory.Kora => CustomizationScope.Kora,
+            ComponentCategory.User when Kind != CustomizationKind.McpServer => CustomizationScope.User,
+            _ => (CustomizationScope?)null,
+        };
+        if (scope is not { } destination) { return []; }
+        var noun = Kind switch
+        {
+            CustomizationKind.Instruction => "instruction",
+            CustomizationKind.Skill => "skill",
+            CustomizationKind.Agent => "agent",
+            CustomizationKind.McpServer => "MCP server",
+            _ => "prompt",
+        };
+        var caption = "New " + noun + " in " + ComponentCategories.Label(category);
+        return [new(caption + "...", () =>
+        {
+            newScope = destination;
+            ShowNamePrompt(caption, "Create", "Create", string.Empty);
+            if (destination == CustomizationScope.User && Kind == CustomizationKind.Instruction)
+            {
+                ShowInstructionFolderMessage("Checking your instruction folders. If none appear, choose + again when the current action has finished.");
+                InstructionFoldersRequested?.Invoke();
+            }
+        })];
+    }
+
+    private void AddNamePrompt(Panel panel, Action<string> run)
+    {
+        namePrompt.Children.Add(namePromptCaption);
+        namePrompt.Children.Add(NewName);
+        AutomationProperties.SetName(InstructionFolders, "User instruction folder");
+        InstructionFolders.PlaceholderText = "Choose an instruction folder";
+        InstructionFolders.ItemTemplate = new FuncDataTemplate<InstructionDestination>((folder, _) =>
+            new TextBlock { Text = folder?.Path, TextWrapping = TextWrapping.Wrap });
+        InstructionFolders.SelectionChanged += (_, _) =>
+        {
+            if (InstructionFolder is not { } folder) { return; }
+            instructionLocation.Text = "Save in: " + folder.Path;
+            namePromptConfirm.IsEnabled = true;
+        };
+        namePrompt.Children.Add(InstructionFolders);
+        namePrompt.Children.Add(instructionLocation);
+        var buttons = new WrapPanel();
+        AutomationProperties.SetName(namePromptConfirm, "Create");
+        namePromptConfirm.Click += (_, _) => run(namePromptAction);
+        buttons.Children.Add(namePromptConfirm);
+        var cancel = new Button { Content = "Cancel", Margin = new(2) };
+        AutomationProperties.SetName(cancel, "Cancel the new item name");
+        cancel.Click += (_, _) => HideNamePrompt();
+        buttons.Children.Add(cancel);
+        namePrompt.Children.Add(buttons);
+        namePrompt.Children.Add(new TextBlock
+        {
+            Text = "Use lowercase letters, numbers and hyphens, for example my-notes.",
+            TextWrapping = TextWrapping.Wrap,
+            [!TextBlock.ForegroundProperty] = new DynamicResourceExtension("KoraMutedForegroundBrush"),
+        });
+        panel.Children.Add(namePrompt);
+    }
+
+    internal bool ChoosingInstructionFolder => namePrompt.IsVisible && instructionLocation.IsVisible;
+
+    internal void ShowInstructionFolderMessage(string message)
+    {
+        instructionLocation.IsVisible = true;
+        instructionLocation.Text = InstructionFolder is { } folder ? "Save in: " + folder.Path + "\n" + message : message;
+        namePromptConfirm.IsEnabled = InstructionFolder is not null;
+    }
+
+    internal void ShowInstructionFolders(IReadOnlyList<InstructionDestination> folders, bool refreshing = false)
+    {
+        if (!ChoosingInstructionFolder) { return; }
+        var previous = InstructionFolder;
+        InstructionFolders.SelectedIndex = -1;
+        InstructionFolders.ItemsSource = folders;
+        var destination = refreshing ? folders.FirstOrDefault(folder => folder == previous)
+            : folders.Count == 1 ? folders[0] : null;
+        InstructionFolders.IsVisible = folders.Count > 1 || folders.Count == 1 && destination is null;
+        ShowInstructionFolderMessage(folders.Count == 0
+            ? "No suitable User instruction folder is available. Use the Manage folders cog beside User to add an existing local folder."
+            : refreshing && destination is null
+            ? "Your folders changed. Choose where to save this instruction."
+            : "Choose where to save this instruction. Only available local User instruction folders are shown.");
+        InstructionFolders.SelectedItem = destination;
+    }
+
+    /// <summary>Asks for a new item's ID; the confirm button runs <paramref name="action"/>, which reads <see cref="NewName"/>.</summary>
+    internal void ShowNamePrompt(string caption, string confirm, string action, string name)
+    {
+        HideInstructionFolders();
+        namePromptCaption.Text = caption;
+        namePromptConfirm.Content = confirm;
+        AutomationProperties.SetName(namePromptConfirm, confirm);
+        namePromptAction = action;
+        NewName.Text = name;
+        namePrompt.IsVisible = true;
+        NewName.Focus();
+        NewName.SelectAll();
+    }
+
+    internal void HideNamePrompt()
+    {
+        namePrompt.IsVisible = false;
+        HideInstructionFolders();
+        NewName.Text = string.Empty;
+    }
+
+    private void HideInstructionFolders()
+    {
+        InstructionFolders.IsVisible = instructionLocation.IsVisible = false;
+        InstructionFolders.ItemsSource = null;
+        instructionLocation.Text = string.Empty;
+        namePromptConfirm.IsEnabled = true;
     }
 
     internal async Task<string> Review(string title, string text, CancellationToken token, params string[] choices)
@@ -695,10 +865,12 @@ internal sealed partial class CustomizationView : UserControl, IDisposable
 
     internal void ClearPrivateText()
     {
+        CloseLocationEditor(restoreFocus: false);
+        locationRows = [];
         ClearCapabilityMetadata();
         CancelReview();
         ClearEditorTools();
-        Editor.Text = string.Empty; Request.Text = string.Empty; CopilotTarget.Text = string.Empty; NewName.Text = string.Empty; RequiredPromptInputs.Text = string.Empty;
+        Editor.Text = string.Empty; Request.Text = string.Empty; CopilotTarget.Text = string.Empty; HideNamePrompt(); RequiredPromptInputs.Text = string.Empty;
         McpUrl.Text = string.Empty;
         FileName.Text = string.Empty; Search.Text = string.Empty;
         Details.Text = string.Empty; Status.Text = string.Empty; VoiceContext.Text = string.Empty; FilterSummary.Text = string.Empty;

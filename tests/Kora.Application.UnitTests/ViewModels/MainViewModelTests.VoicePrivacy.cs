@@ -969,11 +969,11 @@ public sealed partial class MainViewModelTests
             previous: previous, current: observed, reason: WindowsPrivacyChangeReason.Session));
 
         fixture.PrivacyObservation.Current.SessionState.Should().Be(WindowsSessionState.Unlocked);
-        fixture.ViewModel.IsPrivacyPresentationHeld.Should().BeTrue();
+        fixture.ViewModel.IsPrivacyPresentationHeld.Should().BeFalse();
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
         fixture.Voice.IsListening.Should().BeFalse();
         await fixture.ViewModel.PrivacyClosureTask;
-        fixture.ViewModel.Transcript.Should().Be("Voice input is paused. Return to an unlocked Windows session and review listening recovery before starting another command.");
+        fixture.ViewModel.ListeningStatus.Should().Contain("Windows reports this session as " + sessionState);
     }
 
     [Theory]
@@ -1000,7 +1000,7 @@ public sealed partial class MainViewModelTests
 
         fixture.ViewModel.ListeningStatus.Should().Be(
             "Microphone closed · Microphone permission or selected endpoint is unavailable; use Enable listening");
-        fixture.ViewModel.IsPrivacyPresentationHeld.Should().BeTrue();
+        fixture.ViewModel.IsPrivacyPresentationHeld.Should().BeFalse();
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
         fixture.Voice.StartCalls.Should().Be(0);
     }
@@ -1042,11 +1042,12 @@ public sealed partial class MainViewModelTests
         statusNotifications.Should().Be(1);
         fixture.ViewModel.ListeningStatus.Should().Be(
             "The microphone is off because Windows reports this session as Unlocked. Unlock Windows, then use Enable listening when the session is eligible.");
-        fixture.ViewModel.IsPrivacyPresentationHeld.Should().BeTrue();
-        fixture.ViewModel.CanRevealPrivatePresentation.Should().BeFalse();
+        fixture.ViewModel.IsPrivacyPresentationHeld.Should().BeFalse();
+        fixture.ViewModel.CanRevealPrivatePresentation.Should().BeTrue();
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
         fixture.ViewModel.IsListening.Should().BeFalse();
-        fixture.ViewModel.BeginPushToTalkCommand.CanExecute(null).Should().BeFalse();
+        fixture.ViewModel.BeginPushToTalkCommand.CanExecute(null).Should().BeTrue(
+            "push-to-talk is explicit input and is available again once Windows is unlocked");
         fixture.Voice.StartCalls.Should().Be(0);
         fixture.Voice.IsListening.Should().BeFalse();
     }
@@ -1069,7 +1070,7 @@ public sealed partial class MainViewModelTests
             locked, initial, WindowsPrivacyChangeReason.Session));
 
         fixture.ViewModel.ListeningStatus.Should().Be("Microphone closed · device enumeration failed");
-        fixture.ViewModel.IsPrivacyPresentationHeld.Should().BeTrue();
+        fixture.ViewModel.IsPrivacyPresentationHeld.Should().BeFalse();
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
         fixture.Voice.StartCalls.Should().Be(0);
     }
@@ -1077,7 +1078,7 @@ public sealed partial class MainViewModelTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Unlock_removes_the_lock_notice_unless_a_newer_message_replaced_it(bool newerMessage)
+    public async Task Lock_keeps_the_current_response_and_unlock_keeps_a_newer_message(bool newerMessage)
     {
         var fixture = CreateVoicePrivacyFixture();
         await fixture.ViewModel.InitializeAsync();
@@ -1093,7 +1094,7 @@ public sealed partial class MainViewModelTests
             initial, locked, WindowsPrivacyChangeReason.Session));
         await fixture.ViewModel.PrivacyClosureTask;
         var newer = newerMessage ? "Audio privacy closure needs attention." : string.Empty;
-        fixture.ViewModel.ResponseTitle.Should().Be(newerMessage ? newer : "Windows privacy recovery");
+        fixture.ViewModel.ResponseTitle.Should().Be(newer);
 
         fixture.PrivacyObservation.Publish(new WindowsPrivacyChangedEventArgs(
             locked, initial, WindowsPrivacyChangeReason.Session));
@@ -1128,6 +1129,27 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.ResponseTitle.Should().BeEmpty();
         fixture.ViewModel.ResponseBody.Should().BeEmpty();
         fixture.ViewModel.IsVoiceEnabled.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Unlock_keeps_a_newer_message_that_replaced_the_listening_paused_notice()
+    {
+        var fixture = CreateVoicePrivacyFixture();
+        fixture.Session.IsUnlocked = false;
+        await fixture.ViewModel.InitializeAsync();
+        fixture.ViewModel.ResponseTitle.Should().Be("Listening is paused.");
+        fixture.ViewModel.CloseForObservedPrivacyEvent("Synthetic microphone loss", hidePresentation: false);
+        await fixture.ViewModel.PrivacyClosureTask;
+        fixture.ViewModel.ResponseTitle.Should().Be("Voice recovery is required.");
+        var unlocked = fixture.PrivacyObservation.Current with { SessionState = WindowsSessionState.Unlocked };
+        fixture.Session.IsUnlocked = true;
+        fixture.PrivacyObservation.Current = unlocked;
+
+        fixture.PrivacyObservation.Publish(new WindowsPrivacyChangedEventArgs(
+            unlocked with { SessionState = WindowsSessionState.Locked }, unlocked, WindowsPrivacyChangeReason.Session));
+        await fixture.ViewModel.VoiceUnlockRecoveryTask;
+
+        fixture.ViewModel.ResponseTitle.Should().Be("Voice recovery is required.");
     }
 
     [Fact]
@@ -1178,7 +1200,7 @@ public sealed partial class MainViewModelTests
             await fixture.ViewModel.PrivacyClosureTask;
             fixture.ViewModel.ListeningStatus.Should().Be(
                 $"The microphone is off because Windows reports this session as {state}. Unlock Windows, then use Enable listening when the session is eligible.");
-            fixture.ViewModel.IsPrivacyPresentationHeld.Should().BeTrue();
+            fixture.ViewModel.IsPrivacyPresentationHeld.Should().BeFalse();
             fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
             previous = current;
         }
@@ -1186,7 +1208,7 @@ public sealed partial class MainViewModelTests
     }
 
     [Fact]
-    public async Task Normal_unlock_restores_prior_readiness_without_capture_replay_or_window_reveal()
+    public async Task Normal_unlock_restores_prior_readiness_without_capture_replay_or_window_change()
     {
         var fixture = CreateVoicePrivacyFixture();
         await fixture.ViewModel.InitializeAsync();
@@ -1201,7 +1223,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.VoiceUnlockRecoveryTask;
 
         fixture.ViewModel.IsVoiceEnabled.Should().BeTrue();
-        fixture.ViewModel.IsPrivacyPresentationHeld.Should().BeTrue();
+        fixture.ViewModel.IsPrivacyPresentationHeld.Should().BeFalse();
         fixture.ViewModel.ListeningStatus.Should().StartWith("Push-to-talk ready");
         fixture.ViewModel.IsListening.Should().BeFalse();
         fixture.Voice.IsListening.Should().BeFalse();
@@ -1211,10 +1233,7 @@ public sealed partial class MainViewModelTests
         fixture.Voice.RaiseTranscriptForGeneration(retired);
         fixture.Session.LockCalls.Should().Be(0);
         await fixture.ViewModel.BeginPushToTalkCommand.ExecuteAsync();
-        fixture.Voice.StartCalls.Should().Be(1, "unlock cannot reopen private input admission");
-        fixture.ViewModel.ShowApplication();
-        await fixture.ViewModel.BeginPushToTalkCommand.ExecuteAsync();
-        fixture.Voice.StartCalls.Should().Be(2);
+        fixture.Voice.StartCalls.Should().Be(2, "push-to-talk is ready after unlock without reopening the app");
         await fixture.ViewModel.EndPushToTalkCommand.ExecuteAsync();
     }
 
@@ -1234,7 +1253,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.VoiceUnlockRecoveryTask;
 
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
-        fixture.ViewModel.IsPrivacyPresentationHeld.Should().BeTrue();
+        fixture.ViewModel.IsPrivacyPresentationHeld.Should().BeFalse();
         fixture.Voice.StartCalls.Should().Be(0);
     }
 
@@ -1550,7 +1569,7 @@ public sealed partial class MainViewModelTests
         await fixture.ViewModel.PrivacyClosureTask;
 
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
-        fixture.ViewModel.IsPrivacyPresentationHeld.Should().BeTrue();
+        fixture.ViewModel.IsPrivacyPresentationHeld.Should().BeFalse();
         fixture.Voice.StartCalls.Should().Be(0);
     }
 
@@ -1592,7 +1611,7 @@ public sealed partial class MainViewModelTests
         recovery!.Outcome.Should().Be(HostOperationOutcome.Cancelled);
         recovery.Activity!.IsStopped.Should().BeTrue();
         fixture.ViewModel.IsVoiceEnabled.Should().BeFalse();
-        fixture.ViewModel.IsPrivacyPresentationHeld.Should().BeTrue();
+        fixture.ViewModel.IsPrivacyPresentationHeld.Should().BeFalse();
         fixture.Voice.StartCalls.Should().Be(0);
         fixture.WindowActions.Should().NotContain(WindowAction.Show);
     }

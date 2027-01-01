@@ -27,6 +27,7 @@ public sealed partial class MainViewModelTests
     [InlineData("output-change")]
     [InlineData("visual-only")]
     [InlineData("locked")]
+    [InlineData("private-owner")]
     [InlineData("configured")]
     [InlineData("dispatcher-fault")]
     public async Task FreshScheduledNotificationNeedsPrivateActivityAndCannotOpenCaptureOrReplay(string scenario)
@@ -76,6 +77,7 @@ public sealed partial class MainViewModelTests
             PublishVoiceSession(f, Kora.Core.Platform.WindowsSessionState.Locked);
             await f.ViewModel.PrivacyClosureTask;
         }
+        if (string.Equals(scenario, "private-owner", StringComparison.Ordinal)) { f.ViewModel.BindCallOwnershipGate(static () => false); }
         var before = f.TextToSpeech.SpeakCalls;
         var capture = f.Voice.StartCalls;
         f.WindowActions.Clear();

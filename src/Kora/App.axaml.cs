@@ -561,6 +561,7 @@ public sealed partial class App : Avalonia.Application
             automationPrivacy.Changed += OnAutomationPrivacyChanged;
             OwnershipBridge.AdmissionChanged += OnAutomationAdmissionChanged;
             automations.Start();
+            StartKnowledgeSourceRefresh(host);
             host.RetryDeferredMicrophoneRefresh();
             desktopLifetime = new(viewModel, () => desktop.Shutdown(),
                 Services.GetRequiredService<ILogger<DesktopLifetimeController>>());
@@ -611,10 +612,14 @@ public sealed partial class App : Avalonia.Application
     private void OnAutomationPrivacyChanged(object? sender, WindowsPrivacyChangedEventArgs args)
     {
         if (args.Previous.SessionState != args.Current.SessionState || args.Reason.HasFlag(WindowsPrivacyChangeReason.Power))
-        { automations?.RequestCheck(); }
+        { automations?.RequestCheck(); knowledgeSourceRefresh?.Recheck(); }
     }
 
-    private void OnAutomationAdmissionChanged(object? sender, EventArgs args) => automations?.RequestCheck();
+    private void OnAutomationAdmissionChanged(object? sender, EventArgs args)
+    {
+        automations?.RequestCheck();
+        knowledgeSourceRefresh?.Recheck();
+    }
 
     private void OnDesktopExit(object? sender, ControlledApplicationLifetimeExitEventArgs eventArgs)
         => HostRequestRunner.Run(RequestOrigin.HostSystem, DisposeDesktopControllers,
@@ -630,6 +635,7 @@ public sealed partial class App : Avalonia.Application
         }
         // Program joins this same shutdown task before disposing the provider or releasing ownership.
         if (automations is not null) { _ = automations.StopAsync(); automations = null; }
+        StopKnowledgeSourceRefresh();
         UnbindProviderCatalogue();
         globalPushToTalk?.Dispose();
         GlobalPttQuiescence = globalPushToTalk?.Quiescence ?? GlobalPttQuiescence;

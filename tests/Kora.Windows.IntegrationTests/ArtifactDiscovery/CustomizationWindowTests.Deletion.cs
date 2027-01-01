@@ -261,8 +261,7 @@ public sealed partial class CustomizationWindowTests
                 await KeepDraftWithoutSwitch(original, rawDraft!);
                 foreach (var name in new[] { original.Name, original.Name.ToUpperInvariant() })
                 {
-                    editor.NewName.Text = name;
-                    ChooseItemAction(editor, "Save as copy");
+                    SaveCopyAs(editor, name);
                     await controller.WaitForOperation();
                     editor.Status.Text.Should().Be("The customization operation did not finish. Its result may be uncertain. Inspect the current item and any destination before a fresh review; no completion or undo is confirmed.");
                     editor.Editor.Text.Should().Be(rawDraft);
@@ -279,9 +278,8 @@ public sealed partial class CustomizationWindowTests
                     File.Exists(original.Location).Should().BeFalse("the frozen missing baseline cannot be reset by rejected copies");
                     editor.Editor.Text.Should().Be(rawDraft);
                 }
-                editor.NewName.Text = "recovered";
                 if (kind is CustomizationKind.Prompt) { editor.RequiredPromptInputs.Text = "stale"; }
-                ChooseItemAction(editor, "Save as copy");
+                SaveCopyAs(editor, "recovered");
                 var copying = controller.WaitForOperation();
                 var dirty = await Review();
                 dirty.Title.Should().Be("Unsaved customization");
@@ -291,7 +289,7 @@ public sealed partial class CustomizationWindowTests
                     await copying;
                     editor.Editor.Text.Should().Be(rawDraft);
                     File.Exists(original.Location).Should().BeFalse();
-                    ChooseItemAction(editor, "Save as copy");
+                    SaveCopyAs(editor, "recovered");
                     copying = controller.WaitForOperation();
                     dirty = await Review();
                 }
@@ -324,8 +322,7 @@ public sealed partial class CustomizationWindowTests
                         && entry.TargetId == recovered.Id && entry.Outcome == SecurityAuditOutcome.Succeeded);
                 }
                 File.Exists(original.Location).Should().BeFalse();
-                editor.NewName.Text = original.Name;
-                ChooseItemAction(editor, "Save as copy");
+                SaveCopyAs(editor, original.Name);
                 await controller.WaitForOperation();
                 editor.Status.Text.Should().Be("The customization operation did not finish. Its result may be uncertain. Inspect the current item and any destination before a fresh review; no completion or undo is confirmed.");
                 editor.Editor.Text.Should().Be(recoveredText);

@@ -10,6 +10,8 @@ public sealed partial class CustomizationManagementService
         Func<CancellationToken, Task<bool>> confirm, Func<bool> eligible, CancellationToken token)
     {
         CustomizationDeletion.Validate(reviewed);
+        if (reviewed.Source.Scope == CustomizationScope.User && !store.IsInstructionRegistered(reviewed.Source))
+        { throw new InvalidOperationException("Register the exact User instruction before reviewing deletion."); }
         var deleted = false;
         try
         {

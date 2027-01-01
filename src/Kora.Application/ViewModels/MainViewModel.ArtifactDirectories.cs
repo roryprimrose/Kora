@@ -4,7 +4,6 @@ using Kora.Application.Infrastructure;
 using Kora.Core;
 using Kora.Core.Artifacts;
 using Kora.Core.Configuration;
-using Kora.Core.Context;
 
 namespace Kora.Application.ViewModels;
 
@@ -13,8 +12,7 @@ public sealed partial class MainViewModel
     private readonly ArtifactDirectoryConfigurationService? artifactDirectoryConfiguration;
     private readonly McpServerConfigurationService? mcpServerConfiguration;
     private IReadOnlyList<string> additionalArtifactDirectories = [];
-    private IUserFolderPicker? artifactFolderPicker;
-    private IUserFilePicker? artifactFilePicker;
+    private IContentLocationPicker? artifactLocationPicker;
     private IReadOnlyList<ArtifactSourceRow> artifactSourceRows = [];
     private ArtifactSourceKind selectedArtifactDirectoryKind = ArtifactSourceKind.Skill;
     private bool artifactDirectoryControlActive;
@@ -62,10 +60,9 @@ public sealed partial class MainViewModel
     public AsyncCommand AddArtifactDirectoryCommand { get; }
 
     // Locations are chosen with the Windows folder (or, for MCP, file) picker, which returns only existing paths.
-    public void BindArtifactLocationPickers(IUserFolderPicker folders, IUserFilePicker files)
+    public void BindArtifactLocationPicker(IContentLocationPicker picker)
     {
-        artifactFolderPicker = folders;
-        artifactFilePicker = files;
+        artifactLocationPicker = picker;
         NotifyArtifactDirectoryControlChanged();
     }
 
@@ -104,8 +101,7 @@ public sealed partial class MainViewModel
         private set => SetProperty(ref artifactSourceRows, value);
     }
 
-    public bool CanEditArtifactDirectories => CanChangeArtifactDirectories
-        && (IsMcpConfigurationSelected ? artifactFilePicker is not null : artifactFolderPicker is not null);
+    public bool CanEditArtifactDirectories => CanChangeArtifactDirectories && artifactLocationPicker is not null;
 
     public bool CanChangeArtifactDirectories =>
         artifactDirectoryConfiguration is not null
@@ -113,6 +109,41 @@ public sealed partial class MainViewModel
         && IsCallMutationHostEligible
         && !artifactDirectoryControlActive
         && !IsResponseInteractionPending;
+
+    public Task<IReadOnlyList<ArtifactLocation>> ReadArtifactLocationsAsync(ArtifactSourceKind kind, CancellationToken token) =>
+        Task.Run(() => RequireLocationService().ReadLocations(kind, token), token);
+
+    private ArtifactDirectoryConfigurationService RequireLocationService() => artifactDirectoryConfiguration
+        ?? throw new ArtifactLocationException("This instance of Kora can't manage locations. Open Customizations in the desktop app.");
+
+    public async Task ChangeArtifactLocationAsync(ArtifactSourceKind kind, ArtifactLocationChange change,
+        string? originalPath, string? path, Func<bool> current, CancellationToken token)
+    {
+        var service = RequireLocationService();
+        RequireEligible();
+        if (change is ArtifactLocationChange.Add or ArtifactLocationChange.Replace && path is not null)
+        {
+            await Task.Run(() => service.ValidateLocation(kind, path, token), token);
+            RequireEligible();
+        }
+        var settings = (change, originalPath, path) switch
+        {
+            (ArtifactLocationChange.Add, null, not null) => service.Add(kind, path),
+            (ArtifactLocationChange.Replace, not null, not null) => service.ReplacePath(kind, originalPath, path),
+            (ArtifactLocationChange.Remove, not null, null) => service.Remove(kind, originalPath),
+            (ArtifactLocationChange.RestoreDefaults, null, null) => service.RestoreDefaults(kind),
+            _ => throw new ArtifactLocationException("Select a current location and choose the change again."),
+        };
+        AdditionalArtifactDirectories = service.UserPaths(settings, SelectedArtifactDirectoryKind);
+        NotifyArtifactDirectoryControlChanged();
+
+        void RequireEligible()
+        {
+            token.ThrowIfCancellationRequested();
+            if (!CanChangeArtifactDirectories || !current())
+            { throw new ArtifactLocationException("Kora can't change locations now. Finish the current interaction and reopen Customizations."); }
+        }
+    }
 
     public string ArtifactDirectoryStatus =>
         artifactDirectoryConfiguration is null
@@ -143,7 +174,7 @@ public sealed partial class MainViewModel
             var settings = publishConfigurationChange
                 ? artifactDirectoryConfiguration.Load()
                 : artifactDirectoryConfiguration.ReadCurrent();
-            AdditionalArtifactDirectories = settings.GetPaths(SelectedArtifactDirectoryKind);
+            AdditionalArtifactDirectories = artifactDirectoryConfiguration.UserPaths(settings, SelectedArtifactDirectoryKind);
             NotifyArtifactDirectoryControlChanged();
         }
         catch (Exception exception) when (exception is IOException
@@ -162,7 +193,8 @@ public sealed partial class MainViewModel
             CreateSettingCommand(() => PickArtifactLocationAsync(path)),
             CreateSettingCommand(() => RemoveArtifactDirectoryAsync(path)))).ToArray();
 
-    // A null path adds the chosen location; a path replaces that row with it. Cancelling the picker changes nothing.
+    // A null path adds the chosen location; a path replaces that row with it and is where the picker starts.
+    // Cancelling the picker changes nothing.
     private async Task PickArtifactLocationAsync(string? replacing)
     {
         if (!CanEditArtifactDirectories) { return; }
@@ -173,8 +205,8 @@ public sealed partial class MainViewModel
         try
         {
             picked = IsMcpConfigurationSelected
-                ? await artifactFilePicker!.SelectAsync(CancellationToken.None)
-                : await artifactFolderPicker!.SelectFolderAsync(CancellationToken.None);
+                ? await artifactLocationPicker!.SelectFileAsync(replacing, CancellationToken.None)
+                : await artifactLocationPicker!.SelectFolderAsync(replacing, CancellationToken.None);
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException
             or InvalidOperationException or UnauthorizedAccessException)
@@ -211,7 +243,7 @@ public sealed partial class MainViewModel
         try
         {
             var settings = change();
-            AdditionalArtifactDirectories = settings.GetPaths(SelectedArtifactDirectoryKind);
+            AdditionalArtifactDirectories = RequireLocationService().UserPaths(settings, SelectedArtifactDirectoryKind);
             OnPropertyChanged(nameof(ArtifactDirectoryStatus));
         }
         catch (Exception exception) when (exception is IOException

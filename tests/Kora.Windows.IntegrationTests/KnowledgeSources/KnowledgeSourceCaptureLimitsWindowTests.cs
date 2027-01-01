@@ -58,7 +58,7 @@ public sealed class KnowledgeSourceCaptureLimitsWindowTests
                     await Press(window, "Read these files");
                     await Press(window, "Save copy");
                     var original = (await store.ListAsync(fixture.Token)).Single();
-                    var list = window.GetVisualDescendants().OfType<ListBox>().Single();
+                    var list = KnowledgeSourceLists.Shown(window);
                     list.SelectedIndex = 0;
                     Field(window, "Maximum number of files").IsEffectivelyVisible.Should().BeFalse();
                     await Press(window, "Show limits");

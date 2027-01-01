@@ -145,6 +145,7 @@ public sealed partial class MainViewModelTests
         fixture.ViewModel.DiagnosticImpactPreviewStatus.Should().Contain("retired");
         await fixture.ViewModel.PreviewDiagnosticImpactCommand.ExecuteAsync();
         var privacy = fixture.PrivacyObservation.Current;
+        fixture.PrivacyObservation.Current = privacy with { SessionState = WindowsSessionState.Unknown };
         fixture.PrivacyObservation.Publish(new(privacy, privacy with { SessionState = WindowsSessionState.Unknown },
             WindowsPrivacyChangeReason.Unknown));
         fixture.ViewModel.CanPreviewDiagnosticImpact.Should().BeFalse();

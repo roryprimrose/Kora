@@ -176,8 +176,9 @@ public sealed partial class AdaptiveInteractionTests
                 redundant.Focus().Should().BeFalse();
             }
 
-            Control target = escape ? reader.FindControl<TextBox>("SearchInput")! : close;
-            target.Focus(NavigationMethod.Tab).Should().BeTrue();
+            // Find stays hidden until Ctrl+F, so Escape is pressed from the document itself.
+            if (escape) { reader.DocumentPanel.FocusDocument().Should().BeTrue(); }
+            else { close.Focus(NavigationMethod.Tab).Should().BeTrue(); }
             var key = escape ? Key.Escape : Key.Space;
             var physicalKey = escape ? PhysicalKey.Escape : PhysicalKey.Space;
             window.KeyPress(key, RawInputModifiers.None, physicalKey, escape ? null : " ");

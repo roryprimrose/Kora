@@ -370,7 +370,9 @@ primary window, not another top-level window:
   The divider alone adjusts the split without rereading content, recreating the
   reader, changing selection/Find or resizing the window. Narrow layout preserves
   the last side-by-side split. Close individual documents from their tabs.
-  Escape in the reader hides Details without removing the tab.
+  Escape in the reader first closes an open Find or Go to line bar; otherwise it
+  hides Details without removing the tab. F6 moves focus between the visible
+  panes. The reader is the [shared document panel](#shared-document-panel---2026-12-31).
   Below the shell minimum, report the limitation explicitly and retain compact
   recovery controls. Responsive layout does not change session selection,
   source authority, retained data, input buffers or a saved preference.
@@ -380,6 +382,11 @@ primary window, not another top-level window:
   not a reopen toggle. Hide returns space to the conversation pane and focus to
   the originating link or conversation control. It does not clear unsent input or
   delete result links. Use existing exact links or `show details` to reopen.
+  Sessions keep this hide-only button
+  ([2026-12-31](Decision_Register.md#one-document-panel-for-session-details-and-customizations---2026-12-31)):
+  reopening private session content needs an exact link or `show details` so access
+  is checked again. Customizations uses the same caption button as a show/hide toggle
+  for its metadata-only Details pane.
   Show is disabled when there is no selected session or its currently admitted
   metadata has no available detail references; unknown/stale availability is disabled
   with an explanation and explicit refresh/recovery route, not treated as empty success.
@@ -446,6 +453,67 @@ primary window, not another top-level window:
   hidden browser views must stop renderer-owned activity or be disposed, not continue
   invisible browsing. Privacy, ownership/source loss, deletion and lock revoke content
   and fence delayed publication under the existing viewer contract.
+
+### Shared document panel - 2026-12-31
+
+This [product-owner decision](Decision_Register.md#one-document-panel-for-session-details-and-customizations---2026-12-31)
+restores one shared reading and editing surface for session Details and the
+Customizations document view. Both use the same native control and layout; the
+owner of each surface supplies its content, authority and actions. The panel adds
+no source access, review, approval, copy or save authority of its own.
+
+```text
++------------------------------------------------------------------------+
+| Name  [State] [State]                         [Main action]  [...]     |
+| ! Required review or recovery banner (only when required)              |
+| [file.md] [references/notes.md] [v]                  [Find........ x]  |
+|                                                                        |
+|   Document text, no box around it                                      |
+|                                                                        |
+| Save  1,024 of 65,536 bytes          (only while editing / near limit) |
+| Ask Kora... (one line; grows as you type; editable items only)         |
++------------------------------------------------------------------------+
+```
+
+- **Header.** One line: item name, state labels, at most one main action and a
+  **…** menu. Actions that can't currently be used are hidden rather than shown
+  disabled. Read-only items show one plain-English line explaining why, with
+  **Create Kora adaptation** when the existing adaptation route supports the item.
+- **Files.** An optional file list (folders first) and file tabs. Single-file
+  items show neither. Multi-file items show file tabs; for editable items, **Add
+  file**, **Rename file** and **Remove file** are in the tab menu and **…**. The
+  primary file can't be removed or renamed. Selecting a file is not approval.
+- **Document.** The text has no surrounding border or box. Wrapping, projection
+  (rendered, original text, plain text) and copy choices are in **…**.
+- **Find.** Hidden until Ctrl+F, then a bar at the top right of the document.
+  Enter, F3 and Shift+F3 move between matches. Ctrl+G opens Go to line in the same
+  place. Esc closes whichever bar is open and returns focus to the document; with
+  no bar open, Esc keeps each surface's existing meaning. Existing Find limits,
+  privacy and retirement rules are unchanged.
+- **Save and size.** Save and the byte count appear only while the item is being
+  edited, never otherwise, including near the size limit.
+- **Banners.** A required review, disclosure confirmation or recovery appears as
+  a banner above the document with its own buttons. Optional reviews are in **…**.
+  Moving a control into a banner or menu doesn't change who may approve, what the
+  review shows, or what is recorded in the audit.
+- **Ask Kora.** Hidden for read-only items. For editable items, one Ask Kora box
+  at the bottom: a single line that grows as you type. It is the same box when
+  the Customizations Details pane is shown, where it sits at the bottom of that
+  pane. The existing local disclosure review still comes before any model sees
+  the text.
+- **Narrow windows.** Below 1000 units the list collapses and Details replaces
+  the document. F6 cycles focus through the visible panes in both layouts. In
+  Customizations, **← List** beside the title brings back the list and the
+  component types; widening the window to 1000 units or more, or closing the
+  item, also brings them back, and with nothing selected the list spans the
+  window as before.
+
+Customizations uses the panel as its document view. The title-bar panel button
+shows or hides a Details pane on the right for the selected item: its source,
+registration, reviews and Ask Kora. The pane shows metadata Kora already listed;
+showing it reads no file body. Session Details keep their hide-only caption button
+(see above). Unsaved drafts, dirty Save/Discard/Cancel, privacy and ownership
+retirement, review expiry and exact-source rules are unchanged on both surfaces.
 
 ### Expanded captions and two-mode placement
 
@@ -1565,6 +1633,8 @@ stale input to another session; see the
 Saving leaves runtime use disabled; enabling removes only this exclusion, not
 registration, compatibility, revision, authentication or qualification gates.
 See [current routes and limitations](../docs/customizations.md).
+The selected item opens in the [shared document panel](#shared-document-panel---2026-12-31),
+the same control as session Details.
 
 The bounded delivered surface is one native Kora-owned instruction/versioned
 prompt editor with an explicit kind selector, exact source/diff review,

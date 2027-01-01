@@ -4,7 +4,6 @@ using Kora.Application.Configuration;
 using Kora.Application.KnowledgeSources;
 using Kora.Application.ViewModels;
 using Kora.Core.Auditing;
-using Kora.Core.Dependencies;
 using Kora.Core.KnowledgeSources;
 using Kora.Windows.KnowledgeSources;
 
@@ -76,17 +75,15 @@ internal sealed class KnowledgeSourcesController : IDisposable
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         if (view is not null) { return view; }
-        var paths = App.Services.GetRequiredService<IApplicationDataPaths>();
         var audit = App.Services.GetRequiredService<ISecurityAuditLog>();
-        var limitsPreferences = new LocalKnowledgeSourceCaptureLimitsPreferences(paths);
-        var store = new WindowsKnowledgeSourceStore(paths, limitsPreferences);
-        var manager = new KnowledgeSourceManager(App.Services.GetRequiredService<IKnowledgeSourceInspector>(),
-            store, audit, TimeProvider.System, limitsPreferences);
+        var limitsPreferences = App.Services.GetRequiredService<IKnowledgeSourceCaptureLimitsPreferences>();
+        var store = App.Services.GetRequiredService<WindowsKnowledgeSourceStore>();
+        var manager = App.NewKnowledgeSourceManager();
         var limits = new KnowledgeSourceCaptureLimitsConfigurationService(store, limitsPreferences, audit, TimeProvider.System,
             App.Services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<KnowledgeSourceCaptureLimitsConfigurationService>>());
         var workflow = ActivatorUtilities.CreateInstance<KnowledgeSourceAnswerWorkflow>(App.Services, manager);
         var created = new KnowledgeSourcesView(owner(), model, manager, answers: workflow, captureLimits: limits,
-            spokenManagement: spokenManagement);
+            spokenManagement: spokenManagement, refreshIssue: App.KnowledgeSourceIssue);
         view = created;
         created.Closed += (_, _) =>
         {

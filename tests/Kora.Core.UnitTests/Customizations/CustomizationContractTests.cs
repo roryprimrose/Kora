@@ -4,6 +4,7 @@ using AwesomeAssertions;
 
 using Kora.Core.Artifacts;
 using Kora.Core.Customizations;
+using Kora.Core.Dependencies;
 
 namespace Kora.Core.UnitTests.Customizations;
 
@@ -288,6 +289,15 @@ public sealed class CustomizationContractTests
         catalogue.Dispose();
         policy.Set(false);
         changes.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_policy_without_a_separate_user_switch_turns_off_sensitive_data_guidance_only_when_disabled()
+    {
+        var policy = new Policy();
+        SensitiveDataInstruction.IsIncluded(policy).Should().BeTrue();
+        policy.Set(true);
+        SensitiveDataInstruction.IsIncluded(policy).Should().BeFalse();
     }
 
     private sealed class Policy : IArtifactUsePolicy

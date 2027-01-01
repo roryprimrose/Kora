@@ -358,6 +358,7 @@ internal static class Program
 #pragma warning disable VSTHRD003 // Join the desktop owner's thread-pool preference reads after its synchronous privacy revocation.
             await App.DetailPreferenceQuiescence.ConfigureAwait(false);
             await App.GlobalPttQuiescence.ConfigureAwait(false);
+            await App.KnowledgeSourceQuiescence.ConfigureAwait(false);
             await (App.WakeWordStartupCheck ?? Task.CompletedTask).ConfigureAwait(false);
 #pragma warning restore VSTHRD003
             await provider.DisposeAsync();
@@ -437,6 +438,7 @@ internal static class Program
         services.AddSingleton<McpCapabilityPreferences>();
         services.AddSingleton<Kora.Application.Mcp.KoraMcpServer>();
         services.AddSingleton<WindowsCustomizationStore>();
+        services.AddSingleton<IArtifactLocationProbe>(provider => provider.GetRequiredService<WindowsCustomizationStore>());
         services.AddSingleton<Kora.Core.Customizations.ICustomizationStore>(provider => provider.GetRequiredService<WindowsCustomizationStore>());
         services.AddSingleton<Kora.Core.Customizations.ICustomizationMetadataStore>(provider => provider.GetRequiredService<WindowsCustomizationStore>());
         services.AddSingleton<Kora.Application.Tools.CustomizationDiscoveryService>();
@@ -990,6 +992,10 @@ internal static class Program
             provider.GetRequiredService<Kora.Windows.Context.WindowsLocalFileInspector>());
         services.AddSingleton<Kora.Core.KnowledgeSources.IKnowledgeSourceInspector>(provider =>
             provider.GetRequiredService<Kora.Windows.Context.WindowsLocalFileInspector>());
+        services.AddSingleton<Kora.Application.KnowledgeSources.KnowledgeSourceOperations>();
+        services.AddSingleton<Kora.Core.KnowledgeSources.IKnowledgeSourceCaptureLimitsPreferences,
+            Kora.Application.Configuration.LocalKnowledgeSourceCaptureLimitsPreferences>();
+        services.AddSingleton<Kora.Windows.KnowledgeSources.WindowsKnowledgeSourceStore>();
         services.AddSingleton<Kora.Tools.Files.LocalFilePreview>();
         services.AddSingleton<Kora.Tools.Files.LocalSessionFileAttach>();
         services.AddSingleton<SessionFileAttachmentService>();

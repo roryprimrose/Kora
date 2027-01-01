@@ -515,7 +515,7 @@ public sealed partial class MainViewModelTests
         await fixture.RunAsync("what power action is pending");
         fixture.ViewModel.ResponseTitle.Should().Be("No power action is pending.");
         fixture.ViewModel.IsVisualResponseVisible.Should().BeTrue();
-        fixture.ViewModel.CanRevealPrivatePresentation.Should().Be(!locked);
+        fixture.ViewModel.CanRevealPrivatePresentation.Should().BeTrue("a Windows lock keeps presented content");
         fixture.WindowActions.Should().NotContain(WindowAction.Show);
     }
 

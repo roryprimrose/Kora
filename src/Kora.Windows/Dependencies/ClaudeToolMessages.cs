@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using System.Text.Json;
 using Anthropic.Models.Messages;
 using Kora.Core.Dependencies;
@@ -13,10 +13,10 @@ internal static class ClaudeToolMessages
 {
     internal static string Name(string id) => string.Equals(id, NotifyUserTool.Id, StringComparison.Ordinal) ? id : "kora_" + id.Replace('.', '_');
 
-    internal static List<ChatMessage> CreateMessages(ModelToolRequest request)
+    internal static List<ChatMessage> CreateMessages(ModelToolRequest request, bool includeSensitiveData = true)
     {
         ModelToolChatMessages.Validate(request.Context, request.Messages, request.ChatMessages);
-        List<ChatMessage> messages = [new(ChatRole.System, SensitiveDataInstruction.ApplyTo(request.Context.SystemPolicy))];
+        List<ChatMessage> messages = [new(ChatRole.System, SensitiveDataInstruction.ApplyTo(request.Context.SystemPolicy, includeSensitiveData))];
         foreach (var message in request.ChatMessages)
         {
             foreach (var content in message.Contents)

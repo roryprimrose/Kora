@@ -2,6 +2,7 @@ using System.Text;
 
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 
@@ -84,7 +85,9 @@ public sealed class DetailCopyNativeTests
                 await SendCopyVoice(native, "confirm details copy", "Details copy wasn't confirmed.");
                 clipboard.Writes.Should().Be(3);
                 await SendCopyVoice(native, "copy details all", "Details copy readback completed.");
-                window.FindControl<TextBox>("SearchInput")!.Focus().Should().BeTrue();
+                window.KeyPress(Key.F, RawInputModifiers.Control, PhysicalKey.F, null);
+                window.KeyRelease(Key.F, RawInputModifiers.Control, PhysicalKey.F, null);
+                window.FindControl<TextBox>("SearchInput")!.IsFocused.Should().BeTrue("Ctrl+F opens Find and focuses it");
                 reader.Focus().Should().BeTrue();
                 await SendCopyVoice(native, "confirm details copy", "Details copy wasn't confirmed.");
                 clipboard.Writes.Should().Be(3, "moving focus away and back does not revive a review");

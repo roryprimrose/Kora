@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 
+using Kora.Controls;
 using Kora.Core.Presentation;
 
 namespace Kora;
@@ -44,16 +45,15 @@ internal sealed class ReviewContentsView : UserControl
         BuildTree(Tree, contents, documents);
         Tree.SelectionChanged += (_, _) => ShowSelected();
 
-        var heading = new StackPanel { Spacing = 2 };
-        heading.Children.Add(new TextBlock { Text = contents.Title, [!TextBlock.FontSizeProperty] = DesktopTypography.Size(15), FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
         var summary = new TextBlock
         {
-            Text = $"{contents.Documents.Length} file{(contents.Documents.Length == 1 ? string.Empty : "s")} · revision {Short(contents.Revision)} · read-only, viewing is not approval",
+            Text = $"{contents.Documents.Length} file{(contents.Documents.Length == 1 ? string.Empty : "s")} · revision {Short(contents.Revision)}",
             [!TextBlock.FontSizeProperty] = DesktopTypography.Size(11),
             TextWrapping = TextWrapping.Wrap,
         };
         summary.Classes.Add("muted");
-        heading.Children.Add(summary);
+        var subheader = new StackPanel { Spacing = 2 };
+        subheader.Children.Add(summary);
         if (!contents.Unavailable.IsEmpty)
         {
             UnavailableNotice = new TextBlock
@@ -63,7 +63,7 @@ internal sealed class ReviewContentsView : UserControl
                 [!TextBlock.FontSizeProperty] = DesktopTypography.Size(11),
                 TextWrapping = TextWrapping.Wrap,
             };
-            heading.Children.Add(UnavailableNotice);
+            subheader.Children.Add(UnavailableNotice);
         }
 
         var viewer = new Grid { RowDefinitions = new("Auto,Auto,*"), RowSpacing = 4 };
@@ -72,33 +72,24 @@ internal sealed class ReviewContentsView : UserControl
         viewer.Children.Add(DocumentDigest);
         Grid.SetRow(DocumentText, 2);
         viewer.Children.Add(DocumentText);
+        DocumentText.Classes.Add(DocumentPanel.DocumentTextClass);
 
-        var body = new Grid { RowDefinitions = new("Auto,*"), RowSpacing = 12 };
-        body.Children.Add(heading);
-        var panes = new Grid();
-        if (IsSingleDocument)
+        // The shared document panel: single documents show no file list.
+        Panel = new DocumentPanel
         {
-            panes.Children.Add(viewer);
-        }
-        else
-        {
-            panes.ColumnDefinitions = new("Auto,6,*");
-            panes.Children.Add(Tree);
-            var splitter = new GridSplitter { ResizeDirection = GridResizeDirection.Columns, Focusable = true };
-            AutomationProperties.SetName(splitter, "Resize file list");
-            Grid.SetColumn(splitter, 1);
-            panes.Children.Add(splitter);
-            Grid.SetColumn(viewer, 2);
-            panes.Children.Add(viewer);
-        }
-        Grid.SetRow(panes, 1);
-        body.Children.Add(panes);
-        Content = new Border { Padding = new(12), Child = body };
-
+            Name = "ReviewContentsPanel",
+            Title = contents.Title,
+            Subheader = subheader,
+            Notice = "Read-only. Viewing these files doesn't approve them.",
+            FileBrowser = IsSingleDocument ? null : Tree,
+            Document = viewer,
+        };
+        Content = new Border { Padding = new(12), Child = Panel };
         Select(contents.Documents[0]);
     }
 
     internal ReviewContents Contents => contents;
+    internal DocumentPanel Panel { get; }
     internal TextBlock? UnavailableNotice { get; }
     internal TreeView Tree { get; }
     internal TextBlock DocumentPath { get; }

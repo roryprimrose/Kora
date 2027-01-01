@@ -15,6 +15,7 @@ internal sealed partial class SessionsViewModel
     private SessionStopAndDeleteReview? stopAndDeleteReview;
     private Func<bool> stopAndDeleteAdmission = static () => false;
     private bool stopAndDeleteBusy;
+    private bool stopAndDeleteAwaitingReceipt;
     private int stopAndDeleteSurfaceOpen;
     private long stopAndDeleteSurfaceEpoch;
     private long stopAndDeletePresentationEpoch;
@@ -40,7 +41,7 @@ internal sealed partial class SessionsViewModel
         if (stopAndDeleteReview is { } review) { conversation?.DiscardStopAndDeleteReview(review); }
         stopAndDeleteReview = null;
         stopAndDeleteAdmission = static () => false;
-        stopAndDeleteStatus = stopAndDeleteBusy
+        stopAndDeleteStatus = stopAndDeleteAwaitingReceipt
             ? $"Deletion cancelled. {AssistantNameDisplay.Current.Name} is still stopping the running work, but won't delete the conversation."
             : string.Empty;
         NotifyStopAndDelete();
@@ -161,6 +162,7 @@ internal sealed partial class SessionsViewModel
             && selected == target && selectionEpoch == selection;
         stopAndDeleteReview = null;
         stopAndDeleteBusy = true;
+        stopAndDeleteAwaitingReceipt = true;
         stopAndDeleteStatus = "Stopping the running work. The conversation isn't deleted yet.";
         NotifyStopAndDelete();
         using var activity = HostActivity.BeginRoot(new(new(Guid.NewGuid()), review.Disposition.Session.Authority.SessionId,
@@ -170,6 +172,7 @@ internal sealed partial class SessionsViewModel
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, token);
             automaticChatCreationSuppressed = true;
             var result = await conversation!.ConfirmStopAndDeleteAsync(review, Admitted, cancellation.Token, origin);
+            stopAndDeleteAwaitingReceipt = false;
             var present = PresentLive();
             if (result.Outcome == SessionStopAndDeleteOutcome.Deleted)
             {
@@ -210,7 +213,12 @@ internal sealed partial class SessionsViewModel
             activity.Complete(exception is OperationCanceledException ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
             return false;
         }
-        finally { stopAndDeleteBusy = false; Notify(); }
+        finally
+        {
+            stopAndDeleteAwaitingReceipt = false;
+            stopAndDeleteBusy = false;
+            Notify();
+        }
     }
 
     private void NotifyStopAndDelete()

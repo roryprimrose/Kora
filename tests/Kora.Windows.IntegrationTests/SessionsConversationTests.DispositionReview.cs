@@ -35,10 +35,22 @@ public sealed partial class SessionsConversationTests
             .And.Contain("retained conversation messages 0").And.Contain("Kora replies 0")
             .And.Contain("saved legacy text 0").And.Contain("screenshots 0");
         (await decision.Execute(origin, static () => true, f.Token)).Should().BeTrue();
-        model.Status.Should().BeEmpty("a completed deletion is routine");
+        model.Status.Should().Be(origin == RequestOrigin.ActivatedVoice ? "Kora started a new conversation." : string.Empty);
+        AssertBlankReplacement(model, target.Authority.SessionId);
         (await f.Store.ReadHistoryAsync(target.Authority.SessionId, null, 50, f.Token)).Disposed.Should().BeTrue();
         AssertSessionCommandAudit(f, "session.disposition", origin);
         decision.IsCurrent().Should().BeFalse();
+    }
+
+    private static void AssertBlankReplacement(SessionsViewModel model, HostId<SessionIdentity> deleted)
+    {
+        var replacement = model.SelectedSessionRecord!;
+        replacement.Should().NotBeNull();
+        replacement.Authority.SessionId.Should().NotBe(deleted);
+        replacement.Authority.IsActive.Should().BeTrue();
+        replacement.Metadata!.NameSource.Should().Be(SessionNameSource.AutomaticPlaceholder);
+        model.ComposerBody.Should().BeEmpty();
+        model.ConversationMessages.Should().BeEmpty();
     }
 
     private static void AssertSessionCommandAudit(InteractionStorageFixture f, string action, RequestOrigin origin)
@@ -87,10 +99,12 @@ public sealed partial class SessionsConversationTests
         await WindowsSqliteConversationTests.FinishInitial(f);
         await using var composed = new Composition(f);
         const string sentinel = "NATIVE_NAME_ERASURE_7EB864E8";
+        // Keep an Active chat so no replacement write repopulates the rollback journal after erasure.
+        var remaining = await composed.Workspace.CreateAsync(new("Other conversation"), RequestOrigin.LocalUi, f.Token);
         await composed.Workspace.RenameAsync(f.Request.SessionId, new(1), 1, new(sentinel), RequestOrigin.LocalUi, f.Token);
         var model = composed.Model;
         await model.RefreshAsync();
-        await model.SelectAsync(model.Sessions.Single());
+        await model.SelectAsync(model.Sessions.Single(row => row.Authority.SessionId == f.Request.SessionId));
         await model.PreviewDispositionAsync();
         model.Detail.Should().Contain(SessionDispositionPreview.Scope)
             .And.Contain("owned SQLite cells/free pages")
@@ -106,6 +120,7 @@ public sealed partial class SessionsConversationTests
         }
         new FileInfo(f.DatabasePath + "-journal").Length.Should().Be(0);
         (await f.Store.ReadSessionAsync(f.Request.SessionId, f.Token))!.Generation.Value.Should().Be(2);
+        (await f.Store.ReadSessionsAsync(null, 25, f.Token)).Records.Should().ContainSingle().Which.Should().Be(remaining.Authority);
     }
 
     [Theory]

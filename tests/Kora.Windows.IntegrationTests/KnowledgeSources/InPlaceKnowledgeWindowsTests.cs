@@ -27,9 +27,9 @@ public sealed class InPlaceKnowledgeWindowsTests : IDisposable
 
     public InPlaceKnowledgeWindowsTests()
     {
-        // TEMP is the caller-owned scratch location; short 8.3 temp paths are not canonical, so use the repository scratch then.
-        var parent = Path.GetTempPath().Contains('~', StringComparison.Ordinal) ? OwnedStorageFixture.ScratchParent() : Path.GetTempPath();
-        fixture = Directory.CreateDirectory(Path.Combine(parent, "kora-in-place-" + Guid.NewGuid().ToString("N")[..8])).FullName;
+        // Source admission rejects hidden ancestors such as AppData, even for a long-form temp path.
+        fixture = Directory.CreateDirectory(Path.Combine(OwnedStorageFixture.ScratchParent(),
+            "kora-in-place-" + Guid.NewGuid().ToString("N")[..8])).FullName;
         root = Directory.CreateDirectory(Path.Combine(fixture, "notes")).FullName;
         ActivitySource.AddActivityListener(listener);
     }

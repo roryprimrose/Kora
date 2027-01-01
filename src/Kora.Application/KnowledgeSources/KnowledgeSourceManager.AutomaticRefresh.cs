@@ -80,6 +80,8 @@ public sealed partial class KnowledgeSourceManager
 
         void CheckAdmission(CancellationToken cancellationToken)
         {
+            // Shutdown cancels the linked token through a callback that can run after the host lifetime is cancelled.
+            token.ThrowIfCancellationRequested();
             cancellationToken.ThrowIfCancellationRequested();
             if (!eligible() || host.Outcome != HostOperationOutcome.Unknown)
             { throw new OperationCanceledException("Private host admission for automatic source refresh ended."); }

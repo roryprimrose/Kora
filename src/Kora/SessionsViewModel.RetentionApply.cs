@@ -127,6 +127,9 @@ internal sealed partial class SessionsViewModel
         if (!ReferenceEquals(applyRetentionReview, review))
         { throw new InvalidOperationException("Open a fresh apply-now preview before confirming."); }
         applyRetentionReview = null;
+        var control = access.ControlRevision;
+        var origin = ListReloadTrigger.Capture().Origin;
+        if (review.Effect == SessionRetentionApplyEffect.Delete) { automaticChatCreationSuppressed = true; }
         var receipt = await retentionApply!.ConfirmAsync(review,
             () => !closed && access.CanControl && RetentionSubjectMatches
                 && !HasUnsentRetentionInput(review.Before.State.SessionId) && admitted(), token);
@@ -140,6 +143,8 @@ internal sealed partial class SessionsViewModel
         }
         else { retentionObservation = receipt.Retention; }
         status = string.Empty;
+        if (receipt.Effect == SessionRetentionApplyEffect.Delete)
+        { await ReplaceDeletedActiveChatAsync(review.Inventory.Session.Authority, control, origin, token); }
     }
 
     private bool HasUnsentRetentionInput(Kora.Core.Hosting.HostId<Kora.Core.Hosting.SessionIdentity> session) =>

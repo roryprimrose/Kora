@@ -35,12 +35,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : IAutomationStore
 
     public ValueTask<WorkSessionAuthorization> CreateAutomationControlAsync(HostRequest request,
         Func<bool> admitted, CancellationToken token) =>
-        RunHostMutationAsync(request, AutomationWrite.ControlSessionAction, (connection, transaction, intent, audit) =>
-        {
-            if (ReadSession(connection, request.SessionId) is not null || !admitted())
-            { throw new InvalidOperationException("Automation control session admission changed."); }
-            return WriteNamedHostSession(connection, transaction, intent, audit, request.SessionId, "Automations");
-        }, token, admitted, requireIdle: false);
+        CreateHostControlSessionAsync(request, AutomationControlArea, admitted,
+            "Automation control session admission changed.", token);
 
     public Task<AutomationRunStatus> RecoverAutomationRunAsync(HostId<SessionIdentity> session, CancellationToken token) =>
         Task.Run(() =>

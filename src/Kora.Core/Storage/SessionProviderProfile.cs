@@ -7,4 +7,8 @@ namespace Kora.Core.Storage;
 public sealed record SessionProviderProfile(WorkSessionAuthorization Session, long Revision,
     SessionProviderOverrides Desired, bool Held,
     SessionHostedProcessingAuthorization HostedProcessing = SessionHostedProcessingAuthorization.ExistingSessionMode,
-    SessionProviderBaseline? Baseline = null);
+    SessionProviderBaseline? Baseline = null)
+{
+    /// <summary>Only an ambiguous legacy save can be superseded by a fresh native choice while held.</summary>
+    public bool RequiresFreshPick { get; init; }
+}

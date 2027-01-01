@@ -16,5 +16,6 @@ public sealed partial class ModelTurnHost
             || turn.Provenance.Selection.Provider is not (ModelProviderIdentity.Ollama or ModelProviderIdentity.Claude)
             || !conversationScripts.TryAdd(turn, invocation))
         { throw new InvalidOperationException("A model-written script requires its original admitted conversation turn."); }
+        invocation.EffectBoundary = (admitted, token) => EnterEffectBoundaryAsync(workspace, turn, admitted, token);
     }
 }

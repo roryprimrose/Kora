@@ -149,11 +149,14 @@ Selection does not open a repeating details pane. Related record actions
 appear on hover, selection or keyboard focus.
 Session lists show names and [independent selection, visibility and work indicators](#session-row-indicators). Keep internal identities and revisions in details. List presentation never infers runtime progress.
 
-The shared Chat/Workbench composer footer uses flat action
-buttons and permission/model chips with 28px-high targets, with at least 28px of
-width per target and 4px gaps within each group. Action glyphs are 16px; chips
-keep readable 12px labels with 6px horizontal padding. Send retains its accent,
-and keyboard focus uses a contrasting one-pixel outline without changing size.
+The shared Chat/Workbench composer footer uses targets at least 28px wide and
+28px high, with 4px gaps between actions. Tools, Attach and the microphone use
+14px outline icons. Permission and model labels are 12px, vertically centred
+with 6px horizontal padding. Send (up arrow) and its menu (down chevron) share
+a rounded, 24px-high accent surface with a short divider, muted when unavailable.
+Their adjacent 28px-square targets respond independently to hover and keyboard
+focus, including the unpainted edges. Focus uses a contrasting one-pixel outline
+without changing size.
 Long model labels shorten visually to fit the available footer width; the full
 selection remains in the accessible name, tooltip and unchanged model menu.
 Header, Settings, dialog and other shared button dimensions are unchanged.
@@ -418,6 +421,7 @@ primary window, not another top-level window:
 - The session renders questions and complete assistant answers through the native
   Markdown renderer with links and code actions inactive ([W7](Decision_Register.md#simplified-session-chat-workbench---2026-11-27)).
   **Preview** toggles a live, local rendering below the editable Markdown source.
+  An empty or whitespace-only draft disables the toggle and hides the preview without changing the draft.
   Only answers omit the brief/detail markers. Drafts, submission, search matches
   and reviews keep the original source. Provisional output remains plain text.
   **+** commits one empty Active "New session" session through the ordinary audited
@@ -838,9 +842,9 @@ Captured-folder selection and citation navigation clear the old Find subject/que
 
 ### Exact selected-session provider review
 
-The Chat model picker owns the selected conversation's model. **For this message only...** and **Copy from another chat...** are separate reviews, not provider defaults. Refresh/review and separate confirmation bind the exact selected session ID, generation/policy revision, private control and selection epoch; stale/hide/close changes never save or retarget.
+The Chat model picker saves the selected conversation's model. A [one-message model command](Model_Providers_Memory_And_Knowledge.md#readable-request-only-model-selection) or [copy command](User_Configuration.md#exact-sparse-copy-between-sessions) has its own review and separate confirmation, not a picker action. Stale input never saves or retargets a review.
 
-Individual resets restore one field from the chat's starting choices; **Apply current new-chat settings once** reviews replacing those choices and clearing all four overrides. The same [exact typed/current-name activated service](Model_Providers_Memory_And_Knowledge.md#session-overrides-and-effective-resolution) owns commits. No selection means select a session, never app fallback.
+Individual reset commands restore one field from the chat's starting choices; resetting the whole session profile reviews replacing those choices with the current new-chat settings and clearing all four overrides. The same [exact typed/current-name activated service](Model_Providers_Memory_And_Knowledge.md#session-overrides-and-effective-resolution) owns commits. No selection means select a session, never app fallback.
 
 The independent model/reasoning/context pickers change only one sparse field from the current effective tuple; reasoning/context options come from the effective model, not the separate complete-profile draft. Review displays the field, old/new whole effective tuple, sparse changes and revisions. Missing/incompatible tuples require complete-profile recovery; picker changes invalidate native confirmation and cancel writes nothing.
 
@@ -886,8 +890,8 @@ cannot be chosen.
   row shows label, badges (catalogue notice such as **Retiring**, cost
   multiplier such as **3×** or **0.33×**, **Starting model**, **Current**, **Online**
   or **On this device**), a pin toggle and a details chevron;
-- a footer with **Use current new-chat settings**, **Refresh** and **AI service
-  settings**.
+- **Reset pinned models** only when the saved pins cannot be read. There is no
+  general action footer. Manual provider refresh is in **Settings > Models**.
 
 Groups whose service is unavailable show the reason and recovery, never
 invented rows. **Sign in** opens the existing native sign-in window.

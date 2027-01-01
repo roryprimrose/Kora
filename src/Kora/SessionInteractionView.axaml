@@ -4,8 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Kora"
     xmlns:controls="using:Kora.Controls"
-    xmlns:hosting="clr-namespace:Kora.Core.Hosting;assembly=Kora.Core"
-    xmlns:conversation="clr-namespace:Kora.Core.Conversation;assembly=Kora.Core">
+    xmlns:hosting="clr-namespace:Kora.Core.Hosting;assembly=Kora.Core">
   <UserControl.Styles>
     <StyleInclude Source="/Controls/ActivityWorkspaceStyles.axaml" />
     <StyleInclude Source="/Controls/ContentGroupStyles.axaml" />
@@ -194,8 +193,10 @@
       <Setter Property="Width" Value="16" />
       <Setter Property="Height" Value="16" />
     </Style>
-    <Style Selector="Button.composer-action Path">
-      <Setter Property="Stretch" Value="Uniform" />
+    <Style Selector="Button.composer-outline Path, ToggleButton.composer-outline Path">
+      <Setter Property="Width" Value="14" />
+      <Setter Property="Height" Value="14" />
+      <Setter Property="StrokeThickness" Value="1.35" />
     </Style>
     <Style Selector="Button.composer-action:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.chip:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.chip:checked /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource KoraSurfaceAltBrush}" />
@@ -218,41 +219,42 @@
       <Setter Property="Foreground" Value="{DynamicResource KoraMutedForegroundBrush}" />
       <Setter Property="BorderBrush" Value="Transparent" />
     </Style>
-    <!-- Send and its options read as one outlined split control: adjacent, non-overlapping 28x28 targets sharing one divider. -->
-    <Style Selector="Button.composer-action#SubmitMessage, Button.composer-action#SubmitOptions">
-      <Setter Property="BorderBrush" Value="{DynamicResource KoraBorderBrush}" />
+    <!-- The transparent edges belong to each 28px target, not the inset 24px painted surface. -->
+    <Style Selector="Button.composer-send">
+      <Setter Property="Background" Value="{DynamicResource KoraAccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource KoraAccentForegroundBrush}" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="Transparent">
+            <ContentPresenter x:Name="PART_ContentPresenter" Margin="0,2" BackgroundSizing="OuterBorderEdge"
+                Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}"
+                BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{TemplateBinding BorderBrush}"
+                Content="{TemplateBinding Content}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
     </Style>
-    <Style Selector="Button.composer-action#SubmitMessage">
-      <Setter Property="Foreground" Value="{DynamicResource KoraAccentBrush}" />
-      <Setter Property="CornerRadius" Value="3,0,0,3" />
-      <Setter Property="BorderThickness" Value="1,1,0,1" />
-      <Setter Property="Padding" Value="0,0,1,0" />
+    <Style Selector="Button.composer-send#SubmitMessage">
+      <Setter Property="CornerRadius" Value="8,0,0,8" />
     </Style>
-    <Style Selector="Button.composer-action#SubmitOptions">
-      <Setter Property="CornerRadius" Value="0,3,3,0" />
-      <Setter Property="Margin" Value="-4,0,0,0" />
+    <Style Selector="Button.composer-send#SubmitOptions">
+      <Setter Property="CornerRadius" Value="0,8,8,0" />
     </Style>
-    <Style Selector="Button.composer-action#SubmitOptions Path">
+    <Style Selector="Button.composer-send#SubmitOptions Path">
       <Setter Property="Width" Value="10" />
       <Setter Property="Height" Value="10" />
-      <Setter Property="Stretch" Value="Uniform" />
     </Style>
-    <Style Selector="Button.composer-action#SubmitMessage:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.composer-action#SubmitOptions:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.composer-action#SubmitMessage:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.composer-action#SubmitOptions:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.composer-action#SubmitMessage:disabled /template/ ContentPresenter#PART_ContentPresenter, Button.composer-action#SubmitOptions:disabled /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="BorderBrush" Value="{DynamicResource KoraBorderBrush}" />
+    <Style Selector="Button.composer-send:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource KoraPrimaryBrush}" />
     </Style>
-    <Style Selector="Button.composer-action#SubmitMessage:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Foreground" Value="{DynamicResource KoraAccentBrush}" />
+    <Style Selector="Button.composer-send:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource KoraForegroundBrush}" />
     </Style>
-    <Style Selector="Button.composer-action#SubmitMessage:focus-visible /template/ ContentPresenter#PART_ContentPresenter, Button.composer-action#SubmitOptions:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="BorderBrush" Value="{DynamicResource KoraAccentBrush}" />
+    <Style Selector="Button.composer-send:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource KoraMutedForegroundBrush}" />
     </Style>
-    <Style Selector="Button.composer-action#SubmitMessage:focus-visible, Button.composer-action#SubmitOptions:focus-visible">
-      <Setter Property="ZIndex" Value="1" />
-    </Style>
-    <!-- Send has no divider of its own, so its focus outline adds the right edge; padding keeps the glyph centred either way. -->
-    <Style Selector="Button.composer-action#SubmitMessage:focus-visible">
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="Padding" Value="0" />
+    <Style Selector="Button.composer-send:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource KoraAccentForegroundBrush}" />
     </Style>
     <Style Selector=":is(TextBlock).command-text">
       <Setter Property="FontSize" Value="{CompiledBinding $self.(local:ChatMarkdownBlock.TextScalePercent), Converter={x:Static local:NativeReaderTypography.ChatBodySize}}" />
@@ -431,8 +433,6 @@
               AutomationProperties.Name="Assistant answer" />
           <local:ContentSearchText Source="{Binding AssistantResponse.Body}" Field="Assistant" OriginalName="ContentAssistantMarkdown"
               Workspace="{Binding $parent[UserControl].DataContext}" />
-          <TextBlock Text="{x:Static conversation:ConversationResponse.OnDeviceAnswerNotice}" IsVisible="{Binding IsOnDeviceAnswer}"
-              TextWrapping="Wrap" Classes="muted" FontSize="{DynamicResource KoraSize12}" />
         </StackPanel>
         <TextBlock Name="MessageOutcome" IsVisible="{Binding Text, RelativeSource={RelativeSource Self}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" Classes="muted" FontSize="{DynamicResource KoraSize12}">
           <TextBlock.Text>
@@ -1117,40 +1117,6 @@
                 IsVisible="{Binding McpResultText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
           </StackPanel>
           <ContentControl x:Name="ChatMemoryHost" IsVisible="False" />
-          <StackPanel x:Name="RequestModelPanel" IsVisible="False" Spacing="4">
-            <TextBlock Text="Use a model for this message only" FontWeight="SemiBold" TextWrapping="Wrap" />
-            <WrapPanel>
-              <ComboBox x:Name="RequestProfileService" ItemsSource="{Binding RequestProfileServices}"
-                  SelectedItem="{Binding RequestProfileService, Mode=TwoWay}" AutomationProperties.Name="Service for this message" />
-              <ComboBox ItemsSource="{Binding LocalRequestModels}" SelectedItem="{Binding LocalRequestModel, Mode=TwoWay}"
-                  DisplayMemberBinding="{Binding Label}" PlaceholderText="Model" AutomationProperties.Name="Model for this message" />
-              <ComboBox ItemsSource="{Binding LocalRequestReasonings}" SelectedItem="{Binding LocalRequestReasoning, Mode=TwoWay}"
-                  DisplayMemberBinding="{Binding Label}" PlaceholderText="Effort" AutomationProperties.Name="Effort for this message" />
-              <ComboBox ItemsSource="{Binding LocalRequestContexts}" SelectedItem="{Binding LocalRequestContext, Mode=TwoWay}"
-                  DisplayMemberBinding="{Binding Label}" PlaceholderText="Context size" AutomationProperties.Name="Context size for this message" />
-            </WrapPanel>
-            <TextBlock Text="{Binding LocalRequestProfileText}" TextWrapping="Wrap" />
-            <WrapPanel>
-              <Button x:Name="ReviewLocalRequestProfile" Content="Review message" IsEnabled="{Binding CanReviewLocalRequestProfile}" />
-              <Button x:Name="ConfirmLocalRequestProfile" Content="Send this request" IsVisible="{Binding CanConfirmLocalRequestProfile}" />
-              <Button x:Name="CancelLocalRequestProfile" Content="Cancel" />
-            </WrapPanel>
-          </StackPanel>
-          <StackPanel x:Name="CopyProfilePanel" IsVisible="False" Spacing="4">
-            <TextBlock Text="Copy model choices from another conversation" FontWeight="SemiBold" TextWrapping="Wrap" />
-            <ComboBox ItemsSource="{Binding ProviderCopySources}" SelectedItem="{Binding ProviderCopySource, Mode=TwoWay}"
-                AutomationProperties.Name="Explicit exact source for model choices; the open conversation is the destination">
-              <ComboBox.ItemTemplate>
-                <DataTemplate><TextBlock Text="{Binding Metadata.Name.Value, TargetNullValue='Unnamed conversation', FallbackValue='Unnamed conversation'}" /></DataTemplate>
-              </ComboBox.ItemTemplate>
-            </ComboBox>
-            <TextBlock Text="{Binding ChatCopyReview}" TextWrapping="Wrap" />
-            <WrapPanel>
-              <Button x:Name="ReviewProviderCopy" Content="Review copy" IsEnabled="{Binding CanReviewProviderCopy}" />
-              <Button x:Name="ConfirmProviders" Content="Copy choices" IsEnabled="{Binding CanConfirmProviders}" />
-              <Button x:Name="CancelProviders" Content="Cancel" />
-            </WrapPanel>
-          </StackPanel>
           <StackPanel x:Name="InstructionPanel" IsVisible="False" Spacing="4">
             <TextBlock Text="Use one instruction with this message" FontWeight="SemiBold" />
             <TextBlock x:Name="NoInstructions" TextWrapping="Wrap"
@@ -1300,17 +1266,24 @@
                 PlaceholderText="{Binding Name, Source={x:Static assistant:AssistantNameDisplay.Current}, StringFormat='Message this session, or start with / for a {0} command'}"
                 AutomationProperties.Name="Unsent message for the selected conversation" />
             <ToggleButton x:Name="PreviewMarkdown" Grid.Column="1" Classes="chip" VerticalAlignment="Top"
-                Content="Preview" IsEnabled="{Binding CanCompose}" ToolTip.Tip="Preview Markdown as you type"
+                Content="Preview" IsEnabled="{Binding HasEditableMessageText}" ToolTip.Tip="Preview Markdown as you type"
                 AutomationProperties.Name="Preview Markdown as you type" />
             <ScrollViewer Grid.Row="1" Grid.ColumnSpan="2" MaxHeight="120" HorizontalScrollBarVisibility="Disabled"
-                IsVisible="{Binding #PreviewMarkdown.IsChecked}">
-              <local:ChatMarkdownBlock x:Name="DraftPreview" Kind="Preview" IsVisible="{Binding #PreviewMarkdown.IsChecked}"
-                  Markdown="{Binding ComposerBody}" AutomationProperties.Name="Markdown preview" />
+                IsVisible="{Binding #DraftPreview.IsVisible}">
+              <local:ChatMarkdownBlock x:Name="DraftPreview" Kind="Preview"
+                  Markdown="{Binding ComposerBody}" AutomationProperties.Name="Markdown preview">
+                <local:ChatMarkdownBlock.IsVisible>
+                  <MultiBinding Converter="{x:Static BoolConverters.And}">
+                    <Binding Path="#PreviewMarkdown.IsChecked" />
+                    <Binding Path="HasEditableMessageText" />
+                  </MultiBinding>
+                </local:ChatMarkdownBlock.IsVisible>
+              </local:ChatMarkdownBlock>
             </ScrollViewer>
           </Grid>
           <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="4">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4">
-              <ToggleButton x:Name="PermissionChip" Classes="chip" Content="{Binding PermissionChipLabel}"
+              <ToggleButton x:Name="PermissionChip" Classes="chip" Content="{Binding PermissionChipLabel}" VerticalContentAlignment="Center"
                   IsEnabled="{Binding CanReviewPermission}"
                   ToolTip.Tip="Session permission level" AutomationProperties.Name="Session permission level" />
               <Popup x:Name="PermissionMenu" PlacementTarget="PermissionChip" Placement="TopEdgeAlignedLeft" IsLightDismissEnabled="True"
@@ -1342,7 +1315,7 @@
                 </Border>
               </Popup>
               <ToggleButton x:Name="ModelChip" Grid.Column="1" Classes="chip" Content="{Binding ModelChipLabel}"
-                  HorizontalAlignment="Left" HorizontalContentAlignment="Stretch"
+                  HorizontalAlignment="Left" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
                   IsEnabled="{Binding CanInspectProviders}"
                   ToolTip.Tip="{Binding ModelChipDescription}" AutomationProperties.Name="{Binding ModelChipDescription}">
                 <ToggleButton.ContentTemplate>
@@ -1365,16 +1338,9 @@
                       </ScrollViewer>
                       <TextBlock Text="{Binding ChatPinsStatus}" Classes="muted" FontSize="{DynamicResource KoraSize11}" TextWrapping="Wrap" Margin="10,0"
                           IsVisible="{Binding ChatPinsStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                      <WrapPanel Margin="6,0,6,6">
-                        <Button x:Name="ChatModelAppDefaults" Content="Use current new-chat settings" Click="OnChatModelAppDefaults"
-                                AutomationProperties.HelpText="Apply the current For new chats choices to this chat once. Later changes won’t affect it." />
-                        <Button x:Name="ChatModelRefresh" Content="Refresh" Click="OnChatModelRefresh"
-                            AutomationProperties.Name="Refresh models without changing this session" />
-                        <Button x:Name="UseModelOnce" Content="For this message only..." IsVisible="{Binding CanReviewComposerRequest}" />
-                        <Button x:Name="CopyModel" Content="Copy from another chat..." IsEnabled="{Binding CanCompose}" />
-                        <Button x:Name="ChatModelResetPins" Content="Reset pinned models" Click="OnChatModelResetPins"
-                            IsVisible="{Binding CanResetChatPins}" AutomationProperties.Name="Reset pinned models: clears only an unreadable pinned list; no model choice changes" />
-                      </WrapPanel>
+                      <Button x:Name="ChatModelResetPins" Content="Reset pinned models" Click="OnChatModelResetPins"
+                          Margin="6,0,6,6" HorizontalAlignment="Left" IsVisible="{Binding CanResetChatPins}"
+                          AutomationProperties.Name="Reset pinned models: clears only an unreadable pinned list; no model choice changes" />
                     </StackPanel>
                     <StackPanel Spacing="6" Margin="10" IsVisible="{Binding IsChatModelDetailOpen}">
                       <TextBlock Text="{Binding ChatModelDetailTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
@@ -1402,7 +1368,7 @@
               </Popup>
             </Grid>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
-              <Button x:Name="ToolsButton" Classes="icon composer-action" IsEnabled="{Binding CanCompose}"
+              <Button x:Name="ToolsButton" Classes="icon composer-action composer-outline" IsEnabled="{Binding CanCompose}"
                   ToolTip.Tip="Tools" AutomationProperties.Name="Tools">
                 <Button.IsVisible>
                   <MultiBinding Converter="{x:Static BoolConverters.And}">
@@ -1410,18 +1376,20 @@
                     <Binding Path="!IsDoneConversation" />
                   </MultiBinding>
                 </Button.IsVisible>
-                <PathIcon Data="M 5,2 L 11,2 L 11,5 L 15,5 L 15,14 L 1,14 L 1,5 L 5,5 Z M 6,3 L 6,5 L 10,5 L 10,3 Z M 2,6 L 2,8 L 7,8 L 7,7 L 9,7 L 9,8 L 14,8 L 14,6 Z M 2,9 L 2,13 L 14,13 L 14,9 L 9,9 L 9,10 L 7,10 L 7,9 Z" />
+                <Path Data="M 5,4 V 2.5 Q 5,1.5 6,1.5 H 8 Q 9,1.5 9,2.5 V 4 M 2.5,4 H 11.5 Q 13,4 13,5.5 V 11 Q 13,12.5 11.5,12.5 H 2.5 Q 1,12.5 1,11 V 5.5 Q 1,4 2.5,4 Z M 1,7.5 H 13 M 7,7 V 8.5" />
               </Button>
-              <ToggleButton x:Name="AttachmentButton" Classes="icon chip" Width="28" Padding="0"
-                  ToolTip.Tip="Attach a file or ask about an attachment" AutomationProperties.Name="Attachments">
-                <Path Data="M 5,9 L 10,4 A 1.5,1.5 0 0 1 12,6 L 6,12 A 3,3 0 0 1 2,8 L 8,2 A 4.5,4.5 0 0 1 14,8 L 8,14" />
+              <ToggleButton x:Name="AttachmentButton" Classes="icon chip composer-outline" Width="28" Padding="0"
+                  ToolTip.Tip="Attachments" AutomationProperties.Name="Attachments">
+                <Path Data="M 4.5,8.5 L 9,4 A 1.4,1.4 0 0 1 11,6 L 5.5,11.5 A 2.8,2.8 0 0 1 1.5,7.5 L 7,2 A 3.9,3.9 0 0 1 12.5,7.5 L 7,13" />
               </ToggleButton>
               <Popup x:Name="AttachmentMenu" PlacementTarget="AttachmentButton" Placement="TopEdgeAlignedRight"
                   IsOpen="{Binding #AttachmentButton.IsChecked, Mode=TwoWay}" IsLightDismissEnabled="True">
                 <Border Classes="menu chat-choice-menu">
                   <StackPanel>
-                    <Button x:Name="AttachFile" Content="Attach a file..." IsEnabled="{Binding CanAttachFile}" />
-                    <Button x:Name="AnswerAttachment" Content="Ask about this attachment...">
+                    <Button x:Name="AttachFile" Content="Attach a file..." IsVisible="False" IsEnabled="{Binding CanAttachFile}" />
+                    <TextBlock x:Name="AttachmentMenuStatus" TextWrapping="Wrap" Classes="muted" Margin="8,4"
+                        MaxWidth="280" IsVisible="False" AutomationProperties.LiveSetting="Polite" />
+                    <Button x:Name="AnswerAttachment" Content="Ask about this attachment..." IsVisible="False">
                       <Button.IsEnabled>
                         <MultiBinding Converter="{x:Static BoolConverters.And}">
                           <Binding Path="CanCompose" />
@@ -1429,31 +1397,33 @@
                         </MultiBinding>
                       </Button.IsEnabled>
                     </Button>
-                    <Button x:Name="InspectAttachment" Content="View or remove attachment..." IsEnabled="{Binding CanInspectAttachment}" />
-                    <Separator IsVisible="{Binding #BrowseAttachments.IsVisible}" />
+                    <Button x:Name="InspectAttachment" Content="View or remove attachment..." IsVisible="False" IsEnabled="{Binding CanInspectAttachment}" />
+                    <Separator x:Name="AttachmentSeparator" IsVisible="False" />
                     <Button x:Name="BrowseAttachments" Content="Find attachments across sessions..." IsVisible="False" IsEnabled="{Binding CanRead}" />
                   </StackPanel>
                 </Border>
               </Popup>
-              <Button x:Name="SessionPushToTalk" Classes="icon composer-action" IsVisible="False"
+              <Button x:Name="SessionPushToTalk" Classes="icon composer-action composer-outline" IsVisible="False"
                   ToolTip.Tip="Push to talk (hold)" AutomationProperties.Name="Push to talk; hold while speaking">
-                <Path Data="M 8,1.75 A 2.25,2.25 0 0 1 10.25,4 L 10.25,7.5 A 2.25,2.25 0 0 1 5.75,7.5 L 5.75,4 A 2.25,2.25 0 0 1 8,1.75 Z M 3.5,7.5 A 4.5,4.5 0 0 0 12.5,7.5 M 8,12 L 8,14.25 M 5.5,14.25 L 10.5,14.25" />
+                <Path Data="M 5,3 A 2,2 0 0 1 9,3 V 6.5 A 2,2 0 0 1 5,6.5 Z M 3,6.5 A 4,4 0 0 0 11,6.5 M 7,10.5 V 13 M 5,13 H 9" />
               </Button>
               <Button x:Name="StopLocalAnswer" Classes="icon composer-action" ToolTip.Tip="Stop this answer"
                   IsVisible="{Binding CanCancelRunningConversation}" IsEnabled="{Binding CanCancelRunningConversation}"
                   AutomationProperties.Name="Stop this answer">
                 <PathIcon Data="M 3,3 L 13,3 L 13,13 L 3,13 Z" />
               </Button>
-              <Button x:Name="SubmitMessage" Classes="icon composer-action" ToolTip.Tip="Send to this conversation"
-                  IsVisible="{Binding !IsDoneConversation}"
-                  IsEnabled="{Binding CanSubmitConversation}" AutomationProperties.Name="Send to this conversation">
-                <PathIcon Data="M 1,1 L 15,8 L 1,15 L 3,8 Z" />
-              </Button>
-              <Button x:Name="SubmitOptions" Classes="icon composer-action" ToolTip.Tip="Send options: queue, or stop the running answer and send"
-                  IsVisible="{Binding !IsDoneConversation}"
-                  IsEnabled="{Binding CanSubmitConversation}" AutomationProperties.Name="Choose how to send this message">
-                <Path Data="M 3,6 L 8,11 L 13,6" />
-              </Button>
+              <Grid ColumnDefinitions="Auto,Auto" IsVisible="{Binding !IsDoneConversation}">
+                <Button x:Name="SubmitMessage" Classes="icon composer-action composer-send" ToolTip.Tip="Send to this conversation"
+                    IsEnabled="{Binding CanSubmitConversation}" AutomationProperties.Name="Send to this conversation">
+                  <Path Data="M 8,14 V 2 M 2.5,7.5 L 8,2 L 13.5,7.5" StrokeThickness="1.8" />
+                </Button>
+                <Button x:Name="SubmitOptions" Grid.Column="1" Classes="icon composer-action composer-send" ToolTip.Tip="Send options: queue, or stop the running answer and send"
+                    IsEnabled="{Binding CanSubmitConversation}" AutomationProperties.Name="Choose how to send this message">
+                  <Path Data="M 1.5,3.25 L 5,6.75 L 8.5,3.25" />
+                </Button>
+                <Border Width="1" Height="14" HorizontalAlignment="Right" VerticalAlignment="Center"
+                    Background="{DynamicResource KoraAccentForegroundBrush}" Opacity="0.35" IsHitTestVisible="False" />
+              </Grid>
             </StackPanel>
           </Grid>
         </Grid>

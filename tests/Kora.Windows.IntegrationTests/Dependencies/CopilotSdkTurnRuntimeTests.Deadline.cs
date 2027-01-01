@@ -67,6 +67,8 @@ public sealed partial class CopilotSdkTurnRuntimeTests
         private TimeSpan elapsed;
 
         public override DateTimeOffset GetUtcNow() { lock (gate) { return DateTimeOffset.UnixEpoch + elapsed; } }
+        public override long GetTimestamp() { lock (gate) { return elapsed.Ticks; } }
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
 
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {

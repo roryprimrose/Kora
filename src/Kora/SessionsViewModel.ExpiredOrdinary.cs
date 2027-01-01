@@ -6,6 +6,7 @@ using Kora.Core.Commands;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
 using Kora.Core.Hosting;
+using Kora.Core.Providers;
 
 namespace Kora;
 
@@ -37,6 +38,11 @@ internal sealed partial class SessionsViewModel
             + " A session instruction or paused queue can block the request. Confirming won't resume sending."
             + "\nThe original result and any unsent message stay unchanged.\n\nOriginal message:\n" + review.Body
         : string.Empty;
+
+    private static string DescribeRequestProfile(ProviderProfileTuple? profile) => profile is null
+        ? "\nThis request stays on this device. No account or model profile is configured."
+        : $"\nCurrent service: {profile.Service}. Account: {profile.Account.Value}. Model: {profile.Model.Value}."
+            + $" Thinking level: {profile.Reasoning.Value}. Context size: {profile.Context.Value}.";
 
     public Task ReviewExpiredOrdinaryAsync(Func<bool>? presented = null) => RunConversationAsync(async (target, live) =>
     {

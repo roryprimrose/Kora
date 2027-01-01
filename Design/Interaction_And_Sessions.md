@@ -49,6 +49,42 @@ with the active history. Their tool-free boundary stays unchanged, and the next
 ordinary request returns to the chat's current model choice; retry does not turn a
 one-request choice into a saved override.
 
+### Retry a timed-out message ahead of waiting messages
+
+A settled native timeout (`TimedOut`/`DeadlineExceeded`, complete
+`NoConsequentialDispatch` settlement, no edit) whose own completion paused the
+current lane may use the same reviewed current-model **Retry**, never one-click
+same-model retry. A held message that expires without being sent before that
+timeout, while the earlier message is still running, does not remove the offer.
+This applies only when every earlier pause in that lane came from such expiries,
+however many. Any other pause, such as cancelling a waiting message, removes the
+offer: the ordinary reviewed Retry refuses while those later messages remain, and
+the held messages wait for Resume after a problem.
+The store must support queue-preserving retry. The review
+freezes the lane admission, revision and exact ordered held entries. The later
+active path must be exactly those still-waiting entries in lane order, plus any
+exact never-dispatched `Denied`/`ContextExpired` rows. No Kora entry may follow
+the source. Started, completed, cancelled or Unknown later rows, a manual hold,
+a pending clear, any lane change before acceptance, or a restart (the lane marker
+is in memory only) fails closed with no send. Unknown or unconfirmed sends are
+never offered this route or described as not received.
+
+On acceptance the store retires only the source. The retry is physically
+appended and dispatches with fresh per-send checks and source-prefix history
+while the lane stays paused. Waiting entries keep their original deadlines and
+prepared context, so they never include the later retry. Nothing automatic
+resumes them; only explicit **Resume after a problem** does. Expired rows stay in
+the active chat as expired and are never sent or resumed. A duplicate retention
+readback is unconfirmed and never sends twice. If the retry itself times out, its
+marker is cleared. Review then refuses it and points to **Resume after a problem**
+until the held messages finish, when the ordinary reviewed retry applies.
+Storage ranks the retry at the original timeout for unseen output, so a resumed
+lower-sequence answer that completes later becomes the newest unseen answer.
+Display still follows the [live-tail rule](UI_Workspace_And_Windows.md): that
+answer sits above the retry, so it is recorded as shown only while it is in view
+at the tail. A retry answer taller than the viewport can keep the title bold
+until a newer answer is shown.
+
 ### Ordinary on-device conversation continuity
 
 Ordinary explicit on-device Sends also use this exact active history path before
@@ -997,6 +1033,33 @@ fabricated. It never records control intent, answers questions, retargets
 approvals, refreshes meaningful activity or queries the frozen legacy ledger.
 See [bounded source and cursor semantics](Information_Display.md#delivered-bounded-native-evidence-inspection).
 
+#### Original control admission is typed state, not audit history
+
+Local-context and bundled fixed-action dispatches from original typed or
+activated-voice input are admitted through one typed `task_original_control`
+row per task. The row is written by compare-and-set in the same transaction as
+the task's revision-2 `DispatchRecorded` write and the mandatory audit
+append. It records the admitted session generation, the source (local context
+or bundled fixed action), the host run and a digest of those values with the
+exact dispatched task. It is accepted only while the task is still the
+revision-1 intent in the active exact generation and current run, with no
+version wait, conversation message or queue entry. One row means one source:
+a second source, a replay, a changed generation or a terminal task is
+refused.
+
+Task observation reads only that row and recomputes its digest. The source is
+current only when the stored generation and run both match the live session
+and host run; after restart or a new generation it is shown as a prior
+admission and never readmitted. The audit record is history only. Its action
+names and payloads never choose a source, grant admission or revive a task.
+Validation checks retained audit commits above the retention anchor still
+contain the exact typed change as an integrity check. Lawfully pruned commits
+leave the row verifiable by its own digest. A missing, duplicated,
+tampered or rolled-back row fails closed. Removing a chat removes its rows.
+Earlier stores gain no rows from audit history; their original control tasks
+stay unclassified and non-current, and ordinary conversation tasks keep their
+own route.
+
 Exact typed and activated voice `task status <session-id> <task-id>` and
 `task inspect <session-id> <task-id>` expose only the addressed existing
 durable task, session generation, admitted source/current-run distinction
@@ -1317,6 +1380,9 @@ The immutable permission card binds that subject, selected provider/profile and 
 
 Audited permission checks may advance the global authority ledger without changing this subject's observed work. Only this fresh route supplies independent live authority validation around snapshot comparison; all metadata, work records/revisions, availability and omissions remain exact. Legacy dedicated reviews retain their previous ledger-head comparison
 ([snapshot owner](../src/Kora.Application/Tools/SessionMetadataInvocation.cs), [authority and mutation regressions](../tests/Kora.Application.UnitTests/Tools/ModelTurnHostTests.ConversationMetadata.cs)).
+
+In that legacy comparison the head is a drift counter, not an authority record. Only the caller's own next dispatch or terminal transition may advance it, and audit is never read for that decision: audit stays a historical record. The store hands back a typed commit for the exact receipt object it returned, only after that transaction commits and only once; copied, reconstructed, replayed or restart-lost receipts have none. The commit must name the caller request, generation and transition, take the next sequence, change only that message and task (plus its own attempt settlement at a settled terminal) and still be the current head. The frozen source is then revalidated; any mismatch, intervening change, privacy or access change or unknown result refuses disclosure. A voice reply-delivery record after the admitted terminal may advance the head once, only by the same store's post-commit proof for the exact terminal message object it wrote, naming that request's first presentation state and nothing else. A failed write consumes any proof without advancing, and the final strict readback still follows every write
+([commit contract](../src/Kora.Core/Conversation/ConversationAuthorityCommit.cs), [issuer](../src/Kora.Windows/Storage/WindowsSqliteHostInteractionStore.ConversationExecution.cs), [regressions](../tests/Kora.Application.UnitTests/Tools/ModelTurnHostTests.SessionMetadata.cs)).
 
 Fresh results carry host-only execution/invocation/result-byte binding, not reusable permission or provider-visible authority fields. Raw metadata is not retained as a legacy LocalOnly observation; the retained derived answer carries lineage and is omitted from later automatic hosted ASSISTANT history
 ([binding](../src/Kora.Core/Tools/ConversationResourceResultUse.cs), [host callback](../src/Kora.Application/Dependencies/ModelTurnHost.cs), [history](../src/Kora.Core/Conversation/HostedConversationHistoryContext.cs)).

@@ -19,6 +19,51 @@ namespace Kora.Windows.IntegrationTests.Storage;
 
 public sealed class WindowsSqliteSessionDispositionTests
 {
+    [WindowsFact]
+    public async Task RemovalRetainsOriginalDispatchEvidenceWithoutLeavingAReusableControlOrReactivatingTheSession()
+    {
+        using var f = new InteractionStorageFixture();
+        await f.Tasks.InitializeAsync(f.Token);
+        await f.Store.InitializeAsync(f.Token);
+        var request = HostRequest.Create(RequestOrigin.LocalUi);
+        f.Request = request;
+        await f.RunAsync(async () =>
+        {
+            await f.Store.RecordControlIntentAsync(request, f.Token);
+            var session = await f.Store.CreateBundledControlSessionAsync(request, static () => true, f.Token);
+            await f.Store.AdmitBundledControlDispatchAsync(request, session.Generation, static () => true, f.Token);
+        });
+        await WindowsSqliteSessionWorkspaceTests.FinishAsync(f, HostTaskState.Succeeded);
+        f.Count("task_original_control").Should().Be(1);
+        f.Count("host_control_sessions").Should().Be(1);
+        var evidence = WindowsSqliteAuditPrefixRetentionTests.Rows(f);
+
+        // A currently reserved host area cannot be disposed. A fresh owner has not reserved it.
+        f.Reopen();
+        await f.Store.InitializeAsync(f.Token);
+        var preview = await f.Store.PreviewDispositionAsync(request.SessionId, new(1), 1, f.Token);
+        f.Request = InteractionStorageFixture.OriginalUserRequest(request.SessionId);
+        await f.RunAsync(async () =>
+        {
+            await f.Store.RecordControlIntentAsync(f.Request, f.Token);
+            await f.Store.DisposeSessionAsync(f.Request, preview, static () => true, f.Token);
+        });
+        f.Reopen();
+        await f.Store.InitializeAsync(f.Token);
+        WindowsSqliteAuditPrefixRetentionTests.Rows(f).Take(evidence.Length).Should().Equal(evidence);
+        f.Count("task_original_control").Should().Be(0);
+        f.Count("host_control_sessions").Should().Be(0);
+        f.Count("session_metadata_source").Should().Be(0);
+        f.Count("session_provider_state").Should().Be(0);
+        (await f.Store.FindControlSessionAsync("session.create.bundled-control", f.Token)).Should().BeNull();
+        await f.Store.Invoking(store => store.ReadTaskAsync(request.SessionId, request.TaskId, f.Token).AsTask())
+            .Should().ThrowAsync<InvalidOperationException>();
+        var late = InteractionStorageFixture.OriginalUserRequest(request.SessionId);
+        using var root = HostActivity.BeginRoot(late, HostActivityLayer.Application, HostOperation.Request);
+        await f.Store.Invoking(store => store.RecordControlIntentAsync(late, f.Token).AsTask())
+            .Should().ThrowAsync<InvalidOperationException>();
+    }
+
     [Theory]
     [InlineData("terminal")]
     [InlineData("existing")]

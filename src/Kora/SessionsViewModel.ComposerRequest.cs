@@ -99,12 +99,12 @@ internal sealed partial class SessionsViewModel
                 { RequestBody = body, RequestLocalProfile = profile }, origin, Current, lifetime.Token);
                 if (origin == RequestOrigin.ActivatedVoice)
                 {
-                    if (readback is null) { throw new ConversationRecoveryException("Spoken model review isn't available. Use the on-screen request-only controls; nothing was sent."); }
+                    if (readback is null) { throw new ConversationRecoveryException("Spoken model review isn't available. Type 'Use <model> for this request only' to review your message. Nothing was sent."); }
                     try { await readback(modelReadback!, Current, lifetime.Token); }
                     catch (Exception exception) when (exception is InvalidOperationException or OperationCanceledException
                         or IOException or TimeoutException or UnauthorizedAccessException)
                     {
-                        throw new ConversationRecoveryException("The spoken model review could not finish. Use the on-screen This request only controls to review your message. Nothing was sent.", exception);
+                        throw new ConversationRecoveryException("The spoken model review could not finish. Type 'Use <model> for this request only' to review your message. Nothing was sent.", exception);
                     }
                 }
                 if (!Current()) { throw new OperationCanceledException("The original composer review was retired. Nothing submitted."); }

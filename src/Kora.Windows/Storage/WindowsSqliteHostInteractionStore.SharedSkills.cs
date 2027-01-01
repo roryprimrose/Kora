@@ -8,12 +8,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISharedSkillSess
 {
     public ValueTask<WorkSessionAuthorization> CreateSharedSkillSessionAsync(
         HostRequest request, Func<bool> admitted, CancellationToken cancellationToken) =>
-        RunHostMutationAsync(request, "session.create.shared-skill-control", (connection, transaction, intent, audit) =>
-        {
-            if (ReadSession(connection, request.SessionId) is not null || !admitted())
-            { throw new InvalidOperationException("Shared skill admission changed or identity already exists."); }
-            return WriteNamedHostSession(connection, transaction, intent, audit, request.SessionId, "Shared skills");
-        }, cancellationToken, admitted, requireIdle: false);
+        CreateHostControlSessionAsync(request, SharedSkillControlArea, admitted,
+            "Shared skill admission changed or identity already exists.", cancellationToken);
 
     public ValueTask<T> WithSharedSkillSessionAsync<T>(HostRequest request, HostRevision generation,
         Func<T> operation, CancellationToken cancellationToken) =>

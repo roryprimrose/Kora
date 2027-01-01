@@ -1,8 +1,5 @@
-using Kora.Core.Authorization;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
-
-using Microsoft.Data.Sqlite;
 
 namespace Kora.Windows.Storage;
 
@@ -13,9 +10,6 @@ public sealed partial class WindowsSqliteHostInteractionStore : ILocalContextTas
 
     public ValueTask<HostTaskRecord> AdmitLocalContextDispatchAsync(HostRequest request, HostRevision generation,
         Func<bool> eligible, CancellationToken token) =>
-        AdmitOriginalControlDispatchAsync(request, generation, eligible, LocalContextAdmissionAction, LocalContextSource, token);
-
-    private HostTaskObservation? ObserveLocalContextTask(SqliteConnection connection,
-        HostTaskRecord task, WorkSessionAuthorization session) =>
-        ObserveOriginalControlTask(connection, task, session, LocalContextAdmissionAction, LocalContextSource);
+        AdmitOriginalControlDispatchAsync(request, generation, eligible, LocalContextAdmissionAction,
+            OriginalControlSource.LocalContext, token);
 }

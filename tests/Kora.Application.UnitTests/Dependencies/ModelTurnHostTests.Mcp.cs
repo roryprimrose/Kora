@@ -1217,13 +1217,18 @@ public sealed partial class ModelTurnHostTests
             { return ValueTask.FromResult(commit.Decision with { Grant = null }); }
             if (Fault is "consume-admission" && commit.Decision.Admission is { Dispatched: false })
             { return ValueTask.FromResult(commit.Decision with { Admission = null }); }
-            if (commit.Decision.Admission is { Dispatched: true })
+            if (commit.Decision.Admission is { Dispatched: true } dispatched)
             {
                 if (Fault is "dispatch-denied") { return ValueTask.FromResult(commit.Decision with { Outcome = HostInteractionOutcome.Denied }); }
                 if (Fault is "dispatch-admission") { return ValueTask.FromResult(commit.Decision with { Admission = null }); }
+                // The dispatch is committed but its confirmation never reaches the caller.
+                if (string.Equals(LoseDispatchActionId, dispatched.Proposal.Binding.ActionId, StringComparison.Ordinal))
+                { throw new IOException("Synthetic lost dispatch confirmation."); }
             }
             return ValueTask.FromResult(commit.Decision);
         }
+
+        internal string? LoseDispatchActionId { get; init; }
 
         internal void Revoke()
         {

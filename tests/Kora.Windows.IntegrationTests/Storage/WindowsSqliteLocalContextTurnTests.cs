@@ -20,6 +20,78 @@ namespace Kora.Windows.IntegrationTests.Storage;
 [Collection("Host tracing")]
 public sealed class WindowsSqliteLocalContextTurnTests
 {
+    [Fact]
+    public async Task Original_control_admission_is_single_exact_source_and_never_reused_after_run_change()
+    {
+        using var fixture = new InteractionStorageFixture();
+        await fixture.InitializeAsync();
+        await WindowsSqliteConversationTests.FinishInitial(fixture);
+        var request = InteractionStorageFixture.OriginalUserRequest(fixture.Request.SessionId);
+        using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
+        await fixture.Store.RecordControlIntentAsync(request, fixture.Token);
+        var read = () => fixture.Store.ReadTaskAsync(request.SessionId, request.TaskId, fixture.Token).AsTask();
+        var bundled = () => fixture.Store.AdmitBundledControlDispatchAsync(request, new(1), static () => true, fixture.Token).AsTask();
+        var local = () => fixture.Store.AdmitLocalContextDispatchAsync(request, new(1), static () => true, fixture.Token).AsTask();
+        var stale = () => fixture.Store.AdmitBundledControlDispatchAsync(request, new(2), static () => true, fixture.Token).AsTask();
+        await stale.Should().ThrowAsync<InvalidOperationException>("a changed generation never admits the original intent");
+        (await read())!.Task.State.Should().Be(HostTaskState.IntentRecorded);
+        var audits = fixture.Count("security_audit_events");
+
+        var dispatched = await bundled();
+
+        dispatched.State.Should().Be(HostTaskState.DispatchRecorded);
+        fixture.Count("security_audit_events").Should().BeGreaterThan(audits, "the real admission commit still appends its audit record");
+        var observed = await read();
+        observed!.Source.Should().Be("bundled-fixed-action");
+        observed.CurrentSource.Should().BeTrue();
+        observed.Generation.Should().Be(new HostRevision(1));
+        await local.Should().ThrowAsync<InvalidOperationException>("one original intent has exactly one admitted source");
+        await bundled.Should().ThrowAsync<InvalidOperationException>("an admitted original intent is never replayed");
+        (await read())!.Should().BeEquivalentTo(observed);
+
+        fixture.Reopen();
+
+        var reopened = await read();
+        reopened!.Task.Should().Be(dispatched);
+        reopened.Source.Should().Be("bundled-fixed-action");
+        reopened.CurrentSource.Should().BeFalse("a prior host run is not current source authority");
+        await bundled.Should().ThrowAsync<InvalidOperationException>("a changed run never reuses earlier admission");
+        await local.Should().ThrowAsync<InvalidOperationException>("a changed run never admits another source");
+        (await read())!.Should().BeEquivalentTo(reopened);
+    }
+
+    [Theory]
+    [InlineData("UPDATE task_original_control SET source=2;")]
+    [InlineData("UPDATE task_original_control SET generation=2;")]
+    [InlineData("UPDATE task_original_control SET run_id='00000000-0000-0000-0000-000000000001';")]
+    [InlineData("UPDATE task_original_control SET audit_sequence=audit_sequence-1;")]
+    [InlineData("UPDATE task_original_control SET digest=lower(hex(randomblob(32)));")]
+    [InlineData("DELETE FROM task_original_control;")]
+    public async Task Original_control_state_is_verified_without_choosing_source_from_audit(string tamper)
+    {
+        using var fixture = new InteractionStorageFixture();
+        await fixture.InitializeAsync();
+        await WindowsSqliteConversationTests.FinishInitial(fixture);
+        var request = InteractionStorageFixture.OriginalUserRequest(fixture.Request.SessionId);
+        using (HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request))
+        {
+            await fixture.Store.RecordControlIntentAsync(request, fixture.Token);
+            await fixture.Store.AdmitLocalContextDispatchAsync(request, new(1), static () => true, fixture.Token);
+        }
+        fixture.Count("task_original_control").Should().Be(1);
+        fixture.Reopen();
+        await fixture.Store.InitializeAsync(fixture.Token);
+        var prior = await fixture.Store.ReadTaskAsync(request.SessionId, request.TaskId, fixture.Token);
+        prior!.Source.Should().Be("local-context");
+        prior.CurrentSource.Should().BeFalse();
+
+        fixture.Mutate(tamper);
+        fixture.Reopen();
+
+        await fixture.Store.Awaiting(store => store.InitializeAsync(fixture.Token).AsTask())
+            .Should().ThrowAsync<InvalidDataException>();
+    }
+
     [Theory]
     [InlineData(RequestOrigin.LocalUi, false)]
     [InlineData(RequestOrigin.ActivatedVoice, false)]

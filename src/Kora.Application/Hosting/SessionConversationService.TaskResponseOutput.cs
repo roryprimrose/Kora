@@ -19,18 +19,20 @@ public sealed partial class SessionConversationService
         voiceReplyExpected = voiceExpected;
     }
 
-    private async Task RecordReplyDeliveryAsync(ISessionAttentionStore delivery, ConversationMessage message,
+    private async Task<bool> RecordReplyDeliveryAsync(ISessionAttentionStore delivery, ConversationMessage message,
         ReplyDelivery outcome, TaskResponseOutputReview? output)
     {
         try
         {
             await delivery.RecordDeliveryAsync(message, outcome, CancellationToken.None).ConfigureAwait(false);
+            return true;
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException
             or InvalidDataException or UnauthorizedAccessException)
         {
             Failure(logger, exception.GetType().Name);
             if (output is not null) { output.Status = "Playback couldn't be confirmed. Check the answer in Sessions."; }
+            return false;
         }
     }
 

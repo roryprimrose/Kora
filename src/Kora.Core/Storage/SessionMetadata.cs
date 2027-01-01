@@ -5,7 +5,7 @@ namespace Kora.Core.Storage;
 
 public sealed record SessionMetadata(HostId<SessionIdentity> SessionId, HostRevision Revision, SessionName Name)
 {
-    // The authoritative store projects this from the current metadata audit binding, not the name's text.
+    // The store owns naming eligibility separately from the serialized name and its historical digest.
     [JsonIgnore]
     public SessionNameSource NameSource { get; init; }
 }

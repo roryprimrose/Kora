@@ -1189,7 +1189,7 @@ public sealed partial class ModelTurnHostTests
                 PendingRecords[request.RequestId] = receipt;
             }
             NativeSettlements.Add(request.RequestId, new(result.Provenance!, source.Message.Generation, receipt.Task.Revision, nativeRun, proof.Effects));
-            return receipt;
+            return IssueAuthorityCommit(receipt, settled: true);
         }
 
         public async ValueTask<ConversationRetryRetention> RetainConversationRetryAsync(HostRequest request,

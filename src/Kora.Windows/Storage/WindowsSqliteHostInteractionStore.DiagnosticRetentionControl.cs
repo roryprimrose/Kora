@@ -9,14 +9,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : IDiagnosticReten
 {
     public ValueTask<WorkSessionAuthorization> CreateDiagnosticRetentionSessionAsync(
         HostRequest request, Func<bool> admitted, CancellationToken cancellationToken) =>
-        RunHostMutationAsync(request, "session.create.diagnostic-retention-control", (connection, transaction, intent, audit) =>
-        {
-            if (ReadSession(connection, request.SessionId) is not null || !admitted())
-            {
-                throw new InvalidOperationException("Diagnostic retention admission changed or identity already exists.");
-            }
-            return WriteNamedHostSession(connection, transaction, intent, audit, request.SessionId, "Diagnostic retention");
-        }, cancellationToken, admitted, requireIdle: false);
+        CreateHostControlSessionAsync(request, DiagnosticRetentionControlArea, admitted,
+            "Diagnostic retention admission changed or identity already exists.", cancellationToken);
 
     public ValueTask<T> WithDiagnosticRetentionSessionAsync<T>(HostRequest request, HostRevision generation,
         Func<T> operation, CancellationToken cancellationToken) =>

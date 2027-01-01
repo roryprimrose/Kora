@@ -192,21 +192,15 @@ public sealed partial class SessionsProviderProfileTests
         foreach (var (selected, source) in new[]
         {
             ("ChatDetailReasoning", "ChatDetailReasonings"), ("ChatDetailContext", "ChatDetailContexts"),
-            ("LocalRequestModel", "LocalRequestModels"), ("LocalRequestReasoning", "LocalRequestReasonings"), ("LocalRequestContext", "LocalRequestContexts"),
         })
         {
             var picker = controls.Single(control => string.Equals(control.Attribute("SelectedItem")?.Value, "{Binding " + selected + ", Mode=TwoWay}", StringComparison.Ordinal));
             picker.Attribute("ItemsSource")!.Value.Should().Be("{Binding " + source + "}");
         }
-        foreach (var (name, enabled) in new[]
-        {
-            ("ChatDetailApply", "CanApplyChatDetail"), ("ReviewLocalRequestProfile", "CanReviewLocalRequestProfile"),
-            ("ConfirmProviders", "CanConfirmProviders"),
-        })
-        {
-            controls.Single(control => control.Attributes().Any(attribute => attribute.Name.LocalName is "Name" && string.Equals(attribute.Value, name, StringComparison.Ordinal)))
-                .Attribute("IsEnabled")!.Value.Should().Be("{Binding " + enabled + "}");
-        }
+        controls.Single(control => control.Attributes().Any(attribute => attribute.Name.LocalName is "Name" && attribute.Value is "ChatDetailApply"))
+            .Attribute("IsEnabled")!.Value.Should().Be("{Binding CanApplyChatDetail}");
+        controls.Single(control => control.Name.LocalName is "ComposerRequestReviewPanel")
+            .Attribute("ShowReviewEntry")!.Value.Should().Be("False");
     }
 
     [Fact]
@@ -260,7 +254,7 @@ public sealed partial class SessionsProviderProfileTests
         f.Count("scoped_grants").Should().Be(0);
     }
 
-    private sealed class Installation : ILocalProviderInstallationObservation
+    internal sealed class Installation : ILocalProviderInstallationObservation
     {
         public Task<LocalProviderInstallation> ObserveAsync(CancellationToken token) => Task.FromResult(LocalProviderInstallation.Missing);
     }
@@ -287,7 +281,7 @@ public sealed partial class SessionsProviderProfileTests
                         ])).ToArray()));
         }
     }
-    private sealed class Audit : ISecurityAuditLog
+    internal sealed class Audit : ISecurityAuditLog
     {
         public void Write(SecurityAuditEvent auditEvent) { }
     }

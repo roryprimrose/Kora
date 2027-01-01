@@ -221,24 +221,13 @@ public sealed partial class WindowsSqliteHostInteractionStore : ISessionAttachme
         {
             throw new InvalidDataException("Removed session authority retains an active attachment body.");
         }
-        var pendingRequest = PendingReplacementRequest(connection, session);
-        var pending = pendingRequest is not null || descriptor.CopyVerificationPending;
-        if (pendingRequest is not null)
-        {
-            var pendingTask = ReadTask(connection, pendingRequest.TaskId)
-                ?? throw new InvalidDataException("Pending replacement capture task is missing.");
-            _ = WindowsSqliteHostTaskStore.ValidateTaskLedger(connection, pendingTask);
-            _ = PendingReplacementIntent(connection, session);
-        }
-        if (pending && descriptor.Data.Metadata is null)
-        {
-            throw new InvalidDataException("A removed attachment slot cannot retain pending replacement authority.");
-        }
+        var held = descriptor.State.Held;
+        if (UsesAttachmentState(connection)) { ValidateAttachmentStateBinding(connection, session); }
         var summary = new SessionAttachmentSummary(runId, descriptor.Data.Profile, session, owner.Authority.Generation,
             descriptor.Data.Generation, new(revision), (AttachmentSessionState)owner.State,
             descriptor.Data.Reference, descriptor.Bytes ?? 0, descriptor.Data.MediaType, descriptor.Data.CapturedAt,
             descriptor.Data.Metadata is null ? AttachmentCopyStatus.Unavailable
-                : pending ? AttachmentCopyStatus.Held : AttachmentCopyStatus.Confirmed);
+                : held ? AttachmentCopyStatus.Held : AttachmentCopyStatus.Confirmed);
         summary.Validate();
         return summary;
     }

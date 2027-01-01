@@ -46,8 +46,9 @@ internal sealed class ChatMarkdownBlock : StackPanel
         }
         Children.Clear();
         if (!IsVisible || Markdown is not { Length: > 0 } markdown) { return; }
-        if (Kind == ChatMarkdownKind.Preview && ConversationText.Measure(markdown) is { IsSaveShapeValid: false } size)
+        if (Kind == ChatMarkdownKind.Preview && ConversationText.Measure(markdown) is { IsSubmissionShapeValid: false } size)
         {
+            if (size.IsWhiteSpace) { return; }
             Children.Add(new TextBlock
             {
                 Text = size.IsWellFormed && !size.IsWithinLimits

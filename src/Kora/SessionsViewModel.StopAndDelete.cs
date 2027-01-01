@@ -168,29 +168,39 @@ internal sealed partial class SessionsViewModel
         try
         {
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, token);
+            automaticChatCreationSuppressed = true;
             var result = await conversation!.ConfirmStopAndDeleteAsync(review, Admitted, cancellation.Token, origin);
             var present = PresentLive();
             if (result.Outcome == SessionStopAndDeleteOutcome.Deleted)
-            { RetireUnsent(review.Disposition.Session.Authority.SessionId); }
-            if (!present) { return false; }
-            if (result.Outcome == SessionStopAndDeleteOutcome.Deleted)
             {
-                sessions = null;
-                ClearSelection();
-                RequestListReload();
+                var deleted = review.Disposition.Session.Authority;
+                RetireUnsent(deleted.SessionId);
+                if (present)
+                {
+                    sessions = null;
+                    ClearSelection();
+                }
+                // Retirement itself can clear the selected row before the receipt reaches this presenter.
+                if (present || selected is null && selectionEpoch == selection + 1)
+                {
+                    stopAndDeleteStatus = string.Empty;
+                    await ReplaceDeletedActiveChatAsync(deleted, control, origin, cancellation.Token);
+                    RequestListReload();
+                }
+                activity.Complete(HostOperationOutcome.Completed);
+                return true;
             }
+            if (!present) { return false; }
             stopAndDeleteStatus = result.Outcome switch
             {
-                SessionStopAndDeleteOutcome.Deleted => string.Empty,
                 SessionStopAndDeleteOutcome.WorkStoppedNotDeleted => "The work stopped, but the conversation was not deleted. Refresh to inspect it, then start a fresh deletion review if needed.",
                 SessionStopAndDeleteOutcome.StopUnconfirmed => $"{AssistantNameDisplay.Current.Name} asked the work to stop but isn't sure it has. The conversation wasn't deleted. Check it before trying again.",
                 SessionStopAndDeleteOutcome.DeletionUnconfirmed => $"The work stopped, but {AssistantNameDisplay.Current.Name} isn't sure the conversation was deleted. Refresh the list to check before trying again.",
                 _ => "Nothing was stopped or deleted. Refresh and review again if you still want to.",
             };
             if (result.Recovery is { } recovery) { stopAndDeleteStatus += "\nRecovery: " + recovery; }
-            var confirmed = result.Outcome == SessionStopAndDeleteOutcome.Deleted;
-            activity.Complete(confirmed ? HostOperationOutcome.Completed : HostOperationOutcome.Unknown);
-            return confirmed;
+            activity.Complete(HostOperationOutcome.Unknown);
+            return false;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {

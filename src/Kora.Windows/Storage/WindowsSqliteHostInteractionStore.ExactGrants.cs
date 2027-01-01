@@ -121,16 +121,10 @@ public sealed partial class WindowsSqliteHostInteractionStore : IExactGrantStore
     public async ValueTask<WorkSessionAuthorization> CreateExactGrantControlSessionAsync(
         HostRequest request, Func<bool> admitted, CancellationToken cancellationToken)
     {
-        var session = await RunHostMutationAsync(request, "session.create.exact-grant-control", (connection, transaction, intent, audit) =>
-        {
-            if (request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice)
-                || request.Origin == RequestOrigin.ActivatedVoice && request.InvocationId is not null
-                || ReadSession(connection, request.SessionId) is not null || !admitted())
-            {
-                throw new InvalidOperationException("Exact-grant control requires fresh original native user input.");
-            }
-            return WriteNamedHostSession(connection, transaction, intent, audit, request.SessionId, "Permission grants");
-        }, cancellationToken, admitted, requireIdle: false).ConfigureAwait(false);
+        var session = await CreateHostControlSessionAsync(request, ExactGrantControlArea, admitted,
+            "Exact-grant control requires fresh original native user input.", cancellationToken,
+            originAdmitted: request.Origin is RequestOrigin.LocalUi
+                || request.Origin == RequestOrigin.ActivatedVoice && request.InvocationId is null).ConfigureAwait(false);
         lock (exactGrantControlGate) { exactGrantControlSessions.Add(session.SessionId); }
         return session;
     }

@@ -7,22 +7,35 @@ namespace Kora.Windows.Dependencies;
 /// <summary>Strict projection of one buffered Copilot physical exchange; this parser grants no execution authority.</summary>
 internal static class CopilotToolTransport
 {
-    internal static (ModelAssistantMessage Message, int NativeBytes) Parse(
-        byte[] bytes, string path, string? mediaType, ModelToolRequest request)
+    internal enum ValidationFailure
     {
+        Read, Cancelled, ExchangeState, UnsupportedMedia, Projection, StreamFailure, MissingCompletion,
+        TrailingData, NativeOutputLimit, CanonicalOutputLimit, RepeatedQuestion, CallLimit, RepeatedCallId,
+    }
+
+    internal static (ModelAssistantMessage Message, int NativeBytes) Parse(
+        byte[] bytes, string path, string? mediaType, ModelToolRequest request, ref ValidationFailure failure)
+    {
+        failure = ValidationFailure.Projection;
         try
         {
             if (path is not "/responses" && bytes.Length > request.Budget.OutputUtf8Bytes)
-            { throw new InvalidDataException("Copilot chat completion exceeds the current exchange."); }
+            {
+                failure = ValidationFailure.NativeOutputLimit;
+                throw new InvalidDataException("Copilot chat completion exceeds the current exchange.");
+            }
             if (string.Equals(mediaType, "text/event-stream", StringComparison.OrdinalIgnoreCase))
-            { return ParseStream(bytes, path, request); }
+            { return ParseStream(bytes, path, request, ref failure); }
             if (!string.Equals(mediaType, "application/json", StringComparison.OrdinalIgnoreCase))
-            { throw new InvalidDataException("Copilot requires bounded JSON or SSE."); }
+            {
+                failure = ValidationFailure.UnsupportedMedia;
+                throw new InvalidDataException("Copilot requires bounded JSON or SSE.");
+            }
             using var document = Read(bytes);
             return path switch
             {
                 "/chat/completions" => (ParseChoice(document.RootElement.GetProperty("choices"), request), bytes.Length),
-                "/responses" => ParseResponse(document.RootElement, request),
+                "/responses" => ParseResponse(document.RootElement, request, ref failure),
                 _ => throw new InvalidDataException("Copilot response endpoint is not admitted."),
             };
         }
@@ -56,7 +69,8 @@ internal static class CopilotToolTransport
         return Answer(message.GetProperty("content").GetString(), request);
     }
 
-    private static (ModelAssistantMessage Message, int NativeBytes) ParseResponse(JsonElement root, ModelToolRequest request)
+    private static (ModelAssistantMessage Message, int NativeBytes) ParseResponse(JsonElement root, ModelToolRequest request,
+        ref ValidationFailure failure)
     {
         if (root.GetProperty("status").GetString() is not "completed")
         { throw new InvalidDataException("Copilot response is incomplete."); }
@@ -64,7 +78,10 @@ internal static class CopilotToolTransport
         var output = root.GetProperty("output");
         var nativeBytes = Encoding.UTF8.GetByteCount(output.GetRawText());
         if (nativeBytes > request.Budget.OutputUtf8Bytes)
-        { throw new InvalidDataException("Copilot output exceeds the current exchange."); }
+        {
+            failure = ValidationFailure.NativeOutputLimit;
+            throw new InvalidDataException("Copilot output exceeds the current exchange.");
+        }
         var calls = new List<(string, string, string)>();
         var text = new StringBuilder();
         foreach (var item in output.EnumerateArray())
@@ -148,7 +165,8 @@ internal static class CopilotToolTransport
         ModelToolProtocol.ParseAssistant(JsonSerializer.SerializeToUtf8Bytes(new { kind = "answer", answer = text }),
             context: request.Context);
 
-    private static (ModelAssistantMessage Message, int NativeBytes) ParseStream(byte[] bytes, string path, ModelToolRequest request)
+    private static (ModelAssistantMessage Message, int NativeBytes) ParseStream(byte[] bytes, string path, ModelToolRequest request,
+        ref ValidationFailure failure)
     {
         var text = new UTF8Encoding(false, true).GetString(bytes).Replace("\r\n", "\n", StringComparison.Ordinal);
         var frames = text.Split("\n\n", StringSplitOptions.RemoveEmptyEntries);
@@ -163,18 +181,29 @@ internal static class CopilotToolTransport
                 .Where(line => line.StartsWith("data:", StringComparison.Ordinal))
                 .Select(line => line[5..].TrimStart(' ')));
             if (data.Length == 0) { continue; }
-            if (done) { throw new InvalidDataException("Copilot sent content after the stream terminator."); }
+            if (done)
+            {
+                failure = ValidationFailure.TrailingData;
+                throw new InvalidDataException("Copilot sent content after the stream terminator.");
+            }
             // A transport terminator may follow response.completed, but cannot replace it.
             if (string.Equals(data, "[DONE]", StringComparison.Ordinal)) { done = true; continue; }
-            if (completed is not null) { throw new InvalidDataException("Copilot sent content after completion."); }
+            if (completed is not null)
+            {
+                failure = ValidationFailure.TrailingData;
+                throw new InvalidDataException("Copilot sent content after completion.");
+            }
             using var document = Read(Encoding.UTF8.GetBytes(data));
             var root = document.RootElement;
             if (string.Equals(path, "/responses", StringComparison.Ordinal))
             {
                 var type = root.GetProperty("type").GetString();
-                if (type is "response.completed") { completed = ParseResponse(root.GetProperty("response"), request); }
+                if (type is "response.completed") { completed = ParseResponse(root.GetProperty("response"), request, ref failure); }
                 else if (type is "response.failed" or "response.incomplete" or "error")
-                { throw new InvalidDataException("Copilot stream failed."); }
+                {
+                    failure = ValidationFailure.StreamFailure;
+                    throw new InvalidDataException("Copilot stream failed.");
+                }
                 continue;
             }
             if (!string.Equals(path, "/chat/completions", StringComparison.Ordinal))
@@ -222,7 +251,11 @@ internal static class CopilotToolTransport
             { finish = reason.GetString(); }
         }
         if (completed is { } terminal) { return terminal; }
-        if (!done || path is "/responses") { throw new InvalidDataException("Copilot stream did not complete."); }
+        if (!done || path is "/responses")
+        {
+            failure = ValidationFailure.MissingCompletion;
+            throw new InvalidDataException("Copilot stream did not complete.");
+        }
         if (finish is "stop" && calls.Count == 0) { return (Answer(answer.ToString(), request), bytes.Length); }
         if (finish is not "tool_calls" || calls.Keys.Where((index, ordinal) => index != ordinal).Any())
         { throw new InvalidDataException("Copilot stream did not return one complete batch."); }

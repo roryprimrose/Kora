@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 
 using AwesomeAssertions;
 
@@ -173,7 +174,7 @@ public sealed partial class SessionsConversationTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task NativeHostedRequestProfileUsesSharedPickerAndSeparateEgressWithoutChangingDefaults(bool changeService)
+    public async Task HostedRequestCommandRequiresSeparateConfirmationWithoutChangingDefaults(bool changeService)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -193,27 +194,24 @@ public sealed partial class SessionsConversationTests
                 var preferences = new Kora.Application.Configuration.LocalProviderProfilePreferences(f.Paths);
                 var app = preferences.Load()!.Serialize();
                 model.ComposerBody = "Exact native hosted request";
-                await window.OpenRequestModelAsync();
-                window.FindControl<ComboBox>("RequestProfileService")!.SelectedItem = ProviderService.Copilot;
-                model.RequestProfileService.Should().Be(ProviderService.Copilot);
-                model.LocalRequestModel = model.LocalRequestModels.Single();
-                model.LocalRequestReasoning = model.LocalRequestReasonings.Single();
-                model.LocalRequestContext = model.LocalRequestContexts.Single();
-                await model.ReviewLocalRequestProfileAsync();
-                model.CanConfirmLocalRequestProfile.Should().BeTrue(model.ConversationStatus);
-                model.LocalRequestProfileText.Should().Contain("Copilot").And.Contain("Exact native hosted request")
-                    .And.Contain("sends your message online").And.Contain("checked automatically");
+                Task Choose(string service) => model.ExecuteRequestOnlyModelAsync(
+                    Kora.Application.Configuration.ModelChangeCommand.Parse($"use Test model from {service} for this request only", "Kora")!,
+                    RequestOrigin.LocalUi, static () => true, null, f.Token);
+                await Choose("Copilot");
+                model.CanConfirmComposerRequest.Should().BeTrue(model.ConversationStatus);
+                model.ComposerRequestReviewText.Should().Contain("Copilot").And.Contain("Exact native hosted request")
+                    .And.Contain("Test model").And.Contain("App and session model settings stay unchanged");
                 runtime.Sends.Should().Be(0);
-                var captured = model.CaptureLocalRequestProfileDecision(true);
-                if (changeService) { model.RequestProfileService = ProviderService.Claude; }
+                var captured = model.CaptureComposerRequestDecision(true);
+                if (changeService) { await Choose("Claude"); }
                 await captured();
                 runtime.Sends.Should().Be(changeService ? 0 : 1);
                 if (changeService)
                 {
                     f.Count("conversation_messages").Should().Be(0);
                     model.ComposerBody.Should().Be("Exact native hosted request");
-                    model.LocalRequestModel.Should().BeNull();
-                    model.LocalRequestModels.Should().BeEmpty();
+                    model.CanConfirmComposerRequest.Should().BeFalse();
+                    model.ComposerRequestReviewText.Should().BeEmpty();
                 }
                 else
                 {
@@ -238,7 +236,7 @@ public sealed partial class SessionsConversationTests
     [InlineData("tuple")]
     [InlineData("proposal")]
     [InlineData("hidden")]
-    public async Task NativeLocalRequestProfileReviewsCompleteTupleAndUnchangedInputBeforeExactSeparateDecision(string decision)
+    public async Task LocalRequestCommandReviewsCompleteTupleAndUnchangedInputBeforeNativeDecision(string decision)
     {
         await HeadlessSession.RunAsync(async () =>
         {
@@ -249,53 +247,61 @@ public sealed partial class SessionsConversationTests
             await using var composed = new Composition(f, adapter: adapter,
                 localRequestCatalogue: new SessionsProviderProfileTests.Catalogue(f.Time));
             var model = composed.Model;
-            var window = new ChatTestWindow(model);
+            var owner = new SessionsPresentationOwner(model);
+            var window = new ChatTestWindow(model, owner);
             window.Show();
             try
             {
+                await ActivateOriginalRequestWindow(window);
                 await model.RefreshAsync();
                 await model.SelectAsync(model.Sessions.Single());
                 var previous = await f.Store.ReadProviderProfile(f.Request.SessionId, f.Token);
                 model.ComposerBody = "  Original e\u0301🙂\r\nend  ";
-                await window.OpenRequestModelAsync();
-                model.CanReviewLocalRequestProfile.Should().BeFalse();
-                model.LocalRequestModels.Select(item => item.Label).Should().Equal("Synthetic next model", "Synthetic original model");
-                model.LocalRequestModel = model.LocalRequestModels.Single(item => item.Id.Value is "model");
-                model.LocalRequestReasoning = model.LocalRequestReasonings[^1];
-                model.LocalRequestContext = model.LocalRequestContexts[^1];
-                model.CanReviewLocalRequestProfile.Should().BeTrue();
-                window.FindControl<Button>("ReviewLocalRequestProfile")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                await window.Chat.Operation;
-                model.CanConfirmLocalRequestProfile.Should().BeTrue(model.ConversationStatus);
-                model.LocalRequestProfileText.Should().Contain("This request only").And.Contain("effort-next")
-                    .And.Contain("window-next").And.Contain(model.ComposerBody);
+                Task Choose(string effort) => model.ExecuteRequestOnlyModelAsync(
+                    Kora.Application.Configuration.ModelChangeCommand.Parse(
+                        $"use model from on-device with {effort} effort and window-next context for this request only", "Kora")!,
+                    RequestOrigin.LocalUi, owner.CaptureForegroundSourceEligibility(), null, f.Token);
+                await Choose("missing");
+                model.CanConfirmComposerRequest.Should().BeFalse();
+                model.ConversationStatus.Should().Contain("Choose the effort explicitly").And.Contain("for this request only");
+                await Choose("effort-next");
+                model.CanConfirmComposerRequest.Should().BeTrue(model.ConversationStatus);
+                var panel = window.Chat.FindControl<ComposerRequestReviewPanel>("ComposerReview")!;
+                panel.GetLogicalDescendants().OfType<TextBox>().Single().Text.Should().Contain("for this request only")
+                    .And.Contain("Synthetic effort next").And.Contain("Synthetic window next").And.Contain(model.ComposerBody);
                 adapter.Profiles.Should().BeEmpty();
                 f.Count("conversation_messages").Should().Be(0);
-                var captured = model.CaptureLocalRequestProfileDecision(true);
+                var captured = model.CaptureComposerRequestDecision(true);
                 if (decision is "input") { model.ComposerBody = model.ComposerBody; }
-                if (decision is "tuple") { model.LocalRequestReasoning = model.LocalRequestReasonings[0]; }
-                if (decision is "hidden") { model.SetProviderSurfaceOpen(false); }
-                if (decision is "proposal")
+                if (decision is "tuple" or "proposal")
                 {
-                    await model.ReviewLocalRequestProfileAsync();
-                    await captured();
-                    adapter.Profiles.Should().BeEmpty();
-                    model.ConversationStatus.Should().Be("Kora could not confirm whether this message was sent. Check its original conversation before sending again.");
+                    await Choose(decision is "tuple" ? "effort" : "effort-next");
+                    model.CanConfirmComposerRequest.Should().BeTrue(model.ConversationStatus);
                 }
-                if (decision is "cancel") { model.CancelLocalRequestProfile(); }
+                if (decision is "hidden") { window.Hide(); }
+                if (decision is "confirm" or "cancel")
+                {
+                    var name = decision is "confirm" ? "ConfirmComposerRequest" : "CancelComposerRequest";
+                    var button = panel.GetLogicalDescendants().OfType<Button>().Single(item => string.Equals(item.Name, name, StringComparison.Ordinal));
+                    button.IsEffectivelyEnabled.Should().BeTrue();
+                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await panel.Operation;
+                    model.CanConfirmComposerRequest.Should().BeFalse();
+                }
                 if (decision is "confirm")
                 {
-                    window.FindControl<Button>("ConfirmLocalRequestProfile")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    await window.Chat.Operation;
                     model.ConversationMessages.Single().AssistantResponse!.Body.Should().Be("Genuine chosen local answer");
                     adapter.Profiles.Single()!.Reasoning.Value.Should().Be("effort-next");
                     adapter.Profiles.Single()!.Context.Value.Should().Be("window-next");
                     model.ComposerBody.Should().BeEmpty();
-                    model.ConversationStatus.Should().BeEmpty("a genuine retained answer is routine");
+                    model.ConversationStatus.Should().Be("Kora answered your message.");
+                    model.ShowsConversationStatus.Should().BeFalse("a genuine retained answer is routine");
                 }
-                else if (decision is not "proposal") { await captured(); }
-                if (decision is not "confirm")
+                else
                 {
+                    await captured();
+                    if (decision is "tuple" or "proposal")
+                    { model.CanConfirmComposerRequest.Should().BeTrue("the previous confirmation cannot consume the replacement"); }
                     f.Count("conversation_messages").Should().Be(0);
                     adapter.Profiles.Should().BeEmpty();
                     model.ComposerBody.Should().NotBeEmpty();

@@ -285,8 +285,11 @@ public sealed partial class SessionConversationService(
             }
             else if (pending?.NativeRetry is { } nativeRetry)
             {
-                var acceptedRetry = await conversations.RetainConversationRetryAsync(request, actual, nativeRetry.Path.Head,
-                    ConversationMessageReference.From(nativeRetry.Source), Live, token, nativeRetry.EditedBody).ConfigureAwait(false);
+                var acceptedRetry = nativeRetry.Queued is { } queued
+                    ? await conversations.RetainQueuedTimeoutRetryAsync(request, actual, nativeRetry.Path.Head,
+                        ConversationMessageReference.From(nativeRetry.Source), queued.Tail, Live, token).ConfigureAwait(false)
+                    : await conversations.RetainConversationRetryAsync(request, actual, nativeRetry.Path.Head,
+                        ConversationMessageReference.From(nativeRetry.Source), Live, token, nativeRetry.EditedBody).ConfigureAwait(false);
                 retained = acceptedRetry.Receipt;
                 if (!acceptedRetry.NewlyCommitted)
                 { throw new ConversationSubmissionUnconfirmedException(request,

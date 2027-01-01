@@ -654,6 +654,7 @@ public sealed partial class ModelTurnHostTests
     {
         internal Action? ExplicitIntentRecorded { get; set; }
         internal string? ExplicitDispatchFault { get; set; }
+        internal bool ReadExplicitTaskBesidePending { get; set; }
         public ValueTask<HostTaskRecord> AdmitLocalContextDispatchAsync(HostRequest request, HostRevision generation,
             Func<bool> eligible, CancellationToken token)
         {

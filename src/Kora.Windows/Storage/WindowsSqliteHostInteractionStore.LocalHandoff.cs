@@ -102,7 +102,8 @@ public sealed partial class WindowsSqliteHostInteractionStore
             var terminal = task.Next(failure.ExpectedTaskState);
             var terminalAudit = audit.WithOutcome(SecurityAuditOutcome.Denied);
             var sequence = AppendAudit(connection, transaction, task, session, terminalAudit,
-                changes: [MessageChange(failure), TaskChange(terminal)], requestedAudit: ConversationRequestedAudit(terminalAudit));
+                changes: [MessageChange(failure), TaskChange(terminal)], requestedAudit: ConversationRequestedAudit(terminalAudit),
+                recoveryStep: RecoveryStep.Close);
             WriteConversationMessage(connection, transaction, failure, sequence);
             WindowsSqliteHostTaskStore.WriteTask(connection, transaction, terminal);
             var intent = new HostTaskRecord(request, new(1), HostTaskState.IntentRecorded);
@@ -122,7 +123,8 @@ public sealed partial class WindowsSqliteHostInteractionStore
                 Execute(connection, transaction, "INSERT INTO host_task_runs VALUES($task,$run);",
                     ("$task", Id(request.TaskId)), ("$run", runId.ToString("D")));
                 var successorSequence = AppendAudit(connection, transaction, intent, session, submission,
-                    changes: [MessageChange(message), TaskChange(intent)], requestedAudit: ConversationRequestedAudit(submission));
+                    changes: [MessageChange(message), TaskChange(intent)], requestedAudit: ConversationRequestedAudit(submission),
+                    recoveryStep: RecoveryStep.RestrictedSubmit, recoveryMessage: message);
                 WriteConversationMessage(connection, transaction, message, successorSequence);
                 successorActivity.Complete(HostOperationOutcome.Completed);
             }
@@ -158,11 +160,12 @@ public sealed partial class WindowsSqliteHostInteractionStore
         QuestionKind.SingleChoice, [new("approve", "Approve exact envelope"), new("decline", "Decline")],
         purpose: "provider-handoff", sourceId: "host");
 
-    private static void RequireHandoffProviderState(SqliteConnection connection, HostId<SessionIdentity> session,
+    private void RequireHandoffProviderState(SqliteConnection connection, HostId<SessionIdentity> session,
         SessionProviderProfile expected)
     {
-        var current = ReadProviderProfileRow(connection, session);
+        var current = ReadCurrentProviderProfile(connection, RequireSession(connection, session));
         if (expected.Held || current.Held || expected.Session != current.Session
+            || expected.Baseline != current.Baseline || expected.HostedProcessing != current.HostedProcessing
             || expected.Revision != current.Revision || !Same(expected.Desired.Serialize(), current.Desired.Serialize()))
         { throw new InvalidOperationException("The exact session provider policy changed before handoff commit."); }
     }

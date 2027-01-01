@@ -2,7 +2,6 @@
 
 using Kora.Application.Hosting;
 using Kora.Core.Conversation;
-using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
 using Kora.Core.Tools;
@@ -19,11 +18,12 @@ internal sealed class SessionMetadataInvocation : IDisposable
     private readonly CallerLedger? callerLedger;
     private long? expectedAuthorityHead;
     private int callerRevision = 1;
-    private readonly HashSet<Guid> callerEvents = [];
     private SessionWorkOverviewRow? source;
     private SessionMetadataSnapshot? snapshot;
     private bool confirmed;
     private bool served;
+    private bool deliveryAdmitted;
+    private ConversationMessage? terminalMessage;
     private volatile bool retired;
     internal bool Served => served;
 
@@ -82,9 +82,11 @@ internal sealed class SessionMetadataInvocation : IDisposable
         return matches && (authorityCurrent is null || await authorityCurrent(token).ConfigureAwait(false));
     }
 
-    internal sealed record CallerLedger(HostRequest Request, HostRevision Generation,
-        ICommittedAuthorityAuditReader Audit, Func<HostActivity> Inspect);
+    /// <summary>The exact caller request and the store that issued its operational commits. Audit is never consulted.</summary>
+    internal sealed record CallerLedger(HostRequest Request, HostRevision Generation, IConversationAuthorityCommitIssuer Issuer);
 
+    // Only the caller's own next transition may advance the frozen head, proved by the store's single-use
+    // post-commit receipt. The head is a drift counter only: it must equal that commit's sequence now.
     internal async Task AdmitCallerCommitAsync(ConversationSubmissionReceipt receipt, CancellationToken token)
     {
         if (callerLedger is null || expectedAuthorityHead is null) { return; }
@@ -94,45 +96,61 @@ internal sealed class SessionMetadataInvocation : IDisposable
             || receipt.Task.Request != callerLedger.Request || receipt.Message.Generation != callerLedger.Generation
             || receipt.Message.Revision != revision || receipt.Task.Revision.Value != revision)
         { throw new InvalidDataException("The metadata caller commit is not the exact next original request transition."); }
-        var nextHead = checked(expectedAuthorityHead.Value + 1);
-        var actual = await workspace.ReadSessionMetadataAsync(subject, token).ConfigureAwait(false);
-        if (actual.Work?.AuthorityRevision != nextHead)
-        { throw new InvalidOperationException("An unrelated authority change retired the reviewed metadata."); }
-        EvidenceReadBatch batch;
-        using (var inspection = callerLedger.Inspect())
-        {
-            batch = await callerLedger.Audit.ReadAsync(new()
-            {
-                Source = EvidenceSource.AuthorityAudit, Limit = 1,
-                FromAuditSequence = nextHead, UntilAuditSequence = nextHead,
-                RequestId = callerLedger.Request.RequestId,
-            }, null, inspection.Request, actual.Work.ObservedAt, token).ConfigureAwait(false);
-            inspection.Complete(HostOperationOutcome.Completed);
-        }
-        var action = revision == 2 ? "conversation.execution" : "conversation.answer";
-        if (batch.HasMore || batch.ScanLimitReached || batch.Status is not null
-            || batch.Candidates.Count != 1)
-        { throw new InvalidOperationException("The exact metadata caller audit is unavailable or incomplete."); }
-        var record = batch.Candidates[0].Record;
-        if (record.Reference.Source != EvidenceSource.AuthorityAudit || record.Host != callerLedger.Request
-            || record.Audit is not { } committed || !string.Equals(committed.ActionId, action, StringComparison.Ordinal)
-            || record.AuditSequence != nextHead || record.CorrelationId is not { } eventId
-            || record.Reference.Id.Value != eventId || committed.CorrelationId != eventId || callerEvents.Contains(eventId)
-            || record.AuthorityProvenance is not { } provenance || provenance.Sequence != nextHead
-            || !string.Equals(provenance.Table, "security_audit_events", StringComparison.Ordinal)
-            || provenance.IntentRevision.Value != callerRevision
-            || provenance.SessionGeneration != callerLedger.Generation || provenance.Changes.Count != 2
-            || !provenance.Changes.Any(change => string.Equals(change.Kind, "conversation-message", StringComparison.Ordinal)
-                && string.Equals(change.Id, callerLedger.Request.RequestId.Value.ToString("D"), StringComparison.Ordinal) && change.Revision == revision)
-            || !provenance.Changes.Any(change => string.Equals(change.Kind, "task", StringComparison.Ordinal)
-                && string.Equals(change.Id, callerLedger.Request.TaskId.Value.ToString("D"), StringComparison.Ordinal) && change.Revision == revision))
-        { throw new InvalidOperationException("The ledger entry is not this metadata invocation's exact caller commit."); }
+        var commit = callerLedger.Issuer.TakeAuthorityCommit(receipt)
+            ?? throw new InvalidOperationException("The metadata caller commit is unconfirmed.");
+        if (commit.Request != callerLedger.Request || commit.Generation != callerLedger.Generation
+            || commit.Revision != revision || commit.Sequence != expectedAuthorityHead.Value + 1 || !ExactChanges(commit, revision))
+        { throw new InvalidOperationException("The commit is not this metadata invocation's exact caller transition."); }
+        await AdvanceAsync(commit, token).ConfigureAwait(false);
+        callerRevision = revision;
+        if (revision == 3) { terminalMessage = receipt.Message; }
+    }
+
+    // After the admitted terminal, the caller's own reply-delivery record may advance the head once, only when the
+    // store that issued the caller commits proves it committed the request's first presentation state and nothing else.
+    // Any proof is consumed even after a failed write, so it can never be picked up later; with no advance, a write that
+    // did commit still fails the final strict readback.
+    internal async Task AdmitDeliveryCommitAsync(object writer, ConversationMessage message, bool written,
+        CancellationToken token)
+    {
+        if (callerLedger is null || expectedAuthorityHead is null) { return; }
+        var commit = callerLedger.Issuer.TakeDeliveryCommit(message);
+        if (!written) { return; }
         RequireCurrent(token);
-        expectedAuthorityHead = nextHead;
+        if (deliveryAdmitted || terminalMessage is null || !ReferenceEquals(message, terminalMessage)
+            || !ReferenceEquals(writer, callerLedger.Issuer))
+        { throw new InvalidDataException("A reply delivery follows only this invocation's exact terminal, once."); }
+        deliveryAdmitted = true;
+        if (commit is null) { throw new InvalidOperationException("The metadata reply delivery record is unconfirmed."); }
+        if (commit.Request != callerLedger.Request || commit.Generation != callerLedger.Generation
+            || commit.Revision != 1 || commit.Sequence != expectedAuthorityHead.Value + 1 || commit.Changes.IsDefault
+            || !commit.Changes.SequenceEqual([new(ConversationCommitChangeKind.Presentation, callerLedger.Request.RequestId.Value, 1)]))
+        { throw new InvalidOperationException("The commit is not this metadata invocation's exact reply delivery."); }
+        await AdvanceAsync(commit, token).ConfigureAwait(false);
+    }
+
+    private async Task AdvanceAsync(ConversationAuthorityCommit commit, CancellationToken token)
+    {
+        var actual = await workspace.ReadSessionMetadataAsync(subject, token).ConfigureAwait(false);
+        if (actual.Work?.AuthorityRevision != commit.Sequence)
+        { throw new InvalidOperationException("An unrelated authority change retired the reviewed metadata."); }
+        RequireCurrent(token);
+        expectedAuthorityHead = commit.Sequence;
         if (!await ValidateAsync(token).ConfigureAwait(false))
         { throw new InvalidOperationException("The frozen metadata changed at the caller commit boundary."); }
-        callerEvents.Add(eventId);
-        callerRevision = revision;
+    }
+
+    private bool ExactChanges(ConversationAuthorityCommit commit, int revision)
+    {
+        if (commit.Changes.IsDefault) { return false; }
+        ConversationCommitChange[] own =
+        [
+            new(ConversationCommitChangeKind.Message, callerLedger!.Request.RequestId.Value, revision),
+            new(ConversationCommitChangeKind.Task, callerLedger.Request.TaskId.Value, revision),
+        ];
+        // A settled terminal also records its own attempt settlement; nothing else may share the transaction.
+        return commit.Changes.SequenceEqual(own) || revision == 3 && commit.Changes.SequenceEqual(
+            [.. own, new(ConversationCommitChangeKind.AttemptSettlement, callerLedger.Request.RequestId.Value, 1)]);
     }
 
     internal async ValueTask<CapabilityReply> InvokeAsync(string id, string input, CancellationToken token)
@@ -161,5 +179,6 @@ internal sealed class SessionMetadataInvocation : IDisposable
         workspace.WorkOverviewInvalidated -= Invalidate;
         source = null;
         snapshot = null;
+        terminalMessage = null;
     }
 }

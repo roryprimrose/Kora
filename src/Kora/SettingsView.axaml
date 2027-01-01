@@ -2020,7 +2020,7 @@
           <Border x:Name="OllamaAccess" Classes="settings-card" controls:SettingsSearch.Group="Ollama" controls:SettingsSearch.Id="settings.models.local-enabled" controls:SettingsSearch.Value="{Binding LocalModelsEnabled}">
             <Grid ColumnDefinitions="*,300,32" RowDefinitions="Auto,*" ColumnSpacing="16" RowSpacing="4">
               <TextBlock Text="On-device models" Classes="settings-title" />
-              <TextBlock Grid.Row="1" Text="Use Ollama models installed on this PC. Answers are labelled so you can check important facts. Turning this off cancels any on-device request."
+              <TextBlock Grid.Row="1" Text="Use Ollama models installed on this PC. These models can make mistakes, so check important facts. Turning this off cancels any on-device request."
                          Classes="settings-description" TextWrapping="Wrap" />
               <CheckBox Grid.Row="1" Grid.Column="1" Content="Allow on-device models" IsChecked="{Binding LocalModelsEnabled}" />
               <controls:SettingActionsButton Grid.Row="1" Grid.Column="2" SettingName="On-device models"

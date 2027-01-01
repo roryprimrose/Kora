@@ -330,6 +330,7 @@ public sealed partial class WindowsOllamaToolTransport : IModelToolTransport, IM
                 denied = ModelTurnOutcome.Denied;
                 throw new InvalidDataException("The SDK metadata exchange is no longer admitted.");
             }
+            using var timing = ModelDispatchTiming.Begin(ModelDispatchStage.OllamaMetadataRead, cancellationToken, time);
             var response = await client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
             try
             {
@@ -339,8 +340,10 @@ public sealed partial class WindowsOllamaToolTransport : IModelToolTransport, IM
                     denied = status;
                     throw new InvalidDataException("The physical SDK metadata response was not admitted by the host.");
                 }
-                return await ReadBoundedAsync(response.Content, outputLimit, cancellationToken,
+                var bytes = await ReadBoundedAsync(response.Content, outputLimit, cancellationToken,
                     RecordReleaseFailure).ConfigureAwait(false);
+                timing?.Complete();
+                return bytes;
             }
             finally { DisposeResource(response); }
         }

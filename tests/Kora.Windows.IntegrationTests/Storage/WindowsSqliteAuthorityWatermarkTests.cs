@@ -4,6 +4,8 @@ using System.Security.Principal;
 
 using AwesomeAssertions;
 
+using Kora.Core.Dependencies;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Providers;
 using Kora.Core.Storage;
@@ -15,9 +17,68 @@ namespace Kora.Windows.IntegrationTests.Storage;
 public sealed class WindowsSqliteAuthorityWatermarkTests
 {
     [WindowsFact]
+    public async Task Hosted_conversation_checks_never_scan_audit_history_for_original_control()
+    {
+        using var f = new InteractionStorageFixture();
+        var checkpoint = new InteractionTransactionCheckpoint();
+        f.Reopen(checkpoint);
+        await f.InitializeAsync();
+        await WindowsSqliteConversationTests.FinishInitial(f);
+        var request = InteractionStorageFixture.OriginalUserRequest(f.Request.SessionId);
+        using var root = HostActivity.BeginRoot(request, HostActivityLayer.Application, HostOperation.Request);
+        var turn = new ModelTurnProvenance(new(Guid.NewGuid()), request, ModelProviderSelection.CopilotCandidate);
+        await f.Store.RetainConversationMessageAsync(request, new(1), 1, "synthetic", static () => true, f.Token);
+        await f.Store.BeginConversationExecutionAsync(request, turn, 1, static () => true, f.Token);
+        var warm = await f.Store.ReadSessionTaskProfileAsync(request.SessionId, request.TaskId, f.Token);
+        warm.Task!.CurrentSource.Should().BeTrue();
+        var rows = f.Count("security_audit_events");
+        rows.Should().BeGreaterThan(0);
+        var visits = 0L;
+        var lookups = 0;
+        // Instrument only the source decision. The separately validated conversation body
+        // still has an exact digest binding; full integrity checks are not permission lookups.
+        const string counted = """
+            WITH security_audit_events AS NOT MATERIALIZED (
+                SELECT sequence,visit(envelope) AS envelope FROM main.security_audit_events)
+
+            """;
+        string Visit(string value) { visits++; return value; }
+        using (var connection = f.OpenRaw())
+        {
+            connection.CreateFunction<string, string>("visit", Visit);
+            using var probe = connection.CreateCommand();
+            probe.CommandText = counted + "SELECT count(envelope) FROM security_audit_events;";
+            probe.ExecuteScalar().Should().Be(rows);
+        }
+        visits.Should().Be(rows, "the probe must observe every retained envelope when history is read");
+        visits = 0;
+        checkpoint.DispatchRead = command =>
+        {
+            lookups++;
+            command.Connection!.CreateFunction<string, string>("visit", Visit);
+            command.CommandText = counted + command.CommandText;
+        };
+        var before = f.Store.AuthorityReceiptReads;
+        var validations = f.Store.AuthorityValidations;
+        for (var i = 0; i < 3; i++)
+        {
+            var observed = await f.Store.ReadSessionTaskProfileAsync(request.SessionId, request.TaskId, f.Token);
+            observed.Should().BeEquivalentTo(warm);
+        }
+        var last = await f.Store.ReadSessionTaskAsync(request.SessionId, request.TaskId, f.Token);
+        last.Task.Should().BeEquivalentTo(warm.Task);
+        (f.Store.AuthorityReceiptReads - before).Should().Be(4);
+        f.Store.AuthorityValidations.Should().Be(validations);
+        lookups.Should().Be(4, "each observation must check its current source");
+        visits.Should().Be(0, "historical actions cannot classify the current task");
+    }
+
+    [WindowsFact]
     public async Task Hosted_authority_rechecks_the_same_three_profiles_with_four_instead_of_seven_validated_opens()
     {
         using var f = new InteractionStorageFixture();
+        var checkpoint = new InteractionTransactionCheckpoint();
+        f.Reopen(checkpoint);
         await f.InitializeAsync();
         var request = f.Request;
         var session = request.SessionId;
@@ -31,7 +92,31 @@ public sealed class WindowsSqliteAuthorityWatermarkTests
         });
         var expected = await f.Store.ReadProviderProfile(session, f.Token);
         expected.Revision.Should().BeGreaterThan(original.Profile.Revision);
+        var ownerRereads = 0;
+        var profileReads = 0;
+        var publicationReads = 0;
+        var evidenceReads = 0;
+        SQLitePCL.strdelegate_authorizer observe = (_, operation, table, column, _, _) =>
+        {
+            if (operation != SQLitePCL.raw.SQLITE_READ) { return SQLitePCL.raw.SQLITE_OK; }
+            if (string.Equals(table, "security_audit_events", StringComparison.Ordinal)) { evidenceReads++; }
+            if (string.Equals(table, "session_provider_state", StringComparison.Ordinal)
+                && string.Equals(column, "phase", StringComparison.Ordinal)) { publicationReads++; }
+            if (string.Equals(column, "generation", StringComparison.Ordinal))
+            {
+                if (string.Equals(table, "work_sessions", StringComparison.Ordinal)) { ownerRereads++; }
+                if (string.Equals(table, "session_provider_profile", StringComparison.Ordinal)) { profileReads++; }
+            }
+            return SQLitePCL.raw.SQLITE_OK;
+        };
+        checkpoint.DispatchRead = command =>
+            SQLitePCL.raw.sqlite3_set_authorizer(command.Connection!.Handle, observe, null).Should().Be(SQLitePCL.raw.SQLITE_OK);
         var current = await reader.ReadSessionTaskProfileAsync(session, request.TaskId, f.Token);
+        checkpoint.DispatchRead = null;
+        profileReads.Should().Be(1);
+        publicationReads.Should().Be(1, "the current profile's publication state is part of this snapshot");
+        evidenceReads.Should().Be(0, "neither source classification nor a profile hold comes from audit history");
+        ownerRereads.Should().Be(0, "the task and profile share the session row in this transaction");
         current.Session.Should().Be(original.Session);
         current.Task.Should().BeEquivalentTo(original.Task);
         current.Profile.Should().BeEquivalentTo(expected);

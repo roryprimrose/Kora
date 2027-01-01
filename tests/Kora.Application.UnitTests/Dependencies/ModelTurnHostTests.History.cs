@@ -15,6 +15,30 @@ namespace Kora.Application.UnitTests.Dependencies;
 
 public sealed partial class ModelTurnHostTests
 {
+    [Fact]
+    public async Task History_source_batches_are_bounded_and_recheck_admission_before_reading_the_next_body()
+    {
+        using var f = new Fixture();
+        ISessionConversationStore store = f;
+        var first = Earlier(f);
+        var second = Earlier(f, 2);
+        var target = new SessionWorkspaceEntry(f.Session, null);
+        var empty = () => store.MatchesConversationSourcesAsync(target, [], static () => { }, Token).AsTask();
+        var excess = () => store.MatchesConversationSourcesAsync(target,
+            [.. Enumerable.Repeat(first, ModelContextEnvelope.MaximumEvidenceItems + 2)], static () => { }, Token).AsTask();
+        await empty.Should().ThrowAsync<InvalidDataException>();
+        await excess.Should().ThrowAsync<InvalidDataException>();
+        f.HistoryReads.Should().Be(0);
+        var admitted = true;
+        f.BeforeHistoryRead = () => admitted = false;
+        var changed = () => store.MatchesConversationSourcesAsync(target, [first, second], () =>
+        {
+            if (!admitted) { throw new InvalidOperationException("Source admission changed."); }
+        }, Token).AsTask();
+        await changed.Should().ThrowAsync<InvalidOperationException>().WithMessage("Source admission changed.");
+        f.HistoryReads.Should().Be(1);
+    }
+
     private static ConversationMessage Earlier(Fixture f, long sequence = 1)
     {
         var request = new HostRequest(new(Guid.NewGuid()), f.Session.SessionId, new(Guid.NewGuid()), RequestOrigin.LocalUi);

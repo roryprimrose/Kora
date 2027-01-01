@@ -31,6 +31,7 @@ internal sealed partial class SessionInteractionView : UserControl
     private NativeViewLifetime? auditPresentation;
     private CancellationTokenSource? switcherRead;
     private Func<bool>? switcherSource;
+    private CancellationTokenSource? attachmentRead;
     private Func<bool>? attachmentSource;
     private readonly ConversationViewport conversationReader;
     private Guid? selectedSession;
@@ -146,8 +147,8 @@ internal sealed partial class SessionInteractionView : UserControl
         ReadSessionLogs.Click += async (_, _) => await Run(model => model.ReadEvidenceDetailsAsync(EvidenceSource.Log));
         ReadSessionAudit.Click += async (_, _) => await Run(model => model.ReadEvidenceDetailsAsync(EvidenceSource.AuthorityAudit));
         NativeSessionGesture.Bind(CheckWork, CaptureWorkCheck);
-        AttachmentMenu.Opened += (_, _) => OpenAttachmentMenu();
-        AttachmentMenu.Closed += (_, _) => attachmentSource = null;
+        AttachmentMenu.Opened += async (_, _) => await (Operation = OpenAttachmentMenuAsync());
+        AttachmentMenu.Closed += (_, _) => RetireAttachmentMenu();
         NativeSessionGesture.Bind(AttachFile, () => CaptureAttachmentAction(AttachFile, model => model.OpenAttachment(attach: true)));
         NativeSessionGesture.Bind(InspectAttachment, () => CaptureAttachmentAction(InspectAttachment, model => model.OpenAttachment(attach: false)));
         NativeSessionGesture.Bind(AnswerAttachment, () => CaptureAttachmentAction(AnswerAttachment, model => model.OpenAttachmentAnswerAsync()));
@@ -742,19 +743,59 @@ internal sealed partial class SessionInteractionView : UserControl
 
     }
 
-    private void OpenAttachmentMenu()
+    private void RetireAttachmentMenu()
     {
+        attachmentSource = null;
+        attachmentRead?.Cancel();
+        attachmentRead = null;
+        AttachFile.IsVisible = AnswerAttachment.IsVisible = InspectAttachment.IsVisible = false;
+        AttachmentSeparator.IsVisible = AttachmentMenuStatus.IsVisible = false;
+        AttachmentMenuStatus.Text = null;
+    }
+
+    private async Task OpenAttachmentMenuAsync()
+    {
+        RetireAttachmentMenu();
         auditPresentation?.Refresh();
         var presentation = auditPresentation?.Capture();
         var model = observedModel;
         var selection = model?.CaptureCompactSessionSource();
         var revision = ConversationPresentationRevision;
-        attachmentSource = () => ReferenceEquals(model, observedModel) && presentation?.Invoke() == true
+        bool Current() => ReferenceEquals(model, observedModel) && presentation?.Invoke() == true
             && selection?.Invoke() == true && revision == ConversationPresentationRevision;
-        if (!attachmentSource()) { AttachmentMenu.IsOpen = false; return; }
-        if (AttachFile.IsEnabled) { AttachFile.Focus(); }
-        else if (InspectAttachment.IsEnabled) { InspectAttachment.Focus(); }
-        else { BrowseAttachments.Focus(); }
+        if (model is null || !Current()) { AttachmentMenu.IsOpen = false; return; }
+        attachmentSource = Current;
+        AttachFile.IsVisible = model.CanAttachFile && model.CanControlSessionRows;
+        AttachmentSeparator.IsVisible = AttachFile.IsVisible && BrowseAttachments.IsVisible;
+        if (AttachFile.IsVisible && AttachFile.IsEnabled) { AttachFile.Focus(); }
+        if (model.CanInspectAttachment)
+        {
+            using var cancellation = new CancellationTokenSource();
+            attachmentRead = cancellation;
+            AttachmentMenuStatus.Text = "Checking this conversation for an attachment...";
+            AttachmentMenuStatus.IsVisible = true;
+            AttachmentCopyStatus? status;
+            try { status = await model.ReadAttachmentMenuAsync(Current, cancellation.Token); }
+            finally { if (ReferenceEquals(attachmentRead, cancellation)) { attachmentRead = null; } }
+            if (cancellation.IsCancellationRequested) { return; }
+            if (!Current()) { AttachmentMenu.IsOpen = false; return; }
+            AnswerAttachment.IsVisible = status == AttachmentCopyStatus.Confirmed && model.CanCompose;
+            InspectAttachment.IsVisible = status is AttachmentCopyStatus.Confirmed or AttachmentCopyStatus.Held;
+            AttachmentSeparator.IsVisible = (AttachFile.IsVisible || InspectAttachment.IsVisible) && BrowseAttachments.IsVisible;
+            AttachmentMenuStatus.Text = status is null
+                ? "Kora couldn't check this conversation for an attachment. Reopen Attachments to check again."
+                : !AttachFile.IsVisible && !InspectAttachment.IsVisible && !BrowseAttachments.IsVisible
+                    ? "No file is attached to this conversation." : null;
+            AttachmentMenuStatus.IsVisible = AttachmentMenuStatus.Text is not null;
+        }
+        else if (!BrowseAttachments.IsVisible)
+        {
+            AttachmentMenuStatus.Text = "Select an active conversation in Sessions to attach a file.";
+            AttachmentMenuStatus.IsVisible = true;
+        }
+        if (AttachFile.IsVisible || BrowseAttachments.IsFocused) { return; }
+        if (InspectAttachment.IsVisible && InspectAttachment.IsEnabled) { InspectAttachment.Focus(); }
+        else if (BrowseAttachments.IsVisible && BrowseAttachments.IsEnabled) { BrowseAttachments.Focus(); }
     }
 
     private Func<Task> CaptureAttachmentAction(Button button, Func<SessionsViewModel, Task> action)
@@ -762,7 +803,7 @@ internal sealed partial class SessionInteractionView : UserControl
         var source = attachmentSource;
         return () =>
         {
-            if (source is null || source != attachmentSource || !AttachmentMenu.IsOpen || !button.IsEffectivelyEnabled)
+            if (source is null || source != attachmentSource || !AttachmentMenu.IsOpen || !button.IsVisible || !button.IsEffectivelyEnabled)
             { return Task.CompletedTask; }
             AttachmentMenu.IsOpen = false;
             if (source()) { return Run(action); }
@@ -977,7 +1018,6 @@ internal sealed partial class SessionInteractionView : UserControl
         Justification = "Avalonia event requires void; the model operation reports its own failures.")]
     private async void OnModelMenuOpened(object? sender, EventArgs args)
     {
-        CloseProfileChoice();
         ChatModelSearchBox.Focus();
         await Run(model => model.OpenChatModelsAsync());
     }
@@ -1040,18 +1080,6 @@ internal sealed partial class SessionInteractionView : UserControl
     }
 
     private void OnChatDetailBack(object? sender, RoutedEventArgs args) => (DataContext as SessionsViewModel)?.CloseChatModelDetail();
-
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
-        Justification = "Avalonia routed Click requires void; the model operation reports its own failures.")]
-    private async void OnChatModelAppDefaults(object? sender, RoutedEventArgs args)
-    {
-        await Run(model => model.UseAppDefaultsForChatAsync());
-        CloseModelMenuAfterApply();
-    }
-
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100",
-        Justification = "Avalonia routed Click requires void; the model operation reports its own failures.")]
-    private async void OnChatModelRefresh(object? sender, RoutedEventArgs args) => await Run(model => model.RefreshChatModelsAsync());
 
     // A refused or incomplete pick keeps the popup open with its reason or detail view.
     private void CloseModelMenuAfterApply()

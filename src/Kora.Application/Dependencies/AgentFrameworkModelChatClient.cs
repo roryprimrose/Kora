@@ -94,15 +94,17 @@ internal sealed class AgentFrameworkModelChatClient : IChatClient
         if (++round > MaximumRounds || inputBytes >= inputLimit || outputBytes >= outputLimit)
         { throw Stop(ModelTurnOutcome.Denied, ModelTurnReason.ToolLoopBudgetExceeded); }
         ModelToolRequest request;
+        int requestBytes;
         try
         {
-            request = ModelToolProtocol.CreateRequest(provenance, profile, context, history, round,
+            var prepared = ModelToolProtocol.CreateSerializedRequest(provenance, profile, context, history, round,
                 new(Math.Min(inputLimit - inputBytes, requestInputLimit), outputLimit - outputBytes), clarificationAllowed: ask is not null,
                 chatMessages: transcript);
+            request = prepared.Request;
+            requestBytes = prepared.Wire.Length;
         }
         catch (InvalidDataException)
         { throw Stop(ModelTurnOutcome.Denied, ModelTurnReason.ToolLoopBudgetExceeded); }
-        var requestBytes = ModelToolProtocol.SerializeRequest(request).Length;
         beginRound();
         ModelToolTransportReply reply;
         try

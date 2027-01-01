@@ -7,5 +7,6 @@ namespace Kora.Application.Scripts;
 public sealed record ScriptRunRequest(HostRequest Request, ScriptIdentity Identity, ScriptRunDefinition Script,
     ScriptPermissionPresenter Present, Func<bool> Admitted)
 {
-    internal Action? ExecutionAdmitted { get; init; }
+    /// <summary>Runs after an allowed review and before the script starts; a fault or cancellation stops the run.</summary>
+    internal Func<CancellationToken, ValueTask>? ExecutionAdmitted { get; init; }
 }

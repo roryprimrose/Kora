@@ -11,14 +11,8 @@ public sealed partial class WindowsSqliteHostInteractionStore : IManualCallContr
 {
     public ValueTask<WorkSessionAuthorization> CreateManualCallControlSessionAsync(
         HostRequest request, Func<bool> admitted, CancellationToken cancellationToken) =>
-        RunHostMutationAsync(request, "session.create.manual-call-control", (connection, transaction, intent, audit) =>
-        {
-            if (ReadSession(connection, request.SessionId) is not null || !admitted())
-            {
-                throw new InvalidOperationException("Manual call session admission changed or identity already exists.");
-            }
-            return WriteNamedHostSession(connection, transaction, intent, audit, request.SessionId, "Call control");
-        }, cancellationToken, admitted, requireIdle: false);
+        CreateHostControlSessionAsync(request, ManualCallControlArea, admitted,
+            "Manual call session admission changed or identity already exists.", cancellationToken);
 
     public ValueTask<CallMutationOutcome> ApplyManualCallAsync(HostRequest request, HostRevision generation,
         bool active, Func<bool> admitted, Func<Task<CallMutationOutcome>> transition, CancellationToken cancellationToken)

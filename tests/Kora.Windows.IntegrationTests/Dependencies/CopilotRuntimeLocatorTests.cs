@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using Kora.Windows.Dependencies;
 using Kora.Windows.IntegrationTests.Storage;
 using Kora.Windows.Skills.RuntimeSetup;
+using Kora.Windows.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kora.Windows.IntegrationTests.Dependencies;
@@ -87,6 +88,75 @@ public sealed class CopilotRuntimeLocatorTests
         renewed.Should().NotBeNull().And.NotBeSameAs(approval);
         locator.Dispose();
         (await locator.ResolveAsync(Token)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Each_resolution_checks_one_fresh_path_and_held_identity_pair_and_rechecks_expiry_after_IO()
+    {
+        using var paths = new OwnedStorageFixture();
+        var executable = await Executable(paths);
+        var clock = new CopilotAccountBrokerTests.FixedTime();
+        var reads = 0;
+        var discoveries = 0;
+        var expireDuringRead = false;
+        using var locator = new CopilotRuntimeLocator(paths, clock, NullLogger<CopilotRuntimeLocator>.Instance,
+            () => [executable], _ => discoveries++, _ => "1.0.129", handle =>
+            {
+                reads++;
+                if (expireDuringRead) { clock.Now = DateTimeOffset.UnixEpoch.AddDays(1); }
+                return WindowsFileIdentity.Read(handle);
+            });
+        var approval = await locator.ResolveAsync(Token);
+        approval.Should().NotBeNull();
+        (await locator.ResolveAsync(Token)).Should().BeSameAs(approval);
+        reads.Should().Be(2);
+        (await locator.ResolveAsync(Token)).Should().BeSameAs(approval);
+        reads.Should().Be(4);
+        discoveries.Should().Be(1);
+
+        expireDuringRead = true;
+        var renewed = await locator.ResolveAsync(Token);
+        renewed.Should().NotBeNull().And.NotBeSameAs(approval);
+        renewed!.ExpiresAt.Should().BeAfter(clock.Now);
+        discoveries.Should().Be(2);
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("changed")]
+    [InlineData("untrusted")]
+    public async Task Lost_runtime_identity_retires_the_old_approval_before_rediscovery(string fault)
+    {
+        using var paths = new OwnedStorageFixture();
+        var executable = await Executable(paths);
+        var scans = 0;
+        var verifications = 0;
+        var reads = 0;
+        using var locator = new CopilotRuntimeLocator(paths, TimeProvider.System, NullLogger<CopilotRuntimeLocator>.Instance,
+            () => ++scans > 1 && fault is "missing" ? [] : [executable],
+            _ =>
+            {
+                if (++verifications > 1 && fault is "untrusted") { throw new InvalidDataException("Synthetic publisher change."); }
+            }, _ => "1.0.129", handle =>
+            {
+                if (fault is "missing") { throw new FileNotFoundException(); }
+                return ++reads == 1 ? "replacement" : WindowsFileIdentity.Read(handle);
+            });
+        var approval = await locator.ResolveAsync(Token);
+        approval.Should().NotBeNull();
+        var resolved = await locator.ResolveAsync(Token);
+        scans.Should().Be(2);
+        verifications.Should().Be(fault is "missing" ? 1 : 2);
+        if (fault is "changed")
+        {
+            resolved.Should().NotBeNull().And.NotBeSameAs(approval);
+            resolved!.WorkingDirectory.Should().NotBe(approval!.WorkingDirectory);
+        }
+        else
+        {
+            resolved.Should().BeNull();
+            await File.WriteAllTextAsync(executable, "released-after-refusal", Token);
+        }
     }
 
     [Fact]

@@ -13,6 +13,7 @@ internal sealed partial class SessionsViewModel
 
     private Func<ListReloadTrigger, Task>? automaticChatSelection;
     private Task automaticChatSelectionOperation = Task.CompletedTask;
+    private bool automaticChatCreationSuppressed;
 
     /// <summary>Binds the presenting chat workbench, which keeps a chat selected while its list has one.</summary>
     internal void BindAutomaticChatSelection(Func<ListReloadTrigger, Task> select) => automaticChatSelection = select;
@@ -25,7 +26,7 @@ internal sealed partial class SessionsViewModel
 
     private Task SelectChatWhenClearedAsync(ListReloadTrigger? trigger = null)
     {
-        if (closed || contentSearchUsed || listSearchMode || selected is not null || retentionSubject is not null
+        if (closed || stopAndDeleteBusy || contentSearchUsed || listSearchMode || selected is not null || retentionSubject is not null
             || automaticChatSelection is not { } select) { return Task.CompletedTask; }
         var selection = select(trigger ?? ListReloadTrigger.Native);
         TrackAutomaticChatSelection(selection);
@@ -63,11 +64,19 @@ internal sealed partial class SessionsViewModel
         if (closed || selected is not null || !HasSessionListPage) { return; }
         // Creation is bounded: once the loaded page holds an Active chat, no further chat is created.
         var browsingDone = anyLifecycle && EffectiveSessionFilter == SessionListFilter.Done;
-        if (!browsingDone && !listSearchMode && access.CanControl && sessions is { } page
+        if (!automaticChatCreationSuppressed && !browsingDone && !listSearchMode && access.CanControl && sessions is { } page
             && !page.Records.Any(entry => entry.Authority.IsActive))
         {
-            await NewChatAsync(trigger);
-            return;
+            SessionWorkspaceEntry? created = null;
+            await RunAsync(async () =>
+            {
+                if (!await ProtectComposerAsync()) { return; }
+                if (!automaticChatCreationSuppressed && selected is null
+                    && !await service.HasListedActiveChatAsync(lifetime.Token)
+                    && !automaticChatCreationSuppressed && selected is null)
+                { created = await CreateNewChatAsync(trigger, () => !automaticChatCreationSuppressed, lifetime.Token, onlyIfNoActive: true); }
+            }, origin: trigger.Origin, activityLinks: trigger.Links, creatingChat: true);
+            if (created is not null || status.Length != 0) { return; }
         }
         SessionWorkspaceEntry? recent = null;
         await RunAsync(async () =>

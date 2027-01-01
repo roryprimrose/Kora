@@ -6,6 +6,7 @@ using Kora.Core.Providers;
 using Kora.Core.Tools;
 using Microsoft.Copilot;
 using Microsoft.Extensions.AI;
+using ValidationFailure = Kora.Windows.Dependencies.CopilotToolTransport.ValidationFailure;
 
 namespace Kora.Windows.Dependencies;
 
@@ -106,6 +107,7 @@ public sealed partial class CopilotSdkTurnRuntime
         private bool closed;
         private bool invalid;
         private bool asked;
+        private int validationFailureReported;
         internal RpcOperation Operation { get; private set; }
 
         internal ToolTurn(CopilotSdkTurnRuntime owner, ModelTurnProvenance provenance,
@@ -151,6 +153,7 @@ public sealed partial class CopilotSdkTurnRuntime
                 token => owner.accounts.RenewAsync(account, token), owner.time,
                 exception => LeaseRenewalFailed(owner.logger, exception.GetType().Name), lifetime.Token);
             files = new(account.WorkingDirectory);
+            using var sdkStartup = ModelDispatchTiming.Begin(ModelDispatchStage.CopilotSdkStartupInclusive, lifetime.Token, owner.time);
             client = owner.createClient(new()
             {
                 Mode = CopilotClientMode.Empty,
@@ -200,6 +203,7 @@ public sealed partial class CopilotSdkTurnRuntime
                 || !await ContextConfirmedAsync(session, profile, contextOption, lifetime.Token).ConfigureAwait(false))
             { return false; }
             await handler.FinishStartupAsync().ConfigureAwait(false);
+            sdkStartup?.Complete();
             return await CurrentAsync(lifetime.Token).ConfigureAwait(false);
         }
 
@@ -220,9 +224,10 @@ public sealed partial class CopilotSdkTurnRuntime
             using var activity = continuation();
             try
             {
-                ModelToolProtocol.CreateRequest(next.Provenance, next.Profile, next.Context, next.Messages,
-                    next.Round, next.Budget, next.ClarificationAllowed, next.ChatMessages);
-                if (!ReferenceEquals(next.Provenance, provenance) || next.Profile != profile
+                var (validated, requestWire) = ModelToolProtocol.CreateSerializedRequest(next.Provenance, next.Profile,
+                    next.Context, next.Messages, next.Round, next.Budget, next.ClarificationAllowed, next.ChatMessages);
+                if (!ReferenceEquals(validated.Context, next.Context)
+                    || !ReferenceEquals(next.Provenance, provenance) || next.Profile != profile
                     || !next.Context.Wire.AsSpan().SequenceEqual(context.Wire.AsSpan())
                     || next.Messages.Length < history.Length
                     || request is not null && next.ClarificationAllowed != request.ClarificationAllowed
@@ -234,12 +239,14 @@ public sealed partial class CopilotSdkTurnRuntime
                         ModelToolProtocol.SerializeMessage(next.Messages[index]))).Any()
                     || !await CurrentAsync(lifetime.Token).ConfigureAwait(false))
                 { return Fail(ModelTurnOutcome.Denied); }
+                var canonicalBytes = requestWire.Length;
                 lock (gate)
                 {
                     if (invalid || next.Round != (request?.Round ?? 0) + 1) { return Fail(ModelTurnOutcome.Denied); }
                     var previous = proposal;
-                    request = next;
-                    inputCharge = outputCharge = 0;
+                    request = validated;
+                    inputCharge = canonicalBytes;
+                    outputCharge = 0;
                     sent = false;
                     proposal = null;
                     ready = NewReply();
@@ -276,8 +283,12 @@ public sealed partial class CopilotSdkTurnRuntime
                     }
                     else if (send is not null || !next.Messages.IsEmpty) { return Fail(ModelTurnOutcome.Denied); }
                 }
-                send ??= session!.SendAsync(Encoding.UTF8.GetString(ModelToolProtocol.SerializeRequest(next)),
-                    Timeout.InfiniteTimeSpan, lifetime.Token);
+                if (send is null)
+                {
+                    var prompt = Encoding.UTF8.GetString(requestWire);
+                    handler.MarkSdkSend(owner.time);
+                    send = session!.SendAsync(prompt, Timeout.InfiniteTimeSpan, lifetime.Token);
+                }
                 var messageTask = ready.Task;
                 await Task.WhenAny(messageTask, send).WaitAsync(lifetime.Token).ConfigureAwait(false);
                 if (send.IsCompleted)
@@ -299,7 +310,7 @@ public sealed partial class CopilotSdkTurnRuntime
                 if (!await CurrentAsync(lifetime.Token).ConfigureAwait(false) || invalid || handler.Denied || !sent)
                 { return Fail(ModelTurnOutcome.DeniedEgress); }
                 if (wire.Length > next.Budget.OutputUtf8Bytes || outputCharge > next.Budget.OutputUtf8Bytes
-                    || inputCharge < ModelToolProtocol.SerializeRequest(next).Length || outputCharge < wire.Length)
+                    || inputCharge < canonicalBytes || outputCharge < wire.Length)
                 { return Fail(ModelTurnOutcome.Denied); }
                 history = [.. next.Messages.Select(ModelToolProtocol.SerializeMessage), wire];
                 totalInput += inputCharge;
@@ -344,24 +355,40 @@ public sealed partial class CopilotSdkTurnRuntime
             return new(outcome, provenance);
         }
 
-        private async ValueTask<bool> AdmitAsync(CopilotTransmission transmission, CancellationToken token)
+        private async ValueTask<bool> AdmitAsync(CopilotTransmission transmission, ModelDispatchTiming.CopilotHandlerEntry? entry,
+            CancellationToken token)
         {
             using var lease = drain.Enter();
             using var activity = continuation();
+            bool duplicate;
             lock (gate)
             {
-                if (request is null || sent || invalid || proposal is not null
-                    || !CopilotToolTransport.ResultsMatch(transmission, request))
-                { invalid = true; return false; }
-                var textBytes = transmission.Body.Length - ModelToolImages.Collect(request.Messages)
-                    .Sum(image => ModelToolImages.Base64Length(image.Png.Length));
-                inputCharge = Math.Max(textBytes, ModelToolProtocol.SerializeRequest(request).Length);
-                if (inputCharge > request.Budget.InputUtf8Bytes) { invalid = true; return false; }
-                sent = true;
+                duplicate = sent;
+                if (duplicate) { invalid = true; }
+                else
+                {
+                    if (request is null || invalid || proposal is not null
+                        || !CopilotToolTransport.ResultsMatch(transmission, request))
+                    { invalid = true; return false; }
+                    var textBytes = transmission.Body.Length - ModelToolImages.Collect(request.Messages)
+                        .Sum(image => ModelToolImages.Base64Length(image.Png.Length));
+                    inputCharge = Math.Max(textBytes, inputCharge);
+                    if (inputCharge > request.Budget.InputUtf8Bytes) { invalid = true; return false; }
+                    sent = true;
+                }
             }
-            var accepted = await CurrentAsync(token).ConfigureAwait(false)
-                && await admit(transmission, token).ConfigureAwait(false)
-                && await CurrentAsync(token).ConfigureAwait(false);
+            if (duplicate)
+            {
+                DuplicateSubmissionBlocked(owner.logger);
+                return false;
+            }
+            var accepted = await CurrentAsync(token).ConfigureAwait(false);
+            if (accepted)
+            {
+                if (!token.IsCancellationRequested) { entry?.RecordToReview(); }
+                accepted = await admit(transmission, token).ConfigureAwait(false)
+                    && await CurrentAsync(token).ConfigureAwait(false);
+            }
             activity.Complete(accepted ? HostOperationOutcome.Completed : HostOperationOutcome.Failed);
             return accepted;
         }
@@ -410,8 +437,30 @@ public sealed partial class CopilotSdkTurnRuntime
         private async Task ObserveAsync(Uri uri, HttpResponseMessage response, CancellationToken token)
         {
             using var lease = drain.Enter();
-            var bytes = await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
-            token.ThrowIfCancellationRequested();
+            var failure = ValidationFailure.Read;
+            try
+            {
+                var bytes = await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                ValidateResponse(bytes, uri, response, ref failure);
+            }
+            catch (Exception exception) when (exception is InvalidDataException or OperationCanceledException
+                or HttpRequestException or IOException or JsonException or FormatException)
+            {
+                if (Interlocked.Exchange(ref validationFailureReported, 1) == 0)
+                {
+                    using var activity = continuation();
+                    var cancelled = exception is OperationCanceledException;
+                    ValidationFailed(owner.logger, cancelled ? ValidationFailure.Cancelled : failure);
+                    activity.Complete(cancelled ? HostOperationOutcome.Cancelled : HostOperationOutcome.Failed);
+                }
+                throw;
+            }
+        }
+
+        private void ValidateResponse(byte[] bytes, Uri uri, HttpResponseMessage response, ref ValidationFailure failure)
+        {
+            failure = ValidationFailure.ExchangeState;
             ModelToolRequest active;
             lock (gate)
             {
@@ -420,24 +469,38 @@ public sealed partial class CopilotSdkTurnRuntime
                 { throw new InvalidDataException("Copilot response exceeds the current exchange."); }
             }
             var (parsed, nativeBytes) = CopilotToolTransport.Parse(bytes, uri.AbsolutePath,
-                response.Content.Headers.ContentType?.MediaType, active);
+                response.Content.Headers.ContentType?.MediaType, active, ref failure);
             var charge = Math.Max(nativeBytes, ModelToolProtocol.SerializeMessage(parsed).Length);
             if (charge > active.Budget.OutputUtf8Bytes)
-            { throw new InvalidDataException("Copilot response exceeds the current exchange."); }
+            {
+                failure = ValidationFailure.CanonicalOutputLimit;
+                throw new InvalidDataException("Copilot response exceeds the current exchange.");
+            }
             if (parsed is ModelClarificationQuestion)
             {
-                if (asked) { throw new InvalidDataException("Copilot repeated its clarification."); }
+                if (asked)
+                {
+                    failure = ValidationFailure.RepeatedQuestion;
+                    throw new InvalidDataException("Copilot repeated its clarification.");
+                }
                 asked = true;
             }
             if (parsed is ModelAssistantToolCalls batch
                 && batch.Calls.Length > (context.Constraints?.MaximumCalls ?? ModelToolProtocol.MaximumCalls)
                     - callIds.Count + (asked ? 1 : 0))
-            { throw new InvalidDataException("Copilot exceeded the cumulative call limit."); }
+            {
+                failure = ValidationFailure.CallLimit;
+                throw new InvalidDataException("Copilot exceeded the cumulative call limit.");
+            }
             var ids = parsed is ModelAssistantToolCalls calls ? calls.Calls.Select(call => call.CallId)
                 : parsed is ModelClarificationQuestion question ? [question.CallId!] : Array.Empty<string>();
             foreach (var id in ids)
             {
-                if (!callIds.Add(id)) { throw new InvalidDataException("Copilot repeated a tool call ID."); }
+                if (!callIds.Add(id))
+                {
+                    failure = ValidationFailure.RepeatedCallId;
+                    throw new InvalidDataException("Copilot repeated a tool call ID.");
+                }
             }
             lock (gate)
             {

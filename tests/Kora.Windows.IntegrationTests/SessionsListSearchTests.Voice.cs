@@ -485,6 +485,10 @@ public sealed class SessionsListSearchTests
             CancellationToken token) => store.CreateNamedSessionAsync(request, name, admitted, token);
         public ValueTask<NewChatReceipt> CreateAutomaticSessionAsync(HostRequest request, Func<bool> admitted,
             CancellationToken token) => store.CreateAutomaticSessionAsync(request, admitted, token);
+        public ValueTask<NewChatReceipt?> CreateAutomaticSessionIfNoActiveAsync(HostRequest request, Func<bool> admitted,
+            CancellationToken token) => store.CreateAutomaticSessionIfNoActiveAsync(request, admitted, token);
+        public ValueTask<bool> HasListedActiveConversationAsync(CancellationToken token) =>
+            store.HasListedActiveConversationAsync(token);
         public ValueTask<SessionWorkspaceEntry> RenameSessionAsync(HostRequest request, HostRevision generation, long metadataRevision,
             SessionName name, Func<bool> admitted, CancellationToken token) => throw new NotSupportedException();
         public ValueTask<SessionPage<HostQuestionRecord>> ReadQuestionPageAsync(HostId<SessionIdentity> session, Guid? after,

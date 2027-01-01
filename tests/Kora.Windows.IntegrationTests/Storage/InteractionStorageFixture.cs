@@ -273,10 +273,39 @@ internal sealed class InteractionStorageFixture : IDisposable
 
     internal void RestoreVersion27Schema()
     {
+        RestoreVersion28Schema();
         if (Count("conversation_presentation") != 0 || Count("automations") != 0 || Count("session_visible_output") != 0)
         { throw new InvalidOperationException("A legacy fixture must not discard message presentation or schedules."); }
         Mutate("DROP TABLE session_visible_output; DROP TABLE conversation_presentation; DROP TABLE automations; PRAGMA user_version=27;");
     }
+
+    internal void RestoreVersion28Schema()
+    {
+        RestoreVersion29Schema();
+        if (Count("task_original_control") != 0 || Count("host_control_sessions") != 0)
+        { throw new InvalidOperationException("A legacy fixture must not discard original or reusable control authority."); }
+        Mutate("""
+            DROP TABLE task_original_control;
+            DROP TABLE host_control_sessions;
+            DROP TABLE session_metadata_source;
+            DROP TABLE session_provider_state;
+            PRAGMA user_version=28;
+            """);
+    }
+
+    internal void RestoreVersion29Schema()
+    {
+        RestoreVersion30Schema();
+        if (Count("conversation_recovery_state") != 0)
+        { throw new InvalidOperationException("A legacy fixture must not discard an active recovery binding."); }
+        Mutate("DROP TABLE conversation_recovery_state; PRAGMA user_version=29;");
+    }
+
+    /// <summary>
+    /// Returns to the version 30 shape. Version 30 had no typed publication state: each slot is represented only by its
+    /// exact body and its own writer task, which the upgrade classifies again without reading audit outcomes.
+    /// </summary>
+    internal void RestoreVersion30Schema() => Mutate("DROP TABLE session_file_state; PRAGMA user_version=30;");
 
     internal void DropEmptyKoraEntrySchemaForLegacy()
     {

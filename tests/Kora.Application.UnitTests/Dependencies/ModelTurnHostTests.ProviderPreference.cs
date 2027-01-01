@@ -9,6 +9,59 @@ namespace Kora.Application.UnitTests.Dependencies;
 
 public sealed partial class ModelTurnHostTests
 {
+    [Theory]
+    [InlineData("session")]
+    [InlineData("control")]
+    [InlineData("policy")]
+    public async Task Initial_policy_observes_current_authority_after_the_session_task_snapshot(string change)
+    {
+        using var f = new Fixture();
+        using var root = f.Root();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.BeforeRead = () => release.Task;
+        var pending = f.PolicyHost.InitializePolicyAsync(Token);
+        f.BeforeRead = null;
+        var replacement = Policy(f, ModelProviderMode.HostedPreferred);
+        try
+        {
+            pending.IsCompleted.Should().BeFalse();
+            f.SessionTaskReads.Should().Be(1);
+            if (change is "session") { f.Session = f.Session with { Generation = new(2) }; }
+            if (change is "control") { f.ControlRevision++; }
+            if (change is "policy")
+            { (await f.PolicyHost.SetPolicyAsync(replacement, Token)).Outcome.Should().Be(ModelTurnOutcome.Succeeded); }
+        }
+        finally { release.SetResult(); }
+
+        var initialized = await pending;
+        if (change is "policy") { initialized.Policy.Should().BeSameAs(replacement); }
+        else
+        {
+            initialized.Policy.Should().BeNull();
+            initialized.Result.Reason.Should().Be(ModelTurnReason.HostAdmissionClosed);
+        }
+        f.Adapter.Calls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Hosted_admission_does_not_reuse_the_initial_policy_snapshot_after_its_audit()
+    {
+        using var f = new Fixture();
+        using var root = f.Root();
+        var runtime = new HostedRuntime();
+        var reviews = new HostedTransmissionReviewService(f, f.Time);
+        var host = f.CopilotProfiles(runtime, reviews);
+        f.OnAudit = entry =>
+        {
+            if (entry.ActionId is "model.policy" && entry.Outcome == SecurityAuditOutcome.Succeeded)
+            { f.Session = f.Session with { IsActive = false }; }
+        };
+        var result = await host.AdmitCopilotAsync(reviews.PrepareTurn(f.Context(), Profile(Kora.Core.Providers.ProviderService.Copilot)), Token);
+        result.Turn.Should().BeNull();
+        result.Result.Reason.Should().Be(ModelTurnReason.SessionNotAdmitted);
+        runtime.Transmissions.Should().Be(0);
+    }
+
     [Fact]
     public async Task SubsequentSessionSeedsLatestDeviceModeWithoutChangingPriorSession()
     {

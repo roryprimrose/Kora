@@ -7,6 +7,7 @@ using Kora.Application.Hosting;
 using Kora.Core.Authorization;
 using Kora.Core.Conversation;
 using Kora.Core.Dependencies;
+using Kora.Core.Diagnostics;
 using Kora.Core.Hosting;
 using Kora.Core.Storage;
 using Kora.Application.Voice;
@@ -38,6 +39,48 @@ public sealed partial class NewRequestComposerTests : IDisposable
         await FluentActions.Awaiting(Create).Should().ThrowAsync<IOException>();
         f.Records.Values.Should().HaveCount(2).And.OnlyContain(record => record.State == HostTaskState.IntentRecorded);
         f.ModelAdmissions.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task AutomaticChatIsCreatedOnlyWhenNoActiveChatIsListedAndRefusalIsRecordedAsDenied()
+    {
+        using var f = new Fixture { ListedActive = true };
+        var token = TestContext.Current.CancellationToken;
+        async Task<bool> Listed()
+        {
+            using var root = HostActivity.BeginRoot(HostRequest.Create(RequestOrigin.LocalUi),
+                HostActivityLayer.Application, HostOperation.Request);
+            return await f.Workspace.HasListedActiveChatAsync(token);
+        }
+
+        (await Listed()).Should().BeTrue();
+        (await f.Workspace.CreateAutomaticChatIfNoActiveAsync(RequestOrigin.LocalUi, static () => true, token)).Should().BeNull();
+        f.Creates.Should().Be(0);
+        f.Records.Values.Should().ContainSingle().Which.State.Should().Be(HostTaskState.Denied);
+
+        f.ListedActive = false;
+        (await Listed()).Should().BeFalse();
+        var receipt = await f.Workspace.CreateAutomaticChatIfNoActiveAsync(RequestOrigin.LocalUi, static () => true, token);
+        receipt.Should().NotBeNull();
+        receipt!.Session.Should().Be(f.Entry);
+        f.Creates.Should().Be(1);
+        f.Records.Values.Should().HaveCount(2).And.ContainSingle(record => record.State == HostTaskState.Succeeded)
+            .Which.Request.SessionId.Should().Be(receipt.Session.Authority.SessionId);
+    }
+
+    [Fact]
+    public async Task AutomaticChatIfNoneActiveRejectsAnotherSessionsReceiptAndARevokedAdmission()
+    {
+        using var f = new Fixture { ForeignCreation = true };
+        var token = TestContext.Current.CancellationToken;
+
+        await FluentActions.Awaiting(() => f.Workspace.CreateAutomaticChatIfNoActiveAsync(RequestOrigin.LocalUi,
+            static () => true, token)).Should().ThrowAsync<InvalidDataException>();
+        f.ForeignCreation = false;
+        await FluentActions.Awaiting(() => f.Workspace.CreateAutomaticChatIfNoActiveAsync(RequestOrigin.LocalUi,
+            static () => false, token)).Should().ThrowAsync<InvalidOperationException>();
+        f.Creates.Should().Be(1);
+        f.Records.Values.Should().NotContain(record => record.State == HostTaskState.Succeeded);
     }
 
     private sealed class Fixture : IDisposable, ISessionWorkspaceStore, ISessionConversationStore, IHostTaskStore, IModelTurnAdmission
@@ -167,6 +210,14 @@ public sealed partial class NewRequestComposerTests : IDisposable
             var entry = await CreateEntry(request, new(SessionName.Default), SessionNameSource.AutomaticPlaceholder, admitted);
             return new(entry, new(entry.Authority, 0, 0, [], null), Kora.Core.Authorization.SessionPermission.SessionPermissionPolicy.Default(entry.Authority));
         }
+
+        internal bool ListedActive { get; set; }
+
+        public ValueTask<bool> HasListedActiveConversationAsync(CancellationToken token) => ValueTask.FromResult(ListedActive);
+
+        public async ValueTask<NewChatReceipt?> CreateAutomaticSessionIfNoActiveAsync(HostRequest request, Func<bool> admitted,
+            CancellationToken token) =>
+            ListedActive ? null : await CreateAutomaticSessionAsync(request, admitted, token);
 
         private async ValueTask<SessionWorkspaceEntry> CreateEntry(HostRequest request, SessionName name, SessionNameSource source,
             Func<bool> admitted)

@@ -249,6 +249,11 @@ public sealed partial class SessionConversationService
                 || completed.Message.Revision != 3 || completed.Task.Revision.Value != 3)
             { throw new IOException("Assistant completion is unconfirmed; inspect the exact original request without retry."); }
             terminalCommitted?.Invoke();
+            // Metadata admits its exact terminal while that commit is still the authority head, then only its own proven
+            // reply-delivery record; the final strict readback still follows every wait.
+            var completedMetadata = metadataInvocations.TryGetValue(turn, out var metadata) ? metadata : null;
+            if (completedMetadata is not null) { await completedMetadata.AdmitCallerCommitAsync(completed, token).ConfigureAwait(false); }
+            (ISessionAttentionStore Writer, bool Written)? recorded = null;
             if (completed.Message.HasAssistantResponse && store is ISessionAttentionStore delivery)
             {
                 if (turn.RecordedNotice is { } notice
@@ -258,18 +263,21 @@ public sealed partial class SessionConversationService
                 }
                 else if (output is { Configured: not Kora.Core.Voice.ResponseOutputMode.VisualOnly })
                 {
-                    await RecordReplyDeliveryAsync(delivery, completed.Message, ReplyDelivery.Uncertain, output)
-                        .ConfigureAwait(false);
+                    recorded = (delivery, await RecordReplyDeliveryAsync(delivery, completed.Message, ReplyDelivery.Uncertain, output)
+                        .ConfigureAwait(false));
                 }
                 else if (output is null && request.Origin == RequestOrigin.ActivatedVoice && voiceReplyExpected?.Invoke() == true)
                 {
                     // The ordinary routed conversation shows a result, but has no automatic answer speaker.
-                    await RecordReplyDeliveryAsync(delivery, completed.Message, ReplyDelivery.Suppressed, null)
-                        .ConfigureAwait(false);
+                    recorded = (delivery, await RecordReplyDeliveryAsync(delivery, completed.Message, ReplyDelivery.Suppressed, null)
+                        .ConfigureAwait(false));
                 }
             }
-            if (metadataInvocations.TryGetValue(turn, out var completedMetadata))
-            { await completedMetadata.AdmitCallerCommitAsync(completed, token).ConfigureAwait(false); }
+            if (completedMetadata is not null && recorded is { } write)
+            {
+                await completedMetadata.AdmitDeliveryCommitAsync(write.Writer, completed.Message, write.Written, token)
+                    .ConfigureAwait(false);
+            }
             await RequireSubmissionReadbackAsync(completed, target, request, retained.Message.Body, live, validateSource, token).ConfigureAwait(false);
             confirmed = true;
             running.Complete(completed.Message.Outcome!.Value, completed.Task.State);

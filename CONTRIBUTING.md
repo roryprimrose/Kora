@@ -104,6 +104,27 @@ are preserved. Invalid arguments cause no writes. Saves are atomic per file,
 not across the batch: if a save fails, startup stops. Start without arguments
 and inspect **Settings > Appearance** before making further changes.
 
+### Inspect model dispatch timings in Debug
+
+For an authorized local measurement, set `KORA_MODEL_DISPATCH_TIMING=1`
+in the **Debug owner's launch environment only**, not in saved settings.
+Unset or empty means off; other values are invalid in Debug. Release ignores
+the variable. Activating another instance does not enable the listener.
+
+After the operation of interest, pause the managed debugger in a Kora frame.
+Evaluate `Kora.ModelDispatchTimingCapture.Summary()` in the Debug Console
+or Immediate window and expand the returned string. If the capture is busy,
+resume and pause again. Reading it neither sends a prompt nor clears samples.
+`disabled` means no listener. The owner discards the capture on exit.
+
+For example, `run=2 CopilotPermissionRead Completed count=2 ms=3,5`
+means two completed reads for the second host request observed, taking 3 and
+5 ms respectively. Run numbers are temporary, not session or turn IDs.
+`incomplete` means no samples yet, rejected measurements or overflow after
+the first 1,024 samples. A `snapshot` is not proof of a complete turn.
+Missing stages are not zeroes. Compare [individual intervals](Design/Architecture.md#model-dispatch-timings);
+do not add nested stages or read review start as HTTP dispatch.
+
 ### Live XAML design iteration
 
 For a user-authorized stop before rebuilding, follow the repository

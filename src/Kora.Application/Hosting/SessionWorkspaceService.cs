@@ -104,11 +104,31 @@ public sealed partial class SessionWorkspaceService(
         ControlAsync(new(Guid.NewGuid()), origin, async (request, eligible) =>
         {
             var receipt = await store.CreateAutomaticSessionAsync(request, eligible, token).ConfigureAwait(false);
-            if (receipt.Session.Authority.SessionId != request.SessionId)
-            { throw new InvalidDataException("The creation receipt belongs to a different session."); }
-            receipt.Permission.Validate(receipt.Session.Authority);
+            ValidateNewChatReceipt(request, receipt);
             return receipt;
         }, token, activityLinks: activityLinks);
+
+    public Task<NewChatReceipt?> CreateAutomaticChatIfNoActiveAsync(RequestOrigin origin, Func<bool> admitted,
+        CancellationToken token, IEnumerable<ActivityLink>? activityLinks = null) =>
+        ControlAsync(new(Guid.NewGuid()), origin, async (request, eligible) =>
+        {
+            var receipt = await store.CreateAutomaticSessionIfNoActiveAsync(request, eligible, token).ConfigureAwait(false);
+            if (receipt is not null) { ValidateNewChatReceipt(request, receipt); }
+            return receipt;
+        }, token, additionalAdmission: admitted, activityLinks: activityLinks,
+            terminalState: receipt => receipt is null ? HostTaskState.Denied : HostTaskState.Succeeded);
+
+    /// <summary>Records no task. Call it before <see cref="CreateAutomaticChatIfNoActiveAsync"/> so an ordinary
+    /// delete that leaves an Active chat does not record a refused creation.</summary>
+    public Task<bool> HasListedActiveChatAsync(CancellationToken token) =>
+        ReadAsync(() => store.HasListedActiveConversationAsync(token), token);
+
+    private static void ValidateNewChatReceipt(HostRequest request, NewChatReceipt receipt)
+    {
+        if (receipt.Session.Authority.SessionId != request.SessionId)
+        { throw new InvalidDataException("The creation receipt belongs to a different session."); }
+        receipt.Permission.Validate(receipt.Session.Authority);
+    }
 
     internal Task<SessionWorkspaceEntry> SetAutomaticNameAsync(SessionWorkspaceEntry expected, SessionName name,
         SessionNameSource source, string? prompt, Core.Conversation.ConversationMessage? answer,
@@ -196,7 +216,7 @@ public sealed partial class SessionWorkspaceService(
     }
 
     private async Task<T> ReadAsync<T>(Func<ValueTask<T>> read, CancellationToken token,
-        bool retentionStatusOnly = false)
+        bool retentionStatusOnly = false, Func<T, long?>? committedAuditSequence = null)
     {
         using var activity = HostActivity.BeginChild(HostActivityLayer.Application, HostOperation.Storage);
         try
@@ -209,10 +229,17 @@ public sealed partial class SessionWorkspaceService(
             var page = await read().ConfigureAwait(false);
             RequireInspection();
             retention?.RequirePassiveInspection();
-            if (retentionRevision is { } expected
-                && await RetentionControls.ValidatePassiveInspectionAsync(token).ConfigureAwait(false) != expected)
+            if (retentionRevision is { } before)
             {
-                throw new InvalidOperationException("Session source authority changed during inspection. Refresh before disclosing content.");
+                var after = await RetentionControls.ValidatePassiveInspectionAsync(token).ConfigureAwait(false);
+                // A display write must be both the next audit and still the head. Reads and no-ops cannot advance it.
+                var matches = committedAuditSequence?.Invoke(page) is { } audit
+                    ? audit == checked(before + 1) && after == audit
+                    : after == before;
+                if (!matches)
+                {
+                    throw new InvalidOperationException("Session source authority changed during inspection. Refresh before disclosing content.");
+                }
             }
             if (access.ControlRevision != revision)
             {

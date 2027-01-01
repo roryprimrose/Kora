@@ -1,6 +1,9 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -8,6 +11,7 @@ using Avalonia.VisualTree;
 
 using AwesomeAssertions;
 
+using Kora.Core.Conversation;
 using Kora.Core.Hosting;
 using Kora.Windows.IntegrationTests.Storage;
 
@@ -77,6 +81,58 @@ public sealed partial class SessionsConversationTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public Task MarkdownPreviewRequiresTextAndLeavesBlankDraftUntouched(bool compact) =>
+        HeadlessSession.RunAsync(async () =>
+        {
+            using var f = new InteractionStorageFixture();
+            await f.InitializeAsync();
+            await WindowsSqliteConversationTests.FinishInitial(f);
+            await using var composition = new Composition(f);
+            var model = composition.Model;
+            var owner = new SessionsPresentationOwner(model);
+            Window window = compact ? new CompactSessionWindow(model, owner) : new ChatTestWindow(model, owner);
+            window.Show();
+            try
+            {
+                await model.RefreshAsync();
+                await model.SelectAsync(model.Sessions.Single());
+                var editor = HostedSearchFixture.Composer(window);
+                var toggle = window.FindControl<ToggleButton>("PreviewMarkdown")!;
+                var preview = window.FindControl<ChatMarkdownBlock>("DraftPreview")!;
+                var status = model.Status;
+                var visibility = model.OutputVisibilityOperation;
+                ClickPreview(window, toggle);
+                preview.IsEffectivelyVisible.Should().BeFalse();
+                toggle.IsEffectivelyEnabled.Should().BeFalse();
+                toggle.IsChecked.Should().BeFalse();
+                model.ComposerBody.Should().BeEmpty();
+
+                editor.Text = "**Preview**";
+                toggle.Focus().Should().BeTrue();
+                window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                preview.IsEffectivelyVisible.Should().BeTrue();
+                editor.Text = " \t\r\n ";
+                ReadingLayout(window);
+                toggle.IsEffectivelyEnabled.Should().BeFalse();
+                toggle.Focus().Should().BeFalse();
+                preview.IsEffectivelyVisible.Should().BeFalse();
+                preview.Children.Should().BeEmpty();
+                model.ComposerBody.Should().Be(" \t\r\n ");
+                model.ComposerDirty.Should().BeTrue();
+                editor.Text = "More text";
+                preview.Children.OfType<TextBlock>().Single().Text.Should().Be("More text");
+                model.Status.Should().Be(status);
+                model.OutputVisibilityOperation.Should().BeSameAs(visibility);
+                f.Count("conversation_messages").Should().Be(0);
+                f.Count("conversation_drafts").Should().Be(0);
+            }
+            finally { owner.Revoke(); }
+        });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public Task MarkdownPreviewAndConversationFormatBothRolesWithoutChangingSource(bool compact) =>
         HeadlessSession.RunAsync(async () =>
         {
@@ -123,7 +179,10 @@ public sealed partial class SessionsConversationTests
                 adapter.Calls.Should().Be(1);
                 var message = model.ConversationMessages.Should().ContainSingle().Which;
                 message.Body.Should().Be(question);
+                message.IsOnDeviceAnswer.Should().BeTrue();
                 message.AssistantResponse!.Body.Should().Be(answer);
+                window.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text)
+                    .Should().NotContain(ConversationResponse.OnDeviceAnswerNotice);
                 var blocks = window.GetVisualDescendants().OfType<ChatMarkdownBlock>()
                     .Where(block => block.IsEffectivelyVisible && ReferenceEquals(block.DataContext, message)).ToArray();
                 CheckQuestion(blocks.Single(block => block.Name is "ContentUserText" or "OriginalMessageText"));
@@ -385,6 +444,16 @@ public sealed partial class SessionsConversationTests
             }
             finally { owner.Revoke(); }
         });
+    }
+
+    private static void ClickPreview(Window window, Button toggle)
+    {
+        ReadingLayout(window);
+        var point = toggle.TranslatePoint(new Point(toggle.Bounds.Width / 2, toggle.Bounds.Height / 2), window)!.Value;
+        window.MouseMove(point);
+        window.MouseDown(point, MouseButton.Left);
+        window.MouseUp(point, MouseButton.Left);
+        ReadingLayout(window);
     }
 
     private static void Click(Window window, string name) =>

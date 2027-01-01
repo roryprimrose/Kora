@@ -246,7 +246,7 @@ public sealed partial class ModelTurnHostTests
             var receipt = new ConversationSubmissionReceipt(message, source.Task.Next(HostTaskState.DispatchRecorded));
             RememberPendingRecord(receipt);
             AfterExecutionStart?.Invoke();
-            return ValueTask.FromResult(StartReceiptFault switch
+            return ValueTask.FromResult(IssueAuthorityCommit(StartReceiptFault switch
             {
                 "body" => receipt with { Message = receipt.Message with { Body = "different receipt" } },
                 "generation" => receipt with { Message = receipt.Message with { Generation = new(2) } },
@@ -255,7 +255,7 @@ public sealed partial class ModelTurnHostTests
                 "task-state" => receipt with { Task = new(request, new(2), HostTaskState.IntentRecorded) },
                 "task-revision" => receipt with { Task = new(request, new(3), HostTaskState.DispatchRecorded) },
                 _ => receipt,
-            });
+            }));
         }
 
         public ValueTask<ConversationSubmissionReceipt> CompleteConversationExecutionAsync(HostRequest request,
@@ -277,7 +277,7 @@ public sealed partial class ModelTurnHostTests
             var receipt = new ConversationSubmissionReceipt(message, source.Task.Next(message.ExpectedTaskState));
             RememberPendingRecord(receipt);
             if (BadExecutionReadback) { Retained = message with { Body = "different durable original" }; }
-            return ValueTask.FromResult(TerminalReceiptFault switch
+            return ValueTask.FromResult(IssueAuthorityCommit(TerminalReceiptFault switch
             {
                 "outcome" => receipt with { Message = receipt.Message with { Outcome = ModelTurnOutcome.Unknown } },
                 "reason" => receipt with { Message = receipt.Message with { Reason = ModelTurnReason.HostInterrupted } },
@@ -291,7 +291,7 @@ public sealed partial class ModelTurnHostTests
                 "revision" => receipt with { Message = receipt.Message with { Revision = 2 } },
                 "task-revision" => receipt with { Task = new(request, new(4), HostTaskState.Succeeded) },
                 _ => receipt,
-            });
+            }));
         }
     }
 }

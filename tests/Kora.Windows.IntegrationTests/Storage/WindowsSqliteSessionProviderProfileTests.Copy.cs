@@ -113,7 +113,8 @@ public sealed partial class WindowsSqliteSessionProviderProfileTests
         await f.Store.InitializeAsync(f.Token);
         var held = await f.Store.ReadProviderProfile(destination.Session.SessionId, f.Token);
         held.Held.Should().BeTrue();
-        held.Revision.Should().Be(phase == 3 ? 1 : 0);
+        held.Revision.Should().Be(destination.Revision);
+        held.Desired.Serialize().Should().Be(destination.Desired.Serialize());
         (await f.Store.ReadProviderProfile(source.Session.SessionId, f.Token)).Should().BeEquivalentTo(source);
     }
 
@@ -165,7 +166,8 @@ public sealed partial class WindowsSqliteSessionProviderProfileTests
         await f.Store.InitializeAsync(f.Token);
         var held = await f.Store.ReadProviderProfile(destination.Session.SessionId, f.Token);
         held.Held.Should().BeTrue();
-        held.Revision.Should().Be(phase == 3 ? 1 : 0);
+        held.Revision.Should().Be(destination.Revision);
+        held.Desired.Serialize().Should().Be(destination.Desired.Serialize());
         (await f.Store.ReadProviderProfile(source.Session.SessionId, f.Token)).Should().BeEquivalentTo(source);
     }
 

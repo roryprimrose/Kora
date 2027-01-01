@@ -87,10 +87,25 @@ svg{width:16px;height:16px;stroke:currentColor;stroke-width:1.6;fill:none;stroke
 .tip.caution{border-color:var(--warning)}
 .tip.error{border-color:var(--error)}
 .quote{padding:0 0 0 12px;border-left:2px solid var(--edge);font-size:13px;line-height:21px;margin:5px 0 0}
-.block{align-items:flex-start;padding:9px 0}
-.block:before{content:"✓";background:var(--blue);color:var(--on);border-radius:3px;width:14px;height:14px;font-size:11px;line-height:14px;font-weight:700;text-align:center;margin-top:2px;flex:none}
-.block.off:before{content:"";background:none;border:1px solid var(--edge)}
+.block{align-items:flex-start;padding:10px 8px;cursor:pointer;border-radius:5px}
+.block:hover{background:var(--line)}
+.block input{accent-color:var(--blue);margin:2px 3px 0 0;width:14px;height:14px;flex:none}
 .block small{display:block;margin-bottom:3px}
+#history{counter-reset:picked}
+#history .block:has(:checked){counter-increment:picked;background:var(--tint)}
+#history .selected::before{content:counter(picked) " selected"}
+#history:not(:has(:checked)) .primary{opacity:.5}
+.context-prompt,body:has(#history:target) .follow-up{display:none}
+body:has(#history:target) .context-prompt{display:block}
+#history .combination-hint{display:none}
+#history:has(input:not(:checked)):is(
+ :has(.block:first-child :checked):has(.block:last-child :checked),
+ :has(.block:nth-child(2) :checked):has(.block:not(:nth-child(2)) :checked)
+){
+ .combination-hint{display:block}
+ .review-hint{display:none}
+ .primary{opacity:.5}
+}
 .choice{border-radius:5px;padding:9px 12px}
 .choice.active{background:var(--tint)}
 .choice b{display:block;margin-bottom:2px}
@@ -100,6 +115,10 @@ svg{width:16px;height:16px;stroke:currentColor;stroke-width:1.6;fill:none;stroke
 .modal article{border:1px solid var(--edge);border-radius:10px;background:var(--raised);box-shadow:0 16px 45px #0004;width:min(100%,445px);max-height:100%;overflow:auto}
 .modal .body{padding:20px;display:grid;gap:12px}
 .modal h2{font-size:15px}
+.window:has(#context:target) .stage{display:block}
+.window:has(#context:target) .conversation{display:flex;max-width:680px;min-height:520px;margin:auto;border:0}
+#context .body{gap:8px}
+#context .chat-options{margin:0 -8px}
 .window:has(.modal:target) :is(.stage,.caption){interactivity:inert;pointer-events:none}
 .window:has(#remove:target) #attachments,.window:has(#forget:target) #memories,.window:has(#delete:target) #notices{display:flex;flex-direction:column;flex:1}
 .window:has(#privacy:target) .stage,.window:has(#compatibility:target) .stage{display:block;min-height:0}
@@ -110,7 +129,8 @@ svg{width:16px;height:16px;stroke:currentColor;stroke-width:1.6;fill:none;stroke
 .note{text-align:center;margin-top:16px;color:var(--sub);font-size:12px}
 body:not(:has(:target)) .files,body:has(#attachments:target,#file:target,#remove:target,#ask:target,#catalogue:target) .files,
 body:has(#memories:target,#account:target,#memory-review:target,#memory-save:target,#forget:target) .memory,
-body:has(#context:target,#history:target,#instructions:target,#knowledge:target) .context,
+body:has(#context:target,#instructions:target,#knowledge:target) .context,
+body:has(#history:target) .one-message,
 body:has(#reply:target,#used:target,#export:target) .answer,body:has(#model:target,#route:target) .destination,
 body:has(#notices:target,#blocked:target,#delete:target) .work,body:has(#privacy:target) .privacy,body:has(#compatibility:target) .compat{background:var(--tint);color:var(--blue)}
 @media(max-width:780px){
@@ -124,6 +144,7 @@ body:has(#notices:target,#blocked:target,#delete:target) .work,body:has(#privacy
 }
 </style>
 <link rel="stylesheet" href="send.css">
+<link rel="stylesheet" href="session-menu.css">
 <body>
 <svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
   <symbol id="panel" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M14 4v16"/></symbol>
@@ -142,7 +163,7 @@ body:has(#notices:target,#blocked:target,#delete:target) .work,body:has(#privacy
   </header>
   <nav aria-label="Example workflows">
     <a class="files" href="#attachments">Attachments</a><a class="memory" href="#memories">Memories</a>
-    <a class="context" href="#context">Answer context</a><a class="answer" href="#reply">Answer actions</a>
+    <a class="context" href="#context">Customize this chat</a><a class="one-message" href="#history">Add context</a><a class="answer" href="#reply">Answer actions</a>
     <a class="destination" href="#model">Model and destination</a><a class="work" href="#notices">Work and notices</a>
     <a class="privacy" href="#privacy">Private recovery</a><a class="compat" href="#compatibility">Other compact window</a>
   </nav>
@@ -153,19 +174,20 @@ body:has(#notices:target,#blocked:target,#delete:target) .work,body:has(#privacy
     </div>
     <div class="stage">
       <section class="conversation" aria-label="Current conversation">
-        <header class="between"><h2>Design workshop</h2><div class="line"><a href="#notices">Activity</a><a href="conversations.html#menu" aria-label="More session actions">•••</a></div></header>
+        <header class="between"><h2>Design workshop</h2><a href="conversations.html#menu" aria-label="More session actions">•••</a></header>
         <div class="messages">
           <div class="bubble-row"><p>How should we choose between two ideas?</p><time datetime="10:18">10:18 am</time></div>
           <div>
             <p>Test the idea that answers your biggest question. If both do, choose the one you can test sooner.</p>
             <small>Answered by the on-device model; check important facts.</small>
-            <div class="line message-actions"><a href="#reply">Reply</a><a href="#used">Context</a><a href="#export">Export…</a></div>
+            <div class="line message-actions"><a href="#reply">Reply</a><a href="#used">What Kora used</a><a href="#export">Export…</a></div>
           </div>
           <div class="composer">
-            <p>Adapt this for an online meeting.</p>
+            <p class="follow-up">Adapt this for an online meeting.</p>
+            <p class="context-prompt">Turn this into a **five-minute** closing exercise.</p>
             <footer class="prompt-bar">
-              <div class="prompt-add"><a class="prompt-icon" href="composer.html#add" aria-label="Tools and commands"><svg><use href="#plus"/></svg></a><a class="prompt-icon" href="#attachments" aria-label="Attachments"><svg><use href="#clip"/></svg></a></div>
-              <div class="prompt-choices"><a href="#context">Context ⌄</a><a href="#model"><svg><use href="#monitor"/></svg><span class="model">On-device model</span> ⌄</a></div>
+              <div class="prompt-add"><a class="prompt-icon" href="composer.html#add" title="Add context, tools and commands" aria-label="Add context, tools and commands"><svg><use href="#plus"/></svg></a><a class="prompt-icon" href="#attachments" aria-label="Attachments"><svg><use href="#clip"/></svg></a></div>
+              <div class="prompt-choices"><a href="composer.html#permissions">Review all ⌄</a><a href="#model"><svg><use href="#monitor"/></svg><span class="model">On-device model</span> ⌄</a></div>
               <div class="prompt-actions">
                 <a class="prompt-icon" href="composer.html#preview" aria-label="Preview Markdown example"><svg><use href="#eye"/></svg></a>
                 <span class="prompt-icon" title="Hold to talk"><svg><use href="#mic"/></svg></span>
@@ -239,7 +261,7 @@ Assign the test — 5 min</div></div>
           </div>
         </section>
         <section id="memories">
-          <div class="tab"><h2>Memories</h2><a href="#context">Answer context</a></div>
+          <div class="tab"><h2>Memories</h2><a href="#context">Customize this chat</a></div>
           <div class="content">
             <div class="tabs"><b class="current">This conversation</b><a href="#account">This Windows account</a></div>
             <p>These memories stay with Design workshop. Saving them doesn’t include them in an answer.</p>
@@ -248,7 +270,7 @@ Assign the test — 5 min</div></div>
           </div>
         </section>
         <section id="account">
-          <div class="tab"><h2>Memories</h2><a href="#context">Answer context</a></div>
+          <div class="tab"><h2>Memories</h2><a href="#context">Customize this chat</a></div>
           <div class="content">
             <div class="tabs"><a href="#memories">This conversation</a><b class="current">This Windows account</b></div>
             <p>Available to other conversations on this PC. Deleting a conversation doesn’t remove these memories.</p>
@@ -276,36 +298,25 @@ Assign the test — 5 min</div></div>
           </div>
           <footer class="buttons"><a href="#memories">Cancel copy</a><span class="primary">Save and turn on copy</span></footer>
         </section>
-        <section id="context">
-          <div class="tab"><h2>Answer context</h2><a href="conversations.html#chat">Back to Chat</a></div>
-          <div class="content">
-            <h1>What Kora uses to answer</h1>
-            <div class="list">
-              <div class="row"><div><a href="#history">Earlier messages</a><small>Choose what to use for one answer.</small></div>›</div>
-              <div class="row"><div><a href="#memories">Memories</a><small>Inspect this conversation or Windows account.</small></div>›</div>
-              <div class="row"><div><a href="#instructions">Instructions for this conversation</a><small>Choose ongoing guidance for local answers.</small></div>›</div>
-              <div class="row"><div><a href="#knowledge">Knowledge source</a><small>Choose a saved folder copy.</small></div>›</div>
-              <div class="row"><div><a href="#used">What Kora used for the last answer</a><small>View the original record without sending again.</small></div>›</div>
-            </div>
-          </div>
-        </section>
         <section id="history">
-          <div class="tab"><h2>Combine context</h2><a href="#context">All sources</a></div>
+          <div class="tab"><h2>Add context</h2><a href="composer.html#add">Back to +</a></div>
           <div class="content">
-            <h1>Use these sources once</h1>
-            <p>Only the selected items and this question go to the on-device model in Design workshop. No tools will run.</p>
+            <h1>For this message only</h1>
+            <p>Choose what to include with your message in <b>Design workshop</b>. This won’t change your chat settings.</p>
             <div>
-              <div class="block"><div><small>Earlier answer · Design workshop</small>Test the idea that answers your biggest question. If both do, choose the one you can test sooner.</div></div>
-              <div class="block"><div><small>Conversation memory</small>Use time boxes of five minutes.</div></div>
-              <div class="block off"><div><small>Instruction · Not included</small>My writing preferences</div></div>
+              <label class="block"><input type="checkbox"><span><small>Earlier answer</small>Test the idea that answers your biggest question. If both do, choose the one you can test sooner.</span></label>
+              <label class="block"><input type="checkbox"><span><small>Instruction · My writing preferences</small>Use short sentences. Start with the decision and give one concrete example.</span></label>
+              <label class="block"><input type="checkbox"><span><small>Chat memory</small>Use time boxes of five minutes.</span></label>
             </div>
-            <div><h3>Question</h3><div class="field">Adapt this for an online meeting.</div></div>
-            <span class="sub">2 sources · Permission for one answer only</span>
+            <div><h3>Message</h3><div class="field">Turn this into a **five-minute** closing exercise.</div></div>
+            <div class="between"><span class="line"><svg><use href="#monitor"/></svg>On this device · No tools</span><span class="selected sub" role="status"></span></div>
+            <p class="sub review-hint">You’ll review the message and selected items before sending.</p>
+            <p class="combination-hint amber">To combine sources, include an earlier message, an instruction and a chat memory. Otherwise choose just one.</p>
           </div>
-          <footer class="buttons"><a href="#context">Cancel</a><span class="primary">Use selected sources once</span></footer>
+          <footer class="buttons"><a href="composer.html#compose">Cancel</a><span class="primary">Review message</span></footer>
         </section>
         <section id="instructions">
-          <div class="tab"><h2>Conversation instructions</h2><a href="#context">All sources</a></div>
+          <div class="tab"><h2>Conversation instructions</h2><a href="#context">Customize this chat</a></div>
           <div class="content">
             <h1>My writing preferences</h1>
             <span class="sub">Kora · Enabled instruction · Complete text</span>
@@ -315,7 +326,7 @@ Assign the test — 5 min</div></div>
           <footer class="buttons"><a href="#context">Cancel</a><span class="primary">Apply to this conversation</span></footer>
         </section>
         <section id="knowledge">
-          <div class="tab"><h2>Knowledge source</h2><a href="#context">All sources</a></div>
+          <div class="tab"><h2>Knowledge source</h2><a href="#context">Customize this chat</a></div>
           <div class="content">
             <h1>Link a source to Design workshop</h1>
             <div class="field">Engineering handbook <span class="sub">⌄</span></div>
@@ -332,7 +343,7 @@ Assign the test — 5 min</div></div>
             <p>Only this answer and your follow-up go to the on-device model. No other messages, files or tools are included.</p>
             <div><h3>Earlier answer · Design workshop</h3><div class="quote">Test the idea that answers your biggest question. If both do, choose the one you can test sooner.</div></div>
             <div><h3>Follow-up</h3><div class="field">Adapt this for an online meeting.</div></div>
-            <div class="line"><a href="#used">Context</a> · <a href="#export">Export this answer…</a></div>
+            <div class="line"><a href="#used">What Kora used</a> · <a href="#export">Export this answer…</a></div>
           </div>
           <footer class="buttons"><a href="conversations.html#chat">Cancel reply</a><span class="primary">Use this answer once</span></footer>
         </section>
@@ -425,6 +436,19 @@ Assign the test — 5 min</div></div>
           <footer class="buttons"><span class="primary">Submit</span></footer>
         </section>
       </div>
+    </div>
+    <div class="modal" id="context">
+      <article role="dialog" aria-modal="true" aria-labelledby="saved-title">
+        <div class="body">
+          <h2 id="saved-title">Customize this chat</h2>
+          <div class="chat-options">
+            <a href="#instructions"><span>Instructions<small>My writing preferences · Active for on-device answers</small></span></a>
+            <a href="#knowledge"><span>Knowledge source<small>Link a saved folder. You decide when to use it.</small></span></a>
+            <a href="#memories"><span>Memories<small>1 saved · Review or forget it</small></span></a>
+          </div>
+        </div>
+        <footer class="buttons"><a href="conversations.html#chat">Done</a></footer>
+      </article>
     </div>
     <div class="modal" id="remove">
       <article role="dialog" aria-modal="true" aria-labelledby="remove-heading"><div class="body">

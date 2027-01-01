@@ -18,6 +18,8 @@ not live queries.
 | --- | --- |
 | [Chat and conversations](workbench.html#chat) | Select a named result under its answer or use the title-bar panel icon to browse the conversation's files. |
 | [Find in this chat](workbench.html#chat) | Choose the magnifier beside **…** in **Project notes**. Find floats at the top right of the response panel. Use the arrows to move between the two highlighted occurrences of **sidebar**. Close with **×**. Try [Chat with a document](workbench.html#decision) or switch to **Release checklist** for **release**. These are preset message matches, not a live search engine. |
+| [Session actions](conversations.html#menu) · [Try in Chat](workbench.html#chat) | Choose **…** beside Find, then **Customize this chat…**. Compare **Project notes** (nothing saved, choices available) with **Release checklist** (active instruction, linked source and a saved memory). |
+| [Nothing can be changed](conversations.html#done-menu) | The same menu entry stays visible but disabled. Its explanation points to **Restore session**. Restore, then open **…** again to compare. |
 | [Collapse to Chat](workbench.html#decision) | Choose the inward arrows between the document count and Minimize. The outward arrows return to the workbench with the same document, browser choice and draft. |
 | [Knowledge sources](workbench.html#sources) | Folder rows, progress, warnings and toggles. Open the first row's menu for source actions. |
 | [Instructions](workbench.html#instructions) | Grouped lists and counts. Open **+** beside User to inspect the add menu. |
@@ -43,9 +45,16 @@ illustrations; no request is submitted and no data is changed.
 | Rename a session | [Row menu](conversations.html#actions) · [Inline edit](conversations.html#rename) · [Applied](conversations.html#renamed) · [Spoken result](conversations.html#voice-rename) | The title becomes a field in the same row. The links below the window simulate Enter, Esc and a matched voice command. |
 | Manage a session | [Done and restore](conversations.html#done) | Reading a Done conversation does not resume it. Automatic retention belongs in Settings, not Chat. |
 | Retry an answer | [Chat retry](conversations.html#retry) · [Compact retry](conversations.html#compact-retry) | Choose Retry once. Progress appears in place without a confirmation. The unsent message stays in the composer. |
-| Review a change | [Session menu](conversations.html#menu) · [Discard text](conversations.html#discard) · [Delete conversation](conversations.html#delete) | The affected text and consequences differ. Ordinary close is not discard. |
+| Finish or delete | [Idle menu](conversations.html#menu) · [Running](conversations.html#work-menu) · [Two queued](conversations.html#queue-menu) · [Delete conversation](conversations.html#delete) | **Mark done** shows what it would stop or cancel. **Stop and delete** leads to a separate review example. [Discard text](conversations.html#discard) is a standalone recovery example, not a routine session action. |
 | Follow a request | [Working](conversations.html#work) · [Question](conversations.html#question) · [Another chat needs attention](conversations.html#attention) · [Failed](conversations.html#failure) | Compare the progress ring for running work with steady answer and permission indicators. The count includes conversations needing attention, not background work. |
 | Inspect or stop work | [Before reading](conversations.html#activity) · [Activity records](conversations.html#records) · [Paused queue](conversations.html#queue) · [Stop all](conversations.html#stop) | Queued messages do not expire. Pausing does not stop running work. The stop review explicitly spans conversations. |
+
+The [session menu](conversations.html#menu) belongs to the conversation
+header, not the prompt or an individual answer. In the [workbench](workbench.html#chat),
+**Mark done**, **Activity** and the destinations inside **Customize this chat**
+lead to separate examples using **Design workshop**. Expand **Logs and audit
+for this chat** under [Activity](conversations.html#activity) before or after
+reading the records. Its entries are illustrative, not app-wide queries.
 
 ### Prompt controls and menus
 
@@ -66,7 +75,8 @@ The sample models and prices are not a live catalogue.
 | [Ollama selected](composer.html#ollama) · [Local picker](composer.html#ollama-models) | Compare the monitor for **On this device** with the cloud for **Online**. The example model has no effort selector. Open the model chip to see the checked selection. |
 | [Model options](composer.html#options) · [GPT-6.1 Sol](composer.html#sol-next) · [GPT-6 Astra](composer.html#astra) | Choose the larger context to see its cost before Apply. |
 | [For this message only](chat-tools.html#model) | Choose a different model for one message without changing the conversation's usual model. |
-| [Paperclip](composer.html#attachments) · [Plus](composer.html#add) | Keep attachments one click away. **+** opens tools and commands without changing the draft. |
+| [Paperclip](composer.html#attachments) · [Plus](composer.html#add) | Keep attachments one click away. **+** offers **Add context…** above the shared tools and commands. |
+| [Add context](chat-tools.html#history) | Try selecting an earlier answer, an instruction and a memory together for one on-device message. This is a separate example, not a change to the active model. The review action is illustrative. Nothing is sent. |
 | [Slash](composer.html#slash) · [Filtered `/read`](composer.html#filtered) · [No matches](composer.html#empty) | Compare sample typing states in the same picker. The text after `/` acts as the filter; this study simulates keystrokes with links. |
 | [Inspect a tool](composer.html#tools) · [Command inserted](composer.html#inserted) | From `/read`, choose **Check readiness** or **/reading-list**. Neither selection runs anything. |
 | [Send options](composer.html#delivery) · [Working](composer.html#working) · [Unavailable](composer.html#unavailable) | Compare the split action, stopping the current answer and recovering an unavailable model. |
@@ -97,7 +107,7 @@ not live files, models or permission prompts.
 | --- | --- |
 | Work with files | [Attachments](chat-tools.html#attachments) · [Saved copy](chat-tools.html#file) · [Ask about a file](chat-tools.html#ask) · [Across conversations](chat-tools.html#catalogue) · [Remove a copy](chat-tools.html#remove) |
 | Manage memories | [Conversation](chat-tools.html#memories) · [Windows account](chat-tools.html#account) · [Review copy](chat-tools.html#memory-review) · [Save copy](chat-tools.html#memory-save) · [Forget](chat-tools.html#forget) |
-| Choose context | [Sources](chat-tools.html#context) · [Combine messages and memories](chat-tools.html#history) · [Conversation instructions](chat-tools.html#instructions) · [Link knowledge](chat-tools.html#knowledge) |
+| Customize this chat | [Chat options](chat-tools.html#context) · [Instructions](chat-tools.html#instructions) · [Link knowledge](chat-tools.html#knowledge) · [Memories](chat-tools.html#memories) |
 | Use an earlier answer | [Reply](chat-tools.html#reply) · [What Kora used](chat-tools.html#used) · [Export](chat-tools.html#export) |
 | Choose a destination | [One-message model](chat-tools.html#model) · [Conversation routing](chat-tools.html#route) |
 | Manage work | [Notices](chat-tools.html#notices) · [Queue waiting for permission](chat-tools.html#blocked) · [Stop and delete one conversation](chat-tools.html#delete) |

@@ -234,7 +234,7 @@ body:has(#astra:target,#sol-next:target) .options .sol { display:none }
 .commands .entry small { margin-left:auto }
 .commands .section-title { padding:4px 9px; font-weight:500 }
 .commands .menu-head { padding-block:4px 0 }
-.commands .items { max-height:278px; overflow:auto; scrollbar-width:thin }
+.commands .items { max-height:280px; overflow:auto; scrollbar-width:thin }
 .commands .entry.current svg { color:var(--blue) }
 .commands .empty-note,.draft .typed,.commands .matched,.commands .add-only { display:none }
 .draft .typed { color:var(--blue); font-family:Consolas,monospace }
@@ -249,6 +249,10 @@ body:has(#filtered:target) .commands mark { color:var(--blue); font-weight:600 }
 .commands code { font:12px/18px Consolas,monospace }
 .commands .empty-note a { color:var(--blue) }
 .commands .add-only { margin-left:auto }
+.commands .context-link,body:has(#add:target) .commands .slash-title { display:none }
+body:has(#add:target) .commands { display:flex; flex-direction:column; overflow:hidden }
+body:has(#add:target) .commands>:not(.items) { flex:none }
+body:has(#add:target) .commands .context-link { display:flex; margin:0 6px 4px }
 .commands .tool-link,.tools-menu .back-link { display:none }
 body:has(#add:target) .from-add,body:has(#slash:target) .from-slash,body:has(#filtered:target) .from-filter,
 body:has(#tools:target) .to-add,body:has(#slash-tool:target) .to-slash,body:has(#filtered-tool:target) .to-filter { display:flex }
@@ -444,12 +448,13 @@ body:has(#tools:target) .to-add,body:has(#slash-tool:target) .to-slash,body:has(
               <a class="entry" href="chat-tools.html#catalogue"><svg><use href="#search"/></svg>Find attachments…</a>
             </div>
           </section>
-          <section class="fly commands" aria-label="Tools and commands">
+          <section class="fly commands" aria-label="Add context, tools and commands">
             <div class="menu-head">
-              <h2>Tools and commands</h2>
-              <span class="meta add-only">Also open with /</span>
+              <h2><span class="add-only">Add to message</span><span class="slash-title">Tools and commands</span></h2>
+              <span class="meta add-only">/ for commands</span>
               <a class="icon" href="#compose" aria-label="Close tools and commands"><svg><use href="#close"/></svg></a>
             </div>
+            <a class="entry context-link" href="chat-tools.html#history"><svg><use href="#chat"/></svg>Add context…<small>This message only</small></a>
             <div class="items">
               <div class="section-title">Tools</div>
               <a class="entry current tool-link from-add" href="#tools"><svg><use href="#tool"/></svg>Check readiness<small>Kora</small><svg><use href="#next"/></svg></a>
@@ -495,7 +500,7 @@ body:has(#tools:target) .to-add,body:has(#slash-tool:target) .to-slash,body:has(
             </div></div>
           <div class="bar prompt-bar">
             <div class="prompt-add">
-              <a class="icon add-action" href="#add" title="Tools and commands (/)" aria-label="Tools and commands"><svg><use href="#plus"/></svg></a>
+              <a class="icon add-action" href="#add" title="Add context, tools and commands" aria-label="Add context, tools and commands"><svg><use href="#plus"/></svg></a>
               <a class="icon clip-action" href="#attachments" title="Attachments" aria-label="Attachments"><svg><use href="#clip"/></svg></a>
             </div>
             <div class="prompt-choices">

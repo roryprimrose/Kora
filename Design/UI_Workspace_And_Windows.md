@@ -182,7 +182,7 @@ occasional commands as much prominence as the current choice. Keep the
 draft and the next action easy to find in both window sizes.
 
 - **Composer:** keep one quiet footer. On the left, **+** opens
-  [tools and commands](Prototypes/composer.html#add). Keep a separate
+  [Add context, tools and commands](Prototypes/composer.html#add). Keep a separate
   [paperclip for attachments](Prototypes/composer.html#attachments) beside
   it, followed by the current permission level and model. On the right, use consistent outline
   icons for [Markdown preview](Prototypes/composer.html#preview) and hold
@@ -192,7 +192,8 @@ draft and the next action easy to find in both window sizes.
   speaking** and **Stop all work** distinct. Use **Cancel** to back out of
   a pending decision.
 - **Keyboard discovery:** a [leading slash](Prototypes/composer.html#slash)
-  opens the same picker as **+**. The [text after the slash](Prototypes/composer.html#filtered)
+  opens the same tools and commands as **+**, without the one-message
+  **Add context** action. The [text after the slash](Prototypes/composer.html#filtered)
   filters the list in place. No second search box. Keep the established
   skill, prompt, instruction and agent prefixes. Show tools separately,
   with their source. Choosing a command inserts it; choosing a tool opens
@@ -230,6 +231,38 @@ draft and the next action easy to find in both window sizes.
   reachable at narrow widths. Every icon needs a name, a tooltip and visible
   keyboard focus. The [model picker contract](#composer-model-picker---proposed-2026-12-04)
   still governs application, pinning and access.
+
+### Chat actions and message context
+
+Place controls where their effects apply. Do not use one session submenu
+for saved preferences, one-time selections and past answer details.
+
+- **This chat:** [**…** beside Find](Prototypes/workbench.html#chat) opens
+  [session actions](Prototypes/conversations.html#menu): **Mark done**,
+  **Activity**, **Customize this chat…** and **Delete conversation…**.
+  Show [what will stop or be
+  cancelled](Prototypes/conversations.html#queue-menu) before marking busy
+  work done. Keep deletion a separate review. Put session logs and audit
+  under [Activity](Prototypes/conversations.html#activity). Clear ordinary
+  unsent text in the composer, not through a routine session menu action.
+  Closing a chat still preserves its draft.
+- **Customize this chat:** keep [the entry](Prototypes/chat-tools.html#context)
+  visible even before anything is saved. Enable it when the person can add,
+  change or remove something. If nothing can be changed, [disable it in
+  place](Prototypes/conversations.html#done-menu) and show the reason and
+  available recovery beside it. Do not treat a missing selection as an
+  unavailable choice. Show applicable options in one modal. Distinguish
+  active instructions from available sources. Linking a folder or saving
+  a memory is not permission to include it in an answer.
+- **This message:** [**+**](Prototypes/composer.html#add) → [Add context…](Prototypes/chat-tools.html#history)
+  offers eligible earlier messages, a one-time instruction and chat memories
+  together, not another **Combine** command. Selection alone never sends,
+  changes the model or updates chat settings. Preserve the existing
+  [reviewed context](../docs/reviewed-context.md) combinations, source
+  checks, full review, budget and separate one-use confirmation for the
+  on-device, tool-free answer. This is not a review of ordinary typed sends.
+- **This answer:** keep [What Kora used](Prototypes/chat-tools.html#used)
+  on the answer itself. Show the recorded inputs, not current settings.
 
 ### Prompt size and layout
 

@@ -101,10 +101,37 @@ body:has(.question-state:target) .one-request,body:has(#attention:target) .two-r
 body:has(#attention:target) .pending-row { padding-block:6px }
 .popup { background:var(--raised); border:1px solid var(--edge); border-radius:7px; padding:5px; box-shadow:0 9px 26px #0003; width:205px; max-width:calc(100% - 12px); position:absolute; z-index:3 }
 .row-menu { right:7px; top:120px }
-.session-menu { right:14px; top:43px; width:246px }
-.session-menu details { padding:0 }
-.session-menu details .item { padding-left:24px }
-.session-menu summary { display:flex; justify-content:space-between; padding:6px 9px; border-radius:4px }
+.chat-head .tools { margin-left:auto }
+.chat-head .tools .icon { anchor-name:--actions-button }
+.session-menu { position-anchor:--actions-button; right:anchor(right,14px); top:calc(anchor(bottom,39px) + 4px); max-height:calc(100% - 55px) }
+.chat-head .busy-menu,.chat-head .close-menu,.session-menu .busy-action { display:none }
+body:has(#menu:target,.busy-actions:target,#queue:target,#work:target) .chat-head [href="#menu"],
+body:has(.busy-actions:target) .session-menu .idle-action { display:none }
+body:has(#menu:target) .chat-head [href="#chat"].close-menu,
+body:has(#queue:target) .chat-head [href="#queue-menu"],
+body:has(#work:target) .chat-head [href="#work-menu"],
+body:has(#queue-menu:target) .chat-head [href="#queue"].close-menu,
+body:has(#work-menu:target) .chat-head [href="#work"].close-menu,
+body:has(.busy-actions:target) .session-menu .busy-action { display:flex }
+.chat-head .close-menu { color:var(--accent); background:var(--selection) }
+body:has(#done-menu:target) .chat-head [href="#done-menu"],
+body:has(#done:target) .chat-head [href="#done"],
+body:has(#done-menu:target) .session-menu :is([href="#done"],[href="chat-tools.html#context"]) { display:none }
+.session-menu .unavailable-option { display:none }
+body:has(#done-menu:target) .unavailable-option { display:block }
+.session-menu button:disabled { font:inherit; border:0; background:none; color:var(--sub); cursor:default }
+.unavailable-option small { display:block; padding:0 9px 6px 34px }
+body:has(.busy-actions:target) .session-menu { width:242px }
+.session-menu .busy-action { align-items:flex-start }
+.session-menu .busy-action svg { margin-top:2px }
+.session-menu .busy-action small { display:block; color:var(--warning); margin-top:3px }
+.queue-warning { display:none }
+body:has(#queue-menu:target) .queue-warning { display:inline }
+.activity-records { margin-top:16px; color:var(--sub); text-align:left }
+.activity-records summary { padding:6px; border-radius:4px }
+.activity-records summary svg { margin-right:6px; transform:rotate(-90deg) }
+.activity-records[open] summary svg { transform:none }
+.activity-records .line { padding:6px 8px 6px 28px; gap:18px }
 .item { gap:10px; padding:6px 9px; border-radius:4px }
 .item svg { width:14px; height:14px }
 .sep { border:0; border-top:1px solid var(--line); margin:4px 6px }
@@ -237,7 +264,7 @@ body:has(#resent:target) :is(.resent-message,.working),
 body:has(#spoken:target) .spoken-actions { display:flex }
 body:has(#spoken:target) .spoken-message,body:has(#correct:target) .correction,
 body:has(#spoken:target,#correct:target) .old-reply { display:grid }
-body:has(#spoken:target,#correct:target,#resent:target,#queue:target) .waiting-list { display:block }
+body:has(#spoken:target,#correct:target,#resent:target,#queue:target,#queue-menu:target) .waiting-list { display:block }
 body:has(.sent-state:target) .draft,
 body:has(#spoken:target,#correct:target,#resent:target) :is(.original,.answer) { display:none }
 body:has(#rename:target) .active-row { padding:0; background:transparent }
@@ -246,23 +273,23 @@ body:has(#rename:target) .inline-edit,body:has(#renamed:target,#voice-rename:tar
 body:has(#rename:target,#renamed:target,#voice-rename:target) .rename-demo,
 body:has(#rename:target) .keyboard-demo,body:has(#voice-rename:target) .voice-demo,
 body:has(#renamed:target) .renamed-demo { display:flex }
-body:has(#actions:target) .row-menu,body:has(#menu:target) .session-menu,
+body:has(#actions:target) .row-menu,body:has(#menu:target,#done-menu:target,.busy-actions:target) .session-menu,
 body:has(#activity:target) .activity-intro, body:has(#records:target,#stop:target) .records,
-body:has(#queue:target) .queue, body:has(.question-state:target) .question,
-body:has(#done:target) .done-note,body:has(#no-results:target) .no-results { display:grid }
+body:has(#queue:target,#queue-menu:target) .queue, body:has(.question-state:target) .question,
+body:has(.done-state:target) .done-note,body:has(#no-results:target) .no-results { display:grid }
 body:has(#new:target) .new-only,body:has(#search:target) .matched,
 body:has(#search:target,#no-results:target) .domain,
 body:has(#no-results:target) .unmatched,body:has(#attention:target) .waiting,
-body:has(#failure:target) .failure,body:has(#work:target) .working,body:has(.retry-state:target) .retrying,
-body:has(#done:target) .done-only,body:has(#activity:target,#records:target,#stop:target) .activity-only { display:flex }
+body:has(#failure:target) .failure,body:has(#work:target,#work-menu:target) .working,body:has(.retry-state:target) .retrying,
+body:has(.done-state:target) .done-only,body:has(#activity:target,#records:target,#stop:target) .activity-only { display:flex }
 body:has(#new:target) :is(.regular,.answer,.prompt),
 body:has(#search:target,#no-results:target) :is(.placeholder,.unrelated),
 body:has(#no-results:target) .groups,
 body:has(#activity:target,#records:target,#stop:target) :is(.answer,.prompt,.bottom-zone,.normal-actions),
-body:has(#done:target) :is(.bottom-zone,.normal-actions,.active-row,.edit-actions),
-body:has(#work:target,#failure:target,#queue:target,.question-state:target,.retry-state:target) .answer { display:none }
+body:has(.done-state:target) :is(.bottom-zone,.normal-actions,.active-row,.edit-actions),
+body:has(#work:target,#failure:target,#queue:target,.busy-actions:target,.question-state:target,.retry-state:target) .answer { display:none }
 body:has(#new:target) .active-row { background:none; color:var(--text) }
-body:has(#done:target) .past { background:var(--selection) }
+body:has(.done-state:target) .past { background:var(--selection) }
 body:has(#search:target) mark { background:var(--selection); color:var(--ink); border-bottom:1px solid var(--accent) }
 mark { background:none; color:inherit }
 body:has(#discard:target) .discard,body:has(#delete:target) .delete,
@@ -274,7 +301,7 @@ body:has(#spoken:target) .nav [href="#spoken"],body:has(#correct:target) .nav [h
 body:has(#resent:target) .nav [href="#resent"],
 body:has(#new:target) .nav [href="#new"],body:has(#search:target) .nav [href="#search"],
 body:has(#no-results:target) .nav [href="#no-results"],body:has(#actions:target) .nav [href="#actions"],
-body:has(#rename:target,#renamed:target,#voice-rename:target) .nav [href="#rename"],body:has(#done:target) .nav [href="#done"],body:has(#menu:target) .nav [href="#menu"],
+body:has(#rename:target,#renamed:target,#voice-rename:target) .nav [href="#rename"],body:has(.done-state:target) .nav [href="#done"],body:has(#menu:target) .nav [href="#menu"],
 body:has(#delete:target) .nav [href="#delete"],body:has(#discard:target) .nav [href="#discard"],
 body:has(.retry-state:target) .nav [href="#retry"],body:has(.question-state:target) .nav [href="#question"],
 body:has(#attention:target) .nav [href="#attention"],body:has(#activity:target) .nav [href="#activity"],
@@ -313,18 +340,20 @@ body:has(#stop:target) .nav [href="#stop"] { background:var(--selection); color:
 }
 </style>
 <link rel="stylesheet" href="send.css">
+<link rel="stylesheet" href="session-menu.css">
 <body>
 <span id="chat" class="target"></span><span id="compact" class="target compact-state"></span><span id="new" class="target"></span>
 <span id="sent" class="target sent-state"></span><span id="compact-sent" class="target sent-state compact-state"></span>
 <span id="spoken" class="target"></span><span id="correct" class="target"></span><span id="resent" class="target queue-default"></span>
 <span id="search" class="target"></span><span id="no-results" class="target"></span><span id="actions" class="target"></span>
 <span id="rename" class="target rename-state"></span><span id="renamed" class="target rename-state"></span><span id="voice-rename" class="target rename-state"></span>
-<span id="done" class="target"></span><span id="menu" class="target"></span>
+<span id="done" class="target done-state"></span><span id="done-menu" class="target done-state"></span><span id="menu" class="target"></span>
 <span id="question" class="target question-state"></span><span id="question-text" class="target question-state"></span>
 <span id="question-checks" class="target question-state"></span><span id="questions" class="target question-state set-state"></span>
 <span id="compact-questions" class="target question-state set-state compact-state"></span>
 <span id="attention" class="target"></span><span id="activity" class="target"></span><span id="records" class="target"></span>
 <span id="queue" class="target queue-default"></span><span id="work" class="target queue-default"></span><span id="failure" class="target"></span>
+<span id="queue-menu" class="target queue-default busy-actions"></span><span id="work-menu" class="target queue-default busy-actions"></span>
 <span id="steer" class="target"></span>
 <span id="steered" class="target sent-state send-result"></span>
 <span id="queued" class="target sent-state send-result"></span>
@@ -358,6 +387,7 @@ body:has(#stop:target) .nav [href="#stop"] { background:var(--selection); color:
   <symbol id="alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3v.2"/></symbol>
   <symbol id="ask" viewBox="0 0 24 24"><path d="M4 4h16v13H9l-5 4zM9.5 9a2.5 2.5 0 1 1 4 2L12 12m0 2v.1"/></symbol>
   <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><path d="m9.5 2 5 0 .6 2.6 2 .9 2.4-1.2 2.4 4.1-2 1.9v3.4l2 1.9-2.4 4.1-2.4-1.2-2 .9-.6 2.6h-5l-.6-2.6-2-.9-2.4 1.2-2.4-4.1 2-1.9v-3.4l-2-1.9 2.4-4.1 2.4 1.2 2-.9z"/><circle cx="12" cy="12" r="3.4"/></symbol>
 </svg>
 <main class="study">
   <header class="between"><div class="line"><h2>01 &nbsp; Conversations</h2><span class="quiet">·</span><a class="link" href="workbench.html#chat">Workbench</a></div>
@@ -450,26 +480,32 @@ body:has(#stop:target) .nav [href="#stop"] { background:var(--selection); color:
             <span class="tag only done-only">Done</span><span class="tag only activity-only">/ Activity</span>
           </div>
           <div class="tools normal-actions regular">
-            <a class="button quiet widened" href="#activity">Activity</a>
             <a class="icon widened" href="#menu" aria-label="More session actions"><svg><use href="#more"/></svg></a>
+            <a class="icon busy-menu" href="#work-menu" aria-label="More session actions"><svg><use href="#more"/></svg></a>
+            <a class="icon busy-menu" href="#queue-menu" aria-label="More session actions"><svg><use href="#more"/></svg></a>
+            <a class="icon close-menu" href="#chat" aria-label="Close session actions"><svg><use href="#more"/></svg></a>
+            <a class="icon close-menu" href="#work" aria-label="Close session actions"><svg><use href="#more"/></svg></a>
+            <a class="icon close-menu" href="#queue" aria-label="Close session actions"><svg><use href="#more"/></svg></a>
           </div>
-          <a class="link only done-only" href="#chat">Restore session</a>
+          <div class="tools only done-only">
+            <a class="link" href="#chat">Restore session</a>
+            <a class="icon" href="#done-menu" aria-label="More session actions"><svg><use href="#more"/></svg></a>
+            <a class="icon selected" href="#done" aria-label="Close session actions"><svg><use href="#more"/></svg></a>
+          </div>
           <a class="link only activity-only" href="#chat">Back to conversation</a>
         </div>
         <div class="popup only session-menu">
-          <a class="item" href="#done">Mark session done</a>
-          <a class="item" href="#discard">Discard unsent message…</a>
-          <div class="sep"></div>
-          <details>
-            <summary>What Kora uses to answer <svg><use href="#down"/></svg></summary>
-            <a class="item" href="chat-tools.html#memories">Memories…</a><a class="item" href="chat-tools.html#instructions">Instructions for this conversation…</a>
-            <span class="item">Use an instruction once…</span><a class="item" href="chat-tools.html#history">Use earlier messages…</a>
-            <a class="item" href="chat-tools.html#history">Combine messages, instructions and memories…</a><a class="item" href="chat-tools.html#knowledge">Knowledge source…</a>
-          </details>
-          <details><summary>Logs and audit <svg><use href="#down"/></svg></summary><span class="item">Session logs</span><span class="item">Session audit</span></details>
-          <a class="item" href="#activity">Activity</a>
-          <div class="sep"></div>
-          <a class="item error" href="#delete">Delete session…</a>
+          <a class="idle-action" href="#done"><svg><use href="#ok"/></svg>Mark done</a>
+          <a class="busy-action" href="#done"><svg><use href="#ok"/></svg><span>Mark done<small>Stops the current answer<span class="queue-warning"> and cancels 2 queued messages</span>.</small></span></a>
+          <a href="#activity"><svg><use href="#clock"/></svg>Activity</a>
+          <a href="chat-tools.html#context"><svg><use href="#gear"/></svg>Customize this chat…</a>
+          <div class="unavailable-option">
+            <button type="button" disabled aria-describedby="restore-hint"><svg><use href="#gear"/></svg>Customize this chat…</button>
+            <small id="restore-hint">This chat is done. Choose Restore session to make changes.</small>
+          </div>
+          <hr>
+          <a class="idle-action delete-chat" href="#delete"><svg><use href="#trash"/></svg>Delete conversation…</a>
+          <a class="busy-action delete-chat" href="chat-tools.html#delete"><svg><use href="#trash"/></svg>Stop and delete…</a>
         </div>
         <div class="stream">
           <div class="only new-only empty">
@@ -525,6 +561,7 @@ body:has(#stop:target) .nav [href="#stop"] { background:var(--selection); color:
           </div>
           <div class="only activity-intro empty">
             <svg><use href="#clock"/></svg><h1>Activity for Design workshop</h1>
+            <a class="link" href="chat-tools.html#notices">Check outstanding answers</a>
             <p>Choose Read activity to load this conversation’s recorded work and decisions.</p>
             <a class="button primary" href="#records">Read activity</a>
           </div>
@@ -536,6 +573,10 @@ body:has(#stop:target) .nav [href="#stop"] { background:var(--selection); color:
             <div class="event"><b>Request started</b><div class="meta">Entry 11 · Workshop agenda</div></div>
             <div class="between" style="margin-top:18px"><a href="chat-tools.html#notices" class="link">Check work</a><a href="#stop" class="link">Stop all work…</a></div>
           </div>
+          <details class="only activity-only activity-records">
+            <summary><svg><use href="#down"/></svg>Logs and audit for this chat</summary>
+            <div class="line"><span class="link">Session logs</span><span class="link">Session audit</span></div>
+          </details>
           <div class="bottom-zone">
             <div class="notice only steer-status"><svg class="blue"><use href="#clock"/></svg><div class="body between"><span>Writing an answer with Copilot…</span><span class="link" title="Stop this answer">Stop</span></div></div>
             <div class="notice only steered"><svg class="blue"><use href="#clock"/></svg><div class="body"><b>Guidance added to the current answer</b><p>Adapt this for an online meeting.</p></div></div>
@@ -593,7 +634,7 @@ body:has(#stop:target) .nav [href="#stop"] { background:var(--selection); color:
               <div class="input only new-only empty-input"><span class="quiet">Message Kora</span></div>
               <div class="prompt-bar">
                 <div class="prompt-add">
-                  <a class="icon" href="composer.html#add" aria-label="Tools and commands"><svg><use href="#plus"/></svg></a>
+                  <a class="icon" href="composer.html#add" title="Add context, tools and commands" aria-label="Add context, tools and commands"><svg><use href="#plus"/></svg></a>
                   <a class="icon" href="composer.html#attachments" aria-label="Attachments"><svg><use href="#clip"/></svg></a>
                 </div>
                 <div class="prompt-choices">

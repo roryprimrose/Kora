@@ -10,14 +10,14 @@
   --desk:#090b0f;--canvas:#111419;--sidebar:#14181e;--rail:#0e1116;--float:#1b2029;
   --line:#282e37;--edge:#383f4b;--field:#596573;--text:#e5e9f0;--body:#ced5df;--muted:#9ba7b8;
   --blue:#85c6ff;--tint:#1e3449;--on:#cfe9ff;--press:#2583cc;--green:#6ed9b5;--amber:#f1c282;
-  --shadow:0 18px 50px #0003;--bubble:#1c2c3e
+  --shadow:0 18px 50px #0003;--bubble:#1c2c3e;--error:#ff9ca6
 }
 :root:has(.theme[open]){
   color-scheme:light;
   --desk:#e7ebf1;--canvas:#fff;--sidebar:#f7f8fa;--rail:#eff2f6;--float:#fff;
   --line:#e2e6ec;--edge:#cbd2dc;--field:#85909e;--text:#141e2b;--body:#293548;--muted:#566477;
   --blue:#0763aa;--tint:#e1efff;--on:#144e81;--press:#146bb0;--green:#127257;--amber:#8c5005;
-  --shadow:0 16px 50px #22385614;--bubble:#eaf3ff
+  --shadow:0 16px 50px #22385614;--bubble:#eaf3ff;--error:#ac2136
 }
 body{margin:0;background:var(--desk);color:var(--text);font:400 12px/18px "Segoe UI Variable Text","Segoe UI",Inter,sans-serif;letter-spacing:.005em;overflow-wrap:anywhere}
 a{color:inherit;text-decoration:none}
@@ -104,6 +104,7 @@ body:has(#logs:target) .logs-link,body:has(#audit:target) .audit-link{color:var(
 body:has(.chat-state:target):has(#release-chat:checked){
  .artifact-examples a,.artifact-examples .to-release,.project-only,.chat-panel-switch{display:none}
  .back-to-project,.release-only{display:block}
+ .chat-review h2 .release-only{display:inline}
  .convo.release-only{display:flex}
  .release-switch{display:flex;align-items:center;gap:5px;padding:0 5px;height:28px;border-radius:5px}
  .release-switch:has(:checked){background:var(--tint);color:var(--blue)}
@@ -423,8 +424,26 @@ body:has(.chat-state:target):has(#release-chat:checked):has(#release-panel:check
  }
 }
 .chatmain{container:conversation / inline-size}
-.shell .find-trigger{color:var(--muted)}
-.shell .find-trigger:has(+ :popover-open){color:var(--blue);background:var(--tint)}
+.shell .local-actions>.tool,.shell .find-trigger{color:var(--muted)}
+.shell .local-actions .tool:has(+ :popover-open){color:var(--blue);background:var(--tint)}
+.session-trigger{anchor-name:--session-trigger}
+#chat-actions{
+ position:fixed;position-anchor:--session-trigger;inset:auto;margin:0;
+ top:min(calc(anchor(bottom) + 4px),max(8px,100dvh - 164px));right:anchor(right);
+ bottom:10px;height:auto;max-height:max-content
+}
+body:not(:has(#release-chat:checked)):has(.prompt-input.project-only:placeholder-shown),
+body:has(#release-chat:checked):has(.prompt-input.release-only:placeholder-shown){
+ .draft-consequence{display:none}
+}
+.modal.chat-review{padding:0;color:var(--text);width:min(420px,calc(100% - 32px))}
+.chat-review::backdrop{background:#03070d88}
+.chat-review .modal-body{padding-bottom:0}
+.chat-review .chat-options{margin:8px -8px 12px}
+.chat-review .modal-footer{gap:8px;flex-wrap:wrap}
+.shell .chat-review button{padding:5px 12px;border-radius:5px}
+.shell .chat-review button:hover{background:var(--line)}
+.chat-review .destructive{background:var(--error);color:var(--canvas);border-radius:5px;padding:5px 12px;font-weight:600}
 .chat-find{
  position:fixed;position-anchor:--conversation-head;inset:auto;margin:0;
  top:calc(anchor(bottom) + 4px);right:calc(anchor(right) + 10px);width:min(424px,calc(anchor-size(width) - 20px));
@@ -552,6 +571,7 @@ body:has(#locations:target) .veil-note{display:block}
 }
 </style>
 <link rel="stylesheet" href="send.css">
+<link rel="stylesheet" href="session-menu.css">
 <body>
 <span id="chat" class="target chat-state"></span><span id="sources" class="target"></span><span id="instructions" class="target"></span><span id="settings" class="target"></span><span id="locations" class="target"></span>
 <span id="offer" class="target chat-state compact-chat"></span><span id="later" class="target chat-state compact-chat"></span>
@@ -586,6 +606,7 @@ body:has(#locations:target) .veil-note{display:block}
   <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
   <symbol id="clip" viewBox="0 0 24 24"><path d="m7 13 9-9a4 4 0 0 1 5 6L11 20a6 6 0 0 1-8-9l9-9m5 6-9 9a2 2 0 0 1-2-3l8-8"/></symbol>
   <symbol id="more" viewBox="0 0 24 24"><path d="M4 12h.1m7.9 0h.1m7.9 0h.1" stroke-width="3.3"/></symbol>
+  <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></symbol>
   <symbol id="folder" viewBox="0 0 24 24"><path d="M2 18V6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 10h20"/></symbol>
   <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="ok" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10" stroke-width="2"/></symbol>
@@ -807,9 +828,40 @@ body:has(#locations:target) .veil-note{display:block}
                   <button class="tool" popovertarget="find-release" popovertargetaction="hide" title="Close Find" aria-label="Close Find"><svg><use href="#x"/></svg></button>
                 </span>
               </span>
-              <span class="tool"><svg><use href="#more"/></svg></span>
+              <button class="tool session-trigger" popovertarget="chat-actions" title="More session actions" aria-label="More session actions"><svg><use href="#more"/></svg></button>
+              <div class="session-menu" id="chat-actions" popover role="group" aria-label="Session actions">
+                <a href="conversations.html#done"><svg><use href="#ok"/></svg>Mark done</a>
+                <a href="conversations.html#activity"><svg><use href="#clock"/></svg>Activity</a>
+                <button commandfor="customize-chat" command="show-modal"><svg><use href="#gear"/></svg>Customize this chat…</button>
+                <hr>
+                <button class="delete-chat" commandfor="delete-chat" command="show-modal"><svg><use href="#trash"/></svg>Delete conversation…</button>
+              </div>
             </div>
           </div>
+          <dialog class="modal chat-review" id="customize-chat" aria-labelledby="customize-heading">
+            <div class="modal-body">
+              <h2 id="customize-heading">Customize this chat</h2>
+              <div class="chat-options project-only">
+                <a href="chat-tools.html#instructions"><span>Instructions<small>Choose guidance for future on-device answers.</small></span></a>
+                <a href="chat-tools.html#knowledge"><span>Knowledge source<small>Link a saved folder. You decide when to use it.</small></span></a>
+              </div>
+              <div class="release-only">
+                <div class="chat-options">
+                  <a href="chat-tools.html#instructions"><span>Instructions<small>My writing preferences · Active for on-device answers</small></span></a>
+                  <a href="chat-tools.html#knowledge"><span>Knowledge source<small>Engineering handbook · Only used when you ask</small></span></a>
+                  <a href="chat-tools.html#memories"><span>Memories<small>1 saved · Review or forget it</small></span></a>
+                </div>
+              </div>
+            </div>
+            <div class="modal-footer"><button commandfor="customize-chat" command="close">Done</button></div>
+          </dialog>
+          <dialog class="modal chat-review" id="delete-chat" aria-labelledby="delete-heading">
+            <div class="modal-body">
+              <h2 id="delete-heading">Delete “<span class="project-only">Project notes</span><span class="release-only">Release checklist</span>”?</h2>
+              <p>This deletes the conversation<span class="draft-consequence"> and its unsent message</span>. You can’t undo this.</p>
+            </div>
+            <div class="modal-footer"><button commandfor="delete-chat" command="close" autofocus>Cancel</button><span class="destructive">Delete conversation</span></div>
+          </dialog>
           <div class="reader">
             <div class="release-only">
               <div class="message-list">
@@ -858,7 +910,7 @@ body:has(#locations:target) .veil-note{display:block}
               <textarea class="prompt-input release-only" rows="1" aria-label="Message to Release checklist" placeholder="Message Kora" autocomplete="off">Add the rollback steps.</textarea>
               <div class="prompt-bar">
                 <div class="prompt-add">
-                  <a class="tool" href="composer.html#add" aria-label="Tools and commands"><svg><use href="#plus"/></svg></a>
+                  <a class="tool" href="composer.html#add" title="Add context, tools and commands" aria-label="Add context, tools and commands"><svg><use href="#plus"/></svg></a>
                   <a class="tool" href="composer.html#attachments" aria-label="Attachments"><svg><use href="#clip"/></svg></a>
                 </div>
                 <div class="prompt-choices">

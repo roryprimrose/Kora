@@ -1,0 +1,18 @@
+.session-menu{
+  width:202px;max-width:calc(100% - 16px);padding:5px;overflow:auto;scrollbar-width:thin;
+  color:var(--body,var(--text));background:var(--float,var(--raised));
+  border:1px solid var(--edge);border-radius:8px;box-shadow:0 9px 26px #0003
+}
+.session-menu :is(a,button){
+  display:flex;align-items:center;gap:10px;min-height:30px;width:100%;padding:6px 9px;
+  color:inherit;border-radius:4px;text-align:left;line-height:18px
+}
+.session-menu :is(a,button):hover{background:var(--line)}
+.session-menu :focus-visible{outline-offset:-2px}
+.session-menu svg{width:15px;height:15px;color:var(--muted,var(--sub))}
+.session-menu hr{border:0;border-top:1px solid var(--edge);margin:4px 6px}
+.session-menu .delete-chat,.session-menu .delete-chat svg{color:var(--error)}
+.chat-options a{display:flex;align-items:center;gap:12px;padding:10px 8px;border-radius:5px;color:var(--ink,var(--text))}
+.chat-options a:hover{background:var(--line);text-decoration:none}
+.chat-options a::after{content:"";width:6px;height:6px;flex:none;transform:rotate(-45deg);border:solid var(--sub,var(--muted));border-width:0 1px 1px 0;margin-left:auto}
+.chat-options small{display:block;color:var(--sub,var(--muted));font-size:11px;line-height:16px;margin-top:2px}

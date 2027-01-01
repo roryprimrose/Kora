@@ -30,6 +30,7 @@ public sealed partial class ResponseWindow
 
     private void OnHideSessionDetails(object? sender, RoutedEventArgs args)
     {
+        if (ToggleHostedDetails()) { return; }
         if (SessionWorkspace.DetailsVisible) { SessionWorkspace.HideDetailsAndRestoreFocus(); }
     }
 

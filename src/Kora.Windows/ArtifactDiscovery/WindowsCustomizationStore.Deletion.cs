@@ -19,13 +19,16 @@ public sealed partial class WindowsCustomizationStore
 
     private void DeleteCore(CustomizationSnapshot reviewed, Func<bool> eligible, CancellationToken token)
     {
-        var target = Resolve(reviewed.Source);
+        var original = IsInstructionOriginal(reviewed.Source);
+        var target = original ? ResolveInstructionOriginal(reviewed.Source) : Resolve(reviewed.Source);
+        var registration = original ? RequireInstructionRegistration(target, token) : null;
+        bool Current() => eligible() && (!original || ReferenceEquals(Volatile.Read(ref registeredInstruction), registration));
         var ownedRoot = Path.Combine(paths.RoamingRoot,
             target.Source.Kind == CustomizationKind.Agent ? "Agents" : target.Source.Kind + "s");
-        if (!string.Equals(target.Directory, ownedRoot, StringComparison.Ordinal)
-            || !string.Equals(target.Source.Location, Path.Combine(ownedRoot, target.FileName), StringComparison.Ordinal))
+        if (!original && (!string.Equals(target.Directory, ownedRoot, StringComparison.Ordinal)
+            || !string.Equals(target.Source.Location, Path.Combine(ownedRoot, target.FileName), StringComparison.Ordinal)))
         { throw new InvalidDataException("Deletion is confined to the exact host-owned kind root."); }
-        using var pinned = WindowsOwnedDefinitionFileAccess.PinDefinitionDirectory(ownedRoot, false, token);
+        using var pinned = WindowsOwnedDefinitionFileAccess.PinDefinitionDirectory(target.Directory, false, token);
         RequireDeletionCurrent(target, reviewed, token);
         var committed = false;
         try
@@ -34,7 +37,12 @@ public sealed partial class WindowsCustomizationStore
             {
                 BeforeDeletionComparison?.Invoke();
                 RequireDeletionCurrent(target, reviewed, token);
-            }, eligible, () => committed = true, token);
+                if (original) { RequireInstructionRegistration(ResolveInstructionOriginal(reviewed.Source), token); }
+            }, Current, () =>
+            {
+                committed = true;
+                if (original) { WithdrawInstruction(target.Source); }
+            }, token);
             AfterDeletionCommitted?.Invoke();
             RequireEligible(eligible, token);
             if (Capture(target, token).Files.Count != 0)

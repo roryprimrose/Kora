@@ -57,8 +57,9 @@ internal sealed partial class CustomizationView
         save.Click += (_, _) => run("Save");
         AutomationProperties.SetName(save, "Save the changes to this item; you review them first");
         var copy = new MenuItem { Header = "Save as copy" };
-        AutomationProperties.SetName(copy, "Save as a new Kora item, named in the new item name box");
-        copy.Click += (_, _) => run("Save as copy");
+        AutomationProperties.SetName(copy, "Save as a new Kora item; you choose its name first");
+        copy.Click += (_, _) => ShowNamePrompt("Save a copy in Kora", "Save copy", "Save as copy",
+            shownSource is null ? string.Empty : shownSource.Name.ToLowerInvariant() + "-copy");
         menuItems.Add("Save as copy", copy);
         saveOptions.Flyout = new MenuFlyout { Items = { copy } };
         AutomationProperties.SetName(saveOptions, "More ways to save");
@@ -66,6 +67,7 @@ internal sealed partial class CustomizationView
         split.Children.Add(save);
         split.Children.Add(saveOptions);
         panel.Children.Add(split);
+        saveSplit = split;
     }
 
     private void SetSaveAsCopyAvailable(bool available)
@@ -208,7 +210,8 @@ internal sealed partial class CustomizationView
         bufferFindPanel.IsVisible = visible;
         GoToLineButton.IsVisible = visible;
         if (!visible) { CancelGoToLine(); }
-        SourceSizeStatus.IsVisible = visible;
+        documentPanel.FindAvailable = visible;
+        documentPanel.GoToLineAvailable = visible;
     }
 
     private void ClearEditorTools()

@@ -39,7 +39,9 @@ public sealed class DetailWindowContractTests
         var reader = Named(document, "ContentReader");
         reader.Name.LocalName.Should().Be("TextBox");
         reader.Attribute("IsReadOnly")!.Value.Should().Be("True");
-        reader.Attribute("Grid.Row")!.Value.Should().Be("2");
+        reader.Attribute("Grid.Row")!.Value.Should().Be("1");
+        reader.Attribute("Classes")!.Value.Should().Be(Kora.Controls.DocumentPanel.DocumentTextClass);
+        reader.Parent.Should().BeSameAs(Named(document, "DetailDocument"));
         reader.Attribute("ContextMenu")!.Value.Should().Be("{x:Null}");
         reader.Attribute("ContextFlyout")!.Value.Should().Be("{x:Null}");
         reader.Attribute("IsUndoEnabled")!.Value.Should().Be("False");
@@ -58,8 +60,8 @@ public sealed class DetailWindowContractTests
             control.Attribute("TabIndex")!.Value.Should().Be(index.ToString(System.Globalization.CultureInfo.InvariantCulture));
             control.Attribute("AutomationProperties.Name")!.Value.Should().NotBeNullOrWhiteSpace();
         }
-        Named(document, "RenderedViewport").Attribute("Grid.Row")!.Value.Should().Be("2");
-        Named(document, "MermaidContent").Parent!.Attribute("Grid.Row")!.Value.Should().Be("1");
+        Named(document, "RenderedViewport").Attribute("Grid.Row")!.Value.Should().Be("1");
+        Named(document, "MermaidContent").Parent!.Attribute("Grid.Row")!.Value.Should().Be("0");
         Named(document, "MermaidContent").Parent!.Attribute("MaxHeight")!.Value.Should().Be("300");
         Named(document, "ReadingTextToggle").Attribute("Content")!.Value.Should().Contain("select and search");
         // Native MaxLength would silently shorten the query; the host rejects it visibly.

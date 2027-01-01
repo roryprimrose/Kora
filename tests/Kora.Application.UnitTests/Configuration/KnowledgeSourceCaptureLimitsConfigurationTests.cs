@@ -375,10 +375,10 @@ public sealed class KnowledgeSourceCaptureLimitsConfigurationTests : IDisposable
         }
         public Task<KnowledgeSourceRevision> ReadAsync(KnowledgeSource exact, CancellationToken cancellationToken)
         { BodyReads++; throw new NotSupportedException(); }
-        public Task<KnowledgeSource> BeginRefreshAsync(KnowledgeSource exact, CancellationToken cancellationToken)
+        public Task<KnowledgeSource> BeginRefreshAsync(KnowledgeSource exact, CancellationToken cancellationToken, bool automatic = false)
         { SourceWrites++; throw new NotSupportedException(); }
         public Task<KnowledgeSource> PublishAsync(KnowledgeSource? expected, string name, KnowledgeSourceRevision snapshot,
-            IReadOnlyList<ReadOnlyMemory<byte>> originalBytes, CancellationToken cancellationToken)
+            IReadOnlyList<ReadOnlyMemory<byte>> originalBytes, CancellationToken cancellationToken, Action? checkAutomaticAdmission = null)
         { SourceWrites++; throw new NotSupportedException(); }
         public Task DisableAsync(KnowledgeSource exact, CancellationToken cancellationToken)
         { SourceWrites++; throw new NotSupportedException(); }

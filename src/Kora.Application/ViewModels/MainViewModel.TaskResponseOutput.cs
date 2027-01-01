@@ -65,7 +65,7 @@ public sealed partial class MainViewModel
             NotifyOutputPolicyChanged();
             var effective = EffectiveResponseMode;
             var spoke = false;
-            if (IsVisualResponseVisible && CanRevealPrivatePresentation) { WindowActionRequested?.Invoke(this, WindowAction.Show); }
+            if (IsVisualResponseVisible && CanShowPrivatePresentation) { WindowActionRequested?.Invoke(this, WindowAction.Show); }
             if (succeeded && !output.RepeatsNotice)
             {
                 spoke = await TrySpeakCurrentResponseAsync(additionalEligibility: Current, cancellationToken: token,

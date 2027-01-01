@@ -740,7 +740,8 @@ public sealed partial class MainViewModelTests
         PublishVoiceSession(fixture, WindowsSessionState.Unlocked);
         await model.VoiceUnlockRecoveryTask;
 
-        stage.OpenCount.Should().Be(1);
+        // Unlock reopens automatic listening; only the setup-change case reaches a second microphone open.
+        stage.OpenCount.Should().Be(outcome is "changed" ? 2 : 1);
         if (outcome is "unavailable")
         {
             model.ResponseTitle.Should().Be("Automatic listening is unavailable.");

@@ -42,6 +42,23 @@ public sealed class ArtifactDirectorySettings
     public bool UseDefaultDirectories { get; }
     public McpCapabilitySelection McpCapabilities { get; }
 
+    public static string FixedPath(string koraRoot, ArtifactSourceKind kind) => kind switch
+    {
+        ArtifactSourceKind.Skill => Path.Combine(koraRoot, "Skills"),
+        ArtifactSourceKind.Instruction => Path.Combine(koraRoot, "Instructions"),
+        ArtifactSourceKind.Prompt => Path.Combine(koraRoot, "Prompts"),
+        ArtifactSourceKind.Agent => Path.Combine(koraRoot, "Agents"),
+        ArtifactSourceKind.McpServerConfiguration => Path.Combine(koraRoot, "Mcp", "mcp.json"),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
+
+    public static IEnumerable<string> AutomaticMcpFiles(string roamingRoot)
+    {
+        yield return Path.Combine(roamingRoot, "Code", "User", "mcp.json");
+        yield return Path.Combine(roamingRoot, "Code - Insiders", "User", "mcp.json");
+        yield return Path.Combine(roamingRoot, "Claude", "claude_desktop_config.json");
+    }
+
     public static ArtifactDirectorySettings DefaultDirectories(string koraRoot, string roamingRoot, string userProfile)
     {
         string[] EditorDirectories() =>
@@ -52,10 +69,10 @@ public sealed class ArtifactDirectorySettings
             Path.Combine(roamingRoot, "Code - Insiders", "User", "profiles"),
         ];
         return new(
-            [Path.Combine(koraRoot, "Skills"), Path.Combine(userProfile, ".copilot", "skills"), Path.Combine(userProfile, ".agents", "skills")],
-            [Path.Combine(koraRoot, "Instructions"), .. EditorDirectories()],
-            [Path.Combine(koraRoot, "Prompts"), .. EditorDirectories()],
-            [Path.Combine(koraRoot, "Agents"), .. EditorDirectories()],
+            [FixedPath(koraRoot, ArtifactSourceKind.Skill), Path.Combine(userProfile, ".copilot", "skills"), Path.Combine(userProfile, ".agents", "skills")],
+            [FixedPath(koraRoot, ArtifactSourceKind.Instruction), .. EditorDirectories()],
+            [FixedPath(koraRoot, ArtifactSourceKind.Prompt), .. EditorDirectories()],
+            [FixedPath(koraRoot, ArtifactSourceKind.Agent), .. EditorDirectories()],
             [], [], useDefaultDirectories: false);
     }
 

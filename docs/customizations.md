@@ -47,7 +47,7 @@ After each summary, separately say the current assistant name followed by **Cont
 
 The native owner revalidates the host-owned kind root, canonical filename, native file/directory identity, complete reviewed revision/bytes, ownership and current admission. Changed/missing/replaced files, aliases, links, withdrawn roots, unavailable catalogues and pending recovery fail closed. Reviews expire after two minutes; edits, selection attempts, privacy, ownership or control changes invalidate them.
 
-If deletion committed but readback, audit, admission or presentation is unconfirmed, the result explicitly requires inspection, not retry or an assumption of rollback. A failed catalogue reload is disclosed separately from the completed deletion. Personal originals, bundled sources, skills/packages, MCP entries, directories and arbitrary paths are excluded.
+If deletion committed but readback, audit, admission or presentation is unconfirmed, inspect the file before doing anything else. Don't assume it was restored. A failed catalogue reload is reported separately. This owned-file command excludes personal originals, bundled sources, skills/packages, MCP entries, directories and arbitrary paths. [User instructions have their own registration and deletion review](#delete-a-user-instruction).
 
 ## Run a built-in skill
 
@@ -90,26 +90,68 @@ Each type has three source groups:
   profile sources. The source path distinguishes identical names and profiles.
 
 To read the rule for sensitive data, open **Customizations > Instructions > Built-in**
-and select **Keep secrets out of scripts and definitions**. It's always on and
+and select **Keep secrets out of scripts and definitions**. It's on by default and
 read-only. It tells the model to use named parameters, not secret values, and
 to stop if there's no approved way to supply a secret securely. It doesn't
 provide a secure input method or check generated code. Review scripts before
 running them. Never paste secrets into chat or command arguments.
+If you turn it off, Kora stops sending this guidance with new requests to Claude,
+Copilot and on-device models, so the model may put secret values in scripts or
+definitions it writes for you. Kora's other protections, permissions and reviews
+don't change. Turn it back on at any time.
 
-Optional items have a switch on the right; see [disable or enable Kora use](#disable-or-enable-kora-use).
-An item that can't be used shows the reason instead of a switch. Select the item
-itself to inspect it in the editor.
+Every listed item has a switch on the right; see [disable or enable Kora use](#disable-or-enable-kora-use).
+Items and locations Kora can't use right now, such as a file in an unsupported
+format or a folder Kora can't read, aren't listed or counted. Saved locations and
+switches are kept, so the items appear again once Kora can read them. Select an
+item itself to open it beside the list.
 
-Below the list, **Locations** shows the folders (or, for **MCP Servers**, the
-configuration files) Kora searches for the selected type. Long paths wrap so you
-can see the full folder or file name. Choose **Add directory**
-to pick a folder in the standard Windows folder picker, or **Add file** to pick an
-MCP configuration `.json` file. Point at a row to show its icons: the pencil picks a
-different folder or file to replace it, and remove stops Kora looking there without
-deleting files. Paths are never typed, so only existing locations can be chosen;
-cancelling the picker changes nothing, and choosing a location that's already
-listed is reported without changing the list. Changing a location lists the items
-again.
+### Read or edit the selected item
+
+The selected item opens in the same document panel as conversation Details.
+
+- The top line shows the item's name, its state and its main action. Other
+  actions are in **…**. Actions you can't use right now aren't shown.
+- A read-only item says why on one line. Where Kora can make an editable copy,
+  **Create Kora adaptation** is shown next to it.
+- An item with several files shows a tab for each file. For an item you can
+  edit, use the tab menu or **…** to **Add file**, **Rename file** or **Remove
+  file**. An item with one file has no tabs.
+- Press Ctrl+F to find text; the Find bar opens at the top right. Press Ctrl+G
+  to go to a line. Press Esc to close either.
+- **Save** and the file size appear only while you're editing.
+- When a review or recovery must happen first, it appears as a banner above the
+  text. Other reviews are in **…**.
+- For an item you can edit, **Ask Kora** is a one-line box at the bottom that
+  grows as you type. It isn't shown for read-only items.
+- Choose the panel button in the title bar to show or hide **Details** for the
+  selected item: where it comes from, its registration, its reviews and Ask Kora.
+- In a narrow window the list collapses and Details replaces the document.
+  Press F6 to move between panes.
+
+### Manage User folders
+
+Choose a type, then select the **Manage folders** cog beside **User**. It works
+even when the group is empty or collapsed. **+** creates an item instead.
+
+- Choose **Add folder** and type the full path of an existing local folder,
+  or choose **Browse** and then **Use folder**. **Change** opens the Windows folder
+  picker at the current folder. If it can’t open that folder, enter a replacement
+  path or choose **Browse**. Choose **Apply** to save or **Cancel** to discard the edit.
+- Choose **Remove**, then **Confirm removal** to stop looking there. This
+  doesn't delete any files. **Restore default folders** adds missing defaults
+  without removing folders you added.
+- For **MCP Servers**, use **Manage configuration files** and **Add file** for
+  additional `.json` files. Automatically detected editor files aren't editable
+  here. [Knowledge sources](knowledge-sources.md) has its own copy process.
+
+Each change takes effect separately. Choose **Close**, press Escape or click
+outside the overlay to return to your list. Finish or cancel any edit first.
+
+If a group shows an unavailable folder or file count, choose it to see which
+paths need attention. Check the path and access in Windows, then choose
+**Refresh**. You can also change or remove a User path. Kora's own location
+is fixed. Other readable locations still work.
 
 Kora also searches up to three folders deep inside each location, skipping `.git`
 and `node_modules`. A skill's folder ends the search on that branch, because its
@@ -117,9 +159,9 @@ sub-folders hold the skill's own files. A folder link (symbolic link or junction
 is followed to the real folder it points to, and items found there show that real
 path. Kora follows a link only when the real folder is on a local fixed drive,
 outside Windows and program folders, and owned by you, Administrators or SYSTEM;
-any other link is listed with the reason Kora didn't follow it.
+Kora doesn't follow any other link or list what's behind it.
 A file Kora can't read the format of, such as a skill whose frontmatter uses
-multi-line values, isn't used; the other items still work.
+multi-line values, isn't listed or used; the other items still work.
 
 Use **Filter artifacts** to narrow the selected category as you type. Matching is
 case-insensitive across names, source paths and source groups, and typing
@@ -277,15 +319,22 @@ source in the window. Ambiguous names require native source selection.
 Choose a new lowercase ID and **Kora** or **User** destination, then **Add**.
 `add an instruction named example` prepares that same new draft. An unnamed
 `add a skill` opens the creation controls; choose its ID before adding.
-For Instructions, **Add** supports Kora destinations only; User originals use the separately reviewed registration below.
+
+### Add a User instruction
+
+1. In **Customizations > Instructions**, choose **+** beside **User**. Enter a name using lowercase letters, numbers and hyphens, for example `meeting-notes`.
+2. Check the folder shown with the name. If several folders are available, choose one. **Create** opens a draft without writing a file.
+3. Edit the guidance, choose **Save**, check the full path and contents, then confirm **Save**. Other apps and sync services may use the new `meeting-notes.instructions.md` file.
+
+You can use an existing local folder listed under **Instructions > User > Manage folders**, including a custom folder. The Code and Code - Insiders defaults use `User\prompts` and individual profile prompts folders. `User\instructions` works when configured. If no folder is available, use the **Manage folders** cog beside **User** to add one, then choose where to save. Kora won't create a missing folder, switch to another folder or overwrite a file. If the destination changes, your draft stays open.
 
 ### Edit one registered personal instruction original
 
-Select one exact **User / Instructions** row, then **Review original registration**. Before source content is read, the native review discloses the exact personal file, bounded reading and supported editing scope. Registration lasts only for this Customizations window, not across restarts; previous read-only registrations are not edit consent.
+Select the file under **Instructions > User**, then choose **⋯ > Review original registration**. Check its path and choose **Register exact original**. This lets Kora open that file for editing in this window. It doesn't approve a save or deletion.
 
-Only an existing canonical lowercase `*.instructions.md` in a personal Code or Code - Insiders User prompts/profile-prompts location is supported. This increment admits strict UTF-8 native `kora-format: 1`, at most 65,536 file bytes including a retained BOM, and the existing bounded scalar header. Unsupported metadata, scope/globs, hooks, other formats and unsafe/nonlocal targets are refused, never silently rewritten.
+Editing and deletion require a lowercase `*.instructions.md` file in a configured User instruction location. The file must use UTF-8, `kora-format: 1`, the supported header fields and at most 65,536 bytes including any byte order mark (BOM). Kora won't rewrite unsupported settings, hooks, linked files or nonlocal sources.
 
-After registering, edit the complete exact source in the existing editor. **Save** separately displays the source-qualified shared original and complete original/proposed source, including BOM/byte metadata. **Save disabled** confirms that precise mutation, not a fork: other applications and external sync use the same original.
+After registering, edit the text and choose **Save**. Check the path and both versions, then confirm **Save**. This changes the original that other applications may use, not a Kora copy.
 
 With that exact **User / Instructions** source selected, say **Kora, register this instruction original**, using your current assistant name. Kora reads only that pending file within the same byte and header limits, then asks the admitted local model for a short overview. It does not read the instruction aloud.
 
@@ -295,7 +344,7 @@ Say **Kora, save this instruction original** or **Kora, withdraw this instructio
 
 Each spoken decision needs its completed readback, exact current source and current assistant name. Generic yes, changed content, expired reviews, forbidden speech, privacy, owner or call changes cannot authorize it. Native registration and save buttons retain their existing reviews.
 
-BOM, proposed line endings, supported metadata/attribution, owner/group/DACL, ordinary file attributes and creation time are preserved. Named streams or unsupported native attributes are refused rather than dropped. Changed bytes stay off until the item's switch is turned on again.
+BOM, proposed line endings, supported metadata/attribution, owner/group/DACL, ordinary file attributes and creation time are preserved. Named streams or unsupported native attributes are refused rather than dropped.
 
 Conflicts retain the previous base and dirty draft. **Compare external** offers **Keep draft**, **Rebase complete draft**, **Discard and reload**, and **Cancel**. Rebase adopts only the exact reviewed external base, keeping the complete draft unchanged without merging or saving it. Another external change requires another comparison; replacement of the native original requires renewed registration first.
 
@@ -305,10 +354,16 @@ Single-file publication uses the existing optimistic conflict policy, not conten
 
 This bounded original editor adds no agent/skill/prompt/package writer, filesystem tool, model-selected path, external editor launch, inherited grant or runtime qualification. Typed commands and activated voice reach the same exact-source operations.
 
+### Delete a User instruction
+
+[Register the exact original](#edit-one-registered-personal-instruction-original), then choose **⋯ > Delete**. Check the file path and saved text, choose **Continue deletion**, then **Delete instruction file**. **Cancel** keeps the file. Deletion is permanent: other apps may rely on this file and sync may remove it on other devices.
+
+Only the unchanged file is deleted. Its folder, other files and independent Kora copies remain. Unsaved text stays in the editor; to keep it, use **Save as copy** with a different name. Removing a location or withdrawing registration never deletes the file.
+
 ### Complete draft review
 
 Edit the source directly. Skills can also **Add file**, **Rename file**, and
-**Remove file**, including bounded relative components such as
+**Remove file** from the file tab menu or **…**, including bounded relative components such as
 `references\notes.md`. The primary file cannot be removed or renamed.
 Standalone instructions, agents, prompts and selected MCP entries have one
 editable source. MCP edits preserve unrelated entries and configuration bytes.
@@ -476,13 +531,20 @@ Turn an item **On** to use it when you ask by name, from the list or by voice.
 You don't need to grant permission just to select a prompt, instruction, skill or agent.
 Kora still checks what it can read and run. An enabled item can have no saved permissions.
 
-Turn it **Off** to stop new use, including for optional built-in items. Switching it off keeps saved permissions;
+Turn it **Off** to stop new use, including for built-in items. Switching it off keeps saved permissions;
 turning it back on doesn't resume an earlier request or approval. Only permissions that still match can apply.
 Switches are saved on this device. They don't change the files or another application's settings.
 
 Open a saved item's **More actions** menu and choose **Saved permissions**. For an MCP tool,
 select the tool and choose **Saved permissions**. Removing a permission doesn't turn the item off.
 See [Permission grants](settings.md#permission-grants) for what each permission covers.
+
+Customizations updates the list and search counts when supported files are
+added, changed or removed in locations Kora already checks. You don't need to
+choose Refresh. Built-in items change only when Kora is updated.
+Kora keeps the text in an open editor. If the saved file changes, compare with
+the saved version where available, or select the item again to reopen it.
+Changing a file doesn't run it, connect to an MCP server or grant permission.
 
 If an item's file changes outside Kora after you turned it on or saved it in
 Kora, the list shows **Changed outside Kora** under its name. The item is still

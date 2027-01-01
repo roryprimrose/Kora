@@ -245,7 +245,7 @@ public sealed class ResponseEngagementTests
                 window.MouseMove(new Point(40, 40));
                 if (privacy)
                 {
-                    fixture.Access.SetOpen(false);
+                    fixture.Main.CloseForObservedPrivacyEvent("Synthetic desktop owner loss", hidePresentation: true);
                     await fixture.Main.PrivacyClosureTask;
                     fixture.Main.CanRevealPrivatePresentation.Should().BeFalse();
                 }

@@ -142,7 +142,7 @@ public sealed partial class MainViewModel
                 PresentResponse(AssistantState.Information, "Provider configuration.", result, refreshOutput: false);
                 forceVisualResponse = true;
                 NotifyOutputPolicyChanged();
-                if (CanRevealPrivatePresentation) { WindowActionRequested?.Invoke(this, WindowAction.Show); }
+                if (CanShowPrivatePresentation) { WindowActionRequested?.Invoke(this, WindowAction.Show); }
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException

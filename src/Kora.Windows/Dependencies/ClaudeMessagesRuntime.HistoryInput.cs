@@ -36,7 +36,7 @@ public sealed partial class ClaudeMessagesRuntime
             { options.Tools = ClaudeToolMessages.CreateTools(context.Tools, questionAllowed: true); }
             try
             {
-                await chat.GetResponseAsync(CreateMessages(context), options, token).ConfigureAwait(false);
+                await chat.GetResponseAsync(CreateMessages(context, SensitiveDataInstruction.IsIncluded(usePolicy)), options, token).ConfigureAwait(false);
             }
             catch (HistoryInputPreparedException prepared)
             {

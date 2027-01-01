@@ -197,7 +197,7 @@ public sealed partial class MainViewModel
         var callRevision = CallPolicyRevision;
         var nameRevision = assistantNameConfiguration.Get().Revision;
         var navigationBinding = Interlocked.Read(ref settingsNavigationBindingRevision);
-        bool Current() => admitted() && !token.IsCancellationRequested && CanRevealPrivatePresentation
+        bool Current() => admitted() && !token.IsCancellationRequested && CanRevealPrivatePresentation && IsHostInputEligible
             && settingsOwnershipRevision() == ownerRevision
             && Interlocked.Read(ref settingsOwnershipBindingRevision) == ownerBinding
             && CallPolicyRevision == callRevision && assistantNameConfiguration.Get().Revision == nameRevision

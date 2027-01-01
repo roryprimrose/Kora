@@ -21,6 +21,7 @@ public sealed partial class KnowledgeSourceManager(
     private bool disposed;
     private int busy;
     private readonly List<byte[]> capturedBytes = [];
+    internal KnowledgeSourceOperations Ownership { get; init; } = new();
     public KnowledgeSourceReview? Review { get; private set; }
     public KnowledgeSourceRevision? Candidate { get; private set; }
 
@@ -55,7 +56,7 @@ public sealed partial class KnowledgeSourceManager(
                     || scope != refresh.Folder.Scope)
                 { throw new InvalidDataException("Refresh cannot change the registered root or traversal policy; remove and add with a full fresh review."); }
                 // Once the exact native refresh is admitted, join revocation even if later work is cancelled.
-                await RevokeAnswerUsesAsync().ConfigureAwait(false);
+                await Ownership.RevokeAsync(refresh.Id).ConfigureAwait(false);
                 expected = await Audited("refresh", () => store.BeginRefreshAsync(refresh, CancellationToken.None)).ConfigureAwait(false);
                 if (expected.Folder.Scope != scope
                     || !string.Equals(expected.Folder.CanonicalPath, refresh.Folder.CanonicalPath, StringComparison.Ordinal)
@@ -75,8 +76,14 @@ public sealed partial class KnowledgeSourceManager(
             Review = new(Guid.NewGuid(), refresh?.Id ?? Guid.NewGuid(), original, selection.Metadata, cause);
             return Review;
         }
-        catch { Clear(); throw; }
-        finally { Volatile.Write(ref busy, 0); }
+        catch
+        {
+            var retired = expected is not null;
+            Clear();
+            if (retired) { Ownership.NotifyInventoryChanged(); }
+            throw;
+        }
+        finally { Leave(); }
     }
 
     public async Task<KnowledgeSourceRevision> CaptureAsync(Guid reviewId, Func<bool> eligible, CancellationToken cancellationToken)
@@ -92,25 +99,37 @@ public sealed partial class KnowledgeSourceManager(
             Review = null; // Native read consent is one-shot, including failed capture.
             return await Audited("capture", async () =>
             {
-                await selection!.ValidateAsync(cancellationToken).ConfigureAwait(false);
-                var files = new List<LocalFileRevision>();
-                foreach (var item in review!.Metadata.Files)
-                {
-                    Check(eligible, cancellationToken);
-                    var bytes = await selection.ReadAsync(item, cancellationToken).ConfigureAwait(false);
-                    capturedBytes.Add(bytes);
-                    files.Add(new(new(review.ReviewId, review.SourceId, review.Request, item, cause), bytes, time.GetUtcNow()));
-                }
-                await selection.ValidateAsync(cancellationToken).ConfigureAwait(false);
-                Check(eligible, cancellationToken);
-                Candidate = new(review, files);
+                Candidate = await CaptureExactAsync(review!, () => Check(eligible, cancellationToken), cancellationToken)
+                    .ConfigureAwait(false);
                 expires = time.GetUtcNow().AddMinutes(2);
                 return Candidate;
             }).ConfigureAwait(false);
         }
         catch { Clear(); throw; }
-        finally { Volatile.Write(ref busy, 0); }
+        finally { Leave(); }
     }
+
+    private async Task<KnowledgeSourceRevision> CaptureExactAsync(KnowledgeSourceReview review, Action check,
+        CancellationToken token)
+    {
+        await selection!.ValidateAsync(token).ConfigureAwait(false);
+        var files = new List<LocalFileRevision>();
+        foreach (var item in review.Metadata.Files)
+        {
+            check();
+            var bytes = await selection.ReadAsync(item, token).ConfigureAwait(false);
+            capturedBytes.Add(bytes);
+            files.Add(new(new(review.ReviewId, review.SourceId, review.Request, item, review.Cause), bytes, time.GetUtcNow()));
+        }
+        await selection.ValidateAsync(token).ConfigureAwait(false);
+        check();
+        return new(review, files);
+    }
+
+    private Task<KnowledgeSource> PublishExactAsync(KnowledgeSource? prior, string sourceName,
+        KnowledgeSourceRevision revision, CancellationToken token, Action? checkAutomaticAdmission = null) =>
+        store.PublishAsync(prior, sourceName, revision, capturedBytes.Select(bytes => (ReadOnlyMemory<byte>)bytes).ToArray(),
+            token, checkAutomaticAdmission);
 
     public async Task<KnowledgeSource> PublishAsync(KnowledgeSourceRevision exactCandidate, Func<bool> eligible,
         CancellationToken cancellationToken)
@@ -131,8 +150,7 @@ public sealed partial class KnowledgeSourceManager(
             Check(eligible, cancellationToken);
             result = await Audited("publish", async () =>
             {
-                published = await store.PublishAsync(expected, name, exactCandidate,
-                    capturedBytes.Select(bytes => (ReadOnlyMemory<byte>)bytes).ToArray(), cancellationToken).ConfigureAwait(false);
+                published = await PublishExactAsync(expected, name, exactCandidate, cancellationToken).ConfigureAwait(false);
                 Check(eligible, cancellationToken);
                 return published;
             }).ConfigureAwait(false);
@@ -143,20 +161,20 @@ public sealed partial class KnowledgeSourceManager(
             { await store.DisableAsync(published, CancellationToken.None).ConfigureAwait(false); }
             throw;
         }
-        finally { Clear(); Volatile.Write(ref busy, 0); }
+        finally { Clear(); Leave(); Ownership.NotifyInventoryChanged(); }
         return result;
     }
 
     public async Task<IReadOnlyList<KnowledgeSource>> ListAsync(Func<bool> eligible, CancellationToken cancellationToken)
     {
-        Enter(eligible);
+        Enter(eligible, share: false);
         try
         {
             var sources = await store.ListAsync(cancellationToken).ConfigureAwait(false);
             Check(eligible, cancellationToken);
             return sources;
         }
-        finally { Volatile.Write(ref busy, 0); }
+        finally { Leave(share: false); }
     }
 
     public async Task<KnowledgeSourceRevision> OpenAsync(KnowledgeSource exact, Func<bool> eligible, CancellationToken cancellationToken)
@@ -172,7 +190,7 @@ public sealed partial class KnowledgeSourceManager(
                 using var access = await inspector.InspectSourceAsync(exact.Folder.CanonicalPath, exact.Folder.Scope,
                     exact.Folder.CaptureLimits, cancellationToken).ConfigureAwait(false);
                 if (!access.Metadata.Matches(exact.Folder))
-                { throw new InvalidDataException("The original source membership or access changed; explicitly refresh before reuse."); }
+                { throw new InvalidDataException("The original source membership or access changed; an updated revision is required."); }
                 var snapshot = await store.ReadAsync(exact, cancellationToken).ConfigureAwait(false);
                 Check(eligible, cancellationToken);
                 if (snapshot.Review.SourceId != exact.Id || !snapshot.Review.Metadata.Matches(exact.Folder))
@@ -182,7 +200,7 @@ public sealed partial class KnowledgeSourceManager(
                 return snapshot;
             }).ConfigureAwait(false);
         }
-        finally { Volatile.Write(ref busy, 0); }
+        finally { Leave(); }
     }
 
     public async Task DisableAsync(KnowledgeSource exact, Func<bool> eligible, CancellationToken cancellationToken)
@@ -192,7 +210,7 @@ public sealed partial class KnowledgeSourceManager(
         {
             var host = HostActivity.RequireCurrent();
             bool Current() => eligible() && host.Outcome == HostOperationOutcome.Unknown;
-            await RevokeAnswerUsesAsync().ConfigureAwait(false);
+            await Ownership.RevokeAsync(exact.Id).ConfigureAwait(false);
             await Audited("disable", async () =>
             {
                 Check(Current, cancellationToken, allowVoice: true);
@@ -200,7 +218,7 @@ public sealed partial class KnowledgeSourceManager(
                 return true;
             }).ConfigureAwait(false);
         }
-        finally { Volatile.Write(ref busy, 0); }
+        finally { Leave(); Ownership.NotifyInventoryChanged(); }
     }
 
     public async Task RemoveAsync(KnowledgeSource exact, DateTimeOffset reviewedAt, Func<bool> eligible,
@@ -212,7 +230,7 @@ public sealed partial class KnowledgeSourceManager(
             var host = HostActivity.RequireCurrent();
             bool Current() => eligible() && host.Outcome == HostOperationOutcome.Unknown;
             CheckRemovalReview(reviewedAt, Current, cancellationToken);
-            await RevokeAnswerUsesAsync().ConfigureAwait(false);
+            await Ownership.RevokeAsync(exact.Id).ConfigureAwait(false);
             await Audited("remove", async () =>
             {
                 CheckRemovalReview(reviewedAt, Current, cancellationToken);
@@ -220,7 +238,7 @@ public sealed partial class KnowledgeSourceManager(
                 return true;
             }).ConfigureAwait(false);
         }
-        finally { Volatile.Write(ref busy, 0); }
+        finally { Leave(); Ownership.NotifyInventoryChanged(); }
     }
 
     private void CheckRemovalReview(DateTimeOffset reviewedAt, Func<bool> eligible, CancellationToken cancellationToken)
@@ -236,8 +254,12 @@ public sealed partial class KnowledgeSourceManager(
         using var activity = HostActivity.BeginChild(HostActivityLayer.Application, HostOperation.Storage);
         var entry = new SecurityAuditEvent(Guid.NewGuid(), SecurityAuditCategory.ProtectedOperation,
             "knowledge." + operation, SecurityAuditOutcome.Requested,
-            operation is "disable" or "remove" && HostActivity.RequireCurrent().Request.Origin == RequestOrigin.ActivatedVoice
-                ? SecurityAuditInitiator.VoiceCommand : SecurityAuditInitiator.LocalUser, "knowledge.device-local");
+            HostActivity.RequireCurrent().Request.Origin switch
+            {
+                RequestOrigin.HostSystem => SecurityAuditInitiator.System,
+                RequestOrigin.ActivatedVoice when operation is "disable" or "remove" => SecurityAuditInitiator.VoiceCommand,
+                _ => SecurityAuditInitiator.LocalUser,
+            }, "knowledge.device-local");
         audit.Write(entry);
         try
         {
@@ -272,15 +294,30 @@ public sealed partial class KnowledgeSourceManager(
             { throw new InvalidOperationException("Use one exact, unambiguous registered source name."); }
             return matches[0];
         }
-        finally { Volatile.Write(ref busy, 0); }
+        finally { Leave(); }
     }
 
-    private void Enter(Func<bool> eligible, bool allowVoice = false)
+    private void Enter(Func<bool> eligible, bool allowVoice = false, bool share = true)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         Check(eligible, CancellationToken.None, allowVoice);
-        if (Interlocked.CompareExchange(ref busy, 1, 0) != 0)
+        if (!TryEnter(share))
         { throw new InvalidOperationException("A knowledge source operation is still owned; wait for it to finish."); }
+    }
+
+    private bool TryEnter(bool share = true)
+    {
+        if (Interlocked.CompareExchange(ref busy, 1, 0) != 0)
+        { return false; }
+        if (!share || Ownership.TryEnter()) { return true; }
+        Volatile.Write(ref busy, 0);
+        return false;
+    }
+
+    private void Leave(bool share = true)
+    {
+        if (share) { Ownership.Leave(); }
+        Volatile.Write(ref busy, 0);
     }
 
     private static void Check(Func<bool> eligible, CancellationToken cancellationToken, bool allowVoice = false)
@@ -317,9 +354,15 @@ public sealed partial class KnowledgeSourceManager(
     {
         if (Volatile.Read(ref busy) != 0)
         { throw new InvalidOperationException("Join the owned source operation before disposal."); }
-        answerUse?.Dispose();
+        if (answerUse is { } use)
+        {
+            use.Dispose();
+            Ownership.Release(use);
+        }
         answerUse = null;
         disposed = true;
+        var retired = expected is not null;
         Clear();
+        if (retired) { Ownership.NotifyInventoryChanged(); }
     }
 }

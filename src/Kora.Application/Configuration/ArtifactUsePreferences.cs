@@ -40,6 +40,12 @@ public sealed class ArtifactUsePreferences : IArtifactUsePolicy
         lock (gate) { return unavailable || disabled.Contains(identity); }
     }
 
+    public bool IsTurnedOffByUser(string identity)
+    {
+        ArtifactDefinition.ValidateId(identity);
+        lock (gate) { return !unavailable && disabled.Contains(identity); }
+    }
+
     /// <summary>Whether the item's content differs from the version last turned on or saved in Kora.</summary>
     public bool IsChangedOutside(string identity, string digest)
     {

@@ -273,8 +273,7 @@ public sealed partial class CustomizationWindowTests
                 controller.Open();
                 await controller.WaitForOperation().WaitAsync(TimeSpan.FromSeconds(20), f.Token);
                 editor!.Kind = CustomizationKind.McpServer;
-                editor.NewName.Text = "example";
-                Choose(editor, "Add");
+                AddNew(editor, "Kora", "example");
                 await controller.WaitForOperation().WaitAsync(TimeSpan.FromSeconds(20), f.Token);
             }
             else { await Run("add an MCP server named example"); }

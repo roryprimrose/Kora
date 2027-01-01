@@ -96,6 +96,7 @@ internal sealed partial class CustomizationView
                 else
                 {
                     if (command.Action == LiteralFindVoiceCommand.Operation.First) { BufferFindQuery.Text = command.Literal; }
+                    documentPanel.ShowFind();
                     var original = captureBufferFind;
                     var applying = true;
                     captureBufferFind = () =>
@@ -161,6 +162,7 @@ internal sealed partial class CustomizationView
         {
             args.Handled = true;
             RetireBufferFind(clearQuery: true);
+            documentPanel.CloseFind();
             var admission = captureBufferFind?.Invoke();
             if (admission is null) { return; }
             var generation = bufferFindGeneration;
@@ -174,6 +176,8 @@ internal sealed partial class CustomizationView
         {
             args.Handled = true;
             if (!EnsureBufferFind()) { return; }
+            documentPanel.ShowFind();
+            UpdateLayout();
             var generation = bufferFindGeneration;
             var focused = BufferFindQuery.Focus();
             if (generation != bufferFindGeneration) { return; }

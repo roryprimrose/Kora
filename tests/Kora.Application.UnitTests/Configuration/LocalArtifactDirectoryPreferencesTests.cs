@@ -148,22 +148,146 @@ public sealed class LocalArtifactDirectoryPreferencesTests
     }
 
     [Fact]
-    public void Default_locations_are_visible_without_writes_and_removed_defaults_stay_removed_after_restart()
+    public void User_locations_survive_edits_empty_lists_and_restore_without_changing_Kora_or_other_choices()
     {
         var root = Path.GetFullPath(Path.Combine("preferences", "defaults"));
-        var defaults = ArtifactDirectorySettings.DefaultDirectories(root, Path.Combine(root, "editor"), Path.Combine(root, "user"));
+        var probe = new TestLocationProbe(root);
+        var defaults = probe.Defaults;
         var store = new Store();
         var preferences = new LocalArtifactDirectoryPreferences(store, defaults);
         preferences.Load().Should().BeSameAs(defaults);
         store.Writes.Should().Be(0);
-        var configuration = new ArtifactDirectoryConfigurationService(preferences, new Audit());
-        foreach (var path in defaults.SkillDirectories)
-        { configuration.Remove(ArtifactSourceKind.Skill, path); }
-        var restarted = new LocalArtifactDirectoryPreferences(store, defaults).Load();
-        restarted.SkillDirectories.Should().BeEmpty();
-        restarted.UseDefaultDirectories.Should().BeFalse();
-        restarted.InstructionDirectories.Should().Equal(defaults.InstructionDirectories);
+        const ArtifactSourceKind kind = ArtifactSourceKind.Skill;
+        var configuration = new ArtifactDirectoryConfigurationService(preferences, new Audit(), probe);
+        var token = TestContext.Current.CancellationToken;
+        var initial = configuration.ReadLocations(kind, token);
+        var fixedPath = initial.Single(item => item.IsFixed).Path;
+        var custom = Path.Combine(root, "custom");
+        FluentActions.Invoking(() => configuration.Remove(kind, fixedPath)).Should().Throw<ArtifactLocationException>();
+        FluentActions.Invoking(() => configuration.ReplacePath(kind, fixedPath, custom)).Should().Throw<ArtifactLocationException>();
+        FluentActions.Invoking(() => configuration.Add(kind, fixedPath.ToUpperInvariant())).Should().Throw<ArtifactLocationException>();
+        store.Writes.Should().Be(0);
+        foreach (var location in initial.Where(item => item.IsDefault)) { configuration.Remove(kind, location.Path); }
+        var restarted = new ArtifactDirectoryConfigurationService(new LocalArtifactDirectoryPreferences(store, defaults), new Audit(), probe);
+        restarted.ReadLocations(kind, token).Should().ContainSingle().Which.Path.Should().Be(fixedPath);
+        restarted.Add(kind, custom);
+        var changed = Path.Combine(root, "changed");
+        restarted.ReplacePath(kind, custom, changed);
+        var id = new string('a', 64);
+        restarted.SetMcpServerIncluded(id, true);
+        restarted.SetMcpCategoryEnabled(id, McpCapabilityCategory.Resources, false);
+        var writes = store.Writes;
+        restarted.RestoreDefaults(kind);
+        restarted.RestoreDefaults(kind);
+        store.Writes.Should().Be(writes + 1);
+        var saved = preferences.Load();
+        saved.SkillDirectories.Should().Equal(new[] { fixedPath, changed }.Concat(defaults.SkillDirectories.Skip(1)));
+        saved.UseDefaultDirectories.Should().BeFalse();
+        saved.InstructionDirectories.Should().Equal(defaults.InstructionDirectories);
+        saved.IncludedMcpServerIds.Should().Equal(id);
+        saved.McpCapabilities.IsEnabled(id, McpCapabilityKind.Resource, "data://test").Should().BeFalse();
         store.Text.Should().Contain("\"Version\":4");
+    }
+
+    [Fact]
+    public void Restart_remembers_only_checked_defaults_without_registering_them_or_recording_paths()
+    {
+        var root = Path.GetFullPath("marker-private-root");
+        const ArtifactSourceKind kind = ArtifactSourceKind.Skill;
+        var probe = new TestLocationProbe(root);
+        var defaults = probe.Defaults;
+        var store = new Store();
+        ArtifactDirectoryConfigurationService Restart() =>
+            new(new LocalArtifactDirectoryPreferences(store, defaults), new Audit(), probe);
+        var token = TestContext.Current.CancellationToken;
+        var observed = defaults.SkillDirectories[1];
+        var unseen = defaults.SkillDirectories[2];
+        probe.Errors[unseen] = new DirectoryNotFoundException();
+        var service = Restart();
+        service.ReadLocations(kind, token).Should().OnlyContain(location => location.Problem == null);
+        store.Writes.Should().Be(0, "a check never changes registration");
+        store.Markers.Should().NotBeNullOrEmpty().And.NotContain(root);
+        var recorded = store.Markers;
+        probe.Errors[observed] = new DirectoryNotFoundException();
+        probe.Errors[probe.FixedPath(kind)] = new DirectoryNotFoundException();
+        service = Restart();
+        var missing = service.ReadLocations(kind, token);
+        missing.Where(location => location.Problem != null).Select(location => location.Path)
+            .Should().Equal(probe.FixedPath(kind), observed);
+        store.Markers.Should().Be(recorded);
+        service.Remove(kind, observed);
+        Restart().ReadLocations(kind, token).Select(location => location.Path).Should().NotContain(observed);
+        probe.Errors.Clear();
+        service.RestoreDefaults(kind);
+        Restart().ReadLocations(kind, token).Should().OnlyContain(location => location.Problem == null);
+        store.Markers.Should().NotBe(recorded);
+    }
+
+    [Fact]
+    public void Location_checks_explain_each_problem_and_full_lists_refuse_more_paths()
+    {
+        var root = Path.GetFullPath("location-checks");
+        var probe = new TestLocationProbe(root);
+        var store = new Store();
+        var service = new ArtifactDirectoryConfigurationService(new LocalArtifactDirectoryPreferences(store, probe.Defaults), new Audit(), probe);
+        var token = TestContext.Current.CancellationToken;
+        const ArtifactSourceKind kind = ArtifactSourceKind.Skill;
+        FluentActions.Invoking(() => new ArtifactDirectoryConfigurationService(new LocalArtifactDirectoryPreferences(new Store(), probe.Defaults), new Audit())
+            .ReadLocations(kind, token)).Should().Throw<ArtifactLocationException>().WithMessage("*can't check locations*");
+        var missing = Path.Combine(root, "missing");
+        probe.Errors[missing] = new DirectoryNotFoundException();
+        FluentActions.Invoking(() => service.ValidateLocation(kind, missing, token))
+            .Should().Throw<ArtifactLocationException>().WithMessage("*Enter the path of an existing folder*");
+        FluentActions.Invoking(() => service.ValidateLocation(kind, Path.Combine(root, new string('a', 1100)), token))
+            .Should().Throw<ArtifactLocationException>().WithMessage("*up to 1,024 characters*");
+        FluentActions.Invoking(() => service.ValidateLocation(kind, "relative", token))
+            .Should().Throw<ArtifactLocationException>().WithMessage("*local folder*");
+        var observed = store.Markers;
+        service.ValidateLocation(kind, probe.Defaults.SkillDirectories[1], token);
+        store.Markers.Should().NotBe(observed, "a checked default is remembered only as warning evidence");
+
+        var blocked = Path.Combine(root, "blocked");
+        service.Add(kind, blocked);
+        probe.Errors[blocked] = new ArtifactLocationException("Kora can't use this location.");
+        service.ReadLocations(kind, token).Single(item => string.Equals(item.Path, blocked, StringComparison.Ordinal)).Problem
+            .Should().Be("Kora can’t load items from this folder. Kora can't use this location.");
+        var crowded = Path.Combine(root, "crowded.json");
+        service.Add(ArtifactSourceKind.McpServerConfiguration, crowded);
+        probe.Contents[crowded] = "{\"servers\":{" + string.Join(',', Enumerable.Range(0, 129).Select(index => $"\"s{index}\":{{\"command\":\"s.exe\"}}")) + "}}";
+        service.ReadLocations(ArtifactSourceKind.McpServerConfiguration, token).Single(item => string.Equals(item.Path, crowded, StringComparison.Ordinal)).Problem
+            .Should().Contain("more than 128 servers");
+
+        void Fill(ArtifactSourceKind target, string extension)
+        {
+            for (var index = 0; ; index++)
+            {
+                if (index > ArtifactDirectorySettings.MaximumConfiguredDirectoriesPerKind)
+                { throw new InvalidOperationException("The list never became full."); }
+                try { service.Add(target, Path.Combine(root, $"{target}{index}{extension}")); }
+                catch (ArtifactLocationException exception) when (exception.Message.StartsWith("The list is full", StringComparison.Ordinal)) { return; }
+            }
+        }
+        Fill(ArtifactSourceKind.McpServerConfiguration, ".json");
+        service.Load().McpConfigurationFiles.Should().HaveCount(ArtifactDirectorySettings.MaximumPathsPerKind);
+        foreach (var path in probe.Defaults.SkillDirectories.Skip(1)) { service.Remove(kind, path); }
+        Fill(kind, "");
+        service.Load().SkillDirectories.Should().HaveCount(ArtifactDirectorySettings.MaximumConfiguredDirectoriesPerKind);
+        FluentActions.Invoking(() => service.RestoreDefaults(kind))
+            .Should().Throw<ArtifactLocationException>().WithMessage("There isn't room*");
+    }
+
+    [Fact]
+    public void Malformed_default_history_does_not_rewrite_registrations_or_invent_an_observation()
+    {
+        var probe = new TestLocationProbe(Path.GetFullPath("marker-root"));
+        var store = new Store { Markers = "malformed" };
+        void Check() => new ArtifactDirectoryConfigurationService(
+            new LocalArtifactDirectoryPreferences(store, probe.Defaults), new Audit(), probe)
+            .ReadLocations(ArtifactSourceKind.Instruction, TestContext.Current.CancellationToken);
+        FluentActions.Invoking(Check).Should().Throw<InvalidDataException>();
+        store.Markers = string.Join('\n', new string('a', 64), new string('a', 64));
+        FluentActions.Invoking(Check).Should().Throw<InvalidDataException>();
+        store.Writes.Should().Be(0);
     }
 
     [Fact]
@@ -364,11 +488,13 @@ public sealed class LocalArtifactDirectoryPreferencesTests
     private sealed class Store : IPreferenceStore
     {
         internal string? Text { get; set; }
+        internal string? Markers { get; set; }
         internal int Writes { get; private set; }
-        public string? ReadText(string fileName) => Text;
+        public string? ReadText(string fileName) => fileName is "artifact-defaults-seen-v1.txt" ? Markers : Text;
         public string[]? ReadLines(string fileName) => throw new NotSupportedException();
         public void WriteText(string fileName, string contents)
         {
+            if (fileName is "artifact-defaults-seen-v1.txt") { Markers = contents; return; }
             Text = contents;
             Writes++;
         }

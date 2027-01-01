@@ -4,9 +4,10 @@ using Kora.Core.Mcp;
 
 namespace Kora.Application.Configuration;
 
-public sealed class ArtifactDirectoryConfigurationService(
+public sealed partial class ArtifactDirectoryConfigurationService(
     IArtifactDirectoryPreferences preferences,
-    ISecurityAuditLog auditLog)
+    ISecurityAuditLog auditLog,
+    IArtifactLocationProbe? locationProbe = null)
 {
     private readonly Lock gate = new();
     private ArtifactDirectorySettings settings = ArtifactDirectorySettings.Empty;
@@ -45,14 +46,16 @@ public sealed class ArtifactDirectoryConfigurationService(
     public ArtifactDirectorySettings ReplacePath(ArtifactSourceKind kind, string originalPath, string path)
     {
         var normalized = Normalize(kind, path);
+        RequireEditable(kind, originalPath);
+        RequireEditable(kind, normalized);
         lock (gate)
         {
-            settings = ReadCurrentCore();
+            settings = LocationSettings();
             var next = settings.GetPaths(kind).ToArray();
             var index = Array.FindIndex(next, item => string.Equals(item, originalPath, StringComparison.OrdinalIgnoreCase));
             if (index < 0)
             {
-                throw new InvalidOperationException("That path is no longer in the list.");
+                throw new ArtifactLocationException("That path is no longer in the list. Choose Cancel, then Refresh to see the current locations.");
             }
             if (string.Equals(next[index], normalized, StringComparison.Ordinal))
             {
@@ -60,7 +63,7 @@ public sealed class ArtifactDirectoryConfigurationService(
             }
             if (next.Where((_, position) => position != index).Contains(normalized, StringComparer.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException("That path is already in the list.");
+                throw new ArtifactLocationException("That path is already in the list. Choose another location.");
             }
             next[index] = normalized;
             return Save(Replace(settings, kind, next));
@@ -159,20 +162,24 @@ public sealed class ArtifactDirectoryConfigurationService(
     private ArtifactDirectorySettings Change(ArtifactSourceKind kind, string path, bool add)
     {
         var normalized = Normalize(kind, path);
+        RequireEditable(kind, normalized);
         lock (gate)
         {
-            settings = ReadCurrentCore();
+            settings = LocationSettings();
             var current = settings.GetPaths(kind);
             var next = add
                 ? current.Append(normalized).ToArray()
                 : current.Where(item => !string.Equals(item, normalized, StringComparison.OrdinalIgnoreCase)).ToArray();
             if (add && current.Contains(normalized, StringComparer.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException("That path is already in the list.");
+                throw new ArtifactLocationException("That path is already in the list. Choose another location.");
             }
+            if (add && current.Count >= (kind == ArtifactSourceKind.McpServerConfiguration || settings.UseDefaultDirectories
+                ? ArtifactDirectorySettings.MaximumPathsPerKind : ArtifactDirectorySettings.MaximumConfiguredDirectoriesPerKind))
+            { throw new ArtifactLocationException("The list is full. Remove an unused location before adding another."); }
             if (!add && next.Length == current.Count)
             {
-                throw new InvalidOperationException("That path is no longer in the list.");
+                throw new ArtifactLocationException("That path is no longer in the list. Choose Cancel, then Refresh to see the current locations.");
             }
             return Save(Replace(settings, kind, next));
         }

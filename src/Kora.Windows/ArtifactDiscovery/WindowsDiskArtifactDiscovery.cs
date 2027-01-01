@@ -10,6 +10,8 @@ public sealed class WindowsDiskArtifactDiscovery
     private readonly IReadOnlyList<ArtifactRoot> roots;
     private readonly WindowsOwnedInstructionStore? ownedInstructions;
     private readonly WindowsOwnedInstructionStore? ownedPrompts;
+    private readonly IApplicationDataPaths? dataPaths;
+    private readonly string? roaming;
 
     public WindowsDiskArtifactDiscovery(
         IApplicationDataPaths paths,
@@ -24,6 +26,8 @@ public sealed class WindowsDiskArtifactDiscovery
             // A supplied profile root also stands in for the user profile, so an isolated root never reads the real one.
             profileRoamingRoot ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)))
     {
+        dataPaths = paths;
+        roaming = profileRoamingRoot ?? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         this.ownedInstructions = ownedInstructions ?? new WindowsOwnedInstructionStore(paths);
         this.ownedPrompts = ownedPrompts ?? new WindowsOwnedInstructionStore(paths, ArtifactKind.Prompt);
     }
@@ -36,6 +40,8 @@ public sealed class WindowsDiskArtifactDiscovery
         string? userProfileRoot = null)
         : this(CreateRoots(paths, additionalDirectories, profileRoamingRoot, userProfileRoot ?? profileRoamingRoot))
     {
+        dataPaths = paths;
+        roaming = profileRoamingRoot;
         this.ownedInstructions = ownedInstructions;
     }
 
@@ -99,7 +105,8 @@ public sealed class WindowsDiskArtifactDiscovery
             {
                 if (Parse(root, path) is { } definition) { parsed.Add(definition); }
             }
-            catch (InvalidDataException) when (root.Source is not "kora-profile") { skipped++; }
+            catch (Exception exception) when (root.Source is not "kora-profile"
+                && exception is InvalidDataException or IOException or UnauthorizedAccessException) { skipped++; }
         }
         SkippedFiles = skipped;
         return [.. managed, .. parsed];
@@ -158,10 +165,11 @@ public sealed class WindowsDiskArtifactDiscovery
         ];
         if (!additionalDirectories.UseDefaultDirectories)
         {
-            discoveredRoots.RemoveAll(root => !additionalDirectories.GetDirectories(root.Kind)
+            discoveredRoots.RemoveAll(root => root.Source is not "kora-profile" && !additionalDirectories.GetDirectories(root.Kind)
                 .Contains(root.Path, StringComparer.OrdinalIgnoreCase));
         }
-        discoveredRoots.AddRange(CreateAdditionalRoots(additionalDirectories));
+        discoveredRoots.AddRange(CreateAdditionalRoots(additionalDirectories)
+            .Where(root => !DefinitionFolders.IsKoraData(root.Path, paths, profileRoamingRoot)));
         return discoveredRoots
             .GroupBy(root => $"{root.Kind}\0{root.Path}", StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First())
@@ -187,34 +195,36 @@ public sealed class WindowsDiskArtifactDiscovery
         }
     }
 
-    private static void Discover(
+    private void Discover(
         ArtifactRoot root,
         string directory,
         int depth,
         List<(ArtifactRoot Root, string Path)> files)
     {
-        if (DefinitionFolders.Real(directory) is not { } real)
+        if (DefinitionFolders.Real(directory) is not { } real
+            || root.Source is not "kora-profile" && dataPaths is not null
+            && DefinitionFolders.IsKoraData(real, dataPaths, roaming!))
         {
             return;
         }
-        var found = Directory.EnumerateFiles(real, root.Pattern, SearchOption.TopDirectoryOnly)
-            .Where(path => !IsReparsePoint(path)).ToArray();
-        files.AddRange(found.Where(path => !files.Any(item => string.Equals(item.Path, path, StringComparison.OrdinalIgnoreCase)))
-            .Select(path => (root, path)));
-        // A skill package's sub-folders hold its resources, not further skills.
-        if (depth >= root.MaximumDepth || root.Kind == ArtifactKind.Skill && found.Length != 0)
+        try
         {
-            return;
-        }
-        foreach (var child in Directory.EnumerateDirectories(real, "*", SearchOption.TopDirectoryOnly))
-        {
-            if (DefinitionFolders.IsSkipped(child)) { continue; }
-            Discover(root, child, depth + 1, files);
-            if (files.Count > MaximumFiles)
+            var found = Directory.EnumerateFiles(real, root.Pattern, SearchOption.TopDirectoryOnly)
+                .Where(path => !IsReparsePoint(path)).ToArray();
+            files.AddRange(found.Where(path => !files.Any(item => string.Equals(item.Path, path, StringComparison.OrdinalIgnoreCase)))
+                .Select(path => (root, path)));
+            // A skill package's sub-folders hold its resources, not further skills.
+            if (depth >= root.MaximumDepth || root.Kind == ArtifactKind.Skill && found.Length != 0) { return; }
+            foreach (var child in Directory.EnumerateDirectories(real))
             {
-                return;
+                if (DefinitionFolders.IsSkipped(child)) { continue; }
+                Discover(root, child, depth + 1, files);
+                if (files.Count > MaximumFiles) { return; }
             }
         }
+        catch (Exception exception) when (root.Source is not "kora-profile"
+            && exception is IOException or UnauthorizedAccessException)
+        { return; }
     }
 
     private ArtifactDefinition? Parse(ArtifactRoot root, string path)

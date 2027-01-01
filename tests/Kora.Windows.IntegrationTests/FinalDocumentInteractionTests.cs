@@ -394,7 +394,8 @@ public sealed partial class FinalDocumentInteractionTests
         {
             block.SelectToggle!.IsChecked = true;
             var reader = block.SelectionReader!;
-            view.FindControl<CheckBox>("SourceToggle")!.Focus();
+            view.FindControl<ScrollViewer>("RenderedViewport")!.Focus().Should().BeTrue(
+                "focus starts outside the code reader so the native focus path below is exercised");
             live = false;
             if (selection) { reader.SelectAll(); }
             else { reader.Focus(); }

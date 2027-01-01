@@ -65,7 +65,7 @@ public sealed partial class WindowsCustomizationStoreTests : IDisposable
         File.Exists(file).Should().BeTrue();
     }
     [Fact]
-    public async Task An_unreadable_location_is_listed_as_unavailable_without_hiding_other_locations()
+    public async Task An_unreadable_location_has_its_own_failure_without_synthetic_components_or_hiding_other_locations()
     {
         Directory.CreateDirectory(root);
         using var identity = WindowsIdentity.GetCurrent();
@@ -81,15 +81,42 @@ public sealed partial class WindowsCustomizationStoreTests : IDisposable
 
         var listed = await store.List(TestContext.Current.CancellationToken);
 
-        listed.Should().HaveCount(2);
-        var unavailable = listed.Single(source => source.Kind == CustomizationKind.Skill);
-        unavailable.Name.Should().Be("too-many-skills");
-        unavailable.Location.Should().Be(skills);
-        unavailable.IsReadOnly.Should().BeTrue();
-        unavailable.UnavailableReason.Should().Be("Kora couldn't read this location. A skill source exceeds 128 packages.");
-        listed.Single(source => source.Kind == CustomizationKind.Agent).UnavailableReason.Should().BeNull();
-        await ((Func<Task>)(() => store.Read(unavailable, TestContext.Current.CancellationToken)))
+        listed.Should().ContainSingle().Which.Kind.Should().Be(CustomizationKind.Agent);
+        var check = () => store.CheckFolder(ArtifactSourceKind.Skill, skills, TestContext.Current.CancellationToken);
+        check.Should().Throw<InvalidDataException>().WithMessage("*128 packages*");
+        Directory.Delete(Path.Combine(skills, "skill128"));
+        check.Should().NotThrow();
+    }
+
+    [Fact]
+    public async Task Empty_User_lists_keep_fixed_locations_and_refuse_private_aliases_and_missing_destinations()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var paths = new Paths(root);
+        var custom = Path.Combine(root, "outside");
+        var fixedPath = Path.Combine(paths.RoamingRoot, "Instructions");
+        var preferences = new DirectoryPreferences(new([], [custom], [], [], [], [], false));
+        var store = new WindowsCustomizationStore(paths, Path.Combine(root, "editor-profile"),
+            Path.Combine(root, "user-profile"), preferences);
+        var source = await store.Create(CustomizationKind.Instruction, CustomizationScope.Kora, "fixed", token);
+        await Save(store, source, null, Primary(source));
+        var check = () => store.CheckFolder(ArtifactSourceKind.Instruction, custom, token);
+        check.Should().Throw<FileNotFoundException>();
+        using var identity = WindowsIdentity.GetCurrent();
+        RestrictedStorageDirectory.CreateRestrictedDirectory(custom, identity.User!);
+        check.Should().NotThrow();
+        WindowsCustomizationStore.IsLocalFolder(custom).Should().BeTrue();
+        WindowsCustomizationStore.IsLocalFolder(@"\\server\never").Should().BeFalse();
+        WindowsCustomizationStore.IsLocalFolder(@"\\?\C:\never").Should().BeFalse();
+        var destination = (await store.ListInstructionDestinations(token)).Should().ContainSingle().Subject;
+        preferences.Save(new([], [fixedPath.ToUpperInvariant()], [], [fixedPath], [], [], false));
+        (await store.List(token)).Should().ContainSingle().Which.Scope.Should().Be(CustomizationScope.Kora);
+        (await store.ListInstructionDestinations(token)).Should().BeEmpty();
+        await store.Invoking(value => value.CreateInstruction(destination, "unsaved", token))
             .Should().ThrowAsync<InvalidOperationException>();
+        Directory.EnumerateFileSystemEntries(custom).Should().BeEmpty();
+        preferences.Save(new([], [], [], [], [], [], false));
+        (await store.List(token)).Should().ContainSingle().Which.Location.Should().Be(source.Location);
     }
 
     [Fact]
@@ -353,7 +380,7 @@ public sealed partial class WindowsCustomizationStoreTests : IDisposable
         var recovered = WindowsCustomizationStore.DeserializeJournal(JsonSerializer.SerializeToUtf8Bytes(journal));
 
         recovered.Source.Should().Be(source);
-        recovered.Source.IsRequiredInstruction.Should().BeTrue();
+        recovered.Source.IsBuiltInInstruction.Should().BeTrue();
     }
 
     [Theory]

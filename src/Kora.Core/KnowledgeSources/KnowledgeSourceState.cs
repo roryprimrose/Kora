@@ -11,4 +11,6 @@ public enum KnowledgeSourceState
     Unavailable,
     /// <summary>Use is revoked and inventoried cleanup must be completed.</summary>
     Removing,
+    /// <summary>An enabled source awaits a complete automatic refresh. No retained revision is usable.</summary>
+    AutomaticRefreshPending,
 }

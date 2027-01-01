@@ -7,7 +7,8 @@ The optional Markdown search by meaning below uses a separately selected AI mode
 Adding a folder doesn't give AI access to it; AI only uses a source when you ask a question about it.
 
 The knowledge sources manager fills the Customizations page while that type is selected. A knowledge source command opens the same page.
-It doesn't read your sources until you choose **Reload list**. Actions for a source appear when you select it, and search appears when you open one.
+All your sources appear under **User**, wherever their folders are. Search the list by name, folder or status.
+Actions for a source appear when you select it, and search within its files appears when you open it.
 Choosing another type, leaving, hiding or minimizing Kora clears what's shown and cancels anything you were checking. Saved copies aren't removed.
 
 ## Add a folder
@@ -15,7 +16,7 @@ Choosing another type, leaving, hiding or minimizing Kora clears what's shown an
 1. Enter a short name for the source. Kora copies only the files directly inside the folder unless you select **Include subfolders**. Then select the **Choose folder** button and pick the folder.
 2. Check the list of folders and files, their sizes and when they last changed. Kora hasn't read the files yet. Choose **Read these files** to continue.
 3. Check the contents of each file in the file selector. Choose **Save copy** within two minutes to keep it.
-   Kora keeps the copy until you remove it. Deleting a conversation doesn't remove it.
+   Kora keeps the source up to date within the approved folder and limits until you turn it off or remove it. Deleting a conversation doesn't remove it.
 
 Only plain text and Markdown files (`.txt`, `.md` and `.markdown`) saved as UTF-8, on a drive in this PC, can be added. A source can have at most 32 files, 256 KB per file and 1 MB in total. With subfolders, it can also have at most 32 folders, including the one you chose and any empty ones, up to 4 levels deep.
 
@@ -25,7 +26,7 @@ Names must be unique (ignoring capitals), and you can have up to 16 sources. Sou
 
 ## Lower the next capture limits for one source
 
-Choose **Reload list**, select one source and choose **Show limits**. Compare the limits used for the current copy with those for the next refresh. Changing the limits won't change the saved copy until you refresh the source.
+Select a source and choose **Show limits**. Compare the limits used for its current files with those for the next update. Changing the limits doesn't start an update.
 
 Enter three whole numbers: the most files, the most bytes per file and the most bytes in total. They can't be higher than **32 / 262144 / 1048576**. The byte limits are separate, so a small total can limit a file more than its per-file limit.
 
@@ -43,17 +44,17 @@ source capture limits cancel
 
 The name must match exactly one source. Only you can use these commands; AI can't change the limits. To choose a folder, you still use **Choose folder**.
 
-New limits apply only the next time you refresh that source. Saving them doesn't refresh the source or change its current copy. If the folder is over a limit when you refresh, the refresh is rejected; nothing is cut short. If Kora can't read the saved limits, it blocks the refresh rather than guessing.
+New limits apply at the next automatic or manual update. If the folder is over a limit then, the update is rejected; nothing is cut short. If Kora can't read the saved limits, it blocks the update rather than guessing.
 
 ## Open and search a source
 
-Choose **Reload list**, select one source and choose **Open selected source**. Selecting a source in the list doesn't open it.
+Select a source and choose **Open selected source**. Selecting it in the list doesn't open it.
 
 Choose a file to see its text. To search, enter words in the search box and choose **Search**.
 Search matches words, not meaning, and shows the file and line for each match, up to 8 matches. Choose **Show match** to see a match highlighted in the saved copy. Files with the same name in different subfolders are shown separately.
 Kora only searches the source you opened, never other sources.
 
-You're seeing the saved copy, which may differ from the files on disk now. If the original folder has changed or can't be reached, Kora won't open the source until you refresh it. Closing the page or a privacy change clears what's shown.
+You're seeing the last successfully checked files. If the folder has changed or can't be reached, Kora won't open the source until it can update it. Closing the page or a privacy change clears what's shown.
 
 ## One reviewed local answer
 
@@ -168,7 +169,12 @@ If a link stops working, unlink it before linking another source. Choose **Close
 
 ## Refresh, turn off and remove
 
-- **Refresh selected source** stops the source being used, then copies the same folder again with the same subfolder setting. Check the files and save again, as when adding. If a refresh fails or is cancelled, the source stays unusable until a refresh succeeds; Kora doesn't go back to the old copy. To change the folder or the subfolder setting, remove the source and add it again.
+### Keep a source up to date
+
+While a source is on, Kora checks changes to the folder as you work. New and removed files count, but only within the folder and subfolder scope you chose. Updates pause when Windows is locked or you're on a protected call.
+
+- If an update can't finish, check the message beside the source. Kora can't use an older version after a failed update.
+- Use **Refresh selected source** to check the folder yourself or turn a source back on. Check the files and save again, as when adding. To use a replacement folder or change the subfolder setting, remove this source and add it again.
 - **Turn off selected source** stops the source being opened, searched or used for answers, but keeps its copy. Refresh it to use it again.
 - **Remove selected source** shows what will be deleted. Choose **Remove copy** within two minutes to confirm. Kora never deletes or changes your original files.
 
@@ -193,9 +199,9 @@ Changing the source selection, closing the view, or a privacy, ownership or call
 
 Voice refuses if the readback can't be spoken; during a protected call, spoken approvals must also be allowed. Use the existing native buttons outside the call instead. Adding, reading and saving a folder remain native actions.
 
-If removal doesn't finish, Kora doesn't say it did. Choose **Reload list**: a source shown as being removed can't be used, and you can choose **Remove selected source** again to finish. Removing one source never affects the others.
+If removal doesn't finish, a source shown as being removed can't be used. Choose **Remove selected source** again to finish. Removing one source never affects the others.
 If Kora's saved copies are damaged or missing, it reports a problem rather than showing empty results. Don't delete files by hand to fix it.
 
 Copies are kept in Kora's private app data, encrypted for your Windows account. Removing a source deletes Kora's copy, but can't remove copies made by backups or other software.
 
-Kora still reads sources saved by older versions. It doesn't read text from images, scan your whole PC, watch folders for changes, send files online, refresh sources on its own or change your original files.
+Kora still reads sources saved by older versions. It doesn't read text from images, scan your whole PC, follow unrelated folders, send files online or change your original files.

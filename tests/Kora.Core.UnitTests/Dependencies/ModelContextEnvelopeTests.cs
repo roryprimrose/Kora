@@ -31,7 +31,7 @@ public sealed class ModelContextEnvelopeTests
     {
         var instruction = SensitiveDataInstruction.File;
         instruction.Text.Should().NotBeNullOrWhiteSpace();
-        SensitiveDataInstruction.ApplyTo("Policy.").Should().Be("Policy.\n\n" + instruction.Text);
+        SensitiveDataInstruction.ApplyTo("Policy.", included: true).Should().Be("Policy.\n\n" + instruction.Text);
     }
 
     [Theory]

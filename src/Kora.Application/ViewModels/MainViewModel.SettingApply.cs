@@ -51,7 +51,7 @@ public sealed partial class MainViewModel
         {
             forceVisualResponse = true;
             NotifyOutputPolicyChanged();
-            if (CanRevealPrivatePresentation) { WindowActionRequested?.Invoke(this, WindowAction.Show); }
+            if (CanShowPrivatePresentation) { WindowActionRequested?.Invoke(this, WindowAction.Show); }
         }
     }
 

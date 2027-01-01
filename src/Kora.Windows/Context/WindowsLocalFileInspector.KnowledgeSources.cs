@@ -11,17 +11,26 @@ public sealed partial class WindowsLocalFileInspector
         CancellationToken cancellationToken) =>
         InspectSourceAsync(selectedPath, scope, KnowledgeSourceCaptureLimits.HardMaximum, cancellationToken);
 
-    public async Task<IKnowledgeSourceSelection> InspectSourceAsync(string selectedPath, KnowledgeSourceScope scope,
-        KnowledgeSourceCaptureLimits limits, CancellationToken cancellationToken)
+    public Task<IKnowledgeSourceSelection> InspectSourceAsync(string selectedPath, KnowledgeSourceScope scope,
+        KnowledgeSourceCaptureLimits limits, CancellationToken cancellationToken) =>
+        InspectSourceAsync(selectedPath, scope, limits, requiredIdentity: null, cancellationToken);
+
+    public Task<IKnowledgeSourceSelection> InspectRegisteredSourceAsync(KnowledgeSourceMetadata registered,
+        KnowledgeSourceCaptureLimits limits, CancellationToken cancellationToken) =>
+        InspectSourceAsync(registered.CanonicalPath, registered.Scope, limits, registered.DirectoryIdentity, cancellationToken);
+
+    private async Task<IKnowledgeSourceSelection> InspectSourceAsync(string selectedPath, KnowledgeSourceScope scope,
+        KnowledgeSourceCaptureLimits limits, string? requiredIdentity, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(limits);
         using var operation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         operation.CancelAfter(KnowledgeSourcePolicy.MaximumOperationTime);
-        return await Task.Run(() => InspectSource(selectedPath, scope, limits, operation.Token), operation.Token).ConfigureAwait(false);
+        return await Task.Run(() => InspectSource(selectedPath, scope, limits, requiredIdentity, operation.Token),
+            operation.Token).ConfigureAwait(false);
     }
 
     private SourceSelection InspectSource(string path, KnowledgeSourceScope scope, KnowledgeSourceCaptureLimits limits,
-        CancellationToken token)
+        string? requiredIdentity, CancellationToken token)
     {
         using var activity = HostActivity.BeginChild(HostActivityLayer.Windows, HostOperation.Storage);
         activity.Complete(HostOperationOutcome.Failed);
@@ -59,8 +68,10 @@ public sealed partial class WindowsLocalFileInspector
             SourceDirectory directory;
             try
             {
-                directory = new(handles, new(directoryPath, DirectoryIdentity(handles[^1], directoryPath)),
-                    EnumerateSourceDirectory(directoryPath, token));
+                var identity = DirectoryIdentity(handles[^1], directoryPath);
+                if (depth == 0 && requiredIdentity is not null && !string.Equals(identity, requiredIdentity, StringComparison.Ordinal))
+                { throw new KnowledgeSourceRootChangedException(); }
+                directory = new(handles, new(directoryPath, identity), EnumerateSourceDirectory(directoryPath, token));
             }
             catch
             {

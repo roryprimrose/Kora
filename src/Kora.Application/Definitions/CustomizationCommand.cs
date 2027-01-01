@@ -16,7 +16,7 @@ public sealed record CustomizationCommand(string Operation, CustomizationKind? K
     {
         "Read this exact source", "Authorize this exact hosted copy",
         "Retain and submit this one request", "Cancel selected hosted request",
-        "Continue deletion", "Delete exact owned file", "Continue to separate save confirmation",
+        "Continue deletion", "Delete exact owned file", "Delete instruction file", "Continue to separate save confirmation",
         "Save disabled and excluded", "Save new skill", "Save", "Register and enable exact original", "Withdraw and clear", "Cancel customization review",
         "Discard", "Cancel", "Save my changes", "Discard my changes", "Continue", "Confirm save", "Confirm delete",
         "Rename", "Finish rename", "Update from saved file", "Read exact shared skill", "Show selected HTTPS entry",

@@ -20,7 +20,7 @@ public sealed partial class KnowledgeSourceManager
         if (!eligible() || host.Outcome != HostOperationOutcome.Unknown || host.Request.InvocationId is not null
             || host.Request.Origin is not (RequestOrigin.LocalUi or RequestOrigin.ActivatedVoice))
         { throw new InvalidOperationException("A fresh deliberate private question is required."); }
-        if (Interlocked.CompareExchange(ref busy, 1, 0) != 0)
+        if (!TryEnter())
         { throw new InvalidOperationException("A source operation must finish before answer review."); }
         try
         {
@@ -47,7 +47,7 @@ public sealed partial class KnowledgeSourceManager
                         try
                         {
                             if (!access.Metadata.Matches(exact.Folder))
-                            { throw new InvalidDataException("Original source access or membership changed; refresh explicitly."); }
+                            { throw new InvalidDataException("Original source access or membership changed; an updated revision is required."); }
                             var snapshot = await store.ReadAsync(exact, token).ConfigureAwait(false);
                             inputs.Add((new(exact, snapshot), access));
                         }
@@ -56,6 +56,7 @@ public sealed partial class KnowledgeSourceManager
                     opened = new(inputs.AsReadOnly(), store, eligible, time);
                     await opened.ValidateAsync(token).ConfigureAwait(false);
                     answerUse = opened;
+                    Ownership.Register(opened);
                     return opened;
                 }
                 catch
@@ -66,19 +67,19 @@ public sealed partial class KnowledgeSourceManager
                 }
             }).ConfigureAwait(false);
         }
-        finally { Volatile.Write(ref busy, 0); }
+        finally { Leave(); }
     }
 
     public async Task RevokeAnswerUsesAsync()
     {
-        if (answerUse is not { } use) { return; }
-        await use.DisposeAsync().ConfigureAwait(false);
-        Interlocked.CompareExchange(ref answerUse, null, use);
+        if (Volatile.Read(ref answerUse) is { } use)
+        { await ReleaseAnswerUseAsync(use).ConfigureAwait(false); }
     }
 
     internal async Task ReleaseAnswerUseAsync(KnowledgeSourceAnswerUse exact)
     {
         await exact.DisposeAsync().ConfigureAwait(false);
+        Ownership.Release(exact);
         Interlocked.CompareExchange(ref answerUse, null, exact);
     }
 }

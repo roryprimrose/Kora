@@ -244,7 +244,7 @@ For ordinary and [scheduled sessions](Decision_Register.md#scheduled-sessions-an
 - `notify_user` requests a nonblocking notice in the calling session. Report whether it was recorded, not whether anyone heard it. Do not open capture, wait for an answer or speak the same notification again as the final answer.
 - [`ask_user`](../src/Kora.Core/Dependencies/ModelToolProtocol.Questions.cs) requests input and waits for an actual answer. Only the exact still-valid question can continue its task. Expiry, cancellation or loss of authority must not manufacture a reply or recreate a retired wait. An answer is not action approval.
 
-Kora controls visual and voice presentation, not the prompt. Respect [focus and question ownership](UI_Workspace_And_Windows.md#selection-voice-focus-notifications-and-concurrency). On lock or privacy loss, stop speech and capture, hide private content and withhold lock-screen notifications. Record interrupted playback separately from task cancellation.
+Kora controls visual and voice presentation, not the prompt. Respect [focus and question ownership](UI_Workspace_And_Windows.md#selection-voice-focus-notifications-and-concurrency). On lock, stop speech and capture and withhold lock-screen notifications; windows and their content stay as they were. On desktop-owner or other privacy loss, also hide private content. Record interrupted playback separately from task cancellation.
 
 ### Catch up without replay
 

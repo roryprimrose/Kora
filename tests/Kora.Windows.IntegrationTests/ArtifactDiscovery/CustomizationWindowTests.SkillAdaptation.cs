@@ -30,7 +30,6 @@ public sealed partial class CustomizationWindowTests
     [InlineData("save-cancel")]
     [InlineData("draft")]
     [InlineData("destination-input")]
-    [InlineData("destination-scope")]
     [InlineData("kind")]
     [InlineData("source")]
     [InlineData("access-revoked")]
@@ -173,7 +172,6 @@ public sealed partial class CustomizationWindowTests
                     {
                         case "draft": editor.Editor.Text += "Changed during confirmation."; break;
                         case "destination-input": editor.NewName.Text = "different"; break;
-                        case "destination-scope": editor.Destination.SelectedItem = CustomizationScope.User; break;
                         case "kind": editor.Kind = CustomizationKind.Agent; break;
                         case "source": File.AppendAllText(original.Location, "External source edit."); break;
                         case "access-revoked": File.Move(original.Location, original.Location + ".withdrawn"); break;

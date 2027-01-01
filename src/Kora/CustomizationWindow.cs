@@ -14,7 +14,6 @@ internal sealed class CustomizationWindow : Window
     internal TextBox Search => View.Search;
     internal Button ClearFilter => View.ClearFilter;
     internal TextBlock FilterSummary => View.FilterSummary;
-    internal ComboBox Destination => View.Destination;
     internal TextBox NewName => View.NewName;
     internal ListBox Files => View.Files;
     internal TextBox FileName => View.FileName;

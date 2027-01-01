@@ -323,7 +323,7 @@ public sealed partial class MainViewModel
         new(ResponseActionKind.OpenSettings, "Open readiness settings", "settings.readiness");
 
     public SettingsFeedbackActions OllamaReadinessFeedback => new([OpenReadinessSettings],
-        () => !disposed && CanRevealPrivatePresentation);
+        () => !disposed && CanRevealPrivatePresentation && IsHostInputEligible);
 
     public SettingsFeedbackActions? ProviderSelectedServiceStatusFeedback
     {
@@ -644,7 +644,7 @@ public sealed partial class MainViewModel
                     PresentResponse(AssistantState.Information, "App provider configuration only.", response, refreshOutput: false);
                     forceVisualResponse = true;
                     NotifyOutputPolicyChanged();
-                    if (CanRevealPrivatePresentation) { WindowActionRequested?.Invoke(this, WindowAction.Show); }
+                    if (CanShowPrivatePresentation) { WindowActionRequested?.Invoke(this, WindowAction.Show); }
                 }
             }
             // Opening is presentation only: every credential step stays in the native window's own controls.

@@ -167,7 +167,7 @@ public sealed partial class MainViewModel
         {
             if (command.Target == WorkspaceSurfaceTarget.ActivityHistory)
             {
-                ReportHostInteractionFailure(!CanRevealPrivatePresentation ? ActivityHistoryAccessFailure()
+                ReportHostInteractionFailure(!CanRevealPrivatePresentation || !IsHostInputEligible ? ActivityHistoryAccessFailure()
                     : IsProtectedCall && typedOpening is null
                         ? "During a protected call, choose Activity history in the sidebar or type \"open activity history\" in chat."
                         : "The request or app access changed. Choose Activity history in the workbench.");

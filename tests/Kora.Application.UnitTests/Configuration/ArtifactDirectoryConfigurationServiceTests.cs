@@ -294,9 +294,9 @@ public sealed class ArtifactDirectoryConfigurationServiceTests
         var writes = preferences.Writes;
         service.ReplacePath(ArtifactSourceKind.Skill, Folder("renamed"), Folder("renamed"));
         ((Action)(() => service.ReplacePath(ArtifactSourceKind.Skill, Folder("missing"), Folder("other"))))
-            .Should().Throw<InvalidOperationException>().WithMessage("That path is no longer in the list.");
+            .Should().Throw<ArtifactLocationException>().WithMessage("That path is no longer in the list. Choose Cancel, then Refresh to see the current locations.");
         ((Action)(() => service.ReplacePath(ArtifactSourceKind.Skill, Folder("renamed"), Folder("SECOND"))))
-            .Should().Throw<InvalidOperationException>().WithMessage("That path is already in the list.");
+            .Should().Throw<ArtifactLocationException>().WithMessage("That path is already in the list. Choose another location.");
         ((Action)(() => service.ReplacePath(ArtifactSourceKind.Skill, Folder("renamed"), "relative")))
             .Should().Throw<ArgumentException>();
         preferences.Writes.Should().Be(writes, "an unchanged or rejected path is never saved");

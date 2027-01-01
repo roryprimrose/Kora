@@ -24,6 +24,7 @@ public sealed partial class WindowsCustomizationStore : ICustomizationStore, ICu
     private sealed record Target(CustomizationSource Source, string Directory, string FileName, string? Entry = null)
     {
         internal string? McpCreationRevision { get; init; }
+        internal string? InstructionCreationBinding { get; init; }
     }
 
     public WindowsCustomizationStore(IApplicationDataPaths paths, IArtifactDirectoryPreferences? directoryPreferences = null)
@@ -57,18 +58,17 @@ public sealed partial class WindowsCustomizationStore : ICustomizationStore, ICu
                 if (!Directory.Exists(configured.Path)) { continue; }
                 List<(Root Root, bool Refused)> folders;
                 try { folders = Folders(configured, token); }
-                catch (InvalidDataException exception) { AddUnavailable(found, configured, exception); continue; }
+                // Location failures are reported by CheckFolder/ReadMcpFile, never as component identities.
+                catch (Exception exception) when (IsLocationFailure(exception)) { continue; }
                 foreach (var (root, refused) in folders)
                 {
-                    if (refused) { AddUnavailable(found, root, DefinitionFolders.RefusedLink); continue; }
+                    if (refused) { continue; }
                     if (!ReferenceEquals(root, configured)) { nestedRoots[root] = configured; }
-                    // One unreadable location is shown as unavailable instead of hiding every other location's content.
                     try
                     {
                         foreach (var target in ListRoot(root, token)) { Add(found, CheckFormat(target, token)); }
                     }
-                    catch (Exception exception) when (exception is UnauthorizedAccessException or InvalidDataException or IOException)
-                    { AddUnavailable(found, root, exception); }
+                    catch (Exception exception) when (IsLocationFailure(exception)) { continue; }
                     if (found.Count > 512) { throw new InvalidDataException("Customization inventory exceeds 512 entries."); }
                 }
             }
@@ -149,24 +149,9 @@ public sealed partial class WindowsCustomizationStore : ICustomizationStore, ICu
         }
     }
 
-    private static void AddUnavailable(List<CustomizationSource> found, Root root, Exception failure) =>
-        AddUnavailable(found, root, failure is UnauthorizedAccessException
-            ? "Kora couldn't read this location because it belongs to another Windows account."
-            : "Kora couldn't read this location. " + failure.Message);
-
-    // The entry is read-only and never registered as a target, so it cannot be read, enabled or written.
-    private static void AddUnavailable(List<CustomizationSource> found, Root root, string reason)
-    {
-        var id = ArtifactUseIdentity.File(root.Path);
-        if (found.Any(source => string.Equals(source.Id, id, StringComparison.Ordinal))) { return; }
-        found.Add(new(id, root.Kind, root.Scope, Path.GetFileName(root.Path.TrimEnd('\\')), root.Path,
-            root.Kind == CustomizationKind.McpServer ? "mcp.json" : string.Empty, IsReadOnly: true,
-            UnavailableReason: reason));
-    }
-
     // The configured folder, then its sub-folders and followed folder links, a few levels deep. A skill package
     // folder ends the search on its branch; a refused link is returned so it can be shown as unavailable.
-    private static List<(Root Root, bool Refused)> Folders(Root configured, CancellationToken token)
+    private List<(Root Root, bool Refused)> Folders(Root configured, CancellationToken token)
     {
         var folders = new List<(Root, bool)> { (configured, false) };
         if (configured.Kind == CustomizationKind.McpServer) { return folders; }
@@ -177,14 +162,17 @@ public sealed partial class WindowsCustomizationStore : ICustomizationStore, ICu
             if (folder.Depth >= DefinitionFolders.MaximumDepth) { continue; }
             string[] children;
             try { children = Directory.EnumerateDirectories(folder.Path).Take(257).ToArray(); }
-            catch (Exception exception) when (exception is UnauthorizedAccessException or IOException) { continue; }
+            catch (Exception exception) when (exception is UnauthorizedAccessException or IOException)
+            { folders.Add((configured with { Path = folder.Path }, true)); continue; }
             foreach (var child in children)
             {
                 token.ThrowIfCancellationRequested();
                 if (DefinitionFolders.IsSkipped(child)
                     || configured.Kind == CustomizationKind.Skill && File.Exists(Path.Combine(child, "SKILL.md"))) { continue; }
                 var real = DefinitionFolders.Real(child);
-                if (real is null) { folders.Add((configured with { Path = child }, true)); continue; }
+                if (real is null || configured.Scope == CustomizationScope.User
+                    && DefinitionFolders.IsKoraData(real, paths, profileRoaming))
+                { folders.Add((configured with { Path = child }, true)); continue; }
                 if (!seen.Add(real)) { continue; }
                 if (seen.Count > 256)
                 { throw new InvalidDataException("A customization location has more than 256 folders."); }
@@ -213,7 +201,7 @@ public sealed partial class WindowsCustomizationStore : ICustomizationStore, ICu
                 if (scope is not (CustomizationScope.Kora or CustomizationScope.User))
                 { throw new InvalidDataException("Built-in definitions cannot be written."); }
                 if (scope == CustomizationScope.User && kind == CustomizationKind.Instruction)
-                { throw new InvalidOperationException("This increment edits one existing registered original only. Create a Kora instruction or select an existing personal original instead."); }
+                { throw new InvalidOperationException("Choose a configured User instruction folder before creating an instruction."); }
                 var root = Roots().FirstOrDefault(root => root.Kind == kind && root.Scope == scope)
                     ?? throw new InvalidOperationException("No directory is configured for this content kind and scope. Add a location in Settings before creating it.");
                 var file = kind == CustomizationKind.Skill ? Path.Combine(root.Path, name, "SKILL.md")
@@ -302,11 +290,19 @@ public sealed partial class WindowsCustomizationStore : ICustomizationStore, ICu
 
     private IEnumerable<Root> Roots()
     {
-        if (directoryPreferences is null) { return DefaultRoots(); }
-        var settings = directoryPreferences.Load().WithDefaults(
-            ArtifactDirectorySettings.DefaultDirectories(paths.RoamingRoot, profileRoaming, profile));
-        return ConfiguredRoots(settings);
+        return ConfiguredRoots(directoryPreferences?.Load().WithDefaults(Defaults) ?? Defaults);
     }
+
+    internal static IEnumerable<string> McpEditorProfileRoots(string? profileRoamingRoot)
+    {
+        var roaming = profileRoamingRoot ?? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        return EditorUsers(roaming).Select(ProfilesUnder);
+    }
+
+    private static IEnumerable<string> EditorUsers(string roaming) =>
+        EditorNames.Select(editor => Path.Combine(roaming, editor, "User"));
+
+    private static string ProfilesUnder(string user) => Path.Combine(user, "profiles");
 
     private IEnumerable<Root> ConfiguredRoots(ArtifactDirectorySettings settings)
     {
@@ -314,70 +310,43 @@ public sealed partial class WindowsCustomizationStore : ICustomizationStore, ICu
             CustomizationKind.Agent, CustomizationKind.Prompt })
         {
             var koraPath = Path.Combine(paths.RoamingRoot, kind == CustomizationKind.Agent ? "Agents" : kind + "s");
+            yield return new(koraPath, kind, CustomizationScope.Kora);
             foreach (var path in settings.GetDirectories(CustomizationLayout.ArtifactKind(kind)))
             {
-                if (kind != CustomizationKind.Skill && EditorNames.Any(editor =>
-                    string.Equals(path, Path.Combine(profileRoaming, editor, "User", "profiles"), StringComparison.OrdinalIgnoreCase)))
+                if (DefinitionFolders.IsKoraData(path, paths, profileRoaming)) { continue; }
+                if (IsProfilesRoot(kind, path))
                 {
-                    foreach (var directory in ProfileDirectories(path))
+                    foreach (var directory in AvailableProfiles(path))
                     { yield return new(Path.Combine(directory, "prompts"), kind, CustomizationScope.User); }
                 }
-                else
-                {
-                    yield return new(path, kind, string.Equals(path, koraPath, StringComparison.OrdinalIgnoreCase)
-                        ? CustomizationScope.Kora : CustomizationScope.User);
-                }
+                else { yield return new(path, kind, CustomizationScope.User); }
             }
         }
-        foreach (var root in DefaultRoots().Where(root => root.Kind == CustomizationKind.McpServer))
-        { yield return root; }
-    }
-
-    private IEnumerable<Root> DefaultRoots()
-    {
-        foreach (var scope in new[] { CustomizationScope.Kora, CustomizationScope.User })
+        yield return new(Path.Combine(paths.RoamingRoot, "Mcp"), CustomizationKind.McpServer, CustomizationScope.Kora);
+        foreach (var user in EditorUsers(profileRoaming))
         {
-            yield return new(scope == CustomizationScope.Kora ? Path.Combine(paths.RoamingRoot, "Skills")
-                : Path.Combine(profile, ".copilot", "skills"), CustomizationKind.Skill, scope);
-            if (scope == CustomizationScope.User)
-            { yield return new(Path.Combine(profile, ".agents", "skills"), CustomizationKind.Skill, scope); }
-            foreach (var kind in new[] { CustomizationKind.Instruction, CustomizationKind.Agent, CustomizationKind.Prompt })
-            {
-                if (scope == CustomizationScope.Kora)
-                { yield return new(Path.Combine(paths.RoamingRoot, kind == CustomizationKind.Agent ? "Agents" : kind + "s"), kind, scope); }
-                else
-                {
-                    foreach (var root in EditorRoots())
-                    { yield return new(Path.Combine(root, "prompts"), kind, scope); }
-                }
-            }
-            if (scope == CustomizationScope.Kora)
-            { yield return new(Path.Combine(paths.RoamingRoot, "Mcp"), CustomizationKind.McpServer, scope); }
-            else
-            {
-                foreach (var root in EditorRoots()) { yield return new(root, CustomizationKind.McpServer, scope); }
-            }
+            yield return new(user, CustomizationKind.McpServer, CustomizationScope.User);
+            foreach (var directory in AvailableProfiles(ProfilesUnder(user)))
+            { yield return new(directory, CustomizationKind.McpServer, CustomizationScope.User); }
         }
     }
 
-    private IEnumerable<string> EditorRoots()
+    private bool IsProfilesRoot(CustomizationKind kind, string path) => kind != CustomizationKind.Skill
+        && McpEditorProfileRoots(profileRoaming).Contains(path, StringComparer.OrdinalIgnoreCase);
+
+    private static string[] AvailableProfiles(string path)
     {
-        foreach (var editor in EditorNames)
-        {
-            var root = Path.Combine(profileRoaming, editor, "User");
-            yield return root;
-            var profiles = Path.Combine(root, "profiles");
-            foreach (var directory in ProfileDirectories(profiles)) { yield return directory; }
-        }
+        try { return ProfileDirectories(path, CancellationToken.None); }
+        catch (Exception exception) when (IsLocationFailure(exception)) { return []; }
     }
 
-    private static IEnumerable<string> ProfileDirectories(string profiles)
+    private static string[] ProfileDirectories(string profiles, CancellationToken token)
     {
-        if (!Directory.Exists(profiles)) { yield break; }
-        using var pinned = WindowsOwnedDefinitionFileAccess.PinDefinitionDirectory(profiles, false, CancellationToken.None);
+        if (!Directory.Exists(profiles)) { return []; }
+        using var pinned = WindowsOwnedDefinitionFileAccess.PinDefinitionDirectory(profiles, false, token);
         var directories = Directory.EnumerateDirectories(profiles).Take(17).ToArray();
         if (directories.Length > 16) { throw new InvalidDataException("The editor profile inventory exceeds 16 profiles."); }
-        foreach (var directory in directories) { yield return directory; }
+        return directories;
     }
 
     internal sealed record DiskFile(string Name, byte[] Bytes, string Identity);

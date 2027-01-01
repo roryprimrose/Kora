@@ -76,7 +76,7 @@ public sealed partial class CustomizationWindowTests
                 window.CapabilityCount.Text.Should().Be(totalTools + " of " + totalTools + " capabilities");
                 window.Search.Text = " UNIQUE EXTERNAL ";
                 window.CapabilityCount.Text.Should().Be("1 of " + totalTools + " capabilities");
-                window.FilterSummary.Text.Should().Be("0 of 1 artifacts; 1 of " + totalTools + " capabilities");
+                window.FilterSummary.Text.Should().BeEmpty("capability matches are counted beside the capability list");
                 var selectedButton = window.GetLogicalDescendants().OfType<Button>().Single(button =>
                     Equals(button.Content, "Tool: Unique external tool"));
                 selectedButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -89,7 +89,7 @@ public sealed partial class CustomizationWindowTests
                 window.ClearFilter.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 window.Search.Text.Should().BeEmpty();
                 window.ClearFilter.IsEnabled.Should().BeFalse();
-                window.FilterSummary.Text.Should().Be("1 of 1 artifacts; " + totalTools + " of " + totalTools + " capabilities");
+                window.CapabilityCount.Text.Should().Be(totalTools + " of " + totalTools + " capabilities");
                 window.SelectedCapability.Should().BeSameAs(selectedTool);
                 window.SelectedSource.Should().BeSameAs(selectedSource);
                 window.Editor.Text.Should().Be("unsaved definition");

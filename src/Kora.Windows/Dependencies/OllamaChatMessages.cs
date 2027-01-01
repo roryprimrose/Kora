@@ -1,4 +1,4 @@
-﻿using System.Collections.Immutable;
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -36,9 +36,10 @@ internal static class OllamaChatMessages
             new Dictionary<int, ImmutableArray<CapturedScreenImage>>();
     }
 
-    internal static List<ChatMessage> CreateContext(ModelToolRequest request)
+    internal static List<ChatMessage> CreateContext(ModelToolRequest request, bool includeSensitiveData = true)
     {
-        List<ChatMessage> messages = [new(ChatRole.System, SensitiveDataInstruction.ApplyTo(request.Context.SystemPolicy))];
+        List<ChatMessage> messages = [new(ChatRole.System,
+            SensitiveDataInstruction.ApplyTo(request.Context.SystemPolicy, includeSensitiveData))];
         if (request.Context.Constraints is { } constraints)
         {
             messages.Add(new(ChatRole.System, JsonSerializer.Serialize(new
@@ -71,9 +72,9 @@ internal static class OllamaChatMessages
     }
 
     internal static NativeRequest CreateRequest(ModelToolRequest request, string model,
-        IReadOnlyList<OllamaToolWire.Exchange> exchanges, NativeQuestion? nativeQuestion = null)
+        IReadOnlyList<OllamaToolWire.Exchange> exchanges, NativeQuestion? nativeQuestion = null, bool includeSensitiveData = true)
     {
-        List<NativeMessage> messages = CreateContext(request).Select(message => new NativeMessage
+        List<NativeMessage> messages = CreateContext(request, includeSensitiveData).Select(message => new NativeMessage
         {
             Role = new OllamaSharp.Models.Chat.ChatRole(message.Role.Value),
             Content = message.Text,

@@ -229,7 +229,7 @@ public sealed partial class MainViewModel : ISpeechCaptionPresentation
         {
             forceVisualResponse = true;
             NotifyOutputPolicyChanged();
-            if (CanRevealPrivatePresentation) { WindowActionRequested?.Invoke(this, WindowAction.Show); }
+            if (CanShowPrivatePresentation) { WindowActionRequested?.Invoke(this, WindowAction.Show); }
             if (!playbackEligible()) { throw new OperationCanceledException("Speech output was retired before playback."); }
         }
         var request = HostActivity.RequireCurrent().Request;
@@ -317,7 +317,7 @@ public sealed partial class MainViewModel : ISpeechCaptionPresentation
             Transcript = "Speech-text presentation is unavailable until restart. The complete answer and required recovery remain visual.";
             forceVisualResponse = true;
             NotifyOutputPolicyChanged();
-            if (CanRevealPrivatePresentation) { WindowActionRequested?.Invoke(this, WindowAction.Show); }
+            if (CanShowPrivatePresentation) { WindowActionRequested?.Invoke(this, WindowAction.Show); }
         }
         activity?.Complete(HostOperationOutcome.Failed);
     }

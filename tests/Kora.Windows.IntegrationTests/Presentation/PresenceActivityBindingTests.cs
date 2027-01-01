@@ -146,10 +146,10 @@ public sealed class PresenceActivityBindingTests
                 main.PrivacyClosureRequested += (_, _) => host.Hide();
                 fixture.Access.SetLocked();
                 await main.PrivacyClosureTask;
-                host.IsVisible.Should().BeFalse();
+                host.IsVisible.Should().BeTrue("a Windows lock stops only voice and leaves presence shown");
                 fixture.Access.SetOpen(true);
                 main.NotifyPresenceInteraction();
-                host.IsVisible.Should().BeFalse("unlock alone must not readmit private presentation");
+                host.IsVisible.Should().BeTrue();
                 fixture.Voice.StartCalls.Should().Be(0);
 
                 // Drive the dispatcher tick against the injected monotonic clock, without waiting for a real timer.

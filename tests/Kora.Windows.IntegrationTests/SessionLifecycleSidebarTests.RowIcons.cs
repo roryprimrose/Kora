@@ -379,8 +379,8 @@ public sealed partial class SessionLifecycleSidebarTests
 
             reached().Should().Be(change switch
             {
-                // A private-access change closes Sessions, so the first guard check stops the pending action.
-                "access" => SessionLifecycleStaleCheck.NavigationSessionsUnavailable,
+                // A private-access change no longer closes Sessions, but the guard still stops the pending action.
+                "access" => SessionLifecycleStaleCheck.NavigationAccessChanged,
                 "search" => SessionLifecycleStaleCheck.NavigationSearchChanged,
                 "selection" => SessionLifecycleStaleCheck.NavigationSelectionChanged,
                 _ => (SessionLifecycleStaleCheck?)null,
@@ -388,7 +388,7 @@ public sealed partial class SessionLifecycleSidebarTests
             if (change is "access")
             {
                 f.Native.Access.ControlRevision.Should().BeGreaterThan(control);
-                f.Model.CanRead.Should().BeFalse();
+                f.Model.CanRead.Should().BeTrue("Sessions stays open and readable once access returns");
                 f.Model.ContentQuery.Should().BeEmpty();
             }
             f.Model.HasSessionDeleteReview.Should().BeFalse();

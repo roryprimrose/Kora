@@ -107,7 +107,11 @@ public sealed partial class ModelTurnHostTests
         };
 
         var result = await host.RunAsync(turn, cancellation.Token);
+        // The cancelled turn returns before the faulted adapter's tool I/O closure finishes on the thread pool; join it explicitly.
+        await host.WaitForQuiescenceAsync(Token);
 
+        host.IsQuiescent.Should().BeTrue();
+        runtime.IsQuiescent.Should().BeTrue();
         f.CombinedProfileReads.Should().BeGreaterThan(before);
         result.Outcome.Should().Be(ModelTurnOutcome.Cancelled);
         result.Reason.Should().Be(ModelTurnReason.CallerCancelled);

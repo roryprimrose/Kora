@@ -329,10 +329,13 @@ aside h2{margin:2px 10px 18px;color:var(--text)}
 .toggle{background:var(--press);width:28px;height:15px;border-radius:20px;padding:3px;justify-content:end;flex:none}
 .toggle:before{content:"";width:10px;height:10px;border-radius:10px;background:white}
 .toggle.off{background:#667281;justify-content:start}
-.sources button.toggle{border:0;cursor:pointer}
+.sources button.toggle{border:0;cursor:pointer;background:var(--press);padding:3px}
+.sources button.toggle.off{background:#667281}
 .sources button.toggle:disabled{cursor:not-allowed;opacity:.6}
 .sources .row:last-child .popup{top:auto;bottom:calc(100% + 5px)}
 .sources .foot{flex-wrap:wrap}
+.source-policy{margin:-6px 0 14px;color:var(--body)}
+.source-policy a,.knowledge-example a,.shell button.citation{color:var(--blue);text-decoration:underline;text-underline-offset:2px}
 .tool{display:grid;place-items:center;width:28px;height:28px;color:var(--muted);border-radius:5px}
 .tool svg{width:16px;height:16px}
 .foot{margin-top:8px;border-top:1px solid var(--line);padding-top:14px}
@@ -449,6 +452,28 @@ body:has(#release-chat:checked):has(.prompt-input.release-only:placeholder-shown
 .chat-review .modal-footer{gap:8px;flex-wrap:wrap}
 .shell .chat-review button{padding:5px 12px;border-radius:5px}
 .shell .chat-review button:hover{background:var(--line)}
+.knowledge-example,.shell .send-split .knowledge-send,.shell .knowledge-add{display:none}
+body:has(.knowledge-state:target):not(:has(#release-chat:checked)){
+ .message-scroll.project-only,.prompt-input.project-only,.project-only .find-trigger,.prompt-add a:first-child,.send-split>.send-main:not(.knowledge-send){display:none}
+ .knowledge-example{display:block}
+ .shell .knowledge-add,.shell .send-split .knowledge-send{display:flex}
+ .knowledge-add{align-items:center;justify-content:center}
+ .reader{min-height:410px}
+}
+.knowledge-example [hidden]{display:none}
+.knowledge-example .reply{margin-bottom:16px}
+.knowledge-example .meta{margin:6px 0}
+.shell button.citation{text-align:left;font-size:12px;line-height:20px}
+.shell button.scope-chip:not([hidden]){display:inline-flex;align-items:center;gap:6px;color:var(--on);background:var(--tint);padding:4px 8px;border-radius:6px;margin:0 0 8px;font-size:12px}
+.shell .knowledge-send:disabled{cursor:not-allowed;opacity:.6}
+.knowledge-example .popup{inset:auto auto calc(100% + 6px) 0;width:min(330px,100%);padding:10px}
+.knowledge-example .popup .between{margin:0 5px}
+.shell .knowledge-example .popup button{display:flex;width:100%;justify-content:space-between;text-align:left;padding:6px;border-radius:4px}
+.knowledge-example .popup button:disabled{color:var(--muted);cursor:not-allowed}
+.knowledge-example .popup button:enabled:hover{background:var(--tint)}
+.knowledge-example .popup small{color:var(--muted)}
+.chat-review .excerpt{border-left:3px solid transparent;padding:8px 12px;margin:10px 0 16px}
+.chat-review .excerpt.selected{border-color:var(--blue);background:var(--tint)}
 .chat-review .destructive{background:var(--error);color:var(--canvas);border-radius:5px;padding:5px 12px;font-weight:600}
 .chat-find{
  position:fixed;position-anchor:--conversation-head;inset:auto;margin:0;
@@ -562,6 +587,7 @@ body:has(#release-chat:checked):has(.prompt-input.release-only:placeholder-shown
 <link rel="stylesheet" href="session-menu.css">
 <link rel="stylesheet" href="title-switcher.css">
 <script src="title-switcher.js" defer></script>
+<script src="knowledge.js" defer></script>
 <body>
 <script>
   function openComponentStudy() {
@@ -574,6 +600,7 @@ body:has(#release-chat:checked):has(.prompt-input.release-only:placeholder-shown
   window.addEventListener('hashchange', openComponentStudy);
 </script>
 <span id="chat" class="target chat-state"></span><span id="sources" class="target"></span><span id="settings" class="target"></span>
+<span id="knowledge-question" class="target chat-state knowledge-state"></span><span id="knowledge-scope" class="target chat-state knowledge-state"></span><span id="knowledge-answer" class="target chat-state knowledge-state"></span>
 <span id="offer" class="target chat-state compact-chat"></span><span id="later" class="target chat-state compact-chat"></span>
 <span id="compact-decision" class="target chat-state compact-chat"></span><span id="compact-template" class="target chat-state compact-chat"></span>
 <span id="compact-comparison" class="target chat-state compact-chat"></span><span id="compact-sent-file" class="target chat-state compact-chat"></span>
@@ -638,7 +665,7 @@ body:has(#release-chat:checked):has(.prompt-input.release-only:placeholder-shown
     <label class="split-example project-split"><input id="project-wide" type="checkbox">Wider document</label>
     <label class="split-example release-split"><input id="release-wide" type="checkbox">Wider document</label>
     <a href="#offer">Compact · Spoken offer</a><a href="#later">Link only</a>
-    <a href="#chat">Conversation</a><a href="#decision">Session files</a><a href="#script">Script</a><a href="#website">Web page</a>
+    <a href="#chat">Conversation</a><a href="#knowledge-answer">Answer with sources</a><a href="#decision">Session files</a><a href="#script">Script</a><a href="#website">Web page</a>
     <input class="layout-state" type="checkbox" id="release-chat" aria-label="Switch between Project notes and Release checklist">
     <label for="release-chat"><span class="to-release">Switch to Release checklist · 1 item</span><span class="back-to-project">Switch to Project notes · 6 items</span></label>
   </nav>
@@ -713,58 +740,41 @@ body:has(#release-chat:checked):has(.prompt-input.release-only:placeholder-shown
       <div class="panel sources">
         <div class="page">
           <div class="between heading"><h1><button class="switch-title" popovertarget="component-types" title="Switch component type">Knowledge sources<svg><use href="#down"/></svg></button></h1><span class="action"><svg><use href="#plus"/></svg>Add folder</span></div>
+          <p class="source-policy">For relevant questions, Kora automatically searches indexed folders you turn on and uses matching excerpts on this device. Sharing excerpts online needs separate permission. <a href="#knowledge-question">Try a question in Chat</a></p>
           <div class="between"><div class="label plus"><svg><use href="#down"/></svg>My sources <span class="count">4</span></div><div class="mini"><svg><use href="#reload"/></svg>Refresh</div></div>
           <div class="rows">
-            <div class="row">
+            <div class="row" data-source="handbook">
               <div class="ico"><svg><use href="#folder"/></svg></div>
               <div><div class="name">Engineering handbook</div><div class="meta">D:\Work\Engineering\Handbook</div><div class="state"><span class="green"><svg><use href="#ok"/></svg>Up to date</span><span class="dot">24 files</span><span class="dot">3 minutes ago</span></div></div>
               <div class="line"><button class="toggle" role="switch" aria-checked="true"></button></div>
             </div>
-            <div class="row">
+            <div class="row" data-source="architecture" data-unavailable="Updating copy">
               <div class="ico"><svg><use href="#folder"/></svg></div>
               <div><div class="name">Architecture decisions</div><div class="meta">D:\Work\Architecture\Decisions</div><div class="state"><span class="blue">Updating copy</span><span class="dot">10 of 16 files</span></div><div class="stripe"></div></div>
               <div class="line"><button class="toggle" role="switch" aria-checked="true"></button></div>
             </div>
-            <div class="row">
+            <div class="row" data-source="notes" data-unavailable="Folder not found">
               <div class="ico"><svg><use href="#folder"/></svg></div>
               <div><div class="name">Project notes</div><div class="meta">D:\Work\Projects\Notes</div><div class="state"><span class="amber"><svg><use href="#warn"/></svg>Folder not found</span><span class="dot">Reconnect the drive, then refresh the copy.</span></div></div>
               <div class="line"><button class="toggle off" role="switch" aria-checked="false" disabled></button></div>
             </div>
-            <div class="row">
+            <div class="row" data-source="personal">
               <div class="ico"><svg><use href="#folder"/></svg></div>
               <div><div class="name">Personal reference</div><div class="meta">D:\Personal\Reference</div><div class="state"><span>12 files</span></div></div>
               <div class="line"><button class="toggle off" role="switch" aria-checked="false"></button></div>
             </div>
           </div>
-          <div class="foot between"><span>4 sources &nbsp; · &nbsp; 2 on</span><span class="line"><svg><use href="#shield"/></svg>Copies stay on this device</span></div>
+          <div class="foot between"><span role="status"></span><span class="line"><svg><use href="#shield"/></svg>Copies stay on this device</span></div>
           <template id="source-menu">
             <details class="pop" name="source-actions">
               <summary class="tool"><svg><use href="#more"/></svg></summary>
               <div class="popup">
                 <div class="small-menu"><svg><use href="#folder"/></svg>Open source (not shown)</div>
-                <a class="small-menu" href="chat-tools.html#knowledge"><svg><use href="#msg"/></svg>Link to a chat…</a>
                 <div class="small-menu"><svg><use href="#reload"/></svg>Refresh copy</div>
                 <div class="sep"></div><div class="small-menu">Remove source…</div>
               </div>
             </details>
           </template>
-          <script>
-            const sourceRows = document.querySelectorAll('.sources .row');
-            sourceRows.forEach((row, index) => {
-              const name = row.querySelector('.name').textContent;
-              const toggle = row.querySelector('.toggle');
-              const menu = document.getElementById('source-menu').content.cloneNode(true);
-              menu.querySelector('summary').setAttribute('aria-label', `Actions for ${name}`);
-              if (index !== 0) menu.querySelector('a').remove();
-              toggle.before(menu);
-              toggle.setAttribute('aria-label', `Use ${name}`);
-              toggle.onclick = () => {
-                toggle.setAttribute('aria-checked', String(!toggle.classList.toggle('off')));
-                const count = document.querySelectorAll('.sources .toggle[aria-checked=true]').length;
-                document.querySelector('.sources .foot span').textContent = `${sourceRows.length} sources · ${count} on`;
-              };
-            });
-          </script>
         </div>
       </div>
       <div class="panel chat">
@@ -856,12 +866,10 @@ body:has(#release-chat:checked):has(.prompt-input.release-only:placeholder-shown
               <h2 id="customize-heading">Customize this chat</h2>
               <div class="chat-options project-only">
                 <a href="chat-tools.html#instructions"><span>Instructions<small>Choose guidance for future on-device answers.</small></span></a>
-                <a href="chat-tools.html#knowledge"><span>Knowledge source<small>Link a saved folder. You decide when to use it.</small></span></a>
               </div>
               <div class="release-only">
                 <div class="chat-options">
                   <a href="chat-tools.html#instructions"><span>Instructions<small>My writing preferences · Active for on-device answers</small></span></a>
-                  <a href="chat-tools.html#knowledge"><span>Knowledge source<small>Engineering handbook · Only used when you ask</small></span></a>
                   <a href="chat-tools.html#memories"><span>Memories<small>1 saved · Review or forget it</small></span></a>
                 </div>
               </div>
@@ -875,7 +883,36 @@ body:has(#release-chat:checked):has(.prompt-input.release-only:placeholder-shown
             </div>
             <div class="modal-footer"><button commandfor="delete-chat" command="close" autofocus>Cancel</button><span class="destructive">Delete conversation</span></div>
           </dialog>
+          <dialog class="modal chat-review" id="handbook-excerpt" aria-labelledby="excerpt-heading">
+            <div class="modal-body">
+              <h2 id="excerpt-heading">Engineering handbook</h2>
+              <p class="meta">Code review.md · Saved copy · Read-only</p>
+              <h2>Approvals</h2>
+              <p class="excerpt">Before merging, get two approvals from reviewers other than the author.</p>
+              <h2>Ownership</h2>
+              <p class="excerpt">At least one of the approving reviewers must own the affected component.</p>
+            </div>
+            <form class="modal-footer" method="dialog"><button autofocus>Back to answer</button></form>
+          </dialog>
           <div class="reader">
+            <div class="knowledge-example">
+              <div class="message-list" id="knowledge-result" hidden tabindex="-1">
+                <div class="user"><span></span><div class="meta" hidden></div></div>
+                <time class="clock" datetime="10:45">10:45 am</time>
+                <div class="reply" id="handbook-answer">
+                  <p>You need <strong>two approvals</strong> from people other than the author. At least one must own the component you changed.</p>
+                  <div class="meta">Engineering handbook · Code review.md</div>
+                  <div class="artifacts">
+                    <button class="citation" commandfor="handbook-excerpt" command="show-modal">Approvals</button>
+                    <button class="citation" commandfor="handbook-excerpt" command="show-modal">Ownership</button>
+                  </div>
+                  <div class="meta">Answered by the on-device model; check important facts.</div>
+                </div>
+                <div class="reply" id="knowledge-miss" hidden>
+                  <p></p><a href="#sources">Check Knowledge sources</a>
+                </div>
+              </div>
+            </div>
             <div class="message-list" data-for-chat="review" hidden>
               <div class="user">Plan an accessibility review for our team.</div>
               <div class="sample-status"><svg><use href="#ask"/></svg>Needs an answer</div>
@@ -933,6 +970,19 @@ body:has(#release-chat:checked):has(.prompt-input.release-only:placeholder-shown
             </div>
             </div></div>
             <div class="composer">
+              <div class="knowledge-example">
+                <div class="popup" id="knowledge-picker" role="group" aria-label="Limit knowledge search for this message" hidden>
+                  <div class="between"><b>Search only this source</b><a href="#knowledge-question">Cancel</a></div>
+                  <p class="meta">This message only · On this device</p>
+                  <div id="knowledge-options"></div>
+                  <div class="sep"></div>
+                  <a href="#sources">Manage knowledge sources</a>
+                </div>
+                <button class="scope-chip" hidden><span></span><svg><use href="#x"/></svg></button>
+                <div id="sample-question">How many code review approvals do I need to merge, and who can approve?</div>
+                <div class="meta" id="knowledge-blocked" role="status" hidden><span></span> Remove the limit or turn the source on in <a href="#sources">Knowledge sources</a>.</div>
+                <a id="new-question" href="#knowledge-question" hidden>Ask the sample question again</a>
+              </div>
               <textarea class="prompt-input project-only" rows="1" aria-label="Message to Project notes" placeholder="Message Kora" autocomplete="off">Add a note about keyboard navigation.</textarea>
               <textarea class="prompt-input release-only" rows="1" aria-label="Message to Release checklist" placeholder="Message Kora" autocomplete="off">Add the rollback steps.</textarea>
               <textarea class="prompt-input" data-for-chat="review" hidden rows="1" aria-label="Message to Accessibility review" placeholder="Message Kora" autocomplete="off"></textarea>
@@ -941,6 +991,7 @@ body:has(#release-chat:checked):has(.prompt-input.release-only:placeholder-shown
               <div class="prompt-bar">
                 <div class="prompt-add">
                   <a class="tool" href="composer.html#add" title="Add context, tools and commands" aria-label="Add context, tools and commands"><svg><use href="#plus"/></svg></a>
+                  <a class="tool knowledge-add" href="#knowledge-scope" title="Limit knowledge search for this message" aria-label="Limit knowledge search for this message"><svg><use href="#plus"/></svg></a>
                   <a class="tool" href="composer.html#attachments" aria-label="Attachments"><svg><use href="#clip"/></svg></a>
                 </div>
                 <div class="prompt-choices">
@@ -952,6 +1003,7 @@ body:has(#release-chat:checked):has(.prompt-input.release-only:placeholder-shown
                   <span class="tool" title="Hold to talk"><svg><use href="#mic"/></svg></span>
                   <div class="send-split">
                     <div class="send-main" aria-label="Send message" title="Send message"><svg><use href="#send"/></svg></div>
+                    <button class="send-main knowledge-send" aria-label="Send sample question" title="Send sample question"><svg><use href="#send"/></svg></button>
                     <details><summary aria-label="Send options" title="Send options"></summary>
                       <div class="send-menu">
                         <div class="send-choice steer">Steer with message<small>Guide the answer already in progress.</small></div>

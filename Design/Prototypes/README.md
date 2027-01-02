@@ -22,10 +22,12 @@ not live queries.
 | --- | --- |
 | [Chat and conversations](workbench.html#chat) | Select a named result under its answer or use the title-bar panel icon to browse the conversation's files. |
 | [Find in this chat](workbench.html#chat) | Choose the magnifier beside **…** in **Project notes**. Find floats at the top right of the response panel. Use the arrows to move between the two highlighted occurrences of **sidebar**. Close with **×**. Try [Chat with a document](workbench.html#decision) or switch to **Release checklist** for **release**. These are preset message matches, not a live search engine. |
-| [Session actions](conversations.html#menu) · [Try in Chat](workbench.html#chat) | Choose **…** beside Find, then **Customize this chat…**. Compare **Project notes** (nothing saved, choices available) with **Release checklist** (active instruction, linked source and a saved memory). |
+| [Session actions](conversations.html#menu) · [Try in Chat](workbench.html#chat) | Choose **…** beside Find, then **Customize this chat…**. Compare **Project notes** (nothing saved, choices available) with **Release checklist** (active instruction and a saved memory). |
 | [Nothing can be changed](conversations.html#done-menu) | The same menu entry stays visible but disabled. Its explanation points to **Restore session**. Restore, then open **…** again to compare. |
 | [Collapse to Chat](workbench.html#decision) | Choose the inward arrows between the document count and Minimize. The outward arrows return to the workbench with the same document, browser choice and draft. |
-| [Knowledge sources](workbench.html#sources) | Every management link opens this folder list. Check paths, update progress and missing-folder recovery. Switch a source off to update the total. Choose **Link to a chat…** on **Engineering handbook** for the [chat example](chat-tools.html#knowledge). Adding and refreshing folders are illustrations only. |
+| [Knowledge sources](workbench.html#sources) | Switch a source off to compare enabled and ready totals. An updating or missing folder can’t be searched. Adding and refreshing folders are illustrations only. |
+| [Automatic search](workbench.html#knowledge-question) · [Cited answer](workbench.html#knowledge-answer) | Send the sample code review question without selecting anything. Open **Approvals** or **Ownership** to inspect the highlighted handbook passage, then **Back to answer**. This is a [design target](../UI_Workspace_And_Windows.md#knowledge-in-ordinary-chat), not the [current workflow](../../docs/knowledge-sources.md). |
+| [Limit knowledge search](workbench.html#knowledge-scope) | Pick **Engineering handbook**. Before sending, open **Customizations**, turn it off, turn **Personal reference** on and choose **Try a question in Chat**. Sending stays blocked until you restore the source or explicitly remove the limit. Switches are sample state, not saved preferences. |
 | [Component lists](documents.html#instructions) | Select the title to switch types in one column. Select the **My writing preferences** row to edit it directly. The [Chat example](chat-tools.html#instructions) links to the same item. The highlighted panel icon in the title bar returns to the list. |
 | [Create and edit a component](#create-and-edit-a-component) | Try **+** beside **Kora** or **User**, then edit the starter, add companion files, undo a deletion or save all changes in one click. |
 | [User folders](documents.html#locations) · [Empty example](documents.html#empty) | Choose **Folders** beside **User**, even when collapsed. Change or remove a sample path, then use **Done** or Escape. For [MCP servers](documents.html#servers) use **Files** instead. |
@@ -83,7 +85,7 @@ The sample models and prices are not a live catalogue.
 | [Ollama selected](composer.html#ollama) · [Local picker](composer.html#ollama-models) | Compare the monitor for **On this device** with the cloud for **Online**. The example model has no effort selector. Open the model chip to see the checked selection. |
 | [Model options](composer.html#options) · [GPT-6.1 Sol](composer.html#sol-next) · [GPT-6 Astra](composer.html#astra) | Choose the larger context to see its cost before Apply. |
 | [For this message only](chat-tools.html#model) | Choose a different model for one message without changing the conversation's usual model. |
-| [Paperclip](composer.html#attachments) · [Plus](composer.html#add) | Keep attachments one click away. **+** offers **Add context…** above the shared tools and commands. |
+| [Paperclip](composer.html#attachments) · [Plus](composer.html#add) | Keep attachments one click away. **+** offers **Add context…** and [**Limit knowledge search…**](workbench.html#knowledge-scope) separately, above tools and commands. The limit applies to one message only. |
 | [Add context](chat-tools.html#history) | Try selecting an earlier answer, an instruction and a memory together for one on-device message. This is a separate example, not a change to the active model. The review action is illustrative. Nothing is sent. |
 | [Slash](composer.html#slash) · [Filtered `/read`](composer.html#filtered) · [No matches](composer.html#empty) | Compare sample typing states in the same picker. The text after `/` acts as the filter; this study simulates keystrokes with links. |
 | [Inspect a tool](composer.html#tools) · [Command inserted](composer.html#inserted) | From `/read`, choose **Check readiness** or **/reading-list**. Neither selection runs anything. |
@@ -113,7 +115,7 @@ not live files, models or permission prompts.
 | --- | --- |
 | Work with files | [Attachments](chat-tools.html#attachments) · [Saved copy](chat-tools.html#file) · [Ask about a file](chat-tools.html#ask) · [Across conversations](chat-tools.html#catalogue) · [Remove a copy](chat-tools.html#remove) |
 | Manage memories | [Conversation](chat-tools.html#memories) · [Windows account](chat-tools.html#account) · [Review copy](chat-tools.html#memory-review) · [Save copy](chat-tools.html#memory-save) · [Forget](chat-tools.html#forget) |
-| Customize this chat | [Chat options](chat-tools.html#context) · [Instructions](chat-tools.html#instructions) · [Link knowledge](chat-tools.html#knowledge) · [Memories](chat-tools.html#memories) |
+| Customize this chat | [Chat options](chat-tools.html#context) · [Instructions](chat-tools.html#instructions) · [Memories](chat-tools.html#memories) |
 | Use an earlier answer | [Reply](chat-tools.html#reply) · [What Kora used](chat-tools.html#used) · [Export](chat-tools.html#export) |
 | Choose a destination | [One-message model](chat-tools.html#model) · [Conversation routing](chat-tools.html#route) |
 | Manage work | [Notices](chat-tools.html#notices) · [Queue waiting for permission](chat-tools.html#blocked) · [Stop and delete one conversation](chat-tools.html#delete) |
@@ -231,7 +233,7 @@ and [user guides](../../docs/readme.md) describe the underlying tasks.
 | 4. Permissions, reviews and evidence | [Logs](workbench.html#logs), [Audit](workbench.html#audit) | Session permissions, grants, scope, history and removal; waiting questions and native approvals; file, clipboard, screen and browser reviews; model handoff; exact request evidence, linked events, gaps, custom dates, empty and failed reads, copies and problem reports. |
 | 5. Other workbench and desktop surfaces | [Automations](automations.html), [ambient desktop](ambient-ui.html) | Review the schedule and overlays above. Remaining examples include resuming, clock changes and model availability checks; Help; tray; setup, owner conflicts and recovery; release and installer review; restart, exit and countdown. |
 
-For Customizations, review instruction scope and use; built-in, owned and shared skills; agent profiles, runs, results and observation workflows; prompt parameters; MCP server access, capability selection, tool use and result follow-up; and knowledge copy, limits, inspection, linking and answers.
+For Customizations, review instruction scope and use; built-in, owned and shared skills; agent profiles, runs, results and observation workflows; prompt parameters; MCP server access, capability selection, tool use and result follow-up; and knowledge copy, limits, inspection, search eligibility and cited answers.
 
 Do not treat optional, legacy or proposed surfaces as permission to reintroduce
 retired functionality.

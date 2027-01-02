@@ -129,7 +129,7 @@ body:has(#history:target) .context-prompt{display:block}
 .note{text-align:center;margin-top:16px;color:var(--sub);font-size:12px}
 body:not(:has(:target)) .files,body:has(#attachments:target,#file:target,#remove:target,#ask:target,#catalogue:target) .files,
 body:has(#memories:target,#account:target,#memory-review:target,#memory-save:target,#forget:target) .memory,
-body:has(#context:target,#instructions:target,#knowledge:target) .context,
+body:has(#context:target,#instructions:target) .context,
 body:has(#history:target) .one-message,
 body:has(#reply:target,#used:target,#export:target) .answer,body:has(#model:target,#route:target) .destination,
 body:has(#notices:target,#blocked:target,#delete:target) .work,body:has(#privacy:target) .privacy,body:has(#compatibility:target) .compat{background:var(--tint);color:var(--blue)}
@@ -326,17 +326,6 @@ Assign the test — 5 min</div></div>
           </div>
           <footer class="buttons"><a href="#context">Cancel</a><span class="primary">Apply to this conversation</span></footer>
         </section>
-        <section id="knowledge">
-          <div class="tab"><h2>Knowledge source</h2><a href="#context">Customize this chat</a></div>
-          <div class="content">
-            <h1>Link a source to Design workshop</h1>
-            <div class="field">Engineering handbook <span class="sub">⌄</span></div>
-            <div class="list"><div class="row">Saved copy <b>24 files</b></div><div class="row">Folder <b>D:\Work\Engineering\Handbook</b></div></div>
-            <p>Linking doesn’t ask a question or send files to a model. You choose separately when to use this source.</p>
-            <a href="workbench.html#sources">Manage knowledge sources →</a>
-          </div>
-          <footer class="buttons"><a href="#context">Cancel</a><span class="primary">Review link</span></footer>
-        </section>
         <section id="reply">
           <div class="tab"><h2>Reply to an answer</h2><a href="conversations.html#chat">Back to Chat</a></div>
           <div class="content">
@@ -445,7 +434,6 @@ Assign the test — 5 min</div></div>
           <h2 id="saved-title">Customize this chat</h2>
           <div class="chat-options">
             <a href="#instructions"><span>Instructions<small>My writing preferences · Active for on-device answers</small></span></a>
-            <a href="#knowledge"><span>Knowledge source<small>Link a saved folder. You decide when to use it.</small></span></a>
             <a href="#memories"><span>Memories<small>1 saved · Review or forget it</small></span></a>
           </div>
         </div>

@@ -306,7 +306,7 @@ body:has(#tools:target) .to-add,body:has(#slash-tool:target) .to-slash,body:has(
 <span class="target model-state detail-state" id="options"></span>
 <span class="target model-state detail-state" id="astra"></span><span class="target model-state detail-state" id="sol-next"></span>
 <span class="target" id="delivery"></span>
-<span class="target command-state" id="add"></span><span class="target tool-state" id="tools"></span><span class="target" id="preview"></span>
+<span class="target command-state local-state" id="add"></span><span class="target tool-state" id="tools"></span><span class="target" id="preview"></span>
 <span class="target typed-state tool-state" id="slash-tool"></span><span class="target typed-state tool-state" id="filtered-tool"></span>
 <span class="target" id="attachments"></span><span class="target command-state typed-state" id="slash"></span>
 <span class="target command-state typed-state" id="filtered"></span><span class="target command-state typed-state" id="empty"></span>
@@ -458,6 +458,20 @@ body:has(#tools:target) .to-add,body:has(#slash-tool:target) .to-slash,body:has(
               <a class="icon" href="#compose" aria-label="Close tools and commands"><svg><use href="#close"/></svg></a>
             </div>
             <a class="entry context-link" href="chat-tools.html#history"><svg><use href="#chat"/></svg>Add context…<small>This message only</small></a>
+            <a class="entry context-link" href="workbench.html#knowledge-scope"><svg><use href="#folder"/></svg>Limit knowledge search…<small>This message only</small></a>
+            <script>
+              const knowledge = document.querySelector('a[href="workbench.html#knowledge-scope"]');
+              const enabled = new URLSearchParams(location.search).get('enabled');
+              const light = document.getElementById('light');
+              function updateKnowledgeLink() {
+                const sample = new URLSearchParams();
+                if (enabled !== null) sample.set('enabled', enabled);
+                if (light.checked) sample.set('theme', 'light');
+                knowledge.search = sample;
+              }
+              light.addEventListener('change', updateKnowledgeLink);
+              updateKnowledgeLink();
+            </script>
             <div class="items">
               <div class="section-title">Tools</div>
               <a class="entry current tool-link from-add" href="#tools"><svg><use href="#tool"/></svg>Check readiness<small>Kora</small><svg><use href="#next"/></svg></a>

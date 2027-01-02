@@ -202,7 +202,7 @@ draft and the next action easy to find in both window sizes.
   a pending decision.
 - **Keyboard discovery:** a [leading slash](Prototypes/composer.html#slash)
   opens the same tools and commands as **+**, without the one-message
-  **Add context** action. The [text after the slash](Prototypes/composer.html#filtered)
+  **Add context** and **Limit knowledge search** actions. The [text after the slash](Prototypes/composer.html#filtered)
   filters the list in place. No second search box. Keep the established
   skill, prompt, instruction and agent prefixes. Show tools separately,
   with their source. Choosing a command inserts it; choosing a tool opens
@@ -261,8 +261,8 @@ for saved preferences, one-time selections and past answer details.
   place](Prototypes/conversations.html#done-menu) and show the reason and
   available recovery beside it. Do not treat a missing selection as an
   unavailable choice. Show applicable options in one modal. Distinguish
-  active instructions from available sources. Linking a folder or saving
-  a memory is not permission to include it in an answer.
+  active instructions from saved memories. Saving a memory is not permission
+  to include it in an answer. Keep knowledge folders out of this menu.
 - **This message:** [**+**](Prototypes/composer.html#add) → [Add context…](Prototypes/chat-tools.html#history)
   offers eligible earlier messages, a one-time instruction and chat memories
   together, not another **Combine** command. Selection alone never sends,
@@ -272,6 +272,18 @@ for saved preferences, one-time selections and past answer details.
   on-device, tool-free answer. This is not a review of ordinary typed sends.
 - **This answer:** keep [What Kora used](Prototypes/chat-tools.html#used)
   on the answer itself. Show the recorded inputs, not current settings.
+
+### Knowledge in ordinary Chat
+
+**Design target only.** A person can [ask about code review](Prototypes/workbench.html#knowledge-question) without naming a folder or configuring the chat. For relevant ordinary questions, Kora searches on this device across eligible indexed copies switched on in [Knowledge sources](Prototypes/workbench.html#sources). Distinguish enabled from ready: skip updating, missing, revoked or inaccessible copies.
+
+Kora supplies only relevant excerpts to the on-device model, not access to the index. Show [citations with the answer](Prototypes/workbench.html#knowledge-answer). Open the exact read-only passage and return to the answer. If nothing supports the answer, say so rather than attributing it to a folder. Previous messages are not a search of the index.
+
+For a narrower question, offer [**+**](Prototypes/composer.html#add) → [**Limit knowledge search…**](Prototypes/workbench.html#knowledge-scope). Show a removable limit for this message only. If the chosen source becomes unavailable, keep the question and limit, explain the problem and block sending. Never substitute another source or widen a search on no match. Clear the limit after sending.
+
+This is separate from [explicit mixed context](Prototypes/chat-tools.html#history). Neither indexing nor a switch grants permission to send excerpts online. Any future online use requires separate review of the exact excerpts and destination and explicit permission before disclosure. Do not switch providers as a fallback.
+
+The [delivered workflow](File_And_Folder_Ingestion.md#reviewed-documentation-revision-associated-with-one-conversation) still requires explicit source use, exact question and excerpt review and one-use on-device confirmation without tools. Automatic use and online grounding remain [outside that scope](File_And_Folder_Ingestion.md). This study changes no permissions.
 
 ### Prompt size and layout
 
@@ -690,9 +702,9 @@ focus, an accessible name and an announced on/off state.
 
 **Design study only.** Open each component type on its [full-width grouped list](Prototypes/documents.html#instructions), not a preselected document. Show the title-bar search, group counts, descriptions, paths or read-only status, switches and totals. Preserve the selected row and group state on return. Do not show an editor on an [empty list](Prototypes/documents.html#empty).
 
-Use [Knowledge sources](Prototypes/workbench.html#sources) as the only management view for knowledge folders. Link there directly from the [type menu](#title-menus), including from an open document. Keep **Add folder**, **Refresh**, paths, health, progress, recovery, actions, switches, totals and the local-copy notice together. Chat’s source picker is for linking, not management.
+Use [Knowledge sources](Prototypes/workbench.html#sources) as the only management view for knowledge folders. Link there directly from the [type menu](#title-menus), including from an open document. Keep **Add folder**, **Refresh**, paths, health, progress, recovery, actions, switches, totals and the local-copy notice together. Explain [automatic local search](#knowledge-in-ordinary-chat) beside the switches.
 
-Treat a component’s name, description and path as one keyboard-focusable link. Clicking it or pressing Enter focuses the editable primary document, or the read-only source for built-ins and inspection-only items. Do not repeat the same action in a row menu. Keep menus for distinct actions such as linking a knowledge source to Chat.
+Treat a component’s name, description and path as one keyboard-focusable link. Clicking it or pressing Enter focuses the editable primary document, or the read-only source for built-ins and inspection-only items. Do not repeat the same action in a row menu. Keep menus for distinct actions such as refreshing a saved copy.
 
 Keep the type chevron. The active title-bar panel icon returns from a [selected item](Prototypes/documents.html#source) or new draft to the full list for that type, including on narrow screens. Use the same [unsaved-change prompt](#creating-and-reverting-components) as other navigation. Do not add a back arrow beside the heading.
 

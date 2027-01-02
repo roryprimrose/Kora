@@ -23,13 +23,11 @@ body:has(.compact-chat:target) .showing-attachments {
   .comparison table { table-layout:fixed }
 }
 .session-tab { display:flex; flex:none; align-items:center; color:var(--muted); border-right:1px solid var(--line); border-top:2px solid transparent }
-.session-tab:has([aria-pressed=true],[aria-current=true]) { background:var(--canvas); color:var(--text); border-top-color:var(--blue) }
 .session-tab:hover { color:var(--text); background:var(--sidebar) }
+.session-tab:has([aria-pressed=true],[aria-current=true]) { background:var(--canvas); color:var(--text); border-top-color:var(--blue) }
 .session-tab :is(a,button) { display:flex; align-items:center; gap:6px; min-height:32px; white-space:nowrap }
 .session-tab svg { width:14px; height:14px }
 .session-tab > :first-child { padding:6px 4px 6px 10px }
-.session-tab button:last-child { padding:0 6px; color:var(--muted) }
-.session-tab button:last-child:hover { background:var(--line); color:var(--text) }
 .file-entry { display:flex; align-items:center; min-width:0 }
 .file-entry .file-choice,#session-list .session-target { flex:1; min-width:0 }
 .chat .convo:has(.session-target) { padding:1px 4px 1px 9px; gap:4px }

@@ -183,7 +183,7 @@ body:has(#offer:target) .offer{display:flex;align-items:center;gap:8px;flex-wrap
 .file-toggle:has(:focus-visible){outline:2px solid var(--blue);outline-offset:-2px}
 .chat-document:not(:has(.file-toggle input:checked)) .session-files{display:none}
 .chat-document:not(:has(.file-toggle input:checked)) .artifact-body{grid-template-columns:1fr}
-.chat-document .doc-tab{color:var(--selected-ink,var(--muted));background:var(--tab-fill,transparent);border-right:1px solid var(--line);border-top:2px solid var(--tab-edge,transparent);padding:7px 12px;gap:6px;white-space:nowrap}
+.chat-document .doc-tab{color:var(--selected-ink,var(--muted));background:var(--tab-fill,transparent);border-right:1px solid var(--line);border-top:2px solid var(--tab-edge,transparent);padding:2px 0 2px 10px;gap:6px;white-space:nowrap}
 .doc-tab svg{width:14px;height:14px}
 .artifact-body{display:grid;grid-template-columns:minmax(0,1fr) max(185px,var(--files-share));flex:1}
 .session-files{grid-column:2;grid-row:1;display:block;background:var(--sidebar);border-left:1px solid var(--line);padding:14px 8px}
@@ -211,7 +211,6 @@ body:has(#offer:target) .offer{display:flex;align-items:center;gap:8px;flex-wrap
 .chat-document .comparison table{border-collapse:collapse;width:100%;text-align:left;font-size:12px}
 .comparison :is(th,td){border-bottom:1px solid var(--line);padding:9px 8px 9px 0;vertical-align:top}
 .comparison th{font-weight:500;color:var(--muted)}
-.chat-document .doc-strip .doc-tab:hover{background:var(--sidebar);color:var(--text)}
 .chat-document article{grid-column:1;grid-row:1;padding:20px;font-size:13px;line-height:21px;color:var(--body);min-width:0}
 .chat-document h2{font-size:16px;line-height:22px;margin:8px 0 12px;color:var(--text)}
 .chat-document h3{font-size:13px;line-height:19px;margin:20px 0 4px;color:var(--text)}
@@ -228,7 +227,7 @@ body:has(#offer:target) .offer{display:flex;align-items:center;gap:8px;flex-wrap
 @media(max-width:520px){
  .session-files{grid-template-columns:1fr;max-height:196px;overflow:auto}
  .session-files .file-choice{display:inline-flex}
- .chat-document .doc-tab{padding-inline:8px}
+ .chat-document .doc-tab{padding-left:8px}
  .chat-document .doc-strip{flex-wrap:wrap}
  .chat-document .comparison table{table-layout:fixed}
 }
@@ -614,6 +613,7 @@ body:has(.knowledge-state:target):not(:has(#release-chat:checked)){
 <link rel="stylesheet" href="caption.css">
 <link rel="stylesheet" href="evidence.css">
 <link rel="stylesheet" href="session-tabs.css">
+<link rel="stylesheet" href="document-tabs.css">
 <link rel="stylesheet" href="context-menu.css">
 <script src="context-menu.js" defer></script>
 <link rel="stylesheet" href="help.css">

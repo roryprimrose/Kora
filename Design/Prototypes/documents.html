@@ -42,7 +42,7 @@ svg { flex:none; width:16px; height:16px; stroke:currentColor; fill:none; stroke
 .keyword,.bullet { color:var(--pink) }
 .type,.tag { color:var(--lilac) }
 .icon,.rail>a { display:grid; place-items:center; flex:none; width:28px; height:28px; border-radius:5px; color:var(--quiet) }
-.icon:hover,.tabs a:hover,.modes a:hover,.tree a:hover,.tree summary:hover,.rail>a:hover { background:var(--layer); color:var(--ink) }
+.icon:hover,.modes a:hover,.tree a:hover,.tree summary:hover,.rail>a:hover { background:var(--layer); color:var(--ink) }
 main { width:min(1420px,calc(100% - 44px)); margin:clamp(12px,3vh,38px) auto 0 }
 .board { margin:0 2px 14px; gap:12px; flex-wrap:wrap }
 .board .line { gap:12px; flex-wrap:wrap }
@@ -78,7 +78,7 @@ main { width:min(1420px,calc(100% - 44px)); margin:clamp(12px,3vh,38px) auto 0 }
 .documents { display:grid; grid-template-rows:36px minmax(0,1fr) 25px; min-width:0; min-height:0; container-type:inline-size }
 .tabbar { display:flex; justify-content:space-between; min-width:0; background:var(--bar); border-bottom:1px solid var(--line) }
 .tabs { min-width:0; height:36px; overflow:auto hidden; scrollbar-width:none; align-items:stretch }
-.tabs a { flex:none; padding:0 12px; color:var(--quiet); border-right:1px solid var(--line); white-space:nowrap; gap:7px; border-bottom:1px solid var(--line) }
+.tabs a { flex:none; padding:0 12px; white-space:nowrap; gap:7px }
 .doc-actions { gap:3px; padding:0 7px; background:var(--bar); border-left:1px solid var(--line) }
 .doc-actions svg { width:15px; height:15px }
 .focus[open] .expand,.focus:not([open]) .restore { display:none }
@@ -121,9 +121,6 @@ main { width:min(1420px,calc(100% - 44px)); margin:clamp(12px,3vh,38px) auto 0 }
 .paper { min-height:0; min-width:0; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) }
 .paper.split { grid-template-columns:repeat(2,minmax(0,1fr)) }
 .paper.split .rendered { border-left:1px solid var(--edge) }
-.tabs [aria-current] {
-  background:var(--paper); color:var(--ink); border-bottom-color:var(--paper); box-shadow:inset 0 2px var(--focus)
-}
 .tree [aria-current],.modes [aria-pressed=true] { background:var(--select); color:var(--ink) }
 .editor { font:12.5px/21px var(--mono); color:var(--code); padding:13px 0 36px; counter-reset:ln; tab-size:2 }
 .editor div { white-space:pre-wrap; overflow-wrap:anywhere; padding:0 20px 0 62px; position:relative; min-height:21px }
@@ -225,6 +222,7 @@ main { width:min(1420px,calc(100% - 44px)); margin:clamp(12px,3vh,38px) auto 0 }
 <script src="caption.js" defer></script>
 <link rel="stylesheet" href="title-switcher.css">
 <link rel="stylesheet" href="components.css">
+<link rel="stylesheet" href="document-tabs.css">
 <link rel="stylesheet" href="mcp.css">
 <link rel="stylesheet" href="segments.css">
 <script src="title-switcher.js" defer></script>

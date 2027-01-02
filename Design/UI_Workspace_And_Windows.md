@@ -41,7 +41,7 @@ For other reviews, return to the originating feature and item, as in [Morning pl
 
 ### Context menus and the system tray
 
-**Offline design, not native availability.** Left-click a document tab to select it. Right-click it or press Shift+F10 or the Menu key to open its context menu. Keep **×** visible without an **…** button, even on hover. Rows and messages can also offer **…**.
+**Offline design, not native availability.** Left-click a document tab to select it. Right-click it or press Shift+F10 or the Menu key to open its context menu. Tabs have no **…** button, even on hover. Rows and messages can also offer **…**.
 
 Anchor to the pointer or focused item, keep the menu on screen, support arrows and Enter, and return focus on Esc. Keep ordinary pickers, Settings cogs and protected text separate.
 
@@ -708,7 +708,9 @@ Use the originating message and local time to distinguish duplicate names.
 The tab strip shows open documents, not the whole inventory. Closing a tab
 does not remove the item from the browser or the original message.
 
-Show a separate, always-visible **×** on every [document tab](Prototypes/workbench.html#decision), including inactive tabs. Name the item in the accessible label. Keep the current selection when closing another tab. Closing the active tab selects a remaining tab. Closing the last hides the panel and returns focus to Chat or the originating list.
+Give the [label and close control](Prototypes/documents.html#format) one continuous tab background, edge and selection accent. Keep **×** visible on the active tab. Reveal it on an inactive tab only when the pointer is over the tab or the label or close control has keyboard focus. Reserve its space so nothing shifts. Only the glyph gets a small hover highlight.
+
+Keep a generous hit area, name the item in the accessible label and show keyboard focus. A hidden **×** must not accept a tap. On touch, select the tab first. Closing an inactive [document tab](Prototypes/workbench.html#decision) keeps the selection. Closing the active tab selects a remaining tab. Closing the last hides the panel and returns focus to Chat or the originating list.
 
 Keep [component drafts](Prototypes/documents.html#source) while switching or closing individual files. Before leaving a changed component, keep the existing save or discard review, including **Keep editing**. Closing a [saved script](Prototypes/workbench.html#permissions-script) returns to its permission row, without removing the decision.
 

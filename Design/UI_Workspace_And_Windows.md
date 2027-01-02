@@ -25,6 +25,8 @@ hierarchy and density, not a feature list, final copy or new permissions.
 The measurements below are design targets. Existing delivery descriptions
 and surface-specific safety and accessibility requirements still apply.
 
+Use the [prototype catalogue](Prototypes/README.md#kora-ui-prototypes) for links to individual states. The links above the [workbench](Prototypes/workbench.html#chat) and the **Workbench** return links are study controls, not part of Kora. The [Chat permissions](Prototypes/composer.html#permissions) example doesn’t show workspace grants.
+
 ### Keep the current task obvious
 
 - Start with what the person is doing, not everything the system can do.
@@ -51,7 +53,7 @@ and surface-specific safety and accessibility requirements still apply.
 | Filter the current collection | Use [contextual toolbar search](#contextual-toolbar-search). Keep Find inside the document it searches. |
 | Pick a short option or action | Menu anchored to the invoking control. Show the current choice; do not turn a menu into a form. |
 | Inspect occasional detail | Expand in place. Use a companion pane only when the person needs both views at once. |
-| Complete a short, self-contained task and return | One modal overlay within the current window, for example [managing instruction locations](Prototypes/workbench.html#locations). |
+| Complete a short, self-contained task and return | One modal overlay within the current window, for example [managing User folders](Prototypes/documents.html#locations). |
 | Read, edit or compare documents | Use the [shared document panel](#shared-document-panel), not a modal or a separate editor on each page. |
 
 **Modal overlays.** Keep the parent visible but dimmed and inactive. Centre an
@@ -70,6 +72,18 @@ dismiss a decision by clicking the backdrop. Return focus to the invoker and
 preserve selection, scroll and unsent text while the parent remains eligible.
 An overlay does not bypass a required review, system picker, authentication,
 privacy boundary or the restrictions on new Settings actions.
+
+### Title menus
+
+Use [one column](Prototypes/documents.html#instructions) for both component types and active chats in compact mode. Make the current title and chevron one button. Open a menu just below it without moving the page. Use 12/18 labels, 16 DIP icons, a 10 DIP gap and rows at least 32 DIPs high. Keep a visible focus outline. Tint the current row and add a check on the right, separate from status.
+
+Open with a click, Enter or Space. Tab through the choices. Choosing a row closes the menu. Escape, another click on the title or a click outside dismisses it without changing the selection. Keep the menu within the window, opening above or scrolling when space is tight.
+
+In [Customizations](Prototypes/workbench.html#sources) and the [component workspace](Prototypes/documents.html#prompts), keep the same icons and order: Instructions, Skills, Agents, MCP servers, Prompts, Knowledge sources. Use the title menu instead of a second sidebar or a strip of links.
+
+In [compact Chat](Prototypes/conversations.html#compact), list only active chats. Label each **Idle**, **Working** (progress ring), **Needs an answer** (question) or **Needs permission** (shield). Stop animation for reduced motion. Beside the title, count **other** chats waiting for an answer or permission in amber. Omit zero. Explain the count in the accessible name and tooltip.
+
+Switch in place without expanding, submitting, granting permission or clearing a request. Restore each chat’s draft, [question step and answers](Prototypes/conversations.html#compact-questions) and [document selection](Prototypes/workbench.html#compact-decision) on return. Keep the full [workbench conversation list](#session-navigation-while-reading) separate.
 
 ### Compact, readable defaults
 
@@ -151,21 +165,16 @@ Show a pending clarification in one card above the original conversation's
 composer. Keep the sent prompt visible and the unsent message separate.
 The session row shows **Needs an answer** until the question is resolved.
 
-- Use [radio buttons](Prototypes/conversations.html#question) for one choice
-  and [checkboxes](Prototypes/conversations.html#question-checks) for several.
-  State the permitted number beside the question. Start with no choices
-  selected. Selecting or clearing a choice is not submission.
+- For a [standalone single choice](Prototypes/conversations.html#question), make each answer a keyboard-accessible action, also in [compact Chat](Prototypes/conversations.html#compact-question). Activating it answers immediately. Show the chosen answer instead of the controls. No radio buttons, preselection or separate Submit step.
+- Use [checkboxes](Prototypes/conversations.html#question-checks) for several choices. State how many are allowed and start with none selected. Changes edit the draft.
 - Give a [text answer](Prototypes/conversations.html#question-text) its own
   labelled field, with the applicable limit and an inline explanation for
   invalid text. Enter adds a line here, never sends the chat composer.
-- Show [related questions](Prototypes/conversations.html#questions) from one
-  request together. Count answered questions, not checked options. Mark
-  optional fields. Keep the question body scrollable and the footer reachable
-  in [compact Chat](Prototypes/conversations.html#compact-questions).
-- Use one **Submit answer** or **Submit answers** action. Explain any unmet
-  requirements and enable submission only for a complete, valid answer.
-  Keep the same draft across layout changes. Cancel is not an answer.
-  Never group unrelated requests or turn a clarification into an approval.
+- For [related questions](Prototypes/conversations.html#questions) from one request, use an in-place wizard. Show one question at a time with its position, such as **Question 1 of 3**. A single choice updates the draft and advances in one action. Use **Next** for other intermediate pages. Neither action submits the set.
+- **Back** lets the person review and change answers without losing later edits. Switching to or from [compact Chat](Prototypes/conversations.html#compact-questions) keeps the current page and all drafts. Keep the question body scrollable and the footer reachable.
+- Keep **Submit answer** available for standalone text or checkboxes and **Submit answers** available on the last wizard page. Mark optional fields. Submitting empty text deliberately answers with a blank, keeping earlier choices. It is not cancellation.
+- Never disable Submit for an empty prompt or answer. If a required selection is missing, explain what to choose inline when the person activates **Next** or **Submit**. Stay on that question with the draft intact.
+- Keep **Cancel** available on every page. It never answers the question. Never group unrelated requests or use these shortcuts for approval or mandatory review.
 
 The mixed example illustrates the design, not expanded provider support.
 The [question contract](Interaction_And_Sessions.md#structured-questions-and-mixed-channel-replies)
@@ -677,6 +686,56 @@ focus, an accessible name and an announced on/off state.
   or offer the eligible item list. Never auto-navigate to a website.
   Discard the layout with the conversation.
 
+### Component lists and editing
+
+**Design study only.** Open each component type on its [full-width grouped list](Prototypes/documents.html#instructions), not a preselected document. Show the title-bar search, group counts, descriptions, paths or read-only status, switches and totals. Preserve the selected row and group state on return. Do not show an editor on an [empty list](Prototypes/documents.html#empty).
+
+Use [Knowledge sources](Prototypes/workbench.html#sources) as the only management view for knowledge folders. Link there directly from the [type menu](#title-menus), including from an open document. Keep **Add folder**, **Refresh**, paths, health, progress, recovery, actions, switches, totals and the local-copy notice together. Chat’s source picker is for linking, not management.
+
+Treat a component’s name, description and path as one keyboard-focusable link. Clicking it or pressing Enter focuses the editable primary document, or the read-only source for built-ins and inspection-only items. Do not repeat the same action in a row menu. Keep menus for distinct actions such as linking a knowledge source to Chat.
+
+Keep the type chevron. The active title-bar panel icon returns from a [selected item](Prototypes/documents.html#source) or new draft to the full list for that type, including on narrow screens. Use the same [unsaved-change prompt](#creating-and-reverting-components) as other navigation. Do not add a back arrow beside the heading.
+
+**Show list** reveals the compact list on narrow screens without leaving the document. The folder icon beside the tabs toggles only the [component file browser](#component-folder-hierarchy). Neither changes the active draft.
+
+Use a separate switch with the item's accessible name and checked state. Use thumb position and track styling without On/Off text. Switching never selects, opens or edits the item. Off still allows inspection. On does not execute, grant permission, connect a server or replace [MCP selection review](../docs/mcp-transport.md#choose-which-capabilities-kora-may-consider).
+
+The [sensitive-data instruction switch](Prototypes/documents.html#builtin-secrets) is **proposed only**. The [packaged instruction](../src/Kora.Definitions/Instructions/EmbeddedInstructionCatalogue.cs) remains mandatory and [the native list](../src/Kora/CustomizationView.cs) omits its switch. This mockup does not change protection or authorise a policy change.
+
+Show [built-in files](Prototypes/documents.html#builtin-restart) as selectable, **Read-only** text, with no edit, save or run controls. Include every relative path from the [packaged snapshot](../src/Kora.Core/Skills/SkillPackageSnapshot.cs). Show [Kora MCP](Prototypes/documents.html#builtin-kora) as example [host metadata](../docs/mcp-transport.md#built-in-kora-capabilities), not editable settings.
+
+Keep **Folders** beside the **User** heading, separate from **+**, even when empty or collapsed. Use **Files** for [MCP server configuration](Prototypes/documents.html#servers). Built-in definitions are embedded; Kora's roaming location is fixed. Neither belongs in the [User dialog](Prototypes/documents.html#locations). Keep [source ownership](Definition_Management.md#customizations-window-and-source-categories) unchanged.
+
+Offer Add, a pencil for Change and a circled minus for Remove from list. Give icons a 28 DIP minimum target, tooltip and path-specific accessible name. Removal does not delete files. Done or Escape returns focus to the invoker without changing selection or drafts. The study uses sample paths only; the [app's picker and checks](../docs/customizations.md) still apply.
+
+#### Creating and reverting components
+
+**Design study only.** Use **+** beside **Kora** or **User** in either [starting view](Prototypes/README.md#create-and-edit-a-component). Never offer it for Built-in. Suggest an editable [name](../src/Kora.Core/ArtifactInvocation/OwnedInstructionNames.cs) and show the resulting path. Keep Kora’s roaming destination fixed.
+
+Count only configured User folders for the selected type, never individual files or their parent folders. With [no folders](Prototypes/documents.html?skills=#overview-skills), disable User **+** in the list and editor. Explain why beside it and keep **Folders** → **Add folder** available. Direct creation links must respect the same rule. Update availability as soon as the list changes.
+
+Use a sole folder without a picker. With several folders, show each path followed by its saved count, including zero, as in [New User skill](Prototypes/documents.html?skills=1,0#new-skills-User). Count each saved User component of this type once per destination, not its files. Exclude unsaved drafts, Built-in and Kora items, and MCP files. Show the full destination separately.
+
+On opening the form, select the folder with the highest count. Break ties alphabetically by the displayed path, ignoring case, [even when all counts are zero](Prototypes/documents.html?agents=2,1#new-agents-User). Let people change the selection. Editing the name must not reset it. Recalculate on the next creation, never redirect an open draft if its folder disappears.
+
+**Start draft** opens an unsaved example in the shared editor. An [instruction](Prototypes/documents.html#new-instructions-Kora) starts with guidance; a [prompt](Prototypes/documents.html#new-prompts-User) starts with a reusable request. Neither needs a tree. Protect every [primary document](../src/Kora.Core/Customizations/CustomizationLayout.cs) from deletion.
+
+An [agent](Prototypes/documents.html#new-agents-Kora) starts with a role and task in `name.agent.md`; a [skill](Prototypes/documents.html#new-skills-User) starts with steps in `SKILL.md`. Offer **New file** and **New folder** in the file browser (folder icon on narrow screens). Choose a parent inside this component. Reject duplicate names and unsafe paths.
+
+Only skills [currently support companions](../src/Kora.Core/Customizations/CustomizationSnapshot.cs). Agent companions, saving empty folders, choosing a specific User root and [creating User instructions](../src/Kora.Windows/ArtifactDiscovery/WindowsCustomizationStore.cs) are proposals. The study grants no access to adjacent files or new runtime capabilities.
+
+For [editable examples](Prototypes/documents.html#source), show **Added**, **Changed** and **Deleted** on tabs and in the tree independently of selection, with the relative path and unsaved state in the accessible name. Compare each path against the last save. Returning to identical text clears **Changed**, but never removes a new file. Count each affected file or proposed folder once.
+
+| Scope | Effect |
+| --- | --- |
+| One file | **Delete file** stages removal of a saved companion. **Undo delete** restores its working text, including pending edits. **Revert file** restores saved text. **Discard file** drops a new companion. **Reset text** restores a new primary’s starter. **Undo** removes an empty new folder. |
+| One component | Show the destination and pending deletions inline. **Save all** applies every valid change in one click, without a review or confirmation. Clear change labels and leave the example off. **Revert all** restores the last saved file set. **Cancel draft** offers to discard a new component because it has no saved version. |
+| Leaving the editor | Before switching components, returning to the list or closing with unsaved changes, name the component and paths in one prompt. **Save all** saves once and continues. **Keep editing** or Escape cancels navigation. **Discard draft** removes an unsaved component; **Close without saving** restores a saved one. |
+
+If the draft exceeds the [file limits](../src/Kora.Core/Customizations/CustomizationSnapshot.cs) or its User folder is no longer listed, keep all edits, explain how to fix the problem inline and stop navigation. A blocked save never replaces the last saved version.
+
+The [study](Prototypes/documents.html#source) saves in page memory only. Nothing runs or becomes enabled. Native [review](Definition_Management.md#customizations-window-and-source-categories), [User recovery](Definition_Management.md#reviewed-transactions-for-user-package-originals) and [Chat drafts](Interaction_And_Sessions.md#conversation-input-realignment) are unchanged.
+
 ### Component folder hierarchy
 
 Use the same file browser and folder toggle for components, but show the
@@ -701,7 +760,7 @@ enumerate adjacent folders on disk.
 | --- | --- | --- |
 | Chat | Open a message's detailed answer, report, attachment or evidence in a named, read-only tab. Open another result alongside it rather than replacing the first. | The conversation and composer stay beside the panel when space permits. Return to the originating message without losing position or unsent text. |
 | Component inspection | Open the selected component's file in a tab. Show its related files in the tree, not a second file list above the document. | The component list keeps its selection. Enablement, running and other component actions stay with the component, not in the document toolbar. |
-| Component editing | Enter edit mode explicitly for an editable file. Use the same source view and Markdown preview, with a visible modified indicator on its tab. | Preserve pending edits when switching tabs or changing the layout. Offer the owning component's save/review and discard paths. Never silently save or discard when closing. |
+| Component editing | Selecting an editable row opens its primary file for editing. Use the same source view and Markdown preview, with a visible modified indicator on its tab. | Preserve pending edits when switching tabs or changing the layout. Offer the owning component's [save and discard paths](#creating-and-reverting-components). Never silently save or discard when closing. |
 
 **Show the title-bar panel icon only when it works in the current view.**
 Show it to hide an open panel, or to open a document or chooser that the
@@ -1951,7 +2010,7 @@ Illustrative layout, not pixel dimensions or final styling:
 | Question 1 of 2 - Choose destinations                 |
 | [x] Team wiki     [ ] Email     [x] Release page        |
 | [Add another answer...]                                |
-| [Review answer] [Submit] [Cancel question]              |
+| [Next] [Cancel question]                               |
 |-------------------------------------------------------|
 | Message Deployment notes...                   [Send]   |
 | [New session] [Switch] [Work status] [Stop speaking]    |

@@ -1,0 +1,55 @@
+button.switch-title {
+  display:flex; align-items:center; gap:8px; min-width:0; min-height:32px;
+  border:0; border-radius:5px; background:none; color:var(--ink,var(--text));
+  font:inherit; font-weight:600; letter-spacing:inherit; text-align:left; cursor:pointer;
+}
+.shell button.switch-title,.window button.switch-title { padding:5px 10px }
+.heading button.switch-title,.compact-switch button.switch-title { margin-left:-10px }
+.switch-title svg { width:14px; height:14px; color:var(--quiet,var(--muted,var(--sub))) }
+.switch-title:hover { background:var(--line) }
+.workspace:has(.title-options:popover-open) .switch-title svg { transform:rotate(180deg) }
+.compact-switch { display:none }
+body:has(.compact-chat:target,.compact-state:target) .compact-switch { display:block }
+.title-options {
+  position:fixed; inset:auto; margin:0; padding:6px; width:min(200px,calc(100vw - 24px));
+  top:calc(anchor(bottom) + 3px); left:anchor(left); position-try-fallbacks:flip-block,flip-inline;
+  max-height:calc(100dvh - 24px); overflow:auto; scrollbar-width:thin;
+  border:1px solid var(--edge); border-radius:8px; background:var(--float,var(--raised,var(--layer)));
+  color:var(--body,var(--text)); box-shadow:0 10px 32px #0003;
+  font:400 12px/18px "Segoe UI Variable Text","Segoe UI",sans-serif; letter-spacing:.005em;
+}
+.title-options:popover-open { display:grid; gap:2px }
+.title-options#compact-sessions { width:min(232px,calc(100vw - 24px)) }
+.title-options > :is(a,button) {
+  display:flex; align-items:center; gap:10px; min-height:32px; width:100%; padding:7px 10px;
+  background:none; color:inherit; border:0; border-radius:5px; font:inherit;
+  text-align:left; overflow-wrap:anywhere; cursor:pointer;
+}
+.title-options svg { color:var(--quiet,var(--muted,var(--sub))) }
+.attention-badge {
+  min-width:18px; padding:0 5px; border-radius:10px; background:var(--amber,var(--warning));
+  color:var(--rail,var(--bar)); font-size:11px; line-height:18px; text-align:center;
+}
+.title-options small {
+  display:flex; gap:5px; align-items:center; font:400 11px/16px "Segoe UI Variable Text","Segoe UI",sans-serif;
+  color:var(--muted,var(--sub));
+}
+.title-options small svg { width:13px; height:13px; color:inherit }
+.title-options [data-state="working"] small { color:var(--blue,var(--accent)) }
+.title-options :is([data-state="answer"],[data-state="permission"]) small { color:var(--amber,var(--warning)) }
+.title-options [data-chat="workshop"]:not([data-state="idle"]) .idle,
+.title-options [data-chat="workshop"]:not([data-state="answer"]) .needs,
+.title-options [data-chat="workshop"]:not([data-state="working"]) .busy { display:none }
+[data-for-chat][hidden] { display:none }
+.sample-status { display:flex; align-items:center; gap:6px; color:var(--amber,var(--warning)); font-size:12px; margin:12px 0 4px }
+.sample-status.working { color:var(--blue,var(--accent)) }
+.title-options > :hover { background:var(--line) }
+.title-options > [aria-current] {
+  background:var(--tint,var(--selection,var(--select))); color:var(--ink,var(--on)); font-weight:500;
+}
+.title-options > [aria-current] > svg { color:var(--blue,var(--accent)) }
+.title-options > [aria-current]::after {
+  content:""; width:9px; height:5px; margin-left:auto; flex:none;
+  border:solid currentColor; border-width:0 0 2px 2px; transform:translateY(-1px) rotate(-45deg);
+}
+.title-options :focus-visible,.switch-title:focus-visible { outline-offset:-2px }

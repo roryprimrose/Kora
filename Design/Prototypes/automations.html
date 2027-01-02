@@ -238,7 +238,7 @@ body:has(#delete:target) .confirm{background:var(--red)}
 </svg>
 <main class="study">
  <div class="board">
-  <div class="line"><b>Visual study</b> · Automations</div>
+  <div class="line"><b>Automations</b> · <a class="link" href="workbench.html#chat">Workbench</a></div>
   <nav class="modes" aria-label="Example states">
    <a href="#list">Schedule</a><a class="mode" href="#missed">Missed run</a><a class="mode" href="#blocked">Model issue</a><a class="mode" href="#empty">Empty</a>
   </nav>
@@ -255,7 +255,7 @@ body:has(#delete:target) .confirm{background:var(--red)}
     <a href="workbench.html#chat" title="Chat" aria-label="Chat"><svg><use href="#chat"/></svg></a>
     <span class="current" aria-label="Automations" aria-current="page"><svg><use href="#clock"/></svg></span>
     <a href="workbench.html#sources" title="Customizations" aria-label="Customizations"><svg><use href="#grid"/></svg></a>
-    <span aria-label="Permissions"><svg><use href="#shield"/></svg></span>
+    <a href="composer.html#permissions" title="Chat permissions example" aria-label="Chat permissions example"><svg><use href="#shield"/></svg></a>
     <a href="workbench.html#audit" title="Audit" aria-label="Audit"><svg><use href="#doc"/></svg></a>
     <a href="workbench.html#logs" title="Logs" aria-label="Logs"><svg><use href="#terminal"/></svg></a>
     <a class="bottom" href="workbench.html#settings" title="Settings" aria-label="Settings"><svg><use href="#gear"/></svg></a>
@@ -271,7 +271,7 @@ body:has(#delete:target) .confirm{background:var(--red)}
      </div>
      <div class="issue blocked">
       <div><b>Morning planning</b><p><span class="notice"><svg><use href="#alert"/></svg> Couldn’t start at 9:00 am</span></p><p>Ollama · qwen3:4b is no longer installed. Choose another model for future runs. Today’s run won’t start automatically.</p></div>
-      <span class="link">Open chat</span><a class="action primary" href="#repair">Change model</a>
+      <a class="link" href="conversations.html#failure">Open failed chat example</a><a class="action primary" href="#repair">Change model</a>
      </div>
      <details class="item regular" name="selection" open>
       <summary class="columns"><svg><use href="#next"/></svg><b>Morning planning</b><span>Weekdays at 9:00 am</span><span>Today, 9:00 am</span></summary>
@@ -296,8 +296,8 @@ body:has(#delete:target) .confirm{background:var(--red)}
        </div>
        <div class="history">
         <h3>Recent runs</h3>
-        <div class="run"><svg><use href="#check"/></svg><time>Fri 1 Jan, 9:00 am</time>Completed<span class="link">Open chat <svg><use href="#next"/></svg></span></div>
-        <div class="run"><svg><use href="#check"/></svg><time>Thu 31 Dec, 9:00 am</time>Completed<span class="link">Open chat <svg><use href="#next"/></svg></span></div>
+        <div class="run"><svg><use href="#check"/></svg><time>Fri 1 Jan, 9:00 am</time>Completed<a class="link" href="conversations.html#chat">Open chat example <svg><use href="#next"/></svg></a></div>
+        <div class="run"><svg><use href="#check"/></svg><time>Thu 31 Dec, 9:00 am</time>Completed<a class="link" href="conversations.html#chat">Open chat example <svg><use href="#next"/></svg></a></div>
         <div class="run muted"><svg style="color:inherit"><use href="#next"/></svg><time>Wed 30 Dec, 9:00 am</time>Skipped</div>
        </div>
       </div>
@@ -308,7 +308,7 @@ body:has(#delete:target) .confirm{background:var(--red)}
      </details>
      <details class="item" name="selection">
       <summary class="columns"><svg><use href="#next"/></svg><b>French practice</b><span>Daily at 6:00 pm</span><span>Today, 6:00 pm</span></summary>
-      <div class="info"><p class="text">Give me one short French conversation to practise ordering food. Ask one question at a time.</p><div class="model"><svg><use href="#cloud"/></svg>GitHub Copilot · GPT-6 Sol · High · 272K · Online</div><div class="history"><h3>Recent runs</h3><div class="run"><svg><use href="#check"/></svg><time>Yesterday, 6:00 pm</time>Completed<span class="link">Open chat <svg><use href="#next"/></svg></span></div></div></div>
+      <div class="info"><p class="text">Give me one short French conversation to practise ordering food. Ask one question at a time.</p><div class="model"><svg><use href="#cloud"/></svg>GitHub Copilot · GPT-6 Sol · High · 272K · Online</div><div class="history"><h3>Recent runs</h3><div class="run"><svg><use href="#check"/></svg><time>Yesterday, 6:00 pm</time>Completed<a class="link" href="conversations.html#chat">Open chat example <svg><use href="#next"/></svg></a></div></div></div>
      </details>
      <details class="item" name="selection">
       <summary class="columns"><svg><use href="#next"/></svg><b>Renew the library books</b><span>Once on 8 Jan</span><span>Fri 8 Jan, 1:00 pm</span></summary>
@@ -443,7 +443,7 @@ body:has(#delete:target) .confirm{background:var(--red)}
    </section>
   </div>
  </div>
- <div class="foot"><span>Sample · Mon 4 Jan 2027, 8:40 am · Sydney</span><span>Example times and models · Nothing is saved or run</span></div>
+ <div class="foot"><span>Sample · Mon 4 Jan 2027, 8:40 am · Sydney</span><span>Chat links show examples, not run transcripts. Nothing is saved or run.</span><span>The shield opens <a class="link" href="composer.html#permissions">Chat permissions</a>, not workspace grants.</span></div>
 </main>
 </body>
 </html>

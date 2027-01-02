@@ -39,6 +39,8 @@ strong,b{font-weight:600}
 .board b{color:var(--text);font-size:13px}
 .board .line{gap:12px}
 .board .line span{border-left:1px solid var(--edge);padding-left:12px}
+.studies{gap:4px 16px;flex-wrap:wrap;justify-content:center;margin-bottom:14px;color:var(--blue)}
+.studies a:hover,a.small-menu:hover,.row a:hover{text-decoration:underline}
 .modes{gap:2px;padding:3px;background:var(--sidebar);border-radius:8px;border:1px solid var(--line)}
 .modes a{padding:5px 14px;border-radius:5px}
 .modes a:hover,.theme summary:hover{color:var(--text)}
@@ -67,10 +69,8 @@ body:has(.chat-state:target) .toolbar-search{max-width:calc(100% - 492px)}
 .toolbar-search:focus-within,.toolbar-search:has(.filters[open]){border-color:var(--blue)}
 .toolbar-search .prompt,.toolbar-search .log-only,.log-only,.audit-only,.filters,.activity,.compact-search{display:none}
 body:not(:has(:target)) .source-prompt,body:has(#sources:target) .source-prompt,
-body:has(#instructions:target,#locations:target) .instruction-prompt,
 body:has(#settings:target) .settings-prompt,body:has(.chat-state:target) .chat-prompt,
 body:has(#logs:target) .log-only,body:has(#audit:target) .audit-only{display:inline-flex}
-body:has(#locations:target) .toolbar-search{opacity:.5;pointer-events:none;interactivity:inert}
 body:has(#logs:target,#audit:target) :is(.filters,.activity){display:block}
 body:has(#logs:target) .logs-link,body:has(#audit:target) .audit-link{color:var(--blue);background:var(--tint)}
 .search-scope{font-size:11px;padding-right:9px;border-right:1px solid var(--edge);color:var(--on)}
@@ -149,6 +149,9 @@ body:has(.compact-chat:target) .shell{max-width:470px;margin:auto}
 body:has(.compact-chat:target) .shell .workspace{display:block;min-height:0}
 body:has(.compact-chat:target) .shell :is(.rail,aside,.toolbar-search,.compact-search,.earlier,.earlier-prompt,.earlier-time){display:none}
 body:has(.compact-chat:target) .shell .chat{grid-template-columns:1fr;grid-template-rows:auto;min-height:470px}
+body:has(.compact-chat:target) .docked-title{display:none}
+body.visiting .chat :is(.reader>.project-only,.prompt-input.project-only,.local-actions){display:none}
+body.visiting .shell .title .windows .chat-panel-switch{display:none}
 body:has(#chat:target) .chat-mode[href="#later"],
 body:has(#offer:target,#later:target) .chat-mode[href="#chat"],
 body:has(#decision:target) .chat-mode[href="#compact-decision"],
@@ -279,14 +282,15 @@ body:has(#sent-file:target,#script:target,#template:target,#website:target) .doc
 }
 .workspace{display:grid;grid-template-columns:46px minmax(0,1fr);min-height:636px}
 .rail{flex-direction:column;padding:10px 0;gap:5px;background:var(--rail);border-right:1px solid var(--line);color:var(--muted)}
-.rail a,.rail>span{width:34px;height:34px;display:grid;place-items:center;border-radius:7px}
+.rail a{width:34px;height:34px;display:grid;place-items:center;border-radius:7px}
 .rail svg{width:18px;height:18px}
 .rail .bottom{margin-top:auto}
 .panel{display:none;grid-template-columns:200px minmax(0,1fr)}
+.panel.sources{grid-template-columns:minmax(0,1fr);grid-template-rows:1fr}
 .sources{display:grid}
 body:has(:target) .sources{display:none}
-body:has(#sources:target) .sources,body:has(#instructions:target,#locations:target) .instructions,body:has(.chat-state:target) .chat,body:has(#settings:target) .settings{display:grid}
-body:not(:has(:target)) .custom,body:has(#sources:target,#instructions:target) .custom,body:has(#locations:target) :is(.rail .custom,.modal-link),body:has(.chat-state:target) .chatlink,body:has(#settings:target) .settingslink{color:var(--blue);background:var(--tint)}
+body:has(#sources:target) .sources,body:has(.chat-state:target) .chat,body:has(#settings:target) .settings{display:grid}
+body:not(:has(:target)) .custom,body:has(#sources:target) .custom,body:has(.chat-state:target) .chatlink,body:has(#settings:target) .settingslink{color:var(--blue);background:var(--tint)}
 aside{background:var(--sidebar);padding:20px 10px 12px;border-right:1px solid var(--line);color:var(--body)}
 aside h2{margin:2px 10px 18px;color:var(--text)}
 .option,.convo{padding:7px 10px;border-radius:5px;min-height:32px;gap:10px}
@@ -325,6 +329,10 @@ aside h2{margin:2px 10px 18px;color:var(--text)}
 .toggle{background:var(--press);width:28px;height:15px;border-radius:20px;padding:3px;justify-content:end;flex:none}
 .toggle:before{content:"";width:10px;height:10px;border-radius:10px;background:white}
 .toggle.off{background:#667281;justify-content:start}
+.sources button.toggle{border:0;cursor:pointer}
+.sources button.toggle:disabled{cursor:not-allowed;opacity:.6}
+.sources .row:last-child .popup{top:auto;bottom:calc(100% + 5px)}
+.sources .foot{flex-wrap:wrap}
 .tool{display:grid;place-items:center;width:28px;height:28px;color:var(--muted);border-radius:5px}
 .tool svg{width:16px;height:16px}
 .foot{margin-top:8px;border-top:1px solid var(--line);padding-top:14px}
@@ -341,8 +349,6 @@ aside h2{margin:2px 10px 18px;color:var(--text)}
 .small-menu:first-child{background:var(--tint);color:var(--on)}
 .small-menu svg{color:var(--muted)}
 .sep{margin:4px 6px;border-top:1px solid var(--edge)}
-.slim{grid-template-columns:minmax(0,1fr) auto;padding:6px 8px;margin:0 -8px 0 10px;min-height:34px;border:none}
-.slim .name{font-weight:400}
 .group{margin:18px 0 4px}
 .group .label{color:var(--body)}
 .group+.row{border:0}
@@ -352,7 +358,7 @@ aside h2{margin:2px 10px 18px;color:var(--text)}
 .setting .sub{font-size:12px;margin-top:3px}
 .choice{border:1px solid var(--field);min-width:100px;justify-content:space-between;color:var(--body)}
 .shell button{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0}
-.shell .sessions-rail,.session-name,.session-signals,.session-search,.shell .dismiss-list{display:none}
+.shell .sessions-rail,.session-name,.session-signals,.shell .dismiss-list{display:none}
 .chat aside{padding-top:15px}
 .chat aside .between{margin:0 4px 14px 10px}
 .chat aside h2{margin:0}
@@ -397,14 +403,14 @@ body:has(.compact-chat:target) #session-list{display:none}
 #session-list:popover-open .dismiss-list{display:grid}
 .shell .sessions-rail svg{margin:auto}
 .shell .sessions-rail{place-items:center;width:34px;height:34px;border-radius:7px;color:var(--blue);background:var(--tint)}
-.session-search{position:absolute;inset:0}
+.chat-prompt::after{content:"";position:absolute;inset:0}
 body:has(.chat-state:target:not(.compact-chat)){
  .shell .chat{--session-column:clamp(195px,16%,260px);grid-template-columns:var(--session-column, ) minmax(0,1fr)}
  @container frame (width < 740px){
   .shell .chat{--session-column: ;--docked:none;--drawer:flex}
   .rail,.title{--docked:none;--drawer:flex}
  }
- .chat :is(.session-name,.session-signals),.rail .sessions-rail,.title .session-search{display:var(--drawer,none)}
+ .chat :is(.session-name,.session-signals),.rail .sessions-rail{display:var(--drawer,none)}
  .chat .docked-title{display:var(--docked,block)}
  .rail a.chatlink{display:var(--docked,grid)}
 }
@@ -501,33 +507,17 @@ body:has(#release-chat:checked):has(.prompt-input.release-only:placeholder-shown
 }
 .prompt-input:focus-visible{outline:none}
 .composer:has(.prompt-input:focus-visible){border-color:var(--blue)}
-.composer .popup{top:auto;bottom:calc(100% + 8px);left:0;right:auto;width:195px;white-space:normal}
-.composer .pop{line-height:18px;font-size:12px}
-.composer .popup .label{padding:1px 9px}
 @container prompt (width < 410px){
  .composer .prompt-bar{margin-top:10px}
- .composer .pop{position:static}
- .composer .popup{left:auto;right:0;max-width:100cqw}
 }
-.veil{display:none;position:absolute;inset:40px 0 0;place-items:center;padding:18px;background:#03070d99;z-index:5}
-body:has(#locations:target) .veil{display:grid}
-body:has(#locations:target) .workspace{interactivity:inert;pointer-events:none;user-select:none}
-body:has(#locations:target) .instructions .popup{display:none}
-:root:has(.theme[open]) .veil{background:#1b2b4247}
 .modal{width:min(480px,100%);max-height:100%;overflow:auto;border-radius:11px;background:var(--float);border:1px solid var(--edge);box-shadow:0 16px 55px #0004,0 4px 12px #0002}
 .modal-body{padding:17px 22px 12px}
 .modal h2{font-size:15px;line-height:21px;letter-spacing:-.01em}
 .modal p{color:var(--body);margin:5px 24px 18px 0;line-height:18px}
 .modal .between{flex-wrap:nowrap}
 .modal .tool{flex:none}
-.folders{margin-top:8px}
-.location{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;min-height:48px;border-top:1px solid var(--line);padding:6px 0}
-.location .line{gap:2px}
-.location>svg{color:var(--muted)}
 .modal-footer{display:flex;justify-content:flex-end;padding:12px 22px;border-top:1px solid var(--line);background:var(--sidebar)}
 .done{background:var(--blue);color:var(--canvas);font-weight:600;border-radius:5px;min-width:72px;text-align:center;padding:6px 14px}
-.veil-note{display:none;margin:14px auto 0;max-width:62ch;text-align:center;color:var(--muted)}
-body:has(#locations:target) .veil-note{display:block}
 @media(max-width:900px){
  .modes a{padding-inline:9px}
  .study{width:calc(100% - 24px);margin:16px auto}
@@ -545,14 +535,12 @@ body:has(#locations:target) .veil-note{display:block}
  .toolbar-search{top:100%;width:calc(100% - 20px);margin-top:5px;z-index:4}
  .toolbar-search .filter-sheet{width:min(320px,100%)}
  .title:has(.compact-search[open]){margin-bottom:38px}
- body:has(#locations:target) :is(.compact-search,.toolbar-search){display:none}
- body:has(#locations:target) .title{margin-bottom:0}
  .record{grid-template-columns:auto 1fr;gap:3px 12px}
  .record>span:last-child{grid-column:1/-1}
  .board{grid-template-columns:1fr auto}.modes{grid-row:2;grid-column:1/-1;justify-self:start;flex-wrap:wrap}
  .modes a{padding:4px 9px}.panel{grid-template-columns:1fr;grid-template-rows:auto 1fr}
  aside{border:0;border-bottom:1px solid var(--line);padding:7px 10px}
- aside h2,.menu .optional,.chat aside,.settings aside{display:none}
+ aside h2,.chat aside,.settings aside{display:none}
  .menu{display:flex;flex-wrap:wrap}.option{padding:5px 8px}.option svg{width:14px;height:14px}
  .page{padding:18px 16px}.workspace{min-height:0}
  .heading{margin-bottom:14px}.reader{width:calc(100% - 32px)}
@@ -565,15 +553,27 @@ body:has(#locations:target) .veil-note{display:block}
  .ico{display:none}.row{grid-template-columns:minmax(0,1fr) auto;gap:6px}
  .row .line{gap:5px}.page{padding:16px}
  .hint{gap:6px}.hint .line{gap:8px}.reply .mini{gap:8px}
- .veil{padding:8px}.modal-body{padding:12px}.location{gap:6px}.location>svg{display:none}.location{grid-template-columns:1fr auto}
+ .modal-body{padding:12px}
  .modes a{padding:4px 6px}
  .option{gap:5px}.board .line{gap:4px}
 }
 </style>
 <link rel="stylesheet" href="send.css">
 <link rel="stylesheet" href="session-menu.css">
+<link rel="stylesheet" href="title-switcher.css">
+<script src="title-switcher.js" defer></script>
 <body>
-<span id="chat" class="target chat-state"></span><span id="sources" class="target"></span><span id="instructions" class="target"></span><span id="settings" class="target"></span><span id="locations" class="target"></span>
+<script>
+  function openComponentStudy() {
+    if (/^#(?:overview-)?(?:knowledge|sources)$/.test(location.hash) && location.hash !== '#sources') location.replace('#sources');
+    if (/^#(?:overview|locations|(?:overview-)?(?:instructions|skills|agents|servers|prompts))$/.test(location.hash)) {
+      location.replace('documents.html' + location.hash);
+    }
+  }
+  window.addEventListener('DOMContentLoaded', openComponentStudy);
+  window.addEventListener('hashchange', openComponentStudy);
+</script>
+<span id="chat" class="target chat-state"></span><span id="sources" class="target"></span><span id="settings" class="target"></span>
 <span id="offer" class="target chat-state compact-chat"></span><span id="later" class="target chat-state compact-chat"></span>
 <span id="compact-decision" class="target chat-state compact-chat"></span><span id="compact-template" class="target chat-state compact-chat"></span>
 <span id="compact-comparison" class="target chat-state compact-chat"></span><span id="compact-sent-file" class="target chat-state compact-chat"></span>
@@ -592,6 +592,7 @@ body:has(#locations:target) .veil-note{display:block}
   <symbol id="table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M10 9v11"/></symbol>
   <symbol id="x" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
   <symbol id="msg" viewBox="0 0 24 24"><path d="M21 11.5a9 9 0 0 1-12.7 8.2L3 21l1.3-5.1A9 9 0 1 1 21 11.5Z"/><path d="M8 10h8m-8 4h5"/></symbol>
+  <symbol id="ask" viewBox="0 0 24 24"><path d="M4 4h16v13H9l-5 4zM9.5 9a2.5 2.5 0 1 1 4 2L12 12m0 2v.1"/></symbol>
   <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1.5"/><path d="m17 2 5 5-5 5-5-5z"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="13" y="14" width="7" height="7" rx="1.5"/></symbol>
   <symbol id="gear" viewBox="0 0 24 24"><path d="m9.5 2 5 0 .6 2.6 2 .9 2.4-1.2 2.4 4.1-2 1.9v3.4l2 1.9-2.4 4.1-2.4-1.2-2 .9-.6 2.6h-5l-.6-2.6-2-.9-2.4 1.2-2.4-4.1 2-1.9v-3.4l-2-1.9 2.4-4.1 2.4 1.2 2-.9z"/><circle cx="12" cy="12" r="3.4"/></symbol>
   <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
@@ -624,9 +625,14 @@ body:has(#locations:target) .veil-note{display:block}
 <main class="study">
   <div class="board">
     <div class="line"><b>Visual study</b><span>100% text size</span></div>
-    <nav class="modes" aria-label="Preview different screens"><a class="chatlink" href="#chat">Chat</a><a class="custom" href="#sources">Customizations</a><a class="settingslink" href="#settings">Settings</a><a class="logs-link" href="#logs">Logs</a><a class="audit-link" href="#audit">Audit</a><a class="modal-link" href="#locations">Modal</a></nav>
+    <nav class="modes" aria-label="Preview different screens"><a class="chatlink" href="#chat">Chat</a><a class="custom" href="#sources">Customizations</a><a class="settingslink" href="#settings">Settings</a><a class="logs-link" href="#logs">Logs</a><a class="audit-link" href="#audit">Audit</a><a href="documents.html#locations">Modal</a></nav>
     <details class="theme"><summary><svg><use href="#sun"/></svg><span class="light">Light theme</span><span class="dark">Dark theme</span></summary></details>
   </div>
+  <nav class="studies" aria-label="Other studies">
+    <a href="conversations.html#chat">Conversations</a><a href="composer.html#compose">Prompt controls</a>
+    <a href="chat-tools.html#attachments">Chat tools</a><a href="automations.html#list">Automations</a>
+    <a href="documents.html#instructions">Components</a><a href="ambient-ui.html">Ambient presence</a>
+  </nav>
   <nav class="artifact-examples" aria-label="Conversation result examples">
     <label class="narrow-control"><input id="narrow-preview" type="checkbox">Narrow preview</label>
     <label class="split-example project-split"><input id="project-wide" type="checkbox">Wider document</label>
@@ -642,10 +648,8 @@ body:has(#locations:target) .veil-note{display:block}
       <div class="toolbar-search">
         <svg><use href="#search"/></svg>
         <span class="prompt source-prompt">Search knowledge sources</span>
-        <span class="prompt instruction-prompt">Search instructions</span>
         <span class="prompt settings-prompt">Search settings</span>
-        <span class="prompt chat-prompt">Search conversations</span>
-        <button class="session-search" popovertarget="session-list" aria-label="Search conversations"></button>
+        <a class="prompt chat-prompt" href="conversations.html#search">Search conversations</a>
         <span class="audit-only">Search audit</span>
         <span class="log-only search-scope">Logs</span>
         <span class="log-only query">microphone</span>
@@ -689,81 +693,78 @@ body:has(#locations:target) .veil-note{display:block}
     </div></div>
     <div class="workspace">
       <nav class="rail" aria-label="Workspace">
-        <a href="#chat" class="chatlink" aria-label="Chat"><svg><use href="#msg"/></svg></a>
+        <a href="#chat" class="chatlink" title="Chat" aria-label="Chat"><svg><use href="#msg"/></svg></a>
         <button class="sessions-rail" popovertarget="session-list" aria-label="Show conversations"><svg><use href="#msg"/></svg></button>
-        <a href="automations.html" title="Automations" aria-label="Automations"><svg><use href="#clock"/></svg></a>
-        <a href="#sources" class="custom" aria-label="Customizations"><svg><use href="#grid"/></svg></a>
-        <span aria-label="Permissions"><svg><use href="#shield"/></svg></span>
-        <a href="#audit" class="audit-link" aria-label="Audit"><svg><use href="#doc"/></svg></a>
-        <a href="#logs" class="logs-link" aria-label="Logs"><svg><use href="#terminal"/></svg></a>
-        <a href="#settings" class="bottom settingslink" aria-label="Settings"><svg><use href="#gear"/></svg></a>
+        <a href="automations.html#list" title="Automations" aria-label="Automations"><svg><use href="#clock"/></svg></a>
+        <a href="#sources" class="custom" title="Customizations" aria-label="Customizations"><svg><use href="#grid"/></svg></a>
+        <a href="composer.html#permissions" title="Chat permissions example" aria-label="Chat permissions example"><svg><use href="#shield"/></svg></a>
+        <a href="#audit" class="audit-link" title="Audit" aria-label="Audit"><svg><use href="#doc"/></svg></a>
+        <a href="#logs" class="logs-link" title="Logs" aria-label="Logs"><svg><use href="#terminal"/></svg></a>
+        <a href="#settings" class="bottom settingslink" title="Settings" aria-label="Settings"><svg><use href="#gear"/></svg></a>
       </nav>
+      <div class="title-options" popover id="component-types" role="group" aria-label="Component type">
+        <a href="documents.html#instructions"><svg><use href="#doc"/></svg>Instructions</a>
+        <a href="documents.html#skills"><svg><use href="#grid"/></svg>Skills</a>
+        <a href="documents.html#agents"><svg><use href="#person"/></svg>Agents</a>
+        <a href="documents.html#servers"><svg><use href="#plug"/></svg>MCP servers</a>
+        <a href="documents.html#prompts"><svg><use href="#terminal"/></svg>Prompts</a>
+        <a href="#sources" data-default><svg><use href="#library"/></svg>Knowledge sources</a>
+      </div>
       <div class="panel sources">
-        <aside>
-          <h2>Customizations</h2>
-          <div class="menu">
-            <a class="option" href="#instructions"><svg><use href="#doc"/></svg>Instructions</a>
-            <a class="option optional" href="documents.html"><svg><use href="#grid"/></svg>Skills</a>
-            <div class="option optional"><svg><use href="#person"/></svg>Agents</div>
-            <div class="option optional"><svg><use href="#plug"/></svg>MCP servers</div>
-            <div class="option optional"><svg><use href="#terminal"/></svg>Prompts</div>
-            <a class="option active" href="#sources"><svg><use href="#library"/></svg>Knowledge sources</a>
-          </div>
-        </aside>
         <div class="page">
-          <div class="between heading"><h1>Knowledge sources</h1><span class="action"><svg><use href="#plus"/></svg>Add folder</span></div>
+          <div class="between heading"><h1><button class="switch-title" popovertarget="component-types" title="Switch component type">Knowledge sources<svg><use href="#down"/></svg></button></h1><span class="action"><svg><use href="#plus"/></svg>Add folder</span></div>
           <div class="between"><div class="label plus"><svg><use href="#down"/></svg>My sources <span class="count">4</span></div><div class="mini"><svg><use href="#reload"/></svg>Refresh</div></div>
           <div class="rows">
             <div class="row">
               <div class="ico"><svg><use href="#folder"/></svg></div>
               <div><div class="name">Engineering handbook</div><div class="meta">D:\Work\Engineering\Handbook</div><div class="state"><span class="green"><svg><use href="#ok"/></svg>Up to date</span><span class="dot">24 files</span><span class="dot">3 minutes ago</span></div></div>
-              <div class="line"><details class="pop"><summary class="tool" aria-label="Example source actions"><svg><use href="#more"/></svg></summary><div class="popup"><div class="small-menu"><svg><use href="#folder"/></svg>Open source</div><div class="small-menu"><svg><use href="#reload"/></svg>Refresh copy</div><div class="sep"></div><div class="small-menu">Remove source…</div></div></details><span class="toggle" aria-label="On"></span></div>
+              <div class="line"><button class="toggle" role="switch" aria-checked="true"></button></div>
             </div>
             <div class="row">
               <div class="ico"><svg><use href="#folder"/></svg></div>
               <div><div class="name">Architecture decisions</div><div class="meta">D:\Work\Architecture\Decisions</div><div class="state"><span class="blue">Updating copy</span><span class="dot">10 of 16 files</span></div><div class="stripe"></div></div>
-              <div class="line"><span class="tool"><svg><use href="#more"/></svg></span><span class="toggle" aria-label="On"></span></div>
+              <div class="line"><button class="toggle" role="switch" aria-checked="true"></button></div>
             </div>
             <div class="row">
               <div class="ico"><svg><use href="#folder"/></svg></div>
               <div><div class="name">Project notes</div><div class="meta">D:\Work\Projects\Notes</div><div class="state"><span class="amber"><svg><use href="#warn"/></svg>Folder not found</span><span class="dot">Reconnect the drive, then refresh the copy.</span></div></div>
-              <div class="line"><span class="tool"><svg><use href="#more"/></svg></span><span class="toggle off" aria-label="Off"></span></div>
+              <div class="line"><button class="toggle off" role="switch" aria-checked="false" disabled></button></div>
             </div>
             <div class="row">
               <div class="ico"><svg><use href="#folder"/></svg></div>
-              <div><div class="name">Personal reference</div><div class="meta">D:\Personal\Reference</div><div class="state"><span>Off</span><span class="dot">12 files</span></div></div>
-              <div class="line"><span class="tool"><svg><use href="#more"/></svg></span><span class="toggle off" aria-label="Off"></span></div>
+              <div><div class="name">Personal reference</div><div class="meta">D:\Personal\Reference</div><div class="state"><span>12 files</span></div></div>
+              <div class="line"><button class="toggle off" role="switch" aria-checked="false"></button></div>
             </div>
           </div>
           <div class="foot between"><span>4 sources &nbsp; · &nbsp; 2 on</span><span class="line"><svg><use href="#shield"/></svg>Copies stay on this device</span></div>
-        </div>
-      </div>
-      <div class="panel instructions">
-        <aside>
-          <h2>Customizations</h2>
-          <div class="menu">
-            <a class="option active" href="#instructions"><svg><use href="#doc"/></svg>Instructions</a>
-            <a class="option optional" href="documents.html"><svg><use href="#grid"/></svg>Skills</a>
-            <div class="option optional"><svg><use href="#person"/></svg>Agents</div>
-            <div class="option optional"><svg><use href="#plug"/></svg>MCP servers</div>
-            <div class="option optional"><svg><use href="#terminal"/></svg>Prompts</div>
-            <a class="option" href="#sources"><svg><use href="#library"/></svg>Knowledge sources</a>
-          </div>
-        </aside>
-        <div class="page">
-          <div class="between heading"><h1>Instructions</h1><a href="#locations" class="action"><svg><use href="#folder"/></svg>Locations</a></div>
-          <div class="between group"><div class="label plus"><svg><use href="#down"/></svg>Built-in <span class="count">1</span></div></div>
-          <div class="row slim"><div>Keep secrets out of scripts and definitions</div><span class="meta">Required</span></div>
-          <div class="between group"><div class="label plus"><svg><use href="#down"/></svg>Kora <span class="count">1</span></div><span class="tool"><svg><use href="#plus"/></svg></span></div>
-          <div class="row slim"><div>My writing preferences</div><span class="toggle" aria-label="On"></span></div>
-          <div class="between group"><div class="label plus"><svg><use href="#down"/></svg>User <span class="count">3</span></div>
-            <details class="pop"><summary class="tool" aria-label="Example add menu"><svg><use href="#plus"/></svg></summary>
-              <div class="popup"><div class="small-menu"><svg><use href="#doc"/></svg>New instruction…</div><div class="sep"></div><div class="small-menu"><svg><use href="#folder"/></svg>Add folder…</div></div>
+          <template id="source-menu">
+            <details class="pop" name="source-actions">
+              <summary class="tool"><svg><use href="#more"/></svg></summary>
+              <div class="popup">
+                <div class="small-menu"><svg><use href="#folder"/></svg>Open source (not shown)</div>
+                <a class="small-menu" href="chat-tools.html#knowledge"><svg><use href="#msg"/></svg>Link to a chat…</a>
+                <div class="small-menu"><svg><use href="#reload"/></svg>Refresh copy</div>
+                <div class="sep"></div><div class="small-menu">Remove source…</div>
+              </div>
             </details>
-          </div>
-          <div class="row slim">C# development<span class="toggle" aria-label="On"></span></div>
-          <div class="row slim">Code review conventions<span class="toggle" aria-label="On"></span></div>
-          <div class="row slim">Documentation standards<span class="toggle off" aria-label="Off"></span></div>
+          </template>
+          <script>
+            const sourceRows = document.querySelectorAll('.sources .row');
+            sourceRows.forEach((row, index) => {
+              const name = row.querySelector('.name').textContent;
+              const toggle = row.querySelector('.toggle');
+              const menu = document.getElementById('source-menu').content.cloneNode(true);
+              menu.querySelector('summary').setAttribute('aria-label', `Actions for ${name}`);
+              if (index !== 0) menu.querySelector('a').remove();
+              toggle.before(menu);
+              toggle.setAttribute('aria-label', `Use ${name}`);
+              toggle.onclick = () => {
+                toggle.setAttribute('aria-checked', String(!toggle.classList.toggle('off')));
+                const count = document.querySelectorAll('.sources .toggle[aria-checked=true]').length;
+                document.querySelector('.sources .foot span').textContent = `${sourceRows.length} sources · ${count} on`;
+              };
+            });
+          </script>
         </div>
       </div>
       <div class="panel chat">
@@ -782,18 +783,30 @@ body:has(#locations:target) .veil-note{display:block}
               <label class="convo project-only" for="release-chat">Release checklist</label>
               <div class="convo active release-only">Release checklist</div>
             </div>
-            <div class="convo"><div>Accessibility review<div class="session-state amber"><svg><use href="#msg"/></svg>Needs an answer</div></div></div>
-            <div class="convo"><div>Reading list<div class="session-state amber"><svg><use href="#shield"/></svg>Needs permission</div></div></div>
-            <div class="convo regular-sessions"><div>Weekly update<div class="session-state blue"><span class="progress-ring" aria-hidden="true"></span>Working</div></div></div>
+            <a class="convo" href="conversations.html#question"><div>Accessibility review<div class="session-state amber"><svg><use href="#ask"/></svg>Needs an answer</div></div></a>
+            <a class="convo" href="chat-tools.html#blocked"><div>Reading list<div class="session-state amber"><svg><use href="#shield"/></svg>Needs permission</div></div></a>
+            <a class="convo regular-sessions" href="conversations.html#work"><div>Weekly update<div class="session-state blue"><span class="progress-ring" aria-hidden="true"></span>Working</div></div></a>
           </details>
           <details class="regular-sessions">
             <summary class="label"><svg><use href="#down"/></svg>Done</summary>
-            <div class="convo">Planning a workshop</div><div class="convo">Team conventions</div><div class="convo">Local model options</div>
+            <a class="convo" href="conversations.html#done">Design workshop</a>
           </details>
         </aside>
         <div class="chatmain">
           <div class="between conversation-head">
             <h2 class="docked-title"><span class="project-only">Project notes</span><span class="release-only">Release checklist</span></h2>
+            <h2 class="compact-switch">
+              <button class="switch-title" popovertarget="compact-sessions" title="Switch conversation">
+                <span class="chat-name">Project notes</span><span class="attention-badge" aria-live="polite" hidden></span><svg><use href="#down"/></svg>
+              </button>
+            </h2>
+            <div class="title-options" popover id="compact-sessions" role="group" aria-label="Active conversations">
+              <button data-chat="project" data-state="idle"><svg><use href="#msg"/></svg><span><span class="chat-name">Project notes</span><small>Idle · 6 items</small></span></button>
+              <button data-chat="release" data-state="idle"><svg><use href="#msg"/></svg><span><span class="chat-name">Release checklist</span><small>Idle · 1 item</small></span></button>
+              <button data-chat="review" data-state="answer" data-preview><svg><use href="#msg"/></svg><span><span class="chat-name">Accessibility review</span><small><svg><use href="#ask"/></svg>Needs an answer</small></span></button>
+              <button data-chat="reading" data-state="permission" data-preview><svg><use href="#msg"/></svg><span><span class="chat-name">Reading list</span><small><svg><use href="#shield"/></svg>Needs permission</small></span></button>
+              <button data-chat="weekly" data-state="working" data-preview><svg><use href="#msg"/></svg><span><span class="chat-name">Weekly update</span><small><span class="progress-ring" aria-hidden="true"></span>Working</small></span></button>
+            </div>
             <button class="session-name" popovertarget="session-list" title="Switch conversation">
               <span class="project-only">Project notes</span><span class="release-only">Release checklist</span><svg><use href="#down"/></svg>
             </button>
@@ -863,6 +876,20 @@ body:has(#locations:target) .veil-note{display:block}
             <div class="modal-footer"><button commandfor="delete-chat" command="close" autofocus>Cancel</button><span class="destructive">Delete conversation</span></div>
           </dialog>
           <div class="reader">
+            <div class="message-list" data-for-chat="review" hidden>
+              <div class="user">Plan an accessibility review for our team.</div>
+              <div class="sample-status"><svg><use href="#ask"/></svg>Needs an answer</div>
+              <p>Which screen should we review first?</p>
+            </div>
+            <div class="message-list" data-for-chat="reading" hidden>
+              <div class="user">Use my reading list to plan next week.</div>
+              <div class="sample-status"><svg><use href="#shield"/></svg>Needs permission</div>
+              <p>Kora needs permission to read the list. No files have been opened.</p>
+            </div>
+            <div class="message-list" data-for-chat="weekly" hidden>
+              <div class="user">Summarise the team’s progress this week.</div>
+              <div class="sample-status working"><span class="progress-ring" aria-hidden="true"></span>Working</div>
+            </div>
             <div class="release-only">
               <div class="message-list">
                 <div class="user">Make a short checklist for the <mark class="first-hit">release</mark>.</div>
@@ -898,7 +925,7 @@ body:has(#locations:target) .veil-note{display:block}
                 <a class="artifact-link" href="#comparison" aria-label="Open Search options, CSV, from Project notes"><svg><use href="#table"/></svg>Search options <small>CSV</small></a>
                 <a class="artifact-link" href="#decision" aria-label="Open Sidebar search decision, Markdown, from Project notes"><svg><use href="#doc"/></svg>Sidebar search decision <small>Markdown</small></a>
               </div>
-              <div class="mini"><svg><use href="#copy"/></svg><svg><use href="#volume"/></svg><svg><use href="#more"/></svg><span>Answered by the on-device model; check important facts.</span></div>
+              <div class="mini"><svg><use href="#copy"/></svg><svg><use href="#volume"/></svg><a href="chat-tools.html#reply" title="Answer actions example" aria-label="Answer actions example"><svg><use href="#more"/></svg></a><span>Answered by the on-device model; check important facts.</span></div>
               <div class="offer">
                 <div class="line"><svg aria-label="Spoken offer"><use href="#volume"/></svg>Would you like to see the details?</div>
                 <a href="#decision" aria-label="Yes, open Sidebar search decision">Yes</a><a href="#later">Not now</a>
@@ -908,6 +935,9 @@ body:has(#locations:target) .veil-note{display:block}
             <div class="composer">
               <textarea class="prompt-input project-only" rows="1" aria-label="Message to Project notes" placeholder="Message Kora" autocomplete="off">Add a note about keyboard navigation.</textarea>
               <textarea class="prompt-input release-only" rows="1" aria-label="Message to Release checklist" placeholder="Message Kora" autocomplete="off">Add the rollback steps.</textarea>
+              <textarea class="prompt-input" data-for-chat="review" hidden rows="1" aria-label="Message to Accessibility review" placeholder="Message Kora" autocomplete="off"></textarea>
+              <textarea class="prompt-input" data-for-chat="reading" hidden rows="1" aria-label="Message to Reading list" placeholder="Message Kora" autocomplete="off"></textarea>
+              <textarea class="prompt-input" data-for-chat="weekly" hidden rows="1" aria-label="Message to Weekly update" placeholder="Message Kora" autocomplete="off"></textarea>
               <div class="prompt-bar">
                 <div class="prompt-add">
                   <a class="tool" href="composer.html#add" title="Add context, tools and commands" aria-label="Add context, tools and commands"><svg><use href="#plus"/></svg></a>
@@ -915,9 +945,7 @@ body:has(#locations:target) .veil-note{display:block}
                 </div>
                 <div class="prompt-choices">
                   <a class="mini" href="composer.html#permissions"><svg><use href="#shield"/></svg>Review all <svg><use href="#down"/></svg></a>
-                  <details class="pop"><summary class="mini" title="Ollama · qwen3:4b · On this device"><svg class="blue"><use href="#display"/></svg><span class="model">Ollama · qwen3:4b</span><svg><use href="#down"/></svg></summary>
-                    <div class="popup"><div class="label">Answer with</div><div class="small-menu"><svg><use href="#ok"/></svg>On-device model</div><div class="small-menu">Claude</div></div>
-                  </details>
+                  <a class="mini" href="composer.html#ollama-models" title="Ollama · qwen3:4b · On this device"><svg class="blue"><use href="#display"/></svg><span class="model">Ollama · qwen3:4b</span><svg><use href="#down"/></svg></a>
                 </div>
                 <div class="prompt-actions">
                   <a class="tool" href="composer.html#preview" title="Preview Markdown example" aria-label="Preview Markdown example"><svg><use href="#eye"/></svg></a>
@@ -1069,9 +1097,10 @@ body:has(#locations:target) .veil-note{display:block}
           <h2>Settings</h2>
           <div class="menu">
             <div class="option active"><svg><use href="#display"/></svg>Appearance</div>
-            <div class="option"><svg><use href="#mic"/></svg>Speech and audio</div>
-            <div class="option"><svg><use href="#msg"/></svg>Conversations</div>
-            <div class="option"><svg><use href="#shield"/></svg>Privacy</div>
+            <div class="meta">Not in this study</div>
+            <div class="option meta"><svg><use href="#mic"/></svg>Speech and audio</div>
+            <div class="option meta"><svg><use href="#msg"/></svg>Conversations</div>
+            <div class="option meta"><svg><use href="#shield"/></svg>Privacy</div>
           </div>
         </aside>
         <div class="page">
@@ -1119,24 +1148,8 @@ body:has(#locations:target) .veil-note{display:block}
         </div>
       </section>
     </div>
-    <div class="veil">
-      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="location-title" aria-describedby="location-description">
-        <div class="modal-body">
-          <div class="between"><h2 id="location-title">Instruction locations</h2><a class="tool" href="#instructions" aria-label="Close locations"><svg><use href="#x"/></svg></a></div>
-          <p id="location-description">Kora looks for instructions in these folders. Removing a folder from this list doesn’t delete its files.</p>
-          <div class="between"><span class="label">Folders <span class="count">3</span></span><span class="mini blue"><svg><use href="#plus"/></svg>Add folder</span></div>
-          <div class="folders">
-            <div class="location"><svg><use href="#folder"/></svg><span>D:\Work\Team\Instructions</span><div class="line"><span class="tool" aria-label="Change folder"><svg><use href="#pencil"/></svg></span><span class="tool" aria-label="Remove from list"><svg><use href="#remove"/></svg></span></div></div>
-            <div class="location"><svg><use href="#folder"/></svg><span>D:\Projects\Engineering\Guidelines</span><div class="line"><span class="tool" aria-label="Change folder"><svg><use href="#pencil"/></svg></span><span class="tool" aria-label="Remove from list"><svg><use href="#remove"/></svg></span></div></div>
-            <div class="location"><svg><use href="#folder"/></svg><span>D:\Personal\Writing</span><div class="line"><span class="tool" aria-label="Change folder"><svg><use href="#pencil"/></svg></span><span class="tool" aria-label="Remove from list"><svg><use href="#remove"/></svg></span></div></div>
-          </div>
-        </div>
-        <div class="modal-footer"><a class="done" href="#instructions">Done</a></div>
-      </div>
-    </div>
   </div>
-  <div class="hint"><div class="line"><span><b>12</b> Interface</span><span><b>13</b> Conversation</span><span><b>11</b> Metadata</span><span><b>16</b> Page title</span></div><span>Design concept · Sample content, not live controls</span></div>
-  <p class="veil-note">One short task, in place. Close with Done or × to return to Instructions.</p>
+  <div class="hint"><div class="line"><span><b>12</b> Interface</span><span><b>13</b> Conversation</span><span><b>11</b> Metadata</span><span><b>16</b> Page title</span></div><span>Sample content · The shield opens <a class="blue" href="composer.html#permissions">Chat permissions</a>, not workspace grants.</span></div>
 </main>
 </body>
 </html>

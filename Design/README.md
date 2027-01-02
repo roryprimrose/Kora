@@ -51,7 +51,7 @@ Start with these documents, then follow the topic you need:
 | As-typed search across retained sessions and exact occurrence navigation | [Search contract](Interaction_And_Sessions.md#cross-conversation-content-search-and-exact-match-navigation); [expanded Sessions workflow](../docs/sessions-window.md#find-content-across-conversations) |
 | Workspace and windows | [Desktop design principles](UI_Workspace_And_Windows.md#desktop-design-principles); [visual study](Prototypes/workbench.html); [coordinated workspace](UI_Workspace_And_Windows.md); [information display](Information_Display.md) |
 | Contextual workbench search | [Toolbar search and optional filters](UI_Workspace_And_Windows.md#contextual-toolbar-search); [filtered Logs](Prototypes/workbench.html#logs); [Audit defaults](Prototypes/workbench.html#audit) |
-| Chat details and component viewing/editing | [Shared document panel](UI_Workspace_And_Windows.md#shared-document-panel); [document panel study](Prototypes/documents.html) |
+| Chat details and component viewing/editing | [Shared document panel](UI_Workspace_And_Windows.md#shared-document-panel); [component lists](Prototypes/documents.html); [selected document](Prototypes/documents.html#source) |
 | User-facing wording, text and speech | [Plain-English text and voice](Information_Display.md#plain-english-text-and-voice) owns messages, questions, feedback, answers, settings copy, accessibility labels and end-user help |
 | Shared questions and device recovery | [Interaction fallback](Interaction_Fallback.md) |
 | Preferences and setup | [User configuration](User_Configuration.md); [environment setup](Environment_Setup.md); [dependency catalogue](Dependency_Catalogue.md) |

@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kora · Document panel</title>
+<title>Kora · Components</title>
 <style>
 * { box-sizing:border-box }
 :root {
@@ -41,13 +41,13 @@ svg { flex:none; width:16px; height:16px; stroke:currentColor; fill:none; stroke
 .gold,.num,.json { color:var(--amber) }
 .keyword,.bullet { color:var(--pink) }
 .type,.tag { color:var(--lilac) }
-.icon,.rail>span { display:grid; place-items:center; flex:none; width:28px; height:28px; border-radius:5px; color:var(--quiet) }
-.icon:hover,.tabs a:hover,.modes a:hover,.tree a:hover,.tree summary:hover,.rail>span:hover { background:var(--layer); color:var(--ink) }
+.icon,.rail>a { display:grid; place-items:center; flex:none; width:28px; height:28px; border-radius:5px; color:var(--quiet) }
+.icon:hover,.tabs a:hover,.modes a:hover,.tree a:hover,.tree summary:hover,.rail>a:hover { background:var(--layer); color:var(--ink) }
 main { width:min(1420px,calc(100% - 44px)); margin:clamp(12px,3vh,38px) auto 0 }
 .board { margin:0 2px 14px; gap:12px; flex-wrap:wrap }
-.board .line { gap:12px }
+.board .line { gap:12px; flex-wrap:wrap }
 .board .line b { font-size:13px }
-.board .line span { border-left:1px solid var(--edge); padding-left:12px }
+.board a:hover,.skill[href]:hover { text-decoration:underline }
 .theme summary { color:var(--quiet); padding:4px }
 .theme[open] .to-light,.theme:not([open]) .to-dark { display:none }
 .shell { border:1px solid var(--edge); border-radius:10px; background:var(--paper); box-shadow:0 20px 62px #0002; overflow:hidden }
@@ -55,92 +55,39 @@ main { width:min(1420px,calc(100% - 44px)); margin:clamp(12px,3vh,38px) auto 0 }
 .title img { width:18px; height:20px }
 .toolbar-search { position:absolute; left:50%; transform:translateX(-50%); width:min(40%,520px); height:28px; padding:0 9px; border:1px solid color-mix(in srgb,var(--quiet) 42%,var(--edge)); border-radius:5px; background:var(--nav); color:var(--quiet) }
 .toolbar-search svg { width:14px; height:14px }
-.toolbar-search span,.compact-search { display:none }
-.shell:has([value=skills]:checked) .prompt-skills,
-.shell:has([value=instructions]:checked) .prompt-instructions,
-.shell:has([value=agents]:checked) .prompt-agents,
-.shell:has([value=servers]:checked) .prompt-servers,
-.shell:has([value=prompts]:checked) .prompt-prompts,
-.shell:has([value=knowledge]:checked) .prompt-knowledge { display:inline }
-.shell:has(.focus[open]):not(:has(.panel-switch[open])) :is(.toolbar-search,.compact-search) { display:none }
+.compact-search,.shell:has(.focus[open]) :is(.toolbar-search,.compact-search) { display:none }
 .caption { gap:4px }
 .caption>span { display:grid; width:35px; place-items:center; color:var(--quiet) }
 .caption>span svg { width:13px; height:13px }
-.caption .panel-switch { margin-right:3px }
-.panel-switch:not([open]) summary,.tree-switch:not([open]) summary,.focus[open] summary { color:var(--blue); background:var(--select) }
+.tree-switch:not([open]) summary,.focus[open] summary { color:var(--blue); background:var(--select) }
 .workspace {
-  display:grid; grid-template-columns:44px clamp(200px,17vw,246px) minmax(0,1fr);
+  display:grid; grid-template-columns:44px clamp(240px,21vw,288px) minmax(0,1fr);
   height:clamp(590px,calc(100dvh - 185px),840px);
 }
 .rail { flex-direction:column; background:var(--bar); color:var(--quiet); gap:6px; padding:10px 0; border-right:1px solid var(--line) }
-.rail>span { width:32px; height:32px }
+.rail>a { width:32px; height:32px }
 .rail svg { width:18px; height:18px }
 .rail .selected { background:var(--select); color:var(--blue) }
 .bottom { margin-top:auto }
 .context { background:var(--nav); border-right:1px solid var(--line); min-width:0; overflow:auto; padding:15px 10px; display:flex; flex-direction:column }
-.context .between { padding-right:5px; flex-wrap:wrap }
-.picker { display:flex; align-items:center; position:relative; max-width:100% }
-.picker select {
-  appearance:none; field-sizing:content; font:600 15px/21px "Segoe UI Variable Text","Segoe UI",sans-serif;
-  border:0; border-radius:5px; padding:4px 28px 4px 9px; max-width:100%;
-  color:var(--ink); background:transparent; cursor:pointer;
-}
-.picker>svg { position:absolute; right:6px; color:var(--quiet); pointer-events:none }
-.picker select:hover,.picker select:open { background:var(--layer) }
-.picker option { font:400 13px/18px "Segoe UI",sans-serif; color:var(--text); background:var(--layer) }
-@supports (appearance:base-select) {
-  .picker select,.picker ::picker(select) { appearance:base-select }
-  .picker select::picker-icon { display:none }
-  .picker ::picker(select) {
-    min-width:190px; margin-top:4px; padding:4px; border-radius:7px;
-    border:1px solid var(--edge); background:var(--layer); box-shadow:0 10px 28px #0003;
-  }
-  .picker option { padding:6px 10px; border-radius:4px; gap:9px; cursor:pointer }
-  .picker option:checked { color:var(--blue); background:var(--select) }
-  .picker option:hover { background:var(--edge) }
-}
-.catalogue { display:none }
-.context:has([value=skills]:checked) .skills,
-.context:has([value=instructions]:checked) .instructions,
-.context:has([value=agents]:checked) .agents,
-.context:has([value=servers]:checked) .servers,
-.context:has([value=prompts]:checked) .prompts,
-.context:has([value=knowledge]:checked) .knowledge { display:block }
+.context .between { padding-right:5px; align-items:flex-start }
+.context .picker { font-size:16px; line-height:22px; letter-spacing:-.015em; margin-left:0 }
 .context .tools svg { width:15px }
 .context .label { margin:20px 8px 6px; gap:6px; font-weight:500 }
 .count { background:var(--line); padding:0 6px; border-radius:9px; font-size:11px; color:var(--text) }
 .skill { padding:7px 9px; border-radius:5px; margin:1px 0; gap:9px; overflow-wrap:anywhere }
 .skill svg { color:var(--quiet); width:15px }
-.skill.chosen { background:var(--select); color:var(--ink); font-weight:500 }
-.chosen svg { color:var(--blue) }
-.skill .ellipsis { margin-left:auto; width:16px }
-.card { border-top:1px solid var(--line); margin: auto 6px 0; padding:15px 4px 2px; line-height:18px }
-.card p { margin:5px 0 10px; color:var(--quiet) }
-.card a { display:flex; gap:6px; align-items:center; color:var(--blue) }
-.card a:hover { text-decoration:underline }
-.card .small { gap:5px }
-.card .small svg { width:13px }
-.card .reopen { display:none }
-.shell:has([value=skills]:not(:checked)) :is(.panel-switch,.card) { display:none }
-main:has([value=skills]:not(:checked)) .hint-links { display:none }
-.shell:has(.panel-switch[open],[value=skills]:not(:checked)) .workspace { grid-template-columns:44px minmax(0,1fr) }
-.shell:has(.panel-switch[open],[value=skills]:not(:checked)) .documents { display:none }
-.shell:has(.panel-switch[open],[value=skills]:not(:checked)) .context { background:var(--paper); border:0 }
-.context>* { max-width:760px }
-.shell:has(.panel-switch[open]) .card { margin-top:20px }
-.shell:has(.panel-switch[open]) .card .reopen { display:block }
+.workspace:has(.documents[hidden]) { grid-template-columns:44px minmax(0,1fr) }
+.workspace:has(.documents[hidden]) .context { background:var(--paper); border:0 }
 .documents { display:grid; grid-template-rows:36px minmax(0,1fr) 25px; min-width:0; min-height:0; container-type:inline-size }
 .tabbar { display:flex; justify-content:space-between; min-width:0; background:var(--bar); border-bottom:1px solid var(--line) }
 .tabs { min-width:0; height:36px; overflow:auto hidden; scrollbar-width:none; align-items:stretch }
 .tabs a { flex:none; padding:0 12px; color:var(--quiet); border-right:1px solid var(--line); white-space:nowrap; gap:7px; border-bottom:1px solid var(--line) }
-.tabs .close { width:13px; height:13px; opacity:0; margin-left:3px; color:var(--quiet) }
-.tabs a:hover .close,.tabs a:focus-visible .close { opacity:1 }
-.tabs .new { width:15px; margin:0 11px; align-self:center; color:var(--quiet) }
 .doc-actions { gap:3px; padding:0 7px; background:var(--bar); border-left:1px solid var(--line) }
 .doc-actions svg { width:15px; height:15px }
 .focus[open] .expand,.focus:not([open]) .restore { display:none }
-.workspace:has(.focus[open]):not(.shell:has(.panel-switch[open]) .workspace) { grid-template-columns:minmax(0,1fr) }
-.shell:not(:has(.panel-switch[open])) .workspace:has(.focus[open]) :is(.rail,.context) { display:none }
+.workspace:has(.focus[open]) { grid-template-columns:minmax(0,1fr) }
+.workspace:has(.focus[open]) :is(.rail,.context) { display:none }
 .stage { display:grid; grid-template-columns:minmax(0,1fr) clamp(195px,20cqw,260px); min-height:0; position:relative }
 .documents:has(.tree-switch[open]) .stage { grid-template-columns:minmax(0,1fr) }
 .documents:has(.tree-switch[open]) .tree { display:none }
@@ -172,28 +119,14 @@ main:has([value=skills]:not(:checked)) .hint-links { display:none }
 .path .last { color:var(--text) }
 .modes { flex:none; gap:2px; font-size:11px; line-height:16px; color:var(--quiet) }
 .modes a { padding:3px 8px; border-radius:4px }
-.view,.which,.format,.modes,.browserbar,.webpage { display:none }
 .view { min-width:0; min-height:0; overflow:auto; scrollbar-width:thin; scrollbar-color:var(--edge) transparent }
 .paper { min-height:0; min-width:0; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) }
-body:not(:has(:target)) .source,body:has(#source:target,#split:target) .source,
-body:has(#preview:target,#split:target) .rendered,body:has(#format:target) .typescript,body:has(#nested:target) .nested-code,
-body:has(#example:target) .data,body:has(#browser:target) .webpage { display:block }
-body:not(:has(:target)) .markdown,body:has(#source:target,#split:target,#preview:target) .markdown,
-body:has(#format:target) .ts-file,body:has(#nested:target) .nested-file,body:has(#example:target) .json-file,body:has(#browser:target) .browserbar { display:flex }
-body:has(#browser:target) .crumb,body:has(#browser:target) .local { display:none }
-body:has(#browser:target) .reader { grid-template-rows:38px minmax(0,1fr) }
-body:has(#split:target) .paper { grid-template-columns:repeat(2,minmax(0,1fr)) }
-body:has(#split:target) .rendered { border-left:1px solid var(--edge) }
-body:not(:has(:target)) .tabs .md-tab,body:has(#source:target,#split:target,#preview:target) .tabs .md-tab,
-body:has(#format:target) .tabs .ts-tab,body:has(#nested:target) .tabs .nested-tab,body:has(#example:target) .tabs .json-tab,body:has(#browser:target) .tabs .web-tab {
+.paper.split { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.paper.split .rendered { border-left:1px solid var(--edge) }
+.tabs [aria-current] {
   background:var(--paper); color:var(--ink); border-bottom-color:var(--paper); box-shadow:inset 0 2px var(--focus)
 }
-body:not(:has(:target)) .md-tab .close,body:has(#source:target,#split:target,#preview:target) .md-tab .close,
-body:has(#format:target) .ts-tab .close,body:has(#nested:target) .nested-tab .close,body:has(#example:target) .json-tab .close,body:has(#browser:target) .web-tab .close { opacity:1 }
-body:not(:has(:target)) :is(.tree .md-tab,.modes .raw),
-body:has(#source:target,#split:target,#preview:target) .tree .md-tab,body:has(#source:target) .raw,
-body:has(#preview:target) .preview,body:has(#split:target) .split,
-body:has(#format:target) .tree .ts-tab,body:has(#nested:target) .tree .nested-tab,body:has(#example:target) .tree .json-tab,body:has(#browser:target) .tree .web-tab { background:var(--select); color:var(--ink) }
+.tree [aria-current],.modes [aria-pressed=true] { background:var(--select); color:var(--ink) }
 .editor { font:12.5px/21px var(--mono); color:var(--code); padding:13px 0 36px; counter-reset:ln; tab-size:2 }
 .editor div { white-space:pre-wrap; overflow-wrap:anywhere; padding:0 20px 0 62px; position:relative; min-height:21px }
 .editor div:before { counter-increment:ln; content:counter(ln); position:absolute; left:0; width:41px; text-align:right; color:var(--quiet); font-size:11px; user-select:none }
@@ -244,11 +177,10 @@ body:has(#format:target) .tree .ts-tab,body:has(#nested:target) .tree .nested-ta
 @container (max-width:780px) {
   .stage { grid-template-columns:minmax(0,1fr) 175px }
   .tabs a { padding:0 9px; gap:5px }
-  .tabs .close { display:none }
   .editor div { padding-left:45px; padding-right:12px }
   .editor div:before { width:30px }
-  body:has(#split:target) .paper { grid-template-columns:1fr; grid-template-rows:repeat(2,minmax(0,1fr)) }
-  body:has(#split:target) .rendered { border-left:none; border-top:1px solid var(--edge) }
+  .paper.split { grid-template-columns:1fr; grid-template-rows:repeat(2,minmax(0,1fr)) }
+  .paper.split .rendered { border-left:none; border-top:1px solid var(--edge) }
 }
 @container (max-width:590px) {
   .stage { grid-template-columns:minmax(0,1fr) }
@@ -264,36 +196,44 @@ body:has(#format:target) .tree .ts-tab,body:has(#nested:target) .tree .nested-ta
 }
 @media(max-width:1000px) {
   main { width:calc(100% - 20px); margin-top:12px }
-  .workspace,.shell:has(.panel-switch[open],[value=skills]:not(:checked)) .workspace { grid-template-columns:40px minmax(0,1fr) }
+  .workspace,.workspace:has(.documents[hidden]) { grid-template-columns:40px minmax(0,1fr) }
   .context { padding:5px 10px }
-  .shell:not(:has(.panel-switch[open])) .workspace:has([value=skills]:checked):not(:has(.focus[open])) {
+  .workspace:not(:has(.documents[hidden],.focus[open])) {
     grid-template-rows:auto minmax(0,1fr);
     .rail { grid-row:1/-1 }
-    .context { border:0; border-bottom:1px solid var(--line) }
-    .catalogue,.card { display:none }
+    .context { border:0; border-bottom:1px solid var(--line); max-height:38dvh }
+    .context:not(.expanded) .catalogue { display:none }
+    .context .between { position:sticky; top:0; background:var(--nav); z-index:1 }
+    .show-list { display:flex }
   }
-  .shell:not(:has(.panel-switch[open])):has([value=skills]:checked) :is(.toolbar-search,.compact-search) { display:none }
+  .shell:not(:has(.documents[hidden])) :is(.toolbar-search,.compact-search) { display:none }
 }
 @media(max-width:760px) {
   .compact-search { display:block; margin-left:auto }
   .title:not(:has(.compact-search[open])) .toolbar-search { display:none }
   .toolbar-search { top:100%; width:calc(100% - 20px); margin-top:5px }
   .title:has(.compact-search[open]) { margin-bottom:38px }
-  .shell:not(:has(.panel-switch[open])):has([value=skills]:checked) .title { margin-bottom:0 }
+  .shell:not(:has(.documents[hidden])) .title { margin-bottom:0 }
 }
 @media(max-width:600px) {
-  .workspace,.shell:has(.panel-switch[open],[value=skills]:not(:checked)) .workspace { grid-template-columns:minmax(0,1fr) }
-  .rail,.title .optional,.board .line span { display:none }
+  .workspace,.workspace:has(.documents[hidden]) { grid-template-columns:minmax(0,1fr) }
+  .rail,.title .optional { display:none }
   .caption>span { width:26px }
   .workspace { height:clamp(460px,calc(100dvh - 164px),720px) }
 }
 </style>
+<link rel="stylesheet" href="title-switcher.css">
+<link rel="stylesheet" href="components.css">
+<script src="title-switcher.js" defer></script>
+<script src="components.js" defer></script>
+<script src="component-files.js" defer></script>
+<script src="documents.js" defer></script>
 <body>
 <span class="target" id="source"></span><span class="target" id="preview"></span><span class="target" id="split"></span>
 <span class="target" id="format"></span><span class="target" id="example"></span><span class="target" id="browser"></span>
 <span class="target" id="nested"></span>
 <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-  <symbol id="panel" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M14 4v16"/><path d="M16 6h4v12h-4z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="panel-icon" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M14 4v16"/></symbol>
   <symbol id="collapse" viewBox="0 0 24 24"><path d="m3 3 7 7m0-6v6H4m17 11-7-7m0 6v-6h6"/></symbol>
   <symbol id="min" viewBox="0 0 24 24"><path d="M4 12h16"/></symbol>
   <symbol id="max" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/></symbol>
@@ -302,13 +242,18 @@ body:has(#format:target) .tree .ts-tab,body:has(#nested:target) .tree .nested-ta
   <symbol id="restore" viewBox="0 0 24 24"><path d="M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6"/></symbol>
   <symbol id="chat" viewBox="0 0 24 24"><path d="M21 11.5a9 9 0 0 1-12.7 8.2L3 21l1.3-5.1A9 9 0 1 1 21 11.5Z M8 10h8m-8 4h5"/></symbol>
   <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="terminal" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m7 0h4"/></symbol>
+  <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></symbol>
+  <symbol id="plug" viewBox="0 0 24 24"><path d="M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0Zm7 10v4"/></symbol>
+  <symbol id="library" viewBox="0 0 24 24"><path d="M4 4v16M9 4v16m5-15 5-1 3 15-5 1z"/></symbol>
   <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1"/><path d="m17 2 5 5-5 5-5-5z"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="13" y="14" width="7" height="7" rx="1"/></symbol>
   <symbol id="shield" viewBox="0 0 24 24"><path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5Z M8 12l3 3 5-6"/></symbol>
   <symbol id="settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2" stroke-width="3"/></symbol>
   <symbol id="arrow" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
   <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="pencil" viewBox="0 0 24 24"><path d="m4 15 12-12 5 5-12 12-6 1ZM13 6l5 5"/></symbol>
+  <symbol id="remove" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/></symbol>
   <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
-  <symbol id="more" viewBox="0 0 24 24"><path d="M4 12h.1m7.9 0h.1m7.9 0h.1" stroke-width="3.2"/></symbol>
   <symbol id="find" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
   <symbol id="folder" viewBox="0 0 24 24"><path d="M2 18V6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 10h20"/></symbol>
   <symbol id="file" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM14 3v5h5M9 12h6m-6 4h4"/></symbol>
@@ -322,7 +267,7 @@ body:has(#format:target) .tree .ts-tab,body:has(#nested:target) .tree .nested-ta
 </svg>
 <main>
   <div class="board between">
-    <div class="line"><b>Document panel</b><span class="quiet">Visual study &nbsp; · &nbsp; 100%</span></div>
+    <div class="line"><b>Components</b><a class="blue" href="workbench.html#sources">Workbench</a><a class="blue" href="workbench.html#decision">Chat files</a></div>
     <details class="theme"><summary class="line"><svg><use href="#sun"/></svg><span class="to-light">Light theme</span><span class="to-dark">Dark theme</span></summary></details>
   </div>
   <div class="shell">
@@ -331,119 +276,143 @@ body:has(#format:target) .tree .ts-tab,body:has(#nested:target) .tree .nested-ta
       <details class="compact-search"><summary class="icon" aria-label="Toggle search"><svg><use href="#find"/></svg></summary></details>
       <div class="toolbar-search line">
         <svg><use href="#find"/></svg>
-        <span class="prompt-skills">Search skills</span>
-        <span class="prompt-instructions">Search instructions</span>
-        <span class="prompt-agents">Search agents</span>
-        <span class="prompt-servers">Search MCP servers</span>
-        <span class="prompt-prompts">Search prompts</span>
-        <span class="prompt-knowledge">Search knowledge sources</span>
+        <span>Search skills</span>
       </div>
       <div class="caption">
-        <details class="panel-switch"><summary class="icon" aria-label="Toggle document panel" title="Toggle document panel"><svg><use href="#panel"/></svg></summary></details>
-        <span class="optional"><svg><use href="#collapse"/></svg></span>
-        <span><svg><use href="#min"/></svg></span><span><svg><use href="#max"/></svg></span><span><svg><use href="#x"/></svg></span>
+        <a class="panel-switch" href="#instructions" hidden><svg aria-hidden="true"><use href="#panel-icon"/></svg><span class="count"></span></a>
+        <a class="optional icon" href="workbench.html#later" title="Compact Chat example" aria-label="Compact Chat example"><svg><use href="#collapse"/></svg></a>
+        <span><svg><use href="#min"/></svg></span><span><svg><use href="#max"/></svg></span><a class="icon" href="workbench.html#sources" aria-label="Close component workspace" title="Close component workspace"><svg><use href="#x"/></svg></a>
       </div>
     </header>
     <div class="workspace">
-      <div class="rail" aria-hidden="true">
-        <span><svg><use href="#chat"/></svg></span><span><svg><use href="#clock"/></svg></span>
-        <span class="selected"><svg><use href="#grid"/></svg></span><span><svg><use href="#shield"/></svg></span>
-        <span class="bottom"><svg><use href="#settings"/></svg></span>
-      </div>
+      <nav class="rail" aria-label="Workspace">
+        <a href="workbench.html#chat" title="Chat" aria-label="Chat"><svg><use href="#chat"/></svg></a>
+        <a href="automations.html#list" title="Automations" aria-label="Automations"><svg><use href="#clock"/></svg></a>
+        <a class="selected" href="workbench.html#sources" title="Customizations" aria-label="Customizations"><svg><use href="#grid"/></svg></a>
+        <a href="composer.html#permissions" title="Chat permissions example" aria-label="Chat permissions example"><svg><use href="#shield"/></svg></a>
+        <a href="workbench.html#audit" title="Audit" aria-label="Audit"><svg><use href="#file"/></svg></a>
+        <a href="workbench.html#logs" title="Logs" aria-label="Logs"><svg><use href="#terminal"/></svg></a>
+        <a class="bottom" href="workbench.html#settings" title="Settings" aria-label="Settings"><svg><use href="#settings"/></svg></a>
+      </nav>
       <aside class="context">
         <div class="between">
-          <div class="picker">
-            <select aria-label="Component type">
-              <option value="instructions">Instructions</option>
-              <option value="skills" selected>Skills</option>
-              <option value="agents">Agents</option>
-              <option value="servers">MCP servers</option>
-              <option value="prompts">Prompts</option>
-              <option value="knowledge">Knowledge sources</option>
-            </select>
+          <button class="switch-title picker" popovertarget="component-types" title="Switch component type">
+            <span>Skills</span>
             <svg aria-hidden="true"><use href="#down"/></svg>
+          </button>
+          <div class="title-options" popover id="component-types" role="group" aria-label="Component type">
+            <a href="#instructions" data-default><svg><use href="#file"/></svg>Instructions</a>
+            <a href="#skills"><svg><use href="#grid"/></svg>Skills</a>
+            <a href="#agents"><svg><use href="#person"/></svg>Agents</a>
+            <a href="#servers"><svg><use href="#plug"/></svg>MCP servers</a>
+            <a href="#prompts"><svg><use href="#terminal"/></svg>Prompts</a>
+            <a href="workbench.html#sources"><svg><use href="#library"/></svg>Knowledge sources</a>
           </div>
-          <div class="tools"><span class="icon"><svg><use href="#plus"/></svg></span></div>
+          <button class="show-list" aria-expanded="false">Show list</button>
         </div>
-        <div class="catalogue skills">
-          <div class="label"><svg><use href="#down"/></svg>Built-in <span class="count">3</span></div>
-          <div class="skill"><svg><use href="#file"/></svg>Lock the machine</div>
-          <div class="skill"><svg><use href="#file"/></svg>Restart the machine</div>
-          <div class="skill"><svg><use href="#file"/></svg>Shut down the machine</div>
-          <div class="label"><svg><use href="#down"/></svg>User <span class="count">4</span></div>
-          <div class="skill"><svg><use href="#file"/></svg>Code review</div>
-          <div class="skill"><svg><use href="#file"/></svg>Meeting notes</div>
-          <div class="skill chosen"><svg><use href="#file"/></svg>Release notes<svg class="ellipsis"><use href="#more"/></svg></div>
-          <div class="skill"><svg><use href="#file"/></svg>Weekly update</div>
+        <div class="catalogue" id="skills">
+          <div data-group="Built-in" data-items="builtin-lock builtin-restart builtin-shutdown"></div>
+          <div data-group="Kora" data-items=""></div>
+          <div data-group="User" data-items="code-review meeting source weekly"></div>
         </div>
-        <div class="catalogue instructions">
-          <div class="label"><svg><use href="#down"/></svg>Kora <span class="count">1</span></div>
-          <div class="skill"><svg><use href="#file"/></svg>My writing preferences</div>
-          <div class="label"><svg><use href="#down"/></svg>User <span class="count">3</span></div>
-          <div class="skill"><svg><use href="#file"/></svg>C# development</div>
-          <div class="skill"><svg><use href="#file"/></svg>Code review conventions</div>
-          <div class="skill"><svg><use href="#file"/></svg>Documentation standards</div>
+        <div class="catalogue" id="instructions">
+          <div data-group="Built-in" data-items="builtin-secrets"></div>
+          <div data-group="Kora" data-items="writing"></div>
+          <div data-group="User" data-items="csharp review standards"></div>
         </div>
-        <div class="catalogue agents">
-          <div class="label"><svg><use href="#down"/></svg>User <span class="count">2</span></div>
-          <div class="skill"><svg><use href="#chat"/></svg>Technical writer</div>
-          <div class="skill"><svg><use href="#chat"/></svg>Design reviewer</div>
+        <div class="catalogue" id="agents">
+          <div data-group="Kora" data-items=""></div>
+          <div data-group="User" data-items="writer designer"></div>
         </div>
-        <div class="catalogue servers">
-          <div class="label"><svg><use href="#down"/></svg>Built-in <span class="count">1</span></div>
-          <div class="skill"><svg><use href="#grid"/></svg>Kora</div>
-          <div class="label"><svg><use href="#down"/></svg>User <span class="count">1</span></div>
-          <div class="skill"><svg><use href="#grid"/></svg>Engineering</div>
+        <div class="catalogue" id="servers">
+          <div data-group="Built-in" data-items="builtin-kora"></div>
+          <div data-group="User" data-items="engineering"></div>
         </div>
-        <div class="catalogue prompts">
-          <div class="label"><svg><use href="#down"/></svg>User <span class="count">2</span></div>
-          <div class="skill"><svg><use href="#file"/></svg>Summarise a report</div>
-          <div class="skill"><svg><use href="#file"/></svg>Draft meeting minutes</div>
+        <div class="catalogue" id="prompts">
+          <div data-group="Built-in" data-items="builtin-rewrite"></div>
+          <div data-group="Kora" data-items=""></div>
+          <div data-group="User" data-items="summary minutes"></div>
         </div>
-        <div class="catalogue knowledge">
-          <div class="label"><svg><use href="#down"/></svg>My sources <span class="count">4</span></div>
-          <div class="skill"><svg><use href="#files"/></svg>Engineering handbook</div>
-          <div class="skill"><svg><use href="#files"/></svg>Architecture decisions</div>
-          <div class="skill"><svg><use href="#files"/></svg>Project notes</div>
-          <div class="skill"><svg><use href="#files"/></svg>Personal reference</div>
+        <div class="catalogue" id="empty">
+          <div data-group="Kora" data-items=""></div>
+          <div data-group="User" data-items=""></div>
+          <p class="skill">No instructions in this example. <a class="blue" href="#instructions">Show sample instructions</a></p>
         </div>
-        <div class="card">
-          <b>Release notes</b>
-          <p>Turn a list of changes into a short update for readers.</p>
-          <div class="small"><span class="green">On</span> · Version 1.2 · 4 files</div>
-          <p class="reopen">Use the document panel icon in the title bar to return to the open files.</p>
-        </div>
+        <footer class="catalogue-foot between">
+          <span class="totals" role="status"></span>
+          <span class="line"><svg><use href="#shield"/></svg>Switches don’t run anything</span>
+        </footer>
       </aside>
       <section class="documents" aria-label="Open documents">
         <div class="tabbar">
-          <nav class="tabs" aria-label="Document tabs">
-            <a class="md-tab" href="#source"><svg class="md"><use href="#md"/></svg>SKILL.md<svg class="close" aria-hidden="true"><use href="#x"/></svg></a>
-            <a class="ts-tab" href="#format" title="scripts\format.ts"><span class="ts">TS</span>format.ts <span class="parent">scripts</span><svg class="close" aria-hidden="true"><use href="#x"/></svg></a>
-            <a class="nested-tab" href="#nested" title="scripts\shared\format.ts"><span class="ts">TS</span>format.ts <span class="parent">shared</span><svg class="close" aria-hidden="true"><use href="#x"/></svg></a>
-            <a class="json-tab" href="#example"><span class="json">{}</span>example.json<svg class="close" aria-hidden="true"><use href="#x"/></svg></a>
-            <a class="web-tab" href="#browser"><svg class="green"><use href="#globe"/></svg>Changelog<svg class="close" aria-hidden="true"><use href="#x"/></svg></a>
-            <svg class="new" aria-hidden="true"><use href="#plus"/></svg>
-          </nav>
+          <nav class="tabs" aria-label="Document tabs"></nav>
           <div class="doc-actions">
-            <span class="icon optional"><svg><use href="#find"/></svg></span>
+            <button class="revert-all" hidden>Revert all</button>
+            <button class="save" aria-describedby="save-scope save-deletions save-error" hidden></button>
             <details class="focus"><summary class="icon" aria-label="Toggle focus view" title="Toggle focus view"><svg class="expand"><use href="#expand"/></svg><svg class="restore"><use href="#restore"/></svg></summary></details>
             <details class="tree-switch"><summary class="icon" aria-label="Toggle file browser" title="Toggle file browser"><svg><use href="#folder"/></svg></summary></details>
-            <span class="icon optional"><svg><use href="#more"/></svg></span>
           </div>
+        </div>
+        <div class="pending" hidden>
+          <div id="save-scope"></div>
+          <div id="save-deletions" hidden></div>
+          <div id="save-error" role="alert" hidden></div>
         </div>
         <div class="stage">
           <div class="reader">
             <div class="crumb">
-              <div class="path">release-notes <svg><use href="#arrow"/></svg>
-                <span class="which markdown line last">SKILL.md</span>
-                <span class="which ts-file line">scripts <svg><use href="#arrow"/></svg><span class="last">format.ts</span></span>
-                <span class="which nested-file line">scripts <svg><use href="#arrow"/></svg>shared <svg><use href="#arrow"/></svg><span class="last">format.ts</span></span>
-                <span class="which json-file line">fixtures <svg><use href="#arrow"/></svg><span class="last">example.json</span></span>
-              </div>
-              <nav class="modes markdown" aria-label="Markdown view"><a class="raw" href="#source">Source</a><a class="preview" href="#preview">Preview</a><a class="split" href="#split">Split</a></nav>
+              <div class="path"></div>
+              <nav class="modes" aria-label="Markdown view">
+                <button>Source</button><button>Preview</button><button>Split</button>
+              </nav>
+              <button class="edit" hidden>Edit</button>
+              <button class="revert" hidden>Revert file</button>
+              <button class="delete" hidden>Delete file</button>
             </div>
-            <div class="browserbar"><svg><use href="#back"/></svg><svg style="transform:rotate(180deg)"><use href="#back"/></svg><svg><use href="#reload"/></svg><div class="address"><svg><use href="#globe"/></svg>atlas.example/changelog</div><span class="small">Offline preview</span></div>
+            <div class="browserbar" hidden><svg><use href="#back"/></svg><svg><use href="#arrow"/></svg><svg><use href="#reload"/></svg><div class="address"><svg><use href="#globe"/></svg>atlas.example/changelog</div><span class="small">Offline preview</span></div>
             <div class="paper">
+              <div class="view editor" role="region" aria-label="Source" tabindex="0"></div>
+              <textarea class="draft" spellcheck="false" hidden></textarea>
+              <div class="view rendered" role="region" aria-label="Markdown preview" tabindex="0"></div>
+            </div>
+          </div>
+          <nav class="tree" aria-label="File browser"></nav>
+        </div>
+        <footer class="status">
+          <span class="small state" role="status"></span>
+          <span class="component-name"></span>
+          <span class="optional language"></span>
+        </footer>
+      </section>
+    </div>
+    <dialog id="add-item" aria-labelledby="add-title">
+      <h2 id="add-title"></h2>
+      <form novalidate>
+        <label><span id="name-label">Name</span><input name="entry" autocomplete="off" spellcheck="false" aria-describedby="destination add-error" autofocus></label>
+        <label><span id="parent-label">In folder</span><select name="parent" aria-describedby="destination"></select></label>
+        <p id="destination"></p>
+        <p id="add-error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button type="button">Cancel</button>
+          <button class="primary">Start draft</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="leave" aria-labelledby="leave-title">
+      <h2 id="leave-title"></h2>
+      <p></p>
+      <div class="review"></div>
+      <form method="dialog">
+        <button value="cancel" autofocus>Keep editing</button>
+        <button value="discard">Close without saving</button>
+        <button value="save" class="primary">Save all</button>
+      </form>
+    </dialog>
+  </div>
+  <div class="hint"><div class="line hint-links">Examples <a href="#split">Split Markdown</a> · <a href="#format">Highlighted code</a> · <a href="#browser">Browser tab</a> · <a href="#empty">Empty list</a></div>
+    <span>Offline design only. Changes stay on this page. Switches grant no permission and run nothing. <a href="composer.html#permissions">Chat permissions</a></span></div>
+</main>
+<template id="release-samples">
               <div class="view source editor" role="region" aria-label="Markdown source" tabindex="0">
                 <div class="quiet">---</div>
                 <div><span class="tag">name:</span> <i>release-notes</i></div>
@@ -557,45 +526,6 @@ body:has(#format:target) .tree .ts-tab,body:has(#nested:target) .tree .nested-ta
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
-          <nav class="tree" aria-label="File browser">
-            <div class="between"><span class="label">Files</span><svg class="quiet"><use href="#more"/></svg></div>
-            <details open>
-              <summary><svg><use href="#down"/></svg><b>release-notes</b><span class="badge">4</span></summary>
-              <div class="children">
-                <details open>
-                  <summary><svg><use href="#down"/></svg><svg class="folder"><use href="#folder"/></svg>fixtures</summary>
-                  <div class="children"><a class="file json-tab" href="#example"><span class="json">{}</span>example.json</a></div>
-                </details>
-                <details open>
-                  <summary><svg><use href="#down"/></svg><svg class="folder"><use href="#folder"/></svg>scripts</summary>
-                  <div class="children">
-                    <details open>
-                      <summary><svg><use href="#down"/></svg><svg class="folder"><use href="#folder"/></svg>shared</summary>
-                      <div class="children"><a class="file nested-tab" href="#nested" aria-label="scripts, shared, format.ts"><span class="ts">TS</span>format.ts</a></div>
-                    </details>
-                    <a class="file ts-tab" href="#format" aria-label="scripts, format.ts"><span class="ts">TS</span>format.ts</a>
-                  </div>
-                </details>
-                <a class="file md-tab" href="#source"><svg class="md"><use href="#md"/></svg>SKILL.md</a>
-              </div>
-            </details>
-            <details class="web" open>
-              <summary><svg><use href="#down"/></svg>Web pages</summary>
-              <a class="file web-tab" href="#browser"><svg class="green"><use href="#globe"/></svg>Changelog</a>
-            </details>
-          </nav>
-        </div>
-        <footer class="status">
-          <span class="line local"><span class="small"><svg><use href="#lock"/></svg>Read-only</span><span class="optional">Release notes · 1.2</span></span>
-          <div class="line local"><span class="optional">UTF-8</span><span class="format markdown">Markdown</span><span class="format ts-file">TypeScript</span><span class="format nested-file">TypeScript</span><span class="format json-file">JSON</span></div>
-          <span class="browserbar">Sample web page · No network connection</span>
-        </footer>
-      </section>
-    </div>
-  </div>
-  <div class="hint"><div class="line hint-links">Try <a href="#split">Split Markdown</a> · <a href="#format">Highlighted code</a> · <a href="#browser">Browser tab</a></div><span>Offline mockup · Sample files and page · Window and editing actions are illustrative</span></div>
-</main>
+</template>
 </body>
 </html>

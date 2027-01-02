@@ -120,7 +120,7 @@ body:has(#history:target) .context-prompt{display:block}
 #context .body{gap:8px}
 #context .chat-options{margin:0 -8px}
 .window:has(.modal:target) :is(.stage,.caption){interactivity:inert;pointer-events:none}
-.window:has(#remove:target) #attachments,.window:has(#forget:target) #memories,.window:has(#delete:target) #notices{display:flex;flex-direction:column;flex:1}
+.window:has(#remove:target) #file,.window:has(#forget:target) #memories,.window:has(#delete:target) #notices{display:flex;flex-direction:column;flex:1}
 .window:has(#privacy:target) .stage,.window:has(#compatibility:target) .stage{display:block;min-height:0}
 .window:has(#privacy:target,#compatibility:target) :is(.conversation,.caption a){display:none}
 .window:has(#privacy:target,#compatibility:target){max-width:570px}
@@ -158,7 +158,7 @@ body:has(#notices:target,#blocked:target,#delete:target) .work,body:has(#privacy
 </svg>
 <main class="study">
   <header class="between">
-    <div class="line"><h2>01B &nbsp; Working with a conversation</h2><a href="conversations.html#chat">Back to Chat</a></div>
+    <div class="line"><h2>01B &nbsp; Working with a conversation</h2><a href="workbench.html#chat">Workbench</a><a href="conversations.html#chat">Back to Chat</a><a href="composer.html#compose">Prompt controls</a></div>
     <details class="theme"><summary><span class="light">Light theme</span><span class="dark">Dark theme</span></summary></details>
   </header>
   <nav aria-label="Example workflows">
@@ -186,8 +186,8 @@ body:has(#notices:target,#blocked:target,#delete:target) .work,body:has(#privacy
             <p class="follow-up">Adapt this for an online meeting.</p>
             <p class="context-prompt">Turn this into a **five-minute** closing exercise.</p>
             <footer class="prompt-bar">
-              <div class="prompt-add"><a class="prompt-icon" href="composer.html#add" title="Add context, tools and commands" aria-label="Add context, tools and commands"><svg><use href="#plus"/></svg></a><a class="prompt-icon" href="#attachments" aria-label="Attachments"><svg><use href="#clip"/></svg></a></div>
-              <div class="prompt-choices"><a href="composer.html#permissions">Review all ⌄</a><a href="#model"><svg><use href="#monitor"/></svg><span class="model">On-device model</span> ⌄</a></div>
+              <div class="prompt-add"><a class="prompt-icon" href="composer.html#add" title="Add context, tools and commands" aria-label="Add context, tools and commands"><svg><use href="#plus"/></svg></a><a class="prompt-icon" href="composer.html#attachments" aria-label="Attachments"><svg><use href="#clip"/></svg></a></div>
+              <div class="prompt-choices"><a href="composer.html#permissions">Review all ⌄</a><a href="composer.html#ollama-models"><svg><use href="#monitor"/></svg><span class="model">On-device model</span> ⌄</a></div>
               <div class="prompt-actions">
                 <a class="prompt-icon" href="composer.html#preview" aria-label="Preview Markdown example"><svg><use href="#eye"/></svg></a>
                 <span class="prompt-icon" title="Hold to talk"><svg><use href="#mic"/></svg></span>
@@ -210,11 +210,11 @@ body:has(#notices:target,#blocked:target,#delete:target) .work,body:has(#privacy
         <section id="attachments">
           <div class="tab"><h2>Attachments</h2><a href="conversations.html#chat">Back to Chat</a></div>
           <div class="content">
-            <div class="between"><h1>Design workshop</h1><span class="line"><svg><use href="#clip"/></svg> Attach a file…</span></div>
+            <div class="between"><h1>Design workshop</h1><a class="line" href="composer.html#attachments"><svg><use href="#clip"/></svg> Attachment menu</a></div>
             <p>Kora keeps a copy with this conversation. Attaching a file doesn’t share it with a model.</p>
             <div class="list">
               <div class="row"><div><a href="#file">Agenda.md</a><small>Markdown · Saved copy</small></div><a href="#ask">Ask about this file…</a></div>
-              <div class="row"><div><b>Room layout.png</b><small>Image · Saved copy</small></div><span class="sub">Preview</span></div>
+              <div class="row"><div><b>Room layout.png</b><small>Image · Saved copy</small></div><span class="sub">Preview not shown</span></div>
             </div>
             <a href="#catalogue">Find attachments across sessions →</a>
           </div>
@@ -274,8 +274,8 @@ Assign the test — 5 min</div></div>
           <div class="content">
             <div class="tabs"><a href="#memories">This conversation</a><b class="current">This Windows account</b></div>
             <p>Available to other conversations on this PC. Deleting a conversation doesn’t remove these memories.</p>
-            <div class="row"><div><b>Prefer short examples.</b><small>Response preference · On</small></div><span class="sub">Edit…</span></div>
-            <span class="line">＋ Add memory…</span>
+            <div class="row"><div><b>Prefer short examples.</b><small>Response preference · On</small></div></div>
+            <span class="sub">Adding and editing memories aren’t shown in this study.</span>
           </div>
         </section>
         <section id="memory-review">
@@ -322,6 +322,7 @@ Assign the test — 5 min</div></div>
             <span class="sub">Kora · Enabled instruction · Complete text</span>
             <div class="file">Use short sentences. Start with the decision and give one concrete example.</div>
             <p>Apply this guidance to future ordinary on-device requests in <b>Design workshop</b> while the instruction remains current and enabled. It doesn’t grant permission to take actions.</p>
+            <a href="documents.html#writing">Open My writing preferences →</a>
           </div>
           <footer class="buttons"><a href="#context">Cancel</a><span class="primary">Apply to this conversation</span></footer>
         </section>
@@ -378,6 +379,7 @@ Assign the test — 5 min</div></div>
             <div class="choice"><b>Claude</b><span class="sub">Online service · Sends the request outside this device.</span></div>
             <div class="tip">Changing the model here does not change the conversation’s permissions.</div>
             <a href="#route">Choose a conversation →</a>
+            <a href="composer.html#models">Back to models</a>
           </div>
         </section>
         <section id="route">
@@ -399,7 +401,7 @@ Assign the test — 5 min</div></div>
           <div class="content">
             <h1>Design workshop</h1>
             <div class="list">
-              <div class="row"><div><b>Reply may not have played</b><small>Choose Read to see the complete answer.</small></div><span class="line">Read · Listen · Mark reviewed</span></div>
+              <div class="row"><div><b>Reply may not have played</b><small>Choose Read to see the complete answer.</small></div><span class="line"><a href="#reply">Read</a> · Listen · Mark reviewed</span></div>
               <div class="row"><div><b>Workshop reminder</b><small>Notification · Today at 10:21 am</small></div><span class="line">Dismiss · Snooze 15 minutes</span></div>
               <div class="row"><div><b>Preparing the workshop plan</b><small>Working · 2 messages waiting</small></div><a href="conversations.html#queue">View queue</a></div>
             </div>
@@ -413,7 +415,7 @@ Assign the test — 5 min</div></div>
             <h1>Waiting for permission</h1>
             <div class="tip caution">Access to Agenda.md needs a new decision. Both messages keep their place while you decide.</div>
             <div class="list">
-              <div class="row"><div><b>1 &nbsp; List materials from Agenda.md.</b><small>Needs permission</small></div><span class="amber">Review access…</span></div>
+              <div class="row"><div><b>1 &nbsp; List materials from Agenda.md.</b><small>Needs permission</small></div><span class="amber">Access review not shown</span></div>
               <div class="row"><div><b>2 &nbsp; Suggest a tie-breaker.</b><small>Waiting for the previous message</small></div></div>
             </div>
           </div>
@@ -421,11 +423,11 @@ Assign the test — 5 min</div></div>
         <section id="privacy">
           <div class="content"><svg><use href="#lock"/></svg><h1>Reopen your conversation</h1>
             <p>Private content was cleared when the desktop locked. Choose a conversation to open it again. Text that hadn’t been saved may be missing.</p>
-            <div class="buttons"><a class="primary" href="conversations.html#chat">Show conversations</a></div>
+            <div class="buttons"><a class="primary" href="conversations.html#sessions">Show conversations</a></div>
           </div>
         </section>
         <section id="compatibility">
-          <div class="tab"><h2>Design workshop</h2><a href="conversations.html#chat">Sessions</a></div>
+          <div class="tab"><h2>Design workshop</h2><a href="conversations.html#sessions">Sessions</a></div>
           <div class="content">
             <h1>Conversation history</h1>
             <p>Choose Load conversation to read earlier messages. Questions and approvals appear separately.</p>
@@ -454,7 +456,7 @@ Assign the test — 5 min</div></div>
       <article role="dialog" aria-modal="true" aria-labelledby="remove-heading"><div class="body">
         <h2 id="remove-heading">Remove the saved copy of Agenda.md?</h2>
         <p>Kora will remove its copy from Design workshop. The original file on your device won’t change.</p>
-      </div><footer class="buttons"><a href="#attachments">Cancel</a><span class="danger">Remove copy</span></footer></article>
+      </div><footer class="buttons"><a href="#file">Cancel</a><span class="danger">Remove copy</span></footer></article>
     </div>
     <div class="modal" id="forget">
       <article role="dialog" aria-modal="true" aria-labelledby="forget-heading"><div class="body">

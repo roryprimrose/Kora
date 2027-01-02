@@ -42,6 +42,9 @@ small,.meta { color:var(--sub); font-size:11px; line-height:16px }
 .icon:hover,.choice:hover,.entry:hover,.option:hover,.service:hover,.toggle:hover { background:var(--hover); color:var(--ink) }
 main { width:min(972px,calc(100% - 36px)); margin:clamp(12px,3vh,32px) auto }
 .study-head { margin:0 0 12px; padding-inline:2px }
+.study-head .line:first-child { flex-wrap:wrap }
+.study-head a { color:var(--blue) }
+.study-head a:hover { text-decoration:underline }
 .toggle { padding:5px 9px; border-radius:6px; color:var(--sub); gap:6px }
 .toggle svg { width:14px; height:14px }
 .sizes { display:flex; align-items:center; background:var(--side); padding:2px; border:1px solid var(--line); border-radius:7px }
@@ -337,7 +340,7 @@ body:has(#tools:target) .to-add,body:has(#slash-tool:target) .to-slash,body:has(
 </svg>
 <main>
   <header class="study-head">
-    <div class="line"><h1>Prompt controls</h1><small>· &nbsp; Visual study</small></div>
+    <div class="line"><h1>Prompt controls</h1><a href="workbench.html#chat">Workbench</a><a href="conversations.html#chat">Back to Chat</a></div>
     <div class="line">
       <div class="sizes" role="group" aria-label="Example width">
         <label class="toggle" for="wide">Wide</label><label class="toggle" for="compact">Compact</label><label class="toggle" for="tight">309 px</label>
@@ -363,22 +366,22 @@ body:has(#tools:target) .to-add,body:has(#slash-tool:target) .to-slash,body:has(
         <div class="answer">
           <p>Use the last five minutes to agree on <strong>one test, one owner and one date</strong>.</p>
           <p>Ask each person to write down what they expect to learn. Compare the answers before the group leaves. If they differ, narrow the question together.</p>
-          <div class="meta online-only"><svg><use href="#copy"/></svg><svg><use href="#more"/></svg>GitHub Copilot · GPT-6 Sol</div>
-          <div class="meta local-only"><svg><use href="#copy"/></svg><svg><use href="#more"/></svg>Answered by the on-device model; check important facts.</div>
+          <div class="meta online-only"><svg><use href="#copy"/></svg><a href="chat-tools.html#reply" title="Answer actions example" aria-label="Answer actions example"><svg><use href="#more"/></svg></a>GitHub Copilot · GPT-6 Sol</div>
+          <div class="meta local-only"><svg><use href="#copy"/></svg><a href="chat-tools.html#reply" title="Answer actions example" aria-label="Answer actions example"><svg><use href="#more"/></svg></a>Answered by the on-device model; check important facts.</div>
         </div>
       </div>
       <div class="bottom">
         <div class="send-status"><span class="spinner"></span>Writing with GitHub Copilot… <a href="#compose" aria-label="Stop this answer" title="Stop this answer"><span class="square"></span>Stop</a></div>
-        <div class="blocked"><div class="warn"><svg><use href="#alert"/></svg><div>GitHub Copilot is signed out. <a href="#models">Choose another model</a> or sign in under Settings → Models.</div></div></div>
+        <div class="blocked"><div class="warn"><svg><use href="#alert"/></svg><div>GitHub Copilot is signed out. <a href="#models">Choose another model</a> or sign in under Settings → Models (not in this study).</div></div></div>
         <div class="composer">
           <section class="fly permissions" aria-label="Permission level">
-            <div class="menu-head"><h2>Permissions <span class="meta">This chat</span></h2><a class="icon" href="#compose" aria-label="Close permissions"><svg><use href="#close"/></svg></a></div>
+            <div class="menu-head"><h2>Chat permissions</h2><a class="icon" href="#compose" aria-label="Close permissions"><svg><use href="#close"/></svg></a></div>
             <div class="items">
               <div class="option current"><svg><use href="#shield"/></svg><div><b>Review all</b><small>Ask before actions you haven’t already allowed.</small></div><svg class="check" aria-label="Current"><use href="#check"/></svg></div>
               <div class="option"><svg><use href="#ai"/></svg><div><b>Model review</b><small>A separate AI checks actions and asks if unsure.</small></div></div>
               <div class="option"><svg><use href="#alert"/></svg><div><b>Approve all</b><small>Allow eligible actions and data sharing without asking.</small></div></div>
             </div>
-            <div class="legal">Changes apply immediately to this chat. Sign-in, microphone permission and safety limits still apply.</div>
+            <div class="legal">Changes apply immediately to this chat. Sign-in, microphone permission and safety limits still apply. This example doesn’t show workspace grants.</div>
           </section>
           <section class="fly model-menu models" aria-label="Choose a model for this chat">
             <div class="search"><svg><use href="#search"/></svg><span>Search models</span><svg><use href="#reload"/></svg></div>
@@ -416,7 +419,7 @@ body:has(#tools:target) .to-add,body:has(#slash-tool:target) .to-slash,body:has(
               </div>
               <details>
                 <summary class="service"><span class="line"><svg class="caret"><use href="#down"/></svg><b>Claude</b></span><span class="warning">Online · Sign in</span></summary>
-                <div class="group-note">Sign in to Claude in Settings → Models to see its models.</div>
+                <div class="group-note">Sign in to Claude in Settings → Models (not in this study) to see its models.</div>
               </details>
             </div>
             <div class="legal"><strong>Online models</strong> can receive eligible earlier messages you wrote in this chat, including ones previously processed on this device.</div>
@@ -442,7 +445,7 @@ body:has(#tools:target) .to-add,body:has(#slash-tool:target) .to-slash,body:has(
           </section>
           <section class="fly attachments" aria-label="Attachments">
             <div class="items">
-              <a class="entry" href="chat-tools.html#attachments"><svg><use href="#clip"/></svg>Attach a file…</a>
+              <a class="entry" href="chat-tools.html#attachments"><svg><use href="#clip"/></svg>Conversation attachments</a>
               <a class="entry" href="chat-tools.html#ask"><svg><use href="#chat"/></svg>Ask about an attachment…</a>
               <a class="entry" href="chat-tools.html#file"><svg><use href="#folder"/></svg>View or remove an attachment…</a>
               <a class="entry" href="chat-tools.html#catalogue"><svg><use href="#search"/></svg>Find attachments…</a>
@@ -461,7 +464,7 @@ body:has(#tools:target) .to-add,body:has(#slash-tool:target) .to-slash,body:has(
               <a class="entry current tool-link from-slash" href="#slash-tool"><svg><use href="#tool"/></svg>Check readiness<small>Kora</small><svg><use href="#next"/></svg></a>
               <a class="entry current tool-link from-filter" href="#filtered-tool"><svg><use href="#tool"/></svg><span>Check <mark>read</mark>iness</span><small>Kora</small><svg><use href="#next"/></svg></a>
               <div class="entry unmatched"><svg><use href="#tool"/></svg>List capabilities<small>Kora</small></div>
-              <div class="entry unmatched"><svg><use href="#tool"/></svg>View settings<small>Kora</small></div>
+              <a class="entry unmatched" href="workbench.html#settings"><svg><use href="#tool"/></svg>View settings<small>Appearance example</small></a>
               <div class="divider"></div>
               <div class="section-title">Commands</div>
               <a class="entry" href="#inserted"><code>/<mark>read</mark>ing-list</code><small>Prompt</small></a>
@@ -469,7 +472,7 @@ body:has(#tools:target) .to-add,body:has(#slash-tool:target) .to-slash,body:has(
               <div class="entry unmatched"><code>/technical-writer</code><small>Agent</small></div>
               <div class="entry unmatched"><code>/writing-style</code><small>Instruction</small></div>
             </div>
-            <div class="legal"><span class="sample-filter"><a href="#filtered">Try /read</a> · </span><span class="matched">2 matches · </span>Choose a tool to inspect it or a command to insert it.</div>
+            <div class="legal"><span class="sample-filter"><a href="#filtered">Try /read</a> · </span><span class="matched">2 matches · </span>Inspect Check readiness or insert /reading-list. Other commands are examples.</div>
             <div class="empty-note"><b>No matches for “/readd”</b><p>Edit the words after / or <a href="#slash">show all tools and commands</a>. Nothing was sent.</p></div>
           </section>
           <section class="fly tools-menu" aria-label="Conversation tools">
@@ -483,10 +486,10 @@ body:has(#tools:target) .to-add,body:has(#slash-tool:target) .to-slash,body:has(
               <div class="between search" style="margin:0;color:var(--ink)">Kora · Built-in<svg><use href="#down"/></svg></div>
             </div>
             <div class="items">
-              <div class="entry"><svg><use href="#tool"/></svg>Review tool and inputs…<svg class="more"><use href="#next"/></svg></div>
-              <div class="entry"><svg><use href="#shield"/></svg>Manage server capabilities…</div>
+              <div class="entry"><svg><use href="#tool"/></svg>Review tool and inputs <small>Not shown</small></div>
+              <div class="entry"><svg><use href="#shield"/></svg>Manage server capabilities <small>Not shown</small></div>
             </div>
-            <div class="legal">Check the tool, inputs and destination before running it. Choosing a server doesn’t grant access.</div>
+            <div class="legal"><a href="documents.html#servers">View MCP servers</a> · Check the tool, inputs and destination before running it. Choosing a server doesn’t grant access.</div>
           </section>
           <div class="draft"><span class="normal-draft">Turn this into a **five-minute** closing exercise.</span><span class="typed bare">/</span><span class="typed filtered">/read</span><span class="typed empty-query">/readd</span><span class="typed inserted">/reading-list </span><span class="preview-example">Create a **five-minute** closing exercise:
 - Choose *one* test

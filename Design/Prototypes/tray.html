@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kora · System tray</title>
+<link rel="stylesheet" href="context-menu.css">
+<style>
+* { box-sizing:border-box }
+:root {
+  color-scheme:dark; --desk:#090b0f; --bar:#14181e; --float:#1b2029; --text:#e5e9f0;
+  --edge:#383f4b; --muted:#abb7c9; --blue:#85c6ff; --tint:#1e3449;
+}
+:root:has(#light:checked) {
+  color-scheme:light; --desk:#e7ebf1; --bar:#f7f8fa; --float:white; --text:#141e2b;
+  --edge:#cbd2dc; --muted:#51647b; --blue:#0763aa; --tint:#e1efff;
+}
+body { color:var(--text); background:var(--desk); font:14px/1.5 "Segoe UI",sans-serif; margin:auto; max-width:1000px; padding:16px }
+header,footer { display:flex; gap:12px; align-items:center; justify-content:space-between }
+header,small { color:var(--muted); font-size:13px }
+a { color:var(--blue) }
+button,select { color:inherit; background:var(--bar); border:1px solid var(--edge); border-radius:6px; padding:7px 12px; font:inherit; cursor:pointer }
+button:hover { background:var(--tint) }
+:focus-visible { outline:2px solid var(--blue) }
+main { margin-top:14px; border:1px solid var(--edge); border-radius:10px; background:radial-gradient(ellipse at bottom right,var(--tint),transparent 72%) }
+section { padding:clamp(16px,4vw,42px); max-width:540px; min-height:460px }
+h1 { margin:0 0 8px; font-size:25px; font-weight:600 }
+select { display:block; margin-top:6px; max-width:100% }
+p { margin:12px 0 24px }
+output { display:block; border-left:3px solid var(--blue); padding-left:12px; margin:20px 0 }
+footer { border-top:1px solid var(--edge); background:var(--bar); border-radius:0 0 10px 10px; padding:8px 14px; justify-content:flex-end }
+#icon { background:var(--tint); color:var(--blue); font:bold 21px/1 "Segoe UI"; border-radius:50%; width:36px; height:36px; padding:0 }
+.context-popup[popover] { min-width:min(238px,100vw - 12px) }
+@media(max-width:780px) { section { min-height:0; padding-bottom:64px } }
+</style>
+</head>
+<body>
+<header><a href="workbench.html#chat">Workbench</a> Offline study <label><input type="checkbox" id="light"> Light theme</label></header>
+<main>
+  <section>
+    <h1>System tray</h1>
+    <small>Example only. No microphone, settings or app controls are connected.</small>
+    <p>Right-click the Kora icon or focus it and press Shift+F10. A left click shows Kora. Press Esc to dismiss the menu.</p>
+    <label>Example
+      <select id="state">
+        <option value="unavailable">Owner window unavailable</option>
+        <option value="consent">Listening permission needed</option>
+        <option value="listening">Listening</option>
+        <option value="stopping">Stopping</option>
+        <option value="disabled">Listening disabled</option>
+      </select>
+    </label>
+    <p id="detail"></p>
+    <output aria-live="polite"></output>
+  </section>
+  <footer aria-label="Notification area">
+    <button id="open">Open tray menu</button>
+    <button id="icon" aria-label="Show Kora" title="Show Kora">k</button>
+    <time>10:42 am</time>
+  </footer>
+</main>
+<script src="context-menu.js"></script>
+<script>
+const state = document.getElementById('state');
+const icon = document.getElementById('icon');
+const output = document.querySelector('output');
+const examples = {
+  unavailable: ['Microphone unavailable', 'Use the unlocked window that owns Kora. Private actions need access to that window. You can still request a stop.'],
+  consent: ['Microphone off', 'Open listening permission in Settings to review your choice. Opening it does not allow listening.'],
+  listening: ['Listening', 'Disable listening stops microphone input for this run. It does not change your saved choice.'],
+  stopping: ['Stopping listening…', 'Kora is waiting for the microphone to close. The stop is not confirmed yet.'],
+  disabled: ['Listening disabled', 'The microphone is closed for this run. Use Enable listening in Kora to restore readiness.']
+};
+function choose(value) {
+  state.value = value;
+  document.getElementById('detail').textContent = examples[value][1];
+  output.textContent = examples[value][0];
+}
+const show = () => {
+  output.textContent = state.value === 'unavailable' ? 'Show Kora · Return to the unlocked owner window first.' : 'Show Kora · Return to Chat.';
+};
+icon.onclick = show;
+const menu = contextMenu.bind(icon, 'Kora', () => {
+  const locked = state.value === 'unavailable';
+  const action = (label, description, disabled = false) => ({
+    label, disabled, run: () => { output.textContent = `${label} · ${description}`; }
+  });
+  const items = [
+    { label: 'Show Kora', primary: true, run: show },
+    action('New session', 'Start a fresh conversation.', locked),
+    action('Sessions', 'Browse conversations.', locked),
+    action('Work in progress', 'Check work across conversations.', locked),
+    null, { label: examples[state.value][0], disabled: true }
+  ];
+  if (locked) items.push({ label: 'Use the unlocked owner window', disabled: true });
+  if (state.value === 'consent') items.push(action('Open listening permission', 'Review in Settings. Listening remains off.'));
+  items.push(
+    { label: 'Disable listening', disabled: ['disabled', 'stopping'].includes(state.value), run: () => {
+      if (locked) output.textContent = 'Stop requested. Check the unlocked owner window for confirmation.';
+      else choose('stopping');
+    } },
+    null, action('Settings', 'Open preferences.', locked),
+    { label: 'Help', children: [
+      action('Documentation', 'Read the Kora guide.'),
+      action('Diagnostics', 'Review records in Kora.', locked)
+    ] },
+    null, action('Exit Kora', 'Request exit. Check any unsaved changes before leaving.')
+  );
+  return items;
+}, document.getElementById('open'));
+state.onchange = () => {
+  history.replaceState(null, '', `#${state.value}`);
+  choose(state.value);
+  menu();
+};
+function preview() {
+  const key = location.hash.slice(1);
+  choose(Object.hasOwn(examples, key) ? key : 'unavailable');
+  if (innerWidth > 780 || key) menu();
+}
+window.addEventListener('hashchange', preview);
+preview();
+</script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+.context-popup[popover] {
+  position:fixed; inset:auto; margin:0; box-sizing:border-box; width:max-content; max-width:min(320px,100vw - 12px);
+  max-height:calc(100dvh - 12px); overflow:auto; overscroll-behavior:contain; padding:4px;
+  color:var(--ink,var(--text)); background:var(--float,var(--raised,var(--paper))); border:1px solid var(--edge);
+  border-radius:8px; box-shadow:0 8px 28px #0003; font:13px/18px "Segoe UI",sans-serif;
+}
+.context-popup[popover] button {
+  display:block; width:100%; min-height:31px; margin:0; padding:6px 14px; border:0; border-radius:4px;
+  background:transparent; color:inherit; text-align:left; font:inherit; white-space:normal; overflow-wrap:anywhere; cursor:pointer;
+}
+.context-popup[popover] button.default-action { font-weight:650 }
+.context-popup[popover] button.destructive { color:var(--error,var(--pink)) }
+.context-popup[popover] button[aria-haspopup]::after { content:'›'; float:right; margin-left:20px }
+.context-popup[popover] button:disabled { color:var(--muted,var(--quiet,var(--sub))); opacity:1; cursor:default }
+.context-popup[popover] button:enabled:is(:hover,:focus-visible),button.context-trigger:is(:hover,[aria-expanded=true]) {
+  background:var(--tint,var(--select,var(--selection))); color:var(--ink,var(--text));
+}
+.context-popup[popover] hr { border:0; border-top:1px solid var(--edge); margin:4px 6px }
+button.context-trigger {
+  display:inline-grid; place-items:center; flex:none; margin:0; padding:0; width:26px; min-height:24px;
+  border:none; color:var(--muted,var(--quiet,var(--sub))); background:none; cursor:pointer; font:600 15px/1 "Segoe UI",sans-serif;
+}
+.context-popup button:focus-visible,button.context-trigger:focus-visible { outline:2px solid var(--blue,var(--accent)); outline-offset:-2px }
+.context-review {
+  color:var(--ink,var(--text)); background:var(--float,var(--raised)); border:1px solid var(--edge);
+  border-radius:10px; width:min(420px,100vw - 24px); padding:18px; overflow-wrap:anywhere;
+}
+.context-review::backdrop { background:#03070d88 }
+.context-review h2 { font-size:15px; margin:0 0 12px }
+.context-review p { white-space:pre-line; margin:0 0 12px }
+.context-review input { width:100%; padding:8px; margin-bottom:12px; font:inherit }
+.context-review small { display:block; color:var(--muted,var(--sub)) }
+.context-review button { display:block; margin:16px 0 0 auto; border:0; border-radius:4px; padding:6px 16px; color:inherit; background:var(--tint,var(--selection)); cursor:pointer }

@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Kora Setup · Offline design study</title>
+<style>
+* { box-sizing:border-box }
+:root {
+  color-scheme:dark;
+  --desk:#090b0f; --canvas:#111419; --bar:#0e1116; --sub:#14181e;
+  --line:#282e37; --edge:#383f4b; --text:#e5e9f0; --body:#ced5df; --muted:#9ba7b8;
+  --accent:#85c6ff; --tint:#1e3449; --ink:#102536; --good:#6ed9b5; --warn:#f1c282; --bad:#ff9ca6;
+}
+:root:has(#light:checked) {
+  color-scheme:light;
+  --desk:#e7ebf1; --canvas:#fff; --bar:#eff2f6; --sub:#f7f8fa;
+  --line:#e2e6ec; --edge:#cbd2dc; --text:#141e2b; --body:#293548; --muted:#566477;
+  --accent:#0763aa; --tint:#e1efff; --ink:white; --good:#127257; --warn:#8c5005; --bad:#ac2136;
+}
+body {
+  margin:0; background:var(--desk); color:var(--body); overflow-wrap:anywhere;
+  font:400 12px/1.5 "Segoe UI Variable Text","Segoe UI",sans-serif;
+}
+main { width:min(640px,100% - 32px); margin:clamp(12px,4vh,42px) auto 28px }
+h1,h2,p { margin:0 }
+h1,h2,b,strong { font-weight:600; color:var(--text) }
+h1 { font-size:16px; line-height:22px }
+h2,.study b { font-size:13px; line-height:19px }
+a,summary { color:var(--accent); cursor:pointer; text-decoration:none }
+a:hover,summary:hover { text-decoration:underline }
+input { margin:0; accent-color:var(--accent); width:15px; height:15px; flex:none }
+label { display:flex; align-items:center; gap:8px; min-height:32px; cursor:pointer }
+:focus-visible, .scope label:has(:focus-visible) { outline:2px solid var(--accent); outline-offset:2px }
+.row,nav,header,footer,.study { display:flex; gap:8px; align-items:center; flex-wrap:wrap }
+.row,.study { justify-content:space-between }
+.study,.preview,.note,small { color:var(--muted) }
+.study a,nav a,.preview a { display:inline-flex; align-items:center; min-height:28px }
+nav { gap:0 16px; margin:4px 0 12px }
+nav a { color:var(--muted); border-bottom:2px solid transparent }
+body:not(:has(:target)) [href="#install"].first,
+body:has(#install:target) nav .first,body:has(:is(#maintenance,#repair):target) nav [href="#maintenance"],
+body:has(.packages:target) nav [href="#progress"],body:has(#cancelled:target) nav [href="#cancelled"],
+body:has(#complete:target) nav [href="#complete"],body:has(#restart:target) nav [href="#restart"],
+body:has(#failure:target) nav [href="#failure"] { color:var(--text); border-color:var(--accent) }
+.window {
+  --pad:24px; background:var(--canvas); border:1px solid var(--edge); border-radius:10px;
+  box-shadow:0 18px 50px #0002; overflow:hidden;
+}
+header { background:var(--bar); border-bottom:1px solid var(--line); min-height:40px; padding:0 0 0 14px }
+small { font-size:11px; line-height:16px }
+.close { margin-left:auto; display:grid; place-items:center; width:44px; min-height:40px; color:var(--text) }
+.close:hover { background:var(--bad); color:var(--bar) }
+.close:focus-visible { outline-offset:-4px }
+.locked-close,.screen,.blocked,.everyone,.next,.preview .none,.chosen,
+body:not(:has(#repair:target)) .repair { display:none }
+.screen { scroll-margin-top:150px; outline:none }
+.screen:target,body:not(:has(.screen:target)) #install { display:block }
+.window:has(.locked:target) a.close { display:none }
+.window:has(.locked:target) .locked-close { display:grid; color:var(--muted) }
+.content { padding:20px var(--pad); display:grid; gap:16px }
+#install .content { gap:8px; padding-block:14px; max-height:clamp(200px,100dvh - 294px,570px); overflow:auto; scroll-padding:12px }
+.section { border-top:1px solid var(--line); padding-top:8px }
+.scope { display:flex; gap:2px; background:var(--sub); border:1px solid var(--edge); padding:3px; border-radius:7px }
+.scope label { position:relative; padding:0 12px; min-height:28px; border-radius:4px; gap:4px }
+.scope input,.mode,.inspect input { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden }
+.scope label::before { content:"✓"; visibility:hidden }
+.scope label:has(:checked) { background:var(--tint); color:var(--accent) }
+.scope label:has(:checked)::before { visibility:visible }
+#install:has(#all:checked) .personal,body:has(#repair:target) .new,
+body:has(#blocked:target) .available { display:none }
+body:not(:has(#repair:target)) #install:has(#all:checked) p.everyone,
+body:has(#blocked:target) .blocked { display:block }
+body:not(:has(#repair:target)) #install:has(#all:checked) label.everyone { display:flex }
+.note { margin-top:4px }
+.good { color:var(--good) } .warn { color:var(--warn) } .bad { color:var(--bad) }
+summary { width:fit-content; padding:5px 0; min-height:28px }
+details p { color:var(--muted); margin:0 0 6px 12px }
+.component { border-bottom:1px solid var(--line) }
+.component:last-child { border:none; padding-bottom:0 }
+.component label { color:var(--text) }
+.component small { margin-left:auto; text-align:right }
+.component:has(:checked) .chosen { display:block; margin:0 0 5px 23px }
+.component:has(.pick:checked) label { font-weight:600 }
+.component:has(.pick:checked) small { font-weight:400; color:var(--text) }
+.component:has(.inspect) { display:grid; grid-template-columns:minmax(0,1fr) auto }
+.component .inspect { margin-left:16px; color:var(--accent) }
+.component .chosen { grid-column:1 / -1 }
+.inspect:has(:focus-visible) { outline:2px solid var(--accent) }
+.inspect:has(:checked)::before { content:"Hide " }
+.component:has(.pick:checked) .inspect { display:none }
+.component details { margin-left:23px }
+.component summary { font-size:12px }
+.component .note { margin:0 0 4px 23px }
+footer { background:var(--sub); padding:12px var(--pad); border-top:1px solid var(--line); justify-content:flex-end }
+.consent { width:100%; margin-bottom:4px }
+#install:not(:has(#speech:checked)) .speech-consent { display:none }
+.speech-consent { display:block; color:var(--text); margin-bottom:4px }
+.button { min-height:32px; min-width:84px; display:inline-grid; place-items:center; border:1px solid var(--edge);
+  border-radius:5px; background:var(--canvas); color:var(--text); padding:6px 14px; text-align:center }
+.button:hover { text-decoration:none; border-color:var(--accent) }
+.primary,.danger { background:var(--accent); color:var(--ink); font-weight:600; border-color:transparent }
+.danger { background:var(--bad) }
+.primary:hover,.danger:hover { filter:brightness(1.1) }
+.before { margin-right:auto }
+.message { font-size:13px; line-height:21px }
+.message p + p { margin-top:8px }
+.result h1 { display:flex; gap:10px; align-items:center }
+.result svg { width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round }
+progress { width:100%; height:7px; accent-color:var(--accent); border:none; border-radius:4px; overflow:hidden }
+progress::-webkit-progress-bar { background:var(--edge) }
+progress::-webkit-progress-value { background:var(--accent) }
+.track { display:grid; gap:8px }
+.track + .track { border-top:1px solid var(--line); padding-top:16px }
+.track .row { gap:4px 12px }
+.track .row span { font-variant-numeric:tabular-nums }
+.packages .note { border-top:1px solid var(--line); padding-top:12px; margin:0 }
+.busy { height:5px; background:linear-gradient(90deg,var(--edge) 25%,var(--accent) 50%,var(--edge) 75%); background-size:200% }
+@media(prefers-reduced-motion:no-preference) {
+  .busy { animation:travel 2s ease-in-out infinite alternate }
+  @keyframes travel { to { background-position:100% } }
+}
+.preview { margin:12px 2px; line-height:18px }
+.preview p { margin:4px 0 }
+.preview a { margin-right:12px }
+body:has(#checking:target) .preview .checked,body:has(#wait:target) .preview .stopped,
+body:has(#planning:target) .preview .planned,body:has(.executing:target) .preview .applied,
+body:has(.packages:target) .preview .examples,body:has(#progress:target) .preview .overlap,
+body:has(#downloading:target,#verifying:target,#installing:target) .preview .sequential,
+body:has(#cached:target) .preview .reused,
+body:has(#optional:target) .preview .prepared,body:has(#repairing:target) .preview .fixed,
+body:has(#removing:target) .preview .removed { display:block }
+body:not(:has(.pick:checked)) .preview .selected { display:none }
+body:not(:has(.pick:checked)) .preview .none { display:inline-flex }
+body:has(#downloading:target) .examples [href="#downloading"],
+body:has(#verifying:target) .examples [href="#verifying"],
+body:has(#installing:target) .examples [href="#installing"],
+body:has(#cached:target) .examples [href="#cached"],
+body:has(#progress:target) .examples [href="#progress"] { color:var(--text); text-decoration:underline }
+body:has(#closed:target) header { display:none }
+@media(max-width:530px) {
+  main { width:calc(100% - 16px) } .window { --pad:16px }
+  .scope { flex-wrap:wrap } .scope label { padding:0 8px }
+  .component label { flex-wrap:wrap; gap:4px 8px; padding:6px 0 }
+  .component small { width:100%; text-align:left; margin-left:23px }
+  #install .content { max-height:clamp(180px,100dvh - 390px,570px) }
+  footer .before { width:100% }
+  .content { padding-block:16px }
+}
+@media(forced-colors:active) {
+  .scope label:has(:checked),.primary,.danger { border:2px solid Highlight }
+  .busy { border:2px dashed CanvasText }
+}
+</style>
+<main>
+  <div class="study">
+    <div class="row"><b>Installer study</b> <a href="workbench.html#chat">Workbench</a></div>
+    <label><input id="light" type="checkbox">Light theme</label>
+  </div>
+  <nav aria-label="Preview setup states">
+    <a class="first" href="#install">First install</a><a href="#maintenance">Maintenance</a>
+    <a href="#progress">Progress</a><a href="#cancelled">Cancelled</a>
+    <a href="#complete">Complete</a><a href="#restart">Restart required</a><a href="#failure">Failure</a>
+  </nav>
+  <div class="window">
+    <header>
+      <svg width="19" height="22" viewBox="0 0 256 320" aria-hidden="true">
+        <linearGradient id="ribbon" x2="0" y2="1">
+          <stop stop-color="#F49C9C"/><stop offset=".18" stop-color="#F0CC83"/><stop offset=".34" stop-color="#9BDFAC"/>
+          <stop offset=".49" stop-color="#6AE1DA"/><stop offset=".6" stop-color="#B8D9EC"/>
+          <stop offset=".77" stop-color="#80B7FF"/><stop offset="1" stop-color="#AF9BFF"/>
+        </linearGradient>
+        <path fill="none" stroke="url(#ribbon)" stroke-width="27" d="M128 28 C78 28 52 49 52 88 C52 119 79 141 128 160 C177 179 204 201 204 232 C204 271 178 292 128 292 C78 292 52 271 52 232 C52 201 79 179 128 160 C177 141 204 119 204 88 C204 49 178 28 128 28"/>
+      </svg>
+      <b>Kora Setup</b><small>0.2.0-beta1022</small>
+      <a class="close" href="#closed" aria-label="Close setup"><svg width="12" height="12" aria-hidden="true"><path stroke="currentColor" d="M1 1l10 10M1 11L11 1"/></svg></a>
+      <span class="close locked-close" role="button" aria-label="Close setup" aria-disabled="true">✕</span>
+    </header>
+
+    <span class="mode" id="repair" tabindex="-1"></span>
+    <span class="mode" id="blocked" tabindex="-1"></span>
+    <section class="screen" id="install" tabindex="-1">
+      <div class="content" tabindex="0" role="region" aria-label="Setup choices">
+        <div>
+          <div class="row">
+            <h1 class="new">Install Kora</h1>
+            <h1 class="repair">Repair Kora</h1>
+            <div class="scope new" role="radiogroup" aria-label="Install Kora and its Start menu shortcut for">
+              <label><input type="radio" name="scope" checked>Just for me</label>
+              <label><input type="radio" name="scope" id="all">All users</label>
+            </div>
+            <a class="repair" href="#maintenance">Switch to uninstall</a>
+          </div>
+          <p class="new personal note">Only you get the app and its Start menu shortcut.</p>
+          <p class="everyone warn note">Everyone gets the app and its shortcut. Administrator approval is required. Other users must sign out.</p>
+          <p class="repair note">Restore the existing installation · Just for me</p>
+          <label class="new personal"><input type="checkbox">Start Kora when I sign in</label>
+          <label class="everyone"><input type="checkbox"> Start Kora when any user signs in</label>
+          <label class="repair"><input type="checkbox" checked> Start Kora when I sign in</label>
+        </div>
+        <div class="section">
+          <div class="row"><h2>Required runtimes</h2><span class="good">✓ Visual C++ installed</span></div>
+          <p class="note">Setup will download .NET 11 from Microsoft (62.33 MB). Both runtimes stay after uninstall.</p>
+          <details>
+            <summary>Versions and licence terms</summary>
+            <p>Windows 11 x64 · Microsoft licence terms apply. .NET Desktop and base 11.0.0+ x64 are missing.
+              Setup will verify the 62,332,904-byte package before installing it. Visual C++ 14.51.36247 x64 will be reused.</p>
+          </details>
+        </div>
+        <div class="section">
+          <div class="row"><h2>Optional · Only for you</h2><a href="#checking">Check dependencies again</a></div>
+          <p class="note available">Windows Package Manager is installed. Clear any choice to skip it.</p>
+          <p class="warn blocked">Windows Package Manager is missing. To add Copilot, PowerShell or Ollama, repair App Installer in Windows, then choose Check dependencies again. You can still install Kora.</p>
+          <div class="component">
+            <label><input class="pick" id="speech" type="checkbox" checked>Prepare speech data <small>Recommended · 12.22 MB</small></label>
+            <p class="note">This does not turn on the microphone or automatic listening.</p>
+            <p class="chosen">After installation, setup downloads files from raw.githubusercontent.com to your private speech store. CMU and Alpha Cephei BSD-style terms and the Silero MIT licence apply.</p>
+            <details>
+              <summary>Speech sources and storage</summary>
+              <p>PocketSphinx 5.1.1 English (US), CMU dictionary and Silero 6.2 · Windows x64 CPU.
+                Download 12,222,276 bytes; staging 24,444,616 bytes; installed 12,222,340 bytes.
+                Memory budget: 512 MiB RAM, no video memory. Notices included.</p>
+              <p>GitHub sources: cmusphinx/pocketsphinx (acoustic model, dictionary and licences), cmusphinx/cmudict (notice) and snakers4/silero-vad (model and licence).</p>
+              <p>Setup preserves unknown and shared data. It does not select a runtime, enrol you, change learning, reasoning or output settings, or modify personal profiles. To prepare later, use Listen for “Kora” in Settings → Speech &amp; audio.</p>
+            </details>
+          </div>
+          <div class="available">
+            <div class="component">
+              <label><input class="pick" type="checkbox">Install GitHub Copilot CLI <small>Size varies by release</small></label>
+              <label class="inspect"><input type="checkbox" aria-label="GitHub Copilot CLI details">Details</label>
+              <p class="chosen">Setup installs GitHub.Copilot through Windows Package Manager under GitHub’s licence terms and checks its signature and version. Sign in separately in Kora. Setup does not access your account or start requests.</p>
+            </div>
+            <div class="component">
+              <label><input class="pick" type="checkbox">Install PowerShell 7 <small>Version 7.4 or later</small></label>
+              <label class="inspect"><input type="checkbox" aria-label="PowerShell details">Details</label>
+              <p class="chosen">Setup installs Microsoft.PowerShell through Windows Package Manager and checks its version. MIT licence. This does not grant permission to run scripts.</p>
+            </div>
+            <div class="component">
+              <label><input class="pick" type="checkbox">Install Ollama and Qwen <small>About 2.94 GB</small></label>
+              <label class="inspect"><input type="checkbox" aria-label="Ollama and Qwen details">Details</label>
+              <p class="chosen">Setup installs Ollama 0.35.1 (MIT) through Windows Package Manager and downloads qwen3:1.7b (Apache-2.0). It checks the model and runs a local test. Allow extra disk space for temporary files.</p>
+            </div>
+          </div>
+          <div class="component">
+            <label><input class="pick" type="checkbox">Install Kokoro voices <small>About 229 MB</small></label>
+            <label class="inspect"><input type="checkbox" aria-label="Kokoro details">Details</label>
+            <p class="chosen">Setup downloads the model and all voices from GitHub (KokoroSharpBinaries v2.0.0), checks their hashes and loads the model privately for you. Model: Apache-2.0. Voice redistribution is still under review. No playback or microphone use.</p>
+          </div>
+        </div>
+      </div>
+      <footer>
+        <p class="consent"><span class="speech-consent">Speech data selected · 12.22 MB for you. This doesn’t turn on listening.</span>
+          <b class="new">Install</b><b class="repair">Repair</b> approves the scope, sign-in setting, required downloads and selected extras. Windows may ask for administrator approval for shared runtimes.</p>
+        <a class="button" href="#closed">Cancel</a>
+        <a class="button primary new" href="#wait">Install</a>
+        <a class="button primary repair" href="#repairing">Repair</a>
+      </footer>
+    </section>
+
+    <section class="screen" id="maintenance" tabindex="-1">
+      <div class="content">
+        <div class="row"><h1>Remove Kora</h1><a href="#repair">Switch to repair</a></div>
+        <div class="message">
+          <p>Uninstall removes Kora and its startup entry for this account (Just for me).</p>
+          <p>Your preferences, models, databases and logs stay on this device. Shared runtimes and optional components also stay installed.</p>
+        </div>
+      </div>
+      <footer><a class="button" href="#closed">Cancel</a><a class="button danger" href="#removing">Uninstall</a></footer>
+    </section>
+    <section class="screen" id="checking" tabindex="-1">
+      <div class="content">
+        <h1>Checking dependencies</h1>
+        <p role="status">Setup is checking startup and optional components. Nothing is being installed or downloaded. Wait for the results before choosing what to install.</p>
+        <div class="busy"></div>
+      </div>
+      <footer><a class="button" href="#closed">Cancel</a></footer>
+    </section>
+    <section class="screen locked" id="wait" tabindex="-1">
+      <div class="content">
+        <h1>Waiting for Kora to close</h1>
+        <div class="message" role="status">
+          <p>Review the request in Kora and finish any active work. Setup needs Kora to exit before it can change packages.</p>
+          <p>Cancelling the wait won’t force Kora to close or start it again.</p>
+        </div>
+        <div class="busy"></div>
+      </div>
+      <footer><a class="button" href="#stopped">Cancel shutdown wait</a></footer>
+    </section>
+    <section class="screen locked" id="planning" tabindex="-1">
+      <div class="content">
+        <h1>Preparing to install Kora</h1>
+        <p role="status">Kora has stopped. Setup is planning the package changes. You can’t close setup during this step.</p>
+        <div class="busy"></div>
+      </div>
+    </section>
+    <section class="screen locked packages executing" id="progress" tabindex="-1">
+      <div class="content">
+        <h1>Setting up Kora</h1>
+        <div class="track">
+          <div class="row"><h2 id="vc-download">Downloading Visual C++ x64</h2><span>9.37 of 18.73 MB · <b>50%</b></span></div>
+          <progress aria-labelledby="vc-download" max="100" value="50">50%</progress>
+        </div>
+        <div class="track">
+          <div class="row"><h2 id="net-parallel">Installing .NET 11 Desktop Runtime</h2><b>35%</b></div>
+          <progress aria-labelledby="net-parallel" max="100" value="35">35%</progress>
+          <p role="status">Kora · Waiting for both runtimes</p>
+        </div>
+        <p class="note">Windows may ask for administrator approval. You can’t close setup during package changes or rollback.</p>
+      </div>
+    </section>
+    <section class="screen locked packages" id="downloading" tabindex="-1">
+      <div class="content">
+        <h1>Setting up Kora</h1>
+        <div class="track">
+          <div class="row"><h2 id="net-download">Downloading .NET 11 Desktop Runtime</h2><span>31.17 of 62.33 MB · <b>50%</b></span></div>
+          <progress aria-labelledby="net-download" max="100" value="50">50%</progress>
+        </div>
+        <div class="track">
+          <div class="row"><h2>Installation</h2><span>Waiting</span></div>
+          <p role="status">Setup will check the downloaded files before installing .NET and Kora.</p>
+        </div>
+        <p class="note">Windows may ask for administrator approval. You can’t close setup during package changes or rollback.</p>
+      </div>
+    </section>
+    <section class="screen locked packages" id="verifying" tabindex="-1">
+      <div class="content">
+        <h1>Setting up Kora</h1>
+        <div class="track">
+          <div class="row"><h2 id="net-check">Verifying .NET 11 Desktop Runtime</h2><span>Download finished · 62.33 MB</span></div>
+          <div class="busy" role="progressbar" aria-labelledby="net-check"></div>
+        </div>
+        <div class="track">
+          <div class="row"><h2>Installation</h2><span>Waiting</span></div>
+          <p role="status">Setup is checking the files from Microsoft. Installation hasn’t started.</p>
+        </div>
+        <p class="note">Windows may ask for administrator approval. You can’t close setup during package changes or rollback.</p>
+      </div>
+    </section>
+    <section class="screen locked packages executing" id="installing" tabindex="-1">
+      <div class="content">
+        <h1>Setting up Kora</h1>
+        <div class="track">
+          <div class="row"><h2>Download</h2><span class="good">✓ Verified and ready · 62.33 MB</span></div>
+        </div>
+        <div class="track">
+          <div class="row"><h2 id="net-install">Installing .NET 11 Desktop Runtime</h2><b>35%</b></div>
+          <progress aria-labelledby="net-install" max="100" value="35">35%</progress>
+          <p role="status">Kora · Waiting for .NET</p>
+        </div>
+        <p class="note">Windows may ask for administrator approval. You can’t close setup during package changes or rollback.</p>
+      </div>
+    </section>
+    <section class="screen locked packages executing" id="cached" tabindex="-1">
+      <div class="content">
+        <h1>Setting up Kora</h1>
+        <div class="track">
+          <div class="row"><h2>Download</h2><span class="good">✓ No download needed</span></div>
+          <p>Setup verified a cached copy of the .NET installer on this device.</p>
+        </div>
+        <div class="track">
+          <h2 id="net-cached">Installing .NET 11 Desktop Runtime</h2>
+          <div class="busy" role="progressbar" aria-labelledby="net-cached"></div>
+          <p role="status">Kora · Waiting for .NET</p>
+        </div>
+        <p class="note">Windows may ask for administrator approval. You can’t close setup during package changes or rollback.</p>
+      </div>
+    </section>
+    <section class="screen locked" id="repairing" tabindex="-1">
+      <div class="content">
+        <div class="row"><h1>Repairing Kora</h1><b>38%</b></div>
+        <progress aria-label="Package progress" max="100" value="38">38%</progress>
+        <p role="status">Windows may ask for administrator approval. You can’t close setup while it restores Kora or rolls back changes.</p>
+      </div>
+    </section>
+    <section class="screen locked" id="removing" tabindex="-1">
+      <div class="content">
+        <div class="row"><h1>Removing Kora</h1><b>71%</b></div>
+        <progress aria-label="Package progress" max="100" value="71">71%</progress>
+        <p role="status">Windows may ask for administrator approval. You can’t close setup during removal or rollback.</p>
+      </div>
+    </section>
+    <section class="screen locked" id="optional" tabindex="-1">
+      <div class="content">
+        <h1>Preparing optional components</h1>
+        <p role="status">Kora is installed. Setup is downloading or verifying the extras you selected for this Windows account.</p>
+        <div class="busy" role="progressbar" aria-label="Preparing optional components"></div>
+        <p>Cancelling stops optional setup only. Kora and any files already prepared will stay on this device.</p>
+      </div>
+      <footer><a class="button" href="#cancelled">Cancel optional setup</a></footer>
+    </section>
+
+    <section class="screen result" id="stopped" tabindex="-1">
+      <div class="content message">
+        <h1>Setup cancelled</h1>
+        <p>No packages changed. Kora may have closed. Setup won’t restart it.</p>
+      </div>
+      <footer><a class="button primary" href="#closed">Close</a></footer>
+    </section>
+    <section class="screen result" id="cancelled" tabindex="-1">
+      <div class="content message">
+        <h1>Optional setup cancelled</h1>
+        <p>Kora is still installed. Setup kept partially prepared components. To finish, reopen setup and choose Repair, or use Kora Settings.</p>
+      </div>
+      <footer><a class="button primary" href="#closed">Close</a></footer>
+    </section>
+    <section class="screen result" id="complete" tabindex="-1">
+      <div class="content">
+        <h1><svg class="good" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.5"/><path d="m6 10 3 3 5-6"/></svg>Kora installed</h1>
+        <label><input type="checkbox" checked>Start Kora when setup closes</label>
+      </div>
+      <footer><a class="button primary" href="#closed">Close</a></footer>
+    </section>
+    <section class="screen result" id="repaired" tabindex="-1">
+      <div class="content">
+        <h1>Kora repaired</h1>
+        <label><input type="checkbox" checked>Start Kora when setup closes</label>
+      </div>
+      <footer><a class="button primary" href="#closed">Close</a></footer>
+    </section>
+    <section class="screen result" id="removed" tabindex="-1">
+      <div class="content message"><h1>Kora removed</h1><p>Your local data, shared runtimes and optional components are still on this device.</p></div>
+      <footer><a class="button primary" href="#closed">Close</a></footer>
+    </section>
+    <section class="screen result" id="restart" tabindex="-1">
+      <div class="content">
+        <h1>Kora installed</h1>
+        <div class="message">
+          <p class="warn"><strong class="warn">Restart Windows before using Kora.</strong></p>
+          <p>Close setup, save your work and restart Windows yourself. Setup won’t restart Windows or open Kora.</p>
+        </div>
+        <label><input type="checkbox" disabled>Start Kora when setup closes</label>
+      </div>
+      <footer><a class="button primary" href="#closed">Close</a></footer>
+    </section>
+    <section class="screen result" id="failure" tabindex="-1">
+      <div class="content message">
+        <h1><svg class="bad" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.5"/><path d="M10 5v6m0 3v.2"/></svg>Setup didn’t finish</h1>
+        <div>
+          <p>Setup couldn’t identify the cause. Check the Burn log in your temporary folder for details. Close setup and correct the problem before running setup again.</p>
+          <p class="note">Error 0x8000FFFF</p>
+        </div>
+      </div>
+      <footer><a class="button primary" href="#closed">Close</a></footer>
+    </section>
+    <section class="screen result" id="timeout" tabindex="-1">
+      <div class="content message">
+        <h1>Optional setup timed out</h1>
+        <p>Kora is still installed. Check your network connection and dependencies, then use Repair or Kora Settings to finish preparing the components.</p>
+      </div>
+      <footer><a class="button primary" href="#closed">Close</a></footer>
+    </section>
+    <section class="screen result" id="upgrade" tabindex="-1">
+      <div class="content message">
+        <h1>This version can’t upgrade Kora</h1>
+        <div>
+          <p>The previous installer can’t take part in this upgrade. Setup hasn’t changed any packages.</p>
+          <p>Close Kora. Remove the old version with its original setup or Windows Installed apps, then run this installer. Your local data stays on this device.</p>
+        </div>
+      </div>
+      <footer><a class="button primary" href="#closed">Close</a></footer>
+    </section>
+    <section class="screen" id="closed" tabindex="-1">
+      <div class="content"><h1>End of example</h1><p>This was a simulation. Nothing was installed, started or restarted.</p><a href="#install">Return to first install</a></div>
+    </section>
+  </div>
+  <aside class="preview" aria-label="Study controls">
+    <p class="next checked">Sample check result: <a href="#install">Ready to install</a><a href="#blocked">Missing package manager</a><a href="#repair">Ready to repair</a></p>
+    <p class="next stopped">Sample outcome: <a href="#planning">Kora exited</a></p>
+    <p class="next planned">Sample outcome: <a href="#downloading">Plan accepted</a></p>
+    <p class="next overlap"><b>Proposed overlap · Both runtimes missing.</b> This example installs .NET while Visual C++ downloads. Current setup prepares all packages before installing any.</p>
+    <p class="next sequential"><b>Current sequence · Visual C++ already installed.</b> The separate indicators are proposed. Setup downloads and verifies .NET before installation starts.</p>
+    <p class="next reused"><b>Cached example · Visual C++ already installed.</b> A verified local installer avoids a download. No installation percentage has been reported yet.</p>
+    <div class="next examples">
+      <a href="#downloading">Downloading</a><a href="#verifying">Verifying</a><a href="#installing">Installing</a>
+      <a href="#cached">Cached</a><a href="#progress">Proposed overlap</a>
+    </div>
+    <p class="next applied">Sample outcome: <a class="selected" href="#optional">Prepare selected extras</a><a class="none" href="#complete">Installation finished</a><a href="#failure">Package failure</a></p>
+    <p class="next prepared">Sample outcome: <a href="#complete">Finished</a><a href="#timeout">Timed out</a><a href="#restart">Restart needed</a></p>
+    <p class="next fixed">Sample outcome: <a href="#repaired">Repair and preparation finished</a></p>
+    <p class="next removed">Sample outcome: <a href="#removed">Removal finished</a></p>
+    <p>Offline proposal · Sample states only. Nothing runs or downloads. Choices stay on this page.</p>
+    <details>
+      <summary>More examples and design notes</summary>
+      <a href="#checking">Checks</a><a href="#blocked">Missing package manager</a><a href="#repair">Repair</a>
+      <a href="#wait">Shutdown wait</a><a href="#planning">Planning</a><a href="#optional">Optional setup</a>
+      <a href="#timeout">Timeout</a><a href="#upgrade">Blocked upgrade</a>
+      <p>Compare at 100% with the Workbench. A small caption mark replaces the large brand column. The choices scroll; consent and the single action stay together. The study theme control is not a setup preference.</p>
+      <p>These are snapshots, not a complete sequence. Maintenance skips intervening steps in this study, not in setup. Windows approval and Kora’s own shutdown decision stay outside the installer. Checks, closing, launch and rollback are not executed.</p>
+      <p>For a native design, retain the full verified disclosure for each offer, including exact source URLs and licence notices. This sample abbreviates sources; selecting an extra reveals its terms without approving it.</p>
+    </details>
+  </aside>
+</main>
+</html>

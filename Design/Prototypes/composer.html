@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kora · Prompt menus and controls</title>
+<link rel="stylesheet" href="send.css">
+<link rel="stylesheet" href="chat-permissions.css">
+<link rel="stylesheet" href="caption.css">
+<script src="caption.js" defer></script>
+<script src="chat-permissions.js" defer></script>
+<style>
+* { box-sizing:border-box }
+:root {
+  color-scheme:dark;
+  --desk:#090b0f; --bar:#0e1116; --paper:#111419; --side:#15191f; --raised:#1b2028;
+  --line:#303742; --edge:#414b59; --ink:#e8edf5; --text:#d2dae6; --sub:#a1adbd;
+  --blue:#8dcaff; --on:#0c263e; --tint:#23394f; --hover:#28313c; --warn:#f1c282;
+  --shadow:0 12px 34px #0004,0 3px 8px #0002;
+}
+:root:has(#light:checked) {
+  color-scheme:light;
+  --desk:#ebeff5; --bar:#f4f6f9; --paper:white; --side:#f8f9fb; --raised:white;
+  --line:#e1e6ec; --edge:#c0c9d6; --ink:#172235; --text:#293749; --sub:#546378;
+  --blue:#085fa6; --on:white; --tint:#e2f0ff; --hover:#edf2f8; --warn:#874700;
+  --shadow:0 12px 32px #17335a18,0 2px 5px #17335a0c;
+}
+body { margin:0; background:var(--desk); color:var(--text); font:12px/18px "Segoe UI Variable Text","Segoe UI",sans-serif; overflow-wrap:anywhere }
+svg { width:16px; height:16px; flex:none; stroke:currentColor; stroke-width:1.6; fill:none; stroke-linejoin:round; stroke-linecap:round; vertical-align:middle }
+.defs,.target,.switch { position:absolute; top:0; left:0; width:1px; height:1px; overflow:hidden; opacity:0 }
+a { color:inherit; text-decoration:none }
+a,summary,label { cursor:pointer }
+summary { list-style:none }
+summary::-webkit-details-marker { display:none }
+:focus-visible { outline:2px solid var(--blue); outline-offset:-2px }
+h1,h2,p { margin:0 }
+b,h1,h2,strong { color:var(--ink); font-weight:600 }
+h1 { font-size:15px; line-height:21px }
+h2 { font-size:13px; line-height:19px }
+small,.meta { color:var(--sub); font-size:11px; line-height:16px }
+.line,.between,.icon,.toggle,.states,.study-head,.caption,.bar,.controls,.choice,.entry,.option,.service,.menu-head,.search,.hint,.section-title,.models-row,.warn,.send-status { display:flex; align-items:center; gap:8px }
+.between,.study-head,.caption,.bar,.menu-head,.section-title,.service { justify-content:space-between }
+.between,.states,.study-head,.hint { flex-wrap:wrap }
+.icon { justify-content:center; width:28px; height:28px; border-radius:5px; color:var(--sub); flex:none }
+.blue { color:var(--blue) }
+.warning { color:var(--warn) }
+.icon:hover,.choice:hover,.entry:hover,.option:hover,.service:hover,.toggle:hover { background:var(--hover); color:var(--ink) }
+main { width:min(972px,calc(100% - 36px)); margin:clamp(12px,3vh,32px) auto }
+.study-head { margin:0 0 12px; padding-inline:2px }
+.study-head .line:first-child { flex-wrap:wrap }
+.study-head a { color:var(--blue) }
+.study-head a:hover { text-decoration:underline }
+.toggle { padding:5px 9px; border-radius:6px; color:var(--sub); gap:6px }
+.toggle svg { width:14px; height:14px }
+.sizes { display:flex; align-items:center; background:var(--side); padding:2px; border:1px solid var(--line); border-radius:7px }
+.sizes .toggle { padding:3px 8px }
+#wide:focus-visible~main [for=wide],#tight:focus-visible~main [for=tight],#compact:focus-visible~main [for=compact],#light:focus-visible~main [for=light] { outline:2px solid var(--blue) }
+#wide:checked~main [for=wide],#tight:checked~main [for=tight],#compact:checked~main [for=compact],#light:checked~main [for=light] { background:var(--tint); color:var(--blue) }
+.states { gap:3px; margin-bottom:14px; color:var(--sub) }
+.states a { padding:5px 10px; border-radius:5px }
+.states a:hover { color:var(--ink); background:var(--side) }
+body:not(:has(:target)) .states a[href="#compose"],
+body:has(#compose:target) .states a[href="#compose"],
+body:has(#permissions:target) .states a[href="#permissions"],
+body:has(#models:target) .states a[href="#models"],
+body:has(.local-state:target) .states a[href="#ollama"],
+body:has(.detail-state:target) .states a[href="#options"],
+body:has(#add:target) .states a[href="#add"],
+body:has(#attachments:target) .states a[href="#attachments"],
+body:has(#slash:target) .states a[href="#slash"],
+body:has(#filtered:target,#inserted:target) .states a[href="#filtered"],
+body:has(#empty:target) .states a[href="#empty"],
+body:has(.tool-state:target) .states a[href="#tools"],
+body:has(#preview:target) .states a[href="#preview"],
+body:has(#working:target) .states a[href="#working"],
+body:has(#unavailable:target) .states a[href="#unavailable"] { background:var(--tint); color:var(--blue) }
+.window { max-width:100%; margin:auto; background:var(--paper); border:1px solid var(--edge); border-radius:10px; box-shadow:0 16px 48px #0002; overflow:hidden; container-type:inline-size }
+#compact:checked~main .window { width:460px }
+#tight:checked~main .window { width:335px }
+.caption { height:40px; padding-left:14px; border-bottom:1px solid var(--line); background:var(--bar); gap:16px }
+.caption img { width:16px; height:19px }
+.caption .meta { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.chat { max-width:748px; margin:auto; padding:26px 20px 18px; display:flex; flex-direction:column; min-height:clamp(550px,calc(100dvh - 224px),680px); gap:24px }
+.transcript { display:grid; gap:20px; font-size:13px; line-height:21px }
+.ask { justify-self:end; text-align:right; max-width:88% }
+.ask p { background:var(--tint); color:var(--ink); padding:10px 14px; border-radius:12px 12px 4px 12px; text-align:left }
+.ask time { display:block; margin:4px 4px 0 }
+.answer p { margin-bottom:10px }
+.answer .meta { display:flex; align-items:center; gap:9px }
+.answer .meta svg { width:14px; height:14px }
+.bottom { margin-top:auto; min-width:0 }
+.composer { padding:13px 11px 9px; border:1px solid var(--edge); border-radius:12px; background:var(--side); box-shadow:0 2px 6px #0001; position:relative }
+.draft { position:relative; color:var(--ink); font-size:13px; line-height:21px; margin:0 4px 22px; white-space:pre-wrap }
+.normal-draft:after,.typed:after { content:""; border-right:1px solid var(--blue); margin-left:1px }
+.choice { position:relative; color:var(--text); gap:5px; border-radius:5px; padding:4px 6px; min-height:28px; min-width:0; white-space:nowrap }
+.choice svg { width:14px; height:14px; color:var(--sub) }
+.choice .caret { width:12px; height:12px }
+.choice .service-name,.choice .effort { color:var(--sub) }
+.choice .location-icon { color:var(--blue) }
+.local-only,.answer .meta.local-only { display:none }
+body:has(.local-state:target) .online-only { display:none }
+body:has(.local-state:target) .choice.local-only { display:flex }
+body:has(.local-state:target) .meta.local-only { display:flex }
+.choice .model { color:var(--ink); font-weight:500 }
+.choice .effort { padding-left:7px; border-left:1px solid var(--edge); line-height:14px; margin-left:2px }
+.on-compose { display:none }
+body:has(#permissions:target) .permission-action,
+body:has(.model-state:target) .model-action,
+body:has(.command-state:target,.tool-state:target) .add-action,
+body:has(#attachments:target) .clip-action,
+.composer:has(.preview-action:active,:popover-open) .preview-action { background:var(--tint); color:var(--blue) }
+body:has(#permissions:target) .permission-action svg,body:has(.model-state:target) .model-action svg { color:var(--blue) }
+.send-split .send-menu { width:min(268px,100cqw) }
+.send-split .send-chevron { display:grid; place-items:center; min-width:28px; border-left:1px solid color-mix(in srgb,currentColor 30%,transparent) }
+.send-chevron svg { width:13px; height:13px }
+.send-split .send-close,.send-split .send-menu { display:none }
+body:has(#delivery:target) .send-split .send-menu { display:block }
+body:has(#delivery:target) .send-close { display:grid }
+body:has(#delivery:target) .send-open { display:none }
+.send-status,.blocked { display:none }
+.send-status { color:var(--sub); padding:0 6px 10px }
+.send-status a { margin-left:auto; color:var(--text); display:flex; align-items:center; gap:6px }
+.send-status .square { width:10px; height:10px; border-radius:2px; background:currentColor }
+body:has(#working:target) .send-status { display:flex }
+.spinner { width:12px; height:12px; border:2px solid var(--blue); border-right-color:transparent; border-radius:50% }
+@media(prefers-reduced-motion:no-preference){.spinner{animation:spin 1.25s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}}
+.preview-controls { position:relative; flex:none }
+.preview-action { background:none; padding:0; border:0; cursor:pointer; touch-action:none; user-select:none }
+.preview-action svg { pointer-events:none }
+.keep-preview {
+  position:absolute; bottom:100%; right:0; opacity:0; pointer-events:none;
+  background:var(--raised); color:var(--text); border:1px solid var(--edge);
+  padding:5px 9px; border-radius:5px; font:12px/18px "Segoe UI",sans-serif;
+  width:max-content; box-shadow:var(--shadow); white-space:nowrap;
+}
+.keep-preview:focus-visible,.preview-controls:has(:popover-open) .keep-preview { opacity:1; pointer-events:auto; z-index:4; cursor:pointer }
+.keep-preview .return,.preview-controls:has(:popover-open) .keep { display:none }
+.preview-controls:has(:popover-open) .return { display:inline }
+.preview-status { position:fixed; width:1px; height:1px; margin:0; padding:0; border:0; clip-path:inset(50%); overflow:hidden }
+.preview-pane { position:absolute; inset:0; visibility:hidden; overflow:auto; white-space:normal }
+.preview-pane ul { margin:0; padding-left:20px }
+.preview-pane li::marker { color:var(--blue) }
+.preview-example,.preview-help { display:none }
+body:has(#preview:target) .preview-example { display:block }
+body:has(#preview:target) :is(.normal-draft,.normal-preview) { display:none }
+body:has(#preview:target) .preview-help { display:block; margin:0 0 12px; color:var(--sub) }
+.composer:has(.preview-action:active,:popover-open) .draft { visibility:hidden }
+.composer:has(.preview-action:active,:popover-open) .preview-pane { visibility:visible }
+.composer:has(.preview-action:active,:popover-open) .send-split { pointer-events:none; interactivity:inert }
+body:has(.typed-state:target,#inserted:target) .preview-controls { display:none }
+.warn { align-items:flex-start; color:var(--text); gap:8px; padding:9px 10px; font-size:12px; line-height:17px }
+.warn svg { color:var(--warn); margin-top:1px; width:14px; height:14px }
+.warn a { color:var(--blue) }
+.blocked { margin-bottom:9px; border-left:2px solid var(--warn); background:var(--side) }
+body:has(#unavailable:target) .blocked { display:block }
+body:has(#unavailable:target) .send-split { background:var(--line); color:var(--sub); interactivity:inert; pointer-events:none }
+body:has(#unavailable:target) .choice.model-action { color:var(--warn) }
+body:has(#unavailable:target) .choice .model,body:has(#unavailable:target) .choice .effort { display:none }
+body:has(#unavailable:target) .on-compose { display:inline }
+.fly { display:none; position:absolute; z-index:2; bottom:calc(100% + 7px); left:10px; width:min(336px,calc(100% - 20px)); border-radius:9px; background:var(--raised); border:1px solid var(--edge); box-shadow:var(--shadow); font-size:12px; line-height:18px; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--edge) transparent; max-height:390px }
+.fly.model-menu { left:min(148px,calc(100% - 370px)); width:360px }
+body:has(#models:target,#ollama-models:target) .models,
+body:has(.detail-state:target) .options,
+body:has(#attachments:target) .attachments,body:has(.command-state:target) .commands,body:has(.tool-state:target) .tools-menu { display:block }
+.menu-head { padding:8px 9px 5px 14px; min-height:38px }
+.menu-head .line { gap:4px }
+.menu-head .meta { margin-left:4px }
+.menu-head .icon svg { width:14px; height:14px }
+.items { padding:4px 6px 6px }
+.option,.entry { min-height:32px; border-radius:5px; padding:6px 9px; gap:9px }
+.option { align-items:flex-start; padding-block:8px }
+.option svg { margin-top:2px; width:15px; height:15px; color:var(--sub) }
+.option b { font-size:12px; font-weight:500 }
+.option small { display:block; margin-top:1px }
+.option .check { margin-left:auto; color:var(--blue) }
+.current { background:var(--tint) }
+.current:hover { background:var(--tint) }
+.current svg { color:var(--blue) }
+.legal { color:var(--sub); padding:9px 14px 11px; font-size:11px; line-height:16px; border-top:1px solid var(--line) }
+.legal strong { color:var(--text); font-weight:500 }
+.search { padding:6px 9px; margin:10px 10px 6px; color:var(--sub); border:1px solid var(--edge); border-radius:5px; background:var(--side) }
+.search svg,.entry svg { width:15px; height:15px }
+.search span { flex:1 }
+.groups { max-height:236px; overflow:auto; padding:0 6px; scrollbar-width:thin; scrollbar-color:var(--edge) transparent }
+.service { border-radius:5px; font-size:11px; color:var(--sub); padding:5px 7px; min-height:28px }
+.service .line { gap:6px }
+.service svg { width:12px; height:12px }
+.service b { font-size:12px; font-weight:500 }
+details:not([open])>.service .caret { transform:rotate(-90deg) }
+.models-row { gap:1px; border-radius:5px; padding-right:3px; min-height:31px }
+.models-row:hover,.models-row:focus-within { background:var(--hover) }
+body:not(:has(.local-state:target)) .models-row.copilot-current,
+body:has(.local-state:target) .models-row.ollama-current { background:var(--tint) }
+body:has(.local-state:target) .ollama-current .check { display:block }
+.service-switch { position:relative }
+.service-switch input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer }
+.service-switch:has(input:focus-visible) .service { outline:2px solid var(--blue); outline-offset:-2px }
+.service-switch:hover .service { background:var(--hover) }
+body:not(:has(.local-state:target)) .service-switch:not(:has(.online-only:checked)),
+body:has(.local-state:target) .service-switch:not(:has(.local-only:checked)) {
+  .caret { transform:rotate(-90deg) }
+  & + .service-models { display:none }
+}
+body:has(.local-state:target) .service-switch input.local-only { display:block }
+.models-row .name { flex:1; min-width:0; display:flex; gap:7px; align-items:center; padding:6px 6px 6px 25px; position:relative }
+.name>.check { position:absolute; left:6px; width:14px; height:14px; color:var(--blue) }
+.name small { margin-left:auto }
+.models-row .icon svg { width:13px; height:13px }
+.pin.fixed { color:var(--blue) }
+.pin:not(.fixed) { opacity:0 }
+.models-row:hover .pin,.models-row:focus-within .pin { opacity:1 }
+.models-row .icon:hover { background:var(--line) }
+.section-title { padding:4px 9px 2px 25px; font-size:11px; line-height:16px; color:var(--sub) }
+.more-models .service { justify-content:flex-start; padding-left:24px }
+.group-note { margin:0 8px 6px 24px; font-size:11px; color:var(--sub) }
+.menu-bottom { border-top:1px solid var(--line); margin-top:6px; padding:5px 8px; display:flex; align-items:center; justify-content:space-between; gap:4px }
+.menu-bottom a,.menu-bottom .apply { display:flex; align-items:center; padding:5px 8px; border-radius:5px; gap:6px }
+.menu-bottom a:hover { background:var(--hover) }
+.menu-bottom .apply { background:var(--blue); color:var(--on); font-weight:600 }
+.more { margin-left:auto; color:var(--sub); width:14px; height:14px }
+.entry svg { color:var(--sub) }
+.divider { border-top:1px solid var(--line); margin:5px 8px }
+.settings { padding:6px 15px 10px }
+.options .astra,.options .sol-next { display:none }
+body:has(#astra:target) .options .astra,body:has(#sol-next:target) .options .sol-next { display:inline }
+body:has(#astra:target,#sol-next:target) .options .sol { display:none }
+.settings h2 { margin:12px 0 6px; font-size:12px; font-weight:500 }
+.settings .meta { margin-top:6px }
+.segments { display:flex; background:var(--side); padding:3px; gap:2px; border-radius:6px; border:1px solid var(--line) }
+.segments label { flex:1; text-align:center; padding:5px 4px; border-radius:4px; position:relative }
+.segments input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer }
+.segments label:has(:checked) { background:var(--tint); color:var(--blue); font-weight:600 }
+.segments label:has(:focus-visible) { outline:2px solid var(--blue) }
+.price { min-height:37px; color:var(--sub); font-size:11px; line-height:16px; padding-top:6px }
+.price .larger,.settings:has(#large:checked) .standard { display:none }
+.settings:has(#large:checked) .larger { display:block; color:var(--warn) }
+.attachments { width:min(268px,calc(100% - 20px)); left:40px }
+.commands { width:min(374px,calc(100% - 16px)) }
+.commands .entry { min-height:30px; padding-block:5px }
+.commands .entry small { margin-left:auto }
+.commands .section-title { padding:4px 9px; font-weight:500 }
+.commands .menu-head { padding-block:4px 0 }
+.commands .items { max-height:280px; overflow:auto; scrollbar-width:thin }
+.commands .entry.current svg { color:var(--blue) }
+.commands .empty-note,.draft .typed,.commands .matched,.commands .add-only { display:none }
+.draft .typed { color:var(--blue); font-family:Consolas,monospace }
+body:has(.typed-state:target,#inserted:target) .normal-draft,body:has(#filtered:target) .unmatched,
+body:has(#empty:target) .commands :is(.items,.legal),body:has(#filtered:target) .commands .legal .sample-filter { display:none }
+body:has(#slash:target,#slash-tool:target) .bare,body:has(#filtered:target,#filtered-tool:target) :is(.filtered,.matched),body:has(#inserted:target) .inserted,
+body:has(#empty:target) .empty-query,body:has(#add:target) .commands .add-only { display:inline }
+body:has(#empty:target) .commands .empty-note { display:block; padding:10px 15px 17px }
+body:has(.typed-state:target) .send-split { color:var(--sub); background:var(--line); interactivity:inert; pointer-events:none }
+.commands mark { background:none; color:inherit }
+body:has(#filtered:target) .commands mark { color:var(--blue); font-weight:600 }
+.commands code { font:12px/18px Consolas,monospace }
+.commands .empty-note a { color:var(--blue) }
+.commands .add-only { margin-left:auto }
+.commands .context-link,body:has(#add:target) .commands .slash-title { display:none }
+body:has(#add:target) .commands { display:flex; flex-direction:column; overflow:hidden }
+body:has(#add:target) .commands>:not(.items) { flex:none }
+body:has(#add:target) .commands .context-link { display:flex; margin:0 6px 4px }
+.commands .tool-link,.tools-menu .back-link { display:none }
+body:has(#add:target) .from-add,body:has(#slash:target) .from-slash,body:has(#filtered:target) .from-filter,
+body:has(#tools:target) .to-add,body:has(#slash-tool:target) .to-slash,body:has(#filtered-tool:target) .to-filter { display:flex }
+.fly.attachments { max-width:calc(100% - 50px) }
+.hint { margin-top:13px; justify-content:space-between; gap:4px 12px; font-size:11px; color:var(--sub) }
+.hint a,.legal a { color:var(--blue) }
+.hint a:hover,.legal a:hover { text-decoration:underline }
+@container (max-width:640px) {
+  .fly.model-menu { left:50%; transform:translateX(-50%); width:min(360px,calc(100% - 12px)) }
+  .chat { padding:19px 12px 12px; min-height:570px }
+  .composer { padding:12px 8px 8px }
+  .choice .service-name { font-size:11px }
+  .draft { margin-bottom:15px }
+}
+@container prompt (max-width:475px) {
+  .choice .effort { padding-left:4px; margin-left:0 }
+  .choice .service-name { font-size:11px }
+}
+@container prompt (410px <= width <= 445px) {
+  .permission-action>svg:not(.caret) { display:none }
+}
+@container prompt (width < 410px) {
+  .draft { margin-bottom:10px }
+  .keep-preview { right:-55px }
+}
+@container (max-width:448px) {
+  .caption { gap:6px; padding-left:8px }
+  .fly { left:5px; width:calc(100% - 10px); max-height:373px }
+  .fly.attachments { max-width:none }
+  .chat { min-height:610px }
+  .groups { max-height:205px }
+  .service { gap:4px }
+}
+@container (max-width:365px) { .caption .line b { display:none } }
+@media(max-width:560px) {
+  main { width:calc(100% - 16px); margin:12px auto }
+  .states a { padding:4px 7px }
+  .study-head .line { gap:3px }
+}
+@media(hover:none) { .pin:not(.fixed) { opacity:1 } }
+</style>
+<body>
+<input class="switch" type="radio" name="width" id="wide" checked>
+<input class="switch" type="radio" name="width" id="compact">
+<input class="switch" type="radio" name="width" id="tight">
+<input class="switch" type="checkbox" id="light">
+<span class="target" id="compose"></span><span class="target" id="permissions"></span><span class="target model-state" id="models"></span>
+<span class="target local-state" id="ollama"></span><span class="target local-state model-state" id="ollama-models"></span>
+<span class="target model-state detail-state" id="options"></span>
+<span class="target model-state detail-state" id="astra"></span><span class="target model-state detail-state" id="sol-next"></span>
+<span class="target" id="delivery"></span>
+<span class="target command-state local-state" id="add"></span><span class="target tool-state" id="tools"></span><span class="target" id="preview"></span>
+<span class="target typed-state tool-state" id="slash-tool"></span><span class="target typed-state tool-state" id="filtered-tool"></span>
+<span class="target" id="attachments"></span><span class="target command-state typed-state" id="slash"></span>
+<span class="target command-state typed-state" id="filtered"></span><span class="target command-state typed-state" id="empty"></span>
+<span class="target" id="inserted"></span>
+<span class="target" id="working"></span><span class="target" id="unavailable"></span>
+<svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6" stroke-width="2"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><path d="M4 12h.1m7.9 0h.1m7.9 0h.1" stroke-width="3.2"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5Z M8 12l3 3 5-6"/></symbol>
+  <symbol id="ai" viewBox="0 0 24 24"><path d="M10 4c0 5-3 8-8 8 5 0 8 3 8 8 0-5 3-8 8-8-5 0-8-3-8-8ZM19 2v6m-3-3h6"/></symbol>
+  <symbol id="chat" viewBox="0 0 24 24"><path d="M21 11.5a9 9 0 0 1-12.7 8.2L3 21l1.3-5.1A9 9 0 1 1 21 11.5Z M8 10h8m-8 4h5"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3v.1"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6"/></symbol>
+  <symbol id="send" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7" stroke-width="2"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q6 5 12 5t10 7q-4 7-10 7T2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+  <symbol id="pin" viewBox="0 0 24 24"><path d="m9 7 7-4 5 5-4 7-2 5L4 9zM10 14l-7 7"/></symbol>
+  <symbol id="reload" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/></symbol>
+  <symbol id="clip" viewBox="0 0 24 24"><path d="m7 13 9-9a4 4 0 0 1 5 6L11 20a6 6 0 0 1-8-9l9-9m5 6-9 9a2 2 0 0 1-2-3l8-8"/></symbol>
+  <symbol id="tool" viewBox="0 0 24 24"><path d="M21 6a6 6 0 0 1-8 7L5 21a2 2 0 0 1-3-3l8-8a6 6 0 0 1 7-8l-4 4 4 4Z"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M2 18V6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 10h20"/></symbol>
+  <symbol id="cloud" viewBox="0 0 24 24"><path d="M7 19a5 5 0 1 1 0-10 6 6 0 0 1 12 1 4.5 4.5 0 0 1-1 9Z"/></symbol>
+  <symbol id="monitor" viewBox="0 0 24 24"><rect x="2" y="3.5" width="20" height="13.5" rx="2"/><path d="M12 17v4m-4 0h8"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/></symbol>
+</svg>
+<main>
+  <header class="study-head">
+    <div class="line"><h1>Prompt controls</h1><a href="workbench.html#chat">Workbench</a><a href="conversations.html#chat">Back to Chat</a></div>
+    <div class="line">
+      <div class="sizes" role="group" aria-label="Example width">
+        <label class="toggle" for="wide">Wide</label><label class="toggle" for="compact">Compact</label><label class="toggle" for="tight">309 px</label>
+      </div>
+      <label class="toggle" for="light"><svg><use href="#sun"/></svg>Light</label>
+    </div>
+  </header>
+  <nav class="states" aria-label="Examples">
+    <a href="#compose">Composer</a><a href="#permissions">Permissions</a><a href="#models">Models</a><a href="#ollama">Ollama</a><a href="#options">Model options</a>
+    <a href="#attachments">Attachments</a><a href="#add">+</a><a href="#slash">/</a><a href="#filtered">/read</a><a href="#empty">No matches</a>
+    <a href="#tools">Tools</a><a href="#preview">Hold to preview</a><a href="#working">Working</a><a href="#unavailable">Unavailable</a>
+  </nav>
+  <p class="preview-help" id="preview-help">Hold the eye or focus it and hold Space. To preview without holding a key, Tab once more to <b>Keep preview open</b>. Press Enter to toggle.</p>
+  <div class="window">
+    <div class="caption">
+      <div class="line"><img src="../Branding/Kora.Mark.Primary.svg" alt=""><b>Kora</b></div>
+      <span class="meta">Design workshop</span>
+      <div class="window-buttons"><button type="button" class="window-mode"></button></div>
+    </div>
+    <section class="chat" aria-label="Design workshop">
+      <div class="transcript">
+        <div class="ask"><p>What’s a good way to end our design workshop?</p><time class="meta" datetime="10:23">10:23 am</time></div>
+        <div class="answer">
+          <p>Use the last five minutes to agree on <strong>one test, one owner and one date</strong>.</p>
+          <p>Ask each person to write down what they expect to learn. Compare the answers before the group leaves. If they differ, narrow the question together.</p>
+          <div class="meta online-only"><svg><use href="#copy"/></svg><a href="chat-tools.html#reply" title="Answer actions example" aria-label="Answer actions example"><svg><use href="#more"/></svg></a>GitHub Copilot · GPT-6 Sol</div>
+          <div class="meta local-only"><svg><use href="#copy"/></svg><a href="chat-tools.html#reply" title="Answer actions example" aria-label="Answer actions example"><svg><use href="#more"/></svg></a>Answered by the on-device model; check important facts.</div>
+        </div>
+      </div>
+      <div class="bottom">
+        <div class="send-status"><span class="spinner"></span>Writing with GitHub Copilot… <a href="#compose" aria-label="Stop this answer" title="Stop this answer"><span class="square"></span>Stop</a></div>
+        <div class="blocked"><div class="warn"><svg><use href="#alert"/></svg><div>GitHub Copilot is signed out. <a href="#models">Choose another model</a> or sign in under Settings → Models (not in this study).</div></div></div>
+        <div class="composer">
+          <section class="fly model-menu models" aria-label="Choose a model for this chat">
+            <div class="search"><svg><use href="#search"/></svg><span>Search models</span><svg><use href="#reload"/></svg></div>
+            <div class="groups">
+              <div class="service-switch">
+                <input id="ollama-group" type="checkbox" class="online-only" aria-label="Show Ollama models">
+                <input id="selected-ollama-group" type="checkbox" class="local-only" checked aria-label="Show Ollama models">
+                <div class="service"><span class="line"><svg class="caret"><use href="#down"/></svg><b>Ollama</b></span><span>On this device · 4 models</span></div>
+              </div>
+              <div class="service-models">
+                <div class="group-note">No starting model saved for this chat.</div>
+                <div class="models-row"><span class="name">qwen2.5:1.5b</span><span tabindex="0" class="icon pin" title="Pin qwen2.5:1.5b"><svg><use href="#pin"/></svg></span></div>
+                <div class="models-row"><span class="name">qwen2.5:7b</span><span tabindex="0" class="icon pin" title="Pin qwen2.5:7b"><svg><use href="#pin"/></svg></span></div>
+                <div class="models-row"><span class="name">qwen3:1.7b</span><span tabindex="0" class="icon pin" title="Pin qwen3:1.7b"><svg><use href="#pin"/></svg></span></div>
+                <div class="models-row ollama-current"><a href="#ollama" class="name"><svg class="check local-only" aria-label="Current"><use href="#check"/></svg>qwen3:4b</a><span tabindex="0" class="icon pin" title="Pin qwen3:4b"><svg><use href="#pin"/></svg></span></div>
+              </div>
+              <div class="service-switch">
+                <input id="copilot-group" type="checkbox" class="online-only" checked aria-label="Show GitHub Copilot models">
+                <input id="other-copilot-group" type="checkbox" class="local-only" aria-label="Show GitHub Copilot models">
+                <div class="service"><span class="line"><svg class="caret"><use href="#down"/></svg><b>GitHub Copilot</b></span><span>Online · Signed in</span></div>
+              </div>
+              <div class="service-models">
+                <div class="models-row copilot-current">
+                  <a href="#options" class="name"><svg class="check online-only" aria-label="Current"><use href="#check"/></svg>GPT-6 Sol <small>Starting model</small></a>
+                  <span tabindex="0" class="icon pin" title="Pin GPT-6 Sol"><svg><use href="#pin"/></svg></span>
+                  <a class="icon" href="#options" aria-label="GPT-6 Sol options"><svg><use href="#next"/></svg></a>
+                </div>
+                <div class="section-title">Pinned</div>
+                <div class="models-row"><a href="#sol-next" class="name">GPT-6.1 Sol <small>272K</small></a><span class="icon pin fixed" title="Unpin GPT-6.1 Sol"><svg><use href="#pin"/></svg></span><a class="icon" href="#sol-next" aria-label="GPT-6.1 Sol options"><svg><use href="#next"/></svg></a></div>
+                <div class="models-row"><a href="#astra" class="name">GPT-6 Astra <small>272K</small></a><span class="icon pin fixed" title="Unpin GPT-6 Astra"><svg><use href="#pin"/></svg></span><a class="icon" href="#astra" aria-label="GPT-6 Astra options"><svg><use href="#next"/></svg></a></div>
+                <details class="more-models"><summary class="service"><svg class="caret"><use href="#down"/></svg>Other models (2)</summary>
+                  <div class="models-row"><span class="name">GPT-5.4 <small>1×</small></span></div>
+                  <div class="models-row"><span class="name">GPT-5 mini <small>0.33×</small></span></div>
+                </details>
+              </div>
+              <details>
+                <summary class="service"><span class="line"><svg class="caret"><use href="#down"/></svg><b>Claude</b></span><span class="warning">Online · Sign in</span></summary>
+                <div class="group-note">Sign in to Claude in Settings → Models (not in this study) to see its models.</div>
+              </details>
+            </div>
+            <div class="legal"><strong>Online models</strong> can receive eligible earlier messages you wrote in this chat, including ones previously processed on this device.</div>
+          </section>
+          <section class="fly model-menu options" aria-label="Model options">
+            <div class="menu-head">
+              <div class="line"><a class="icon" href="#models" aria-label="Back to models"><svg><use href="#back"/></svg></a><h2><span class="sol">GPT-6 Sol</span><span class="sol-next">GPT-6.1 Sol</span><span class="astra">GPT-6 Astra</span></h2></div><span class="meta">Copilot · Online</span>
+            </div>
+            <div class="settings">
+              <h2>Effort</h2>
+              <div class="segments" role="group" aria-label="Effort">
+                <label><input type="radio" name="effort">Low</label><label><input type="radio" name="effort">Medium</label><label><input type="radio" name="effort" checked>High</label>
+              </div>
+              <h2>Context size</h2>
+              <div class="segments" role="group" aria-label="Context size">
+                <label><input type="radio" name="context" checked>272K</label><label><input type="radio" name="context" id="large"><span class="sol">922K</span><span class="sol-next">922K</span><span class="astra">1.1M</span> · Higher cost</label>
+              </div>
+              <div class="price"><span class="standard">272K uses standard pricing.</span><span class="larger">The larger context costs 2× the input price and 1.5× the output price per token compared with 272K.</span></div>
+            </div>
+            <div class="legal">Applies to this chat. Copilot can receive eligible earlier messages you wrote, including ones previously processed on this device.</div>
+            <div class="menu-bottom"><a href="#models">Back</a><span class="apply">Apply</span></div>
+          </section>
+          <section class="fly attachments" aria-label="Attachments">
+            <div class="items">
+              <div class="entry"><svg><use href="#plus"/></svg>Attach a file…<small>File picker not shown</small></div>
+              <a class="entry" href="workbench.html?tab=attachments#chat"><svg><use href="#folder"/></svg>Attachments<small>Project notes example</small></a>
+              <a class="entry" href="chat-tools.html#ask"><svg><use href="#chat"/></svg>Ask about an attachment…</a>
+              <a class="entry" href="chat-tools.html#remove"><svg><use href="#folder"/></svg>Remove a saved copy…</a>
+              <a class="entry" href="chat-tools.html#catalogue"><svg><use href="#search"/></svg>Find attachments…</a>
+            </div>
+          </section>
+          <section class="fly commands" aria-label="Add context, tools and commands">
+            <div class="menu-head">
+              <h2><span class="add-only">Add to message</span><span class="slash-title">Tools and commands</span></h2>
+              <span class="meta add-only">/ for commands</span>
+              <a class="icon" href="#compose" aria-label="Close tools and commands"><svg><use href="#close"/></svg></a>
+            </div>
+            <a class="entry context-link" href="chat-tools.html#history"><svg><use href="#chat"/></svg>Add context…<small>This message only</small></a>
+            <a class="entry context-link" href="workbench.html#knowledge-scope"><svg><use href="#folder"/></svg>Limit knowledge search…<small>This message only</small></a>
+            <script>
+              const knowledge = document.querySelector('a[href="workbench.html#knowledge-scope"]');
+              const enabled = new URLSearchParams(location.search).get('enabled');
+              const light = document.getElementById('light');
+              function updateKnowledgeLink() {
+                const sample = new URLSearchParams();
+                if (enabled !== null) sample.set('enabled', enabled);
+                if (light.checked) sample.set('theme', 'light');
+                knowledge.search = sample;
+              }
+              light.addEventListener('change', updateKnowledgeLink);
+              updateKnowledgeLink();
+            </script>
+            <div class="items">
+              <div class="section-title">Tools</div>
+              <a class="entry current tool-link from-add" href="#tools"><svg><use href="#tool"/></svg>Check readiness<small>Kora</small><svg><use href="#next"/></svg></a>
+              <a class="entry current tool-link from-slash" href="#slash-tool"><svg><use href="#tool"/></svg>Check readiness<small>Kora</small><svg><use href="#next"/></svg></a>
+              <a class="entry current tool-link from-filter" href="#filtered-tool"><svg><use href="#tool"/></svg><span>Check <mark>read</mark>iness</span><small>Kora</small><svg><use href="#next"/></svg></a>
+              <div class="entry unmatched"><svg><use href="#tool"/></svg>List capabilities<small>Kora</small></div>
+              <a class="entry unmatched" href="workbench.html#settings"><svg><use href="#tool"/></svg>View settings<small>Appearance example</small></a>
+              <div class="divider"></div>
+              <div class="section-title">Commands</div>
+              <a class="entry" href="#inserted"><code>/<mark>read</mark>ing-list</code><small>Prompt</small></a>
+              <div class="entry unmatched"><code>/release-notes</code><small>Skill</small></div>
+              <div class="entry unmatched"><code>/technical-writer</code><small>Agent</small></div>
+              <div class="entry unmatched"><code>/writing-style</code><small>Instruction</small></div>
+            </div>
+            <div class="legal"><span class="sample-filter"><a href="#filtered">Try /read</a> · </span><span class="matched">2 matches · </span>Inspect Check readiness or insert /reading-list. Other commands are examples.</div>
+            <div class="empty-note"><b>No matches for “/readd”</b><p>Edit the words after / or <a href="#slash">show all tools and commands</a>. Nothing was sent.</p></div>
+          </section>
+          <section class="fly tools-menu" aria-label="Conversation tools">
+            <div class="menu-head"><div class="line">
+              <a class="icon back-link to-add" href="#add" aria-label="Back to tools and commands"><svg><use href="#back"/></svg></a>
+              <a class="icon back-link to-slash" href="#slash" aria-label="Back to slash suggestions"><svg><use href="#back"/></svg></a>
+              <a class="icon back-link to-filter" href="#filtered" aria-label="Back to matches"><svg><use href="#back"/></svg></a>
+              <h2>Check readiness</h2></div><a class="icon" href="#compose" aria-label="Close tools"><svg><use href="#close"/></svg></a></div>
+            <div class="settings">
+              <div class="section-title" style="padding:6px 0 3px">Server</div>
+              <div class="between search" style="margin:0;color:var(--ink)">Kora · Built-in<svg><use href="#down"/></svg></div>
+            </div>
+            <div class="items">
+              <div class="entry"><svg><use href="#tool"/></svg>Review tool and inputs <small>Not shown</small></div>
+              <a class="entry" href="documents.html#servers"><svg><use href="#shield"/></svg>Manage server capabilities</a>
+            </div>
+            <div class="legal">Check the tool, inputs and destination before running it. Choosing a server doesn’t grant access.</div>
+          </section>
+          <div class="draft"><span class="normal-draft">Turn this into a **five-minute** closing exercise.</span><span class="typed bare">/</span><span class="typed filtered">/read</span><span class="typed empty-query">/readd</span><span class="typed inserted">/reading-list </span><span class="preview-example">Create a **five-minute** closing exercise:
+- Choose *one* test
+- Name an owner
+- Agree on a date</span><div class="preview-pane" id="draft-preview" role="region" aria-label="Markdown preview" tabindex="0">
+              <p class="normal-preview">Turn this into a <b>five-minute</b> closing exercise.</p>
+              <div class="preview-example">
+                <p>Create a <b>five-minute</b> closing exercise:</p>
+                <ul><li>Choose <em>one</em> test</li><li>Name an owner</li><li>Agree on a date</li></ul>
+              </div>
+            </div></div>
+          <div class="bar prompt-bar">
+            <div class="prompt-add">
+              <a class="icon add-action" href="#add" title="Add context, tools and commands" aria-label="Add context, tools and commands"><svg><use href="#plus"/></svg></a>
+              <a class="icon clip-action" href="#attachments" title="Attach a file" aria-label="Attach a file"><svg><use href="#clip"/></svg></a>
+            </div>
+            <div class="prompt-choices">
+              <button class="choice permission-action" data-chat-permissions="workshop"><svg><use href="#shield"/></svg><span>Review all</span><svg class="caret"><use href="#down"/></svg></button>
+              <a class="choice model-action online-only" href="#models" title="GitHub Copilot · Online · GPT-6 Sol · High · 272K">
+                <svg class="location-icon" aria-label="Online"><use href="#cloud"/></svg><span class="service-name">Copilot</span><span class="model">GPT-6 Sol</span><span class="effort">High</span><span class="on-compose">Unavailable</span><svg class="caret"><use href="#down"/></svg>
+              </a>
+              <a class="choice model-action local-only" href="#ollama-models" title="Ollama · qwen3:4b · On this device" aria-label="Ollama · qwen3:4b · On this device">
+                <svg class="location-icon" aria-hidden="true"><use href="#monitor"/></svg><span class="service-name">Ollama</span><span class="model">qwen3:4b</span><svg class="caret"><use href="#down"/></svg>
+              </a>
+            </div>
+            <div class="prompt-actions">
+              <div class="preview-controls">
+                <button class="icon preview-action" type="button" title="Hold to preview Markdown" aria-label="Hold to preview Markdown" aria-describedby="preview-help"><svg><use href="#eye"/></svg></button>
+                <button class="keep-preview" type="button" popovertarget="preview-status" aria-controls="draft-preview"><span class="keep">Keep preview open</span><span class="return">Return to source</span></button>
+                <div class="preview-status" id="preview-status" popover="auto" role="status">Markdown preview open</div>
+              </div>
+              <span class="icon" title="Hold to talk" aria-label="Hold to talk"><svg><use href="#mic"/></svg></span>
+              <div class="send-split right-side">
+                <div class="send-main" aria-label="Send message" title="Send message"><svg><use href="#send"/></svg></div>
+                <a class="send-chevron send-open" href="#delivery" aria-label="Send options" title="Send options"><svg><use href="#down"/></svg></a>
+                <a class="send-chevron send-close" href="#compose" aria-label="Close send options"><svg><use href="#down"/></svg></a>
+                  <div class="send-menu">
+                    <div class="send-choice steer">Steer with message<small>Guide the answer already in progress.</small></div>
+                    <div class="send-choice enqueue">Queue message<small>Wait for the current answer and earlier messages.</small></div>
+                    <div class="send-choice">Stop and send<small>Stop this answer and send your message next.</small></div>
+                  </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+  <div class="hint"><span>Design study · Sample models and prices. No actions run or settings change.</span><a href="#compose">Close example</a></div>
+</main>
+</body>
+</html>

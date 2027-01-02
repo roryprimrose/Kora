@@ -1,0 +1,563 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kora · Components</title>
+<style>
+* { box-sizing:border-box }
+:root {
+  color-scheme:dark;
+  --desk:#090b0f; --bar:#0e1116; --nav:#14181e; --paper:#111419; --layer:#1b2029;
+  --line:#292f39; --edge:#38414d; --ink:#e6eaf1; --text:#cdd5e1; --quiet:#9aa7ba;
+  --blue:#85c6ff; --select:#1e3449; --focus:#53acfa; --green:#75d8b2;
+  --amber:#edbd81; --pink:#e59ac4; --lilac:#bca6ff; --code:#d3deeb;
+  --mono:"Cascadia Mono",Consolas,monospace;
+}
+:root:has(.theme[open]) {
+  color-scheme:light;
+  --desk:#e7ebf1; --bar:#f2f5f8; --nav:#f7f9fb; --paper:#fff; --layer:#eef1f6;
+  --line:#e0e5eb; --edge:#c7cfd9; --ink:#172130; --text:#273649; --quiet:#51647b;
+  --blue:#075fa0; --select:#def0ff; --focus:#1671bb; --green:#08644d;
+  --amber:#924612; --pink:#a12563; --lilac:#633ab0; --code:#1b314a;
+}
+body { margin:0; background:var(--desk); color:var(--text); font:12px/18px "Segoe UI Variable Text","Segoe UI",sans-serif }
+h1,h2,h3,p,pre,ul { margin:0 }
+b,h1,h2,h3,strong { color:var(--ink); font-weight:600 }
+a { color:inherit; text-decoration:none }
+summary,a { cursor:pointer }
+summary { list-style:none }
+summary::-webkit-details-marker { display:none }
+:focus-visible { outline:2px solid var(--focus); outline-offset:-2px }
+svg { flex:none; width:16px; height:16px; stroke:currentColor; fill:none; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; vertical-align:middle }
+.defs,.target { position:absolute; width:0; height:0; overflow:hidden; top:0 }
+.line,.between,.tools,.rail,.title,.label,.skill,.file,.tabs,.tabs a,.crumb,.path,.modes,.browserbar,.address,.status,.doc-actions,.hint,.small,.tree summary { display:flex; align-items:center }
+.line,.label,.skill,.file,.tabs a,.browserbar,.address,.small { gap:8px }
+.between,.title,.crumb,.status,.hint { justify-content:space-between; gap:8px }
+.tools { gap:4px }
+.quiet,.tools,.label,.small,.hint,.status,.path { color:var(--quiet) }
+.small,.label,.hint,.status { font-size:11px; line-height:16px }
+.blue,.md,.key,.fn { color:var(--blue) }
+.green,.str { color:var(--green) }
+.gold,.num,.json { color:var(--amber) }
+.keyword,.bullet { color:var(--pink) }
+.type,.tag { color:var(--lilac) }
+.icon,.rail>a { display:grid; place-items:center; flex:none; width:28px; height:28px; border-radius:5px; color:var(--quiet) }
+.icon:hover,.modes a:hover,.tree a:hover,.tree summary:hover,.rail>a:hover { background:var(--layer); color:var(--ink) }
+main { width:min(1420px,calc(100% - 44px)); margin:clamp(12px,3vh,38px) auto 0 }
+.board { margin:0 2px 14px; gap:12px; flex-wrap:wrap }
+.board .line { gap:12px; flex-wrap:wrap }
+.board .line b { font-size:13px }
+.board a:hover,.skill[href]:hover { text-decoration:underline }
+.theme summary { color:var(--quiet); padding:4px }
+.theme[open] .to-light,.theme:not([open]) .to-dark { display:none }
+.shell { border:1px solid var(--edge); border-radius:10px; background:var(--paper); box-shadow:0 20px 62px #0002; overflow:hidden }
+.title { position:relative; padding-left:14px; height:40px; background:var(--bar); border-bottom:1px solid var(--line) }
+.title img { width:18px; height:20px }
+.toolbar-search { position:absolute; left:50%; transform:translateX(-50%); width:min(40%,520px); height:28px; padding:0 9px; border:1px solid color-mix(in srgb,var(--quiet) 42%,var(--edge)); border-radius:5px; background:var(--nav); color:var(--quiet) }
+.toolbar-search svg { width:14px; height:14px }
+.compact-search,.shell:has(.focus[open]) :is(.toolbar-search,.compact-search) { display:none }
+.tree-switch:not([open]) summary,.focus[open] summary { color:var(--blue); background:var(--select) }
+.workspace {
+  display:grid; grid-template-columns:44px clamp(240px,21vw,288px) minmax(0,1fr);
+  height:clamp(590px,calc(100dvh - 185px),840px);
+}
+.rail { flex-direction:column; background:var(--bar); color:var(--quiet); gap:6px; padding:10px 0; border-right:1px solid var(--line) }
+.rail>a { width:32px; height:32px }
+.rail svg { width:18px; height:18px }
+.rail .selected { background:var(--select); color:var(--blue) }
+.context { background:var(--nav); border-right:1px solid var(--line); min-width:0; overflow:auto; padding:15px 10px; display:flex; flex-direction:column }
+.context .between { padding-right:5px; align-items:flex-start }
+.context .picker { font-size:16px; line-height:22px; letter-spacing:-.015em; margin-left:0 }
+.context .tools svg { width:15px }
+.context .label { margin:20px 8px 6px; gap:6px; font-weight:500 }
+.count { background:var(--line); padding:0 6px; border-radius:9px; font-size:11px; color:var(--text) }
+.skill { padding:7px 9px; border-radius:5px; margin:1px 0; gap:9px; overflow-wrap:anywhere }
+.skill svg { color:var(--quiet); width:15px }
+.workspace:has(.documents[hidden]) { grid-template-columns:44px minmax(0,1fr) }
+.workspace:has(.documents[hidden]) .context { background:var(--paper); border:0 }
+.documents { display:grid; grid-template-rows:36px minmax(0,1fr) 25px; min-width:0; min-height:0; container-type:inline-size }
+.tabbar { display:flex; justify-content:space-between; min-width:0; background:var(--bar); border-bottom:1px solid var(--line) }
+.tabs { min-width:0; height:36px; overflow:auto hidden; scrollbar-width:none; align-items:stretch }
+.tabs a { flex:none; padding:0 12px; white-space:nowrap; gap:7px }
+.doc-actions { gap:3px; padding:0 7px; background:var(--bar); border-left:1px solid var(--line) }
+.doc-actions svg { width:15px; height:15px }
+.focus[open] .expand,.focus:not([open]) .restore { display:none }
+.workspace:has(.focus[open]) { grid-template-columns:minmax(0,1fr) }
+.workspace:has(.focus[open]) :is(.rail,.context) { display:none }
+.stage { display:grid; grid-template-columns:minmax(0,1fr) clamp(195px,20cqw,260px); min-height:0; position:relative }
+.documents:has(.tree-switch[open]) .stage { grid-template-columns:minmax(0,1fr) }
+.documents:has(.tree-switch[open]) .tree { display:none }
+.tree { border-left:1px solid var(--line); background:var(--nav); padding:0 0 10px; overflow:auto; font-size:12px }
+.tree .between { height:32px; padding:0 10px 0 14px; margin-bottom:5px }
+.tree .between svg { width:14px }
+.tree .between .label { font-size:11px; font-weight:600; letter-spacing:.05em; text-transform:uppercase }
+.tree summary,.tree a { padding:4px 10px; min-height:26px; gap:6px; overflow-wrap:anywhere }
+.tree summary svg { width:13px; height:13px; color:var(--quiet) }
+.tree details:not([open])>summary svg { transform:rotate(-90deg) }
+.tree .children { margin-left:16px; border-left:1px solid var(--edge); padding-left:2px }
+.tree .children .file { padding-left:10px }
+.tree .file-row { display:flex; align-items:center }
+.tree .file-row .file { min-width:0; flex:1 }
+.tree .children .file,.tree .children summary { min-height:29px }
+.tree .children .folder { width:14px; height:14px; color:var(--blue) }
+.tree details:not([open])>summary .folder { transform:none }
+.tree .children summary { padding-left:5px }
+.tabs .parent { color:var(--quiet); font-size:11px }
+.tree .badge { margin-left:auto; background:var(--line); border-radius:10px; color:var(--text); font-size:11px; line-height:17px; padding:0 6px }
+.file svg,.tabs svg { width:15px; height:15px }
+.ts { font:700 11px/16px "Segoe UI",sans-serif; color:#55aaf5; width:15px }
+.json { font:600 12px/16px var(--mono); width:15px }
+.tree .web { border-top:1px solid var(--line); margin-top:14px; padding-top:6px }
+.tree .web summary { color:var(--quiet); font-size:11px; font-weight:500 }
+.tree .web a { padding-left:26px }
+.reader { min-width:0; min-height:0; display:grid; grid-template-rows:32px minmax(0,1fr) }
+.crumb { border-bottom:1px solid var(--line); padding:0 12px 0 15px; min-width:0; background:var(--paper) }
+.path { font-size:11px; gap:6px; overflow:auto hidden; white-space:nowrap; scrollbar-width:none }
+.path svg { width:12px; height:12px; color:var(--quiet) }
+.path .last { color:var(--text) }
+.modes { flex:none; gap:2px; font-size:11px; line-height:16px; color:var(--quiet) }
+.modes a { padding:3px 8px; border-radius:4px }
+.view { min-width:0; min-height:0; overflow:auto; scrollbar-width:thin; scrollbar-color:var(--edge) transparent }
+.paper { min-height:0; min-width:0; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) }
+.paper.split { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.paper.split .rendered { border-left:1px solid var(--edge) }
+.tree [aria-current],.modes [aria-pressed=true] { background:var(--select); color:var(--ink) }
+.editor { font:12.5px/21px var(--mono); color:var(--code); padding:13px 0 36px; counter-reset:ln; tab-size:2 }
+.editor div { white-space:pre-wrap; overflow-wrap:anywhere; padding:0 20px 0 62px; position:relative; min-height:21px }
+.editor div:before { counter-increment:ln; content:counter(ln); position:absolute; left:0; width:41px; text-align:right; color:var(--quiet); font-size:11px; user-select:none }
+.editor div:hover,.editor .current { background:var(--nav) }
+.editor .current:before { color:var(--ink) }
+.editor b { color:var(--blue) }
+.editor i { color:var(--green); font-style:normal }
+.editor em { color:var(--quiet); font-style:italic }
+.editor strong { color:var(--amber) }
+.editor .type { color:var(--lilac) }
+.editor .keyword { color:var(--pink) }
+.editor .codeblock { background:color-mix(in srgb,var(--nav) 68%,var(--paper)) }
+.article { max-width:690px; margin:auto; padding:26px clamp(18px,3.3cqw,44px) 44px; font-size:13px; line-height:21px; overflow-wrap:anywhere }
+.article h1 { font-size:22px; line-height:30px; margin-bottom:14px; letter-spacing:-.025em }
+.article h2 { font-size:16px; line-height:22px; margin:23px 0 9px }
+.article p { margin-bottom:12px }
+.article ul { padding-left:20px }
+.article li { margin-bottom:5px }
+.article li::marker { color:var(--blue) }
+.article code { font:12px/18px var(--mono); background:var(--layer); color:var(--green); padding:2px 4px; border-radius:4px }
+.article pre { background:var(--nav); border-radius:6px; padding:12px 15px; font:12px/20px var(--mono); margin:10px 0 16px; white-space:pre-wrap; overflow-wrap:anywhere }
+.article a { color:var(--blue); text-decoration:underline; text-underline-offset:3px }
+.browserbar { gap:10px; color:var(--quiet); padding:0 12px; border-bottom:1px solid var(--line) }
+.browserbar svg { width:14px; height:14px }
+.address { flex:1; min-width:0; padding:3px 10px; background:var(--nav); font-size:11px; border:1px solid var(--line); border-radius:6px; overflow-wrap:anywhere }
+.webpage { background:#f8f8f5; color:#40495b; padding:24px clamp(20px,5cqw,65px) 40px }
+.webpage :is(b,h1,h2) { color:#1a2234 }
+.webpage .site { max-width:670px; margin:auto }
+.webpage .wordmark { font-size:16px; font-weight:700; color:#1b293b; letter-spacing:-.03em }
+.wordmark svg { color:#5362d5; width:23px; height:23px; stroke-width:2.2 }
+.webpage header { padding-bottom:19px; border-bottom:1px solid #d9dde4; flex-wrap:wrap }
+.webpage header .line { gap:18px }
+.webpage h1 { font-size:clamp(26px,3cqw,38px); letter-spacing:-.045em; line-height:1.16; margin:36px 0 10px }
+.webpage p { font-size:14px; line-height:22px }
+.entry { border-top:1px solid #d9dde4; margin-top:26px; padding-top:24px }
+.entry h2 { font-size:20px; line-height:27px; margin:12px 0 8px; letter-spacing:-.02em }
+.entry span { color:#4d53b9; background:#e5e7ff; padding:3px 8px; border-radius:5px; margin-right:12px; font-weight:600 }
+.hero { position:relative; overflow:hidden; height:158px; margin:20px 0 4px; display:grid; place-items:center; border-radius:8px; background:linear-gradient(125deg,#b6e6e7,#c8d0ff 50%,#dac3fa) }
+.hero svg { width:100%; height:100%; position:absolute; color:#ffffff93; stroke-width:1.2 }
+.hero b { background:white; padding:13px 20px; border-radius:9px; box-shadow:0 8px 24px #09164325; z-index:1; font-size:14px }
+.status { background:var(--nav); border-top:1px solid var(--line); padding:0 13px; white-space:nowrap; overflow:auto hidden; scrollbar-width:none }
+.status .line { gap:14px }
+.status svg { width:13px; height:13px }
+.status .small { gap:5px }
+.hint { margin:14px 2px 20px; flex-wrap:wrap }
+.hint a { color:var(--blue) }
+.hint .line { flex-wrap:wrap }
+@container (max-width:780px) {
+  .stage { grid-template-columns:minmax(0,1fr) 175px }
+  .tabs a { padding:0 9px; gap:5px }
+  .editor div { padding-left:45px; padding-right:12px }
+  .editor div:before { width:30px }
+  .paper.split { grid-template-columns:1fr; grid-template-rows:repeat(2,minmax(0,1fr)) }
+  .paper.split .rendered { border-left:none; border-top:1px solid var(--edge) }
+}
+@container (max-width:590px) {
+  .stage { grid-template-columns:minmax(0,1fr) }
+  .tree { position:absolute; right:0; top:0; bottom:0; width:min(215px,90%); box-shadow:-8px 0 20px #0003; z-index:3 }
+  .documents:not(:has(.tree-switch[open])) .tree { display:none }
+  .documents:has(.tree-switch[open]) .tree { display:block }
+  .tree-switch:not([open]) summary { background:none; color:var(--quiet) }
+  .tree-switch[open] summary { background:var(--select); color:var(--blue) }
+  .doc-actions .optional,.status .optional { display:none }
+  .browserbar { gap:6px }
+  .crumb { padding:0 7px }
+  .modes a { padding:3px 6px }
+}
+@media(max-width:1000px) {
+  main { width:calc(100% - 20px); margin-top:12px }
+  .workspace,.workspace:has(.documents[hidden]) { grid-template-columns:40px minmax(0,1fr) }
+  .context { padding:5px 10px }
+  .workspace:not(:has(.documents[hidden],.focus[open])) {
+    grid-template-rows:auto minmax(0,1fr);
+    .rail { grid-row:1/-1 }
+    .context { border:0; border-bottom:1px solid var(--line); max-height:38dvh }
+    .context:not(.expanded) .catalogue { display:none }
+    .context .between { position:sticky; top:0; background:var(--nav); z-index:1 }
+    .show-list { display:flex }
+  }
+  .shell:not(:has(.documents[hidden])) :is(.toolbar-search,.compact-search) { display:none }
+}
+@media(max-width:760px) {
+  .compact-search { display:block; margin-left:auto }
+  .title:not(:has(.compact-search[open])) .toolbar-search { display:none }
+  .toolbar-search { top:100%; width:calc(100% - 20px); margin-top:5px }
+  .title:has(.compact-search[open]) { margin-bottom:38px }
+  .shell:not(:has(.documents[hidden])) .title { margin-bottom:0 }
+}
+@media(max-width:600px) {
+  .workspace,.workspace:has(.documents[hidden]) { grid-template-columns:minmax(0,1fr) }
+  .rail { display:none }
+  .title { padding-left:8px }
+  .workspace { height:clamp(460px,calc(100dvh - 164px),720px) }
+}
+@media(max-width:360px) { .title > .line b { display:none } }
+</style>
+<link rel="stylesheet" href="caption.css">
+<script src="caption.js" defer></script>
+<link rel="stylesheet" href="title-switcher.css">
+<link rel="stylesheet" href="components.css">
+<link rel="stylesheet" href="document-tabs.css">
+<link rel="stylesheet" href="mcp.css">
+<link rel="stylesheet" href="segments.css">
+<script src="title-switcher.js" defer></script>
+<script src="components.js" defer></script>
+<script src="component-files.js" defer></script>
+<script src="mcp.js" defer></script>
+<script src="weekly.js" defer></script>
+<link rel="stylesheet" href="context-menu.css">
+<script src="context-menu.js" defer></script>
+<script src="documents.js" defer></script>
+<link rel="stylesheet" href="chat-permissions.css">
+<script src="chat-permissions.js" defer></script>
+<body>
+<span class="target" id="source"></span><span class="target" id="preview"></span><span class="target" id="split"></span>
+<span class="target" id="format"></span><span class="target" id="example"></span><span class="target" id="browser"></span>
+<span class="target" id="nested"></span>
+<svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="audit-icon" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></symbol>
+  <symbol id="logs-icon" viewBox="0 0 24 24"><path d="M8 5h13M8 12h10M8 19h13"/><path d="M3 5h.1M3 12h.1M3 19h.1" stroke-width="3.2"/></symbol>
+  <symbol id="panel-icon" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M14 4v16"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+  <symbol id="ok" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10" stroke-width="2"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M9 3H3v6m12-6h6v6M9 21H3v-6m12 6h6v-6"/></symbol>
+  <symbol id="restore" viewBox="0 0 24 24"><path d="M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6"/></symbol>
+  <symbol id="chat" viewBox="0 0 24 24"><path d="M21 11.5a9 9 0 0 1-12.7 8.2L3 21l1.3-5.1A9 9 0 1 1 21 11.5Z M8 10h8m-8 4h5"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="terminal" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m7 0h4"/></symbol>
+  <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></symbol>
+  <symbol id="plug" viewBox="0 0 24 24"><path d="M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0Zm7 10v4"/></symbol>
+  <symbol id="library" viewBox="0 0 24 24"><path d="M4 4v16M9 4v16m5-15 5-1 3 15-5 1z"/></symbol>
+  <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1"/><path d="m17 2 5 5-5 5-5-5z"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="13" y="14" width="7" height="7" rx="1"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5Z M8 12l3 3 5-6"/></symbol>
+  <symbol id="settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2" stroke-width="3"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="pencil" viewBox="0 0 24 24"><path d="m4 15 12-12 5 5-12 12-6 1ZM13 6l5 5"/></symbol>
+  <symbol id="remove" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+  <symbol id="find" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M2 18V6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 10h20"/></symbol>
+  <symbol id="file" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM14 3v5h5M9 12h6m-6 4h4"/></symbol>
+  <symbol id="md" viewBox="0 0 24 24"><path d="M2 17V7l5 6 5-6v10m6-10v10m-4-4 4 4 4-4" stroke-width="2.3"/></symbol>
+  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="files" viewBox="0 0 24 24"><path d="M5 17H3V3h10l3 3M8 8h9l4 4v9H8ZM16 8v5h5"/></symbol>
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+  <symbol id="reload" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/></symbol>
+  <symbol id="warning" viewBox="0 0 24 24"><path d="M12 3 1.5 21h21L12 3ZM12 9v5m0 3v.2"/></symbol>
+</svg>
+<main>
+  <div class="board between">
+    <div class="line"><b>Components</b><a class="blue" href="workbench.html#sources">Workbench</a><a class="blue" href="workbench.html#decision">Chat files</a></div>
+    <nav class="line" aria-label="Weekly update examples">
+      <span class="quiet">Weekly update · Offline</span>
+      <a class="blue" href="#weekly-list">List</a><a class="blue" href="#weekly">Editor</a>
+      <a class="blue" href="#weekly-chat">Chat · Check build</a><a class="blue" href="#weekly-notes">Chat · Notes only</a>
+    </nav>
+    <label class="line small" id="mcp-simulation" hidden>Offline proposal <input type="checkbox"> Fail next confirmation</label>
+    <details class="theme"><summary class="line"><svg><use href="#sun"/></svg><span class="to-light">Light theme</span><span class="to-dark">Dark theme</span></summary></details>
+  </div>
+  <div class="shell">
+    <header class="title">
+      <div class="line"><img src="../Branding/Kora.Mark.Primary.svg" alt=""><b>Kora</b></div>
+      <details class="compact-search"><summary class="icon" aria-label="Toggle search"><svg><use href="#find"/></svg></summary></details>
+      <div class="toolbar-search line">
+        <svg><use href="#find"/></svg>
+        <span>Search skills</span>
+        <input id="mcp-search" type="search" placeholder="Search servers, files or capabilities" aria-label="Search servers, files or capabilities" hidden>
+      </div>
+      <div class="window-buttons">
+        <a class="panel-switch window-panel" href="#instructions" hidden><svg aria-hidden="true"><use href="#panel-icon"/></svg><span class="count"></span></a>
+        <a class="window-mode" href="workbench.html#later"></a>
+        <a class="window-close" href="workbench.html#sources"></a>
+      </div>
+    </header>
+    <div class="workspace">
+      <nav class="rail" aria-label="Workspace">
+        <a href="workbench.html#chat" title="Chat" aria-label="Chat"><svg><use href="#chat"/></svg></a>
+        <a href="automations.html#list" title="Automations" aria-label="Automations"><svg><use href="#clock"/></svg></a>
+        <a class="selected" href="workbench.html#sources" title="Customizations" aria-label="Customizations"><svg><use href="#grid"/></svg></a>
+        <a href="workbench.html#permissions" title="Permissions" aria-label="Permissions"><svg><use href="#shield"/></svg></a>
+        <a class="bottom" href="workbench.html#audit" title="Audit" aria-label="Audit"><svg aria-hidden="true"><use href="#audit-icon"/></svg></a>
+        <a href="workbench.html#logs" title="Logs" aria-label="Logs"><svg aria-hidden="true"><use href="#logs-icon"/></svg></a>
+        <a href="workbench.html#settings" title="Settings" aria-label="Settings"><svg><use href="#settings"/></svg></a>
+        <a href="workbench.html#help" title="Help" aria-label="Help"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.25Q12 12.5 12 14m0 3v.1"/></svg></a>
+      </nav>
+      <aside class="context">
+        <div class="between">
+          <button class="switch-title picker" popovertarget="component-types" title="Switch component type">
+            <span>Skills</span>
+            <svg aria-hidden="true"><use href="#down"/></svg>
+          </button>
+          <div class="title-options" popover id="component-types" role="group" aria-label="Component type">
+            <a href="#instructions" data-default><svg><use href="#file"/></svg>Instructions</a>
+            <a href="#skills"><svg><use href="#grid"/></svg>Skills</a>
+            <a href="#agents"><svg><use href="#person"/></svg>Agents</a>
+            <a href="#servers"><svg><use href="#plug"/></svg>MCP servers</a>
+            <a href="#prompts"><svg><use href="#terminal"/></svg>Prompts</a>
+            <a href="workbench.html#sources"><svg><use href="#library"/></svg>Knowledge sources</a>
+          </div>
+          <button id="mcp-refresh" hidden><svg aria-hidden="true"><use href="#reload"/></svg>Refresh</button>
+          <button class="show-list" aria-expanded="false">Show list</button>
+        </div>
+        <div class="catalogue" id="skills">
+          <p class="script-scope overview-only">Turning on a built-in skill allows this version’s scripts to perform their actions without extra resource prompts. Select the skill to inspect its source. Blocks and protected confirmations still apply.</p>
+          <div data-group="Built-in" data-items="builtin-lock builtin-restart builtin-shutdown"></div>
+          <div data-group="Kora" data-items=""></div>
+          <div data-group="User" data-items="code-review meeting source weekly"></div>
+        </div>
+        <div class="catalogue" id="instructions">
+          <div data-group="Built-in" data-items="builtin-secrets"></div>
+          <div data-group="Kora" data-items="writing"></div>
+          <div data-group="User" data-items="csharp review standards"></div>
+        </div>
+        <div class="catalogue" id="agents">
+          <div data-group="Kora" data-items=""></div>
+          <div data-group="User" data-items="writer designer"></div>
+        </div>
+        <div class="catalogue" id="servers">
+          <div data-group="Built-in" data-items="builtin-kora"></div>
+          <div id="mcp-list"></div>
+        </div>
+        <div class="catalogue" id="prompts">
+          <div data-group="Built-in" data-items="builtin-rewrite"></div>
+          <div data-group="Kora" data-items=""></div>
+          <div data-group="User" data-items="summary minutes"></div>
+        </div>
+        <div class="catalogue" id="empty">
+          <div data-group="Kora" data-items=""></div>
+          <div data-group="User" data-items=""></div>
+          <p class="skill">No instructions in this example. <a class="blue" href="#instructions">Show sample instructions</a></p>
+        </div>
+        <footer class="catalogue-foot between">
+          <span class="totals" role="status"></span>
+          <span class="line"><svg><use href="#shield"/></svg>On allows this item, not access to every resource. Protected actions still need confirmation.</span>
+        </footer>
+      </aside>
+      <section class="documents" aria-label="Open documents">
+        <div class="tabbar">
+          <nav class="tabs" aria-label="Document tabs"></nav>
+          <div class="doc-actions">
+            <button class="revert-all" hidden>Revert all</button>
+            <button class="save" aria-describedby="save-scope save-deletions save-error" hidden></button>
+            <details class="focus"><summary class="icon" aria-label="Toggle focus view" title="Toggle focus view"><svg class="expand"><use href="#expand"/></svg><svg class="restore"><use href="#restore"/></svg></summary></details>
+            <details class="tree-switch"><summary class="icon" aria-label="Toggle file browser" title="Toggle file browser"><svg><use href="#folder"/></svg></summary></details>
+          </div>
+        </div>
+        <div class="pending" hidden>
+          <div id="save-scope"></div>
+          <div id="save-deletions" hidden></div>
+          <div id="save-error" role="alert" hidden></div>
+        </div>
+        <div class="stage">
+          <div class="reader">
+            <div class="crumb">
+              <div class="path"></div>
+              <nav class="modes" aria-label="Markdown view">
+                <button>Source</button><button>Preview</button><button>Split</button>
+              </nav>
+              <button class="edit" hidden>Edit</button>
+              <button class="revert" hidden>Revert file</button>
+              <button class="delete" hidden>Delete file</button>
+            </div>
+            <div class="browserbar" hidden><svg><use href="#back"/></svg><svg><use href="#arrow"/></svg><svg><use href="#reload"/></svg><div class="address"><svg><use href="#globe"/></svg>atlas.example/changelog</div><span class="small">Offline preview</span></div>
+            <div class="tool-issue" role="status" hidden></div>
+            <div class="script-scope" hidden>While enabled, this exact version can perform its scripted actions without extra resource prompts. The model, changed code and other scripts get no new access. Blocks, privacy and power confirmations still apply.</div>
+            <div class="paper">
+              <div class="view editor" role="region" aria-label="Source" tabindex="0"></div>
+              <textarea class="draft" spellcheck="false" hidden></textarea>
+              <div class="view rendered" role="region" aria-label="Markdown preview" tabindex="0"></div>
+            </div>
+          </div>
+          <nav class="tree" aria-label="File browser"></nav>
+        </div>
+        <footer class="status">
+          <span class="small state" role="status"></span>
+          <span class="component-name"></span>
+          <span class="optional language"></span>
+        </footer>
+      </section>
+      <section class="weekly-chat" aria-label="Chat example" hidden>
+        <header class="between"><h2>Project notes</h2><a href="#weekly" class="blue">Weekly update</a></header>
+        <div class="weekly-thread">
+          <p class="weekly-request"></p>
+          <div class="weekly-answer" role="status" tabindex="-1"></div>
+        </div>
+        <div class="weekly-compose">
+          <textarea aria-label="Unsent message to Project notes" rows="2" placeholder="Message Kora">Keep it to three bullets.</textarea>
+          <div class="between quiet"><button data-chat-permissions="project"><svg aria-hidden="true"><use href="#shield"/></svg><span>Review all</span> ⌄</button><span>Offline draft · Nothing is sent</span></div>
+        </div>
+      </section>
+    </div>
+    <dialog id="mcp-dialog" aria-labelledby="mcp-title"></dialog>
+    <dialog id="add-item" aria-labelledby="add-title">
+      <h2 id="add-title"></h2>
+      <form novalidate>
+        <label><span id="name-label">Name</span><input name="entry" autocomplete="off" spellcheck="false" aria-describedby="destination add-error" autofocus></label>
+        <label><span id="parent-label">In folder</span><select name="parent" aria-describedby="destination"></select></label>
+        <p id="destination"></p>
+        <p id="add-error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button type="button">Cancel</button>
+          <button class="primary">Start draft</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="leave" aria-labelledby="leave-title">
+      <h2 id="leave-title"></h2>
+      <p></p>
+      <div class="review"></div>
+      <form method="dialog">
+        <button value="cancel" autofocus>Keep editing</button>
+        <button value="discard">Close without saving</button>
+        <button value="save" class="primary">Save all</button>
+      </form>
+    </dialog>
+  </div>
+  <div class="hint"><div class="line hint-links">Examples <a href="#split">Split Markdown</a> · <a href="#format">Highlighted code</a> · <a href="#browser">Browser tab</a> · <a href="#empty">Empty list</a></div>
+    <span>Offline proposal · Switches change examples only. Nothing runs. <a href="workbench.html#permissions">Saved permissions</a> · <a href="composer.html#permissions">Chat permission level</a></span></div>
+</main>
+<template id="release-samples">
+              <div class="view source editor" role="region" aria-label="Markdown source" tabindex="0">
+                <div class="quiet">---</div>
+                <div><span class="tag">name:</span> <i>release-notes</i></div>
+                <div><span class="tag">description:</span> <i>Write a short update from a list of changes.</i></div>
+                <div class="quiet">---</div>
+                <div></div>
+                <div class="current"><b># Release notes</b></div>
+                <div></div>
+                <div>Explain what changed and why it matters to the reader.</div>
+                <div>Start with the <strong>**most useful change**</strong>, not the version number.</div>
+                <div></div>
+                <div><b>## What to include</b></div>
+                <div></div>
+                <div><span class="bullet">-</span> <strong>**New**</strong> — What can people do now?</div>
+                <div><span class="bullet">-</span> <strong>**Improved**</strong> — Which existing task is easier?</div>
+                <div><span class="bullet">-</span> <strong>**Fixed**</strong> — What no longer goes wrong?</div>
+                <div></div>
+                <div>Leave out empty sections. Keep names and dates as supplied.</div>
+                <div></div>
+                <div><b>## Example</b></div>
+                <div></div>
+                <div>Use the entries in <a class="blue" href="#example">[example.json](fixtures/example.json)</a>.</div>
+                <div></div>
+                <div class="codeblock"><span class="quiet">```</span><span class="tag">typescript</span></div>
+                <div class="codeblock"><span class="keyword">const</span> title = <i>"Find notes faster"</i>;</div>
+                <div class="codeblock"><span class="keyword">const</span> section = <span class="fn">format</span>(title, changes);</div>
+                <div class="codeblock"><span class="quiet">```</span></div>
+                <div></div>
+                <div>See the <a class="blue" href="#browser">[published changelog](https://atlas.example/changelog)</a></div>
+                <div>for an example of the finished layout.</div>
+              </div>
+              <div class="view rendered" role="region" aria-label="Rendered Markdown" tabindex="0">
+                <article class="article">
+                  <h1>Release notes</h1>
+                  <p>Explain what changed and why it matters to the reader. Start with the <strong>most useful change</strong>, not the version number.</p>
+                  <h2>What to include</h2>
+                  <ul><li><strong>New</strong> — What can people do now?</li><li><strong>Improved</strong> — Which existing task is easier?</li><li><strong>Fixed</strong> — What no longer goes wrong?</li></ul>
+                  <p>Leave out empty sections. Keep names and dates as supplied.</p>
+                  <h2>Example</h2>
+                  <p>Use the entries in <a href="#example">example.json</a>.</p>
+                  <pre><span class="keyword">const</span> title = <span class="str">"Find notes faster"</span>;
+<span class="keyword">const</span> section = <span class="fn">format</span>(title, changes);</pre>
+                  <p>See the <a href="#browser">published changelog</a> for an example of the finished layout.</p>
+                </article>
+              </div>
+              <div class="view nested-code editor" role="region" aria-label="TypeScript source in scripts, shared" tabindex="0">
+                <div><em>// Shared formatting for headings and lists.</em></div>
+                <div class="current"><span class="keyword">export function</span> <b>heading</b>(text: <span class="type">string</span>) {</div>
+                <div>  <span class="keyword">return</span> <i>`## ${text.trim()}`</i>;</div>
+                <div>}</div>
+                <div></div>
+                <div><span class="keyword">export function</span> <b>bullet</b>(text: <span class="type">string</span>) {</div>
+                <div>  <span class="keyword">return</span> <i>`- ${text.trim()}`</i>;</div>
+                <div>}</div>
+              </div>
+              <div class="view typescript editor" role="region" aria-label="TypeScript source in scripts" tabindex="0">
+                <div><span class="keyword">type</span> <span class="type">Category</span> = <i>"New"</i> | <i>"Improved"</i> | <i>"Fixed"</i>;</div>
+                <div></div>
+                <div><span class="keyword">interface</span> <span class="type">Change</span> {</div>
+                <div>  category: <span class="type">Category</span>;</div>
+                <div>  summary: <span class="type">string</span>;</div>
+                <div>}</div>
+                <div></div>
+                <div><span class="keyword">const</span> order: <span class="type">Category</span>[] = [<i>"New"</i>, <i>"Improved"</i>, <i>"Fixed"</i>];</div>
+                <div></div>
+                <div><em>// Group related changes and skip empty sections.</em></div>
+                <div class="current"><span class="keyword">export function</span> <b>format</b>(title: <span class="type">string</span>, changes: <span class="type">Change</span>[]) {</div>
+                <div>  <span class="keyword">const</span> sections = [<i>`# ${title}`</i>];</div>
+                <div></div>
+                <div>  <span class="keyword">for</span> (<span class="keyword">const</span> category <span class="keyword">of</span> order) {</div>
+                <div>    <span class="keyword">const</span> entries = changes</div>
+                <div>      .<b>filter</b>(change <span class="keyword">=&gt;</span> change.category === category)</div>
+                <div>      .<b>map</b>(change <span class="keyword">=&gt;</span> <i>`- ${change.summary}`</i>);</div>
+                <div></div>
+                <div>    <span class="keyword">if</span> (entries.length === <strong>0</strong>) <span class="keyword">continue</span>;</div>
+                <div>    sections.<b>push</b>(<i>`## ${category}`</i>, entries.<b>join</b>(<i>"\n"</i>));</div>
+                <div>  }</div>
+                <div></div>
+                <div>  <span class="keyword">return</span> sections.<b>join</b>(<i>"\n\n"</i>);</div>
+                <div>}</div>
+              </div>
+              <div class="view data editor" role="region" aria-label="JSON source" tabindex="0">
+                <div>{</div>
+                <div>  <b>"title"</b>: <i>"Find notes faster"</i>,</div>
+                <div>  <b>"version"</b>: <i>"2.4"</i>,</div>
+                <div>  <b>"changes"</b>: [</div>
+                <div>    {</div>
+                <div>      <b>"category"</b>: <i>"New"</i>,</div>
+                <div>      <b>"summary"</b>: <i>"Search across all your notebooks at once."</i></div>
+                <div>    },</div>
+                <div>    {</div>
+                <div>      <b>"category"</b>: <i>"Improved"</i>,</div>
+                <div>      <b>"summary"</b>: <i>"Filter results by date or author."</i></div>
+                <div>    },</div>
+                <div>    {</div>
+                <div>      <b>"category"</b>: <i>"Fixed"</i>,</div>
+                <div>      <b>"summary"</b>: <i>"Renamed notebooks now appear in search."</i></div>
+                <div>    }</div>
+                <div>  ]</div>
+                <div>}</div>
+              </div>
+              <div class="view webpage" role="region" aria-label="Offline browser tab example" tabindex="0">
+                <div class="site">
+                  <header class="between"><div class="wordmark line"><svg viewBox="0 0 24 24"><path d="m2 18 7-14 7 14m-9 0 7-14 7 14"/></svg>Atlas</div><div class="line">Notes &nbsp; <b>Changelog</b> &nbsp; Help</div></header>
+                  <h1>What’s new in Atlas</h1><p>Updates to your notebooks, search and sharing.</p>
+                  <div class="entry"><div><span>Version 2.4</span>12 December 2026</div>
+                    <h2>Find notes faster</h2>
+                    <p>Search across all your notebooks at once. Filter results by date or author to narrow the list.</p>
+                    <div class="hero"><svg viewBox="0 0 560 158" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><circle cx="45" cy="145" r="117"/><circle cx="45" cy="145" r="142"/><circle cx="45" cy="145" r="167"/><circle cx="500" cy="10" r="96"/><circle cx="500" cy="10" r="124"/><circle cx="500" cy="10" r="152"/></svg><b>⌕ &nbsp; Search all notebooks</b></div>
+                    <p>Renamed notebooks now appear in search.</p>
+                  </div>
+                </div>
+              </div>
+</template>
+</body>
+</html>

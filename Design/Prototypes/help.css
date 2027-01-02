@@ -1,0 +1,73 @@
+body:has(#help:target) {
+  .workspace { min-height:0; height:clamp(430px,calc(100dvh - 212px),760px); grid-template-rows:minmax(0,1fr) }
+  .help-view { display:grid; grid-template-columns:clamp(232px,25%,272px) minmax(0,1fr); grid-template-rows:minmax(0,1fr) }
+  .help-prompt { display:inline-flex }
+  a[href="#help"] { background:var(--tint); color:var(--blue) }
+  .toolbar-search:focus-within { outline:2px solid var(--blue); outline-offset:1px }
+}
+.help-contents { display:flex; flex-direction:column; min-height:0; background:var(--sidebar); border-right:1px solid var(--line) }
+.help-contents h2 { padding:20px 20px 10px }
+.shell #browse-help { display:none }
+#help-list { display:block; overflow:auto; scrollbar-width:thin; padding:0 10px 14px; color:var(--body) }
+#help-list :focus-visible { outline-offset:-2px }
+#help-list summary,#help-list a {
+  display:flex; align-items:center; gap:5px; min-height:32px; padding:6px 10px; border-radius:5px
+}
+#help-list summary { padding-left:4px; font-weight:600; color:var(--text) }
+#help-list summary svg { color:var(--muted); width:14px }
+#help-list details:not([open]) svg,#browse-help[aria-expanded=false] svg { transform:rotate(-90deg) }
+#help-list details + details { margin-top:6px }
+#help-list details a { margin:2px 0 2px 18px }
+#help-list :is(a,summary):hover,.help-bar button:hover,#browse-help:hover { background:var(--line) }
+#help-list a[aria-current] { background:var(--tint); box-shadow:inset 3px 0 var(--blue); color:var(--on); font-weight:600 }
+#help-count:not(:empty) { padding:6px 10px; color:var(--muted) }
+#help-results a { display:block; padding-block:9px; margin-bottom:3px }
+#help-results span { display:block; font-size:11px; line-height:16px; font-weight:400; color:var(--muted); margin-top:3px }
+.help-reading { display:flex; flex-direction:column; min-height:0; min-width:0 }
+.help-bar,.help-note { display:flex; align-items:center; gap:10px; padding:8px clamp(20px,3vw,36px); color:var(--muted) }
+.help-bar { min-height:42px; border-bottom:1px solid var(--line) }
+.help-bar .tool { margin-left:auto; flex:none }
+.help-bar .help-back:not([hidden]) { display:flex; align-items:center; gap:4px; color:var(--blue); min-height:28px; padding:3px 6px; margin-left:-6px; border-radius:5px }
+.help-back svg { transform:rotate(90deg) }
+.help-note { font-size:11px; line-height:16px; border-top:1px solid var(--line) }
+.help-scroll { flex:1; min-height:0; overflow:auto; scrollbar-width:thin; overscroll-behavior:contain; outline-offset:-3px }
+.help-scroll article {
+  margin:0 auto; max-width:692px; padding:22px clamp(20px,3vw,36px) 36px;
+  font-size:13px; line-height:21px; color:var(--body)
+}
+.help-scroll :is(h1,h2,strong) { color:var(--text) }
+.help-scroll h2 { margin:22px 0 6px }
+.help-scroll p { margin:8px 0 }
+.help-scroll :is(ul,ol) { margin:6px 0; padding-left:20px }
+.help-scroll li { padding-left:3px; margin:5px 0 }
+.help-scroll li::marker { color:var(--muted) }
+.help-scroll code { font:12px/18px Consolas,monospace; background:var(--sidebar); padding:2px 5px; border:1px solid var(--line); border-radius:4px }
+.help-scroll a,#quick-review a { color:var(--blue); text-decoration:underline; text-underline-offset:3px; text-decoration-thickness:1px }
+.help-scroll a:hover,#quick-review a:hover { text-decoration-thickness:2px }
+.help-scroll :is(h1,h2):focus { color:var(--blue) }
+.help-scroll :is(h1,h2):focus-visible { outline-offset:3px }
+.help-scroll .help-index { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12px; padding:8px 0 14px; border-bottom:1px solid var(--line) }
+#quick-review a { display:inline-flex; align-items:center; min-height:28px }
+#chat-help:not([open]) { display:none }
+#chat-help {
+  width:min(480px,calc(100% - 24px)); max-height:min(84dvh,600px); padding:0; border:1px solid var(--edge);
+  color:var(--text); background:var(--float); border-radius:10px; box-shadow:var(--shadow)
+}
+#chat-help::backdrop { background:#03070d88 }
+#chat-help :is(.help-bar,.help-note) { padding:8px 18px }
+#chat-help article { padding:16px 18px }
+#chat-help h1 { font-size:15px; line-height:21px }
+#chat-help .help-note button { font-size:12px; line-height:18px; padding:6px 10px; color:var(--on); background:var(--tint); border-radius:5px }
+#chat-help .help-note button:hover { outline:1px solid var(--blue) }
+@media(max-width:760px) {
+  body:has(#help:target) .workspace { height:clamp(420px,calc(100dvh - 270px),720px) }
+  body:has(#help:target) .help-view { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) }
+  .help-contents { border:0; border-bottom:1px solid var(--line); max-height:32dvh }
+  .help-contents h2,#browse-help[aria-expanded=false] + #help-list { display:none }
+  .shell #browse-help { display:flex; align-items:center; gap:6px; padding:8px 12px; font-weight:600; text-align:left; overflow:auto }
+  .help-scroll article { padding:16px }
+  .help-bar,.help-note { padding:6px 16px }
+}
+@media(forced-colors:active) {
+  #help-list a[aria-current],.help-scroll :is(h1,h2):focus { text-decoration:underline }
+}

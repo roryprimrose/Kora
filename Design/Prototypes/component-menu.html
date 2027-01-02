@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kora — Component navigation</title>
+<style>
+*{box-sizing:border-box}
+:root{
+  color-scheme:dark;
+  --desk:#090b0f;--canvas:#111419;--sidebar:#14181e;--rail:#0e1116;--float:#1b2029;
+  --line:#282e37;--edge:#383f4b;--field:#596573;--text:#e5e9f0;--body:#ced5df;--muted:#9ba7b8;
+  --blue:#85c6ff;--tint:#1e3449;--on:#cfe9ff;--green:#6ed9b5;--shadow:0 18px 50px #0003
+}
+:root:has(#light:checked){
+  color-scheme:light;
+  --desk:#e7ebf1;--canvas:#fff;--sidebar:#f7f8fa;--rail:#eff2f6;--float:#fff;
+  --line:#e2e6ec;--edge:#cbd2dc;--field:#85909e;--text:#141e2b;--body:#293548;--muted:#566477;
+  --blue:#0763aa;--tint:#e1efff;--on:#144e81;--green:#127257;--shadow:0 16px 50px #22385614
+}
+body{margin:0;color:var(--text);background:var(--desk);font:400 12px/18px "Segoe UI Variable Text","Segoe UI",Inter,sans-serif;letter-spacing:.005em;overflow-wrap:anywhere}
+main{width:min(1110px,calc(100% - 48px));margin:clamp(16px,5vh,58px) auto 32px}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+label{cursor:pointer}
+input,.defs{position:absolute;width:1px;height:1px;clip-path:inset(50%);margin:0}
+a:focus-visible,label:has(:focus-visible){outline:2px solid var(--blue);outline-offset:2px}
+svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+h1,h2,p{margin:0}
+h1{font-size:16px;line-height:22px;letter-spacing:-.015em}
+h2{font-size:13px;line-height:19px}
+b,h1,h2{font-weight:600}
+small{font-size:11px;line-height:16px}
+.line,.between,label,.bar,.rail,.entry,.tab{display:flex;align-items:center;gap:8px}
+.between{justify-content:space-between;flex-wrap:wrap}
+header .line{gap:16px;flex-wrap:wrap}
+.controls label{padding:5px 9px;border-radius:5px;color:var(--body)}
+.controls :has(:checked){background:var(--tint);color:var(--on)}
+.controls label:hover,.options label:hover,.trigger:hover{background:var(--line);color:var(--text)}
+.layouts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0 12px}
+.layouts label{padding:12px 14px;gap:14px;border:1px solid var(--edge);border-radius:8px;color:var(--muted)}
+.layouts label:hover{background:var(--sidebar)}
+.layouts label:has(:checked){border-color:var(--blue);background:var(--sidebar)}
+.layouts label:has(:checked) b,.layouts label:has(:checked) svg{color:var(--blue)}
+.layouts b{display:block;color:var(--text);font-size:13px;line-height:19px;margin-bottom:3px}
+.layouts svg{width:70px;height:50px;stroke-width:1.3}
+.layouts rect{fill:var(--canvas)}
+.layouts .mark{stroke:var(--blue);stroke-width:3}
+.hint,footer{color:var(--muted);margin:12px 0}
+.frame{container:workbench / inline-size;border:1px solid var(--edge);border-radius:10px;box-shadow:var(--shadow);background:var(--canvas);margin:auto}
+main:has(#narrow:checked) .frame{max-width:322px}
+.bar{height:40px;padding-left:14px;border-bottom:1px solid var(--line);background:var(--rail);border-radius:10px 10px 0 0;justify-content:space-between}
+.search{color:var(--muted);border:1px solid var(--field);background:var(--sidebar);border-radius:5px;width:40%;padding:4px 9px}
+.search svg,.trigger svg{width:14px;height:14px}
+.frame:not(:has(#prompts:checked)),.frame:has(.reader[hidden]){
+  .panel-switch{display:none}
+}
+.frame:has(.reader[hidden]) .split{grid-template-columns:1fr}
+.bar .panel-switch{background:var(--tint);border:0;cursor:pointer}
+.workspace{display:flex;min-height:394px}
+.rail{flex-direction:column;gap:5px;flex:0 0 46px;padding:10px 0;background:var(--rail);color:var(--muted);border-right:1px solid var(--line);border-bottom-left-radius:10px}
+.rail svg{width:34px;height:34px;padding:8px;border-radius:7px}
+.rail a{color:inherit;border-radius:7px}
+.rail a:hover{background:var(--line);color:var(--text)}
+.rail .active{background:var(--tint);color:var(--blue)}
+.stage{position:relative;flex:1;min-width:0;container:pane / inline-size}
+.selector{position:absolute;inset:12px 10px auto;z-index:1;color:var(--body)}
+.trigger{width:fit-content;min-height:36px;padding:7px 10px;border-radius:5px;color:var(--text);font-size:16px;line-height:22px;font-weight:600;letter-spacing:-.015em}
+.trigger:has(:checked) svg{transform:rotate(180deg)}
+.options{display:grid;gap:2px;width:min(200px,100%);margin-top:3px;padding:6px;border:1px solid var(--edge);background:var(--float);border-radius:8px;box-shadow:0 10px 32px #0003}
+.selector:not(:has(#open:checked)) .options,.selector h2{display:none}
+.options label,.entry{padding:7px 10px;border-radius:5px;min-height:32px;gap:10px}
+.options svg,.entry svg,.group{color:var(--muted)}
+.options label:has(:checked),.entry.selected{background:var(--tint);color:var(--on);font-weight:500}
+.options label:has(:checked) svg,.selected svg{color:var(--blue)}
+.options label:has(:checked)::after{content:"";width:9px;height:5px;margin-left:auto;border:solid currentColor;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg);flex:none}
+@container pane (min-width:386px){
+  main:has(#double:checked) .options{width:366px;grid-template-columns:150px 1fr;column-gap:6px}
+}
+@container workbench (min-width:740px){
+  main:has(#fixed:checked){
+    .selector{inset:0 auto 0 0;width:200px;padding:20px 10px 12px;background:var(--sidebar);border-right:1px solid var(--line)}
+    .selector h2{display:block;margin:2px 10px 18px;color:var(--text)}
+    .trigger{display:none}
+    .selector .options{display:grid;width:auto;padding:0;margin:0;border:0;box-shadow:none;background:none}
+    .content{margin-left:200px}
+    .current{display:block}
+  }
+}
+@container workbench (max-width:739px){
+  main:has(#fixed:checked) .selector:has(#open:checked){bottom:0}
+  main:has(#fixed:checked) .options{position:absolute;inset:36px auto 0 -10px;align-content:start;border-radius:0;background:var(--sidebar);padding:10px}
+}
+.content{position:relative;min-height:394px;container:content / inline-size}
+.current{display:none;position:absolute;top:19px;left:20px;font-size:16px;line-height:22px;letter-spacing:-.015em}
+/* One selection drives the title, list and document in every layout. */
+[data-type]{display:none}
+.stage:has(#instructions:checked) [data-type="instructions"],
+.stage:has(#skills:checked) [data-type="skills"],
+.stage:has(#agents:checked) [data-type="agents"],
+.stage:has(#servers:checked) [data-type="servers"],
+.stage:has(#prompts:checked) [data-type="prompts"]{display:block}
+.collection{padding:61px 20px 20px}
+.group{font-size:11px;line-height:16px;margin-bottom:6px}
+.count{padding:1px 5px;background:var(--line);border-radius:9px}
+.split{display:grid;grid-template-columns:230px minmax(0,1fr);min-height:394px}
+.list{padding:61px 10px 16px;border-right:1px solid var(--line)}
+.list .group{padding-left:10px}
+.reader{background:var(--sidebar);border-bottom-right-radius:10px}
+.tab{background:var(--canvas);border-top:2px solid var(--blue);border-right:1px solid var(--line);width:fit-content;max-width:100%;padding:9px 14px}
+.tab svg{color:var(--muted)}
+.paper{padding:18px 24px;color:var(--body);font-size:13px;line-height:21px}
+.paper small{color:var(--muted)}
+.paper h2{font-size:16px;line-height:22px;color:var(--text);margin:22px 0 12px}
+.paper p{max-width:55ch;margin:10px 0}
+.paper code{font-size:12px;color:var(--blue)}
+@container content (max-width:515px){
+  .split{grid-template-columns:1fr}
+  .list{border-right:0;border-bottom:1px solid var(--line)}
+  .paper{padding:16px 20px}
+}
+@container workbench (max-width:540px){
+  .rail,.search span{display:none}
+  .bar{padding-left:6px;gap:4px}
+  .search{width:auto;padding:4px;margin-left:auto;border:none;background:none}
+  .reader{border-bottom-left-radius:10px}
+}
+@container workbench (max-width:340px){.bar b span{display:none}}
+@container workbench (max-width:300px){.bar{padding-left:4px;gap:2px}.search{padding:0}}
+@media(max-width:920px){
+  .layouts label{flex-direction:column;align-items:start;gap:6px}
+}
+@media(max-width:610px){
+  main{width:calc(100% - 24px)}
+  .layouts{grid-template-columns:1fr;gap:6px;margin-top:10px}
+  .layouts label{flex-direction:row;align-items:center;padding:8px 10px;gap:12px}
+  .layouts svg{width:56px;height:40px}
+}
+</style>
+<link rel="stylesheet" href="components.css">
+<link rel="stylesheet" href="caption.css">
+<script src="caption.js" defer></script>
+<script>
+  if (location.hash !== '#comparison') location.replace('documents.html' + location.search + (location.hash || '#prompts'));
+</script>
+<script src="components.js" defer></script>
+<svg class="defs" aria-hidden="true">
+  <symbol id="audit-icon" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></symbol>
+  <symbol id="logs-icon" viewBox="0 0 24 24"><path d="M8 5h13M8 12h10M8 19h13"/><path d="M3 5h.1M3 12h.1M3 19h.1" stroke-width="3.2"/></symbol>
+  <symbol id="msg" viewBox="0 0 24 24"><path d="M21 11.5a9 9 0 0 1-12.7 8.2L3 21l1.3-5.1A9 9 0 1 1 21 11.5Z"/><path d="M8 10h8m-8 4h5"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5Z M8 12l3 3 5-6"/></symbol>
+  <symbol id="doc" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H5V3Z M14 3v5h5M9 12h6M9 16h4"/></symbol>
+  <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1.5"/><path d="m17 2 5 5-5 5-5-5z"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="13" y="14" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></symbol>
+  <symbol id="plug" viewBox="0 0 24 24"><path d="M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0Zm7 10v4"/></symbol>
+  <symbol id="terminal" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m7 0h4"/></symbol>
+  <symbol id="library" viewBox="0 0 24 24"><path d="M4 4v16M9 4v16m5-15 5-1 3 15-5 1z"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M2 18V6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 10h20"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="pencil" viewBox="0 0 24 24"><path d="m4 15 12-12 5 5-12 12-6 1ZM13 6l5 5"/></symbol>
+  <symbol id="remove" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></symbol>
+</svg>
+<main>
+  <header class="between">
+    <div class="line"><a href="workbench.html#sources">← Workbench</a><h1>Component navigation</h1></div>
+    <div class="line controls">
+      <label><input type="checkbox" id="narrow"><svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="2"/></svg>Narrow</label>
+      <label><input type="checkbox" id="light"><svg><use href="#sun"/></svg>Light theme</label>
+    </div>
+  </header>
+  <div class="layouts" role="radiogroup" aria-label="Navigation layout">
+    <label>
+      <input type="radio" name="layout" id="single" checked>
+      <svg viewBox="0 0 70 50" aria-hidden="true">
+        <rect x="1" y="1" width="68" height="48" rx="4"/><path d="M25 1v48M7 7h12m12 4h22m-22 6h30m-30 6h24"/>
+        <rect x="5" y="11" width="24" height="34" rx="2"/><path d="M10 16h11m-11 5h8m-8 5h9m-9 5h12m-12 10h14"/><path class="mark" d="M10 36h9"/>
+      </svg>
+      <span><b>A · One column · Chosen</b>Fits the list pane. Covers more rows while open.</span>
+    </label>
+    <label>
+      <input type="radio" name="layout" id="double">
+      <svg viewBox="0 0 70 50" aria-hidden="true">
+        <rect x="1" y="1" width="68" height="48" rx="4"/><path d="M25 1v48M7 7h12m12 4h22m-22 6h30m-30 6h24"/>
+        <rect x="5" y="11" width="45" height="22" rx="2"/><path d="M10 16h11m7 0h8M10 22h9m9 0h12m-12 6h16"/><path class="mark" d="M10 28h9"/>
+      </svg>
+      <span><b>B · Two columns</b>Only three rows. Reaches into the document and folds to one column.</span>
+    </label>
+    <label>
+      <input type="radio" name="layout" id="fixed">
+      <svg viewBox="0 0 70 50" aria-hidden="true">
+        <rect x="1" y="1" width="68" height="48" rx="4"/><path d="M24 1v48M43 1v48M6 7h13M6 16h11m-11 5h8m-8 5h9m-9 5h12m-12 10h14M28 7h9m-9 9h11m-11 5h8M48 11h12m-12 6h16m-16 6h12"/><path class="mark" d="M6 36h9"/>
+      </svg>
+      <span><b>C · Persistent sidebar</b>All six types stay visible. Uses 200 px or opens as a drawer when narrow.</span>
+    </label>
+  </div>
+  <p class="hint">Historical layout comparison. Select the heading to close or reopen the menu. The component lists use one column.</p>
+  <section class="frame" aria-label="Kora example">
+    <div class="bar">
+      <b class="line"><img src="../Branding/Kora.Mark.Primary.svg" width="19" height="19" alt=""><span>Kora</span></b>
+      <div class="search line" aria-label="Search components"><svg><use href="#search"/></svg><span>Search components</span></div>
+      <div class="window-buttons">
+        <button class="panel-switch window-panel" aria-label="Hide document panel and return to Prompts" title="Hide document panel and return to Prompts"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="14" height="12" rx="2"/><path d="M10 2V14"/></svg></button>
+        <a class="window-mode" href="conversations.html#compact"></a>
+      </div>
+    </div>
+    <div class="workspace">
+      <nav class="rail" aria-label="Workspace">
+        <a href="workbench.html#chat" title="Chat" aria-label="Chat"><svg><use href="#msg"/></svg></a>
+        <a href="automations.html#list" title="Automations" aria-label="Automations"><svg><use href="#clock"/></svg></a>
+        <a class="active" href="workbench.html#sources" title="Customizations" aria-label="Customizations" aria-current="page"><svg><use href="#grid"/></svg></a>
+        <a href="workbench.html#permissions" title="Permissions" aria-label="Permissions"><svg><use href="#shield"/></svg></a>
+        <a class="bottom" href="workbench.html#audit" title="Audit" aria-label="Audit"><svg aria-hidden="true"><use href="#audit-icon"/></svg></a>
+        <a href="workbench.html#logs" title="Logs" aria-label="Logs"><svg aria-hidden="true"><use href="#logs-icon"/></svg></a>
+        <a href="workbench.html#settings" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2" stroke-width="3"/></svg></a>
+        <a href="workbench.html#help" title="Help" aria-label="Help"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.25Q12 12.5 12 14m0 3v.1"/></svg></a>
+      </nav>
+      <div class="stage">
+        <div class="selector">
+          <h2>Customizations</h2>
+          <label class="trigger">
+            <input id="open" type="checkbox" checked aria-controls="types">
+            <span data-type="instructions">Instructions</span><span data-type="skills">Skills</span>
+            <span data-type="agents">Agents</span><span data-type="servers">MCP servers</span>
+            <span data-type="prompts">Prompts</span>
+            <svg><use href="#down"/></svg>
+          </label>
+          <div class="options" id="types" role="radiogroup" aria-label="Component type">
+            <label><input type="radio" name="type" id="instructions"><svg><use href="#doc"/></svg>Instructions</label>
+            <label><input type="radio" name="type" id="skills"><svg><use href="#grid"/></svg>Skills</label>
+            <label><input type="radio" name="type" id="agents"><svg><use href="#person"/></svg>Agents</label>
+            <label><input type="radio" name="type" id="servers"><svg><use href="#plug"/></svg>MCP servers</label>
+            <label><input type="radio" name="type" id="prompts" checked><svg><use href="#terminal"/></svg>Prompts</label>
+            <a class="entry" href="workbench.html#sources"><svg><use href="#library"/></svg>Knowledge sources</a>
+          </div>
+        </div>
+        <div class="content">
+          <h2 class="current">
+            <span data-type="instructions">Instructions</span><span data-type="skills">Skills</span>
+            <span data-type="agents">Agents</span><span data-type="servers">MCP servers</span>
+            <span data-type="prompts">Prompts</span>
+          </h2>
+          <div data-type="prompts">
+            <div class="split">
+              <div class="list">
+                <div data-group="Built-in" data-items="builtin-rewrite"></div>
+                <div data-group="Kora" data-items=""></div>
+                <div data-group="User" data-items="summary minutes"></div>
+              </div>
+              <div class="reader">
+                <div class="tab"><svg><use href="#doc"/></svg>summary.prompt.md</div>
+                <div class="paper">
+                  <small>Summarise a report &nbsp; / &nbsp; summary.prompt.md</small>
+                  <h2>Report summary</h2>
+                  <p>Read <code>{{report}}</code> and write a short summary for the project team.</p>
+                  <p>Start with the main finding. List the decisions, who owns each action and any open questions.</p>
+                  <p>Include a page reference for each figure.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="collection" data-type="instructions">
+            <div data-group="Built-in" data-items="builtin-secrets"></div>
+            <div data-group="Kora" data-items="writing"></div>
+            <div data-group="User" data-items="csharp review standards"></div>
+          </div>
+          <div class="collection" data-type="skills">
+            <div data-group="Built-in" data-items="builtin-lock builtin-restart builtin-shutdown"></div>
+            <div data-group="Kora" data-items=""></div>
+            <div data-group="User" data-items="code-review meeting source weekly"></div>
+          </div>
+          <div class="collection" data-type="agents">
+            <div data-group="Kora" data-items=""></div>
+            <div data-group="User" data-items="writer designer"></div>
+          </div>
+          <div class="collection" data-type="servers">
+            <div data-group="Built-in" data-items="builtin-kora"></div>
+            <div data-group="User" data-items="engineering"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <footer class="between"><span>Sample content · 100% text size</span><a href="conversations.html#compact">Compact Chat</a><a href="documents.html#prompts">Prompts →</a></footer>
+</main>
+<script>
+  document.querySelector('.panel-switch').addEventListener('click', () => {
+    document.querySelector('.reader').hidden = true;
+    document.getElementById('open').checked = false;
+    document.querySelector('[data-item="summary"]').focus();
+  });
+</script>
+</html>

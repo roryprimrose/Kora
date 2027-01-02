@@ -1427,8 +1427,9 @@ another item, the retained conversation entry keeps its own Open details
 action.
 
 The default hands-free behavior is **Offer**. After speaking the concise
-summary, Kora asks once, for example: "I have a detailed result with a table
-and code. Would you like me to open it?" Ask when:
+summary, Kora asks once: "Would you like to see the details?" A spoken
+confirmation opens the same [session artifact](UI_Workspace_And_Windows.md#detailed-answers-and-session-files)
+as the named link under that answer. Ask when:
 
 - the request was accepted from activated voice and there has been no
   pointer/keyboard interaction with that request, response, or selected
@@ -1464,7 +1465,11 @@ or make generic "yes" eligible while another question is foreground. If an
 offer cannot become the unique voice target, do not ask a yes/no question;
 state only that details are available when output policy permits, retain the
 native link, and allow an exact command such as "open details for Deployment
-notes". Multiple eligible items require explicit session/item disambiguation.
+notes". Distinct sessions or competing offers require explicit disambiguation.
+For several artifacts in one answer, bind its offer to the first Markdown
+artifact, otherwise its first artifact, in original answer order. Open that
+item using the [session's file browser preference](UI_Workspace_And_Windows.md#document-panel-and-file-browser-visibility).
+Explicit named links keep their own targets.
 A stale, deleted, revoked, replaced, inaccessible, or expired target fails
 closed and explains that it cannot be opened.
 

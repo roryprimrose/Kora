@@ -29,6 +29,12 @@ Use **Workbench > Automations**, voice or session text to list, create, edit, pa
 - Start from the originating chat's selection or, for direct creation, the confirmed new-chat default. Save the [service, account binding, model, effort and context](../src/Kora.Core/Providers/ProviderProfileTuple.cs), not credentials or a reference to changing defaults. This selection is independent of [picker favourites](Model_Providers_Memory_And_Knowledge.md#pinned-models).
 - Edits affect future runs, not already-created sessions. Revalidate the saved revision before claiming work. Pause or delete prevents new starts, not cancellation or deletion of existing work. Resume schedules future occurrences without backfilling the pause. Skipping consumes just the addressed occurrence.
 
+**Manual editor design target:** [Add and Edit](UI_Workspace_And_Windows.md#automations)
+place review in the editor itself. Explicit Save confirms the displayed
+definition without a second page. For an elapsed delay, show the projected
+run if saved now and anchor the delay to Save, not opening the editor.
+This does not remove review for voice or chat proposals.
+
 ### Due and missed occurrences
 
 Only the owning running Kora instance evaluates due times. No wake, unlock or separate service is implied. Reconcile on startup and resume as well as while running. For each automation consider the latest unclaimed due occurrence in the missed group, record earlier ones as skipped and never drain a backlog.

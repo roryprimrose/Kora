@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kora · Working with a conversation</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--desk:#090b0f;--bar:#0e1116;--page:#111419;--side:#14181e;--raised:#1b2029;--line:#282e37;--edge:#485464;--ink:#e5e9f0;--text:#ced5df;--sub:#9ba7b8;--blue:#85c6ff;--on:#08243b;--tint:#1e3449;--bubble:#1c2c3e;--warning:#f1c282;--error:#ff9ca6;--green:#6ed9b5;--dim:#02050a99}
+:root:has(.theme[open]){color-scheme:light;--desk:#e7ebf1;--bar:#eff2f6;--page:white;--side:#f7f8fa;--raised:white;--line:#e2e6ec;--edge:#94a2b2;--ink:#141e2b;--text:#293548;--sub:#566477;--blue:#0763aa;--on:white;--tint:#e1efff;--bubble:#eaf3ff;--warning:#8c5005;--error:#ac2136;--green:#127257;--dim:#15283d55}
+body{margin:0;background:var(--desk);font:12px/18px "Segoe UI Variable Text","Segoe UI",sans-serif;color:var(--text);overflow-wrap:anywhere}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+summary{cursor:pointer}
+:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+h1,h2,h3,p,ul{margin:0}
+h1,h2,h3,b,strong{font-weight:600;color:var(--ink)}
+h1{font-size:16px;line-height:22px}
+h2{font-size:13px;line-height:19px}
+h3{font-size:12px;line-height:18px}
+small,.sub,.scope,time{color:var(--sub);font-size:11px;line-height:16px}
+.amber{color:var(--warning)}.green{color:var(--green)}.red{color:var(--error)}
+.line,.between,.buttons,nav,.caption,.bubble-row,.row,.block,.composer footer,.identity,.theme summary{display:flex;align-items:center;gap:8px}
+.between,.caption,.row,.composer footer{justify-content:space-between}
+.between,.line,.buttons,nav,.row,.composer footer{flex-wrap:wrap}
+.buttons{justify-content:flex-end}
+.buttons>*{color:var(--text);padding:5px 11px;border-radius:5px;min-height:28px;text-align:center}
+.buttons a:hover,nav a:hover,.theme summary:hover{background:var(--line);text-decoration:none}
+.buttons .primary{background:var(--blue);color:var(--on);font-weight:600}
+.buttons .danger{color:var(--bar);background:var(--error);font-weight:600}
+.buttons .primary:hover{background:var(--blue);outline:1px solid var(--ink)}
+.study{width:min(1100px,calc(100% - 40px));margin:24px auto}
+.theme summary{color:var(--sub);padding:4px 7px;border-radius:5px}
+.theme:not([open]) .dark,.theme[open] .light{display:none}
+nav{margin:12px 0 16px;gap:3px}
+nav a{padding:5px 10px;color:var(--sub);border-radius:5px}
+.window{border:1px solid var(--edge);background:var(--page);border-radius:10px;overflow:hidden;position:relative;box-shadow:0 16px 44px #0002}
+.caption{height:40px;background:var(--bar);border-bottom:1px solid var(--line);padding-left:14px}
+.identity img{width:17px;height:19px}
+svg{width:16px;height:16px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:middle}
+.defs{position:absolute;width:0;height:0;overflow:hidden}
+.window{max-width:740px;margin:auto}
+.conversation{display:flex;flex-direction:column;min-height:500px}
+.conversation header{border-bottom:1px solid var(--line);padding:12px 18px}
+.conversation header a{color:var(--sub)}
+.messages{display:flex;flex-direction:column;flex:1;gap:18px;padding:21px;font-size:13px;line-height:21px}
+.thread{display:flex;flex-direction:column;gap:18px}
+.blocked-only{display:none}
+.window:has(.blocked-state:target){
+ .thread{max-height:clamp(265px,calc(100dvh - 360px),490px);overflow-y:auto;scrollbar-width:thin;padding-right:6px}
+ .blocked-only{display:revert}
+ .permission-hold{font-size:12px;line-height:18px;max-width:42ch}
+ .permission-hold summary{text-align:right;padding:5px 0}
+}
+.window:has(#compact-blocked:target){max-width:470px;margin:auto}
+.bubble-row{flex-direction:column;align-items:end;gap:4px;align-self:end;max-width:87%}
+.bubble-row p{background:var(--bubble);border-radius:12px 12px 4px 12px;padding:10px 14px}
+.bubble-row time{margin-right:3px}
+.messages p+small{display:block;margin-top:6px}
+.message-actions{font-size:11px;gap:14px;margin-top:5px}
+.message-actions a{color:var(--sub)}
+.message-actions a:hover{color:var(--blue)}
+.chip{padding:3px 8px;border-radius:5px;background:var(--tint);font-size:11px}
+.composer{border:1px solid var(--edge);background:var(--side);padding:12px;border-radius:10px;margin-top:auto}
+.composer footer{margin-top:18px;font-size:12px;color:var(--sub)}
+.composer .prompt-choices a{display:flex;align-items:center;gap:4px;padding:4px;min-width:0}
+@container prompt (width < 410px){.composer footer{margin-top:10px}}
+.composer .send-split{margin-left:auto}
+.composer .send-split summary{display:flex}
+.composer a{color:var(--text)}
+.window section[id]:not(:target),.window:has(#privacy:target,#compatibility:target) .conversation{display:none}
+.window :target{scroll-margin-top:180px}
+.window:has(.compact-state:target){max-width:470px}
+.composer section,.thread section{font-size:12px;line-height:18px;padding:10px 0}
+.composer section{border-bottom:1px solid var(--edge);margin-bottom:10px}
+.composer section a{color:var(--blue)}
+.composer section .buttons{margin-top:8px}
+.composer section .buttons .primary{color:var(--on)}
+.composer:has(section:target) .send-split,.composer:has(#ask:target) .follow-up{display:none}
+body:has(#history:target,#review-context:target) .context-prompt{display:block}
+body:has(#history:target,#review-context:target,#review-file:target) .follow-up,.context-prompt{display:none}
+.sources small{display:block;margin-top:8px}
+#compatibility header{padding:10px 16px;border-bottom:1px solid var(--line)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+.session-menu{margin:0;inset:auto;top:calc(anchor(bottom) + 5px);right:clamp(8px,anchor(right),100vw - 210px);position-try-fallbacks:flip-block}
+.message-actions button{padding:0;color:var(--sub)}
+.thread section{border-top:1px solid var(--line)}
+.content{padding:22px 24px;display:grid;gap:14px;align-content:start;flex:1}
+.content>p,.body p{line-height:19px}
+.content>p:first-child{color:var(--sub)}
+.list{display:grid}
+.row{padding:12px 0;border-bottom:1px solid var(--line);gap:8px 12px}
+.row:first-child{border-top:1px solid var(--line)}
+.row>div:first-child{flex:1;min-width:135px}
+.row small{display:block;margin-top:3px}
+.row a{white-space:normal}
+#catalogue .content{grid-template-columns:minmax(0,1fr)}
+#catalogue .row[hidden]{display:none}
+#catalogue details:not([open]) summary .sub{display:block}
+#catalogue details[open] summary .sub{display:none}
+#catalogue .order{margin-top:12px}
+#catalogue .order label{display:flex;align-items:center;gap:6px;padding:5px;border-radius:4px;cursor:pointer}
+#catalogue .order label:has(:checked){color:var(--blue);background:var(--tint)}
+#catalogue .order input{margin:0;accent-color:var(--blue)}
+.field,.file{padding:9px 11px;border:1px solid var(--edge);border-radius:5px;background:var(--side);white-space:pre-wrap;overflow-wrap:anywhere}
+.file{border:0;font:12px/20px Consolas,monospace;padding:14px}
+.field{margin-top:5px}
+.field.multiline{min-height:72px}
+.field .sub{float:right}
+.tabs{display:flex;gap:16px;border-bottom:1px solid var(--line)}
+.tabs>*{color:var(--sub);padding:0 2px 7px}
+.tabs .current{border-bottom:2px solid var(--blue);color:var(--ink)}
+.tip{background:var(--side);padding:10px 12px;border-left:2px solid var(--blue);border-radius:3px}
+.tip.caution{border-color:var(--warning)}
+.tip.error{border-color:var(--error)}
+.quote{padding:0 0 0 12px;border-left:2px solid var(--edge);font-size:13px;line-height:21px;margin:5px 0 0}
+.block{align-items:flex-start;padding:10px 8px;cursor:pointer;border-radius:5px}
+.block:hover{background:var(--line)}
+.block input{accent-color:var(--blue);margin:2px 3px 0 0;width:14px;height:14px;flex:none}
+.block small{display:block;margin-bottom:3px}
+#history{counter-reset:picked}
+#history .block:has(:checked){counter-increment:picked;background:var(--tint)}
+#history .selected::before{content:counter(picked) " selected"}
+#history .combination-hint{display:none}
+#history:has(input:not(:checked)):is(
+ :has(.block:first-child :checked):has(.block:last-child :checked),
+ :has(.block:nth-child(2) :checked):has(.block:not(:nth-child(2)) :checked)
+){
+ .combination-hint{display:block}
+ .review-hint{display:none}
+}
+.choice{display:block;cursor:pointer;border-radius:5px;padding:9px 12px}
+.choice:has(:checked){background:var(--tint)}
+.choice input{float:left;margin:3px 10px 14px 0;accent-color:var(--blue)}
+.choice b{display:block;margin-bottom:2px}
+.review{padding:0;border:1px solid var(--edge);border-radius:10px;background:var(--raised);color:var(--text);box-shadow:0 16px 45px #0004;width:min(calc(100% - 24px),480px);max-height:calc(100dvh - 24px)}
+.review::backdrop{background:var(--dim)}
+.review section:target{display:flex;flex-direction:column;max-height:calc(100dvh - 28px)}
+.review .content{overflow:auto;overscroll-behavior:contain}
+.review footer,#compatibility footer{border-top:1px solid var(--line);background:var(--side);padding:12px 18px}
+.review .body{padding:20px;display:grid;gap:12px;overflow:auto}
+.review h2{font-size:15px}
+#context .body{gap:8px}
+#context .chat-options{margin:0 -8px}
+.window:has(#privacy:target,#compatibility:target){max-width:570px}
+#privacy .content{min-height:350px;align-content:center;justify-items:center;text-align:center;max-width:385px;margin:auto}
+#privacy .content svg{width:28px;height:28px;color:var(--blue)}
+.note{text-align:center;margin-top:16px;color:var(--sub);font-size:12px}
+body:has(#remove:target,#ask:target,#catalogue:target) .files,
+body:has(#memories:target,#account:target,#memory-review:target,#memory-save:target,#forget:target) .memory,
+body:has(#context:target,#instructions:target) .context,
+body:has(#history:target) .one-message,
+body:has(#reply:target,#used:target,#export:target) .answer,body:has(#route:target) .destination,
+body:has(#notices:target,.blocked-state:target,#delete:target) .work,body:has(#privacy:target) .privacy,body:has(#compatibility:target) .compat{background:var(--tint);color:var(--blue)}
+@media(max-width:780px){
+ .study{width:calc(100% - 20px);margin:12px auto}
+ .messages,.content{padding:14px}
+ nav a{padding:4px 7px}
+}
+@media(max-width:360px){.caption .identity b{display:none}}
+</style>
+<link rel="stylesheet" href="caption.css">
+<script src="caption.js" defer></script>
+<link rel="stylesheet" href="send.css">
+<link rel="stylesheet" href="chat-permissions.css">
+<script src="chat-permissions.js" defer></script>
+<link rel="stylesheet" href="context-menu.css">
+<script src="context-menu.js" defer></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const menu = document.getElementById('answer-actions');
+  const trigger = document.querySelector('[popovertarget="answer-actions"]');
+  const answer = document.querySelector('.thread .sample-answer');
+  answer.tabIndex = 0;
+  const items = () => [...menu.querySelectorAll('a')].map(link => ({ label: link.textContent, run: () => link.click() }));
+  contextMenu.bind(answer, 'Answer actions', items);
+  contextMenu.bind(trigger, 'Answer actions', items);
+  const copy = document.querySelector('#catalogue .row[data-state=active]');
+  const more = contextMenu.button('File actions for Agenda.md');
+  copy.append(more);
+  copy.tabIndex = 0;
+  contextMenu.bind(copy, 'Agenda.md', () => [
+    { label: 'Ask about this file…', run: () => copy.querySelector('a').click() },
+    null, { label: 'Remove copy…', danger: true, run: () => { location.hash = 'remove'; } }
+  ], more);
+});
+</script>
+<link rel="stylesheet" href="session-menu.css">
+<link rel="stylesheet" href="segments.css">
+<body>
+<svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="more" viewBox="0 0 24 24"><path d="M4 12h.1m7.9 0h.1m7.9 0h.1" stroke-width="3.2"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+  <symbol id="ok" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10" stroke-width="2"/></symbol>
+  <symbol id="clip" viewBox="0 0 24 24"><path d="m8 12 7-7a4 4 0 0 1 6 6L11 21A6 6 0 0 1 3 12l10-10m4 6-8 8a1.5 1.5 0 0 1-2-2l7-7"/></symbol>
+  <symbol id="send" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q6 5 12 5t10 7q-4 7-10 7T2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6"/></symbol>
+  <symbol id="monitor" viewBox="0 0 24 24"><rect x="2" y="3.5" width="20" height="13.5" rx="2"/><path d="M12 17v4m-4 0h8"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></symbol>
+</svg>
+<main class="study">
+  <header class="between">
+    <div class="line"><h2>01B &nbsp; Working with a conversation</h2><a href="workbench.html#chat">Workbench</a><a href="conversations.html#chat">Back to Chat</a><a href="composer.html#compose">Prompt controls</a></div>
+    <details class="theme"><summary><span class="light">Light theme</span><span class="dark">Dark theme</span></summary></details>
+  </header>
+  <nav aria-label="Example workflows">
+    <a href="workbench.html?tab=attachments#chat">Attachments</a><a class="files" href="#ask">Ask about a file</a><a href="#catalogue">Find files</a><a class="memory" href="#memories">Memories</a>
+    <a class="context" href="#context">Customize this chat</a><a class="one-message" href="#history">Add context</a><a class="answer" href="#reply">Answer actions</a>
+    <a href="composer.html#models">Switch model</a><a class="destination" href="#route">Destination</a><a class="work" href="#notices">Work and notices</a>
+    <a class="privacy" href="#privacy">Private recovery</a><a class="compat" href="#compatibility">Other compact window</a>
+  </nav>
+  <div class="window" id="chat">
+    <span id="blocked" class="target blocked-state" hidden></span>
+    <span id="compact-blocked" class="target blocked-state compact-state" hidden></span>
+    <div class="caption">
+      <div class="identity"><img src="../Branding/Kora.Mark.Primary.svg" alt=""><b>Kora</b></div>
+      <div class="window-buttons" data-compact-target="conversations.html#compact" data-expand-target="conversations.html#chat">
+        <a class="window-mode" href="conversations.html#compact"></a>
+      </div>
+    </div>
+      <section class="conversation" aria-label="Current conversation">
+        <header class="between"><h2>Design workshop</h2><div class="line"><a class="blocked-only" href="#notices">Work and notices</a><button popovertarget="session-actions" aria-label="More session actions"><svg><use href="#more"/></svg></button></div></header>
+        <div class="session-menu" popover id="session-actions">
+          <a href="#context">Customize this chat…</a><a href="#notices">Work and notices</a>
+        </div>
+        <div class="messages">
+          <div class="thread">
+            <div class="bubble-row"><p>How should we choose between two ideas?</p><time datetime="10:18">10:18 am</time></div>
+            <div>
+              <p class="sample-answer">Test the idea that answers your biggest question. If both do, choose the one you can test sooner.</p>
+              <small>Answered by the on-device model; check important facts.</small>
+              <div class="line message-actions"><button popovertarget="answer-actions"><svg><use href="#more"/></svg> Answer actions</button></div>
+              <div class="session-menu" popover id="answer-actions"><a href="#reply">Reply</a><a href="#used">What Kora used</a><a href="#export">Export…</a></div>
+              <section id="used">
+                <div class="between"><h2>What Kora used for this answer</h2><a href="#chat">Close</a></div>
+                <div class="quote">How should we choose between two ideas?</div>
+                <p>Design workshop · On-device model · No earlier messages, added instructions or memories.</p>
+                <small>Recorded for this answer. Later changes to your settings aren’t shown.</small>
+              </section>
+            </div>
+            <section id="notices">
+              <div class="between"><h2>Work and notices</h2><a href="#chat">Close</a></div>
+              <div class="list">
+                <div class="row"><div><b>Reply may not have played</b><small>Choose Read to see the complete answer.</small></div><span class="line"><a href="#chat">Read</a> · Listen · Mark reviewed</span></div>
+                <div class="row"><div><b>Workshop reminder</b><small>Notification · Today at 10:21 am</small></div><span class="line">Dismiss · Snooze 15 minutes</span></div>
+                <div class="row"><div><b>Preparing the workshop plan</b><small>Working · 2 messages waiting</small></div><a href="conversations.html#queue">View queue</a></div>
+              </div>
+              <a href="#blocked">Example: a queued message needs permission →</a>
+              <div class="list"><div class="row"><a class="red" href="#delete">Stop work and delete this conversation…</a></div><div class="row"><a href="conversations.html#stop">Stop all work across conversations…</a></div></div>
+            </section>
+            <div class="blocked-only queued-turn">
+              <div class="queued-text">List materials from Agenda.md.</div>
+              <small>Queued · 1 of 2 · <span class="amber">Needs permission</span></small>
+              <details class="permission-hold">
+                <summary class="amber">Review access to Agenda.md</summary>
+                <p>Allow Kora to read Agenda.md once on this device for this message? Both messages keep their place until you decide.</p>
+                <small>Offline example. No file is read and no permission is granted.</small>
+              </details>
+            </div>
+            <div class="blocked-only queued-turn">
+              <div class="queued-text">Suggest a tie-breaker.</div>
+              <small>Queued · 2 of 2 · Waiting for the first message</small>
+            </div>
+          </div>
+          <div class="composer">
+            <section id="reply">
+              <div class="between"><b>Reply to the 10:18 am answer</b><a href="#chat">Cancel reply</a></div>
+              <div class="quote">Test the idea that answers your biggest question. If both do, choose the one you can test sooner.</div>
+              <small>Only this answer and your follow-up go to the on-device model. No other messages, files or tools are included.</small>
+              <div class="buttons"><a href="#review-reply" class="primary">Review reply</a></div>
+            </section>
+            <section id="ask">
+              <div class="between"><b>Agenda.md · Saved copy</b><a href="#chat">Cancel</a></div>
+              <p>What can we shorten to finish in 30 minutes?</p>
+              <small>Review the question and text before using them once on this device.</small>
+              <div class="buttons"><a href="#remove">Remove saved copy…</a><a class="primary" href="#review-file">Review question</a></div>
+            </section>
+            <section id="history">
+              <div class="between"><b>Add context for this message</b><a href="#chat">Cancel</a></div>
+              <div>
+                <label class="block"><input type="checkbox"><span><small>Earlier answer</small>Test the idea that answers your biggest question. If both do, choose the one you can test sooner.</span></label>
+                <label class="block"><input type="checkbox"><span><small>Instruction · My writing preferences</small>Use short sentences. Start with the decision and give one concrete example.</span></label>
+                <label class="block"><input type="checkbox"><span><small>Chat memory</small>Use time boxes of five minutes.</span></label>
+              </div>
+              <div class="between"><small>On this device · No tools</small><span class="selected sub" role="status"></span></div>
+              <p class="sub review-hint">Select one item or all three, then review the message before sending.</p>
+              <p class="combination-hint amber">To combine sources, include an earlier message, an instruction and a chat memory. Otherwise choose just one.</p>
+              <div class="buttons"><button class="primary" disabled>Review message</button></div>
+            </section>
+            <p class="follow-up">Adapt this for an online meeting.</p>
+            <p class="context-prompt">Turn this into a **five-minute** closing exercise.</p>
+            <footer class="prompt-bar">
+              <div class="prompt-add"><button class="prompt-icon" popovertarget="add" title="Add context, tools and commands" aria-label="Add context, tools and commands"><svg><use href="#plus"/></svg></button><button class="prompt-icon" popovertarget="files" aria-label="Attach a file"><svg><use href="#clip"/></svg></button></div>
+              <div class="prompt-choices"><button data-chat-permissions="workshop"><span>Review all</span> ⌄</button><a href="composer.html#ollama-models"><svg><use href="#monitor"/></svg><span class="model">On-device model</span> ⌄</a></div>
+              <div class="prompt-actions">
+                <a class="prompt-icon" href="composer.html#preview" aria-label="Preview Markdown example"><svg><use href="#eye"/></svg></a>
+                <span class="prompt-icon" title="Hold to talk"><svg><use href="#mic"/></svg></span>
+                <div class="send-split">
+                <div class="send-main" aria-label="Send message" title="Send message"><svg><use href="#send"/></svg></div>
+                <details><summary aria-label="Send options" title="Send options"></summary>
+                  <div class="send-menu">
+                    <div class="send-choice steer">Steer with message<small>Guide the answer already in progress.</small></div>
+                    <div class="send-choice enqueue">Queue message<small>Wait for the current answer and earlier messages.</small></div>
+                    <div class="send-choice">Stop and send<small>Stop this answer and send your message next.</small></div>
+                  </div>
+                </details>
+                </div>
+              </div>
+            </footer>
+            <div class="session-menu" id="add" popover><a href="#history">Add context…</a><a href="composer.html#add">Tools and commands example</a></div>
+            <div class="session-menu" id="files" popover><a href="composer.html#attachments">Attach a file example</a><a href="#ask">Ask about Agenda.md…</a><a href="#catalogue">Find attachments…</a></div>
+          </div>
+        </div>
+      </section>
+      <dialog class="review">
+        <section id="review-file">
+          <div class="content">
+            <h1>Use Agenda.md for one answer?</h1>
+            <p>Only the question and text below go to the on-device model in Design workshop. This won’t send the file online.</p>
+            <div><h3>Question</h3><div class="field">What can we shorten to finish in 30 minutes?</div></div>
+            <div><h3>Text from the saved copy</h3><div class="file">Workshop agenda
+Choose a question — 5 min
+Sketch individually — 10 min
+Compare ideas — 15 min
+Vote — 10 min
+Assign the test — 5 min</div></div>
+          </div>
+          <footer class="buttons"><a href="#ask">Cancel</a><span class="primary">Use once on this device</span></footer>
+        </section>
+        <section id="catalogue">
+          <div class="content">
+            <div class="between">
+              <h1>Saved attachments across conversations</h1>
+              <div class="segments" role="radiogroup" aria-label="Session state">
+                <label><input type="radio" name="session-state" value="" checked><svg aria-hidden="true"><use href="#ok"/></svg>All</label>
+                <label><input type="radio" name="session-state" value="active"><svg aria-hidden="true"><use href="#ok"/></svg>Active</label>
+                <label><input type="radio" name="session-state" value="done"><svg aria-hidden="true"><use href="#ok"/></svg>Done</label>
+              </div>
+            </div>
+            <div class="field">agenda <span class="sub">×</span></div>
+            <details>
+              <summary>More filters and sorting <span class="sub">Order on this page: Source order</span></summary>
+              <div class="row">Media type <b>Any ⌄</b></div><div class="row">Saved copy <b>Any ⌄</b></div>
+              <div class="order" role="radiogroup" aria-labelledby="order-label">
+                <h3 id="order-label">Order on this page</h3>
+                <label><input type="radio" name="page-order" value="source" checked>Source order</label>
+                <label><input type="radio" name="page-order" value="smallest">Smallest first</label>
+                <label><input type="radio" name="page-order" value="largest">Largest first</label>
+              </div>
+            </details>
+            <div class="between"><span class="sub" role="status"></span><span class="sub">Search</span></div>
+            <div class="list">
+              <div class="row" data-state="active"><div><b>Agenda.md</b><small>Design workshop · Active · <data value="2048">2 KB</data></small></div><a href="#ask">Ask about this file…</a></div>
+              <div class="row" data-state="done"><div><b>Agenda.txt</b><small>April workshop · Done · <data value="1024">1 KB</data></small></div><span class="green">Saved copy</span></div>
+            </div>
+          </div>
+          <footer class="buttons"><a href="#chat">Done</a></footer>
+          <script>
+            (() => {
+              const catalogue = document.getElementById('catalogue');
+              const list = catalogue.querySelector('.list');
+              const rows = [...list.children];
+              const bytes = row => Number(row.querySelector('data').value);
+              function update() {
+                const state = catalogue.querySelector('[name=session-state]:checked').value;
+                const order = catalogue.querySelector('[name=page-order]:checked');
+                const direction = order.value === 'smallest' ? 1 : -1;
+                const sorted = order.value === 'source' ? rows : rows.toSorted((a, b) => direction * (bytes(a) - bytes(b)));
+                list.replaceChildren(...sorted);
+                for (const row of rows) row.hidden = !!state && row.dataset.state !== state;
+                const count = rows.filter(row => !row.hidden).length;
+                catalogue.querySelector('[role=status]').textContent = `${count} ${count === 1 ? 'match' : 'matches'} · Removed files excluded`;
+                catalogue.querySelector('summary .sub').textContent = `Order on this page: ${order.labels[0].textContent}`;
+              }
+              catalogue.onchange = update;
+              if (location.hash === '#catalogue' && new URLSearchParams(location.search).get('order') === 'smallest') {
+                catalogue.querySelector('details').open = true;
+                const smallest = catalogue.querySelector('[value=smallest]');
+                smallest.checked = true;
+                window.addEventListener('load', () => requestAnimationFrame(() => smallest.focus()));
+              }
+              update();
+            })();
+          </script>
+        </section>
+        <section id="memories">
+          <div class="content">
+            <h2>Memories</h2>
+            <div class="tabs"><b class="current">This conversation</b><a href="#account">This Windows account</a></div>
+            <p>These memories stay with Design workshop. Saving them doesn’t include them in an answer.</p>
+            <div class="row"><div><b>Use time boxes of five minutes.</b><small>Response preference · On</small></div><a href="#forget" class="red">Forget…</a></div>
+            <div class="between"><span class="sub">Turn off memory</span><a href="#memory-review">Copy to this Windows account…</a></div>
+          </div>
+          <footer class="buttons"><a href="#context">Back</a><a href="#chat">Done</a></footer>
+        </section>
+        <section id="account">
+          <div class="content">
+            <h2>Memories</h2>
+            <div class="tabs"><a href="#memories">This conversation</a><b class="current">This Windows account</b></div>
+            <p>Available to other conversations on this PC. Deleting a conversation doesn’t remove these memories.</p>
+            <div class="row"><div><b>Prefer short examples.</b><small>Response preference · On</small></div></div>
+            <span class="sub">Adding and editing memories aren’t shown in this study.</span>
+          </div>
+          <footer class="buttons"><a href="#context">Back</a><a href="#chat">Done</a></footer>
+        </section>
+        <section id="memory-review">
+          <div class="content">
+            <h1>Keep this preference for other conversations?</h1>
+            <div class="quote">Use time boxes of five minutes.</div>
+            <div class="list"><div class="row">From <b>Design workshop</b></div><div class="row">Category <b>Response preference</b></div><div class="row">Copy to <b>This Windows account on this PC</b></div></div>
+            <p>The copy stays even if you delete the conversation. It isn’t automatically sent to a model.</p>
+            <div class="tip">Accepting this review doesn’t save the copy yet.</div>
+          </div>
+          <footer class="buttons"><a href="#memories">Cancel</a><a class="primary" href="#memory-save">Accept copy</a></footer>
+        </section>
+        <section id="memory-save">
+          <div class="content">
+            <h1>Copy accepted, not yet saved</h1>
+            <div class="quote">Use time boxes of five minutes.</div>
+            <p>Save this response preference to your Windows account on this PC. It will be available outside Design workshop.</p>
+          </div>
+          <footer class="buttons"><a href="#memory-review">Review details</a><a href="#memories">Cancel copy</a><span class="primary">Save and turn on copy</span></footer>
+        </section>
+        <section id="review-context">
+          <div class="content">
+            <h1>Review this message</h1>
+            <p>Only the selected text and message below go to the on-device model in Design workshop. No tools or other messages are included. Your chat settings won’t change.</p>
+            <div class="sources"></div>
+            <div><h3>Message</h3><div class="field">Turn this into a **five-minute** closing exercise.</div></div>
+          </div>
+          <footer class="buttons"><a href="#history">Back</a><span class="primary">Use once on this device</span></footer>
+        </section>
+        <section id="instructions">
+          <div class="content">
+            <h1>My writing preferences</h1>
+            <span class="sub">Kora · Enabled instruction · Complete text</span>
+            <div class="file">Use short sentences. Start with the decision and give one concrete example.</div>
+            <p>Apply this guidance to future ordinary on-device requests in <b>Design workshop</b> while the instruction remains current and enabled. It doesn’t grant permission to take actions.</p>
+            <a href="documents.html#writing">Open My writing preferences →</a>
+          </div>
+          <footer class="buttons"><a href="#context">Cancel</a><span class="primary">Apply to this conversation</span></footer>
+        </section>
+        <section id="review-reply">
+          <div class="content">
+            <div class="line"><h1>Use one earlier answer</h1></div>
+            <p>Only this answer and your follow-up go to the on-device model. No other messages, files or tools are included.</p>
+            <div><h3>Earlier answer · Design workshop</h3><div class="quote">Test the idea that answers your biggest question. If both do, choose the one you can test sooner.</div></div>
+            <div><h3>Follow-up</h3><div class="field">Adapt this for an online meeting.</div></div>
+          </div>
+          <footer class="buttons"><a href="#reply">Back</a><span class="primary">Use this answer once</span></footer>
+        </section>
+        <section id="export">
+          <div class="content">
+            <h1>Save a new file</h1>
+            <div><h3>Design workshop · Answer to the 10:18 am message</h3><div class="quote">Test the idea that answers your biggest question. If both do, choose the one you can test sooner.</div></div>
+            <div><h3>Destination</h3><div class="field">D:\Notes\Choosing an idea.md</div><small>Markdown · UTF-8 without a byte order mark</small></div>
+            <div class="tip caution">The exported file stays on disk even if you delete this conversation. Anyone with access to the file can read it.</div>
+          </div>
+          <footer class="buttons"><a href="#chat">Cancel</a><span class="primary">Save new file</span></footer>
+        </section>
+        <section id="route">
+          <div class="content">
+            <h1>Where should this request go?</h1>
+            <div class="quote">Adapt this for an online meeting.</div>
+            <div>
+              <label class="choice"><input type="radio" name="destination" checked><b>Design workshop</b>Current conversation · Ready</label>
+              <label class="choice"><input type="radio" name="destination"><b>Team agreements</b>Working · Request will queue</label>
+              <label class="choice"><input type="radio" name="destination"><b>New conversation</b>Start without an earlier conversation.</label>
+            </div>
+            <p>Choosing a destination doesn’t stop work or include earlier messages.</p>
+          </div>
+          <footer class="buttons"><a href="#chat">Cancel</a><span class="primary">Use selected conversation</span></footer>
+        </section>
+      <section id="context">
+        <div class="body">
+          <h2 id="saved-title">Customize this chat</h2>
+          <div class="chat-options">
+            <a href="#instructions"><span>Instructions<small>My writing preferences · Active for on-device answers</small></span></a>
+            <a href="#memories"><span>Memories<small>1 saved · Review or forget it</small></span></a>
+          </div>
+        </div>
+        <footer class="buttons"><a href="#chat">Done</a></footer>
+      </section>
+      <section id="remove"><div class="body">
+        <h2 id="remove-heading">Remove the saved copy of Agenda.md?</h2>
+        <p>Kora will remove its copy from Design workshop. The original file on your device won’t change.</p>
+      </div><footer class="buttons"><a href="#ask">Cancel</a><span class="danger">Remove copy</span></footer></section>
+      <section id="forget"><div class="body">
+        <h2 id="forget-heading">Forget this memory?</h2>
+        <div class="quote">Use time boxes of five minutes.</div>
+        <p>This removes the memory from Design workshop. A separate copy on your Windows account won’t change.</p>
+      </div><footer class="buttons"><a href="#memories">Cancel</a><span class="danger">Forget memory</span></footer></section>
+      <section id="delete"><div class="body">
+        <h2 id="delete-heading">Stop work and delete Design workshop?</h2>
+        <p>Stop the current answer, cancel both queued messages and delete this conversation. You can’t undo the deletion.</p>
+        <div><h3>Queued</h3>1. List materials for each person.<br>2. Suggest a tie-breaker.</div>
+        <div><h3>Unsent</h3>Adapt this for an online meeting.</div>
+        <p>Messages, conversation memories and saved attachment copies will be removed. Original files, exports, account memories, audit records and diagnostics stay separate.</p>
+        <p>Other conversations keep running.</p>
+      </div><footer class="buttons"><a href="#notices">Cancel</a><span class="danger">Confirm stop and delete</span></footer></section>
+    </dialog>
+    <section id="privacy">
+      <div class="content"><svg><use href="#lock"/></svg><h1>Reopen your conversation</h1>
+        <p>Private content was cleared when the desktop locked. Choose a conversation to open it again. Text that hadn’t been saved may be missing.</p>
+        <div class="buttons"><a class="primary" href="conversations.html#sessions">Show conversations</a></div>
+      </div>
+    </section>
+    <section id="compatibility" class="compact-state">
+      <header class="between"><h2>Design workshop</h2><a href="conversations.html#sessions">Sessions</a></header>
+      <div class="content">
+        <h1>Conversation history</h1>
+        <p>Choose Load conversation to read earlier messages. Questions and approvals appear separately.</p>
+        <div class="between"><a href="conversations.html#chat">Load conversation</a><a href="#notices">Check work</a></div>
+        <div class="tip caution"><b>Literal dictation isn’t available</b><p>Windows capture doesn’t support literal transcription here. Type your message below instead.</p></div>
+        <div><h3>Message to Design workshop</h3><div class="field multiline">Adapt this for an online meeting.</div></div>
+      </div>
+      <footer class="buttons"><span class="primary">Submit</span></footer>
+    </section>
+  </div>
+  <p class="note">Offline examples · Final actions are illustrations. Nothing is sent, saved or deleted.</p>
+</main>
+<script>
+  const review = document.querySelector('.review');
+  const context = document.getElementById('history');
+  const reviewMessage = context.querySelector('button');
+  const selected = () => [...context.querySelectorAll('input:checked + span')];
+  function syncSelection() {
+    reviewMessage.disabled = ![1, 3].includes(selected().length);
+  }
+  context.onchange = syncSelection;
+  reviewMessage.onclick = () => location.hash = 'review-context';
+  function back(event) {
+    event.preventDefault();
+    location.hash = review.querySelector('section:target footer a').hash;
+  }
+  review.oncancel = back;
+  review.onkeydown = event => {
+    if (event.key === 'Escape') back(event);
+  };
+  function showExample() {
+    document.querySelector('.session-menu:popover-open')?.hidePopover();
+    const step = review.querySelector('section:target');
+    if (!step) {
+      if (review.open) review.close();
+      if (location.hash === '#privacy' || location.hash === '#chat') {
+        for (const item of context.querySelectorAll('input')) item.checked = false;
+        syncSelection();
+      }
+      return;
+    }
+    if (step.id === 'review-context') {
+      if (reviewMessage.disabled) {
+        location.replace('#history');
+        return;
+      }
+      step.querySelector('.sources').replaceChildren(...selected().map(item => item.cloneNode(true)));
+    }
+    const title = step.querySelector('h1,h2');
+    review.setAttribute('aria-label', title.textContent);
+    if (!review.open) review.showModal();
+    title.tabIndex = -1;
+    title.focus();
+  }
+  if (new URLSearchParams(location.search).get('theme') === 'light') document.querySelector('.theme').open = true;
+  syncSelection();
+  window.addEventListener('hashchange', showExample);
+  window.addEventListener('pageshow', showExample);
+</script>
+</body>
+</html>

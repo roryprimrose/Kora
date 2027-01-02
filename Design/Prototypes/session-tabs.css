@@ -1,0 +1,121 @@
+.chat .document-head { min-width:0; flex:none }
+.chat .chat-document .doc-strip { flex:0 1 auto; align-items:stretch; flex-wrap:nowrap; overscroll-behavior-inline:contain }
+.chat .document-head .file-toggle { margin-left:auto }
+.chat .document-head .add-tab { flex:none; margin:3px 4px; color:var(--muted) }
+.chat .document-head .add-tab:hover { color:var(--text); background:var(--line) }
+.chat .document-head :focus-visible { outline-offset:-2px }
+body:has(.compact-chat:target) .chat .file-tab,
+.chat .showing-session :is(.file-toggle,.artifact-body),
+.chat .showing-session > footer:not(.session-footer),
+.chat .showing-attachments > footer:not(.session-footer),
+.chat .chat-document:not(.showing-session,.showing-attachments) > .session-footer,
+.chat .chat-document:not(.showing-attachments) .open-preview { display:none }
+.chat .session-footer { justify-content:flex-end; gap:16px; flex-wrap:wrap }
+.chat .open-preview { margin-right:auto }
+.chat .release-document button.file-choice { padding:6px; text-align:left; background:var(--tint) }
+body:has(.compact-chat:target) .showing-attachments {
+  .artifact-body { display:flex; flex-direction:column; min-height:0 }
+  .session-files { max-height:42%; flex:none; border:0; border-bottom:1px solid var(--line); padding:8px }
+  .session-files,.artifact-body article { overflow:auto; scrollbar-width:thin }
+  .session-files h3,.session-files details + details { margin:0 }
+  .session-files .file-choice { display:flex; padding-block:4px }
+  .artifact-body article { padding:12px }
+  .comparison table { table-layout:fixed }
+}
+.session-tab { display:flex; flex:none; align-items:center; color:var(--muted); border-right:1px solid var(--line); border-top:2px solid transparent }
+.session-tab:hover { color:var(--text); background:var(--sidebar) }
+.session-tab:has([aria-pressed=true],[aria-current=true]) { background:var(--canvas); color:var(--text); border-top-color:var(--blue) }
+.session-tab :is(a,button) { display:flex; align-items:center; gap:6px; min-height:32px; white-space:nowrap }
+.session-tab svg { width:14px; height:14px }
+.session-tab > :first-child { padding:6px 4px 6px 10px }
+.file-entry { display:flex; align-items:center; min-width:0 }
+.file-entry .file-choice,#session-list .session-target { flex:1; min-width:0 }
+.chat .convo:has(.session-target) { padding:1px 4px 1px 9px; gap:4px }
+.chat .convo:hover:not(.active) { background:var(--line) }
+#session-list .session-target { padding:5px 0 }
+.chat button.context-trigger { font-size:15px; color:var(--muted); border-radius:4px }
+.chat .user > .context-trigger { float:right; margin-left:4px }
+.chat :is(.user,.reply):focus { outline:2px solid var(--blue); outline-offset:-2px }
+body:has(.compact-chat:target) .shell .message-list .reveal-origin { display:block }
+.session-footer { color:var(--muted) }
+.chat .session-footer button,.chat button.message-audit,.session-page li button,.session-page .linked-records > button {
+  min-height:28px; color:var(--blue); font-size:12px
+}
+.chat :is(.session-footer,.session-page li) button:hover,.chat .message-audit:hover { text-decoration:underline }
+.chat .message-audit { display:inline-flex; align-items:center }
+#chat-actions .submenu { margin-left:auto; transform:rotate(-90deg) }
+#tab-picker,#quick-review,#attach-menu {
+  position:fixed; inset:auto; margin:0; top:calc(anchor(bottom) + 4px);
+  left:clamp(8px,anchor(left),100vw - 210px); position-try-fallbacks:flip-block;
+  max-height:calc(100dvh - 16px); overflow:auto
+}
+#attach-menu { top:auto; bottom:calc(anchor(top) + 4px) }
+#tab-picker button { min-height:32px }
+#quick-review,.session-page.chat-permissions { --link:var(--blue); --secondary:var(--muted) }
+#quick-review {
+  top:auto; bottom:calc(anchor(top) + 4px); left:clamp(8px,anchor(left),100vw - 330px);
+  padding:12px; width:min(320px,calc(100vw - 16px)); background:var(--float); color:var(--text);
+  border:1px solid var(--edge); border-radius:8px; box-shadow:var(--shadow); font:inherit
+}
+#quick-review button { border-top:1px solid var(--edge); width:100%; margin-top:6px; padding:8px 0 0; text-align:left }
+.chat .session-page { padding:14px 16px; min-height:0; overflow:auto; scrollbar-width:thin; flex:1 }
+.chat .session-page h2 { margin:0 0 12px; font-size:14px }
+.chat .session-page.chat-permissions section { padding:0; overflow:visible }
+.chat .session-page.chat-permissions h3 { margin:12px 0 4px }
+.chat .session-page.chat-permissions button { color:var(--blue); padding:5px 8px }
+.session-page .temporary-rules { margin:8px 0 14px }
+.record-tools:not([hidden]) { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px }
+.record-search {
+  display:flex; align-items:center; flex:1 1 180px; min-width:0; gap:6px; min-height:32px;
+  border:1px solid var(--field); border-radius:6px; padding-left:8px; background:var(--sidebar); color:var(--muted)
+}
+.record-search:focus-within,.record-tools:has(:popover-open) .record-search { border-color:var(--blue) }
+.record-search:has(input:focus-visible) { outline:2px solid var(--blue); outline-offset:1px }
+.record-search input { flex:1; min-width:0; color:var(--text); font:inherit; background:none; outline:none; border:0 }
+.record-search input::placeholder { color:var(--muted) }
+.record-search input::-webkit-search-cancel-button { display:none }
+.record-search input:placeholder-shown + button { display:none }
+.record-search svg { width:14px; height:14px }
+.record-search button:last-child { display:flex; align-items:center; gap:4px; padding:0 8px; height:26px; border-left:1px solid var(--edge) }
+.record-search button:hover,.record-search button:has(.badge:not([hidden])),.record-tools:has(:popover-open) .record-search button:last-child { color:var(--blue) }
+.record-search .badge { color:var(--on); background:var(--tint); padding:0 5px; border-radius:10px; font-size:11px }
+.record-tools > button { display:flex; align-items:center; gap:5px; padding:5px 8px; color:var(--on); background:var(--tint); border-radius:5px }
+.record-tools > button:hover { outline:1px solid var(--blue) }
+.tab-filters.filter-sheet:popover-open {
+  display:block; position:fixed; inset:auto; margin:0; width:min(400px,calc(100% - 24px));
+  top:min(calc(anchor(bottom) + 6px),max(8px,100dvh - 260px)); bottom:8px;
+  right:clamp(12px,anchor(right),max(12px,100% - 412px)); height:auto; max-height:max-content;
+  color:var(--text); background:var(--float); padding:12px
+}
+.session-page .tab-filters h2 { margin:0 auto 0 0; font-size:13px }
+.session-page .tab-filters h3 { font-size:12px; margin:12px 0 6px }
+.session-page .tab-filters .meta { margin:5px 0 }
+.tab-filters .custom-dates label { display:grid; grid-template-columns:44px minmax(0,1fr); align-items:center; margin-top:6px }
+.tab-filters .custom-dates p { color:var(--amber); margin:4px 0 }
+.tab-filters .custom-dates input[aria-invalid=true] { border-color:var(--error) }
+.session-page .applied-filters:not([hidden]) { display:flex; gap:6px; flex-wrap:wrap; margin:8px 0 }
+.session-page .applied-filters button { color:var(--blue); min-height:28px }
+.session-page .applied-filters button:not(:last-child) {
+  display:flex; align-items:center; gap:4px; padding:4px 8px; border-radius:6px;
+  color:var(--on); background:var(--tint); font-size:11px; text-align:left
+}
+.applied-filters svg { width:13px; height:13px }
+.applied-filters button:hover { text-decoration:underline }
+.session-page ul { list-style:none; padding:0; margin:12px 0 }
+.session-page li { display:grid; grid-template-columns:100px 1fr; align-items:baseline; gap:8px; padding:10px 0; border-top:1px solid var(--line) }
+.session-page li .meta { display:block; font-variant-numeric:tabular-nums }
+.session-page li button { text-align:left }
+.chat .showing-session { container:session / inline-size }
+@container session (width < 360px) {
+  .chat .session-page { padding:12px }
+  .session-page li { grid-template-columns:1fr; gap:4px }
+  .record-search { flex-basis:100% }
+}
+body:has(.compact-chat:target) .chat { position:relative }
+body:has(.compact-chat:target) .chat .open-panel {
+  position:absolute; inset:0; z-index:3; border:none; background:var(--canvas); overflow:hidden
+}
+body:has(.compact-chat:target) .open-panel::before { display:none }
+@media(max-width:940px) {
+  body:not(:has(.compact-chat:target)) .chat .showing-session { height:clamp(430px,calc(100dvh - 240px),700px) }
+}

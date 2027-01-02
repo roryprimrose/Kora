@@ -1,0 +1,23 @@
+/* Keep the hit area in the layout. Only the glyph gets a hover background. */
+:is(.tabs .file-tab, .session-tab, .doc-tab) > button:last-child {
+  display:grid; place-items:center; flex:none; align-self:center;
+  width:28px; height:28px; min-height:0; padding:0;
+  color:inherit; border:0; border-radius:0; background:none;
+}
+:is(.tabs .file-tab, .session-tab, .doc-tab) > button:last-child svg {
+  width:18px; height:18px; padding:2px; border-radius:4px; stroke-width:2.2;
+}
+:is(.tabs .file-tab, .session-tab, .doc-tab) > button:last-child:hover svg {
+  background:color-mix(in srgb,currentColor 14%,transparent);
+}
+:is(.tabs .file-tab, .session-tab, .doc-tab) > button:last-child:focus-visible {
+  outline:2px solid var(--blue); outline-offset:-3px;
+}
+:is(.tabs .file-tab, .session-tab):not(:has([aria-current=true],[aria-pressed=true],:focus-visible)) > button:last-child {
+  opacity:0; pointer-events:none;
+}
+@media (hover:hover) and (pointer:fine) {
+  :is(.tabs .file-tab, .session-tab):hover > button:last-child {
+    opacity:1; pointer-events:auto;
+  }
+}

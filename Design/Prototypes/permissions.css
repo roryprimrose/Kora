@@ -1,0 +1,116 @@
+body:has(.permission-state:target) .permission-link { color:var(--blue); background:var(--tint) }
+body:has(.permission-state:target) .permissions { display:block }
+body:not(:has(.permission-state:target)) #permission-search,.permissions [hidden] { display:none }
+#permission-search { min-width:0; flex:1; background:none; color:var(--text); font:inherit; border:0; outline:none }
+#permission-search::placeholder { color:var(--muted) }
+.permission-list > p { color:var(--muted); margin:6px 0 16px }
+.permission-list > p:first-of-type { color:var(--text); margin-bottom:0 }
+.permissions a,.shell .permissions button { color:var(--blue) }
+.permissions a:hover,.permissions button:not(.action):hover { text-decoration:underline }
+.shell .permissions button { min-height:28px }
+.shell .permissions button.action { padding:5px 10px; color:var(--on); background:var(--tint) }
+.shell .permissions button.action:enabled:hover { outline:1px solid var(--blue) }
+.permissions button:disabled { opacity:.6; cursor:not-allowed }
+.permissions select,.permissions input:not([type=checkbox],[type=radio]) {
+  color:var(--text); background:var(--sidebar); border:1px solid var(--field); border-radius:5px;
+  font:inherit; min-height:30px; padding:4px 8px; min-width:0
+}
+.permissions .line { flex-wrap:wrap }
+.permission-group { margin-top:10px }
+.shell .permission-group button { display:grid; place-items:center; width:30px; border-radius:5px }
+.permission-group button:hover { background:var(--tint) }
+.permission-item { position:relative; border-bottom:1px solid var(--line) }
+.permission-item .permission summary,.shell .permissions .permission-script { padding-right:40px }
+.shell .permission-item .edit-rule { position:absolute; top:9px; right:3px; width:30px; display:grid; place-items:center; border-radius:5px }
+.shell .permission-item .edit-rule:hover { background:var(--line) }
+.permission summary,.shell .permission-script { display:grid; grid-template-columns:14px minmax(0,1fr) auto; align-items:center; gap:10px; padding:6px 8px; border-radius:5px }
+.shell .permissions .permission-script { color:var(--text); width:100%; text-align:left; overflow-wrap:anywhere }
+.shell .permissions .permission-script:hover { text-decoration:none }
+.permission summary svg,.permission-script svg { width:14px; color:var(--muted) }
+.permission:not([open]) summary svg { transform:rotate(-90deg) }
+.permission summary:hover,.shell .permission-script:hover { background:var(--line) }
+.permission[open] summary,#permission-feedback,.shell .permissions .permission-script[aria-current] { background:var(--tint); color:var(--on) }
+.permission-item .meta { display:block; margin:0 }
+.permission summary .command-preview { white-space:pre-wrap; overflow-wrap:anywhere }
+.decision { min-width:54px; text-align:right; font-weight:500 }
+.permission-detail { padding:8px 8px 10px 32px; color:var(--body) }
+#script-fields p { white-space:pre-line }
+.permission-detail .remove-rule svg { margin-right:5px }
+.permission-detail label { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:8px 0 }
+.permissions .permission-detail input { flex:1 1 240px; max-width:440px; border-color:var(--blue) }
+.permissions .permission-detail input[data-match=yes] { border-color:var(--green) }
+.permissions .permission-detail input[data-match=no] { border-color:var(--error) }
+.permissions .permission-detail input:focus,#argument-list input:focus { outline:none; box-shadow:none; border-width:2px; padding:3px 7px }
+#argument-list input:focus:not([aria-invalid=true]) { border-color:var(--blue) }
+#permission-feedback { padding:4px 10px; border-radius:5px }
+.permissions dialog { color:var(--text); width:min(480px,calc(100% - 24px)); padding:0; max-height:calc(100dvh - 24px) }
+.permissions dialog::backdrop { background:#03070d88 }
+.permissions dialog[open] { display:flex; flex-direction:column }
+.permissions .modal-body { overflow:auto }
+.permissions .modal-footer { gap:16px }
+.permissions .modal p { margin:8px 0 }
+.permissions dialog label { display:flex; align-items:center; gap:8px; margin:12px 0 4px }
+.permissions dialog label.stack { flex-direction:column; align-items:stretch }
+.rule-choice { display:grid; grid-template-columns:56px minmax(0,248px); align-items:center; gap:8px; margin-top:12px }
+@media(max-width:340px) {
+  .rule-choice { grid-template-columns:minmax(0,1fr); gap:4px }
+}
+#file-fields [role=tablist] { display:flex; gap:4px; margin:12px 0; border-bottom:1px solid var(--edge) }
+#file-fields [role=tab] { padding:5px 16px; border-bottom:2px solid transparent; color:var(--muted); border-radius:5px 5px 0 0 }
+#file-fields [aria-selected=true] { color:var(--on); background:var(--tint); border-color:var(--blue); font-weight:600 }
+.path-entry { display:flex; gap:10px; align-items:center }
+.path-entry input { flex:1 }
+#program-filter[hidden] { display:none }
+#picker-options input[type=radio] { flex:none; min-height:0; margin:0; accent-color:var(--blue) }
+#picker-options label { padding:6px; margin:4px 0; cursor:pointer; border-radius:5px }
+#picker-options label:has(:checked) { background:var(--tint); color:var(--on) }
+#argument-list > div { display:flex; align-items:center; gap:8px; margin-block:6px }
+#argument-list input { flex:1 }
+.permissions dialog input[aria-invalid=true] { border-color:var(--error) }
+#rule-outcome,#scope-sizes { display:grid; grid-template-columns:minmax(0,1fr) }
+#rule-outcome > div,#scope-sizes > div { grid-area:1/1 }
+#scope-sizes { visibility:hidden; pointer-events:none; user-select:none }
+.scope-summary:not(:empty) { padding:10px; margin-top:12px; background:var(--tint); color:var(--on); border-radius:5px }
+.scope-summary,#remove-permission p,.permission-detail p { white-space:pre-wrap }
+.scope-error { color:var(--error) }
+#website-help,#path-help { color:var(--muted) }
+#website-examples summary { color:var(--blue); display:inline-flex; align-items:center; gap:5px; min-height:28px }
+#website-examples:not([open]) svg { transform:rotate(-90deg) }
+#website-examples dl { display:grid; grid-template-columns:auto 1fr; gap:6px 14px; margin:6px 0 14px }
+#website-examples dt { font-weight:600 }
+#website-examples dd { color:var(--body); margin:0 }
+#script-panel-toggle:not([hidden]) { display:grid; place-items:center; color:var(--blue); background:var(--tint) }
+body:has(#permission-document:not([hidden])) .study { width:min(1580px,calc(100% - 32px)) }
+body:has(#permission-document:not([hidden])) .workspace {
+  min-height:0; height:clamp(520px,calc(100dvh - 200px),820px); grid-template-rows:minmax(0,1fr)
+}
+body:has(.permission-state:target) .permissions:has(#permission-document:not([hidden])) {
+  display:grid; grid-template-columns:minmax(360px,38fr) minmax(0,62fr); grid-template-rows:minmax(0,1fr)
+}
+.permissions:has(#permission-document:not([hidden])) .permission-list { overflow:auto; padding:18px; scrollbar-width:thin }
+#permission-document:not([hidden]) { display:flex; flex-direction:column; min-width:0; border-left:1px solid var(--edge) }
+#permission-document::before { display:none }
+#permission-document .doc-tab { --tab-edge:var(--blue); --tab-fill:var(--canvas); --selected-ink:var(--text); max-width:100%; flex-wrap:nowrap }
+#permission-document .doc-tab b { overflow:hidden; text-overflow:ellipsis }
+#permission-document .tool,#permission-document .edit-script { width:28px; flex:none }
+#permission-document .script-metadata { padding:8px 16px; border-bottom:1px solid var(--line); overflow:auto; max-height:40% }
+#permission-document .script-metadata p { color:var(--muted); white-space:pre-line }
+#permission-document .artifact-body { min-height:0; grid-template-rows:minmax(0,1fr) }
+#permission-document article { overflow:auto; min-height:0; padding:12px 16px; outline-offset:-2px }
+#permission-document pre { margin:0; user-select:text; tab-size:4 }
+#permission-document code { font:inherit }
+#permission-document footer { flex:none }
+@media(max-width:800px) {
+  body:has(#permission-document:not([hidden])) .study { width:calc(100% - 16px) }
+  body:has(.permission-state:target) .permissions:has(#permission-document:not([hidden])) { grid-template-columns:minmax(0,1fr) }
+  body:has(#permission-document:not([hidden])) :is(.permission-list,.toolbar-search,.compact-search) { display:none }
+  body:has(#permission-document:not([hidden])) .title { margin-bottom:0 }
+  #permission-document:not([hidden]) { border-left:0 }
+}
+@media(max-width:480px) {
+  #website-examples dl { grid-template-columns:1fr; gap:2px }
+  #website-examples dd { margin-bottom:5px }
+  .permission summary,.shell .permission-script { padding-left:0; gap:5px }
+  .permission-detail { padding-left:19px }
+  .permission-detail input { flex-basis:100% }
+}

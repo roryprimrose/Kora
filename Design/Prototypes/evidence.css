@@ -1,0 +1,89 @@
+.activity-prompt { display:flex; align-items:center; gap:8px; flex:1; min-width:0 }
+#activity-search { flex:1; min-width:0; font:inherit; color:var(--text); background:none; border:0; outline:none }
+#activity-search::placeholder, .filters input::placeholder { color:var(--muted) }
+#activity-search::-webkit-search-cancel-button { display:none }
+.activity-prompt:has(:placeholder-shown) :is(.search-scope,button) { display:none }
+.toolbar-search:has(#activity-search:focus-visible) { outline:2px solid var(--blue); outline-offset:1px }
+.filters>summary {
+  display:flex; align-items:center; justify-content:center; gap:5px; min-width:28px; min-height:26px;
+  padding:0 4px 0 9px; box-shadow:-1px 0 var(--edge); color:var(--body)
+}
+.filters[open]>summary, .filters>summary:hover, .filters>summary:has(.badge:not([hidden])) { color:var(--blue) }
+.filters .badge { font-size:11px; line-height:17px; border-radius:10px; background:var(--tint); color:var(--on); padding:0 5px }
+.filter-sheet {
+  position:absolute; left:min(100% - 48px, 50% + 50cqw - 416px); top:calc(100% + 7px); z-index:4;
+  width:400px; max-height:min(555px, 72dvh); overflow:auto; scrollbar-width:thin; overscroll-behavior:contain;
+  padding:12px 16px 16px; background:var(--float); color:var(--text); border:1px solid var(--edge);
+  border-radius:8px; box-shadow:0 10px 32px #0003
+}
+.filters h3 { font-size:12px; font-weight:600; margin:12px 0 6px }
+.filters .between { gap:4px 8px }
+.filters #activity-count { margin:0 auto 0 0 }
+.filters #close-filters { color:var(--muted) }
+.filters .segments { width:100% }
+.filters .meta { margin-top:6px }
+#activity-scope:not(:has([value=Application]:checked)) + #application-help { display:none }
+.filters .criteria, .activity .chips, #activity-chips { display:flex; align-items:center; flex-wrap:wrap; gap:6px }
+.criteria label, #session-options button, #activity-chips button {
+  position:relative; display:inline-flex; align-items:center; justify-content:center; gap:4px;
+  min-height:28px; padding:4px 9px; border:1px solid var(--edge); border-radius:6px; cursor:pointer; color:var(--body)
+}
+.filters .criteria input { position:absolute; inset:0; width:100%; height:100%; opacity:0; margin:0; cursor:pointer }
+.criteria label { padding-inline:18px }
+.criteria label>svg { display:none; color:var(--blue) }
+.criteria label:has(:focus-visible) { outline:2px solid var(--blue); outline-offset:1px }
+.criteria label:hover, #session-options button:hover { background:var(--line) }
+.criteria label:has(:checked), #session-options button[aria-pressed=true] {
+  background:var(--tint); color:var(--on); border-color:var(--blue)
+}
+.criteria label:has(:checked) { padding-inline:9px }
+.criteria :checked + svg { display:block }
+.filters input:not([type=radio]) {
+  padding:5px 8px; min-width:0; font:inherit; color:inherit; background:var(--canvas); border:1px solid var(--field); border-radius:5px
+}
+#session-filter { margin-top:10px; width:100% }
+#session-options { display:grid; grid-template-columns:auto 1fr; align-items:center; gap:4px 8px; margin-top:6px }
+#session-options b { font-size:11px; font-weight:500; color:var(--muted) }
+#session-options button { grid-column:2; justify-content:start; border-color:transparent }
+#session-options button[aria-pressed=true]::before { content:"✓"; color:var(--blue) }
+#custom-period label { display:grid; grid-template-columns:48px 1fr; align-items:center; margin-top:8px }
+#period-help { color:var(--amber); margin-top:4px }
+.filters button, .activity button { min-height:28px; color:var(--blue) }
+.filters button:hover, .activity button:hover { text-decoration:underline }
+.record-kind { display:inline-flex; align-items:center; gap:5px; color:var(--body) }
+.record-kind svg { color:var(--muted) }
+.record-kind:is([data-kind=Information],[data-kind=Requested]) svg { color:var(--blue) }
+.record-kind:is([data-kind=Warning],[data-kind=Denied],[data-kind=Unconfirmed]) svg { color:var(--amber) }
+.record-kind:is([data-kind=Error],[data-kind=Failed],[data-kind=Critical]) svg { color:var(--error) }
+.record-kind[data-kind=Critical] { font-weight:600 }
+.record-kind[data-kind=Critical] svg { stroke-width:2.5 }
+.record-kind[data-kind=Succeeded] svg { color:var(--green) }
+.activity .between { margin-bottom:12px }
+.activity .meta { margin-top:4px }
+.activity .chips:has(button:not([hidden])) { margin-bottom:16px }
+#activity-chips button { background:var(--tint); color:var(--on); border-color:transparent; font-size:11px }
+#activity-chips svg { width:13px; height:13px }
+#activity-chips button>svg { margin-left:4px }
+#activity-query { display:none }
+#activity-records { margin:0; padding:0; list-style:none }
+#activity-records li {
+  display:grid; grid-template-columns:112px 1fr; align-items:baseline; gap:12px; min-height:44px;
+  border-top:1px solid var(--line); padding:10px 0
+}
+#activity-records time { color:var(--muted); font-variant-numeric:tabular-nums }
+#activity-records .meta { display:block; margin-top:1px }
+#activity-records li.record-actions,.session-page li.record-actions { position:relative; padding-right:30px }
+.record-actions .context-trigger { position:absolute; right:0; top:6px; border-radius:4px }
+.record-actions:focus-visible { outline:2px solid var(--blue); outline-offset:-2px }
+@media(max-width:760px) {
+  .shell:not(:has(.compact-search[open])) #activity-query { display:inline }
+  .filter-sheet { left:auto; right:0; width:min(400px,100%); max-height:min(494px,65dvh); padding:12px }
+  .shell:has(.filters[open]) .workspace { min-height:min(512px,65dvh + 18px) }
+  #activity-records li { grid-template-columns:100px 1fr; gap:8px }
+}
+@media(max-width:375px) {
+  .filters #activity-count { order:1; flex-basis:100% }
+  .filters #reset-sheet { margin-left:auto }
+  .filters .segments[role=radiogroup] label { font-size:11px; gap:2px }
+  .filters .segments { grid-template-columns:1fr 1.1fr .9fr }
+}

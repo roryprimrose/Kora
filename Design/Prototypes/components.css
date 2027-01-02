@@ -1,0 +1,166 @@
+@charset "UTF-8";
+[hidden] { display:none !important }
+.component,.group-head,.dialog-actions,dialog form,.locations li { display:flex; align-items:center; gap:5px }
+.group-head { margin:12px 0 3px; color:var(--quiet,var(--muted)); font-size:11px }
+.group-head button,.component button,.show-list,.documents button,dialog button {
+  display:flex; align-items:center; justify-content:center; gap:5px; padding:4px 7px; min-height:28px;
+  background:none; color:inherit; border:0; border-radius:5px; cursor:pointer; font:inherit;
+}
+.group-head button:first-child { margin-right:auto }
+.group-head svg { width:14px; height:14px }
+.group-head [aria-expanded=false] svg { transform:rotate(-90deg) }
+.group-head .add { width:28px; font:16px/18px "Segoe UI",sans-serif }
+.group-head .add:disabled { opacity:.45; cursor:not-allowed; background:none }
+.no-location { padding:3px 7px 8px; margin:0; color:var(--quiet,var(--muted)); overflow-wrap:anywhere }
+#empty:has(.component) .skill { display:none }
+.component { border-radius:5px; margin:1px 0; padding-right:5px }
+.component:hover,.group-head button:hover,.component button:hover,.documents button:hover,.show-list:hover,dialog button:hover { background:var(--line) }
+.component:has([aria-current]) { background:var(--select,var(--tint)); color:var(--ink,var(--on)) }
+.component > a { flex:1; min-width:0; padding:7px 9px; color:inherit; overflow-wrap:anywhere; scroll-margin-block:70px }
+.component small,.show-list,.item-icon,.catalogue-foot.between { display:none }
+.component .use { flex:none; min-height:32px; width:42px; padding:0 7px }
+.workspace:not(.overview) .overview-only { display:none }
+.use::after { content:""; width:28px; height:15px; border-radius:12px; background:radial-gradient(circle at 8px 50%,white 5px,transparent 5.5px) #667281 }
+.use[aria-checked=true]::after { background:radial-gradient(circle at 20px 50%,white 5px,transparent 5.5px) #1578c5 }
+.component :focus-visible,.group-head :focus-visible,dialog :focus-visible { outline:2px solid var(--blue); outline-offset:-2px }
+.context .between:has(.picker) { align-items:center; justify-content:flex-start; gap:2px }
+.panel-switch { display:flex; align-items:center; gap:5px; min-width:28px; height:28px; padding:0 5px; border-radius:5px; color:var(--blue); background:var(--select) }
+.panel-switch .count { font:500 11px/16px "Segoe UI",sans-serif }
+.panel-switch:hover { outline:1px solid var(--blue) }
+body:has(dialog[open]) .panel-switch { visibility:hidden }
+.context .show-list { margin-left:auto; white-space:nowrap }
+main:has(.overview) { max-width:1110px }
+.workspace.overview { height:auto; min-height:636px }
+.workspace.overview .context { padding:26px clamp(20px,3vw,36px) 24px }
+.catalogue { scroll-margin-top:220px }
+.overview .context .picker { margin-left:-10px }
+.overview .group-head { margin:18px -7px 3px; font-size:12px }
+.overview .group-head button:first-child { font-weight:600; color:var(--ink) }
+.overview .rows { margin:0 -8px }
+.overview .component { margin:0; padding:0; gap:0 }
+.overview .component+.component { border-top:1px solid var(--line) }
+.overview .component > a { font-weight:600; position:relative; padding:14px 8px 14px 38px }
+.overview .item-icon { display:block; position:absolute; left:8px; top:15px; color:var(--quiet); width:18px; height:18px }
+.overview .component small { display:block; color:var(--quiet); margin-top:2px; font:400 11px/16px "Segoe UI",sans-serif }
+.overview .component .item-meta { margin-top:5px }
+.overview .catalogue-foot.between { display:flex; flex-wrap:wrap; margin-top:8px; padding:14px 0 0; border-top:1px solid var(--line); font-size:11px; color:var(--quiet) }
+@media(max-width:760px) {
+  .workspace.overview { min-height:0 }
+  .workspace.overview .context { padding:18px 16px }
+}
+@media(max-width:480px) {
+  .overview .item-icon { display:none }
+  .overview .component > a { padding-left:8px }
+}
+.add-menu,dialog {
+  background:var(--layer,var(--float)); color:var(--text); border:1px solid var(--edge); border-radius:9px;
+  padding:18px; width:min(470px,calc(100% - 24px)); max-height:85dvh; box-shadow:0 12px 38px #0004; overflow-wrap:anywhere;
+}
+.add-menu { inset:auto; margin:0; top:anchor(bottom); right:anchor(right); position-try-fallbacks:flip-block,flip-inline; width:max-content; min-width:106px; padding:8px 12px }
+dialog::backdrop { background:#080d1880 }
+dialog h2 { font-size:15px; line-height:22px }
+dialog p,dialog ul { margin:12px 0 }
+dialog ul { padding-left:20px }
+dialog form,.dialog-actions { justify-content:flex-end; flex-wrap:wrap; margin-top:18px; gap:8px }
+dialog button { padding:6px 12px; border:1px solid var(--edge) }
+dialog .primary,.documents .save { background:var(--blue); color:var(--desk); font-weight:600; white-space:nowrap }
+dialog .primary:hover,.documents .save:hover { background:var(--text) }
+.locations ul { padding:0 }
+.locations li { border-top:1px solid var(--edge); padding:9px 0; flex-wrap:wrap }
+.locations li span { flex:1 0 140px }
+.locations small { color:var(--quiet,var(--muted)) }
+.locations li button { padding:0; border:0; width:28px; height:28px; color:var(--quiet,var(--muted)) }
+.locations li button:is(:hover,:focus-visible) { color:var(--text); background:var(--line) }
+.locations li button:not([aria-label]) { color:var(--blue); width:auto; padding:0 6px }
+.show-list { color:var(--blue); align-self:center }
+.documents .edit { color:var(--blue) }
+.documents .modes { margin-left:auto }
+.documents .modes button { min-height:24px }
+.draft-tag,.documents [data-change=Added]::after { color:var(--green); font-weight:600 }
+.documents [data-change=Added]::after { content:"+ Added" }
+.documents [data-change=Changed]::after { content:"● Changed"; color:var(--amber) }
+.documents [data-change=Deleted]::after { content:"− Deleted"; color:var(--pink) }
+.documents [data-change]:not([data-change=""])::after { font-size:11px; white-space:nowrap; flex:none }
+.documents .tree [data-change]:not([data-change=""])::after { margin-left:auto }
+.documents .tree .file { flex-wrap:wrap }
+.tabs .file-tab { display:flex; flex:none; color:var(--quiet); border-right:1px solid var(--line) }
+.tabs .file-tab:hover { background:var(--layer); color:var(--ink) }
+.tabs .file-tab:has([aria-current]) { background:var(--paper); color:var(--ink); box-shadow:inset 0 2px var(--focus) }
+.tabs .file-tab a { padding-right:4px }
+.tabs .file-tab :focus-visible { outline:2px solid var(--focus); outline-offset:-3px }
+.documents .file-tools { display:flex; flex-wrap:wrap; padding:4px; border-bottom:1px solid var(--line); color:var(--blue) }
+.documents .file-tools button { font-size:11px; padding:4px 5px }
+.file-tools svg { width:13px; height:13px }
+.proposal { display:block; color:var(--quiet); padding:4px 10px; font-size:11px }
+.documents .delete,.documents .revert,.documents .revert-all { color:var(--quiet); white-space:nowrap }
+.documents .delete:hover { color:var(--pink) }
+.documents .tree summary { flex-wrap:wrap }
+.documents .tree summary button { color:var(--blue) }
+.documents .crumb { flex-wrap:wrap; gap:3px }
+.documents .path { flex:1 1 105px }
+.doc-actions { flex:none }
+#add-item form,#add-item label { display:grid; grid-template-columns:minmax(0,1fr); justify-content:stretch }
+#add-item form { gap:12px; margin-top:12px }
+#add-item label { gap:5px }
+#add-item input,#add-item select {
+  background:var(--paper); color:var(--ink); font:inherit; padding:7px 9px; min-width:0;
+  border:1px solid var(--edge); border-radius:5px;
+}
+#add-item [aria-invalid=true] { border-color:var(--pink); outline-color:var(--pink) }
+#add-item p,#add-item .dialog-actions { margin:0 }
+#destination,#leave p { white-space:pre-line; color:var(--quiet) }
+#add-error,#leave strong,#save-error { display:block; color:var(--pink) }
+dialog button:disabled { opacity:.6; cursor:not-allowed }
+#leave .review { max-height:38dvh; overflow:auto }
+#leave summary,#leave .review>div { border-top:1px solid var(--edge); padding:7px 0 }
+#leave summary::before { content:"▸ "; color:var(--blue) }
+#leave [open] summary::before { content:"▾ " }
+#leave pre { white-space:pre-wrap; font:12px/18px var(--mono); background:var(--paper); padding:10px; margin:4px 0 12px }
+.draft { resize:none; width:100%; height:100%; min-width:0; min-height:0; padding:14px; color:var(--code); background:var(--paper); border:0; font:12.5px/21px var(--mono) }
+.status .component-name { min-width:0; overflow:hidden; text-overflow:ellipsis }
+.documents .reader { grid-template-rows:auto minmax(0,1fr) }
+.documents .stage:has(.tree[hidden]) { grid-template-columns:minmax(0,1fr) }
+.documents .crumb,.documents .browserbar { min-height:34px }
+.documents .path { white-space:normal; overflow-wrap:anywhere; padding:4px 0 }
+.documents .tree .file { overflow-wrap:anywhere }
+.documents .tree .children { margin-left:10px }
+@container (max-width:590px) {
+  .documents .crumb { flex-wrap:wrap; gap:2px; justify-content:flex-start }
+  .documents .path { flex-basis:100% }
+  .documents .modes { margin:0 auto 4px 0 }
+  .documents .edit { margin-bottom:4px }
+  .documents .save { font-size:11px }
+}
+@container (max-width:490px) {
+  .tabbar:has(.save:not([hidden])) { flex-direction:column-reverse; align-items:stretch }
+  .tabbar:has(.save:not([hidden])) .doc-actions { justify-content:flex-end; border:0; padding-block:3px }
+  .tabbar:has(.save:not([hidden])) .tabs { border-top:1px solid var(--line) }
+}
+.documents:has(.save:not([hidden])) { grid-template-rows:auto auto minmax(0,1fr) 25px }
+.pending { padding:5px 12px; border-bottom:1px solid var(--line); background:var(--nav); color:var(--quiet); font-size:11px; line-height:16px; overflow-wrap:anywhere }
+#save-deletions { color:var(--amber); max-height:64px; overflow:auto }
+.tool-count { display:inline-flex; align-items:center; gap:4px; margin-left:8px; font:500 11px/16px "Segoe UI",sans-serif }
+.tool-count svg { width:14px; height:14px }
+.workspace:not(.overview) .tool-count { display:flex; margin:2px 0 0 }
+.documents .reader:has(:is(.tool-issue,.script-scope):not([hidden])) { grid-template-rows:auto auto minmax(0,1fr) }
+.script-scope { color:var(--quiet); font-size:12px; line-height:18px; padding:8px 0 }
+.reader .script-scope { padding:8px 14px; background:var(--nav); border-bottom:1px solid var(--line) }
+.tool-issue { padding:8px 14px; background:var(--nav); border-bottom:1px solid var(--line); overflow-wrap:anywhere }
+.weekly-chat .between { flex-wrap:wrap; gap:5px 10px }
+.tool-issue .gold,.weekly-answer .gold { display:flex; gap:6px; align-items:center; font-weight:600 }
+.tool-issue button,.weekly-answer button,.tool-issue a,.weekly-answer a {
+  display:inline-block; padding:5px 0; margin-right:14px; font:inherit; border:0; color:var(--blue); background:none; cursor:pointer;
+}
+.tool-issue button:hover,.weekly-answer button:hover,.tool-issue a:hover,.weekly-chat a:hover { text-decoration:underline; background:none }
+.workspace:has(.weekly-chat:not([hidden])) { height:clamp(460px,calc(100dvh - 200px),720px); min-height:0 }
+.weekly-chat { display:flex; min-width:0; min-height:0; flex-direction:column; background:var(--paper); font:13px/20px "Segoe UI",sans-serif }
+.weekly-chat header { padding:14px 18px; border-bottom:1px solid var(--line) }
+.weekly-chat h2 { font-size:13px }
+.weekly-thread,.weekly-compose { width:min(700px,calc(100% - 32px)); margin:0 auto }
+.weekly-thread { padding-block:32px; overflow:auto; overflow-wrap:anywhere }
+.weekly-request { padding:11px 14px; border-radius:12px 12px 3px; margin:0 0 22px auto; background:var(--select); max-width:88%; width:fit-content }
+.weekly-answer p { margin-top:6px }
+.weekly-answer small { color:var(--quiet); display:block; margin-top:8px }
+.weekly-compose { margin-block:auto 16px; border:1px solid var(--edge); border-radius:12px; padding:12px; background:var(--nav) }
+.weekly-compose textarea { display:block; resize:none; width:100%; font:inherit; background:none; color:var(--ink); border:0 }
+.weekly-compose .between { margin-top:8px; font-size:11px }

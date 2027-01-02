@@ -1,0 +1,1833 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kora — Visual study · 100%</title>
+<style>
+*{box-sizing:border-box}
+:root{
+  color-scheme:dark;
+  --desk:#090b0f;--canvas:#111419;--sidebar:#14181e;--rail:#0e1116;--float:#1b2029;
+  --line:#282e37;--edge:#383f4b;--field:#596573;--text:#e5e9f0;--body:#ced5df;--muted:#9ba7b8;
+  --blue:#85c6ff;--tint:#1e3449;--on:#cfe9ff;--press:#2583cc;--green:#6ed9b5;--amber:#f1c282;
+  --shadow:0 18px 50px #0003;--bubble:#1c2c3e;--error:#ff9ca6
+}
+:root:has(.theme[open]){
+  color-scheme:light;
+  --desk:#e7ebf1;--canvas:#fff;--sidebar:#f7f8fa;--rail:#eff2f6;--float:#fff;
+  --line:#e2e6ec;--edge:#cbd2dc;--field:#85909e;--text:#141e2b;--body:#293548;--muted:#566477;
+  --blue:#0763aa;--tint:#e1efff;--on:#144e81;--press:#146bb0;--green:#127257;--amber:#8c5005;
+  --shadow:0 16px 50px #22385614;--bubble:#eaf3ff;--error:#ac2136
+}
+body{margin:0;background:var(--desk);color:var(--text);font:400 12px/18px "Segoe UI Variable Text","Segoe UI",Inter,sans-serif;letter-spacing:.005em;overflow-wrap:anywhere}
+a{color:inherit;text-decoration:none}
+a,summary{cursor:pointer}
+summary{list-style:none}
+summary::-webkit-details-marker{display:none}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+.defs,.target{position:absolute;top:0;height:0;width:0;overflow:hidden}
+h1,h2,p{margin:0}
+h1{font-size:16px;line-height:22px;letter-spacing:-.015em;font-weight:600}
+h2{font-size:13px;line-height:19px;font-weight:600}
+strong,b{font-weight:600}
+.study{width:min(1110px,calc(100% - 48px));margin:clamp(16px,5vh,58px) auto 32px}
+.line,.between,nav,.tools,.title,.rail,.label,.action,.mini,.state,.avatar,.modes,.option,.theme summary,.toggle,.choice,.convo,.tab ul li,.dock,.reader,.small-menu{display:flex;align-items:center}
+.line,.label,.tools,.option,.state,.mini,.action,.choice,.theme summary,.convo,.small-menu{gap:8px}
+.between{justify-content:space-between;gap:12px;flex-wrap:wrap}
+.board{padding:0 2px 17px;display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;color:var(--muted)}
+.board b{color:var(--text);font-size:13px}
+.board .line{gap:12px}
+.board .line span{border-left:1px solid var(--edge);padding-left:12px}
+.studies{gap:4px 16px;flex-wrap:wrap;justify-content:center;margin-bottom:14px;color:var(--blue)}
+.studies a:hover,a.small-menu:hover,.row a:hover{text-decoration:underline}
+.modes{gap:2px;padding:3px;background:var(--sidebar);border-radius:8px;border:1px solid var(--line)}
+.modes a{padding:5px 14px;border-radius:5px}
+.modes a:hover,.theme summary:hover{color:var(--text)}
+.theme{justify-self:end}
+.theme summary{padding:4px}
+.theme[open] .light,.theme:not([open]) .dark{display:none}
+.shell{position:relative;container:frame / inline-size;border:1px solid var(--edge);box-shadow:var(--shadow);border-radius:10px;background:var(--canvas);overflow:hidden}
+.title{position:relative;height:40px;background:var(--rail);justify-content:space-between;border-bottom:1px solid var(--line);padding-left:14px;user-select:none}
+.title .line{gap:10px;font-size:12px;font-weight:600}
+.brand{width:19px;height:19px}
+.window-panel svg{width:16px;height:16px}
+body:has(.chat-state:target) .toolbar-search{max-width:calc(100% - 492px)}
+@media(max-width:760px){
+ body:has(.chat-state:target) .toolbar-search{max-width:100%}
+}
+.toolbar-search{position:absolute;left:50%;transform:translateX(-50%);width:min(40%,520px);height:28px;display:flex;align-items:center;gap:8px;padding:0 5px 0 9px;background:var(--sidebar);border:1px solid var(--field);border-radius:5px;color:var(--muted)}
+.toolbar-search svg{width:14px;height:14px}
+.toolbar-search:focus-within,.toolbar-search:has(.filters[open]){border-color:var(--blue)}
+.toolbar-search .prompt,.filters,.activity,.compact-search{display:none}
+body:not(:has(:target)) .source-prompt,body:has(#sources:target) .source-prompt,
+body:has(#settings:target) .settings-prompt,body:has(.chat-state:target) .chat-prompt,
+body:is([data-activity=logs]:has(#logs:target),[data-activity=audit]:has(#audit:target)) .activity-prompt{display:inline-flex}
+body:is([data-activity=logs]:has(#logs:target),[data-activity=audit]:has(#audit:target)) :is(.filters,.activity){display:block}
+body:has(#logs:target) .logs-link,body:has(#audit:target) .audit-link{color:var(--blue);background:var(--tint)}
+.search-scope{font-size:11px;padding-right:9px;border-right:1px solid var(--edge);color:var(--on)}
+.chat-panel-switch,.chat-document,.artifact-examples,.offer,.artifact-view{display:none}
+.layout-state{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+.release-only,.back-to-project,.release-switch{display:none}
+.artifact-examples label,.chat label,.release-switch{cursor:pointer}
+.artifact-examples label{color:var(--blue)}
+.artifact-examples label:hover{text-decoration:underline}
+.artifact-examples:has(:focus-visible) label,.release-switch:has(:focus-visible){outline:2px solid var(--blue)}
+body:has(.chat-state:target):has(#release-chat:checked){
+ .artifact-examples a,.artifact-examples .to-release,.project-only,.chat-panel-switch{display:none}
+ .back-to-project,.release-only{display:block}
+ .chat-review h2 .release-only{display:inline}
+ .convo.release-only{display:flex}
+ .release-switch{display:flex;align-items:center;gap:5px;padding:0 5px}
+ .release-switch:has(:checked){background:var(--tint);color:var(--blue)}
+ .chat .message-scroll.project-only{display:none}
+}
+.release-document .file-choice{--row-fill:var(--tint)}
+body:has(.chat-state:target) .artifact-examples{display:flex;gap:6px 16px;flex-wrap:wrap;justify-content:center;margin:0 0 14px;color:var(--muted)}
+.artifact-examples .narrow-control{display:inline-flex;align-items:center;gap:5px;color:var(--muted)}
+.artifact-examples .split-example{display:none;align-items:center;gap:5px;color:var(--muted)}
+@media(min-width:801px){
+ body:has(.reading:target):not(:has(#release-chat:checked)) .artifact-examples .project-split,
+ body:has(#release-chat:checked):has(#release-panel:checked) .artifact-examples .release-split{display:inline-flex}
+}
+.split-example input{margin:0;accent-color:var(--blue)}
+.chat{--chat-share:30fr;--document-share:54fr;--files-share:29%}
+body:not(:has(#release-chat:checked)):has(#project-wide:checked) .chat,
+body:has(#release-chat:checked):has(#release-wide:checked) .chat{--chat-share:25fr;--document-share:59fr;--files-share:24%}
+.chatmain,.chat-document,.artifact-body{position:relative}
+.chatmain::before,.chat-document::before,.artifact-body::after{
+ content:"";position:absolute;top:0;bottom:0;left:-3px;width:6px;z-index:2;cursor:col-resize;
+ background:linear-gradient(var(--field),var(--field)) center/2px 24px no-repeat
+}
+.chatmain::before{display:var(--docked,block)}
+.artifact-body::after{grid-area:1/2}
+.chat-document:not(:has(.file-toggle input:checked)) .artifact-body::after,
+body:has(.compact-chat:target) .chatmain::before{display:none}
+.chatmain:hover::before,.chat-document:hover::before,.artifact-body:has(.session-files:hover)::after{
+ background-image:linear-gradient(var(--muted),var(--muted))
+}
+@media(max-width:940px){
+ .artifact-body::after{display:none}
+}
+@media(max-width:800px){
+ .chat-document::before{display:none}
+}
+.narrow-control input{margin:0;accent-color:var(--blue)}
+body:has(.chat-state:target:not(.compact-chat)) .study:has(#narrow-preview:checked) .shell{max-width:1000px;margin:auto}
+body:has(.compact-chat:target) .artifact-examples :is(label,.layout-state){display:none}
+.artifact-examples a:hover,.artifact-link:hover,.return-chat:hover{text-decoration:underline}
+body:has(.compact-chat:target) .shell{max-width:470px;margin:auto}
+body:has(.compact-chat:target) .shell .workspace{display:block;min-height:0}
+body:has(.compact-chat:target) .shell :is(.rail,aside,.toolbar-search,.compact-search,.earlier,.earlier-prompt,.earlier-time){display:none}
+body:has(.compact-chat:target) .shell .chat{grid-template-columns:1fr;grid-template-rows:auto;min-height:470px}
+body:has(.compact-chat:target) .docked-title{display:none}
+body.visiting .chat :is(.reader>.project-only,.prompt-input.project-only,.local-actions>.project-only,#chat-actions>:not([popovertarget])){display:none}
+body:has(.compact-chat:target) .title{margin-bottom:0}
+body:has(.compact-chat:target) .reader{width:calc(100% - 32px);margin:34px auto 16px}
+body:not(.visiting):has(.chat-state:target):not(:has(#release-chat:checked)){
+ &:not(:has(.chat .open-panel)) .show-documents,
+ &:has(.chat .open-panel) .hide-documents{display:flex;align-items:center;gap:5px;padding:0 5px}
+}
+.chat-panel-switch .count{font-size:11px;font-weight:500;line-height:16px}
+.hide-documents,.chat-panel-switch:hover{color:var(--blue);background:var(--tint)}
+body:has(.chat-state:target) .chat .chat-document.open-panel{
+ display:flex;flex-direction:column;border-left:1px solid var(--edge);min-width:0
+}
+body:has(.chat-state:target:not(.compact-chat)):has(.chat .open-panel){
+ .study{width:min(1580px,calc(100% - 32px))}
+ .shell .chat{grid-template-columns:var(--session-column, ) minmax(345px,var(--chat-share)) minmax(0,var(--document-share))}
+ @media(min-width:941px){
+  .workspace{min-height:0;height:clamp(540px,calc(100dvh - 226px),820px);grid-template-rows:minmax(0,1fr)}
+  .chat{grid-template-rows:minmax(0,1fr)}
+  .chatmain{min-height:0}
+  .reader{min-height:0;margin:16px auto;width:calc(100% - 24px);padding:0 6px}
+  .message-scroll,.reader>.release-only{overflow:auto;scrollbar-width:thin;margin-bottom:12px}
+  .message-scroll{display:flex;flex-direction:column-reverse}
+  .message-list{flex:none;padding:18px 5px 0 0}
+  .reader .composer{flex:none}
+  .reader .reply{margin:12px 0 18px}
+  .chat-document .artifact-body{min-height:0;grid-template-rows:minmax(0,1fr)}
+  .chat-document article,.session-files{overflow:auto;scrollbar-width:thin}
+ }
+ @media(max-width:800px){
+  .shell .chat{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
+  .shell .chatmain{grid-row:1}
+  .chatmain .reader,.chatmain .local-actions{display:none}
+  .chat .chat-document{border-left:0}
+  .title :is(.toolbar-search,.compact-search){display:none}
+  .shell .title{margin-bottom:0}
+ }
+}
+.artifact-view.current-artifact{display:block}
+.artifact-link,.return-chat{display:inline-flex;align-items:center;gap:7px;color:var(--blue);font-size:12px;min-height:28px}
+.artifact-link svg{width:15px;height:15px}
+.artifact-link small{color:var(--muted);font-size:11px}
+.artifacts{display:flex;flex-wrap:wrap;gap:0 16px}
+.earlier-prompt .artifact-link{margin-top:5px}
+.earlier-prompt .artifact-link svg{flex:none}
+.chat .file-choice[aria-current]{
+  --row-fill:var(--tint);--tab-fill:var(--canvas);--tab-edge:var(--blue);--selected-ink:var(--text);font-weight:500
+}
+.chat .earlier{margin-top:14px;margin-bottom:22px;padding-bottom:15px;border-bottom:1px solid var(--line)}
+body:has(#offer:target) .offer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:16px;border-top:1px solid var(--line);padding-top:12px;font-size:12px}
+.offer .line{gap:6px;flex:1 1 auto}
+.offer .line svg{color:var(--muted);width:14px}
+.offer a{padding:5px 10px;border-radius:5px}
+.offer a:hover{background:var(--line)}
+.offer a:first-of-type{background:var(--tint);color:var(--on)}
+.document-head{display:flex;align-items:center;background:var(--rail);border-bottom:1px solid var(--line);padding-right:5px}
+.chat-document .doc-strip{display:flex;align-items:stretch;overflow:auto;scrollbar-width:thin;min-width:0;flex:1}
+.file-toggle{display:grid;place-items:center;flex:none;width:28px;height:28px;position:relative;color:var(--muted);border-radius:5px;margin-left:4px;cursor:pointer}
+.file-toggle input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
+.file-toggle:hover,.file-toggle:has(:checked){color:var(--blue);background:var(--tint)}
+.file-toggle:has(:focus-visible){outline:2px solid var(--blue);outline-offset:-2px}
+.chat-document:not(:has(.file-toggle input:checked)) .session-files{display:none}
+.chat-document:not(:has(.file-toggle input:checked)) .artifact-body{grid-template-columns:1fr}
+.chat-document .doc-tab{color:var(--selected-ink,var(--muted));background:var(--tab-fill,transparent);border-right:1px solid var(--line);border-top:2px solid var(--tab-edge,transparent);padding:2px 0 2px 10px;gap:6px;white-space:nowrap}
+.doc-tab svg{width:14px;height:14px}
+.artifact-body{display:grid;grid-template-columns:minmax(0,1fr) max(185px,var(--files-share));flex:1}
+.session-files{grid-column:2;grid-row:1;display:block;background:var(--sidebar);border-left:1px solid var(--line);padding:14px 8px}
+.chat-document .session-files h3{margin:0 6px 14px;font-size:12px;display:flex;align-items:center;gap:7px}
+.session-files details+details{margin-top:11px}
+.session-files summary{display:flex;align-items:center;gap:6px;font-weight:500;color:var(--text);padding:5px 4px;border-radius:4px}
+.session-files summary:hover{background:var(--line)}
+.session-files summary svg{width:13px;height:13px;color:var(--muted)}
+.session-files details:not([open]) summary svg{transform:rotate(-90deg)}
+.file-choice{display:flex;gap:7px;align-items:center;padding:6px 5px 6px 22px;border-radius:4px;font-size:12px;line-height:17px;color:var(--selected-ink,var(--body));background:var(--row-fill,transparent)}
+.file-choice svg{color:var(--blue);width:14px;height:14px}
+.file-choice .data-icon{color:var(--green)}
+.file-choice .code-icon{color:var(--amber)}
+.file-choice .web-icon{color:var(--muted)}
+.file-choice small{display:block;color:var(--muted);font-size:11px}
+.file-choice:hover{background:var(--line)}
+.script pre{font:12px/20px Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--body)}
+.web-address{background:var(--sidebar);border-bottom:1px solid var(--line);padding:9px 12px;font-size:11px;gap:10px;flex-wrap:wrap}
+.chat-document article.website{padding:0}
+.web-sample{padding:20px}
+.web-sample .site-name{display:flex;align-items:center;gap:8px;color:var(--blue);font-size:14px;font-weight:600;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.web-sample p{margin-bottom:12px}
+.chat-document .web-sample h2{margin-top:24px}
+.chat-document .web-sample kbd{border:1px solid var(--edge);padding:1px 5px;border-radius:4px;background:var(--sidebar)}
+.chat-document .comparison table{border-collapse:collapse;width:100%;text-align:left;font-size:12px}
+.comparison :is(th,td){border-bottom:1px solid var(--line);padding:9px 8px 9px 0;vertical-align:top}
+.comparison th{font-weight:500;color:var(--muted)}
+.chat-document article{grid-column:1;grid-row:1;padding:20px;font-size:13px;line-height:21px;color:var(--body);min-width:0}
+.chat-document h2{font-size:16px;line-height:22px;margin:8px 0 12px;color:var(--text)}
+.chat-document h3{font-size:13px;line-height:19px;margin:20px 0 4px;color:var(--text)}
+.chat-document footer{padding:5px 12px;margin-top:auto;border-top:1px solid var(--line);background:var(--sidebar)}
+.chat-document article .meta:last-child{margin-top:18px}
+@media(max-width:940px){
+ .artifact-body{display:flex;flex-direction:column}
+ .session-files{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));border-left:0;border-bottom:1px solid var(--line);padding:8px 12px}
+ .chat-document .session-files h3{grid-column:1/-1;margin:0 4px 3px}
+ .session-files details+details{margin-top:0}
+ .session-files .file-choice{padding-block:4px}
+}
+@media(max-width:800px){.chat-document article{padding:16px}}
+@media(max-width:520px){
+ .session-files{grid-template-columns:1fr;max-height:196px;overflow:auto}
+ .session-files .file-choice{display:inline-flex}
+ .chat-document .doc-tab{padding-left:8px}
+ .chat-document .doc-strip{flex-wrap:wrap}
+ .chat-document .comparison table{table-layout:fixed}
+}
+.workspace{display:grid;grid-template-columns:46px minmax(0,1fr);min-height:636px}
+.rail{flex-direction:column;padding:10px 0;gap:5px;background:var(--rail);border-right:1px solid var(--line);color:var(--muted)}
+.rail a{width:34px;height:34px;display:grid;place-items:center;border-radius:7px}
+.rail svg{width:18px;height:18px}
+.rail :is(.chatlink,.sessions-rail){position:relative}
+.rail .attention-badge{position:absolute;top:-3px;right:-3px}
+.panel{display:none;grid-template-columns:200px minmax(0,1fr)}
+.panel.sources{grid-template-columns:minmax(0,1fr);grid-template-rows:1fr}
+.sources{display:grid}
+body:has(:target) .sources{display:none}
+body:has(#sources:target) .sources,body:has(.chat-state:target) .chat,body:has(#settings:target) .settings{display:grid}
+body:not(:has(:target)) .custom,body:has(#sources:target) .custom,body:has(.chat-state:target) .chatlink,body:has(#settings:target) .settingslink{color:var(--blue);background:var(--tint)}
+aside{background:var(--sidebar);padding:20px 10px 12px;border-right:1px solid var(--line);color:var(--body)}
+aside h2{margin:2px 10px 18px;color:var(--text)}
+.option,.convo{padding:7px 10px;border-radius:5px;min-height:32px;gap:10px}
+.option svg,.convo svg,.sub,.mini,.choice,.label{color:var(--muted)}
+.option.active,.convo.active{background:var(--tint);color:var(--on);font-weight:500}
+.active svg{color:var(--blue)}
+.menu{display:grid;gap:2px}
+.rail a:hover,aside a:hover,.row:hover,.setting:hover,.tool:hover,details.pop>summary:hover{background:var(--line);color:var(--text)}
+.page{padding:26px clamp(20px,3vw,36px) 24px;min-width:0}
+.heading{margin-bottom:22px}
+.tools{flex-wrap:wrap}
+.choice,.action{border-radius:5px;padding:5px 10px;min-height:30px}
+.action svg,.choice svg,.mini svg,.state svg,.small-menu svg{width:14px;height:14px}
+.action{color:var(--on);background:var(--tint);font-weight:500}
+.label,.meta,.state,.small,.foot,.hint,.clock{font-size:11px;line-height:16px}
+.label{font-weight:500;min-height:27px}
+.label.plus{color:var(--text);font-size:12px;font-weight:600}
+.label svg{width:13px;height:13px}
+.count{padding:0 6px;border-radius:10px;font-size:11px;line-height:17px;background:var(--line);font-weight:400;color:var(--body)}
+.row,.setting{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;padding:15px 8px;border-radius:5px}
+.rows .row+.row,.setting+.setting{border-top:1px solid var(--line)}
+.rows,.settings-list{margin:0 -8px}
+.ico{color:var(--muted);align-self:start;padding-top:1px}
+.ico svg{width:18px;height:18px}
+.name{font-weight:600;line-height:18px}
+.meta,.foot,.clock,.hint{color:var(--muted)}
+.meta{margin-top:2px}
+.state{margin-top:5px;color:var(--muted);gap:6px;flex-wrap:wrap}
+.state span,.line span{display:inline-flex;align-items:center;gap:4px}
+.green{color:var(--green)}
+.amber{color:var(--amber)}
+.blue{color:var(--blue)}
+.stripe{width:170px;height:2px;background:var(--edge);margin-top:8px;max-width:100%}
+.stripe:before{content:"";display:block;height:2px;width:62%;background:var(--blue)}
+.dot:before{content:"";width:2px;height:2px;border-radius:5px;background:currentColor;opacity:.8;margin-right:4px}
+.toggle{background:var(--press);width:28px;height:15px;border-radius:20px;padding:3px;justify-content:end;flex:none}
+.toggle:before{content:"";width:10px;height:10px;border-radius:10px;background:white}
+.toggle.off{background:#667281;justify-content:start}
+.sources button.toggle{border:0;cursor:pointer;background:var(--press);padding:3px}
+.sources button.toggle.off{background:#667281}
+.sources button.toggle:disabled{cursor:not-allowed;opacity:.6}
+.sources .row:last-child .popup{top:auto;bottom:calc(100% + 5px)}
+.sources .foot{flex-wrap:wrap}
+.sources summary.label{min-height:32px;width:fit-content;border-radius:5px}
+.sources summary.label:hover{background:var(--line)}
+.sources details:not([open])>summary.label>svg{transform:rotate(-90deg)}
+.sources .refresh{float:right;min-height:32px}
+.source-policy{margin:-6px 0 14px;color:var(--body)}
+.source-policy a,.sources .row a,.knowledge-example a,.shell button.citation{color:var(--blue);text-decoration:underline;text-underline-offset:2px}
+.sources [data-built-in] .state{gap:4px 16px}
+.tool{display:grid;place-items:center;width:28px;height:28px;color:var(--muted);border-radius:5px}
+.tool svg{width:16px;height:16px}
+.foot{margin-top:8px;border-top:1px solid var(--line);padding-top:14px}
+.hint{padding:18px 2px 6px;display:flex;gap:16px;justify-content:space-between;flex-wrap:wrap}
+.hint b{font-weight:500;color:var(--body)}
+.hint .line{gap:16px;flex-wrap:wrap}
+.hint .line span{gap:6px}
+.hint .line span:before{content:"";height:6px;width:6px;background:var(--blue);border-radius:50%}
+.hint .line span+span:before{background:var(--muted)}
+.pop{position:relative}
+.pop[open]>summary{color:var(--blue);background:var(--tint)}
+.popup{position:absolute;min-width:174px;right:0;top:calc(100% + 5px);z-index:3;border:1px solid var(--edge);background:var(--float);padding:4px;box-shadow:0 8px 26px #0003;border-radius:7px}
+.small-menu{padding:6px 9px;gap:10px;color:var(--body);border-radius:4px}
+.small-menu:first-child{background:var(--tint);color:var(--on)}
+.small-menu svg{color:var(--muted)}
+.sep{margin:4px 6px;border-top:1px solid var(--edge)}
+.group{margin:18px 0 4px}
+.group .label{color:var(--body)}
+.group+.row{border:0}
+:is(.settings-prompt,.help-prompt){align-items:center;gap:8px;min-width:0;flex:1}
+:is(.settings-prompt,.help-prompt) input{flex:1;min-width:0;font:inherit;color:var(--text);background:none;border:0;outline:none}
+:is(.settings-prompt,.help-prompt) input::placeholder{color:var(--muted)}
+:is(.settings-prompt,.help-prompt) input::-webkit-search-cancel-button{display:none}
+:is(.settings-prompt,.help-prompt):has(:placeholder-shown) :is(.search-scope,button){display:none}
+.toolbar-search:has(#settings-search:focus-visible){outline:2px solid var(--blue);outline-offset:1px}
+.settings [hidden],.settings .branch[hidden]{display:none}
+body:has(#settings:target) .workspace{min-height:0;height:clamp(420px,calc(100dvh - 212px),760px);grid-template-rows:minmax(0,1fr)}
+.settings aside,.settings .page{min-height:0;overflow:auto;scrollbar-width:thin}
+.settings aside{padding:16px 10px}
+.settings nav{display:block}
+.settings nav a,.settings .branch{display:flex;align-items:center;color:var(--body);border-radius:5px}
+.settings nav a{min-height:32px;padding:5px 10px;flex:1}
+.settings nav a[aria-current]{color:var(--on);font-weight:600;background:var(--tint);box-shadow:inset 3px 0 var(--blue)}
+.settings .branch{margin-top:4px;font-weight:600}
+.settings .branch a{padding-left:6px}
+.settings .branch [aria-expanded=false] svg{transform:rotate(-90deg)}
+.settings .branch:has(+ div [aria-current]) a{color:var(--blue)}
+.settings .children{margin:2px 0 6px 14px;padding-left:9px;border-left:1px solid var(--edge)}
+.settings .children a{margin:2px 0}
+.settings nav :focus-visible{outline-offset:-2px}
+.settings .heading{margin-bottom:16px}
+.settings h1{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.settings .heading a,.settings .group a,.settings .empty a{color:var(--blue)}
+.settings .page a:hover{text-decoration:underline}
+.settings .group{font-size:12px;color:var(--body);margin:18px 0 2px;gap:6px}
+.settings .group svg,.settings h1 svg{transform:rotate(-90deg);color:var(--muted)}
+.settings .empty{color:var(--body)}
+.settings select{font:inherit;color:var(--text);background:var(--sidebar);border:1px solid var(--field);border-radius:5px;padding:5px 8px;min-height:30px;min-width:0;flex:1}
+.settings .setting{scroll-margin:12px}
+.settings .setting:focus-within{background:var(--sidebar)}
+.settings .pop{flex:none}
+.settings .popup.above{top:auto;bottom:calc(100% + 5px)}
+.shell .settings .popup button{display:block;width:100%;text-align:left;padding:6px 10px;border-radius:4px}
+.settings .popup button:hover,.settings .popup button:focus-visible{background:var(--tint);color:var(--on)}
+.settings .popup [role=status]{display:block;max-width:185px;padding:4px 10px;color:var(--body)}
+.settings .popup [role=status]:empty,.settings #browse-settings{display:none}
+.setting{grid-template-columns:minmax(0,1fr) 288px;padding:13px 8px}
+.setting .line{gap:12px;width:min(100%,288px);justify-content:end;min-width:0}
+.setting .line .tool{flex:none}
+.setting .name,.setting .sub{font-size:var(--preview-size,12px);line-height:1.5}
+.setting .sub{margin-top:3px}
+.setting input[type=range]{flex:1;min-width:0;accent-color:var(--press);margin:0;height:28px}
+.setting output{font-variant-numeric:tabular-nums;text-align:right;min-width:10ch}
+.setting input:disabled+output{color:var(--muted)}
+.setting .switch{display:flex;align-items:center;position:relative;min-height:28px}
+.switch input{position:absolute;inset:0;margin:0;width:100%;height:100%;cursor:pointer;opacity:0}
+.switch input:not(:checked)+.toggle{background:#667281;justify-content:start}
+.switch input:focus-visible+.toggle{outline:2px solid var(--blue);outline-offset:3px}
+@media(forced-colors:active){
+ .switch .toggle{border:1px solid ButtonText}
+ .switch .toggle:before{background:ButtonText}
+}
+.choice{border:1px solid var(--field);min-width:100px;justify-content:space-between;color:var(--body)}
+.shell button{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0}
+.shell .sessions-rail,.session-name,.session-signals,.shell .dismiss-list{display:none}
+.chat aside{padding-top:15px}
+.chat aside .between{margin:0 4px 14px 10px}
+.chat aside h2{margin:0}
+.chat aside .label{padding:0 10px;margin-top:15px}
+.convo{gap:8px;padding:6px 10px;min-height:30px}
+.convo svg{width:13px;height:13px}
+.session-state{display:flex;align-items:center;gap:5px;font-size:11px;line-height:16px;margin-top:2px}
+.progress-ring{width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:working 1.15s linear infinite}
+@keyframes working{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.progress-ring{animation:none}}
+.session-state svg{color:inherit}
+.chatmain{min-width:0;display:flex;flex-direction:column}
+.chatmain>.between{padding:12px 22px;border-bottom:1px solid var(--line)}
+.chatmain .tools{gap:4px}
+.chat .conversation-head{anchor-name:--conversation-head;gap:6px;padding:10px 14px}
+.chat .release-only{display:none}
+.chat .session-name{align-items:center;gap:6px;padding:5px 7px;font-size:13px;line-height:19px;font-weight:600;border-radius:5px}
+.session-name svg{width:13px;height:13px;color:var(--muted)}
+.session-signals,.session-signals span{align-items:center;gap:5px}
+.session-signals{margin-left:auto;font-size:11px;line-height:16px}
+.session-signals span{display:flex}
+.session-signals .progress-ring{height:11px;width:11px}
+.session-signals .waiting-trigger{color:var(--amber);padding:6px;border-radius:5px}
+.reading-name{display:none}
+body.visiting .conversation-head :is(.session-name,.docked-title) .project-only,
+body.visiting #session-list .active.project-only{display:none}
+body.visiting .conversation-head .reading-name{display:inline}
+body.visiting #session-list .reading-name{display:flex}
+body.visiting #session-list .reading-link{background:var(--tint);color:var(--on)}
+.reading-review{margin:6px 0 18px}
+.reading-review summary{color:var(--blue);padding-block:5px}
+.session-name:hover,.waiting-trigger:hover,.chat:has(#session-list:popover-open) .session-name,.shell .dismiss-list:hover{background:var(--line)}
+.chat:has(#session-list:popover-open) .session-name svg{transform:rotate(180deg)}
+#session-list{position:static;inset:auto;margin:0;padding:12px 9px;width:auto;height:auto;min-width:0;max-height:none;overflow:auto;scrollbar-width:thin;background:var(--sidebar);color:var(--body);border:0;border-right:1px solid var(--line)}
+#session-list:not(:popover-open){display:var(--docked,block)}
+body:has(.compact-chat:target) #session-list{display:none}
+#session-list h2{display:block}
+#session-list .between{margin:0 0 8px 9px}
+#session-list details .label{margin:8px 0 2px;padding:0 7px;gap:6px}
+#session-list details:not([open]) .label svg{transform:rotate(-90deg)}
+#session-list label.convo:hover,#session-list .label:hover{background:var(--line)}
+.attention-filter{display:flex;align-items:center;gap:7px;padding:5px 9px;font-size:11px;color:var(--muted)}
+.attention-filter input{margin:0;accent-color:var(--blue)}
+.attention-filter .count{margin-left:auto;color:var(--amber)}
+#session-list:has(.attention-filter input:checked) .regular-sessions,
+.chat:has(.waiting-trigger:focus) #session-list:popover-open :is(.regular-sessions,.attention-filter){display:none}
+.waiting-heading{display:none}
+.chat:has(.waiting-trigger:focus) #session-list:popover-open .waiting-heading{display:block;color:var(--amber);padding:4px 9px}
+#session-list:popover-open{display:block;position:fixed;position-anchor:--conversation-head;left:anchor(left,12px);top:anchor(bottom,104px);margin:3px 0 0 8px;width:min(300px,calc(100vw - 56px));max-height:min(410px,calc(100dvh - anchor(bottom,104px) - 20px));padding:8px;border:1px solid var(--edge);border-radius:8px;background:var(--float);box-shadow:0 12px 35px #0005}
+#session-list:popover-open .dismiss-list{display:grid}
+.shell .sessions-rail svg{margin:auto}
+.shell .sessions-rail{place-items:center;width:34px;height:34px;border-radius:7px;color:var(--blue);background:var(--tint)}
+.chat-prompt::after{content:"";position:absolute;inset:0}
+body:has(.chat-state:target:not(.compact-chat)){
+ .shell .chat{--session-column:clamp(195px,16%,260px);grid-template-columns:var(--session-column, ) minmax(0,1fr)}
+ @container frame (width < 740px){
+  .shell .chat{--session-column: ;--docked:none;--drawer:flex}
+  .rail,.title{--docked:none;--drawer:flex}
+ }
+ .chat :is(.session-name,.session-signals),.rail .sessions-rail{display:var(--drawer,none)}
+ .chat .docked-title{display:var(--docked,block)}
+ .rail a.chatlink{display:var(--docked,grid)}
+}
+body:has(.chat-state:target:not(.compact-chat)) .shell:has(#session-list:popover-open) :is(.chat,.rail,.title){
+ --session-column: ;--docked:none;--drawer:flex
+}
+body:has(.chat-state:target:not(.compact-chat)):has(.chat .open-panel){
+ @container frame (width < 1070px){
+  .shell .chat,.rail,.title{--session-column: ;--docked:none;--drawer:flex}
+ }
+}
+@container frame (1070px <= width < 1290px){
+ body:has(.chat-state:target) .shell:has(.open-panel:not(.showing-session) .file-toggle input:checked){
+  :is(.chat,.rail,.title){--session-column: ;--docked:none;--drawer:flex}
+ }
+}
+.chatmain{container:conversation / inline-size}
+.shell .local-actions>.tool,.shell .find-trigger{color:var(--muted)}
+.shell .local-actions .tool:has(+ :popover-open){color:var(--blue);background:var(--tint)}
+.session-trigger{anchor-name:--session-trigger}
+#chat-actions{
+ position:fixed;position-anchor:--session-trigger;inset:auto;margin:0;
+ top:min(calc(anchor(bottom) + 4px),max(8px,100dvh - 164px));right:anchor(right);
+ bottom:10px;height:auto;max-height:max-content
+}
+body:not(:has(#release-chat:checked)):has(.prompt-input.project-only:placeholder-shown),
+body:has(#release-chat:checked):has(.prompt-input.release-only:placeholder-shown){
+ .draft-consequence{display:none}
+}
+.modal.chat-review{padding:0;color:var(--text);width:min(420px,calc(100% - 32px))}
+.chat-review::backdrop{background:#03070d88}
+.chat-review .modal-body{padding-bottom:0}
+.chat-review .chat-options{margin:8px -8px 12px}
+.chat-review .modal-footer{gap:8px;flex-wrap:wrap}
+.shell .chat-review button{padding:5px 12px;border-radius:5px}
+.shell .chat-review button:hover{background:var(--line)}
+.knowledge-example,.shell .send-split .knowledge-send,.shell .knowledge-add{display:none}
+body:has(.knowledge-state:target):not(:has(#release-chat:checked)){
+ .message-scroll.project-only,.prompt-input.project-only,.project-only .find-trigger,.prompt-add a:first-child,.send-split>.send-main:not(.knowledge-send){display:none}
+ .knowledge-example{display:block}
+ .shell .knowledge-add,.shell .send-split .knowledge-send{display:flex}
+ .knowledge-add{align-items:center;justify-content:center}
+ .reader{min-height:410px}
+}
+.knowledge-example [hidden]{display:none}
+.knowledge-example .reply{margin-bottom:16px}
+.knowledge-example .meta{margin:6px 0}
+.knowledge-example textarea[hidden]{display:none}
+.knowledge-example #new-question{display:inline-block;margin-top:8px;font-size:12px}
+.knowledge-example #new-question[hidden]{display:none}
+.shell button.citation{text-align:left;font-size:12px;line-height:20px}
+.shell button.scope-chip:not([hidden]){display:inline-flex;align-items:center;gap:6px;color:var(--on);background:var(--tint);padding:4px 8px;border-radius:6px;margin:0 0 8px;font-size:12px}
+.shell .knowledge-send:disabled{cursor:not-allowed;opacity:.6}
+.knowledge-example .popup{inset:auto auto calc(100% + 6px) 0;width:min(330px,100%);padding:10px}
+.knowledge-example .popup .between{margin:0 5px}
+.shell .knowledge-example .popup button{display:flex;width:100%;justify-content:space-between;text-align:left;padding:6px;border-radius:4px}
+.knowledge-example .popup button:disabled{color:var(--muted);cursor:not-allowed}
+.knowledge-example .popup button:enabled:hover{background:var(--tint)}
+.knowledge-example .popup small{color:var(--muted)}
+.chat-review .excerpt{border-left:3px solid transparent;padding:8px 12px;margin:10px 0 16px}
+.chat-review .excerpt.selected{border-color:var(--blue);background:var(--tint)}
+.chat-review .destructive{background:var(--error);color:var(--canvas);border-radius:5px;padding:5px 12px;font-weight:600}
+.chat-find{
+ position:fixed;position-anchor:--conversation-head;inset:auto;margin:0;
+ top:calc(anchor(bottom) + 4px);right:calc(anchor(right) + 10px);width:min(424px,calc(anchor-size(width) - 20px));
+ padding:3px 5px 3px 9px;background:var(--float);color:var(--body);border:1px solid var(--edge);
+ border-radius:7px;box-shadow:0 5px 16px #0003
+}
+.chat-find:popover-open{display:flex;align-items:center;gap:4px}
+.chat-find .find-input{display:flex;align-items:center;gap:6px;flex:1;min-width:0;padding:4px 7px;background:var(--canvas);border:1px solid var(--field);border-radius:5px}
+.chat-find .find-input:focus-within{border-color:var(--blue)}
+.find-input input{min-width:0;width:100%;font:inherit;color:var(--text);background:none;border:0;outline:none;padding:0}
+.find-input output{flex:none;font-size:11px;line-height:16px;color:var(--muted);font-variant-numeric:tabular-nums}
+.chat-find .previous svg{transform:rotate(180deg)}
+.chat-find .tool:has(:checked){color:var(--muted);opacity:.5;cursor:default}
+.chat-find .tool:has(:focus-visible){outline:2px solid var(--blue)}
+.chat-find:has(.next :checked) .first-count,.chat-find:has(.previous :checked) .last-count,
+.chat-find:has(input[type=search]:placeholder-shown) output,.chat-find:has(input[type=search]:invalid) .matches,
+.chat-find:has(input[type=search]:valid) .example-hint{display:none}
+.chat-find:has(input[type=search]:is(:invalid,:placeholder-shown)) label.tool{display:none}
+.chat-find .example-hint{color:var(--muted)}
+.chatmain:has(.chat-find:popover-open) :is(.message-scroll,.reader>.release-only){scroll-padding-top:48px}
+.reader mark{color:inherit;background:none}
+.chatmain:has(.chat-find:popover-open input[type=search]:valid:not(:placeholder-shown)){
+ .reader mark{background:color-mix(in srgb,var(--amber) 24%,transparent);border-radius:2px}
+ &:has(.chat-find:popover-open .previous :checked) mark.first-hit,
+ &:has(.chat-find:popover-open .next :checked) mark.last-hit{background:var(--amber);color:var(--canvas);outline:1px solid var(--amber)}
+}
+@container conversation (max-width:440px){
+ .chatmain .conversation-head{padding-inline:9px;gap:3px}
+ .chatmain .session-name{min-width:0;flex:1}
+ .chatmain .session-name span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .chat-find .scope{display:none}
+}
+@media(forced-colors:active){
+ .chatmain:has(.chat-find:popover-open input[type=search]:valid:not(:placeholder-shown)) mark{text-decoration:underline}
+}
+.reader{width:min(640px,calc(100% - 48px));align-self:center;flex:1;flex-direction:column;align-items:stretch;margin:34px auto 21px;font-size:13px;line-height:21px}
+.message-list{display:flex;flex-direction:column}
+.user{background:var(--bubble);padding:10px 15px;align-self:end;max-width:82%;border-radius:13px 13px 4px 13px}
+.user+.clock{align-self:flex-end;margin:4px 3px 0 0}
+.reply{margin:20px 0 36px;max-width:96%;color:var(--body)}
+.reply p{margin-bottom:11px}
+.reply strong{color:var(--text)}
+.reply ul{margin:8px 0 14px;padding-left:18px}
+.reply li{padding:2px 0 2px 3px}
+.reply li::marker{color:var(--muted)}
+.reply .mini{margin-top:15px;gap:14px;font-size:11px;line-height:16px;flex-wrap:wrap}
+.composer{position:relative;margin-top:auto;background:var(--sidebar);border:1px solid var(--field);border-radius:12px;padding:13px 14px 10px;box-shadow:0 3px 12px #0000000a}
+.composer .prompt-bar{margin-top:18px}
+.composer .mini{font-size:12px;min-height:28px;padding:4px 6px;border-radius:4px;color:var(--body);gap:4px}
+.composer .send-split{--foreground:var(--canvas)}
+.prompt-input{
+ display:block;width:100%;min-width:0;padding:0;border:0;background:transparent;color:var(--text);
+ font:inherit;letter-spacing:inherit;caret-color:var(--blue);field-sizing:content;resize:none;
+ min-height:1lh;max-height:min(7lh,30dvh);overflow-y:auto;overflow-wrap:anywhere;scrollbar-width:thin
+}
+.prompt-input:focus-visible{outline:none}
+.composer:has(.prompt-input:focus-visible){border-color:var(--blue)}
+@container prompt (width < 410px){
+ .composer .prompt-bar{margin-top:10px}
+}
+.modal{width:min(480px,100%);max-height:100%;overflow:auto;border-radius:11px;background:var(--float);border:1px solid var(--edge);box-shadow:0 16px 55px #0004,0 4px 12px #0002}
+.modal-body{padding:17px 22px 12px}
+.modal h2{font-size:15px;line-height:21px;letter-spacing:-.01em}
+.modal p{color:var(--body);margin:5px 24px 18px 0;line-height:18px}
+.modal .between{flex-wrap:nowrap}
+.modal .tool{flex:none}
+.modal-footer{display:flex;justify-content:flex-end;padding:12px 22px;border-top:1px solid var(--line);background:var(--sidebar)}
+.done{background:var(--blue);color:var(--canvas);font-weight:600;border-radius:5px;min-width:72px;text-align:center;padding:6px 14px}
+@media(max-width:900px){
+ .modes a{padding-inline:9px}
+ .study{width:calc(100% - 24px);margin:16px auto}
+ .panel{grid-template-columns:172px minmax(0,1fr)}
+ .workspace{min-height:590px;grid-template-columns:42px minmax(0,1fr)}
+ .page{padding:22px 20px}
+ .board .line span{display:none}
+}
+@media(max-width:760px){
+ .compact-search{display:block;margin-left:auto}
+ .compact-search summary{display:grid;place-items:center;width:28px;height:28px;border-radius:5px;color:var(--muted)}
+ .compact-search[open] summary{background:var(--tint);color:var(--blue)}
+ .title:not(:has(.compact-search[open])) .toolbar-search{display:none}
+ .toolbar-search{top:100%;width:calc(100% - 20px);margin-top:5px;z-index:4}
+ .title:has(.compact-search[open]){margin-bottom:38px}
+ .board{grid-template-columns:1fr auto}.modes{grid-row:2;grid-column:1/-1;justify-self:start;flex-wrap:wrap}
+ .modes a{padding:4px 9px}.panel{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+ aside{border:0;border-bottom:1px solid var(--line);padding:7px 10px}
+ aside h2,.chat aside{display:none}
+ .menu{display:flex;flex-wrap:wrap}.option{padding:5px 8px}.option svg{width:14px;height:14px}
+ .page{padding:18px 16px}.workspace{min-height:0}
+ .heading{margin-bottom:14px}.reader{width:calc(100% - 32px)}
+ .chatmain{grid-row:1/-1}
+ body:has(#settings:target) .workspace{height:clamp(410px,calc(100dvh - 265px),720px)}
+ .settings{grid-template-rows:auto minmax(0,1fr)}
+ .settings aside{padding:5px 12px;max-height:36dvh}
+ .shell .settings #browse-settings{display:flex;align-items:center;gap:6px;padding:4px;font-weight:600;position:sticky;top:0;background:var(--sidebar);width:100%}
+ .settings #browse-settings[aria-expanded=false] svg{transform:rotate(-90deg)}
+ .settings #browse-settings[aria-expanded=false]+nav{display:none}
+ .settings .heading{gap:4px 10px}
+ .chatmain>.between{padding:9px 16px}.reader .user{max-width:93%}
+ .setting{grid-template-columns:minmax(0,1fr);gap:6px}
+ .setting .line{justify-content:space-between}
+}
+@media(max-width:480px){
+ .title{padding-left:6px}
+ .title .line span{display:none}
+ .study{width:calc(100% - 16px)}.rail{display:none}.workspace{grid-template-columns:1fr}
+ .ico{display:none}.row{grid-template-columns:minmax(0,1fr) auto;gap:6px}
+ .row .line{gap:5px}.page{padding:16px}
+ .hint{gap:6px}.hint .line{gap:8px}.reply .mini{gap:8px}
+ .modal-body{padding:12px}
+ .modes a{padding:4px 6px}
+ .option{gap:5px}.board .line{gap:4px}
+}
+</style>
+<link rel="stylesheet" href="send.css">
+<link rel="stylesheet" href="session-menu.css">
+<link rel="stylesheet" href="title-switcher.css">
+<link rel="stylesheet" href="permissions.css">
+<link rel="stylesheet" href="segments.css">
+<link rel="stylesheet" href="chat-permissions.css">
+<link rel="stylesheet" href="caption.css">
+<link rel="stylesheet" href="evidence.css">
+<link rel="stylesheet" href="session-tabs.css">
+<link rel="stylesheet" href="document-tabs.css">
+<link rel="stylesheet" href="context-menu.css">
+<script src="context-menu.js" defer></script>
+<link rel="stylesheet" href="help.css">
+<script src="caption.js" defer></script>
+<script src="title-switcher.js" defer></script>
+<script src="chat-permissions.js" defer></script>
+<script src="knowledge.js" defer></script>
+<script src="permissions.js" defer></script>
+<script src="settings.js" defer></script>
+<script src="evidence.js" defer></script>
+<script src="session-tabs.js" defer></script>
+<script src="help.js" defer></script>
+<body>
+<script>
+  function openComponentStudy() {
+    if (/^#(?:overview-)?(?:knowledge|sources)$/.test(location.hash) && location.hash !== '#sources') location.replace('#sources');
+    if (/^#(?:overview|locations|(?:overview-)?(?:instructions|skills|agents|servers|prompts))$/.test(location.hash)) {
+      location.replace('documents.html' + location.hash);
+    }
+  }
+  window.addEventListener('DOMContentLoaded', openComponentStudy);
+  window.addEventListener('hashchange', openComponentStudy);
+</script>
+<span id="chat" class="target chat-state"></span><span id="sources" class="target"></span><span id="settings" class="target"></span>
+<span id="permissions" class="target permission-state"></span><span id="permissions-blocked" class="target permission-state"></span>
+<span id="permissions-path" class="target permission-state"></span><span id="permissions-file" class="target permission-state"></span>
+<span id="permissions-script" class="target permission-state"></span>
+<span id="permissions-report" class="target permission-state"></span>
+<span id="permissions-program" class="target permission-state"></span>
+<span id="permissions-website" class="target permission-state"></span>
+<span id="permissions-files" class="target permission-state"></span>
+<dialog class="chat-permissions" id="report-review" aria-labelledby="report-heading">
+  <header><div><h2 id="report-heading">Allow “Count reports”?</h2><span>Project notes · On-device model</span></div></header>
+  <section>
+    <b>This script reads the Reports folder and its subfolders to count PDF files.</b>
+    <pre>Get-ChildItem -LiteralPath 'D:\Work\Reports' -Filter '*.pdf' -File -Recurse | Measure-Object | Select-Object -ExpandProperty Count</pre>
+    <p>Approval covers this exact script’s actions without another file prompt. A direct request from the model or another script needs its own permission.</p>
+    <p>Changed code and other scripts aren’t included. Blocks, privacy, sign-in and protected actions still apply.</p>
+    <p>Choose Only this chat until you mark it done or delete it. Always keeps the script and its approval across chats until removed.</p>
+    <p>Offline example. No code runs or files are read.</p>
+  </section>
+  <footer><button autofocus value="cancel">Cancel</button><button value="chat">Only this chat</button><button value="always">Always allow</button></footer>
+</dialog>
+<span id="knowledge-question" class="target chat-state knowledge-state"></span><span id="knowledge-scope" class="target chat-state knowledge-state"></span><span id="knowledge-answer" class="target chat-state knowledge-state"></span>
+<span id="ask-kora" class="target chat-state knowledge-state"></span><span id="kora-answer" class="target chat-state knowledge-state"></span>
+<span id="offer" class="target chat-state compact-chat"></span><span id="later" class="target chat-state compact-chat"></span>
+<span id="reading-list" class="target chat-state"></span><span id="compact-reading-list" class="target chat-state compact-chat"></span>
+<span id="compact-decision" class="target chat-state compact-chat"></span><span id="compact-template" class="target chat-state compact-chat"></span>
+<span id="compact-comparison" class="target chat-state compact-chat"></span><span id="compact-sent-file" class="target chat-state compact-chat"></span>
+<span id="compact-script" class="target chat-state compact-chat"></span><span id="compact-website" class="target chat-state compact-chat"></span>
+<span id="decision" class="target chat-state reading"></span><span id="template" class="target chat-state reading"></span><span id="comparison" class="target chat-state reading"></span>
+<span id="sent-file" class="target chat-state reading"></span><span id="script" class="target chat-state reading"></span><span id="website" class="target chat-state reading"></span>
+<span id="logs" class="target"></span><span id="audit" class="target"></span>
+<span id="help" class="target"></span>
+<template id="activity-icon"><svg aria-hidden="true"><use/></svg></template>
+<svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="audit-icon" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></symbol>
+  <symbol id="logs-icon" viewBox="0 0 24 24"><path d="M8 5h13M8 12h10M8 19h13"/><path d="M3 5h.1M3 12h.1M3 19h.1" stroke-width="3.2"/></symbol>
+  <symbol id="trace" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></symbol>
+  <symbol id="debug" viewBox="0 0 24 24"><rect x="7" y="6" width="10" height="14" rx="5"/><path d="m8 3 2 3m6-3-2 3M3 9l4 2m10 0 4-2M3 15h4m10 0h4M4 21l4-3m8 0 4 3M7 11h10m-5 0v9"/></symbol>
+  <symbol id="information" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v.2m-1 4h1v6"/></symbol>
+  <symbol id="failure" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></symbol>
+  <symbol id="critical" viewBox="0 0 24 24"><path d="M8 2h8l6 6v8l-6 6H8l-6-6V8zM12 7v6m0 4v.1"/></symbol>
+  <symbol id="success" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m7 12 3 3 7-7"/></symbol>
+  <symbol id="denied" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M6 18 18 6"/></symbol>
+  <symbol id="cancelled" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></symbol>
+  <symbol id="unconfirmed" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 10a3 3 0 1 1 5 2l-2 2m0 3v.1"/></symbol>
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></symbol>
+  <symbol id="panel-icon" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M14 4v16"/></symbol>
+  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></symbol>
+  <symbol id="table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M10 9v11"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+  <symbol id="msg" viewBox="0 0 24 24"><path d="M21 11.5a9 9 0 0 1-12.7 8.2L3 21l1.3-5.1A9 9 0 1 1 21 11.5Z"/><path d="M8 10h8m-8 4h5"/></symbol>
+  <symbol id="ask" viewBox="0 0 24 24"><path d="M4 4h16v13H9l-5 4zM9.5 9a2.5 2.5 0 1 1 4 2L12 12m0 2v.1"/></symbol>
+  <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1.5"/><path d="m17 2 5 5-5 5-5-5z"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="13" y="14" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><path d="m9.5 2 5 0 .6 2.6 2 .9 2.4-1.2 2.4 4.1-2 1.9v3.4l2 1.9-2.4 4.1-2.4-1.2-2 .9-.6 2.6h-5l-.6-2.6-2-.9-2.4 1.2-2.4-4.1 2-1.9v-3.4l-2-1.9 2.4-4.1 2.4 1.2 2-.9z"/><circle cx="12" cy="12" r="3.4"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5Z M8 12l3 3 5-6"/></symbol>
+  <symbol id="doc" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H5V3Z M14 3v5h5M9 12h6M9 16h4"/></symbol>
+  <symbol id="library" viewBox="0 0 24 24"><path d="M4 4v16M9 4v16m5-15 5-1 3 15-5 1z"/></symbol>
+  <symbol id="plug" viewBox="0 0 24 24"><path d="M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0Zm7 10v4"/></symbol>
+  <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></symbol>
+  <symbol id="terminal" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m7 0h4"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+  <symbol id="filter" viewBox="0 0 24 24"><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+  <symbol id="clip" viewBox="0 0 24 24"><path d="m7 13 9-9a4 4 0 0 1 5 6L11 20a6 6 0 0 1-8-9l9-9m5 6-9 9a2 2 0 0 1-2-3l8-8"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><path d="M4 12h.1m7.9 0h.1m7.9 0h.1" stroke-width="3.3"/></symbol>
+  <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M2 18V6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 10h20"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="ok" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10" stroke-width="2"/></symbol>
+  <symbol id="warn" viewBox="0 0 24 24"><path d="M3.5 20a1 1 0 0 1-1-1.5L11 3.8a1.2 1.2 0 0 1 2 0l8.5 14.7a1 1 0 0 1-1 1.5ZM12 9v4m0 3v.1"/></symbol>
+  <symbol id="reload" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/></symbol>
+  <symbol id="pencil" viewBox="0 0 24 24"><path d="m4 15 12-12 5 5-12 12-6 1ZM13 6l5 5"/></symbol>
+  <symbol id="remove" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/></symbol>
+  <symbol id="volume" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6"/></symbol>
+  <symbol id="send" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+  <symbol id="display" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-4 0h8"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q6 5 12 5t10 7q-4 7-10 7T2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+</svg>
+<main class="study">
+  <div class="board">
+    <div class="line"><b>Visual study</b><span>100% text size</span></div>
+    <nav class="modes" aria-label="Preview different screens"><a class="chatlink" href="#chat">Chat</a><a class="custom" href="#sources">Customizations</a><a class="permission-link" href="#permissions">Permissions</a><a class="settingslink" href="#settings">Settings</a><a class="logs-link" href="#logs">Logs</a><a class="audit-link" href="#audit">Audit</a><a href="#help">Help</a><a href="documents.html#locations">Modal</a></nav>
+    <details class="theme"><summary><svg><use href="#sun"/></svg><span class="light">Light theme</span><span class="dark">Dark theme</span></summary></details>
+  </div>
+  <nav class="studies" aria-label="Other studies">
+    <a href="conversations.html#chat">Conversations</a><a href="composer.html#compose">Prompt controls</a>
+    <a href="chat-tools.html#reply">Chat tools</a><a href="automations.html#list">Automations</a>
+    <a href="documents.html#instructions">Components</a><a href="ambient-ui.html">Ambient presence</a><a href="tray.html#unavailable">System tray</a>
+  </nav>
+  <nav class="artifact-examples" aria-label="Conversation result examples">
+    <label class="narrow-control"><input id="narrow-preview" type="checkbox">Narrow preview</label>
+    <label class="split-example project-split"><input id="project-wide" type="checkbox">Wider document</label>
+    <label class="split-example release-split"><input id="release-wide" type="checkbox">Wider document</label>
+    <a href="#offer">Compact · Spoken offer</a><a href="#later">Link only</a>
+    <a href="#chat">Conversation</a><a href="#ask-kora">Ask about Kora</a><a href="#knowledge-answer">Answer with sources</a><a href="#decision">Session files</a><a href="#script">Script</a><a href="#website">Web page</a><a href="workbench.html?permissions=script#chat">Script approval</a>
+    <input class="layout-state" type="checkbox" id="release-chat" aria-label="Switch between Project notes and Release checklist">
+    <label for="release-chat"><span class="to-release">Switch to Release checklist · 1 item</span><span class="back-to-project">Switch to Project notes · 6 items</span></label>
+  </nav>
+  <div class="shell project-demo">
+    <div class="title"><div class="line"><img class="brand" alt="" src="../Branding/Kora.Mark.Primary.svg"><span>Kora</span></div>
+      <details class="compact-search"><summary aria-label="Toggle search"><svg><use href="#search"/></svg></summary></details>
+      <div class="toolbar-search">
+        <svg><use href="#search"/></svg>
+        <span class="prompt source-prompt">Search knowledge sources</span>
+        <span class="prompt help-prompt">
+          <span class="search-scope">Help</span>
+          <input id="help-search" type="search" aria-label="Search help pages" placeholder="Search help pages" autocomplete="off" spellcheck="false" aria-controls="help-list">
+          <button class="tool" aria-label="Clear documentation search" title="Clear documentation search"><svg aria-hidden="true"><use href="#x"/></svg></button>
+        </span>
+        <input id="permission-search" type="search" aria-label="Search permissions" placeholder="Search permissions" autocomplete="off">
+        <span class="prompt settings-prompt">
+          <span class="search-scope">Settings</span>
+          <input id="settings-search" type="search" aria-label="Search settings" placeholder="Search settings" autocomplete="off" aria-controls="setting-results">
+          <button class="tool" aria-label="Clear settings search" title="Clear settings search"><svg aria-hidden="true"><use href="#x"/></svg></button>
+        </span>
+        <a class="prompt chat-prompt" href="conversations.html#search">Search conversations</a>
+        <span class="prompt activity-prompt">
+          <span id="activity-label" class="search-scope"></span>
+          <input id="activity-search" type="search" autocomplete="off" maxlength="256" aria-controls="activity-records">
+          <button id="clear-activity" class="tool" aria-label="Clear search text" title="Clear search text"><svg aria-hidden="true"><use href="#x"/></svg></button>
+        </span>
+        <details class="filters">
+          <summary title="Filters"><svg aria-hidden="true"><use href="#filter"/></svg><span class="badge" hidden></span></summary>
+          <div class="filter-sheet" role="region" aria-labelledby="filter-title">
+            <div class="between">
+              <h2 id="filter-title"></h2>
+              <span id="activity-count" class="meta"></span>
+              <button id="reset-sheet">Reset filters</button>
+              <button id="close-filters" class="tool" title="Close filters" aria-label="Close filters"><svg aria-hidden="true"><use href="#x"/></svg></button>
+            </div>
+            <h3 id="scope-title">Scope</h3>
+            <div class="segments" id="activity-scope" role="radiogroup" aria-labelledby="scope-title"></div>
+            <p id="application-help" class="meta"></p>
+            <div id="session-picker" hidden>
+              <input id="session-filter" type="search" placeholder="Search sessions" aria-label="Search sessions" autocomplete="off" aria-describedby="session-help">
+              <p id="session-help" class="meta" role="status"></p>
+              <div id="session-options"></div>
+              <button id="more-sessions">Load more sessions</button>
+            </div>
+            <h3 id="when-title">When</h3>
+            <div class="criteria" id="activity-when" role="radiogroup" aria-labelledby="when-title"></div>
+            <div id="custom-period" hidden>
+              <label>From <input id="activity-from" type="datetime-local" max="9999-12-31T23:59" aria-label="From, local time" aria-describedby="period-help"></label>
+              <label>To <input id="activity-to" type="datetime-local" max="9999-12-31T23:59" aria-label="To, local time" aria-describedby="period-help"></label>
+              <p id="period-help" role="status"></p>
+            </div>
+            <h3 id="kind-title"></h3>
+            <div class="criteria" id="activity-kind" role="radiogroup" aria-labelledby="kind-title" aria-describedby="kind-help"></div>
+            <p id="kind-help" class="meta"></p>
+          </div>
+        </details>
+      </div>
+      <div class="window-buttons" data-compact-target="#later">
+      <button class="window-panel" id="script-panel-toggle" hidden aria-controls="permission-document" title="Return to permissions" aria-label="Return to permissions"><svg aria-hidden="true"><use href="#panel-icon"/></svg></button>
+      <label class="release-switch window-panel" title="Toggle document panel">
+        <input class="layout-state" type="checkbox" id="release-panel" aria-label="Document panel, 1 item in Release checklist">
+        <svg><use href="#panel-icon"/></svg><span class="count">1</span>
+      </label>
+      <a class="chat-panel-switch window-panel show-documents" href="#decision" title="Show files and pages in this chat" aria-label="Show document panel, 6 items in Project notes"><svg><use href="#panel-icon"/></svg><span class="count">6</span></a>
+      <a class="chat-panel-switch window-panel hide-documents" href="#chat" title="Hide document panel" aria-label="Hide document panel, 6 items in Project notes"><svg><use href="#panel-icon"/></svg><span class="count">6</span></a>
+      <a class="window-mode" href="#later"></a>
+    </div></div>
+    <div class="workspace">
+      <nav class="rail" aria-label="Workspace">
+        <a href="#chat" class="chatlink" title="Chat · 2 conversations need attention" aria-label="Chat" aria-description="2 conversations need attention"><svg><use href="#msg"/></svg><span class="attention-badge">2</span></a>
+        <button class="sessions-rail" popovertarget="session-list" title="Chat · 2 conversations need attention" aria-label="Show conversations" aria-description="2 conversations need attention"><svg><use href="#msg"/></svg><span class="attention-badge">2</span></button>
+        <a href="automations.html#list" title="Automations" aria-label="Automations"><svg><use href="#clock"/></svg></a>
+        <a href="#sources" class="custom" title="Customizations" aria-label="Customizations"><svg><use href="#grid"/></svg></a>
+        <a class="permission-link" href="#permissions" title="Permissions" aria-label="Permissions"><svg><use href="#shield"/></svg></a>
+        <a href="#audit" class="bottom audit-link" title="Audit" aria-label="Audit"><svg aria-hidden="true"><use href="#audit-icon"/></svg></a>
+        <a href="#logs" class="logs-link" title="Logs" aria-label="Logs"><svg aria-hidden="true"><use href="#logs-icon"/></svg></a>
+        <a href="#settings" class="settingslink" title="Settings" aria-label="Settings"><svg><use href="#gear"/></svg></a>
+        <a href="#help" title="Help" aria-label="Help"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.25Q12 12.5 12 14m0 3v.1"/></svg></a>
+      </nav>
+      <section class="panel help-view" aria-label="Help">
+        <div class="help-contents">
+          <h2>Help</h2>
+          <button id="browse-help" aria-expanded="false" aria-controls="help-list"><svg aria-hidden="true"><use href="#down"/></svg><span>Browse help</span></button>
+          <nav id="help-list" aria-label="Help contents">
+            <div id="help-topics"></div>
+            <div id="help-count" role="status"></div>
+            <div id="help-results"></div>
+          </nav>
+        </div>
+        <div class="help-reading">
+          <div class="help-bar">
+            <button class="help-back" hidden><svg aria-hidden="true"><use href="#down"/></svg>Back</button>
+            <span class="help-group"></span>
+          </div>
+          <div class="help-scroll" tabindex="0" role="region" aria-label="Help article"></div>
+          <div class="help-note">Offline study · Selected topics from the Kora user guide</div>
+        </div>
+      </section>
+      <dialog class="help-reading" id="chat-help" aria-label="Help for this chat">
+        <div class="help-bar">
+          <button class="help-back" hidden><svg aria-hidden="true"><use href="#down"/></svg>Back</button>
+          <span class="help-group"></span>
+          <button class="tool" aria-label="Close Help" title="Close Help" commandfor="chat-help" command="close"><svg aria-hidden="true"><use href="#x"/></svg></button>
+        </div>
+        <div class="help-scroll" tabindex="0" role="region" aria-label="Help article"></div>
+        <footer class="help-note between"><span>Offline study</span><button commandfor="chat-help" command="close">Return to permissions</button></footer>
+      </dialog>
+      <template id="help-pages">
+        <article data-group="Get started">
+          <h1 id="guide">Kora user guide</h1>
+          <p>Start in Chat. Type <code>help</code> and choose <strong>Send</strong> for a list of built-in commands. You don’t need a microphone, an AI account or an internet connection.</p>
+          <section>
+            <h2 id="first-steps">First steps</h2>
+            <ul>
+              <li><a href="?help=type#help">Use Kora without voice</a> or <a href="?help=push#help">try push-to-talk</a>.</li>
+              <li><a href="?help=models#help">Choose how to get answers</a> on this PC or online.</li>
+              <li><a href="?help=output#help">Choose text or speech</a> and <a href="?help=calls#help">keep replies private during calls</a>.</li>
+            </ul>
+          </section>
+          <section>
+            <h2 id="everyday">While you work</h2>
+            <ul>
+              <li><a href="?help=chats#help">Return to a conversation</a> or <a href="?help=unsent#help">pick up an unsent message</a>.</li>
+              <li><a href="?help=rename#help">Rename a conversation</a> without reopening it.</li>
+              <li><a href="?help=levels#help">Decide which actions need your approval</a>.</li>
+              <li><a href="?help=privacy#help">Check what Kora records</a> and what goes online.</li>
+            </ul>
+          </section>
+          <section>
+            <h2 id="problems">If something goes wrong</h2>
+            <p>If Kora can’t hear you, <a href="?help=hearing#help">check microphone access</a>. If you can’t hear Kora, <a href="?help=sound#help">check the speaker and volume</a>.</p>
+          </section>
+          <section>
+            <h2 id="open-guide">Open this guide again</h2>
+            <p>Choose <strong>Help</strong> in the workbench or <strong>Help → Documentation</strong> from the tray. In Chat, type <code>open documentation</code>. With push-to-talk, say “Kora, open documentation” using your assistant’s name.</p>
+          </section>
+        </article>
+        <article data-group="Get started">
+          <h1 id="start">Try your first command</h1>
+          <p>You can start with the keyboard. Voice and AI are optional.</p>
+          <section>
+            <h2 id="type">Use Kora without voice</h2>
+            <ol>
+              <li>At first launch, choose <strong>Continue without voice</strong> to keep the microphone off on future starts.</li>
+              <li>In Chat, type <code>help</code> and choose <strong>Send</strong>.</li>
+              <li>Choose a command from the reply. For example, type <code>open settings</code> and choose <strong>Send</strong>.</li>
+            </ol>
+            <p>Prefer to speak? <a href="?help=push#help">Try push-to-talk</a> when you’re ready.</p>
+          </section>
+          <section>
+            <h2 id="models">Choose how to get answers</h2>
+            <p>For questions beyond the built-in commands, choose a service and model under <strong>For new chats</strong> in Settings.</p>
+            <p><strong>On this PC:</strong> You need Ollama running and the selected model installed. Check <strong>Settings → Readiness</strong>. On-device answers can be wrong. Check important facts.</p>
+            <p><strong>Online:</strong> Choosing a hosted model lets Kora send requests to that service after sign-in. <a href="?help=online#help">Check what goes online</a> before sending private information.</p>
+          </section>
+        </article>
+        <article data-group="Conversations">
+          <h1 id="chats">Start or resume a chat</h1>
+          <p>Each conversation has its own messages and work. Switching conversations doesn’t send anything or approve a request.</p>
+          <section>
+            <h2 id="resume">Return to a conversation</h2>
+            <p>Choose <strong>Show Kora</strong> from the tray to return to your current chat. For a fresh chat, choose <strong>New session</strong> instead.</p>
+            <p>To find an earlier message, search conversations by title or content. The search includes saved replies, not unsent text or diagnostic records.</p>
+          </section>
+          <section>
+            <h2 id="rename">Rename a conversation</h2>
+            <p>Right-click the conversation and choose <strong>Rename</strong>. Enter the new name, then choose <strong>Rename</strong> to save it.</p>
+            <p>With the keyboard, focus the conversation and press <strong>Shift+F10</strong> to open its menu. Renaming a conversation marked Done leaves it Done.</p>
+          </section>
+          <section>
+            <h2 id="unsent">Pick up an unsent message</h2>
+            <p>Open the same conversation. Kora saves the text privately when you close the conversation or exit normally. It returns to the message box without being sent.</p>
+            <p>A forced exit or clearing private data can remove unsent text. Deleting a conversation also deletes its unsent message.</p>
+            <p>Before sending, <a href="?help=levels#help">check your approval choices</a>.</p>
+          </section>
+        </article>
+        <article data-group="Conversations">
+          <h1 id="permissions-guide">Permissions for a chat</h1>
+          <p>The choice below the message box applies immediately to this conversation only. Changing it doesn’t create a saved permission.</p>
+          <section>
+            <h2 id="levels">How review levels work</h2>
+            <ul>
+              <li><strong>Review all</strong> asks before actions that need approval, unless an existing permission covers them.</li>
+              <li><strong>Model review</strong> still asks you when there’s no qualified reviewer. No reviewer is available in this version.</li>
+              <li><strong>Approve all</strong> lets Kora approve eligible actions and data sharing without asking you. It doesn’t use saved permissions or bypass sign-in and privacy checks.</li>
+            </ul>
+            <p>Choosing a level doesn’t turn on tools or services. <a href="?help=online#help">Check what goes online</a> before sending a message.</p>
+          </section>
+          <section>
+            <h2 id="change-level">Check before changing</h2>
+            <p>Read the current level below the message box. To keep reviewing actions yourself, use <strong>Review all</strong>. Close the menu without choosing another level to keep your current choice.</p>
+          </section>
+        </article>
+        <article data-group="Voice and audio">
+          <h1 id="voice">Use a microphone</h1>
+          <p>Choose a device, check permission, then hold <strong>Push to talk</strong> for a command. You can <a href="?help=type#help">keep typing instead</a>.</p>
+          <section>
+            <h2 id="device">Choose a microphone</h2>
+            <p>In <strong>Settings → Speech &amp; audio</strong>, open <strong>Microphone</strong>. Choose <strong>System default</strong> to follow Windows or select a specific device.</p>
+            <p>Choosing a microphone doesn’t grant permission or start recording. If your device is missing, <a href="?help=missing#help">check the connection</a>.</p>
+          </section>
+          <section>
+            <h2 id="push">Try push-to-talk</h2>
+            <ol>
+              <li>Check Windows microphone access for desktop apps.</li>
+              <li>Under <strong>Listening permission</strong>, choose <strong>Allow listening on this device</strong> if you want to use voice. If listening is paused, check the reason before choosing <strong>Enable listening</strong>.</li>
+              <li>In Chat, hold <strong>Push to talk</strong>, say “Kora, help” and release. Use your assistant’s name if you changed it.</li>
+            </ol>
+            <p>Look for a list of commands. If nothing appears, <a href="?help=hearing#help">check why Kora can’t hear you</a>.</p>
+          </section>
+          <section>
+            <h2 id="wake">Use the wake word</h2>
+            <p>Listening for the name “Kora” is a separate choice. It works only with that name. After you allow microphone use, turn on <strong>Listen for “Kora”</strong> to request it.</p>
+            <p>First use may need a download of about 12 MB. Review the download before continuing. Kora checks the speech data and microphone before listening. Wake accuracy hasn’t been measured.</p>
+          </section>
+          <section>
+            <h2 id="stop-listening">Stop listening</h2>
+            <p>Choose <strong>Disable listening</strong> to release the microphone. Choosing a different device won’t turn listening back on. To use voice later, <a href="?help=push#help">check permission and try push-to-talk</a>.</p>
+          </section>
+        </article>
+        <article data-group="Voice and audio">
+          <h1 id="responses">Choose how Kora replies</h1>
+          <p>You can read answers, hear them or use both. Safety and recovery information stays visible.</p>
+          <section>
+            <h2 id="output">Choose text or speech</h2>
+            <p>In Settings, choose <strong>Text only</strong> for silent replies, <strong>Speech only</strong> to prefer speech or <strong>Text and speech</strong> to see and hear answers when speech is available.</p>
+            <p>In <strong>Speech &amp; audio</strong>, choose a voice and audio output. Use <strong>Preview</strong> to test them without opening the microphone. <a href="?help=sound#help">No sound?</a></p>
+          </section>
+          <section>
+            <h2 id="calls">Keep replies private during calls</h2>
+            <p>Before a call, check <strong>Responses during calls</strong>. In <strong>Settings → Calls</strong>, turn on <strong>I’m in a call</strong>. Turn it off when the call ends.</p>
+            <p>Manual call mode lasts only until you restart. Don’t rely on automatic call detection. <a href="?help=privacy#help">Read about privacy</a>.</p>
+          </section>
+        </article>
+        <article data-group="Privacy and troubleshooting">
+          <h1 id="privacy">Understand your data</h1>
+          <p>Reading a conversation or viewing a file doesn’t select it as extra material for a question.</p>
+          <section>
+            <h2 id="online">What goes online</h2>
+            <p>Choosing Claude or GitHub Copilot for a conversation lets Kora send requests to that service automatically after sign-in. Check the selected service before sending private information.</p>
+            <p>An on-device model runs on this PC. Kora doesn’t switch to an online service when a local answer fails. <a href="?help=models#help">Choose how to get answers</a>.</p>
+          </section>
+          <section>
+            <h2 id="records">What Kora records</h2>
+            <p>Diagnostics and security records exclude raw audio, transcripts, request and answer text, and secrets. Saved conversation messages are separate and have their own retention rules.</p>
+            <p>See <a href="?help=unsent#help">what happens to unsent text</a> and <a href="?help=levels#help">which actions need approval</a>.</p>
+          </section>
+        </article>
+        <article data-group="Privacy and troubleshooting">
+          <h1 id="trouble">Fix voice and sound problems</h1>
+          <p>Use the keyboard while you check the microphone or speakers. Start with <a href="?help=hearing#help">voice input</a> or <a href="?help=sound#help">spoken replies</a>.</p>
+          <section>
+            <h2 id="hearing">Kora can’t hear me</h2>
+            <ol>
+              <li>Check that Windows has English speech recognition and allows desktop apps to use the microphone.</li>
+              <li><a href="?help=device#help">Check the selected microphone</a>. Device selection and listening permission are separate.</li>
+              <li>Check <strong>Listening permission</strong> for a pause during a call, a lock or a manual stop. When ready, <a href="?help=push#help">test push-to-talk</a>.</li>
+            </ol>
+          </section>
+          <section>
+            <h2 id="missing">My microphone is missing</h2>
+            <p>Reconnect the microphone. In <strong>Settings → Speech &amp; audio</strong>, open the cog menu beside <strong>Microphone</strong> and choose <strong>Refresh</strong>. Kora won’t silently substitute another device.</p>
+          </section>
+          <section>
+            <h2 id="sound">I can’t hear Kora</h2>
+            <ol>
+              <li>Release <strong>Push to talk</strong>. Kora normally shows text while the microphone is open.</li>
+              <li>Check <a href="?help=output#help">how Kora replies</a> and whether <a href="?help=calls#help">call settings</a> are keeping it quiet.</li>
+              <li>Check the selected voice, speaker and connections. Make sure Windows volume and Kora playback volume are both above zero, then preview the voice.</li>
+            </ol>
+          </section>
+        </article>
+      </template>
+      <div class="title-options" popover id="component-types" role="group" aria-label="Component type">
+        <a href="documents.html#instructions"><svg><use href="#doc"/></svg>Instructions</a>
+        <a href="documents.html#skills"><svg><use href="#grid"/></svg>Skills</a>
+        <a href="documents.html#agents"><svg><use href="#person"/></svg>Agents</a>
+        <a href="documents.html#servers"><svg><use href="#plug"/></svg>MCP servers</a>
+        <a href="documents.html#prompts"><svg><use href="#terminal"/></svg>Prompts</a>
+        <a href="#sources" data-default><svg><use href="#library"/></svg>Knowledge sources</a>
+      </div>
+      <section class="panel permissions" aria-label="Permissions">
+        <div class="page permission-list">
+        <div class="between">
+          <h1 id="permissions-heading">Permissions</h1>
+          <div id="permission-filter" class="segments" role="radiogroup" aria-label="Filter by decision">
+            <label><input type="radio" name="filter" value="" checked><svg aria-hidden="true"><use href="#ok"/></svg>All</label>
+            <label><input type="radio" name="filter" value="Allowed"><svg aria-hidden="true"><use href="#ok"/></svg>Allowed</label>
+            <label><input type="radio" name="filter" value="Blocked"><svg aria-hidden="true"><use href="#ok"/></svg>Blocked</label>
+          </div>
+        </div>
+        <p><b>All chats on this device</b> · Always allow or block until removed. Resource rules apply to direct model requests.</p>
+        <p>Control <a href="documents.html#mcp-builtin-kora">built-in tools</a>, <a href="documents.html#skills">skills</a> and <a href="documents.html#servers">MCP servers</a> in Customizations.</p>
+        <div class="between" id="permission-feedback" role="status" hidden><span></span><button>Restore sample</button></div>
+        <div class="between" id="permission-matches" hidden><span></span><button>Clear filters</button></div>
+        <div id="permission-groups"></div>
+        <footer class="foot between"><span role="status" id="permission-count"></span><span>Offline proposal · Reload to reset examples</span></footer>
+        </div>
+        <section class="chat-document" id="permission-document" aria-label="Saved script" hidden>
+          <div class="document-head">
+            <div class="doc-strip">
+              <div class="doc-tab line"><svg aria-hidden="true"><use href="#terminal"/></svg><b></b>
+                <button class="tool" aria-label="Close script" title="Close script"><svg aria-hidden="true"><use href="#x"/></svg></button>
+              </div>
+            </div>
+          </div>
+          <div class="script-metadata">
+            <div class="between">
+              <strong></strong>
+              <div class="line">
+                <button class="edit-script" aria-label="Edit permission" title="Edit permission"><svg aria-hidden="true"><use href="#pencil"/></svg></button>
+                <button class="remove-rule">Remove…</button>
+              </div>
+            </div>
+            <p></p>
+          </div>
+          <div class="artifact-body">
+            <article class="script" tabindex="0" aria-label="Read-only PowerShell source">
+              <pre><code></code></pre>
+            </article>
+          </div>
+          <footer class="meta between"><span>PowerShell · Read-only · Not run</span><span></span></footer>
+        </section>
+        <template id="permission-group">
+          <div class="between permission-group">
+            <h2 class="label plus"></h2>
+            <button><svg aria-hidden="true"><use href="#plus"/></svg></button>
+          </div>
+        </template>
+        <template id="permission-row">
+          <div class="permission-item">
+            <details class="permission">
+              <summary><svg aria-hidden="true"><use href="#down"/></svg><span><b></b><span class="meta"></span></span><span class="decision"></span></summary>
+              <div class="permission-detail">
+                <p></p>
+                <button class="remove-rule"><svg aria-hidden="true"><use href="#remove"/></svg>Remove…</button>
+              </div>
+            </details>
+            <button class="edit-rule" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#pencil"/></svg></button>
+          </div>
+        </template>
+        <dialog class="modal" id="rule-review" aria-labelledby="rule-heading">
+          <div class="modal-body" id="rule-editor">
+            <h2 id="rule-heading"></h2>
+            <p id="rule-lifetime"></p>
+            <div id="website-fields">
+              <label class="stack">Website address<input id="website-address" type="text" placeholder="https://example.org/guides" autocomplete="off" spellcheck="false" aria-describedby="website-help rule-error"></label>
+              <p id="website-help">Use a sample address. Nothing connects. Text after ? isn’t saved.</p>
+              <details id="website-examples">
+                <summary><svg aria-hidden="true"><use href="#down"/></svg>See examples</summary>
+                <dl>
+                  <dt>/guides</dt><dd>Includes /guides/start but not /guides-old.</dd>
+                  <dt>/guide.pdf</dt><dd>Only this file, including /guide.pdf?page=2.</dd>
+                  <dt>/v1.2</dt><dd>A version, not a file. Includes /v1.2/help.</dd>
+                </dl>
+              </details>
+              <label id="specific-path" hidden><input type="checkbox">Only this path, not subpaths</label>
+            </div>
+            <div id="file-fields">
+              <div role="tablist" aria-label="Location type">
+                <button role="tab" id="file-tab" aria-controls="file-panel" aria-selected="true">File</button>
+                <button role="tab" id="folder-tab" aria-controls="folder-panel" aria-selected="false" tabindex="-1">Folder</button>
+              </div>
+              <div role="tabpanel" id="file-panel" aria-labelledby="file-tab">
+                <label for="file-path">File path</label>
+                <div class="path-entry">
+                  <input id="file-path" placeholder="D:\Work\Atlas\Project.md" autocomplete="off" spellcheck="false" aria-describedby="path-help rule-error">
+                  <button aria-label="Browse for a file">Browse…</button>
+                </div>
+              </div>
+              <div role="tabpanel" id="folder-panel" aria-labelledby="folder-tab" hidden>
+                <label for="folder-path">Folder path</label>
+                <div class="path-entry">
+                  <input id="folder-path" placeholder="D:\Work\Atlas\Reports" autocomplete="off" spellcheck="false" aria-describedby="path-help rule-error">
+                  <button aria-label="Browse for a folder">Browse…</button>
+                </div>
+              </div>
+              <p id="path-help">Type or paste a full local path, or browse sample locations. No files are opened.</p>
+              <div class="rule-choice">
+                <span id="access-label">Access</span>
+                <div class="segments" id="file-access" role="radiogroup" aria-labelledby="access-label">
+                  <label><input type="radio" name="access" value="Read" checked><svg aria-hidden="true"><use href="#ok"/></svg>Read</label>
+                  <label><input type="radio" name="access" value="Write"><svg aria-hidden="true"><use href="#ok"/></svg>Write</label>
+                  <label><input type="radio" name="access" value="Delete"><svg aria-hidden="true"><use href="#ok"/></svg>Delete</label>
+                </div>
+              </div>
+            </div>
+            <div id="program-fields">
+              <label for="program-path">Program path</label>
+              <div class="path-entry">
+                <input id="program-path" placeholder="C:\Program Files\Reports\Chart.exe" autocomplete="off" spellcheck="false" aria-describedby="program-help rule-error">
+                <button aria-label="Browse for a program">Browse…</button>
+              </div>
+              <p id="program-help">Type or paste a full local path, or browse sample programs. No program runs.</p>
+              <p>Without a list, any arguments match. Add one literal value per row, in order. Keep spaces inside the value. Don’t add quotes around it.</p>
+              <div id="argument-list"></div>
+              <button id="add-argument">+ Add argument</button>
+            </div>
+            <div id="script-fields">
+              <label class="stack">Display name<input maxlength="80" autocomplete="off" aria-describedby="rule-error"></label>
+              <p></p>
+            </div>
+            <div class="rule-choice">
+              <span id="decision-label">Decision</span>
+              <div class="segments" id="rule-decision" role="radiogroup" aria-labelledby="decision-label">
+                <label><input type="radio" name="decision" value="Allowed" checked><svg aria-hidden="true"><use href="#ok"/></svg>Allow</label>
+                <label><input type="radio" name="decision" value="Blocked"><svg aria-hidden="true"><use href="#ok"/></svg>Block</label>
+              </div>
+            </div>
+            <div id="rule-outcome">
+              <div>
+                <div class="scope-summary" id="rule-scope" aria-live="polite"></div>
+                <p class="scope-error" id="rule-error" role="alert"></p>
+              </div>
+              <div id="scope-sizes" aria-hidden="true"></div>
+            </div>
+          </div>
+          <div class="modal-body" id="path-picker" hidden>
+            <h2 id="picker-heading"></h2>
+            <p>Offline examples only. This list doesn’t read your device.</p>
+            <label class="stack" id="program-filter" hidden>File type
+              <select id="program-file-type">
+                <option value="executable">Executable files (*.exe; *.com)</option>
+                <option value="all">All files (*.*)</option>
+              </select>
+            </label>
+            <div id="picker-options" role="radiogroup" aria-labelledby="picker-heading"></div>
+          </div>
+          <div class="modal-footer"><button class="cancel">Cancel</button><button class="action" disabled>Add rule</button></div>
+        </dialog>
+        <dialog class="modal" id="remove-permission" aria-labelledby="remove-heading">
+          <div class="modal-body"><h2 id="remove-heading">Remove permission?</h2><p></p><p></p></div>
+          <div class="modal-footer"><button class="cancel" autofocus>Cancel</button><button class="action">Remove</button></div>
+        </dialog>
+      </section>
+      <div class="panel sources">
+        <div class="page">
+          <div class="between heading"><h1><button class="switch-title" popovertarget="component-types" title="Switch component type">Knowledge sources<svg><use href="#down"/></svg></button></h1><span class="action"><svg><use href="#plus"/></svg>Add folder</span></div>
+          <p class="source-policy">Kora searches the sources you turn on for relevant questions in Chat. Matching passages stay on this device. Sharing them online needs separate permission. <a href="#knowledge-question">Try a question in Chat</a></p>
+          <details open>
+          <summary class="label plus"><svg aria-hidden="true"><use href="#down"/></svg>Built-in <span class="count">1</span></summary>
+          <div class="rows">
+            <div class="row" data-source="help" data-built-in>
+              <div class="ico"><svg aria-hidden="true"><use href="#library"/></svg></div>
+              <div>
+                <div class="name">Kora Help</div>
+                <div class="meta">Use the read-only guide to answer questions about Kora. You can still read it when this is off.</div>
+                <div class="state"><a href="#help">Read the guide</a><a href="#ask-kora">Ask about Kora</a></div>
+              </div>
+              <div class="line"><button class="toggle" role="switch" aria-checked="true"></button></div>
+            </div>
+          </div>
+          </details>
+          <span class="mini refresh"><svg><use href="#reload"/></svg>Refresh</span>
+          <details open>
+          <summary class="label plus"><svg aria-hidden="true"><use href="#down"/></svg>My sources <span class="count">4</span></summary>
+          <div class="rows">
+            <div class="row" data-source="handbook">
+              <div class="ico"><svg><use href="#folder"/></svg></div>
+              <div><div class="name">Engineering handbook</div><div class="meta">D:\Work\Engineering\Handbook</div><div class="state"><span class="green"><svg><use href="#ok"/></svg>Up to date</span><span class="dot">24 files</span><span class="dot">3 minutes ago</span></div></div>
+              <div class="line"><button class="toggle" role="switch" aria-checked="true"></button></div>
+            </div>
+            <div class="row" data-source="architecture" data-unavailable="Updating copy">
+              <div class="ico"><svg><use href="#folder"/></svg></div>
+              <div><div class="name">Architecture decisions</div><div class="meta">D:\Work\Architecture\Decisions</div><div class="state"><span class="blue">Updating copy</span><span class="dot">10 of 16 files</span></div><div class="stripe"></div></div>
+              <div class="line"><button class="toggle" role="switch" aria-checked="true"></button></div>
+            </div>
+            <div class="row" data-source="notes" data-unavailable="Folder not found">
+              <div class="ico"><svg><use href="#folder"/></svg></div>
+              <div><div class="name">Project notes</div><div class="meta">D:\Work\Projects\Notes</div><div class="state"><span class="amber"><svg><use href="#warn"/></svg>Folder not found</span><span class="dot">Reconnect the drive, then refresh the copy.</span></div></div>
+              <div class="line"><button class="toggle off" role="switch" aria-checked="false" disabled></button></div>
+            </div>
+            <div class="row" data-source="personal">
+              <div class="ico"><svg><use href="#folder"/></svg></div>
+              <div><div class="name">Personal reference</div><div class="meta">D:\Personal\Reference</div><div class="state"><span>12 files</span></div></div>
+              <div class="line"><button class="toggle off" role="switch" aria-checked="false"></button></div>
+            </div>
+          </div>
+          </details>
+          <div class="foot between"><span role="status"></span><span class="line"><svg><use href="#shield"/></svg>Offline study · Sample sources only</span></div>
+          <template id="source-menu">
+            <details class="pop" name="source-actions">
+              <summary class="tool"><svg><use href="#more"/></svg></summary>
+              <div class="popup">
+                <div class="small-menu"><svg><use href="#folder"/></svg>Open source (not shown)</div>
+                <div class="small-menu"><svg><use href="#reload"/></svg>Refresh copy</div>
+                <div class="sep"></div><div class="small-menu">Remove source…</div>
+              </div>
+            </details>
+          </template>
+        </div>
+      </div>
+      <div class="panel chat">
+        <div class="session-menu" id="tab-picker" popover role="group" aria-label="Open a tab for this chat">
+          <button data-type="attachments"><svg><use href="#clip"/></svg>Attachments</button>
+          <button data-type="activity"><svg><use href="#clock"/></svg>Activity</button>
+          <button data-type="permissions"><svg><use href="#shield"/></svg>Permissions</button>
+          <button data-type="audit"><svg aria-hidden="true"><use href="#audit-icon"/></svg>Audit</button>
+          <button data-type="logs"><svg aria-hidden="true"><use href="#logs-icon"/></svg>Logs</button>
+        </div>
+        <aside id="session-list" popover="auto" aria-label="Conversations">
+          <div class="between"><h2>Conversations</h2><div class="tools">
+            <a class="tool" href="conversations.html#new" title="New conversation" aria-label="New conversation"><svg><use href="#plus"/></svg></a>
+            <button class="tool dismiss-list" popovertarget="session-list" popovertargetaction="hide" aria-label="Close conversations"><svg><use href="#x"/></svg></button>
+          </div></div>
+          <div class="waiting-heading">Needs attention · 2</div>
+          <label class="attention-filter"><input type="checkbox">Needs attention <span class="count">2</span></label>
+          <details open>
+            <summary class="label"><svg><use href="#down"/></svg>Active</summary>
+            <div class="regular-sessions">
+              <div class="convo active project-only" data-session="project">Project notes</div>
+              <a class="convo reading-name" data-session="project" href="#chat">Project notes</a>
+              <label class="convo release-only" data-session="project" for="release-chat">Project notes</label>
+              <label class="convo project-only" data-session="release" for="release-chat">Release checklist</label>
+              <div class="convo active release-only" data-session="release">Release checklist</div>
+            </div>
+            <a class="convo" data-session="review" href="conversations.html#question"><div>Accessibility review<div class="session-state amber"><svg><use href="#ask"/></svg>Needs an answer</div></div></a>
+            <a class="convo reading-link" data-session="reading" href="#reading-list"><div>Reading list<div class="session-state amber"><svg><use href="#shield"/></svg>Needs permission</div></div></a>
+            <a class="convo regular-sessions" data-session="weekly" href="conversations.html#work"><div>Weekly update<div class="session-state blue"><span class="progress-ring" aria-hidden="true"></span>Working</div></div></a>
+          </details>
+          <details class="regular-sessions">
+            <summary class="label"><svg><use href="#down"/></svg>Done</summary>
+            <a class="convo" data-session="workshop" href="conversations.html#done">Design workshop</a>
+          </details>
+        </aside>
+        <div class="chatmain">
+          <div class="between conversation-head">
+            <h2 class="docked-title"><span class="project-only">Project notes</span><span class="release-only">Release checklist</span><span class="reading-name">Reading list</span></h2>
+            <h2 class="compact-switch">
+              <button class="switch-title" popovertarget="compact-sessions" title="Switch conversation">
+                <span class="chat-name">Project notes</span><span class="attention-badge" aria-live="polite" hidden></span><svg><use href="#down"/></svg>
+              </button>
+            </h2>
+            <div class="title-options" popover id="compact-sessions" role="group" aria-label="Active conversations">
+              <button data-chat="project" data-state="idle"><svg><use href="#msg"/></svg><span><span class="chat-name">Project notes</span><small>Idle · 6 items</small></span></button>
+              <button data-chat="release" data-state="idle"><svg><use href="#msg"/></svg><span><span class="chat-name">Release checklist</span><small>Idle · 1 item</small></span></button>
+              <button data-chat="review" data-state="answer" data-preview><svg><use href="#msg"/></svg><span><span class="chat-name">Accessibility review</span><small><svg><use href="#ask"/></svg>Needs an answer</small></span></button>
+              <button data-chat="reading" data-state="permission" data-preview><svg><use href="#msg"/></svg><span><span class="chat-name">Reading list</span><small><svg><use href="#shield"/></svg>Needs permission</small></span></button>
+              <button data-chat="weekly" data-state="working" data-preview><svg><use href="#msg"/></svg><span><span class="chat-name">Weekly update</span><small><span class="progress-ring" aria-hidden="true"></span>Working</small></span></button>
+            </div>
+            <button class="session-name" popovertarget="session-list" title="Switch conversation">
+              <span class="project-only">Project notes</span><span class="release-only">Release checklist</span><span class="reading-name">Reading list</span><svg><use href="#down"/></svg>
+            </button>
+            <div class="session-signals">
+              <span class="blue" aria-label="One other conversation is working" title="One conversation working"><span class="progress-ring"></span>1</span>
+              <button class="waiting-trigger" popovertarget="session-list" title="Show conversations needing attention">2 waiting</button>
+            </div>
+            <div class="tools local-actions">
+              <span class="project-only">
+                <button class="tool find-trigger" popovertarget="find-project" title="Find in this chat" aria-label="Find in this chat"><svg><use href="#search"/></svg></button>
+                <span class="chat-find" id="find-project" popover role="search" aria-label="Find in Project notes">
+                  <span class="scope">Find in this chat</span>
+                  <span class="find-input">
+                    <input type="search" aria-label="Find in this chat" placeholder="Find in this chat" value="sidebar" pattern="[Ss][Ii][Dd][Ee][Bb][Aa][Rr]" autocomplete="off" autofocus>
+                    <output><span class="matches"><span class="first-count">1</span><span class="last-count">2</span> of 2</span><span class="example-hint">Try “sidebar”</span></output>
+                  </span>
+                  <label class="tool previous" title="Previous match"><input class="layout-state" type="radio" name="project-match" aria-label="Previous match" checked><svg><use href="#down"/></svg></label>
+                  <label class="tool next" title="Next match"><input class="layout-state" type="radio" name="project-match" aria-label="Next match"><svg><use href="#down"/></svg></label>
+                  <button class="tool" popovertarget="find-project" popovertargetaction="hide" title="Close Find" aria-label="Close Find"><svg><use href="#x"/></svg></button>
+                </span>
+              </span>
+              <span class="release-only">
+                <button class="tool find-trigger" popovertarget="find-release" title="Find in this chat" aria-label="Find in this chat"><svg><use href="#search"/></svg></button>
+                <span class="chat-find" id="find-release" popover role="search" aria-label="Find in Release checklist">
+                  <span class="scope">Find in this chat</span>
+                  <span class="find-input">
+                    <input type="search" aria-label="Find in this chat" placeholder="Find in this chat" value="release" pattern="[Rr][Ee][Ll][Ee][Aa][Ss][Ee]" autocomplete="off" autofocus>
+                    <output><span class="matches"><span class="first-count">1</span><span class="last-count">2</span> of 2</span><span class="example-hint">Try “release”</span></output>
+                  </span>
+                  <label class="tool previous" title="Previous match"><input class="layout-state" type="radio" name="release-match" aria-label="Previous match" checked><svg><use href="#down"/></svg></label>
+                  <label class="tool next" title="Next match"><input class="layout-state" type="radio" name="release-match" aria-label="Next match"><svg><use href="#down"/></svg></label>
+                  <button class="tool" popovertarget="find-release" popovertargetaction="hide" title="Close Find" aria-label="Close Find"><svg><use href="#x"/></svg></button>
+                </span>
+              </span>
+              <button class="tool session-trigger" popovertarget="chat-actions" title="More session actions" aria-label="More session actions"><svg><use href="#more"/></svg></button>
+              <div class="session-menu" id="chat-actions" popover role="group" aria-label="Session actions">
+                <a href="conversations.html#done"><svg><use href="#ok"/></svg>Mark done</a>
+                <button popovertarget="tab-picker"><svg><use href="#panel-icon"/></svg>Open panel<svg class="submenu"><use href="#down"/></svg></button>
+                <button commandfor="customize-chat" command="show-modal"><svg><use href="#gear"/></svg>Customize this chat…</button>
+                <hr>
+                <button class="delete-chat" commandfor="delete-chat" command="show-modal"><svg><use href="#trash"/></svg>Delete conversation…</button>
+              </div>
+            </div>
+          </div>
+          <dialog class="modal chat-review" id="customize-chat" aria-labelledby="customize-heading">
+            <div class="modal-body">
+              <h2 id="customize-heading">Customize this chat</h2>
+              <div class="chat-options project-only">
+                <a href="chat-tools.html#instructions"><span>Instructions<small>Choose guidance for future on-device answers.</small></span></a>
+              </div>
+              <div class="release-only">
+                <div class="chat-options">
+                  <a href="chat-tools.html#instructions"><span>Instructions<small>My writing preferences · Active for on-device answers</small></span></a>
+                  <a href="chat-tools.html#memories"><span>Memories<small>1 saved · Review or forget it</small></span></a>
+                </div>
+              </div>
+            </div>
+            <div class="modal-footer"><button commandfor="customize-chat" command="close">Done</button></div>
+          </dialog>
+          <dialog class="modal chat-review" id="delete-chat" aria-labelledby="delete-heading">
+            <div class="modal-body">
+              <h2 id="delete-heading">Delete “<span class="project-only">Project notes</span><span class="release-only">Release checklist</span>”?</h2>
+              <p>This deletes the conversation<span class="draft-consequence"> and its unsent message</span>. You can’t undo this.</p>
+            </div>
+            <div class="modal-footer"><button commandfor="delete-chat" command="close" autofocus>Cancel</button><span class="destructive">Delete conversation</span></div>
+          </dialog>
+          <dialog class="modal chat-review" id="handbook-excerpt" aria-labelledby="excerpt-heading">
+            <div class="modal-body">
+              <h2 id="excerpt-heading">Engineering handbook</h2>
+              <p class="meta">Code review.md · Saved copy · Read-only</p>
+              <h2>Approvals</h2>
+              <p class="excerpt">Before merging, get two approvals from reviewers other than the author.</p>
+              <h2>Ownership</h2>
+              <p class="excerpt">At least one of the approving reviewers must own the affected component.</p>
+            </div>
+            <form class="modal-footer" method="dialog"><button autofocus>Back to answer</button></form>
+          </dialog>
+          <div class="reader">
+            <div class="knowledge-example">
+              <div class="message-list" id="knowledge-result" hidden tabindex="-1">
+                <div class="user"><span></span><div class="meta" hidden></div></div>
+                <time class="clock" datetime="10:45">10:45 am</time>
+                <div class="reply" id="handbook-answer">
+                  <p>You need <strong>two approvals</strong> from people other than the author. At least one must own the component you changed.</p>
+                  <div class="meta">Engineering handbook · Code review.md</div>
+                  <div class="artifacts">
+                    <button class="citation" commandfor="handbook-excerpt" command="show-modal">Approvals</button>
+                    <button class="citation" commandfor="handbook-excerpt" command="show-modal">Ownership</button>
+                  </div>
+                  <div class="meta">Answered by the on-device model; check important facts.</div>
+                </div>
+                <div class="reply" id="help-answer" hidden>
+                  <p></p>
+                  <a href="?help=rename#help" id="help-citation">Kora Help · Rename a conversation</a>
+                  <div class="meta">Answered by the on-device model; check important facts.</div>
+                </div>
+                <div class="reply" id="knowledge-miss" hidden>
+                  <p></p><a href="#sources">Check Knowledge sources</a>
+                </div>
+              </div>
+            </div>
+            <div class="message-list" data-for-chat="review" hidden>
+              <div class="user">Plan an accessibility review for our team.</div>
+              <div class="sample-status"><svg><use href="#ask"/></svg>Needs an answer</div>
+              <p>Which screen should we review first?</p>
+            </div>
+            <div class="message-list" data-for-chat="reading" hidden>
+              <div class="user">Use my reading list to plan next week.</div>
+              <div class="sample-status"><svg><use href="#shield"/></svg>Needs permission</div>
+              <details class="reading-review">
+                <summary>Review file access</summary>
+                <p>Allow Kora to read D:\Books\Reading list.txt once to plan next week? The on-device model would use the file for this answer only.</p>
+                <p class="meta">Offline example. No file has been opened or permission granted.</p>
+              </details>
+            </div>
+            <div class="message-list" data-for-chat="weekly" hidden>
+              <div class="user">Summarise the team’s progress this week.</div>
+              <div class="sample-status working"><span class="progress-ring" aria-hidden="true"></span>Working</div>
+            </div>
+            <div class="release-only">
+              <div class="message-list">
+                <div class="user">Make a short checklist for the <mark class="first-hit">release</mark>.</div>
+                <time class="clock" datetime="11:02">11:02 am</time>
+                <div class="reply">
+                  <p>Check the installer and <mark class="last-hit">release</mark> notes together, then verify the published download.</p>
+                  <label class="artifact-link" for="release-panel"><svg><use href="#doc"/></svg>Release checklist <small>Markdown</small></label>
+                  <button class="message-audit" data-message="11:02 am">Audit for this message</button>
+                  <div class="meta">Answered by the on-device model; check important facts.</div>
+                </div>
+              </div>
+            </div>
+            <div class="message-scroll project-only"><div class="message-list">
+            <div class="user earlier-prompt">Use these notes to make a decision log template and a script to format the titles.
+              <div class="artifacts">
+                <a class="artifact-link" href="#sent-file"><svg><use href="#clip"/></svg>Meeting notes.txt</a>
+                <a class="artifact-link" href="#website"><svg><use href="#globe"/></svg>Atlas search guide</a>
+              </div>
+            </div>
+            <time class="clock earlier-time" datetime="10:35">10:35 am</time>
+            <div class="reply earlier">
+              <p>Use the same four fields for each decision so you can find it later.</p>
+              <div class="artifacts">
+                <a class="artifact-link" href="#template" aria-label="Open Decision log template, Markdown, from Project notes"><svg><use href="#doc"/></svg>Decision log template <small>Markdown</small></a>
+                <a class="artifact-link" href="#script"><svg><use href="#terminal"/></svg>Format titles <small>TypeScript</small></a>
+              </div>
+              <div class="meta">Answered by the on-device model; check important facts.</div>
+            </div>
+            <div class="user">Write up our decision to keep search in the <mark class="first-hit">sidebar</mark>.</div>
+            <time class="clock" datetime="10:41">10:41 am</time>
+            <div class="reply">
+              <p>Keep search in the <mark class="last-hit">sidebar</mark> so people can check other notes without losing their place.</p>
+              <div class="artifacts">
+                <a class="artifact-link" href="#comparison" aria-label="Open Search options, CSV, from Project notes"><svg><use href="#table"/></svg>Search options <small>CSV</small></a>
+                <a class="artifact-link" href="#decision" aria-label="Open Sidebar search decision, Markdown, from Project notes"><svg><use href="#doc"/></svg>Sidebar search decision <small>Markdown</small></a>
+              </div>
+              <div class="mini"><svg><use href="#copy"/></svg><svg><use href="#volume"/></svg><button class="message-audit" data-message="10:41 am">Audit for this message</button><span>Answered by the on-device model; check important facts.</span></div>
+              <div class="offer">
+                <div class="line"><svg aria-label="Spoken offer"><use href="#volume"/></svg>Would you like to see the details?</div>
+                <a href="#decision" aria-label="Yes, open Sidebar search decision">Yes</a><a href="#later">Not now</a>
+              </div>
+            </div>
+            </div></div>
+            <div class="composer">
+              <div class="knowledge-example">
+                <div class="popup" id="knowledge-picker" role="group" aria-label="Limit knowledge search for this message" hidden>
+                  <div class="between"><b>Search only this source</b><a href="#knowledge-question">Cancel</a></div>
+                  <p class="meta">This message only · On this device</p>
+                  <div id="knowledge-options"></div>
+                  <div class="sep"></div>
+                  <a href="#sources">Manage knowledge sources</a>
+                </div>
+                <button class="scope-chip" hidden><span></span><svg><use href="#x"/></svg></button>
+                <div id="sample-question">How many code review approvals do I need to merge, and who can approve?</div>
+                <textarea id="help-question" class="prompt-input" aria-label="Question for Kora" rows="1" autocomplete="off" spellcheck="false" hidden>How do I rename a conversation?</textarea>
+                <textarea id="help-follow-up" class="prompt-input" aria-label="Follow-up draft" rows="1" autocomplete="off" placeholder="Draft a follow-up (sending isn’t shown)" hidden></textarea>
+                <div class="meta" id="knowledge-blocked" role="status" hidden><span></span> Remove the limit or turn the source on in <a href="#sources">Knowledge sources</a>.</div>
+                <a id="new-question" href="#knowledge-question" hidden>Ask the sample question again</a>
+                <div id="help-example" class="meta" hidden>Offline example · Type or say “How do I rename a conversation?” No microphone or model is used.</div>
+              </div>
+              <textarea class="prompt-input project-only" rows="1" aria-label="Message to Project notes" placeholder="Message Kora" autocomplete="off">Add a note about keyboard navigation.</textarea>
+              <textarea class="prompt-input release-only" rows="1" aria-label="Message to Release checklist" placeholder="Message Kora" autocomplete="off">Add the rollback steps.</textarea>
+              <textarea class="prompt-input" data-for-chat="review" hidden rows="1" aria-label="Message to Accessibility review" placeholder="Message Kora" autocomplete="off"></textarea>
+              <textarea class="prompt-input" data-for-chat="reading" hidden rows="1" aria-label="Message to Reading list" placeholder="Message Kora" autocomplete="off"></textarea>
+              <textarea class="prompt-input" data-for-chat="weekly" hidden rows="1" aria-label="Message to Weekly update" placeholder="Message Kora" autocomplete="off"></textarea>
+              <div class="prompt-bar">
+                <div class="prompt-add">
+                  <a class="tool" href="composer.html#add" title="Add context, tools and commands" aria-label="Add context, tools and commands"><svg><use href="#plus"/></svg></a>
+                  <a class="tool knowledge-add" href="#knowledge-scope" title="Limit knowledge search for this message" aria-label="Limit knowledge search for this message"><svg><use href="#plus"/></svg></a>
+                  <button class="tool" popovertarget="attach-menu" title="Attach a file" aria-label="Attach a file"><svg><use href="#clip"/></svg></button>
+                  <div class="session-menu" id="attach-menu" popover aria-label="Attach a file">
+                    <button commandfor="attach-example" command="show-modal"><svg><use href="#plus"/></svg>Attach a file…</button>
+                    <button data-type="attachments"><svg><use href="#clip"/></svg>Attachments</button>
+                  </div>
+                  <dialog class="modal chat-review" id="attach-example">
+                    <div class="modal-body"><h2>Attach a file</h2><p>The file picker isn’t available in this offline example. Attaching a file saves a copy with the chat. It doesn’t send it to a model.</p></div>
+                    <div class="modal-footer"><button commandfor="attach-example" command="close">Close</button></div>
+                  </dialog>
+                </div>
+                <div class="prompt-choices">
+                  <button class="mini" data-chat-permissions><svg><use href="#shield"/></svg><span>Review all</span><svg><use href="#down"/></svg></button>
+                  <a class="mini" href="composer.html#ollama-models" title="Ollama · qwen3:4b · On this device"><svg class="blue"><use href="#display"/></svg><span class="model">Ollama · qwen3:4b</span><svg><use href="#down"/></svg></a>
+                </div>
+                <div class="prompt-actions">
+                  <a class="tool" href="composer.html#preview" title="Preview Markdown example" aria-label="Preview Markdown example"><svg><use href="#eye"/></svg></a>
+                  <span class="tool" title="Hold to talk"><svg><use href="#mic"/></svg></span>
+                  <div class="send-split">
+                    <div class="send-main" aria-label="Send message" title="Send message"><svg><use href="#send"/></svg></div>
+                    <button class="send-main knowledge-send" aria-label="Send sample question" title="Send sample question"><svg><use href="#send"/></svg></button>
+                    <details><summary aria-label="Send options" title="Send options"></summary>
+                      <div class="send-menu">
+                        <div class="send-choice steer">Steer with message<small>Guide the answer already in progress.</small></div>
+                        <div class="send-choice enqueue">Queue message<small>Wait for the current answer and earlier messages.</small></div>
+                        <div class="send-choice">Stop and send<small>Stop this answer and send your message next.</small></div>
+                      </div>
+                    </details>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <section class="chat-document release-document" aria-label="Release checklist documents">
+          <div class="document-head">
+            <nav class="doc-strip" aria-label="Session documents"><button class="file-title"><svg><use href="#doc"/></svg>Release checklist</button></nav>
+            <label class="file-toggle" title="Toggle file browser"><input type="checkbox" aria-label="File browser for Release checklist"><svg><use href="#folder"/></svg></label>
+          </div>
+          <div class="artifact-body">
+            <nav class="session-files" aria-label="Files and pages for Release checklist">
+              <h3>In this chat</h3>
+              <details open>
+                <summary><svg><use href="#down"/></svg>Generated <span class="count">1</span></summary>
+                <button class="file-choice"><svg><use href="#doc"/></svg>Release checklist.md</button>
+              </details>
+            </nav>
+            <article>
+              <div class="meta">Release checklist · Answer to the 11:02 am message</div>
+              <h2>Release checklist</h2>
+              <h3>Before publishing</h3><p>Test a fresh installation and an upgrade. Compare the version in the installer with the release notes.</p>
+              <h3>After publishing</h3><p>Open the public download page and verify that the link points to the intended version.</p>
+              <p class="meta">Answered by the on-device model; check important facts.</p>
+            </article>
+          </div>
+          <footer class="small between"><span>Read-only · Release checklist</span><label class="return-chat" for="release-panel">Back to conversation</label></footer>
+        </section>
+        <section class="chat-document project-only" aria-label="Project notes documents">
+          <div class="document-head">
+          <nav class="doc-strip" aria-label="Session documents">
+            <a class="file-title" href="#decision"><svg><use href="#doc"/></svg>Sidebar search decision</a>
+            <a class="file-title" href="#comparison"><svg><use href="#table"/></svg>Search options</a>
+            <a class="file-title" href="#sent-file"><svg><use href="#clip"/></svg>Meeting notes</a>
+            <a class="file-title" href="#template"><svg><use href="#doc"/></svg>Decision log template</a>
+            <a class="file-title" href="#script"><svg><use href="#terminal"/></svg>Format titles</a>
+            <a class="file-title" href="#website"><svg><use href="#globe"/></svg>Atlas search guide</a>
+          </nav>
+          <label class="file-toggle" title="Toggle file browser"><input type="checkbox" checked aria-label="File browser for Project notes"><svg><use href="#folder"/></svg></label>
+          </div>
+          <div class="artifact-body">
+          <nav class="session-files" aria-label="Files and pages for Project notes">
+            <h3>In this chat</h3>
+            <details open>
+              <summary><svg><use href="#down"/></svg>Sent files <span class="count">1</span></summary>
+              <a class="file-choice" href="#sent-file"><svg><use href="#clip"/></svg>Meeting notes.txt</a>
+            </details>
+            <details open>
+              <summary><svg><use href="#down"/></svg>Generated <span class="count">4</span></summary>
+              <a class="file-choice" href="#comparison"><svg class="data-icon"><use href="#table"/></svg>Search options.csv</a>
+              <a class="file-choice" href="#decision"><svg><use href="#doc"/></svg>Sidebar search decision.md</a>
+              <a class="file-choice" href="#template"><svg><use href="#doc"/></svg>Decision log template.md</a>
+              <a class="file-choice" href="#script"><svg class="code-icon"><use href="#terminal"/></svg>Format titles.ts</a>
+            </details>
+            <details open>
+              <summary><svg><use href="#down"/></svg>Web pages <span class="count">1</span></summary>
+              <a class="file-choice" href="#website"><svg class="web-icon"><use href="#globe"/></svg><span>Atlas search guide<small>atlas.example</small></span></a>
+            </details>
+          </nav>
+          <article class="artifact-view sent-file">
+            <div class="meta">Project notes · Sent at 10:35 am · Saved copy</div>
+            <h2>Meeting notes</h2>
+            <p>12 December 2026 · Design meeting</p>
+            <h3>Finding a note</h3>
+            <p>People often check a name or date while writing. Search should not hide the note they’re working on.</p>
+            <h3>Decision</h3>
+            <p>Keep search in the sidebar. Compare this with a separate page and a floating search box. Reconsider if people start comparing multiple results at once.</p>
+          </article>
+          <article class="artifact-view script">
+            <div class="meta">Project notes · Generated for the 10:35 am message</div>
+            <h2>Format titles.ts</h2>
+            <p class="meta">TypeScript · Read-only source · Not run</p>
+            <pre><span class="blue">function</span> formatTitle(
+  date: <span class="green">string</span>,
+  decision: <span class="green">string</span>
+) {
+  <span class="blue">return</span> <span class="amber">`${date} · ${decision.trim()}`</span>;
+}</pre>
+            <p class="meta">Generated by the on-device model; check important facts.</p>
+          </article>
+          <article class="artifact-view website">
+            <div class="line web-address"><svg><use href="#globe"/></svg>https://atlas.example/guide/search <span class="meta">Offline example</span></div>
+            <div class="web-sample">
+              <div class="site-name"><svg><use href="#library"/></svg>Atlas · Help</div>
+              <h2>Search your notebooks</h2>
+              <p>Open the sidebar and type a few words into the search box. Choose a result to see the matching text.</p>
+              <h3>Keep your place</h3>
+              <p>Press <kbd>Esc</kbd> to return to the note you were editing.</p>
+            </div>
+          </article>
+          <article class="artifact-view comparison">
+            <div class="meta">Project notes · Answer to the 10:41 am message</div>
+            <h2>Search options</h2>
+            <table>
+              <thead><tr><th>Location</th><th>Benefit</th><th>Trade-off</th></tr></thead>
+              <tbody>
+                <tr><td>Sidebar</td><td>Keep writing while searching</td><td>Shorter excerpts</td></tr>
+                <tr><td>Separate page</td><td>Compare longer excerpts</td><td>Leave the open note</td></tr>
+                <tr><td>Floating box</td><td>Search near the cursor</td><td>May cover the note</td></tr>
+              </tbody>
+            </table>
+            <p class="meta">Answered by the on-device model; check important facts.</p>
+          </article>
+          <article class="artifact-view decision">
+            <div class="meta">Project notes · Answer to the 10:41 am message</div>
+            <h2>Keep search in the sidebar</h2>
+            <p>12 December 2026 · Design meeting</p>
+            <h3>Decision</h3>
+            <p>Keep search above the notebook list. Show matches in the sidebar so the open note stays visible.</p>
+            <h3>Reason</h3>
+            <p>Readers often check a date or a name in another note while writing. They need to see the search results without losing their place.</p>
+            <h3>Alternatives considered</h3>
+            <p>A separate search page would have room for longer excerpts, but it would hide the note being edited. A floating search box could cover the text the reader needs to compare.</p>
+            <h3>How to test it</h3>
+            <p>Ask someone to verify a date in a second notebook while drafting a note. Check whether they can return to the same line without scrolling or reopening the draft.</p>
+            <h3>Revisit when</h3>
+            <p>Review this choice if people need to compare several results side by side.</p>
+            <p class="meta">Answered by the on-device model; check important facts.</p>
+          </article>
+          <article class="artifact-view template">
+            <div class="meta">Project notes · Answer to the 10:35 am message</div>
+            <h2>Decision log template</h2>
+            <h3>Decision</h3><p>What did the group agree to? Give the entry a searchable title.</p>
+            <h3>Reason</h3><p>What mattered most? Note the alternatives and their trade-offs.</p>
+            <h3>How to test it</h3><p>Describe one situation where the choice should help and how to check it.</p>
+            <h3>Revisit when</h3><p>What new evidence would change the decision?</p>
+            <p class="meta">Answered by the on-device model; check important facts.</p>
+          </article>
+          </div>
+          <footer class="small between"><span>Read-only · Project notes</span><a class="return-chat" href="#chat">Back to conversation</a></footer>
+        </section>
+      </div>
+      <div class="panel settings">
+        <aside>
+          <button id="browse-settings" aria-expanded="false" aria-controls="setting-sections"><svg aria-hidden="true"><use href="#down"/></svg>Browse settings</button>
+          <nav id="setting-sections" aria-label="Settings sections">
+            <a href="#settings" data-scope="">All settings</a>
+          </nav>
+          <template id="setting-branch">
+            <div class="branch"><button class="tool"><svg aria-hidden="true"><use href="#down"/></svg></button><a></a></div>
+            <div class="children"></div>
+          </template>
+          <template id="setting-actions">
+            <details class="pop">
+              <summary class="tool"><svg aria-hidden="true"><use href="#gear"/></svg></summary>
+              <div class="popup">
+                <button type="reset">Reset example</button>
+                <button type="button">Copy Setting ID</button>
+                <span role="status"></span>
+              </div>
+            </details>
+          </template>
+        </aside>
+        <div class="page" id="setting-results" role="region" aria-labelledby="setting-path">
+          <div class="between heading">
+            <h1 id="setting-path" tabindex="-1">All settings</h1>
+            <span class="meta" id="setting-count" role="status"></span>
+          </div>
+          <p class="empty" hidden></p>
+          <section data-page="Appearance">
+          <div class="settings-list" data-group="Startup">
+            <form class="setting" data-id="settings.appearance.startup.autostart">
+              <div><label class="name" for="autostart">Start Kora when you sign in</label><div class="sub">You won’t need to open Kora yourself after signing in to Windows.</div></div>
+              <div class="line"><label class="switch"><input id="autostart" type="checkbox" role="switch"><span class="toggle"></span></label></div>
+            </form>
+          </div>
+          <div class="settings-list" data-group="Theme and reading">
+            <form class="setting" data-id="settings.appearance.theme-and-reading.theme">
+              <div><div class="name" id="theme-label">Application theme</div><div class="sub">Match Windows or choose a light or dark theme.</div></div>
+              <div class="line">
+                <div class="segments" id="app-theme" role="radiogroup" aria-labelledby="theme-label">
+                  <label><input type="radio" name="app-theme" value="system" checked><svg aria-hidden="true"><use href="#ok"/></svg>System</label>
+                  <label><input type="radio" name="app-theme" value="light"><svg aria-hidden="true"><use href="#ok"/></svg>Light</label>
+                  <label><input type="radio" name="app-theme" value="dark"><svg aria-hidden="true"><use href="#ok"/></svg>Dark</label>
+                </div>
+              </div>
+            </form>
+            <form class="setting" data-id="settings.appearance.theme-and-reading.reader-text-scale">
+              <div><label class="name" for="text-size">App text size</label><div class="sub">Preview the size of setting names and descriptions.</div></div>
+              <div class="line">
+                <input type="range" id="text-size" min="75" max="200" value="100">
+                <output for="text-size">100%</output>
+              </div>
+            </form>
+            <form class="setting" data-id="settings.appearance.theme-and-reading.reduced-motion">
+              <div><label class="name" for="reduce-motion">Reduced motion</label><div class="sub">Stop the presence dots moving instead of following Windows animation settings.</div></div>
+              <div class="line"><label class="switch"><input id="reduce-motion" type="checkbox" role="switch"><span class="toggle"></span></label></div>
+            </form>
+          </div>
+          <div class="settings-list" data-group="Response window">
+            <form class="setting" data-id="settings.appearance.response-window.always-show" data-keywords="response visibility">
+              <div><label class="name" for="always-show">Always show</label><div class="sub">Keep the chat window visible when idle. The workbench stays open either way.</div></div>
+              <div class="line">
+                <label class="switch"><input id="always-show" type="checkbox" role="switch" aria-describedby="timeout-help"><span class="toggle"></span></label>
+              </div>
+            </form>
+            <form class="setting" data-id="settings.appearance.response-window.response-timeout" data-keywords="hide responses after idle">
+              <div><label class="name" for="hide-after">Hide after</label><div class="sub" id="timeout-help">How long to wait after activity stops.</div></div>
+              <div class="line">
+                <input type="range" id="hide-after" min="1" max="60" value="5" aria-describedby="timeout-help">
+                <output for="hide-after">5 seconds</output>
+              </div>
+            </form>
+            <form class="setting" data-id="settings.appearance.response-window.escape-hides">
+              <div><label class="name" for="escape-hides">Escape hides Kora</label><div class="sub">Choose where Esc hides Kora. Open menus and lists close first.</div></div>
+              <div class="line"><select id="escape-hides"><option>Never</option><option selected>Chat window</option><option>Workbench</option><option>Both</option></select></div>
+            </form>
+          </div>
+          <div class="settings-list" data-group="Presence">
+            <form class="setting" data-id="settings.appearance.presence.show">
+              <div><label class="name" for="show-presence">Show presence</label><div class="sub">Show dots that indicate what Kora is doing.</div></div>
+              <div class="line"><label class="switch"><input id="show-presence" type="checkbox" role="switch" checked><span class="toggle"></span></label></div>
+            </form>
+          </div>
+          </section>
+          <section data-page="Speech &amp; audio">
+          <div class="settings-list" data-group="Input">
+            <form class="setting" data-id="settings.speech-audio.input.device" data-keywords="mic recording">
+              <div><label class="name" for="sample-mic">Microphone</label><div class="sub">Choose a microphone for voice input. This doesn’t turn on listening.</div></div>
+              <div class="line"><select id="sample-mic"><option>System default</option><option>Built-in microphone</option><option>USB headset</option></select></div>
+            </form>
+          </div>
+          <div class="settings-list" data-group="Output">
+            <form class="setting" data-id="settings.speech-audio.output.playback-volume" data-keywords="speak louder quieter mute">
+              <div><label class="name" for="sample-volume">Kora playback volume</label><div class="sub">Change speech volume without changing Windows volume. At 0%, responses appear on screen only.</div></div>
+              <div class="line"><input type="range" id="sample-volume" min="0" max="100" value="100"><output for="sample-volume">100%</output></div>
+            </form>
+            <form class="setting" data-id="settings.speech-audio.output.windows-rate">
+              <div><label class="name" for="voice-speed">Windows voice speed</label><div class="sub">Make Windows voices slower (below 0) or faster (above 0). This doesn’t affect Kokoro voices or other apps.</div></div>
+              <div class="line"><input type="range" id="voice-speed" min="-10" max="10" value="0"><output for="voice-speed">0</output></div>
+            </form>
+          </div>
+          </section>
+          <section data-page="Responses">
+          <div class="settings-list" data-group="Presentation">
+            <form class="setting" data-id="settings.responses.presentation.markdown-display">
+              <div><div class="name" id="markdown-label">Markdown in detailed answers</div><div class="sub">Choose how detailed answers show formatting. You can switch any open answer.</div></div>
+              <div class="line">
+                <div class="segments" role="radiogroup" aria-labelledby="markdown-label">
+                  <label><input type="radio" name="markdown" value="formatted" checked><svg aria-hidden="true"><use href="#ok"/></svg>Formatted</label>
+                  <label><input type="radio" name="markdown" value="markdown source"><svg aria-hidden="true"><use href="#ok"/></svg>Markdown source</label>
+                </div>
+              </div>
+            </form>
+          </div>
+          <div class="settings-list" data-group="Captions">
+            <form class="setting" data-id="settings.responses.presentation.speech-text-placement">
+              <div><label class="name" for="caption-position">Caption position</label><div class="sub">Choose a corner of the caption screen. This doesn’t turn on captions.</div></div>
+              <div class="line"><select id="caption-position"><option>Bottom right</option><option>Bottom left</option><option>Top right</option><option>Top left</option></select></div>
+            </form>
+            <form class="setting" data-id="settings.responses.presentation.speech-text-dismissal-delay">
+              <div><label class="name" for="caption-delay">Keep captions after speech</label><div class="sub">Keep captions for up to 30 seconds after speech. Pinned captions stay until you unpin them or they clear.</div></div>
+              <div class="line"><input type="range" id="caption-delay" min="0" max="30" value="5"><output for="caption-delay">5 seconds</output></div>
+            </form>
+          </div>
+          </section>
+        </div>
+      </div>
+      <script>
+        (() => {
+          const theme = document.querySelector('.theme');
+          const choices = document.getElementById('app-theme');
+          const system = matchMedia('(prefers-color-scheme: light)');
+          const size = document.getElementById('text-size');
+          const always = document.getElementById('always-show');
+          const timeout = document.getElementById('hide-after');
+          const help = document.getElementById('timeout-help');
+          const example = new URLSearchParams(location.search).get('appearance');
+
+          function isLight() {
+            const mode = choices.querySelector(':checked').value;
+            return mode === 'system' ? system.matches : mode === 'light';
+          }
+          function applyTheme() {
+            if (location.hash === '#settings') theme.open = isLight();
+          }
+          choices.onchange = applyTheme;
+          system.addEventListener('change', applyTheme);
+          window.addEventListener('hashchange', applyTheme);
+          theme.addEventListener('toggle', () => {
+            if (theme.open !== isLight()) choices.querySelector(theme.open ? '[value=light]' : '[value=dark]').checked = true;
+          });
+
+          function showValue(slider, unit) {
+            const text = slider.value + unit;
+            slider.nextElementSibling.value = text;
+            slider.ariaValueText = text;
+          }
+          size.oninput = () => {
+            showValue(size, '%');
+            document.querySelector('.settings').style.setProperty('--preview-size', `${12 * size.valueAsNumber / 100}px`);
+          };
+          timeout.oninput = () => showValue(timeout, timeout.value === '1' ? ' second' : ' seconds');
+          const volume = document.getElementById('sample-volume');
+          const speed = document.getElementById('voice-speed');
+          const delay = document.getElementById('caption-delay');
+          volume.oninput = () => showValue(volume, '%');
+          speed.oninput = () => showValue(speed, '');
+          delay.oninput = () => showValue(delay, delay.value === '1' ? ' second' : ' seconds');
+          always.onchange = () => {
+            timeout.disabled = always.checked;
+            help.textContent = always.checked ? 'Turn off Always show to hide the chat window when idle.' : 'How long to wait after activity stops.';
+          };
+          window.addEventListener('DOMContentLoaded', () => {
+            if (theme.open) choices.querySelector('[value=light]').checked = true;
+            applyTheme();
+            always.checked = example === 'always';
+            size.oninput();
+            timeout.oninput();
+            volume.oninput();
+            speed.oninput();
+            delay.oninput();
+            always.onchange();
+          });
+          window.addEventListener('load', () => requestAnimationFrame(() => {
+            if (location.hash !== '#settings') return;
+            const target = new Map([['theme', choices.querySelector(':checked')], ['size', size], ['always', always], ['timeout', timeout]]).get(example);
+            target?.focus();
+          }));
+        })();
+      </script>
+      <section class="page activity" aria-labelledby="activity-title">
+        <div class="between">
+          <div>
+            <h1 id="activity-title"></h1>
+            <div class="meta" role="status">
+              <span id="activity-summary"></span><span id="activity-query"></span>
+            </div>
+          </div>
+          <button class="mini" id="refresh-activity"><svg aria-hidden="true"><use href="#reload"/></svg>Refresh</button>
+        </div>
+        <div class="chips"><div id="activity-chips"></div><button id="reset-activity" hidden>Reset filters</button></div>
+        <p id="activity-empty" role="status"></p>
+        <ul id="activity-records"></ul>
+      </section>
+    </div>
+  </div>
+  <div class="hint"><div class="line"><span><b>12</b> Interface</span><span><b>13</b> Conversation</span><span><b>11</b> Metadata</span><span><b>16</b> Page title</span></div><span>Sample content · <a class="blue" href="#permissions">All chats</a> · <a class="blue" href="composer.html#permissions">Chat permissions example</a></span></div>
+</main>
+</body>
+</html>

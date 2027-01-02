@@ -82,6 +82,12 @@ dialog .primary:hover,.documents .save:hover { background:var(--text) }
 .documents [data-change]:not([data-change=""])::after { font-size:11px; white-space:nowrap; flex:none }
 .documents .tree [data-change]:not([data-change=""])::after { margin-left:auto }
 .documents .tree .file { flex-wrap:wrap }
+.tabs .file-tab { display:flex; flex:none; border-right:1px solid var(--line) }
+.tabs .file-tab a { border-right:0; padding-right:4px }
+.tabs .file-tab button { display:grid; place-items:center; width:28px; color:var(--quiet); border-bottom:1px solid var(--line) }
+.tabs .file-tab [aria-current]+button { background:var(--paper); border-color:var(--paper); box-shadow:inset 0 2px var(--focus) }
+.tabs .file-tab button:hover { color:var(--ink); background:var(--layer) }
+.tabs .file-tab :focus-visible { outline:2px solid var(--focus); outline-offset:-3px }
 .documents .file-tools { display:flex; flex-wrap:wrap; padding:4px; border-bottom:1px solid var(--line); color:var(--blue) }
 .documents .file-tools button { font-size:11px; padding:4px 5px }
 .file-tools svg { width:13px; height:13px }

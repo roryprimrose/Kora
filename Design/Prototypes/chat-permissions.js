@@ -1,5 +1,5 @@
 // One offline example per chat. The composer and its draft stay mounted.
-(() => {
+const chatPermissions = (() => {
   const chip = document.querySelector('[data-chat-permissions] span').parentElement;
   const switcher = document.getElementById('compact-sessions');
   const workbench = document.getElementById('permissions-heading');
@@ -30,7 +30,6 @@
     </section>
     <footer><a>Permissions for all chats</a><button>Close</button></footer>`;
   document.body.append(dialog);
-  const list = dialog.querySelector('#temporary-rules');
   const close = dialog.querySelector('footer button');
   const all = dialog.querySelector('a');
   all.href = workbench ? '#permissions' : 'workbench.html#permissions';
@@ -59,20 +58,24 @@
     const { id } = current();
     if (document.querySelector('.done-state:target')) temporary.delete('workshop');
     chip.querySelector('span').textContent = modes.get(id) ?? 'Review all';
+    for (const radio of document.querySelectorAll('.chat-permissions[data-chat] input[type=radio]')) {
+      radio.checked = radio.value === (modes.get(radio.closest('[data-chat]').dataset.chat) ?? 'Review all');
+    }
     if (dialog.open && dialog.dataset.chat !== id) dialog.close();
   }
 
-  function show() {
-    const { id, name } = current();
-    dialog.dataset.chat = id;
-    dialog.querySelector('#chat-access-name').textContent = name;
-    for (const radio of dialog.querySelectorAll('input')) {
+  function bind(container, id) {
+    container.dataset.chat = id;
+    for (const radio of container.querySelectorAll('input')) {
+      radio.name = `review-${id}-${container.id}`;
       radio.checked = radio.value === (modes.get(id) ?? 'Review all');
       radio.onchange = () => {
         modes.set(id, radio.value);
         sync();
       };
     }
+    const list = container.querySelector('.temporary-rules, #temporary-rules');
+    if (!list) return;
     const entries = temporary.get(id) ?? [];
     function render() {
       list.replaceChildren();
@@ -96,13 +99,19 @@
         remove.onclick = () => {
           entries.splice(entries.indexOf(entry), 1);
           render();
-          (list.querySelector('button') ?? close).focus();
+          (list.querySelector('button') ?? container.querySelector('a')).focus();
         };
         row.append(description, remove);
         list.append(row);
       }
     }
     render();
+  }
+
+  function show() {
+    const { id, name } = current();
+    dialog.querySelector('#chat-access-name').textContent = name;
+    bind(dialog, id);
     dialog.showModal();
   }
 
@@ -120,9 +129,9 @@
   sync();
   const example = new URLSearchParams(location.search).get('permissions');
   if (composerStudy && location.hash === '#permissions' ||
-      switcher && example === 'chat' && ['#chat', '#compact', '#later'].includes(location.hash)) {
+      !workbench && switcher && example === 'chat' && ['#chat', '#compact', '#later'].includes(location.hash)) {
     chip.focus();
-    show();
+    document.dispatchEvent(new Event('open-chat-permissions'));
   }
   if (workbench && example === 'script' && location.hash === '#chat') {
     const report = document.getElementById('report-review');
@@ -140,4 +149,28 @@
     });
     report.showModal();
   }
+  return { current, mount(container, quick = false) {
+    const { id } = current();
+    container.classList.add('chat-permissions');
+    const content = dialog.querySelector('section').cloneNode(true);
+    const modes = document.createElement('div');
+    modes.className = 'segments';
+    modes.setAttribute('role', 'radiogroup');
+    modes.setAttribute('aria-label', 'Review mode');
+    for (const label of content.querySelectorAll('fieldset label')) {
+      label.querySelector('input').after(evidenceSamples.icon('ok'));
+      modes.append(label);
+    }
+    content.querySelector('fieldset').append(modes);
+    if (quick) {
+      container.prepend(content.querySelector('fieldset'), content.querySelector('p'));
+    } else {
+      const list = content.querySelector('#temporary-rules');
+      list.removeAttribute('id');
+      list.className = 'temporary-rules';
+      content.append(all.cloneNode(true));
+      container.append(content);
+    }
+    bind(container, id);
+  } };
 })();

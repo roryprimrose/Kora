@@ -59,6 +59,8 @@ main:has(#narrow:checked) .frame{max-width:322px}
 .workspace{display:flex;min-height:394px}
 .rail{flex-direction:column;gap:5px;flex:0 0 46px;padding:10px 0;background:var(--rail);color:var(--muted);border-right:1px solid var(--line);border-bottom-left-radius:10px}
 .rail svg{width:34px;height:34px;padding:8px;border-radius:7px}
+.rail a{color:inherit;border-radius:7px}
+.rail a:hover{background:var(--line);color:var(--text)}
 .rail .active{background:var(--tint);color:var(--blue)}
 .stage{position:relative;flex:1;min-width:0;container:pane / inline-size}
 .selector{position:absolute;inset:12px 10px auto;z-index:1;color:var(--body)}
@@ -142,6 +144,8 @@ main:has(#narrow:checked) .frame{max-width:322px}
 </script>
 <script src="components.js" defer></script>
 <svg class="defs" aria-hidden="true">
+  <symbol id="audit-icon" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></symbol>
+  <symbol id="logs-icon" viewBox="0 0 24 24"><path d="M8 5h13M8 12h10M8 19h13"/><path d="M3 5h.1M3 12h.1M3 19h.1" stroke-width="3.2"/></symbol>
   <symbol id="msg" viewBox="0 0 24 24"><path d="M21 11.5a9 9 0 0 1-12.7 8.2L3 21l1.3-5.1A9 9 0 1 1 21 11.5Z"/><path d="M8 10h8m-8 4h5"/></symbol>
   <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
   <symbol id="shield" viewBox="0 0 24 24"><path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5Z M8 12l3 3 5-6"/></symbol>
@@ -202,10 +206,16 @@ main:has(#narrow:checked) .frame{max-width:322px}
       </div>
     </div>
     <div class="workspace">
-      <div class="rail">
-        <svg><use href="#msg"/></svg><svg><use href="#clock"/></svg><svg class="active"><use href="#grid"/></svg>
-        <a href="workbench.html#permissions" title="Permissions" aria-label="Permissions"><svg><use href="#shield"/></svg></a><svg><use href="#doc"/></svg><svg><use href="#terminal"/></svg>
-      </div>
+      <nav class="rail" aria-label="Workspace">
+        <a href="workbench.html#chat" title="Chat" aria-label="Chat"><svg><use href="#msg"/></svg></a>
+        <a href="automations.html#list" title="Automations" aria-label="Automations"><svg><use href="#clock"/></svg></a>
+        <a class="active" href="workbench.html#sources" title="Customizations" aria-label="Customizations" aria-current="page"><svg><use href="#grid"/></svg></a>
+        <a href="workbench.html#permissions" title="Permissions" aria-label="Permissions"><svg><use href="#shield"/></svg></a>
+        <a class="bottom" href="workbench.html#audit" title="Audit" aria-label="Audit"><svg aria-hidden="true"><use href="#audit-icon"/></svg></a>
+        <a href="workbench.html#logs" title="Logs" aria-label="Logs"><svg aria-hidden="true"><use href="#logs-icon"/></svg></a>
+        <a href="workbench.html#settings" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2" stroke-width="3"/></svg></a>
+        <a href="workbench.html#help" title="Help" aria-label="Help"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.25Q12 12.5 12 14m0 3v.1"/></svg></a>
+      </nav>
       <div class="stage">
         <div class="selector">
           <h2>Customizations</h2>

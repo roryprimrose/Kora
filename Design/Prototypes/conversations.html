@@ -67,7 +67,6 @@ a.icon:hover,summary:hover,.row:hover,.item:hover,.button:hover,.nav a:hover { b
 .rail .icon { width:34px; height:34px }
 .rail .icon svg { width:18px; height:18px }
 .selected,.rail .selected { color:var(--accent); background:var(--selection) }
-.bottom { margin-top:auto }
 aside { position:relative; min-width:0; background:var(--side); padding:13px 10px; border-right:1px solid var(--line) }
 aside>.between { padding-left:10px }
 .group { padding:5px 9px; margin:14px 0 3px; border-radius:5px; font-weight:500 }
@@ -96,7 +95,6 @@ body:has(.question-state:target) .ask-label,body:has(#attention:target) .pending
 body:has(.question-state:target) .one-request,body:has(#attention:target) .two-requests { display:block }
 body:has(#attention:target) .project-chat,body:not(:has(#attention:target)) .project-question { display:none }
 .popup { background:var(--raised); border:1px solid var(--edge); border-radius:7px; padding:5px; box-shadow:0 9px 26px #0003; width:205px; max-width:calc(100% - 12px); position:absolute; z-index:3 }
-.row-menu { right:7px; top:120px }
 .chat-head .tools { margin-left:auto }
 .chat-head .tools .icon { anchor-name:--actions-button }
 .session-menu { position-anchor:--actions-button; right:anchor(right,14px); top:calc(anchor(bottom,39px) + 4px); max-height:calc(100% - 55px) }
@@ -123,11 +121,11 @@ body:has(.busy-actions:target) .session-menu { width:242px }
 .session-menu .busy-action small { display:block; color:var(--warning); margin-top:3px }
 .queue-warning { display:none }
 body:has(#queue-menu:target) .queue-warning { display:inline }
-.activity-records { margin-top:16px; color:var(--sub); text-align:left }
-.activity-records summary { padding:6px; border-radius:4px }
-.activity-records summary svg { margin-right:6px; transform:rotate(-90deg) }
-.activity-records[open] summary svg { transform:none }
-.activity-records .line { padding:6px 8px 6px 28px; gap:6px 16px; flex-wrap:wrap }
+.session-menu summary { display:flex;align-items:center;gap:10px;padding:6px 9px;border-radius:4px }
+.session-menu summary:hover { background:var(--line) }
+.session-menu summary svg:last-child { margin-left:auto;transform:rotate(-90deg) }
+.session-menu details[open] summary svg:last-child { transform:none }
+.session-menu details small { display:block;color:var(--sub);margin:5px 9px }
 .item { gap:10px; padding:6px 9px; border-radius:4px }
 .item svg { width:14px; height:14px }
 .sep { border:0; border-top:1px solid var(--line); margin:4px 6px }
@@ -169,7 +167,7 @@ body:has(.queue-default:target) .unavailable { display:block }
 body:has(#steer:target,#steered:target) .local-model,body:has(.queue-default:target) .can-steer,
 body:has(#steer:target,.queue-default:target) .ordinary-send { display:none }
 body:has(#steer:target) :is(.steer-status,.steer-send),body:has(.queue-default:target) .queue-send,
-body:has(#steered:target) .steered,body:has(#queued:target) .queued,body:has(#stop-send:target) .stopping { display:flex }
+body:has(#steered:target) .steered,body:has(#stop-send:target) .stopping { display:flex }
 body:has(#steer:target,.send-result:target) .answer,
 body:has(.sent-state:target,#new:target) .send-menu { display:none }
 body:has(.sent-state:target,#new:target) .send-split { background:var(--line); color:var(--sub); interactivity:inert; pointer-events:none }
@@ -259,10 +257,20 @@ kbd { background:var(--side); color:var(--text); padding:1px 5px; border:1px sol
 .field { border:1px solid var(--accent); border-radius:4px; background:var(--side); padding:6px 8px; color:var(--ink) }
 .life { border-top:1px solid var(--line); padding-top:12px; font-size:12px }
 .life .tools { margin-top:8px }
-.event { padding:12px 0; border-bottom:1px solid var(--line) }
-.event .meta { margin-top:3px }
 .saved { font-size:12px; margin-top:10px; color:var(--sub) }
-.queue-row { display:flex; gap:10px; padding:4px 0; align-items:center }
+.thread { display:contents }
+body:has(.has-queue:target) .thread {
+  display:flex; flex-direction:column; gap:16px; overflow-y:auto; scrollbar-width:thin;
+  max-height:clamp(270px,calc(100dvh - 360px),500px); padding-right:6px;
+}
+body:has(.has-queue:target) .thread > * { flex-shrink:0 }
+body:has(.queued-state:target,.appended:target) .queued,
+body:has(.has-queue:target:not(.queued-state)) .waiting-turn { display:block }
+body:has(.queued-state:target,.queue-state:target,#queue-menu:target,#resent:target) .queue-running { display:flex }
+body:has(.appended:target) .before-append,body:not(:has(.appended:target)) .after-append { display:none }
+body:has(.paused:target) .pause-notice { display:block }
+.pause-notice { font-size:12px; line-height:18px }
+.pause-notice .link { padding:5px 0 }
 .overlay { position:absolute; inset:40px 0 0; background:var(--dim); z-index:5; display:none; padding:14px; align-items:center; justify-content:center }
 .dialog { background:var(--raised); border:1px solid var(--edge); box-shadow:0 16px 52px #0004; border-radius:10px; max-height:100%; overflow:auto; width:min(440px,100%) }
 .head { padding:18px 20px 0; justify-content:space-between }
@@ -288,11 +296,10 @@ body.visiting:has(.compact-state:target) {
 }
 body:has(.sent-state:target) .empty-input,
 body:has(.sent-state:target:not(.send-result)) :is(.sent-message,.working),
-body:has(#resent:target) :is(.resent-message,.working),
+body:has(#resent:target) .resent-message,
 body:has(#spoken:target) .spoken-actions { display:flex }
 body:has(#spoken:target) .spoken-message,body:has(#correct:target) .correction,
 body:has(#spoken:target,#correct:target) .old-reply { display:grid }
-body:has(#spoken:target,#correct:target,#resent:target,.queue-state:target,#queue-menu:target) .waiting-list { display:block }
 body:has(.sent-state:target) .draft,
 body:has(#spoken:target,#correct:target,#resent:target) :is(.original,.answer) { display:none }
 body:has(#rename:target) .active-row { padding:0; background:transparent }
@@ -301,20 +308,18 @@ body:has(#rename:target) .inline-edit,body:has(#renamed:target,#voice-rename:tar
 body:has(#rename:target,#renamed:target,#voice-rename:target) .rename-demo,
 body:has(#rename:target) .keyboard-demo,body:has(#voice-rename:target) .voice-demo,
 body:has(#renamed:target) .renamed-demo { display:flex }
-body:has(#actions:target) .row-menu,body:has(#menu:target,#done-menu:target,.busy-actions:target) .session-menu,
-body:has(#activity:target) .activity-intro, body:has(#records:target,#stop:target) .records,
-body:has(.queue-state:target,#queue-menu:target) .queue, body:has(.question-state:target:not(.set-state)) .question.single,
+body:has(#menu:target,#done-menu:target,.busy-actions:target) .session-menu,
+body:has(.question-state:target:not(.set-state)) .question.single,
 body:has(.set-state:target) .question.wizard,
 body:has(.done-state:target) .done-note,body:has(#no-results:target) .no-results { display:grid }
 body:has(#new:target) .new-only,body:has(#search:target) .matched,
 body:has(#search:target,#no-results:target) .domain,
 body:has(#no-results:target) .unmatched,body:has(#attention:target) .waiting,
 body:has(#failure:target) .failure,body:has(.work-state:target,#work-menu:target) .working,body:has(.retry-state:target) .retrying,
-body:has(.done-state:target) .done-only,body:has(#activity:target,#records:target,#stop:target) .activity-only { display:flex }
+body:has(.done-state:target) .done-only { display:flex }
 body:has(#new:target) :is(.regular,.answer,.prompt),
 body:has(#search:target,#no-results:target) :is(.placeholder,.unrelated),
 body:has(#no-results:target) .groups,
-body:has(#activity:target,#records:target,#stop:target) :is(.answer,.prompt,.bottom-zone,.normal-actions),
 body:has(.done-state:target) :is(.bottom-zone,.normal-actions,.active-row,.edit-actions),
 body:has(.work-state:target,#failure:target,.queue-state:target,.busy-actions:target,.question-state:target,.answered-state:target,.retry-state:target) .answer { display:none }
 body:has(#new:target) .active-row { background:none; color:var(--text) }
@@ -333,8 +338,7 @@ body:has(#no-results:target) .nav [href="#no-results"],body:has(#actions:target)
 body:has(#rename:target,#renamed:target,#voice-rename:target) .nav [href="#rename"],body:has(.done-state:target) .nav [href="#done"],body:has(#menu:target) .nav [href="#menu"],
 body:has(#delete:target) .nav [href="#delete"],body:has(#discard:target) .nav [href="#discard"],
 body:has(.retry-state:target) .nav [href="#retry"],body:has(.question-state:target,.answered-state:target) .nav [href="#question"],
-body:has(#attention:target) .nav [href="#attention"],body:has(#activity:target) .nav [href="#activity"],
-body:has(#records:target) .nav [href="#records"],body:has(#queue:target) .nav [href="#queue"],
+body:has(#attention:target) .nav [href="#attention"],body:has(#queue:target) .nav [href="#queue"],
 body:has(#steer:target) .nav [href="#steer"],body:has(#work:target) .nav [href="#work"],body:has(#failure:target) .nav [href="#failure"],
 body:has(#stop:target) .nav [href="#stop"] { background:var(--selection); color:var(--accent) }
 @media(max-width:870px) {
@@ -358,7 +362,6 @@ body:has(#stop:target) .nav [href="#stop"] { background:var(--selection); color:
   .mobile { display:inline-flex }
   body:has(#sessions:target,#actions:target,.rename-state:target,#search:target,#no-results:target) aside { display:block; border:0 }
   body:has(#sessions:target,#actions:target,.rename-state:target,#search:target,#no-results:target) .chat { display:none }
-  body:has(#actions:target) .row-menu { right:12px }
   .chat-head { padding:8px 12px }
   .stream { gap:14px; margin:16px auto; width:calc(100% - 24px) }
   .prompt { max-width:94% }
@@ -379,10 +382,53 @@ body:has(#stop:target) .nav [href="#stop"] { background:var(--selection); color:
 <link rel="stylesheet" href="chat-permissions.css">
 <script src="title-switcher.js" defer></script>
 <script src="chat-permissions.js" defer></script>
+<link rel="stylesheet" href="context-menu.css">
+<script src="context-menu.js" defer></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const active = document.querySelector('.active-row');
+  const menu = document.querySelector('.row-menu');
+  const open = contextMenu.bind(active, 'Conversation actions', () => {
+    const busy = !!document.querySelector('.work-state:target,.queue-state:target,.sent-state:target');
+    return contextMenu.session(active.querySelector('.changed-title').offsetWidth ? 'Workshop agenda' : 'Design workshop', {
+      working: busy,
+      rename: () => menu.querySelector('[href="#rename"]').click(),
+      finish: busy ? undefined : () => menu.querySelector('[href="#done"]').click(),
+      permissions: () => menu.querySelector('button').click(),
+      remove: busy ? undefined : () => menu.querySelector('[href="#delete"]').click()
+    });
+  }, active.querySelector('.icon'), active.querySelector('.session-name'));
+  for (const row of document.querySelectorAll('.groups .row:not(.active-row)')) {
+    const link = row.querySelector('a');
+    if (!link) continue;
+    const workshop = row.classList.contains('past');
+    const name = workshop ? 'Design workshop' : link.textContent.split('·')[0].split('\n')[0].trim();
+    const more = contextMenu.button(`Conversation actions for ${name}`);
+    row.append(more);
+    contextMenu.bind(row, name, () => contextMenu.session(name, {
+      done: workshop || link.hash === '#done',
+      working: link.hash === '#work',
+      finish: workshop ? () => document.querySelector('.done-only [href="#chat"]').click() : undefined,
+      remove: workshop ? () => link.click() : undefined
+    }), more, link);
+  }
+  function example() { if (location.hash === '#actions') open(); }
+  window.addEventListener('hashchange', example);
+  example();
+  const answer = document.querySelector('.answer');
+  const more = answer.querySelector('.answer-more');
+  answer.tabIndex = 0;
+  contextMenu.bind(answer, 'Answer actions', () => [
+    { label: 'Retry', run: () => answer.querySelector(document.querySelector('.compact-state:target') ? '[href="#compact-retry"]' : '[href="#retry"]').click() },
+    { label: 'Reply', run: () => contextMenu.review('Reply to the workshop agenda', 'Design workshop · 45-minute agenda', 'Reply') },
+    { label: 'Export…', run: () => contextMenu.review('Review answer before export', answer.querySelector('.agenda').innerText) }
+  ], more);
+});
+</script>
 <body>
 <span id="chat" class="target"></span><span id="compact" class="target compact-state"></span><span id="new" class="target"></span>
 <span id="sent" class="target sent-state"></span><span id="compact-sent" class="target sent-state compact-state"></span>
-<span id="spoken" class="target"></span><span id="correct" class="target"></span><span id="resent" class="target queue-default"></span>
+<span id="spoken" class="target has-queue"></span><span id="correct" class="target has-queue"></span><span id="resent" class="target has-queue queue-default"></span>
 <span id="sessions" class="target"></span><span id="search" class="target"></span><span id="no-results" class="target"></span><span id="actions" class="target"></span>
 <span id="rename" class="target rename-state"></span><span id="renamed" class="target rename-state"></span><span id="voice-rename" class="target rename-state"></span>
 <span id="done" class="target done-state"></span><span id="done-menu" class="target done-state"></span><span id="menu" class="target"></span>
@@ -396,19 +442,26 @@ body:has(#stop:target) .nav [href="#stop"] { background:var(--selection); color:
 <span id="question-checks" class="target question-state checks-state"></span><span id="compact-question-checks" class="target question-state checks-state compact-state"></span>
 <span id="questions" class="target question-state set-state"></span>
 <span id="compact-questions" class="target question-state set-state compact-state"></span>
-<span id="attention" class="target"></span><span id="activity" class="target"></span><span id="records" class="target"></span>
-<span id="queue" class="target queue-default queue-state"></span><span id="compact-queue" class="target queue-default queue-state compact-state"></span>
+<span id="attention" class="target"></span>
+<span id="queue" class="target queue-default queue-state has-queue paused"></span><span id="compact-queue" class="target queue-default queue-state has-queue paused compact-state"></span>
+<span id="resumed" class="target queue-default queue-state has-queue"></span><span id="compact-resumed" class="target queue-default queue-state has-queue compact-state"></span>
+<span id="paused-next" class="target sent-state send-result queue-state has-queue appended paused"></span><span id="compact-paused-next" class="target sent-state send-result queue-state has-queue appended paused compact-state"></span>
+<span id="queued-next" class="target sent-state send-result queue-state has-queue appended"></span><span id="compact-queued-next" class="target sent-state send-result queue-state has-queue appended compact-state"></span>
 <span id="work" class="target queue-default work-state"></span><span id="compact-work" class="target queue-default work-state compact-state"></span><span id="failure" class="target"></span>
-<span id="queue-menu" class="target queue-default busy-actions"></span><span id="work-menu" class="target queue-default busy-actions"></span>
+<span id="queue-menu" class="target queue-default busy-actions has-queue paused"></span><span id="work-menu" class="target queue-default busy-actions"></span>
 <span id="steer" class="target"></span>
 <span id="steered" class="target sent-state send-result"></span>
-<span id="queued" class="target sent-state send-result"></span>
+<span id="queued" class="target sent-state send-result has-queue queued-state"></span>
+<span id="compact-queued" class="target compact-state sent-state send-result has-queue queued-state"></span>
 <span id="stop-send" class="target sent-state send-result"></span>
 <span id="discard" class="target modal-state"></span>
 <span id="delete" class="target modal-state"></span><span id="retry" class="target retry-state queue-default"></span>
 <span id="compact-retry" class="target compact-state retry-state queue-default"></span>
 <span id="stop" class="target modal-state"></span>
 <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="panel-icon" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M14 4v16"/></symbol>
+  <symbol id="audit-icon" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></symbol>
+  <symbol id="logs-icon" viewBox="0 0 24 24"><path d="M8 5h13M8 12h10M8 19h13"/><path d="M3 5h.1M3 12h.1M3 19h.1" stroke-width="3.2"/></symbol>
   <symbol id="msg" viewBox="0 0 24 24"><path d="M21 11.5a9 9 0 0 1-12.7 8.2L3 21l1.3-5.1A9 9 0 1 1 21 11.5Z M8 10h8m-8 4h5"/></symbol>
   <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
   <symbol id="doc" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM14 3v5h5M9 12h6m-6 4h4"/></symbol>
@@ -434,7 +487,7 @@ body:has(#stop:target) .nav [href="#stop"] { background:var(--selection); color:
   <symbol id="gear" viewBox="0 0 24 24"><path d="m9.5 2 5 0 .6 2.6 2 .9 2.4-1.2 2.4 4.1-2 1.9v3.4l2 1.9-2.4 4.1-2.4-1.2-2 .9-.6 2.6h-5l-.6-2.6-2-.9-2.4 1.2-2.4-4.1 2-1.9v-3.4l-2-1.9 2.4-4.1 2.4 1.2 2-.9z"/><circle cx="12" cy="12" r="3.4"/></symbol>
 </svg>
 <main class="study">
-  <header class="between"><div class="line"><h2>01 &nbsp; Conversations</h2><span class="quiet">·</span><a class="link" href="workbench.html#chat">Workbench</a><a class="link" href="chat-tools.html#attachments">Chat tools</a><a class="link" href="automations.html#list">Automations</a></div>
+  <header class="between"><div class="line"><h2>01 &nbsp; Conversations</h2><span class="quiet">·</span><a class="link" href="workbench.html#chat">Workbench</a><a class="link" href="chat-tools.html#reply">Chat tools</a><a class="link" href="automations.html#list">Automations</a></div>
     <details class="theme"><summary><span class="light">Light theme</span><span class="dark">Dark theme</span></summary></details>
   </header>
   <nav class="nav" aria-label="Example states">
@@ -442,7 +495,7 @@ body:has(#stop:target) .nav [href="#stop"] { background:var(--selection); color:
     <span class="divide"></span><a href="#spoken">Spoken</a><a href="#correct">Edit</a><a href="#resent">Resent</a>
     <span class="divide"></span><a href="#search">Search</a><a href="#no-results">No matches</a><a href="#actions">Row menu</a><a href="#rename">Rename</a><a href="#done">Done</a><a href="#delete">Delete</a>
     <span class="divide"></span><a href="#menu">Session menu</a><a href="#discard">Discard text</a><a href="#retry">Retry</a><a href="#question">Question</a><a href="#attention">Attention</a><a href="#work">Working</a><a href="#failure">Failed</a>
-    <span class="divide"></span><a href="#activity">Activity</a><a href="#records">Records</a><a href="#steer">Steer</a><a href="#queue">Queue</a><a href="#stop">Stop all</a>
+    <span class="divide"></span><a href="workbench.html?tab=activity#chat">Activity</a><a href="chat-tools.html#notices">Work and notices</a><a href="#steer">Steer</a><a href="#queue">Queue</a><a href="#stop">Stop all</a>
   </nav>
   <div class="question-examples" aria-label="Question examples">
     <a href="#question" class="sample">Single choice</a><a href="conversations.html#question-text">Text input</a>
@@ -460,13 +513,14 @@ body:has(#stop:target) .nav [href="#stop"] { background:var(--selection); color:
     </div>
     <div class="workspace">
       <nav class="rail" aria-label="Workbench">
-        <a class="icon selected sessions" href="#chat" title="Conversations" aria-label="Conversations"><svg><use href="#msg"/></svg><span class="attention-count one-request">1</span><span class="attention-count two-requests">2</span></a>
+        <a class="icon selected sessions" href="#chat" title="Chat" aria-label="Chat" aria-current="page"><svg><use href="#msg"/></svg><span class="attention-count one-request">1</span><span class="attention-count two-requests">2</span></a>
         <a class="icon" href="automations.html#list" title="Automations" aria-label="Automations"><svg><use href="#clock"/></svg></a>
         <a class="icon" href="workbench.html#sources" title="Customizations" aria-label="Customizations"><svg><use href="#grid"/></svg></a>
         <a class="icon" href="workbench.html#permissions" title="Permissions" aria-label="Permissions"><svg><use href="#shield"/></svg></a>
-        <a class="icon" href="workbench.html#audit" title="Audit" aria-label="Audit"><svg><use href="#doc"/></svg></a>
-        <a class="icon" href="workbench.html#logs" title="Logs" aria-label="Logs"><svg><use href="#terminal"/></svg></a>
-        <a class="icon bottom" href="workbench.html#settings" title="Settings" aria-label="Settings"><svg><use href="#gear"/></svg></a>
+        <a class="icon bottom" href="workbench.html#audit" title="Audit" aria-label="Audit"><svg aria-hidden="true"><use href="#audit-icon"/></svg></a>
+        <a class="icon" href="workbench.html#logs" title="Logs" aria-label="Logs"><svg aria-hidden="true"><use href="#logs-icon"/></svg></a>
+        <a class="icon" href="workbench.html#settings" title="Settings" aria-label="Settings"><svg><use href="#gear"/></svg></a>
+        <a class="icon" href="workbench.html#help" title="Help" aria-label="Help"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.25Q12 12.5 12 14m0 3v.1"/></svg></a>
       </nav>
       <aside>
         <div class="between"><h2>Conversations</h2><a href="#new" class="icon" aria-label="New conversation"><svg><use href="#plus"/></svg></a></div>
@@ -489,7 +543,7 @@ body:has(#stop:target) .nav [href="#stop"] { background:var(--selection); color:
             <div class="row unrelated"><a class="session-name" href="#work">Team agreements
               <span class="signal busy"><span class="spinner" aria-hidden="true"></span>Working · Example</span>
             </a></div>
-            <div class="row unrelated"><a class="session-name" href="chat-tools.html#blocked">Reading list <small>· Example</small>
+            <div class="row unrelated"><a class="session-name" href="workbench.html#reading-list">Reading list <small>· Example</small>
               <span class="signal needs pending-label"><svg><use href="#shield"/></svg>Needs permission</span>
             </a></div>
           </details>
@@ -533,7 +587,7 @@ body:has(#stop:target) .nav [href="#stop"] { background:var(--selection); color:
               <button data-chat="team" data-state="working" data-preview><svg><use href="#msg"/></svg><span><span class="chat-name">Team agreements</span><small><span class="spinner" aria-hidden="true"></span>Working</small></span></button>
               <button data-chat="reading" data-state="permission" data-preview><svg><use href="#msg"/></svg><span><span class="chat-name">Reading list</span><small><svg><use href="#shield"/></svg>Needs permission</small></span></button>
             </div>
-            <span class="tag only done-only">Done</span><span class="tag only activity-only">/ Activity</span>
+            <span class="tag only done-only">Done</span>
           </div>
           <div class="tools normal-actions regular">
             <a class="icon widened" href="#menu" aria-label="More session actions"><svg><use href="#more"/></svg></a>
@@ -548,12 +602,19 @@ body:has(#stop:target) .nav [href="#stop"] { background:var(--selection); color:
             <a class="icon" href="#done-menu" aria-label="More session actions"><svg><use href="#more"/></svg></a>
             <a class="icon selected" href="#done" aria-label="Close session actions"><svg><use href="#more"/></svg></a>
           </div>
-          <a class="link only activity-only" href="#chat">Back to conversation</a>
         </div>
         <div class="popup only session-menu">
           <a class="idle-action" href="#done"><svg><use href="#ok"/></svg>Mark done</a>
           <a class="busy-action" href="#done"><svg><use href="#ok"/></svg><span>Mark done<small>Stops the current answer<span class="queue-warning"> and cancels 2 queued messages</span>.</small></span></a>
-          <a href="#activity"><svg><use href="#clock"/></svg>Activity</a>
+          <details>
+            <summary><svg><use href="#panel-icon"/></svg>Open panel<svg><use href="#down"/></svg></summary>
+            <small>Project notes examples</small>
+            <a href="workbench.html?tab=attachments#chat"><svg><use href="#clip"/></svg>Attachments</a>
+            <a href="workbench.html?tab=activity#chat"><svg><use href="#clock"/></svg>Activity</a>
+            <a href="workbench.html?tab=permissions#chat"><svg><use href="#shield"/></svg>Permissions</a>
+            <a href="workbench.html?tab=audit#chat"><svg><use href="#audit-icon"/></svg>Audit</a>
+            <a href="workbench.html?tab=logs#chat"><svg><use href="#logs-icon"/></svg>Logs</a>
+          </details>
           <a href="chat-tools.html#context"><svg><use href="#gear"/></svg>Customize this chat…</a>
           <div class="unavailable-option">
             <button type="button" disabled aria-describedby="restore-hint"><svg><use href="#gear"/></svg>Customize this chat…</button>
@@ -576,8 +637,9 @@ body:has(#stop:target) .nav [href="#stop"] { background:var(--selection); color:
           <div data-for-chat="reading" hidden>
             <div class="bubble">Use my reading list to plan next week.</div>
             <div class="sample-status"><svg><use href="#shield"/></svg>Needs permission</div>
-            <p>Kora needs permission to read the list. No files have been opened.</p>
+            <p>No files have been opened. <a class="link" href="workbench.html#compact-reading-list">Review file access</a></p>
           </div>
+          <div class="thread">
           <div class="only new-only empty">
             <svg><use href="#msg"/></svg><h1>Start a conversation</h1>
             <p>Write a message below. You can choose a model before you send it.</p>
@@ -619,7 +681,7 @@ body:has(#stop:target) .nav [href="#stop"] { background:var(--selection); color:
             <div class="tools edit-actions">
               <a class="widened" href="#retry">Retry</a><a class="only compact-only" href="#compact-retry">Retry</a>
               <span class="quiet">·</span><span class="quiet">Read aloud</span>
-              <a href="chat-tools.html#reply">Answer actions example</a>
+              <button class="answer-more context-trigger" aria-label="Answer actions">…</button>
             </div>
           </div>
           <div class="only prompt sent-message">
@@ -630,34 +692,31 @@ body:has(#stop:target) .nav [href="#stop"] { background:var(--selection); color:
             <b>This conversation is done.</b>
             <p class="quiet">Restore it to continue writing. Restoring won’t restart earlier work or restore permissions.</p>
           </div>
-          <div class="only activity-intro empty">
-            <svg><use href="#clock"/></svg><h1>Activity for Design workshop</h1>
-            <a class="link" href="chat-tools.html#notices">Check outstanding answers</a>
-            <p>Choose Read activity to load this conversation’s recorded work and decisions.</p>
-            <a class="button primary" href="#records">Read activity</a>
+          <div class="notice only queue-running" role="status"><svg class="blue"><use href="#clock"/></svg><div class="body between"><span>Writing an answer on this device…</span><span class="link" title="Stop this answer">Stop</span></div></div>
+          <div class="only pause-notice">
+            <div class="between"><b>Sending paused · <span class="before-append">2</span><span class="after-append">3</span> waiting</b><a class="link" href="#resumed">Resume sending</a></div>
+            The current answer continues. Queued messages wait until you resume sending.
           </div>
-          <div class="only records">
-            <div class="between"><h2>Recorded activity</h2><span class="meta">Read-only</span></div>
-            <div class="event"><b>Request finished</b><div class="meta">Entry 14 · On-device answer</div></div>
-            <div class="event"><b>Question answered</b><div class="meta">Entry 13 · Six participants</div></div>
-            <div class="event"><b>Question asked</b><p>How many people will join?</p><div class="meta">Entry 12</div></div>
-            <div class="event"><b>Request started</b><div class="meta">Entry 11 · Workshop agenda</div></div>
-            <div class="between" style="margin-top:18px"><a href="chat-tools.html#notices" class="link">Check work</a><a href="#stop" class="link">Stop all work…</a></div>
+          <div class="only queued-turn waiting-turn">
+            <div class="queued-text">List materials for each person.</div>
+            <small>Queued · 1 of <span class="before-append">2</span><span class="after-append">3</span></small>
           </div>
-          <details class="only activity-only activity-records">
-            <summary><svg><use href="#down"/></svg>Logs and audit for this chat</summary>
-            <div class="line">Session views aren’t shown. Compare app-wide examples:
-              <a class="link" href="workbench.html#logs">Logs</a><a class="link" href="workbench.html#audit">Audit</a>
-            </div>
-          </details>
+          <div class="only queued-turn waiting-turn">
+            <div class="queued-text">Suggest a tie-breaker.</div>
+            <small>Queued · 2 of <span class="before-append">2</span><span class="after-append">3</span></small>
+          </div>
+          <div class="only queued-turn queued">
+            <div class="queued-text">Adapt this for an online meeting.</div>
+            <small>Queued · <span class="before-append">After the current answer</span><span class="after-append">3 of 3</span></small>
+          </div>
+          </div>
           <div class="bottom-zone">
             <div class="notice only steer-status"><svg class="blue"><use href="#clock"/></svg><div class="body between"><span>Writing an answer with Copilot…</span><span class="link" title="Stop this answer">Stop</span></div></div>
             <div class="notice only steered"><svg class="blue"><use href="#clock"/></svg><div class="body"><b>Guidance added to the current answer</b><p>Adapt this for an online meeting.</p></div></div>
-            <div class="notice only queued"><svg class="blue"><use href="#clock"/></svg><div class="body"><b>Queued after the current answer</b><p>Adapt this for an online meeting.</p></div></div>
             <div class="notice only stopping"><svg class="blue"><use href="#clock"/></svg><div class="body"><b>Stopping the current answer…</b><p>Next: Adapt this for an online meeting.</p></div></div>
             <div class="notice only retrying" role="status"><svg class="blue"><use href="#clock"/></svg><div class="body between"><span>Retrying this message on this device…</span><span class="link" title="Stop this answer">Stop</span></div></div>
             <div class="notice only working"><svg class="blue"><use href="#clock"/></svg><div class="body between"><span>Writing an answer on this device…</span><span class="link" title="Stop this answer">Stop</span></div></div>
-            <div class="notice alert only waiting"><svg class="warning"><use href="#alert"/></svg><div class="body"><b>Project notes needs an answer</b><p>Your unsent message stays in this conversation.</p><a class="link" href="#question">Open question example</a></div></div>
+            <div class="notice alert only waiting"><svg class="warning"><use href="#alert"/></svg><div class="body"><b>Two conversations need attention</b><p>Your unsent message stays in this conversation.</p><a class="link" href="#question">Project notes · Needs an answer</a><br><a class="link" href="workbench.html#reading-list">Reading list · Needs permission</a></div></div>
             <div class="notice failure only failure"><svg class="error"><use href="#alert"/></svg><div class="body"><b>The selected model is no longer installed.</b><p>Kora couldn’t answer this message. Choose an installed model below and send a new message.</p><a class="link" href="composer.html#ollama-models">Choose another model</a></div></div>
             <div class="only notice question-result" role="status">
               <span class="in-person">You answered: <b>In person</b></span>
@@ -754,15 +813,6 @@ body:has(#stop:target) .nav [href="#stop"] { background:var(--selection); color:
                 </div>
               </div>
             </form>
-            <div class="only queue notice"><div class="body">
-              <div class="between"><b>Sending paused · 2 waiting</b><span class="link">Resume sending</span></div>
-              <p>The current answer continues. Queued messages wait until you resume sending.</p>
-            </div></div>
-            <div class="only waiting-list">
-              <div class="meta">Queued messages · 2</div>
-              <div class="queue-row"><span class="quiet">1</span>List materials for each person.</div>
-              <div class="queue-row"><span class="quiet">2</span>Suggest a tie-breaker.</div>
-            </div>
             <div class="composer">
               <textarea class="input regular draft" rows="1" aria-label="Message to Design workshop" placeholder="Message Kora" autocomplete="off">Adapt this for an online meeting.</textarea>
               <div data-for-chat="notes" hidden><textarea class="input" rows="1" aria-label="Message to Project notes" placeholder="Message Kora" autocomplete="off">Group them by topic.</textarea></div>
@@ -825,7 +875,7 @@ body:has(#stop:target) .nav [href="#stop"] { background:var(--selection); color:
           <div class="quote"><div class="between"><b>Design workshop</b><span>1 running · 2 waiting</span></div><div class="between"><b>Team agreements</b><span>1 running</span></div></div>
           <p>Kora stays open. This doesn’t delete messages, change unsent text or undo completed actions.</p>
         </div>
-        <div class="foot"><a class="button" href="#records">Cancel</a><span class="button danger">Stop all work</span></div>
+        <div class="foot"><a class="button" href="#queue">Cancel</a><span class="button danger">Stop all work</span></div>
       </section>
     </div>
   </div>
@@ -837,5 +887,24 @@ body:has(#stop:target) .nav [href="#stop"] { background:var(--selection); color:
   </div>
   <div class="note">Links change examples; nothing is sent, stopped or deleted. <a href="workbench.html#permissions">Saved permissions</a> · <a href="composer.html#permissions">Chat permission level</a> · <a href="workbench.html#decision">Chat with document details</a></div>
 </main>
+<script>
+  function updateExampleLinks() {
+    const target = document.getElementById(location.hash.slice(1));
+    const prefix = target?.matches('.compact-state') ? 'compact-' : '';
+    const next = target?.matches('.paused') ? 'paused-next' : target?.matches('.has-queue') ? 'queued-next' : 'queued';
+    for (const link of document.querySelectorAll('.queue-send,.send-choice.enqueue')) {
+      link.hash = prefix + next;
+    }
+    document.querySelector('.pause-notice a').hash = prefix + (target?.matches('.appended') ? 'queued-next' : 'resumed');
+    const chat = document.querySelector('.rail .sessions');
+    chat.title = location.hash === '#attention' ? 'Chat · 2 conversations need attention' : 'Chat';
+    chat.onclick = location.hash === '#attention' ? event => {
+      event.preventDefault();
+      document.querySelector('.notice.waiting a').focus();
+    } : null;
+  }
+  window.addEventListener('hashchange', updateExampleLinks);
+  updateExampleLinks();
+</script>
 </body>
 </html>

@@ -1,3 +1,7 @@
+.rail > * { flex-shrink:0 }
+.rail > .bottom { margin-top:auto }
+.rail > [aria-label="Settings"] { margin-top:8px }
+
 .window-buttons {
   display:flex; flex:none; align-items:center; gap:0;
   color:var(--text, var(--ink, inherit));

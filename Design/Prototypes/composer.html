@@ -417,7 +417,6 @@ body:has(#tools:target) .to-add,body:has(#slash-tool:target) .to-slash,body:has(
               </details>
             </div>
             <div class="legal"><strong>Online models</strong> can receive eligible earlier messages you wrote in this chat, including ones previously processed on this device.</div>
-            <div class="menu-bottom"><a href="chat-tools.html#model">For this message only…</a></div>
           </section>
           <section class="fly model-menu options" aria-label="Model options">
             <div class="menu-head">
@@ -439,9 +438,10 @@ body:has(#tools:target) .to-add,body:has(#slash-tool:target) .to-slash,body:has(
           </section>
           <section class="fly attachments" aria-label="Attachments">
             <div class="items">
-              <a class="entry" href="chat-tools.html#attachments"><svg><use href="#clip"/></svg>Conversation attachments</a>
+              <div class="entry"><svg><use href="#plus"/></svg>Attach a file…<small>File picker not shown</small></div>
+              <a class="entry" href="workbench.html?tab=attachments#chat"><svg><use href="#folder"/></svg>Attachments<small>Project notes example</small></a>
               <a class="entry" href="chat-tools.html#ask"><svg><use href="#chat"/></svg>Ask about an attachment…</a>
-              <a class="entry" href="chat-tools.html#file"><svg><use href="#folder"/></svg>View or remove an attachment…</a>
+              <a class="entry" href="chat-tools.html#remove"><svg><use href="#folder"/></svg>Remove a saved copy…</a>
               <a class="entry" href="chat-tools.html#catalogue"><svg><use href="#search"/></svg>Find attachments…</a>
             </div>
           </section>
@@ -512,7 +512,7 @@ body:has(#tools:target) .to-add,body:has(#slash-tool:target) .to-slash,body:has(
           <div class="bar prompt-bar">
             <div class="prompt-add">
               <a class="icon add-action" href="#add" title="Add context, tools and commands" aria-label="Add context, tools and commands"><svg><use href="#plus"/></svg></a>
-              <a class="icon clip-action" href="#attachments" title="Attachments" aria-label="Attachments"><svg><use href="#clip"/></svg></a>
+              <a class="icon clip-action" href="#attachments" title="Attach a file" aria-label="Attach a file"><svg><use href="#clip"/></svg></a>
             </div>
             <div class="prompt-choices">
               <button class="choice permission-action" data-chat-permissions="workshop"><svg><use href="#shield"/></svg><span>Review all</span><svg class="caret"><use href="#down"/></svg></button>

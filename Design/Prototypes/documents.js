@@ -5,6 +5,7 @@ const panel = find('.documents');
 const panelSwitch = find('.panel-switch');
 const tree = find('.tree');
 const tabs = find('.tabs');
+const closedFiles = new Set();
 const sourceView = find('.paper .editor');
 const preview = find('.paper .rendered');
 const draft = find('.draft');
@@ -113,6 +114,35 @@ function folder(parent, name, root = false) {
   return contents;
 }
 
+function closeFiles(groups) {
+  const remaining = [...tabs.children].filter(item => !item.hidden && !groups.includes(item));
+  // Leaving the component uses the normal review before any tabs are hidden.
+  if (!remaining.length) { panelSwitch.click(); return; }
+  for (const group of groups) {
+    closedFiles.add(group.querySelector('a').dataset.file);
+    group.hidden = true;
+  }
+  if (closedFiles.has(path)) remaining.at(-1).querySelector('a').click();
+  tabs.querySelector('[aria-current]').focus();
+}
+
+function fileActions(file, entry) {
+  const actions = [{ label: 'Open', run: () => entry.click() }];
+  if (!writable() || isPage(file)) return actions;
+  if (multiple()) actions.push({ label: 'Add file…', run: () => addCompanion('file', parentOf(file)) });
+  if (!deleted.has(file)) actions.push({ label: 'Edit', run: () => { entry.click(); edit.click(); } });
+  if (file !== primary() && !deleted.has(file)) {
+    actions.push({ label: 'Rename file…', run: () => addCompanion('file', parentOf(file), file) });
+    if (original(file) !== undefined) {
+      actions.push(null, { label: 'Delete file', danger: true, run: () => { entry.click(); remove.click(); } });
+    }
+  }
+  if (deleted.has(file) || (file !== primary() && original(file) === undefined)) {
+    actions.push({ label: deleted.has(file) ? 'Undo delete' : 'Discard file…', run: () => { entry.click(); revert.click(); } });
+  }
+  return actions;
+}
+
 function buildFiles() {
   tree.replaceChildren();
   tabs.replaceChildren();
@@ -176,9 +206,25 @@ function buildFiles() {
       while (depth < parts.length && siblings.some(other => other.endsWith([...parts.slice(-depth), name].join('/')))) depth++;
       tab.append(element('span', parts.slice(-depth).join('/') || 'Root', 'parent'));
     }
-    if (isPage(file)) folder(tree, 'Web pages', true).append(entry);
-    else directories.get(parent).append(entry);
-    tabs.append(tab);
+    const row = element('div', '', 'file-row');
+    const more = contextMenu.button(`File actions for ${file}`);
+    row.append(entry, more);
+    (isPage(file) ? folder(tree, 'Web pages', true) : directories.get(parent)).append(row);
+    contextMenu.bind(row, file, () => fileActions(file, entry), more, entry);
+    const group = element('span', '', 'file-tab');
+    group.hidden = closedFiles.has(file);
+    const close = element('button');
+    close.title = `Close ${file}`;
+    close.setAttribute('aria-label', close.title);
+    close.append(icon('x'));
+    close.onclick = () => closeFiles([group]);
+    group.append(tab, close);
+    contextMenu.tab(group, file, closeFiles, tree.hidden ? null : () => {
+      find('.tree-switch').open = panel.clientWidth <= 590;
+      for (let directory = entry.closest('details'); directory; directory = directory.parentElement.closest('details')) directory.open = true;
+      entry.focus();
+    });
+    tabs.append(group);
   }
   panelSwitch.querySelector('.count').textContent = tabs.childElementCount;
 }
@@ -239,6 +285,7 @@ function renderMarkdown(text) {
 
 function showFile(file, view = 'Source') {
   path = file;
+  closedFiles.delete(file);
   parentFolder = parentOf(file);
   mode = view;
   const markdown = file.endsWith('.md');
@@ -247,9 +294,10 @@ function showFile(file, view = 'Source') {
   for (const button of panel.querySelectorAll('[data-file]')) {
     if (button.dataset.file !== file) { button.removeAttribute('aria-current'); continue; }
     button.setAttribute('aria-current', 'true');
+    if (tabs.contains(button)) button.parentElement.hidden = false;
     for (let parent = button.closest('details'); parent; parent = parent.parentElement.closest('details')) parent.open = true;
   }
-  tabs.querySelector('[aria-current]').scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  tabs.querySelector('[aria-current]').parentElement.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   if (panel.clientWidth <= 590) find('.tree-switch').open = false;
   find('.path').textContent = file.replaceAll('/', ' / ');
   find('.component-name').textContent = items[current][0];
@@ -391,7 +439,7 @@ for (const button of context.querySelectorAll('.folders')) {
   };
 }
 
-function addCompanion(kind) {
+function addCompanion(kind, destination = parentFolder, rename) {
   const directory = kind === 'folder';
   const files = names();
   const parents = new Set(['']);
@@ -406,24 +454,37 @@ function addCompanion(kind) {
     || file.toLowerCase().startsWith(`${parent}${name}/`.toLowerCase()));
   const suggest = suffix => directory ? `references${suffix}` : `notes${suffix}.md`;
   let suggestion = suggest('');
-  for (let i = 2; taken(suggestion, parentFolder); i++) suggestion = suggest(`-${i}`);
-  const options = [...parents].map(value => new Option(value || 'Component root', value));
-  askName(`New ${kind}`, directory ? 'Folder name' : 'File name', suggestion, options, parentFolder, `Add ${kind}`,
-    (name, parent) => `${items[current][0]} / ${parent}${name}\nOnly this ${kinds[targets.get(current).type]} draft changes.`,
+  for (let i = 2; taken(suggestion, destination); i++) suggestion = suggest(`-${i}`);
+  const options = (rename ? [destination] : [...parents]).map(value => new Option(value || 'Component root', value));
+  const title = rename ? 'Rename file' : `New ${kind}`;
+  askName(title, directory ? 'Folder name' : 'File name', rename ? rename.slice(destination.length) : suggestion,
+    options, destination, rename ? title : `Add ${kind}`,
+    (name, parent) => `${items[current][0]} / ${parent}${name}\n` + (rename
+      ? `Replace ${rename} with this name in the draft. Save all applies the change.`
+      : `Only this ${kinds[targets.get(current).type]} draft changes.`),
     (name, parent) => {
       if (!name || name.length > 80 || name.endsWith('.') || name.trim() !== name || /[\\/:*?"<>|\x00-\x1f]/.test(name) || reserved.test(name))
         return 'Enter one name up to 80 characters. Avoid path separators, reserved names, invalid characters and a trailing dot.';
-      if (!directory && !/^.+\.(md|txt|json)$/i.test(name)) return 'Use a text file ending in .md, .txt or .json in this example.';
+      if (rename && !name.endsWith(rename.slice(rename.lastIndexOf('.')))) return 'Keep the current file extension.';
+      if (!rename && !directory && !/^.+\.(md|txt|json)$/i.test(name)) return 'Use a text file ending in .md, .txt or .json in this example.';
       if (parent.split('/').length + Number(directory) > 4 || (parent + name + (directory ? '/a.md' : '')).length > 200)
         return 'Choose a shorter path. Allow up to three folders and 200 characters including the file name.';
       if (taken(name, parent)) return 'That name is already in this folder. Use a different name or undo the deletion.';
-      if (!directory && files.filter(file => !isPage(file) && !file.endsWith('/') && !deleted.has(file)).length >= 32)
+      if (!rename && !directory && files.filter(file => !isPage(file) && !file.endsWith('/') && !deleted.has(file)).length >= 32)
         return 'This component has 32 files. Remove a companion file before adding another.';
       return '';
     },
     (name, parent) => {
       const file = parent + name + (directory ? '/' : '');
-      changes.set(file, '');
+      changes.set(file, rename ? content(rename) : '');
+      if (rename) {
+        if (original(rename) === undefined) changes.delete(rename);
+        else {
+          deleted.set(rename, content(rename));
+          changes.set(rename, content(rename));
+        }
+        editing.delete(rename);
+      }
       buildFiles();
       if (!directory) { editing.add(file); showFile(file); draft.focus(); return; }
       parentFolder = file;
@@ -645,6 +706,7 @@ function display(hash, openItem = false) {
   mcpWorkspace.show(category === 'servers' && overview, route);
   if (current !== item) {
     resetDraft();
+    closedFiles.clear();
     find('.focus').open = false;
     find('.tree-switch').open = false;
     current = item;

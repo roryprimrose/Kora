@@ -36,3 +36,14 @@ dialog.chat-permissions {
 .chat-permissions button:hover { background:var(--line) }
 .chat-permissions footer button { background:var(--tint,var(--selection,var(--select))); font-weight:600 }
 .chat-permissions :focus-visible { outline:2px solid var(--link); outline-offset:1px }
+.chat-permissions .segments { width:100% }
+.chat-permissions .segments[role=radiogroup] label {
+  align-items:baseline; justify-content:start; padding:7px; gap:5px; line-height:18px
+}
+.chat-permissions .segments input { margin:0 }
+.chat-permissions .segments svg { align-self:flex-start; margin-top:2px }
+.chat-permissions .segments small { margin-top:2px; color:var(--muted) }
+#quick-review .segments { grid-auto-flow:row }
+@container session (width < 470px) {
+  .chat-permissions .segments { grid-auto-flow:row }
+}

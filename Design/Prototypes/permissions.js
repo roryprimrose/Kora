@@ -271,6 +271,9 @@ if ($byFolder.Count -eq 0) {
     panel.hidden = panelToggle.hidden = false;
     if (opener.offsetWidth) opener.scrollIntoView({ block: 'nearest' });
     panel.querySelector('.doc-tab b').textContent = displayName(rule);
+    const close = panel.querySelector('.doc-tab .tool');
+    close.title = `Close ${displayName(rule)}`;
+    close.setAttribute('aria-label', close.title);
     panel.querySelector('strong').textContent = `${rule.state} · All chats on this device`;
     panel.querySelector('p').textContent = `Original: ${rule.name} · ${rule.scope}\n${rule.detail}\n${scriptEffect(rule)}`;
     panel.querySelector('code').textContent = rule.script;

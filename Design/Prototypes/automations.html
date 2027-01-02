@@ -50,7 +50,6 @@ h2,h3,b,strong{font-weight:600}
 .rail{flex-direction:column;padding:10px 0;gap:5px;background:var(--rail);border-right:1px solid var(--line)}
 .rail>*{width:34px;height:34px;display:grid;place-items:center;border-radius:7px}
 .rail svg{width:18px;height:18px}
-.rail .bottom{margin-top:auto}
 .rail .current,body:not(:has(.scenario:target,#custom:target)) .modes [href="#list"],body:has(#custom:target) .mode[href="#custom"],body:has(.late:target) .mode[href="#missed"],
 body:has(.problem:target) .mode[href="#blocked"],body:has(.first:target) .mode[href="#empty"]{color:var(--blue);background:var(--tint)}
 .page{width:100%;max-width:964px;margin:0 auto;padding:28px 36px 48px}
@@ -225,6 +224,8 @@ body:has(#delete:target) .confirm{background:var(--red)}
 <span id="pause" class="target overlay"></span><span id="delete" class="target overlay"></span>
 <span id="catch-up" class="target overlay scenario late"></span><span id="skip-missed" class="target overlay scenario late"></span>
 <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+ <symbol id="audit-icon" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></symbol>
+ <symbol id="logs-icon" viewBox="0 0 24 24"><path d="M8 5h13M8 12h10M8 19h13"/><path d="M3 5h.1M3 12h.1M3 19h.1" stroke-width="3.2"/></symbol>
  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
  <symbol id="chat" viewBox="0 0 24 24"><path d="M21 11.5a9 9 0 0 1-12.7 8.2L3 21l1.3-5.1A9 9 0 1 1 21 11.5Z"/><path d="M8 10h8m-8 4h5"/></symbol>
  <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1.5"/><path d="m17 2 5 5-5 5-5-5z"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="13" y="14" width="7" height="7" rx="1.5"/></symbol>
@@ -267,9 +268,10 @@ body:has(#delete:target) .confirm{background:var(--red)}
     <span class="current" aria-label="Automations" aria-current="page"><svg><use href="#clock"/></svg></span>
     <a href="workbench.html#sources" title="Customizations" aria-label="Customizations"><svg><use href="#grid"/></svg></a>
     <a href="workbench.html#permissions" title="Permissions" aria-label="Permissions"><svg><use href="#shield"/></svg></a>
-    <a href="workbench.html#audit" title="Audit" aria-label="Audit"><svg><use href="#doc"/></svg></a>
-    <a href="workbench.html#logs" title="Logs" aria-label="Logs"><svg><use href="#terminal"/></svg></a>
-    <a class="bottom" href="workbench.html#settings" title="Settings" aria-label="Settings"><svg><use href="#gear"/></svg></a>
+    <a class="bottom" href="workbench.html#audit" title="Audit" aria-label="Audit"><svg aria-hidden="true"><use href="#audit-icon"/></svg></a>
+    <a href="workbench.html#logs" title="Logs" aria-label="Logs"><svg aria-hidden="true"><use href="#logs-icon"/></svg></a>
+    <a href="workbench.html#settings" title="Settings" aria-label="Settings"><svg><use href="#gear"/></svg></a>
+    <a href="workbench.html#help" title="Help" aria-label="Help"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.25Q12 12.5 12 14m0 3v.1"/></svg></a>
    </nav>
    <section class="page">
     <div class="bar heading"><h1>Automations</h1><a class="action primary" href="#new"><svg><use href="#plus"/></svg>New automation</a><a class="action primary" href="#first"><svg><use href="#plus"/></svg>New automation</a></div>
@@ -282,7 +284,7 @@ body:has(#delete:target) .confirm{background:var(--red)}
      </div>
      <div class="issue blocked">
       <div><b>Morning planning</b><p><span class="notice"><svg><use href="#alert"/></svg> Couldn’t start at 9:00 am</span></p><p>Ollama · qwen3:4b is no longer installed. Choose another model for future runs. Today’s run won’t start automatically.</p></div>
-      <a class="link" href="conversations.html#failure">Open failed chat example</a><a class="action primary" href="#repair">Change model</a>
+      <a class="link" href="conversations.html#failure">Open failed chat example</a><a class="action primary" href="#repair">Review model change</a>
      </div>
      <details class="item regular" name="selection" open>
       <summary class="columns"><svg><use href="#next"/></svg><b>Morning planning</b><span>Weekdays at 9:00 am</span><span>Today, 9:00 am</span></summary>

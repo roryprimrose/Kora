@@ -10,7 +10,7 @@ They show design intent, not which features are available in the app.
 
 Use the links above the [workbench](workbench.html#chat) to open a study, even when the window is too narrow for the sidebar. Choose **Workbench** in the study header to return, or use browser Back to retrace a link. Links switch between sample conversations and files; they don’t transfer your draft to another study.
 
-The workspace shield opens [Permissions for all chats](workbench.html#permissions). **Review all** in the composer opens [Permissions for this chat](workbench.html?permissions=chat#chat). Only [Appearance](workbench.html#settings) has a Settings example. For a missing model, try the [model picker](composer.html#ollama-models); model installation and sign-in aren’t shown.
+The workspace shield opens [Permissions for all chats](workbench.html#permissions). Choose **Review all** in the composer to change review mode or open [Permissions for this chat](workbench.html?permissions=chat#chat). For a missing model, try the [model picker](composer.html#ollama-models); model installation and sign-in aren’t shown.
 
 ## Title bar
 
@@ -18,11 +18,11 @@ Compare [Chat with a document](workbench.html#decision), [compact Chat](workbenc
 
 Try Maximize to preview the Restore icon, then select it again. This changes the caption, not the browser window. Minimize and Close illustrate window controls; [component Close](documents.html#source) still checks edits before leaving, and the [ambient response](ambient-ui.html) keeps its simulated cancel or dismiss action. The presence itself has no title bar.
 
-Compare [Automations](automations.html#list), [the menu comparison](component-menu.html#comparison), [attachment details](chat-tools.html#file), [the older compact example](chat-tools.html#compatibility) and [prompt widths](composer.html#working). The prompt arrows switch widths in place. Links to another study open its sample chat, not the current draft.
+Compare [Automations](automations.html#list), [the menu comparison](component-menu.html#comparison), [attachment details](workbench.html?tab=attachments#chat), [the older compact example](chat-tools.html#compatibility) and [prompt widths](composer.html#working). The prompt arrows switch widths in place. Links to another study open its sample chat, not the current draft.
 
 The [panel proposal](../UI_Workspace_And_Windows.md#document-panel-and-file-browser-visibility) differs from [current Details](../Decision_Register.md#one-document-panel-for-session-details-and-customizations---2026-12-31). Try the count in Chat, the folder beside the tabs and the panel button in [a component](documents.html#writing) or [a saved script](workbench.html#permissions-script).
 
-A [modal](workbench.html?permissions=chat#chat) blocks the caption and hides its panel button.
+A [script review modal](workbench.html?permissions=script#chat) blocks the caption and hides its panel button.
 
 ## Workbench
 
@@ -30,25 +30,69 @@ Use the tabs above the window to switch examples. The theme control switches
 between dark and light. Search text, results and filter values are examples,
 not live queries.
 
+The [workbench rail](workbench.html#sources) starts with **Chat**, **Automations**, **Customizations** and **Permissions**. At the bottom, look for **Audit**, **Logs**, a small gap, **Settings**, then **Help**. Compare [Conversations](conversations.html#queue), [Automations](automations.html#list), [Components](documents.html#instructions) and the [menu study](component-menu.html#comparison).
+
+Compare the [Audit waveform](workbench.html#audit) and [Logs bulleted list](workbench.html#logs) with the [chat tabs](workbench.html?tab=audit#chat). Choose **+** beside Audit, then **Logs**. Look for the same icons in the menu, tabs and rail.
+
+In this [design](../UI_Workspace_And_Windows.md#workbench-navigation-and-review-return), reviews reopen where they started, not from a separate rail button. Opening or returning is not approval.
+
+- [Chat](workbench.html#chat): choose **Needs attention** or **2 waiting**, then [Reading list](workbench.html#reading-list) → **Review file access**. Try the [compact conversation](workbench.html#compact-reading-list) too. No file opens.
+- [Automations](automations.html#blocked): choose [Review model change](automations.html#repair) for **Morning planning**, cancel and reopen it. The model stays unchanged and the missed run does not start.
+
 | Open | What to inspect |
 | --- | --- |
 | [Chat and conversations](workbench.html#chat) | Select a named result under its answer or use the title-bar panel icon to browse the conversation's files. |
+| [Attachments](workbench.html?tab=attachments#chat) · [Compact](workbench.html?tab=attachments#later) | Preview the sent notes, a generated script or a web page in **In this chat**. Choose **Open in own tab** to compare items. Close **Attachments** with × and reopen it with **+** or **… → Open panel**. The count stays at six. |
+| [Tabs beside files](workbench.html?tab=audit#decision) · [No files](workbench.html?sample=review#later) | Choose **+** beside the document tabs or **… → Open panel** in Chat. Choose an open type again to return to it. The number in the caption still counts files and pages only. |
+| [Activity](workbench.html?tab=activity#chat) · [Permissions](workbench.html?tab=permissions#later) · [Audit](workbench.html?tab=audit#decision) · [Logs](workbench.html?tab=logs#chat) | Read sample records, filter them and switch chats. Try **Audit for this message** and **View logs for this operation**, then go back. In compact Chat, **Back to conversation** or Escape dismisses the overlay without expanding. |
+| [Activity filters](workbench.html?sample=review&tab=activity&filters=activity#later) · [Audit filters](workbench.html?tab=audit&filters=audit#decision) · [Logs filters](workbench.html?tab=logs&filters=logs#later) | Use the filter icon in search. Choose **When** and a type, result or minimum level. Press Escape, then **Read**. Reset keeps the words; clearing search keeps the filters. |
+| [Close a file](workbench.html#decision) · [Component](documents.html#source) · [Saved script](workbench.html#permissions-script) | Use **×** on the inactive tab, then on the last tab. Reopen from the message, file tree or list. Closing doesn’t delete files. With unsaved component edits, choose **Keep editing** to stay. |
 | [Find in this chat](workbench.html#chat) | Choose the magnifier beside **…** in **Project notes**. Find floats at the top right of the response panel. Use the arrows to move between the two highlighted occurrences of **sidebar**. Close with **×**. Try [Chat with a document](workbench.html#decision) or switch to **Release checklist** for **release**. These are preset message matches, not a live search engine. |
 | [Session actions](conversations.html#menu) · [Try in Chat](workbench.html#chat) | Choose **…** beside Find, then **Customize this chat…**. Compare **Project notes** (nothing saved, choices available) with **Release checklist** (active instruction and a saved memory). |
 | [Nothing can be changed](conversations.html#done-menu) | The same menu entry stays visible but disabled. Its explanation points to **Restore session**. Restore, then open **…** again to compare. |
 | [Collapse to Chat](workbench.html#decision) | Choose the inward arrows between the document count and Minimize. The outward arrows return to the workbench with the same document, browser choice and draft. |
-| [Knowledge sources](workbench.html#sources) | Switch a source off to compare enabled and ready totals. An updating or missing folder can’t be searched. Adding and refreshing folders are illustrations only. |
+| [Help](workbench.html#help) · [Search](workbench.html?help=microphone#help) · [Ask about Kora](workbench.html#ask-kora) | [Read the guide or ask a question](#help-and-how-to-questions). Both use the same sample topics. |
+| [Knowledge sources](workbench.html#sources) | Compare built-in **Kora Help** with your folders. Switch a source off to compare enabled and ready totals. An updating or missing folder can’t be searched. Adding and refreshing folders are illustrations only. |
 | [Automatic search](workbench.html#knowledge-question) · [Cited answer](workbench.html#knowledge-answer) | Send the sample code review question without selecting anything. Open **Approvals** or **Ownership** to inspect the highlighted handbook passage, then **Back to answer**. This is a [design target](../UI_Workspace_And_Windows.md#knowledge-in-ordinary-chat), not the [current workflow](../../docs/knowledge-sources.md). |
 | [Limit knowledge search](workbench.html#knowledge-scope) | Pick **Engineering handbook**. Before sending, open **Customizations**, turn it off, turn **Personal reference** on and choose **Try a question in Chat**. Sending stays blocked until you restore the source or explicitly remove the limit. Switches are sample state, not saved preferences. |
 | [Component lists](documents.html#instructions) | Select the title to switch types in one column. Select the **My writing preferences** row to edit it directly. The [Chat example](chat-tools.html#instructions) links to the same item. The highlighted panel icon in the title bar returns to the list. |
 | [A listed tool is disabled](#a-listed-tool-is-disabled) | Compare **Weekly update** in the list, editor and two Chat requests. Review one tool without losing your place. |
 | [Create and edit a component](#create-and-edit-a-component) | Try **+** beside **Kora** or **User**, then edit the starter, add companion files, undo a deletion or save all changes in one click. |
 | [User folders](documents.html#locations) · [Empty example](documents.html#empty) | Choose **Folders** beside **User**, even when collapsed. Change or remove a sample path, then use **Done** or Escape. For [MCP servers](documents.html#servers) use **Files** instead. |
-| [Appearance settings](workbench.html#settings) | Try [Application theme](workbench.html?appearance=theme#settings) with the arrow keys. **System** follows the browser’s colour preference. Move [App text size](workbench.html?appearance=size#settings) from 75% to 200% to preview setting names and descriptions. |
+| [All settings](workbench.html#settings) · [Speech & audio](workbench.html?settings=speech-audio#settings) · [Responses → Captions](workbench.html?settings=responses.captions#settings) | [Proposed layout](../UI_Workspace_And_Windows.md#settings-controls) with samples from three pages. Expand with the arrow. Select a page or group. When narrow, use **Browse settings**. |
+| [Search for speech](workbench.html?settings-search=speech#settings) · [Output](workbench.html?settings=speech-audio.output#settings) | Compare paths across pages. Select **Output** to narrow the results. Clear the field with **×** or Escape to stay in that group. Try a slider, then **Reset example** in its cog menu. Only sample values change. |
+| [Appearance settings](workbench.html?settings=appearance#settings) | Try [Application theme](workbench.html?appearance=theme#settings) with the arrow keys. **System** follows the browser’s colour preference. Move [App text size](workbench.html?appearance=size#settings) from 75% to 200% to preview setting names and descriptions. |
 | [Always show on](workbench.html?appearance=always#settings) · [Hide after](workbench.html?appearance=timeout#settings) | Turn **Always show** off to adjust the idle timeout from 1 to 60 seconds. Turn it on and back off to check that the value stays. Nothing changes outside the example. |
 | [Permissions](workbench.html#permissions) · [Blocked](workbench.html#permissions-blocked) | Compare saved resource decisions with [component switches](#saved-permissions). |
-| [Logs](workbench.html#logs) | Populated search, two filter chips and matching diagnostic records. Open the filter icon for scope, time and minimum level. |
-| [Audit](workbench.html#audit) | Default search and recorded outcomes. Open the filter icon to compare **Result** with Logs' **Minimum level**. |
+| [Logs](workbench.html#logs) · [Open filters](workbench.html?filters=logs#logs) | **Warning** includes errors and critical events. Remove the time chip, then **Reset filters**. The search keeps “microphone”. Clear it to see other sample messages. |
+| [Audit](workbench.html#audit) · [Open filters](workbench.html?filters=audit#audit) | Choose **Denied** to see that result alone. **Application** matches no sample receipts. Try **Session** → **Release checklist**, or **Custom** for a local date range. |
+
+The [filter proposal](../UI_Workspace_And_Windows.md#optional-structured-filters) uses local examples only. Try **Session**, search for “travel”, choose **Load more sessions**, then select **Travel plans** and **Any time**. Logs and Audit keep separate searches until reload. At narrow widths, open the magnifier first.
+
+## Context menus and the system tray
+
+Right-click a document tab or focus it and press Shift+F10 or the Menu key. Each tab has **×**, not **…**. Rows and messages also offer **…**. Use arrows and Enter, or Esc to return. Compare the [design rules](../UI_Workspace_And_Windows.md#context-menus-and-the-system-tray) with the [current native tray](../../src/Kora/SystemTrayController.cs). Reviews don’t send, copy, delete or grant access.
+
+- [Chat tabs](workbench.html?tab=audit#decision): right-click **Search options** while Audit is active. Close tabs to either side, or show the file in the tree. Close the last tab to return to Chat.
+- [Component files](documents.html#source): edit **SKILL.md**, then try **Close all tabs → Keep editing**. Compare the two **format.ts** tree menus. Rename stages a replacement in the draft. [Built-in files](documents.html#builtin-lock) are read-only.
+- [Attachments](workbench.html?tab=attachments#chat) · [Compact](workbench.html?tab=attachments#later): compare **Meeting notes.txt** with a generated file. Try **Go to message**. Only the saved copy has question and removal reviews. Compare [Agenda.md](chat-tools.html#catalogue).
+- [Conversation row](conversations.html#actions) · [Done](conversations.html#done) · [Chat messages](workbench.html#chat) · [Answer actions](chat-tools.html#reply): compare the row with the header menu. Open **Audit for this message** from the last Project notes answer.
+- [Chat Audit](workbench.html?tab=audit#chat) · [Chat Logs](workbench.html?tab=logs#chat): choose **Read**, then open a record menu. Compare [workspace Audit](workbench.html#audit) and [Logs](workbench.html#logs). Review the copy or inspect a linked operation without changing the search.
+- [Tray unavailable](tray.html#unavailable) · [Permission needed](tray.html#consent) · [Listening](tray.html#listening) · [Stopping](tray.html#stopping) · [Disabled](tray.html#disabled): compare **Disable listening**, open **Help** with the right arrow and return with the left. Commands illustrate outcomes only. Use the example picker to change state.
+
+## Help and how-to questions
+
+[Design proposal](../UI_Workspace_And_Windows.md#help-and-how-to-questions), not new app behavior. This study uses a few shortened [guide topics](../../docs/readme.md). Only the sample question has a Help answer. Speech is illustrated, not captured. No model, network, folder, saved preference or real chat is involved.
+
+| Open | What to try |
+| --- | --- |
+| [Help](workbench.html#help) · [Use a microphone](workbench.html?help=voice#help) | Collapse a group, choose a topic and follow a section link such as **Try push-to-talk**. Follow another link, then use **Back** in the reader. In a narrow window use **Browse help** and the title-bar magnifier. |
+| [Matching pages](workbench.html?help=microphone#help) · [No matches](workbench.html?help=empty#help) | Try `microphone missing`. Press Down, then Enter or Space. **×** or Escape in the field clears the filter without losing your place. Change the search after opening a result, then choose **Back** to recover the earlier search and reading position. |
+| [Help in a task](workbench.html?help=review#chat) | In **Review all**, choose **How review levels work**. Follow **Check what goes online** and go back. **Return to permissions**, **×** or Escape restores the menu without changing the level or the message. Try editing the draft first in [Chat](workbench.html#chat). |
+| [Source groups](workbench.html#sources) | Turn off **Kora Help**. Collapse **Built-in** and **My sources** separately with a click, Enter or Space. Both counts stay visible. Reopen **Built-in**: the switch stays off and **Read the guide** still works. |
+| [Built-in source](workbench.html#sources) · [Ask about Kora](workbench.html#ask-kora) · [Cited answer](workbench.html#kora-answer) | Choose **Send** without picking a source. Type a follow-up draft, open **Kora Help · Rename a conversation** and return to the answer. Compare the [guide passage](workbench.html?help=rename#help) with [today’s instructions](../../docs/sessions-window.md) rather than the [proposed inline editor](conversations.html#rename). |
+| [Help off](workbench.html?enabled=handbook,architecture#kora-answer) · [Manual reading](workbench.html?enabled=handbook,architecture#sources) | Try **Read the guide** with the switch off. To use Help for answers, turn it back on and choose **Ask about Kora**. A different question has no sample answer. |
+| [Limited search](workbench.html#ask-kora) | Choose **+ → Engineering handbook** and send. No Help citation appears. Instead pick **Kora Help**, turn it off in **Customizations** and return via **Ask about Kora**. Remove the limit or turn Help on before sending. No other source substitutes for it. |
 
 ## Saved permissions
 
@@ -82,6 +126,9 @@ illustrations; no request is submitted and no data is changed.
 | Switch active chats | [Compact Chat](conversations.html#compact) · [Compact questions](conversations.html#compact-questions) · [Open document](workbench.html#compact-decision) · [Spoken offer](workbench.html#offer) | The title counts **other** chats needing an answer or permission. In Compact Chat, choose **Project notes** (2 becomes 1), edit its draft, then return to **Design workshop**. |
 | Send during an answer | [Steer by default](conversations.html#steer) · [Queue fallback](conversations.html#work) | The up arrow stays the same size. Hover for the current action or open the chevron to see the checked default and choose another action for this message. Steering is a design example, not a live model capability. |
 | Compare the outcomes | [Guidance added](conversations.html#steered) · [Message queued](conversations.html#queued) · [Stopping to send next](conversations.html#stop-send) | Only Stop and send interrupts the current answer. |
+| Follow queued messages | [Paused](conversations.html#queue) · [Compact](conversations.html#compact-queue) · [Resumed](conversations.html#resumed) · [One queued in compact Chat](conversations.html#compact-queued) | Read the grey **Queued** bubbles after the running answer. Choose **Resume sending**. Order and draft stay intact. A waiting message has no sent time, expiry or document tab. |
+| Queue another message | [Three waiting](conversations.html#paused-next) · [After resuming](conversations.html#queued-next) | In the paused example, choose **Queue message**. The new message waits behind both earlier messages. Sending stays paused until you resume it. |
+| Check a hold | [Needs permission](chat-tools.html#blocked) · [Compact](chat-tools.html#compact-blocked) | Open **Review access to Agenda.md** under the first message. The second waits behind it. **Work and notices** returns to the overview. |
 | Correct speech | [Spoken](conversations.html#spoken) · [Edit](conversations.html#correct) · [Resent](conversations.html#resent) | Resend replaces the entry and drops subsequent replies from the active chat. Compare the unchanged queue and unsent text in all three states. |
 | Start or find a conversation | [Sessions](conversations.html#sessions) · [New](conversations.html#new) · [Matching content](conversations.html#search) · [No matches](conversations.html#no-results) | In a narrow window, **Sessions** shows the list. Choose **Design workshop** to return to Chat. |
 | Rename a session | [Row menu](conversations.html#actions) · [Inline edit](conversations.html#rename) · [Applied](conversations.html#renamed) · [Spoken result](conversations.html#voice-rename) | The title becomes a field in the same row. The links below the window simulate Enter, Esc and a matched voice command. |
@@ -89,16 +136,13 @@ illustrations; no request is submitted and no data is changed.
 | Retry an answer | [Chat retry](conversations.html#retry) · [Compact retry](conversations.html#compact-retry) | Choose Retry once. Progress appears in place without a confirmation. The unsent message stays in the composer. |
 | Finish or delete | [Idle menu](conversations.html#menu) · [Running](conversations.html#work-menu) · [Two queued](conversations.html#queue-menu) · [Delete conversation](conversations.html#delete) | **Mark done** shows what it would stop or cancel. **Stop and delete** leads to a separate review example. [Discard text](conversations.html#discard) is a standalone recovery example, not a routine session action. |
 | Follow a request | [Working](conversations.html#work) · [Question](conversations.html#question) · [Another chat needs attention](conversations.html#attention) · [Failed](conversations.html#failure) | Compare the progress ring for running work with steady answer and permission indicators. The count includes conversations needing attention, not background work. |
-| Inspect or stop work | [Before reading](conversations.html#activity) · [Activity records](conversations.html#records) · [Paused queue](conversations.html#queue) · [Stop all](conversations.html#stop) | Queued messages do not expire. Pausing does not stop running work. The stop review explicitly spans conversations. |
+| Inspect or stop work | [Activity](workbench.html?tab=activity#chat) · [Notices](chat-tools.html#notices) · [Paused queue](conversations.html#queue) · [Stop all](conversations.html#stop) | Queued messages do not expire. Pausing does not stop running work. The stop review explicitly spans conversations. |
 
 The [compact title menu](workbench.html#later) switches sample chats without expanding. Escape or a click outside closes it. Each chat keeps its own text while the study is open. Waiting and working states are examples, not live requests. Switching does not answer questions or give permission. See [title menus](../UI_Workspace_And_Windows.md#title-menus).
 
-The [session menu](conversations.html#menu) belongs to the conversation
-header, not the prompt or an individual answer. In the [workbench](workbench.html#chat),
-**Mark done**, **Activity** and the destinations inside **Customize this chat**
-lead to separate examples using **Design workshop**. Expand **Logs and audit
-for this chat** under [Activity](conversations.html#activity) before or after
-reading the records. Session-specific results aren’t shown. The comparison links open the **app-wide** [Logs](workbench.html#logs) and [Audit](workbench.html#audit) examples.
+The [workbench session tabs](../UI_Workspace_And_Windows.md#session-tabs-in-the-document-panel) stay with the named chat. Type a draft, select **… → Open panel → Audit**, then **Read audit**. Search for `microphone`, switch to **Release checklist** and read its audit. Return to **Project notes** to check its filter and draft. Closing a tab doesn’t revoke a permission.
+
+In the [conversation study](conversations.html#menu), **Open panel** links to named **Project notes** examples in the workbench. Use the [workbench](workbench.html#chat) to try opening tabs without leaving the active chat.
 
 ### Prompt controls and menus
 
@@ -118,9 +162,8 @@ The sample models and prices are not a live catalogue.
 | [Models](composer.html#models) | Expand a service or **Other models**. Compare the current choice, starting model and pins. |
 | [Ollama selected](composer.html#ollama) · [Local picker](composer.html#ollama-models) | Compare the monitor for **On this device** with the cloud for **Online**. The example model has no effort selector. Open the model chip to see the checked selection. |
 | [Model options](composer.html#options) · [GPT-6.1 Sol](composer.html#sol-next) · [GPT-6 Astra](composer.html#astra) | Choose the larger context to see its cost before Apply. |
-| [For this message only](chat-tools.html#model) | Choose a different model for one message without changing the conversation's usual model. |
-| [Paperclip](composer.html#attachments) · [Plus](composer.html#add) | Keep attachments one click away. **+** offers **Add context…** and [**Limit knowledge search…**](workbench.html#knowledge-scope) separately, above tools and commands. The limit applies to one message only. |
-| [Add context](chat-tools.html#history) | Try selecting an earlier answer, an instruction and a memory together for one on-device message. This is a separate example, not a change to the active model. The review action is illustrative. Nothing is sent. |
+| [Paperclip](composer.html#attachments) · [Plus](composer.html#add) | Use the paperclip to attach a file or browse [Attachments](workbench.html?tab=attachments#chat). **+** offers **Add context…** and [**Limit knowledge search…**](workbench.html#knowledge-scope) separately. The limit applies to one message only. |
+| [Add context](chat-tools.html#history) | Choose one source or all three, then **Review message**. Check the exact text and go back to change the selection. This separate on-device example doesn’t change the chat model. Nothing is sent. |
 | [Slash](composer.html#slash) · [Filtered `/read`](composer.html#filtered) · [No matches](composer.html#empty) | Compare sample typing states in the same picker. The text after `/` acts as the filter; this study simulates keystrokes with links. |
 | [Inspect a tool](composer.html#tools) · [Command inserted](composer.html#inserted) | From `/read`, choose **Check readiness** or **/reading-list**. Neither selection runs anything. |
 | [Send options](composer.html#delivery) · [Working](composer.html#working) · [Unavailable](composer.html#unavailable) | Compare the split action, stopping the current answer and recovering an unavailable model. |
@@ -141,18 +184,16 @@ Choose **Question** in the conversation study, then switch between the examples 
 
 ### Supporting Chat workflows
 
-The [supporting panel study](chat-tools.html) keeps the originating
-conversation visible where it fits. Its links switch between examples,
-not live files, models or permission prompts.
+The [supporting Chat study](chat-tools.html#chat) shows answer actions and work in the conversation, one-use context in the composer and short reviews in a single dialog. Final actions are illustrative. Use the [model picker](composer.html#models) to switch models for the chat and switch back manually.
 
 | Task | Linked examples |
 | --- | --- |
-| Work with files | [Attachments](chat-tools.html#attachments) · [Saved copy](chat-tools.html#file) · [Ask about a file](chat-tools.html#ask) · [Across conversations](chat-tools.html#catalogue) · [Remove a copy](chat-tools.html#remove) |
+| Work with files | [Attachments](workbench.html?tab=attachments#chat) · [Saved copy](workbench.html#sent-file) · [Ask about a file](chat-tools.html#ask) · [Review question](chat-tools.html#review-file) · [Across conversations](chat-tools.html#catalogue) · [Remove a copy](chat-tools.html#remove) |
 | Filter and sort saved attachments | In [Across conversations](chat-tools.html#catalogue), switch between **All**, **Active** and **Done**. Under **More filters and sorting**, compare [Smallest first](chat-tools.html?order=smallest#catalogue) with **Largest first** and **Source order**. Only the two sample rows change. |
 | Manage memories | [Conversation](chat-tools.html#memories) · [Windows account](chat-tools.html#account) · [Review copy](chat-tools.html#memory-review) · [Save copy](chat-tools.html#memory-save) · [Forget](chat-tools.html#forget) |
 | Customize this chat | [Chat options](chat-tools.html#context) · [Instructions](chat-tools.html#instructions) · [Memories](chat-tools.html#memories) |
-| Use an earlier answer | [Reply](chat-tools.html#reply) · [What Kora used](chat-tools.html#used) · [Export](chat-tools.html#export) |
-| Choose a destination | [One-message model](chat-tools.html#model) · [Conversation routing](chat-tools.html#route) |
+| Use an earlier answer | [Reply](chat-tools.html#reply) · [Review reply](chat-tools.html#review-reply) · [What Kora used](chat-tools.html#used) · [Export](chat-tools.html#export) |
+| Choose a destination | [Conversation routing](chat-tools.html#route) is separate from model selection. |
 | Manage work | [Notices](chat-tools.html#notices) · [Queue waiting for permission](chat-tools.html#blocked) · [Stop and delete one conversation](chat-tools.html#delete) |
 | Recover or use another window | [Reopen after privacy loss](chat-tools.html#privacy) · [Compact compatibility window and unavailable dictation](chat-tools.html#compatibility) |
 
@@ -288,6 +329,12 @@ The [cron preview](automations.html#custom) takes a numeric minute and hour, a d
 
 **Open failed chat example** shows the [missing model notice](conversations.html#failure). Workbench search, **Resume** and final confirmations are illustrations. Save only shows a design notice. Nothing is sent, saved or run.
 
+## Installer
+
+Preview [first install](installer.html#install), [maintenance](installer.html#maintenance), [overlapping download and installation](installer.html#progress) (proposal), [downloading](installer.html#downloading) and [installing](installer.html#installing) (sequential), [optional cancellation](installer.html#cancelled), [completion](installer.html#complete), [restart required](installer.html#restart) and [failure](installer.html#failure).
+
+Use Light theme and the sample links outside the window. No package operations run.
+
 ## Design pass by review group
 
 The groups below map user tasks, not implementation classes. A standalone
@@ -300,9 +347,9 @@ and [user guides](../../docs/readme.md) describe the underlying tasks.
 | --- | --- | --- |
 | 1. Chat and conversations | [Core conversation flows](conversations.html), [supporting workflows](chat-tools.html), [Chat detail](workbench.html#chat) | Review both sets above. Edge cases still to illustrate include model memory proposals, changing saved memories, voice destination advice, and incomplete stop or deletion outcomes. |
 | 2. Customizations | [Instructions](documents.html#instructions), [User folders](documents.html#locations), [knowledge sources](workbench.html#sources), [selected skill](documents.html#source) | Discover, filter, inspect, create, edit, compare, save, recover, rename and remove components. Review the type-specific tasks below. |
-| 3. Settings, models and voice | [Appearance](workbench.html#settings), [presence](ambient-ui.html), model menu in [Chat](workbench.html#chat) | Startup and appearance controls, Speech & audio, Responses, Sessions (including app-wide retention), Logging, Calls, Models, Readiness and Maintenance. Include device choice, speech downloads, listening consent, account and model availability, settings search, proposals, validation, caption placement, call privacy and recovery. |
+| 3. Settings, models and voice | [Settings samples](workbench.html#settings), [presence](ambient-ui.html), model menu in [Chat](workbench.html#chat) | Remaining settings, including Sessions, Logging, Calls, Models, Readiness and Maintenance. Include device discovery, speech downloads, listening consent, account and model availability, proposals, validation, call privacy and recovery. |
 | 4. Permissions, reviews and evidence | [Saved permissions](#saved-permissions), [Chat level](composer.html#permissions), [Logs](workbench.html#logs), [Audit](workbench.html#audit) | History, waiting questions and native approvals; file, clipboard, screen and browser reviews; model handoff; exact request evidence, linked events, gaps, custom dates, empty and failed reads, copies and problem reports. |
-| 5. Other workbench and desktop surfaces | [Automations](automations.html), [ambient desktop](ambient-ui.html) | Review the schedule and overlays above. Remaining examples include resuming, clock changes and model availability checks; Help; tray; setup, owner conflicts and recovery; release and installer review; restart, exit and countdown. |
+| 5. Other workbench and desktop surfaces | [Automations](automations.html), [ambient desktop](ambient-ui.html), [tray](#context-menus-and-the-system-tray), [Help](#help-and-how-to-questions) | Review the schedule, overlays and guide above. Remaining examples include resuming, clock changes and model availability checks; setup, owner conflicts and recovery; release and installer review; restart, exit and countdown. |
 
 For Customizations, review instruction scope and use; built-in, owned and shared skills; agent profiles, runs, results and observation workflows; prompt parameters; MCP server access, capability selection, tool use and result follow-up; and knowledge copy, limits, inspection, search eligibility and cited answers.
 

@@ -72,7 +72,9 @@ if (sessions) {
       workshop.dataset.state = document.querySelector('.question-state:target') ? 'answer'
         : document.querySelector('.sent-state:target,.retry-state:target,.work-state:target,.queue-state:target') ? 'working' : 'idle';
     }
-    selectChat(release?.checked ? sessions.querySelector('[data-chat="release"]') : rows[0]);
+    const reading = ['#reading-list', '#compact-reading-list'].includes(location.hash);
+    selectChat(reading ? sessions.querySelector('[data-chat="reading"]')
+      : release?.checked ? sessions.querySelector('[data-chat="release"]') : rows[0]);
   }
 
   for (const row of rows) {
@@ -81,7 +83,10 @@ if (sessions) {
       sessions.hidePopover();
     });
   }
-  release?.addEventListener('change', syncExample);
+  release?.addEventListener('change', () => {
+    if (['#reading-list', '#compact-reading-list'].includes(location.hash)) location.hash = 'chat';
+    else syncExample();
+  });
   releasePanel?.addEventListener('change', () => {
     if (!document.querySelector('.compact-chat:target')) return;
     releasePanel.checked = true;

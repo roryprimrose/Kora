@@ -65,7 +65,6 @@ main { width:min(1420px,calc(100% - 44px)); margin:clamp(12px,3vh,38px) auto 0 }
 .rail>a { width:32px; height:32px }
 .rail svg { width:18px; height:18px }
 .rail .selected { background:var(--select); color:var(--blue) }
-.bottom { margin-top:auto }
 .context { background:var(--nav); border-right:1px solid var(--line); min-width:0; overflow:auto; padding:15px 10px; display:flex; flex-direction:column }
 .context .between { padding-right:5px; align-items:flex-start }
 .context .picker { font-size:16px; line-height:22px; letter-spacing:-.015em; margin-left:0 }
@@ -97,6 +96,8 @@ main { width:min(1420px,calc(100% - 44px)); margin:clamp(12px,3vh,38px) auto 0 }
 .tree details:not([open])>summary svg { transform:rotate(-90deg) }
 .tree .children { margin-left:16px; border-left:1px solid var(--edge); padding-left:2px }
 .tree .children .file { padding-left:10px }
+.tree .file-row { display:flex; align-items:center }
+.tree .file-row .file { min-width:0; flex:1 }
 .tree .children .file,.tree .children summary { min-height:29px }
 .tree .children .folder { width:14px; height:14px; color:var(--blue) }
 .tree details:not([open])>summary .folder { transform:none }
@@ -231,6 +232,8 @@ main { width:min(1420px,calc(100% - 44px)); margin:clamp(12px,3vh,38px) auto 0 }
 <script src="component-files.js" defer></script>
 <script src="mcp.js" defer></script>
 <script src="weekly.js" defer></script>
+<link rel="stylesheet" href="context-menu.css">
+<script src="context-menu.js" defer></script>
 <script src="documents.js" defer></script>
 <link rel="stylesheet" href="chat-permissions.css">
 <script src="chat-permissions.js" defer></script>
@@ -239,6 +242,8 @@ main { width:min(1420px,calc(100% - 44px)); margin:clamp(12px,3vh,38px) auto 0 }
 <span class="target" id="format"></span><span class="target" id="example"></span><span class="target" id="browser"></span>
 <span class="target" id="nested"></span>
 <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="audit-icon" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></symbol>
+  <symbol id="logs-icon" viewBox="0 0 24 24"><path d="M8 5h13M8 12h10M8 19h13"/><path d="M3 5h.1M3 12h.1M3 19h.1" stroke-width="3.2"/></symbol>
   <symbol id="panel-icon" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M14 4v16"/></symbol>
   <symbol id="x" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
   <symbol id="ok" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10" stroke-width="2"/></symbol>
@@ -302,9 +307,10 @@ main { width:min(1420px,calc(100% - 44px)); margin:clamp(12px,3vh,38px) auto 0 }
         <a href="automations.html#list" title="Automations" aria-label="Automations"><svg><use href="#clock"/></svg></a>
         <a class="selected" href="workbench.html#sources" title="Customizations" aria-label="Customizations"><svg><use href="#grid"/></svg></a>
         <a href="workbench.html#permissions" title="Permissions" aria-label="Permissions"><svg><use href="#shield"/></svg></a>
-        <a href="workbench.html#audit" title="Audit" aria-label="Audit"><svg><use href="#file"/></svg></a>
-        <a href="workbench.html#logs" title="Logs" aria-label="Logs"><svg><use href="#terminal"/></svg></a>
-        <a class="bottom" href="workbench.html#settings" title="Settings" aria-label="Settings"><svg><use href="#settings"/></svg></a>
+        <a class="bottom" href="workbench.html#audit" title="Audit" aria-label="Audit"><svg aria-hidden="true"><use href="#audit-icon"/></svg></a>
+        <a href="workbench.html#logs" title="Logs" aria-label="Logs"><svg aria-hidden="true"><use href="#logs-icon"/></svg></a>
+        <a href="workbench.html#settings" title="Settings" aria-label="Settings"><svg><use href="#settings"/></svg></a>
+        <a href="workbench.html#help" title="Help" aria-label="Help"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.25Q12 12.5 12 14m0 3v.1"/></svg></a>
       </nav>
       <aside class="context">
         <div class="between">

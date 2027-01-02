@@ -1,0 +1,28 @@
+.window-buttons {
+  display:flex; flex:none; align-items:center; gap:0;
+  color:var(--text, var(--ink, inherit));
+}
+.window-buttons > :is(.window-mode, .window-action, .window-close) {
+  display:grid; place-items:center; flex:none; box-sizing:border-box;
+  width:46px; height:32px; padding:0; margin:0; border:0; border-radius:0;
+  background:none; color:inherit; text-decoration:none;
+}
+.window-buttons > :is(.window-mode, .window-action, .window-close) svg {
+  width:10px; height:10px; overflow:visible; fill:none; stroke:currentColor;
+  stroke-width:1; stroke-linecap:butt; stroke-linejoin:miter;
+}
+.window-buttons > .window-mode svg { width:12px; height:12px; stroke-width:1.5 }
+.window-buttons > .window-panel { box-sizing:border-box; width:46px; height:32px; justify-content:center }
+.window-buttons > :disabled { opacity:.4; cursor:default }
+.window-buttons > :is(.window-mode,.window-action:not(:disabled)) { cursor:pointer }
+.window-buttons > :not(:disabled):hover { background:color-mix(in srgb,currentColor 10%,transparent) }
+.window-buttons > .window-close:hover { background:#c42b1c; color:white }
+.window-buttons > :is(:focus-visible,:has(:focus-visible)) {
+  outline:2px solid var(--blue,currentColor); outline-offset:-3px;
+}
+body:has(dialog[open],.modal:target,.modal-state:target,.overlay:target) .window-buttons {
+  interactivity:inert; pointer-events:none;
+}
+body:has(dialog[open],.modal:target,.modal-state:target,.overlay:target) .window-buttons > .window-panel {
+  display:none !important;
+}

@@ -136,7 +136,9 @@ dialog button:disabled { opacity:.6; cursor:not-allowed }
 .tool-count { display:inline-flex; align-items:center; gap:4px; margin-left:8px; font:500 11px/16px "Segoe UI",sans-serif }
 .tool-count svg { width:14px; height:14px }
 .workspace:not(.overview) .tool-count { display:flex; margin:2px 0 0 }
-.documents .reader:has(.tool-issue:not([hidden])) { grid-template-rows:auto auto minmax(0,1fr) }
+.documents .reader:has(:is(.tool-issue,.script-scope):not([hidden])) { grid-template-rows:auto auto minmax(0,1fr) }
+.script-scope { color:var(--quiet); font-size:12px; line-height:18px; padding:8px 0 }
+.reader .script-scope { padding:8px 14px; background:var(--nav); border-bottom:1px solid var(--line) }
 .tool-issue { padding:8px 14px; background:var(--nav); border-bottom:1px solid var(--line); overflow-wrap:anywhere }
 .weekly-chat .between { flex-wrap:wrap; gap:5px 10px }
 .tool-issue .gold,.weekly-answer .gold { display:flex; gap:6px; align-items:center; font-weight:600 }

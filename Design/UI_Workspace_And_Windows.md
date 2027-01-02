@@ -25,7 +25,7 @@ hierarchy and density, not a feature list, final copy or new permissions.
 The measurements below are design targets. Existing delivery descriptions
 and surface-specific safety and accessibility requirements still apply.
 
-Use the [prototype catalogue](Prototypes/README.md#kora-ui-prototypes) for links to individual states. The links above the [workbench](Prototypes/workbench.html#chat) and the **Workbench** return links are study controls, not part of Kora. The [Chat permissions](Prototypes/composer.html#permissions) example doesn’t show workspace grants.
+Use the [prototype catalogue](Prototypes/README.md#kora-ui-prototypes) for individual states. The links above the [workbench](Prototypes/workbench.html#chat) and the **Workbench** return links are study controls, not part of Kora. Distinguish the [Chat permission level](Prototypes/composer.html#permissions) from [saved resource permissions](#saved-resource-permissions).
 
 ### Keep the current task obvious
 
@@ -55,6 +55,10 @@ Use the [prototype catalogue](Prototypes/README.md#kora-ui-prototypes) for links
 | Inspect occasional detail | Expand in place. Use a companion pane only when the person needs both views at once. |
 | Complete a short, self-contained task and return | One modal overlay within the current window, for example [managing User folders](Prototypes/documents.html#locations). |
 | Read, edit or compare documents | Use the [shared document panel](#shared-document-panel), not a modal or a separate editor on each page. |
+
+Prefer [segmented controls](Prototypes/workbench.html#permissions-files) for 2–4 short, fixed choices when only one can be selected and all labels fit. Label the group, mark the selection with a checkmark as well as colour, and show keyboard focus separately. Tab moves between groups; arrow keys change the choice. Reserve space for the checkmark so labels stay put.
+
+In the [saved attachment study](Prototypes/chat-tools.html#catalogue), filter by **All**, **Active** or **Done** next to the heading or below it when narrow. Keep [page ordering](Prototypes/chat-tools.html?order=smallest#catalogue) in **More filters and sorting** as a radio list. Ordering by saved size affects [only the loaded page](../docs/windows-and-tray.md#order-this-loaded-page).
 
 **Modal overlays.** Keep the parent visible but dimmed and inactive. Centre an
 opaque, content-sized surface over the owning workspace, not the desktop.
@@ -432,6 +436,16 @@ and their corrections inline. Use **Save automation** or **Save changes**
 as the explicit confirmation, not a second screen repeating the fields.
 Saving does not send the prompt now. Edits affect future runs only.
 
+Use three equal, [keyboard-accessible segments](#choose-the-smallest-interaction-that-completes-the-task) for **Once**, **Repeat** and **Custom** in New, [first use](Prototypes/automations.html#first) and Edit. Show only the fields for the selected schedule:
+
+- **Once** offers [After a delay](Prototypes/automations.html#new) (number and unit) or [On a date](Prototypes/automations.html?show=date#new) (calendar, time and searchable time zone).
+- [Repeat](Prototypes/automations.html#edit) offers **Daily** or **Weekdays**, a time and a [searchable time zone](Prototypes/automations.html?show=zone#edit).
+- [Custom](Prototypes/automations.html#custom) opens **Cron expression** and a time zone, without a separate time picker. Show field order, an example, a plain-language recurrence and the next three dated runs. Seed from Repeat where possible. Keep typed expressions when switching modes. For invalid input, replace stale results with an inline correction and block Save.
+
+Keep the model picker. Show [Effort and Context size](Prototypes/automations.html?show=online#edit) as labelled segments only for models with those short, fixed choices. Flag higher cost before selection and show the price difference when selected.
+
+Follow the [schedule zone and clock-change rules](Work_Management.md#create-and-manage): keep recurring wall time in the chosen zone, skip nonexistent times and use the earlier occurrence of a repeated time. A preview does not change [missed-run handling](Work_Management.md#due-and-missed-occurrences).
+
 For a delay, preview **Next run if saved now** and measure the interval
 from Save. Revalidate the exact selection and schedule at Save. If the
 displayed choice is no longer valid, keep the draft and explain what
@@ -698,6 +712,47 @@ focus, an accessible name and an announced on/off state.
   or offer the eligible item list. Never auto-navigate to a website.
   Discard the layout with the conversation.
 
+### Saved resource permissions
+
+**Offline design proposal only.** The workspace shield opens [All chats on this device](Prototypes/workbench.html#permissions). Show only persistent approvals and blocks. Never include one-time or conversation permissions. Show the lifetime when adding, inspecting and removing a rule.
+
+Combine title-bar search with the [**All**, **Allowed**, **Blocked** filter](Prototypes/workbench.html#permissions-blocked). Move the group below the heading when narrow. **All** keeps the search text. **Clear filters** resets both without changing a saved decision.
+
+Use the existing review chip in [Chat](Prototypes/workbench.html?permissions=chat#chat) and [Compact Chat](Prototypes/workbench.html?permissions=chat#later). Name the active chat. Separate its review mode from its temporary permissions. Show action, target, expiry and removal. Leave the draft and selection in place. Link to the all-chat view rather than duplicating its rules.
+
+Changing mode must not create or remove a grant. Closing the view or window does not end a chat. [Mark done or delete](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteHostInteractionStoreTests.cs) ends its temporary grants; restoring the chat does not revive them. The [offline examples](Prototypes/README.md#saved-permissions) share state only within one loaded page.
+
+Place **+** at the right of each resource group heading, even when empty. Scripts come from reviewed requests, so have no **+**. Preview the decision and affected scope before **Add rule**. Cancel or Escape leaves the list unchanged. In this study only, **Restore sample** reverses the last removal.
+
+The pencil [edits one saved rule](Prototypes/workbench.html?edit=website#permissions), never a chat-only grant. Prefill the same controls and preview. Check overlaps against other rules. Disable **Save changes** for invalid or unchanged input. Save once, keep filters and update counts. Return focus to the pencil or, if the rule leaves the results, explain why and focus **Clear filters**.
+
+In [Add and Edit](Prototypes/README.md#saved-permissions), keep **File** and **Folder** as tabs. Use a blue selection for **Access** (Read, Write or Delete) and a green or red selection for **Decision** (Allow or Block). Changing either updates the preview, not the saved rule. Keep **Allowed** and **Blocked** as list states.
+
+- **Websites.** Before saving, show the decision, normalized address and coverage. A [file](Prototypes/workbench.html#permissions-file) covers only that path. A [path](Prototypes/workbench.html#permissions-path) includes itself and slash-delimited descendants, never sibling prefixes. Match the same scheme, host and effective port only. Never infer subdomains or extend approval to redirects.
+- Ignore query text when inferring scope. Match with or without any query and do not retain its contents. The [study](Prototypes/permissions.js) treats a final filename with a letter-led extension as a file. A trailing slash or version like `/v1.2` suggests a path. Offer **Only this path** for ambiguous cases. Reject overlaps rather than silently overriding a decision.
+- Keep [Add website](Prototypes/workbench.html#permissions-website) focused on the address and live preview. Put optional path, file and version examples under **See examples**, collapsed initially. Reading examples must not fill a field, change the scope or save a decision.
+- In the address checker show the result beside the input. Use one border: green for a match, red for an outside or invalid address, blue when empty. On focus thicken that border without changing its colour, adding a ring or moving the text. A match means the rule covers the address, even for a block.
+- **[Files and folders](Prototypes/workbench.html#permissions-files).** Start on File. Each tab keeps its location and shares the access and decision. Say whether the model may directly read, write or delete the selected file or folder tree. No script selector. [The desktop does not issue these rules](../src/Kora/Program.cs).
+- Start both paths empty. Accept a typed or pasted [absolute local Windows path](../src/Kora.Core/Authorization/FileAccess/FileAccessPath.cs). **Browse…** should open the corresponding Windows file or folder picker; the study shows sample choices in the same overlay instead. Cancel keeps the original entry. Picking never saves a rule. The mockup checks syntax, not existence, identity or access.
+- **[Programs](Prototypes/workbench.html#permissions-program).** Start with an empty Program path. Accept a typed or pasted local executable path, or use **Browse…**. Inside the simulated picker, default to **Executable files** with **All files (\*.\*)** as a fallback. Showing other files does not make them executable. Editing starts with the saved path and ordered values.
+- Without rows, show the path and **Any arguments**. Otherwise show **Only these arguments** and use the Windows-quoted command line as the heading. Preserve spaces and wrap long commands. Keep the original values separate for matching and editing. Never parse or run the display text. No shell or wildcard expansion. Explain the Windows access the program receives.
+- Reject blank argument rows with an inline explanation. Use one border per argument: red for invalid, blue for valid focus, normal otherwise. Thicken on focus without shifting text.
+- **Scripts.** Show the purpose and [exact generated text](Prototypes/workbench.html#permissions-script) without executing it. Removing a persistent decision deletes its [saved copy](../tests/Kora.Windows.IntegrationTests/Storage/WindowsSqliteSavedScriptTests.cs); deleting the chat does not.
+
+Open a saved script in the [shared document panel](#shared-document-panel), not an expanded row or editing dialog. Show status, provenance and exact selectable, read-only source. Scroll independently of the list. On narrow screens give the document the full width. The title-bar panel button returns focus to the same filtered row. Edit only the permission’s display name and decision, never the code or its origin.
+
+**Direct model requests versus script approval.** Website, file and program entries cover direct model requests. In the [proposed review](Prototypes/workbench.html?permissions=script#chat), approving Count reports covers its own folder read without another resource prompt, only for the reviewed code and chosen lifetime. It creates no reusable folder access for the model or another script.
+
+Likewise, while an approved [component script](Prototypes/documents.html#builtin-restart) is enabled, its exact revision covers its own ordinary actions. No inheritance by replacement code, other scripts or arbitrary nested executions. Preserve explicit blocks, containment, authentication, privacy, external disclosure checks and protected confirmations. Expiry and revocation still end access.
+
+This differs from the [current resource checks during a script run](../src/Kora.Application/Scripts/ScriptRunWorkflow.cs) and [script-specific file rule contract](../src/Kora.Core/Authorization/FileAccess/FileAccessRule.cs). Do not convert those decisions into direct model access or silently grant existing scripts broader scope.
+
+Keep component-use decisions with their switches, not duplicated here. Include clipboard, screen and system tools under [built-in Kora](Prototypes/documents.html#mcp-builtin-kora). The user’s own conversation metadata needs no extra permission in this proposal. This does not permit sending conversation data elsewhere, bypass privacy controls or remove protected action confirmations.
+
+**Not a migration.** The [native inventory](../src/Kora.Application/Interaction/PermissionGrantManagementService.cs) combines exact operations, address patterns and file rules. [Metadata](../src/Kora.Application/Tools/ConversationMetadataReview.cs) and [page](../src/Kora.Application/Network/ConversationWebPageReview.cs) reviews differ. [Program access](../src/Kora.Application/Scripts/ScriptPermissionReview.cs) binds the path, not arguments.
+
+Do not silently widen an exact page to all queries or descendants, merge script and page rules, translate an existing toggle into new access or discard an old grant or block. Keep existing decisions inspectable and removable under their original limits. Any new scope requires explicit review. See the [examples](Prototypes/README.md#saved-permissions).
+
 ### Component lists and editing
 
 **Design study only.** Open each component type on its [full-width grouped list](Prototypes/documents.html#instructions), not a preselected document. Show the title-bar search, group counts, descriptions, paths or read-only status, switches and totals. Preserve the selected row and group state on return. Do not show an editor on an [empty list](Prototypes/documents.html#empty).
@@ -710,7 +765,7 @@ Keep the type chevron. The active title-bar panel icon returns from a [selected 
 
 **Show list** reveals the compact list on narrow screens without leaving the document. The folder icon beside the tabs toggles only the [component file browser](#component-folder-hierarchy). Neither changes the active draft.
 
-Use a separate switch with the item's accessible name and checked state. Use thumb position and track styling without On/Off text. Switching never selects, opens or edits the item. Off still allows inspection. On does not execute, grant permission, connect a server or replace [MCP selection review](../docs/mcp-transport.md#choose-which-capabilities-kora-may-consider).
+Use a separate switch with the item's accessible name and checked state. Use thumb position and track styling without On/Off text. Off blocks use but permits inspection. In the [proposal](#saved-resource-permissions), On allows the item itself, including a [built-in skill](Prototypes/documents.html#skills). It never runs it, edits it, grants blanket access or replaces [MCP checks](#mcp-server-management).
 
 The [sensitive-data instruction switch](Prototypes/documents.html#builtin-secrets) is **proposed only**. The [packaged instruction](../src/Kora.Definitions/Instructions/EmbeddedInstructionCatalogue.cs) remains mandatory and [the native list](../src/Kora/CustomizationView.cs) omits its switch. This mockup does not change protection or authorise a policy change.
 
@@ -722,13 +777,13 @@ Offer Add, a pencil for Change and a circled minus for Remove from list. Give ic
 
 #### MCP server management
 
-**Offline design proposal.** Keep the [server list](Prototypes/documents.html#servers) in Components. Group by ownership, then collapsible file path. Expand one server in place for connection settings, account when applicable and capability permissions. Keep the file and server switches independent of expansion. Neither signs in, connects nor grants permission.
+**Offline design proposal.** Keep the [server list](Prototypes/documents.html#servers) in Components. Group by ownership, then collapsible file path. Expand one server in place for connection settings, account when applicable and capability permissions. The file and server switches permit only enabled items. Neither signs in, connects nor turns on an individual item.
 
 Use **Files** for User locations, not server deletion. Keep detected editor files read-only. Show unreadable paths with recovery beside the affected file; **Refresh** preserves other readable entries. Follow [configuration file ownership](../docs/customizations.md#manage-user-folders) and keep [built-in metadata](Prototypes/documents.html#builtin-kora) in the shared read-only panel.
 
 Use **+** on a file to preselect it, or beside **User** to choose or create a file. Review the path and change. Start new or changed entries off; retire pending reviews. **Remove server** keeps the file and sibling entries. User-file writes and entry removal go beyond [current Kora-only HTTPS setup](Definition_Management.md#bounded-kora-owned-https-mcp-entry-editing).
 
-Use the same [Add/Edit form](Prototypes/documents.html#mcp-edit-program). Keep the file and name visible. **Connection type** shows either the [HTTPS address](../src/Kora.Core/Mcp/McpEndpoint.cs) or the [local program fields](../src/Kora.Core/Mcp/McpStdioEndpoint.cs). Preserve both drafts while switching. Review the saved entry against only the active proposal.
+Use the same form for [Add](Prototypes/documents.html#mcp-add) and [Edit](Prototypes/documents.html#mcp-edit-program). Keep the file and name visible. Put **Connection type** on its own row. Show the [HTTPS address](../src/Kora.Core/Mcp/McpEndpoint.cs) or [local program fields](../src/Kora.Core/Mcp/McpStdioEndpoint.cs). Preserve both drafts; validate and propose only the selected one.
 
 **Local program** is a proposal. Show the installed executable, one literal argument per row, working folder and permitted variables. No credentials, sign-in or inherited environment. Saving never runs it. Warn that it runs with the user's rights, without a sandbox. Keep [launch and cleanup approvals](../docs/mcp-transport.md#reviewed-local-stdio-profile) separate and one-time.
 
@@ -866,6 +921,10 @@ toggle is a design target, not permission to bypass explicit reopening,
 privacy checks or the [reader and review rules](#detail-history-and-script-review).
 
 ## Settings controls
+
+In the [Appearance study](Prototypes/workbench.html#settings), use [System, Light and Dark](Prototypes/workbench.html?appearance=theme#settings) for the theme. Show the current percentage beside [App text size](Prototypes/workbench.html?appearance=size#settings). The offline preview scales setting names and descriptions only.
+
+Place the [Hide after slider](Prototypes/workbench.html?appearance=timeout#settings) under [Always show](Prototypes/workbench.html?appearance=always#settings). While the switch is on, disable the slider, keep its seconds visible and explain how to turn hiding back on.
 
 Settings stays clean, simple to understand and simple to change. A setting is
 changed in place with an inline control, such as a dropdown, toggle, slider or
@@ -1368,14 +1427,17 @@ retirement, review expiry and exact-source rules are unchanged on both surfaces.
 
 ### Expanded captions and two-mode placement
 
-The response/session shell exposes a shared caption row:
+[Native caption](../src/Kora/ResponseWindow.axaml): [Details when applicable](../src/Kora/ResponseWindow.DetailsPane.cs), then
 Expand or Collapse, Minimize, Maximize/Restore and Close. Maximize/Restore is
-disabled in compact mode and enabled in expanded mode. The standard three caption
+disabled in compact mode and enabled in expanded mode. [Restore replaces Maximize](../src/Kora/ResponseWindow.Chrome.cs) when maximized. The standard three caption
 controls use Avalonia native decoration roles, including maximize hit testing,
 and owner-drawn flat glyphs. Collapse has a separate user-control role and uses
 the same compact transition as existing navigation. Native Snap menu behavior
 still requires installed Windows evidence; headless role assertions do not
 establish that the OS displayed the menu.
+
+The [offline captions](Prototypes/README.md#title-bar) keep the same order and targets on narrow screens. The [Chat count and file browser](#document-panel-and-file-browser-visibility) and [component return to list](Prototypes/documents.html#source) are proposals, not changes to [Details](Decision_Register.md#one-document-panel-for-session-details-and-customizations---2026-12-31).
+Keep search and the [compact conversation switch](Prototypes/conversations.html#compact) separate from the caption buttons. Embedded views inherit their window’s caption; a blocking modal hides the panel control and leaves the parent inactive.
 
 Both modes participate in the taskbar and support resizing, remembering separate
 normal rectangles through the existing placement store. Minimize removes private presenter

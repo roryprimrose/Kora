@@ -4,6 +4,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kora · Prompt menus and controls</title>
 <link rel="stylesheet" href="send.css">
+<link rel="stylesheet" href="chat-permissions.css">
+<link rel="stylesheet" href="caption.css">
+<script src="caption.js" defer></script>
+<script src="chat-permissions.js" defer></script>
 <style>
 * { box-sizing:border-box }
 :root {
@@ -72,11 +76,9 @@ body:has(#unavailable:target) .states a[href="#unavailable"] { background:var(--
 .window { max-width:100%; margin:auto; background:var(--paper); border:1px solid var(--edge); border-radius:10px; box-shadow:0 16px 48px #0002; overflow:hidden; container-type:inline-size }
 #compact:checked~main .window { width:460px }
 #tight:checked~main .window { width:335px }
-.caption { height:38px; padding:0 14px; border-bottom:1px solid var(--line); background:var(--bar); gap:16px }
+.caption { height:40px; padding-left:14px; border-bottom:1px solid var(--line); background:var(--bar); gap:16px }
 .caption img { width:16px; height:19px }
-.caption .line:last-child { gap:24px; color:var(--sub) }
-.caption svg { width:13px; height:13px }
-.caption .meta { flex:1 }
+.caption .meta { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .chat { max-width:748px; margin:auto; padding:26px 20px 18px; display:flex; flex-direction:column; min-height:clamp(550px,calc(100dvh - 224px),680px); gap:24px }
 .transcript { display:grid; gap:20px; font-size:13px; line-height:21px }
 .ask { justify-self:end; text-align:right; max-width:88% }
@@ -156,7 +158,7 @@ body:has(#unavailable:target) .choice .model,body:has(#unavailable:target) .choi
 body:has(#unavailable:target) .on-compose { display:inline }
 .fly { display:none; position:absolute; z-index:2; bottom:calc(100% + 7px); left:10px; width:min(336px,calc(100% - 20px)); border-radius:9px; background:var(--raised); border:1px solid var(--edge); box-shadow:var(--shadow); font-size:12px; line-height:18px; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--edge) transparent; max-height:390px }
 .fly.model-menu { left:min(148px,calc(100% - 370px)); width:360px }
-body:has(#permissions:target) .permissions,body:has(#models:target,#ollama-models:target) .models,
+body:has(#models:target,#ollama-models:target) .models,
 body:has(.detail-state:target) .options,
 body:has(#attachments:target) .attachments,body:has(.command-state:target) .commands,body:has(.tool-state:target) .tools-menu { display:block }
 .menu-head { padding:8px 9px 5px 14px; min-height:38px }
@@ -266,7 +268,6 @@ body:has(#tools:target) .to-add,body:has(#slash-tool:target) .to-slash,body:has(
 @container (max-width:640px) {
   .fly.model-menu { left:50%; transform:translateX(-50%); width:min(360px,calc(100% - 12px)) }
   .chat { padding:19px 12px 12px; min-height:570px }
-  .caption .line:last-child { gap:14px }
   .composer { padding:12px 8px 8px }
   .choice .service-name { font-size:11px }
   .draft { margin-bottom:15px }
@@ -283,12 +284,14 @@ body:has(#tools:target) .to-add,body:has(#slash-tool:target) .to-slash,body:has(
   .keep-preview { right:-55px }
 }
 @container (max-width:448px) {
+  .caption { gap:6px; padding-left:8px }
   .fly { left:5px; width:calc(100% - 10px); max-height:373px }
   .fly.attachments { max-width:none }
   .chat { min-height:610px }
   .groups { max-height:205px }
   .service { gap:4px }
 }
+@container (max-width:365px) { .caption .line b { display:none } }
 @media(max-width:560px) {
   main { width:calc(100% - 16px); margin:12px auto }
   .states a { padding:4px 7px }
@@ -358,7 +361,7 @@ body:has(#tools:target) .to-add,body:has(#slash-tool:target) .to-slash,body:has(
     <div class="caption">
       <div class="line"><img src="../Branding/Kora.Mark.Primary.svg" alt=""><b>Kora</b></div>
       <span class="meta">Design workshop</span>
-      <div class="line"><svg viewBox="0 0 24 24"><path d="M4 12h16"/></svg><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1"/></svg><svg><use href="#close"/></svg></div>
+      <div class="window-buttons"><button type="button" class="window-mode"></button></div>
     </div>
     <section class="chat" aria-label="Design workshop">
       <div class="transcript">
@@ -374,15 +377,6 @@ body:has(#tools:target) .to-add,body:has(#slash-tool:target) .to-slash,body:has(
         <div class="send-status"><span class="spinner"></span>Writing with GitHub Copilot… <a href="#compose" aria-label="Stop this answer" title="Stop this answer"><span class="square"></span>Stop</a></div>
         <div class="blocked"><div class="warn"><svg><use href="#alert"/></svg><div>GitHub Copilot is signed out. <a href="#models">Choose another model</a> or sign in under Settings → Models (not in this study).</div></div></div>
         <div class="composer">
-          <section class="fly permissions" aria-label="Permission level">
-            <div class="menu-head"><h2>Chat permissions</h2><a class="icon" href="#compose" aria-label="Close permissions"><svg><use href="#close"/></svg></a></div>
-            <div class="items">
-              <div class="option current"><svg><use href="#shield"/></svg><div><b>Review all</b><small>Ask before actions you haven’t already allowed.</small></div><svg class="check" aria-label="Current"><use href="#check"/></svg></div>
-              <div class="option"><svg><use href="#ai"/></svg><div><b>Model review</b><small>A separate AI checks actions and asks if unsure.</small></div></div>
-              <div class="option"><svg><use href="#alert"/></svg><div><b>Approve all</b><small>Allow eligible actions and data sharing without asking.</small></div></div>
-            </div>
-            <div class="legal">Changes apply immediately to this chat. Sign-in, microphone permission and safety limits still apply. This example doesn’t show workspace grants.</div>
-          </section>
           <section class="fly model-menu models" aria-label="Choose a model for this chat">
             <div class="search"><svg><use href="#search"/></svg><span>Search models</span><svg><use href="#reload"/></svg></div>
             <div class="groups">
@@ -501,9 +495,9 @@ body:has(#tools:target) .to-add,body:has(#slash-tool:target) .to-slash,body:has(
             </div>
             <div class="items">
               <div class="entry"><svg><use href="#tool"/></svg>Review tool and inputs <small>Not shown</small></div>
-              <div class="entry"><svg><use href="#shield"/></svg>Manage server capabilities <small>Not shown</small></div>
+              <a class="entry" href="documents.html#servers"><svg><use href="#shield"/></svg>Manage server capabilities</a>
             </div>
-            <div class="legal"><a href="documents.html#servers">View MCP servers</a> · Check the tool, inputs and destination before running it. Choosing a server doesn’t grant access.</div>
+            <div class="legal">Check the tool, inputs and destination before running it. Choosing a server doesn’t grant access.</div>
           </section>
           <div class="draft"><span class="normal-draft">Turn this into a **five-minute** closing exercise.</span><span class="typed bare">/</span><span class="typed filtered">/read</span><span class="typed empty-query">/readd</span><span class="typed inserted">/reading-list </span><span class="preview-example">Create a **five-minute** closing exercise:
 - Choose *one* test
@@ -521,7 +515,7 @@ body:has(#tools:target) .to-add,body:has(#slash-tool:target) .to-slash,body:has(
               <a class="icon clip-action" href="#attachments" title="Attachments" aria-label="Attachments"><svg><use href="#clip"/></svg></a>
             </div>
             <div class="prompt-choices">
-              <a class="choice permission-action" href="#permissions" title="Permissions for this chat"><svg><use href="#shield"/></svg>Review all<svg class="caret"><use href="#down"/></svg></a>
+              <button class="choice permission-action" data-chat-permissions="workshop"><svg><use href="#shield"/></svg><span>Review all</span><svg class="caret"><use href="#down"/></svg></button>
               <a class="choice model-action online-only" href="#models" title="GitHub Copilot · Online · GPT-6 Sol · High · 272K">
                 <svg class="location-icon" aria-label="Online"><use href="#cloud"/></svg><span class="service-name">Copilot</span><span class="model">GPT-6 Sol</span><span class="effort">High</span><span class="on-compose">Unavailable</span><svg class="caret"><use href="#down"/></svg>
               </a>

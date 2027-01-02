@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kora / Ambient interface study</title>
   <link rel="stylesheet" href="ambient-ui.css">
+  <link rel="stylesheet" href="caption.css">
+  <script src="caption.js" defer></script>
   <script src="ambient-ui.js" defer></script>
 </head>
 <body>
@@ -86,7 +88,13 @@
           <div class="anchor-guide" aria-hidden="true"><span>SAFE AREA / ABOVE TASKBAR</span></div>
           <div id="presence" class="presence" data-state="calculating">
             <section id="response" class="response" aria-label="Kora response">
-              <div class="response-header"><span>kora <span id="runtime">LOCAL ONLY / SIMULATED</span></span><button id="dismiss" aria-label="Dismiss response and hide Kora" title="Dismiss response">&times;</button></div>
+              <div class="response-header"><span>kora</span>
+                <div class="window-buttons" data-compact>
+                  <a class="window-mode" href="workbench.html#chat"></a>
+                  <button class="window-close" id="dismiss"></button>
+                </div>
+              </div>
+              <span id="runtime">LOCAL ONLY / SIMULATED</span>
               <h3 id="response-title">Making sense of it.</h3>
               <p id="response-body">Preparing an explanation of the selected text. Nothing is being changed.</p>
               <div id="approval-scope" class="approval-scope" hidden><span>CONTENT <strong>Selected clipboard text</strong></span><span>DESTINATION <strong>Copilot runtime (remote)</strong></span><span>ACTION <strong>Send once for explanation</strong></span><small>Preview is illustrative. No clipboard was read.</small></div>

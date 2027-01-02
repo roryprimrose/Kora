@@ -1,0 +1,38 @@
+button[data-chat-permissions] {
+  display:inline-flex; align-items:center; gap:5px; border:0; border-radius:5px;
+  background:none; color:inherit; font:inherit; padding:4px; cursor:pointer
+}
+.row-menu button[data-chat-permissions] { width:100%; padding:6px 9px; gap:10px }
+button[data-chat-permissions]:hover { background:var(--line) }
+dialog.chat-permissions {
+  --link:var(--accent,var(--blue)); --secondary:var(--sub,var(--muted,var(--quiet)));
+  color:var(--ink,var(--text)); background:var(--raised,var(--float,var(--layer)));
+  border:1px solid var(--edge); border-radius:10px; padding:0; width:min(410px,calc(100% - 24px));
+  max-height:calc(100dvh - 24px); box-shadow:0 12px 40px #0004; overflow-wrap:anywhere;
+  font:12px/18px "Segoe UI Variable Text","Segoe UI",sans-serif
+}
+.chat-permissions[open] { display:flex; flex-direction:column }
+.chat-permissions::backdrop { background:#03070d88 }
+.chat-permissions header,.chat-permissions footer,.chat-permissions .grant {
+  display:flex; align-items:center; gap:10px; justify-content:space-between
+}
+.chat-permissions header { padding:14px 16px 10px }
+.chat-permissions h2 { font:600 15px/21px "Segoe UI",sans-serif; margin:0 }
+.chat-permissions header span { color:var(--link); font-weight:600 }
+.chat-permissions section { padding:0 16px 12px; overflow:auto }
+.chat-permissions fieldset { margin:0; border:none; padding:0; min-width:0 }
+.chat-permissions h3,.chat-permissions legend { font-size:12px; font-weight:600; padding:0; margin:0 0 4px }
+.chat-permissions h3 { border-top:1px solid var(--edge); margin-top:12px; padding-top:12px }
+.chat-permissions p { margin:4px 0; color:var(--secondary) }
+.chat-permissions pre { white-space:pre-wrap; padding:10px; background:var(--sidebar,var(--side)); border-radius:5px; font-size:11px }
+.chat-permissions label { display:flex; align-items:flex-start; gap:8px; padding:5px 0; cursor:pointer }
+.chat-permissions input { accent-color:var(--link); margin:3px 0 }
+.chat-permissions small { display:block; font-size:11px; line-height:16px; color:var(--secondary) }
+.chat-permissions .grant { padding:6px 0 }
+.chat-permissions .grant+.grant { border-top:1px solid var(--line) }
+.chat-permissions footer { padding:9px 16px; border-top:1px solid var(--edge); flex-wrap:wrap }
+.chat-permissions button,.chat-permissions a { color:var(--link); font:inherit; cursor:pointer }
+.chat-permissions button { padding:5px 8px; border:0; border-radius:5px; background:none; flex:none }
+.chat-permissions button:hover { background:var(--line) }
+.chat-permissions footer button { background:var(--tint,var(--selection,var(--select))); font-weight:600 }
+.chat-permissions :focus-visible { outline:2px solid var(--link); outline-offset:1px }

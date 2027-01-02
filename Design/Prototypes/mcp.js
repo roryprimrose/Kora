@@ -17,10 +17,7 @@ const mcpWorkspace = (() => {
     ['Resource templates', 'Project notes', 'Read the notes for a project ID.'],
     ['Prompts', 'Summarise changes', 'Preview a release summary template.']
   ];
-  const localTools = [
-    ['Tools', 'application.get_version', 'Read the installed Kora version.'],
-    ['Tools', 'runtime.get_status', 'Check the on-device model service.']
-  ];
+  const localTools = builtInTools.map(([, label, description]) => ['Tools', label, description]);
   const device = 'Work account · Alex (sample)';
   const hasSavedSignIn = s => ['signed', 'expired'].includes(s.access);
   const account = s => s.access === 'local' ? 'On this device' : s.access === 'public' ? 'Public access' : device;
@@ -32,7 +29,8 @@ const mcpWorkspace = (() => {
     cwd: 'C:\\ReferenceWorkspace', env: { LANG: 'en-US' }
   };
   const launchWarning = 'Saving doesn’t run anything. This program would run with your Windows permissions, without a sandbox. It could change files, use the network or start other programs. Starting it and stopping the original process each need separate, one-time approval.';
-  const builtin = entry('builtin-kora', 'Kora', '', 'local', localTools, ['application.get_version'], !off.has('builtin-kora'));
+  const builtin = entry('builtin-kora', 'Kora', '', 'local', localTools,
+    ['Read clipboard text', 'List displays', 'List Windows services', 'application.get_version'], !off.has('builtin-kora'));
   const files = [
     { id: 'host', owner: 'Built-in', path: 'Built-in · On this device', included: true, servers: [builtin] },
     { id: 'owned', owner: 'Kora', path: '%APPDATA%\\Kora\\Mcp\\mcp.json', included: true, servers: [
@@ -152,7 +150,7 @@ const mcpWorkspace = (() => {
     review(`Turn ${on ? 'off' : 'on'} this ${noun}?`, target,
       `${server ? 'Only this server' : `All ${file.servers.length} servers in this file`} ${on
         ? 'will be blocked. Saved permissions and sign-ins stay in place.'
-        : 'will still need current access and individual permissions. Existing permissions can apply again.'} This does not connect, sign you in or grant permission.`,
+        : 'can use enabled items again when access is current.'} This does not connect, sign you in or enable other items.`,
       on ? 'Turn off' : 'Turn on', () => {
         if (server) server.enabled = !on;
         else file.included = !on;
@@ -189,6 +187,14 @@ const mcpWorkspace = (() => {
 
   function reviewCapability(file, server, [kind, name, description], onReturn) {
     const allowed = server.grants.has(name);
+    if (server === builtin) {
+      review(`Turn ${allowed ? 'off' : 'on'} “${name}”?`, `Built-in · Kora\n${description}`,
+        `${allowed ? 'Block' : 'Allow'} this tool across chats on this device. Nothing runs now. Privacy, resource and sharing checks still apply.`,
+        allowed ? 'Turn off' : 'Turn on', () => {
+          if (allowed) server.grants.delete(name); else server.grants.add(name);
+        }, `${server.id}-${name}`);
+      return;
+    }
     review(`${allowed ? 'Revoke permission for' : 'Allow models to use'} ${name}?`,
       `${pathOf(file, server)}\n${server.url || 'Local Kora tools'} · ${account(server)}\n${kind} · ${name} — ${description}`,
       (allowed ? 'Remove only this model permission on this device. Other capabilities keep their permissions.'
@@ -222,8 +228,11 @@ const mcpWorkspace = (() => {
     const choices = [['', 'All kinds'], ...kinds.filter(kind => server.inventory.some(item => item[0] === kind)).map(kind => [kind, kind])];
     const picker = select('Filter capabilities by kind', choices, filter);
     picker.onchange = () => { filter = picker.value; render(); list.querySelector('.mcp-filter select').focus(); };
-    header.append(icon('shield'), element('b', 'Capability permissions'), picker);
-    details.append(header, element('p', 'Enabling an item lets models use it within approved tool lists. Kora still checks each action and what data can be shared.', 'mcp-note'));
+    header.append(icon('shield'), element('b', server === builtin ? 'Built-in tools' : 'Capability permissions'));
+    if (server !== builtin) header.append(picker);
+    details.append(header, element('p', server === builtin
+      ? 'Turn on a tool to allow it across chats. This doesn’t run it or approve sharing data. Your own chat information needs no tool permission.'
+      : 'Enabling an item lets models use it within approved tool lists. Kora still checks each action and what data can be shared.', 'mcp-note'));
     const query = search.value.trim().toLowerCase();
     const matches = server.inventory.filter(item => (!filter || filter === item[0]) &&
       (matchesServer(file, server, query) || item.join(' ').toLowerCase().includes(query)));
@@ -339,7 +348,7 @@ const mcpWorkspace = (() => {
     [file.owner, file.path, s.name, accessLabel[s.access], s.enabled ? 'enabled' : 'disabled'].join(' ').toLowerCase().includes(query);
   function render() {
     const query = search.value.trim().toLowerCase();
-    list.replaceChildren(element('p', 'Turning on a server doesn’t sign you in or grant permissions. Expand a server to manage access.', 'mcp-intro'));
+    list.replaceChildren(element('p', 'Turn on a server to allow its enabled items. Expand it to manage access. Turning it on doesn’t sign you in or connect.', 'mcp-intro'));
     if (query) {
       const results = element('div', '', 'line mcp-note');
       results.append(element('span', `Filtered by “${search.value.trim()}”`), button('Clear', () => {
@@ -559,10 +568,22 @@ const mcpWorkspace = (() => {
     name.value = server?.name ?? '';
     name.maxLength = 128;
     fields.className = 'mcp-editor';
-    const type = field('Connection type', select('Connection type', [['https', 'HTTPS'], ['stdio', 'Local program']], server?.program ? 'stdio' : 'https'));
-    const identity = element('div', '', 'mcp-identity');
-    identity.append(name.parentElement, type.parentElement);
-    fields.append(identity);
+    const title = element('span', 'Connection type');
+    title.id = 'connection-label';
+    const type = element('div', '', 'segments');
+    type.setAttribute('role', 'radiogroup');
+    type.setAttribute('aria-labelledby', title.id);
+    for (const [value, text] of [['https', 'HTTPS'], ['stdio', 'Local program']]) {
+      const choice = element('input');
+      choice.type = 'radio';
+      choice.name = 'connection';
+      choice.value = value;
+      choice.checked = value === (server?.program ? 'stdio' : 'https');
+      const label = element('label', text);
+      label.prepend(choice, icon('ok'));
+      type.append(label);
+    }
+    fields.append(title, type);
     const url = field('Server address');
     url.value = server?.url || 'https://public.example/mcp';
     const https = element('div');
@@ -581,7 +602,7 @@ const mcpWorkspace = (() => {
           || files.some(f => f.path.toLowerCase() === path.toLowerCase()));
         const duplicate = target?.servers.some(s => s !== server && s.name === name.value.trim());
         const invalidName = !name.value.trim() || duplicate;
-        const program = type.value === 'stdio';
+        const program = type.querySelector(':checked').value === 'stdio';
         https.hidden = program;
         local.section.hidden = !program;
         const invalidUrl = !program && (url.value.length > 2048 || !/^https:\/\/[a-z0-9-]+\.example(?:\/[a-z0-9_./-]*)?$/.test(url.value));
@@ -691,6 +712,7 @@ const mcpWorkspace = (() => {
       if (server) reveal(file, server);
     }
     render();
+    if (route === 'mcp-add') editServer();
     if (expanded === id) requestAnimationFrame(() => {
       const row = list.querySelector('.mcp-server [aria-expanded=true]');
       if (row && row.getBoundingClientRect().top > innerHeight / 2) row.scrollIntoView({ block: 'start' });

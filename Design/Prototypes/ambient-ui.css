@@ -107,9 +107,10 @@ input[type="range"] { width: 100%; accent-color: #b6a6f1; margin: 12px 0 0; heig
 .visual { background: none; border: 0; padding: 0; margin: -13px -7px -20px 0; width: 190px; height: 140px; pointer-events: auto; border-radius: 50%; }
 .visual canvas { display: block; width: 100%; height: 100%; }
 .response { pointer-events: auto; width: 264px; background: #151b25f2; border: 1px solid #58637866; border-radius: 12px; padding: 14px 15px; color: #e5eaf1; box-shadow: 0 12px 35px #0003; backdrop-filter: blur(18px); animation: response-in .25s ease-out; }
-.response-header { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 600; margin-bottom: 12px; }
-.response-header span span { display: block; color: #a6b3c6; letter-spacing: .8px; font-size: 7px; font-weight: 400; margin-top: 3px; }
-.response-header button { width: 27px; height: 27px; border: 0; background: #ffffff08; border-radius: 5px; color: #a4b0c3; font-size: 20px; }
+.response-header { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 600; margin: -9px -10px 0 0; }
+.response #runtime { display: block; color: #a6b3c6; letter-spacing: .8px; font-size: 8px; margin-bottom: 10px; }
+.response .window-buttons { color: inherit; }
+.light .response .window-buttons { --blue: #0763aa; }
 .response h3 { font-size: 14px; font-weight: 500; margin: 0 0 9px; }
 .response > p { color: #b4bfcd; font-size: 10px; line-height: 1.7; margin: 0; }
 .response-actions { display: flex; gap: 7px; margin-top: 13px; flex-wrap: wrap; }
@@ -155,8 +156,8 @@ footer span { letter-spacing: 0; font-size: 10px; }
 .light .anchor-guide { border-color: #5e72883b; }
 .light .anchor-guide > span { color: #4d6275; }
 .light .response { background: #f8fafbf5; border-color: #aab7c8; color: #23344b; box-shadow: 0 12px 35px #33445520; }
-.light .response > p, .light .response-header span span, .light .approval-scope small { color: #516177; }
-.light .response-header button, .light .response-actions button { background: #25364a08; color: #31445e; }
+.light .response > p, .light .response #runtime, .light .approval-scope small { color: #516177; }
+.light .response-actions button { background: #25364a08; color: #31445e; }
 .light .response-actions button.primary { background: var(--state-color); color: #151b25; }
 .light .approval-scope > span { color: #526178; }
 .light .approval-scope strong { color: #23344b; }

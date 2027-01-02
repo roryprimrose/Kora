@@ -48,11 +48,14 @@ header .line{gap:16px;flex-wrap:wrap}
 .hint,footer{color:var(--muted);margin:12px 0}
 .frame{container:workbench / inline-size;border:1px solid var(--edge);border-radius:10px;box-shadow:var(--shadow);background:var(--canvas);margin:auto}
 main:has(#narrow:checked) .frame{max-width:322px}
-.bar{height:40px;padding:0 14px;border-bottom:1px solid var(--line);background:var(--rail);border-radius:10px 10px 0 0;justify-content:space-between}
+.bar{height:40px;padding-left:14px;border-bottom:1px solid var(--line);background:var(--rail);border-radius:10px 10px 0 0;justify-content:space-between}
 .search{color:var(--muted);border:1px solid var(--field);background:var(--sidebar);border-radius:5px;width:40%;padding:4px 9px}
 .search svg,.trigger svg{width:14px;height:14px}
-.windows{color:var(--muted);gap:26px}
-.windows svg{width:12px;height:12px}
+.frame:not(:has(#prompts:checked)),.frame:has(.reader[hidden]){
+  .panel-switch{display:none}
+}
+.frame:has(.reader[hidden]) .split{grid-template-columns:1fr}
+.bar .panel-switch{background:var(--tint);border:0;cursor:pointer}
 .workspace{display:flex;min-height:394px}
 .rail{flex-direction:column;gap:5px;flex:0 0 46px;padding:10px 0;background:var(--rail);color:var(--muted);border-right:1px solid var(--line);border-bottom-left-radius:10px}
 .rail svg{width:34px;height:34px;padding:8px;border-radius:7px}
@@ -114,10 +117,13 @@ main:has(#narrow:checked) .frame{max-width:322px}
   .paper{padding:16px 20px}
 }
 @container workbench (max-width:540px){
-  .rail,.windows{display:none}
-  .search{width:auto}
+  .rail,.search span{display:none}
+  .bar{padding-left:6px;gap:4px}
+  .search{width:auto;padding:4px;margin-left:auto;border:none;background:none}
   .reader{border-bottom-left-radius:10px}
 }
+@container workbench (max-width:340px){.bar b span{display:none}}
+@container workbench (max-width:300px){.bar{padding-left:4px;gap:2px}.search{padding:0}}
 @media(max-width:920px){
   .layouts label{flex-direction:column;align-items:start;gap:6px}
 }
@@ -129,6 +135,8 @@ main:has(#narrow:checked) .frame{max-width:322px}
 }
 </style>
 <link rel="stylesheet" href="components.css">
+<link rel="stylesheet" href="caption.css">
+<script src="caption.js" defer></script>
 <script>
   if (location.hash !== '#comparison') location.replace('documents.html' + location.search + (location.hash || '#prompts'));
 </script>
@@ -186,16 +194,17 @@ main:has(#narrow:checked) .frame{max-width:322px}
   <p class="hint">Historical layout comparison. Select the heading to close or reopen the menu. The component lists use one column.</p>
   <section class="frame" aria-label="Kora example">
     <div class="bar">
-      <b class="line"><img src="../Branding/Kora.Mark.Primary.svg" width="19" height="19" alt="">Kora</b>
-      <div class="search line"><svg><use href="#search"/></svg>Search components</div>
-      <div class="line windows" aria-hidden="true">
-        <svg viewBox="0 0 16 16"><path d="M2 8h12"/></svg><svg viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12"/></svg><svg viewBox="0 0 16 16"><path d="m2 2 12 12M2 14 14 2"/></svg>
+      <b class="line"><img src="../Branding/Kora.Mark.Primary.svg" width="19" height="19" alt=""><span>Kora</span></b>
+      <div class="search line" aria-label="Search components"><svg><use href="#search"/></svg><span>Search components</span></div>
+      <div class="window-buttons">
+        <button class="panel-switch window-panel" aria-label="Hide document panel and return to Prompts" title="Hide document panel and return to Prompts"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="2" width="14" height="12" rx="2"/><path d="M10 2V14"/></svg></button>
+        <a class="window-mode" href="conversations.html#compact"></a>
       </div>
     </div>
     <div class="workspace">
-      <div class="rail" aria-hidden="true">
+      <div class="rail">
         <svg><use href="#msg"/></svg><svg><use href="#clock"/></svg><svg class="active"><use href="#grid"/></svg>
-        <svg><use href="#shield"/></svg><svg><use href="#doc"/></svg><svg><use href="#terminal"/></svg>
+        <a href="workbench.html#permissions" title="Permissions" aria-label="Permissions"><svg><use href="#shield"/></svg></a><svg><use href="#doc"/></svg><svg><use href="#terminal"/></svg>
       </div>
       <div class="stage">
         <div class="selector">
@@ -265,4 +274,11 @@ main:has(#narrow:checked) .frame{max-width:322px}
   </section>
   <footer class="between"><span>Sample content · 100% text size</span><a href="conversations.html#compact">Compact Chat</a><a href="documents.html#prompts">Prompts →</a></footer>
 </main>
+<script>
+  document.querySelector('.panel-switch').addEventListener('click', () => {
+    document.querySelector('.reader').hidden = true;
+    document.getElementById('open').checked = false;
+    document.querySelector('[data-item="summary"]').focus();
+  });
+</script>
 </html>

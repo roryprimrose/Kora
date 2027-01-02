@@ -19,7 +19,7 @@ h2{font-size:13px;line-height:19px}
 h3{font-size:12px;line-height:18px}
 small,.sub,.scope,time{color:var(--sub);font-size:11px;line-height:16px}
 .amber{color:var(--warning)}.green{color:var(--green)}.red{color:var(--error)}
-.line,.between,.buttons,nav,.caption,.caption a,.toolbar,.tab,.bubble-row,.row,.block,.composer footer,.identity,.theme summary{display:flex;align-items:center;gap:8px}
+.line,.between,.buttons,nav,.caption,.tab,.bubble-row,.row,.block,.composer footer,.identity,.theme summary{display:flex;align-items:center;gap:8px}
 .between,.caption,.row,.composer footer{justify-content:space-between}
 .between,.line,.buttons,nav,.row,.composer footer{flex-wrap:wrap}
 .buttons{justify-content:flex-end}
@@ -34,10 +34,11 @@ small,.sub,.scope,time{color:var(--sub);font-size:11px;line-height:16px}
 nav{margin:12px 0 16px;gap:3px}
 nav a{padding:5px 10px;color:var(--sub);border-radius:5px}
 .window{border:1px solid var(--edge);background:var(--page);border-radius:10px;overflow:hidden;position:relative;box-shadow:0 16px 44px #0002}
-.caption{height:40px;background:var(--bar);border-bottom:1px solid var(--line);padding:0 14px}
+.caption{height:40px;background:var(--bar);border-bottom:1px solid var(--line);padding-left:14px}
 .identity img{width:17px;height:19px}
-.caption .toolbar{color:var(--sub);gap:16px}
-.caption a{color:var(--blue);background:var(--tint);border-radius:5px;padding:6px}
+.caption .window-panel{display:flex;align-items:center;gap:5px;color:var(--blue);background:var(--tint);font-size:11px}
+.window:has(:target):not(:has(#attachments:target,#file:target,#ask:target)) .attachment-return,
+.window:not(:has(:target)) .other-return,.window:has(#attachments:target,#file:target,#ask:target) .other-return{display:none}
 svg{width:16px;height:16px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:middle}
 .defs{position:absolute;width:0;height:0;overflow:hidden}
 .stage{display:grid;grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr);min-height:612px}
@@ -75,6 +76,14 @@ svg{width:16px;height:16px;stroke:currentColor;stroke-width:1.6;fill:none;stroke
 .row>div:first-child{flex:1;min-width:135px}
 .row small{display:block;margin-top:3px}
 .row a{white-space:normal}
+#catalogue .content{grid-template-columns:minmax(0,1fr)}
+#catalogue .row[hidden]{display:none}
+#catalogue details:not([open]) summary .sub{display:block}
+#catalogue details[open] summary .sub{display:none}
+#catalogue .order{margin-top:12px}
+#catalogue .order label{display:flex;align-items:center;gap:6px;padding:5px;border-radius:4px;cursor:pointer}
+#catalogue .order label:has(:checked){color:var(--blue);background:var(--tint)}
+#catalogue .order input{margin:0;accent-color:var(--blue)}
 .field,.file{padding:9px 11px;border:1px solid var(--edge);border-radius:5px;background:var(--side);white-space:pre-wrap;overflow-wrap:anywhere}
 .file{border:0;font:12px/20px Consolas,monospace;padding:14px}
 .field{margin-top:5px}
@@ -122,7 +131,7 @@ body:has(#history:target) .context-prompt{display:block}
 .window:has(.modal:target) :is(.stage,.caption){interactivity:inert;pointer-events:none}
 .window:has(#remove:target) #file,.window:has(#forget:target) #memories,.window:has(#delete:target) #notices{display:flex;flex-direction:column;flex:1}
 .window:has(#privacy:target) .stage,.window:has(#compatibility:target) .stage{display:block;min-height:0}
-.window:has(#privacy:target,#compatibility:target) :is(.conversation,.caption a){display:none}
+.window:has(#privacy:target,#compatibility:target) :is(.conversation,.window-panel){display:none}
 .window:has(#privacy:target,#compatibility:target){max-width:570px}
 #privacy .content{min-height:350px;align-content:center;justify-items:center;text-align:center;max-width:385px;margin:auto}
 #privacy .content svg{width:28px;height:28px;color:var(--blue)}
@@ -138,17 +147,23 @@ body:has(#notices:target,#blocked:target,#delete:target) .work,body:has(#privacy
  .stage{grid-template-columns:1fr;min-height:520px}
  .conversation{display:none}
  .panel .content{padding:16px}
- .caption .toolbar{gap:10px}
  nav a{padding:4px 7px}
  .modal{padding:9px}
 }
+@media(max-width:360px){.caption .identity b{display:none}}
 </style>
+<link rel="stylesheet" href="caption.css">
+<script src="caption.js" defer></script>
 <link rel="stylesheet" href="send.css">
+<link rel="stylesheet" href="chat-permissions.css">
+<script src="chat-permissions.js" defer></script>
 <link rel="stylesheet" href="session-menu.css">
+<link rel="stylesheet" href="segments.css">
 <body>
 <svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
   <symbol id="panel" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M14 4v16"/></symbol>
   <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+  <symbol id="ok" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10" stroke-width="2"/></symbol>
   <symbol id="clip" viewBox="0 0 24 24"><path d="m8 12 7-7a4 4 0 0 1 6 6L11 21A6 6 0 0 1 3 12l10-10m4 6-8 8a1.5 1.5 0 0 1-2-2l7-7"/></symbol>
   <symbol id="send" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
   <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q6 5 12 5t10 7q-4 7-10 7T2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
@@ -170,7 +185,11 @@ body:has(#notices:target,#blocked:target,#delete:target) .work,body:has(#privacy
   <div class="window">
     <div class="caption">
       <div class="identity"><img src="../Branding/Kora.Mark.Primary.svg" alt=""><b>Kora</b></div>
-      <div class="toolbar"><a href="conversations.html#chat" aria-label="Return to Chat"><svg><use href="#panel"/></svg></a> −　 □　 ×</div>
+      <div class="window-buttons" data-compact-target="conversations.html#compact" data-expand-target="conversations.html#chat">
+        <a class="window-panel attachment-return" href="conversations.html#chat" title="Hide attachments and return to Chat" aria-label="Hide attachments, 2 items in Design workshop"><svg aria-hidden="true"><use href="#panel"/></svg><span>2</span></a>
+        <a class="window-panel other-return" href="conversations.html#chat" title="Hide panel and return to Chat" aria-label="Hide panel and return to Chat"><svg aria-hidden="true"><use href="#panel"/></svg></a>
+        <a class="window-mode" href="conversations.html#compact"></a>
+      </div>
     </div>
     <div class="stage">
       <section class="conversation" aria-label="Current conversation">
@@ -187,7 +206,7 @@ body:has(#notices:target,#blocked:target,#delete:target) .work,body:has(#privacy
             <p class="context-prompt">Turn this into a **five-minute** closing exercise.</p>
             <footer class="prompt-bar">
               <div class="prompt-add"><a class="prompt-icon" href="composer.html#add" title="Add context, tools and commands" aria-label="Add context, tools and commands"><svg><use href="#plus"/></svg></a><a class="prompt-icon" href="composer.html#attachments" aria-label="Attachments"><svg><use href="#clip"/></svg></a></div>
-              <div class="prompt-choices"><a href="composer.html#permissions">Review all ⌄</a><a href="composer.html#ollama-models"><svg><use href="#monitor"/></svg><span class="model">On-device model</span> ⌄</a></div>
+              <div class="prompt-choices"><button data-chat-permissions="workshop"><span>Review all</span> ⌄</button><a href="composer.html#ollama-models"><svg><use href="#monitor"/></svg><span class="model">On-device model</span> ⌄</a></div>
               <div class="prompt-actions">
                 <a class="prompt-icon" href="composer.html#preview" aria-label="Preview Markdown example"><svg><use href="#eye"/></svg></a>
                 <span class="prompt-icon" title="Hold to talk"><svg><use href="#mic"/></svg></span>
@@ -250,15 +269,58 @@ Assign the test — 5 min</div></div>
         <section id="catalogue">
           <div class="tab"><h2>Saved attachments</h2><a href="#attachments">Back to Design workshop</a></div>
           <div class="content">
-            <div class="between"><h1>Across conversations</h1><span class="sub">Active and Done ⌄</span></div>
+            <div class="between">
+              <h1>Across conversations</h1>
+              <div class="segments" role="radiogroup" aria-label="Session state">
+                <label><input type="radio" name="session-state" value="" checked><svg aria-hidden="true"><use href="#ok"/></svg>All</label>
+                <label><input type="radio" name="session-state" value="active"><svg aria-hidden="true"><use href="#ok"/></svg>Active</label>
+                <label><input type="radio" name="session-state" value="done"><svg aria-hidden="true"><use href="#ok"/></svg>Done</label>
+              </div>
+            </div>
             <div class="field">agenda <span class="sub">×</span></div>
-            <details><summary>More filters and sorting</summary><div class="row">Media type <b>Any ⌄</b></div><div class="row">Saved copy <b>Any ⌄</b></div><div class="row">Order on this page <b>Source order ⌄</b></div></details>
-            <div class="between"><span class="sub">2 matches · Removed files excluded</span><span class="sub">Search</span></div>
+            <details>
+              <summary>More filters and sorting <span class="sub">Order on this page: Source order</span></summary>
+              <div class="row">Media type <b>Any ⌄</b></div><div class="row">Saved copy <b>Any ⌄</b></div>
+              <div class="order" role="radiogroup" aria-labelledby="order-label">
+                <h3 id="order-label">Order on this page</h3>
+                <label><input type="radio" name="page-order" value="source" checked>Source order</label>
+                <label><input type="radio" name="page-order" value="smallest">Smallest first</label>
+                <label><input type="radio" name="page-order" value="largest">Largest first</label>
+              </div>
+            </details>
+            <div class="between"><span class="sub" role="status"></span><span class="sub">Search</span></div>
             <div class="list">
-              <div class="row"><div><a href="#file">Agenda.md</a><small>Design workshop · Active</small></div><span class="green">Saved copy</span></div>
-              <div class="row"><div><b>Agenda.txt</b><small>April workshop · Done</small></div><span class="green">Saved copy</span></div>
+              <div class="row" data-state="active"><div><a href="#file">Agenda.md</a><small>Design workshop · Active · <data value="2048">2 KB</data></small></div><span class="green">Saved copy</span></div>
+              <div class="row" data-state="done"><div><b>Agenda.txt</b><small>April workshop · Done · <data value="1024">1 KB</data></small></div><span class="green">Saved copy</span></div>
             </div>
           </div>
+          <script>
+            (() => {
+              const catalogue = document.getElementById('catalogue');
+              const list = catalogue.querySelector('.list');
+              const rows = [...list.children];
+              const bytes = row => Number(row.querySelector('data').value);
+              function update() {
+                const state = catalogue.querySelector('[name=session-state]:checked').value;
+                const order = catalogue.querySelector('[name=page-order]:checked');
+                const direction = order.value === 'smallest' ? 1 : -1;
+                const sorted = order.value === 'source' ? rows : rows.toSorted((a, b) => direction * (bytes(a) - bytes(b)));
+                list.replaceChildren(...sorted);
+                for (const row of rows) row.hidden = !!state && row.dataset.state !== state;
+                const count = rows.filter(row => !row.hidden).length;
+                catalogue.querySelector('[role=status]').textContent = `${count} ${count === 1 ? 'match' : 'matches'} · Removed files excluded`;
+                catalogue.querySelector('summary .sub').textContent = `Order on this page: ${order.labels[0].textContent}`;
+              }
+              catalogue.onchange = update;
+              if (location.hash === '#catalogue' && new URLSearchParams(location.search).get('order') === 'smallest') {
+                catalogue.querySelector('details').open = true;
+                const smallest = catalogue.querySelector('[value=smallest]');
+                smallest.checked = true;
+                window.addEventListener('load', () => requestAnimationFrame(() => smallest.focus()));
+              }
+              update();
+            })();
+          </script>
         </section>
         <section id="memories">
           <div class="tab"><h2>Memories</h2><a href="#context">Customize this chat</a></div>
@@ -415,7 +477,7 @@ Assign the test — 5 min</div></div>
             <div class="buttons"><a class="primary" href="conversations.html#sessions">Show conversations</a></div>
           </div>
         </section>
-        <section id="compatibility">
+        <section id="compatibility" class="compact-state">
           <div class="tab"><h2>Design workshop</h2><a href="conversations.html#sessions">Sessions</a></div>
           <div class="content">
             <h1>Conversation history</h1>

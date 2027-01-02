@@ -10,7 +10,19 @@ They show design intent, not which features are available in the app.
 
 Use the links above the [workbench](workbench.html#chat) to open a study, even when the window is too narrow for the sidebar. Choose **Workbench** in the study header to return, or use browser Back to retrace a link. Links switch between sample conversations and files; they don’t transfer your draft to another study.
 
-The shield opens [Chat permissions](composer.html#permissions), not workspace grants. Only [Appearance](workbench.html#settings) has a Settings example. For a missing model, try the [model picker](composer.html#ollama-models); model installation and sign-in aren’t shown.
+The workspace shield opens [Permissions for all chats](workbench.html#permissions). **Review all** in the composer opens [Permissions for this chat](workbench.html?permissions=chat#chat). Only [Appearance](workbench.html#settings) has a Settings example. For a missing model, try the [model picker](composer.html#ollama-models); model installation and sign-in aren’t shown.
+
+## Title bar
+
+Compare [Chat with a document](workbench.html#decision), [compact Chat](workbench.html#compact-decision), [a busy conversation](conversations.html#compact-work) and [Settings](workbench.html#settings). After any panel button, the order is **Collapse to Chat** or **Open the workbench**, **Minimize**, **Maximize** or **Restore**, then **Close**. In compact mode Maximize stays visible but disabled.
+
+Try Maximize to preview the Restore icon, then select it again. This changes the caption, not the browser window. Minimize and Close illustrate window controls; [component Close](documents.html#source) still checks edits before leaving, and the [ambient response](ambient-ui.html) keeps its simulated cancel or dismiss action. The presence itself has no title bar.
+
+Compare [Automations](automations.html#list), [the menu comparison](component-menu.html#comparison), [attachment details](chat-tools.html#file), [the older compact example](chat-tools.html#compatibility) and [prompt widths](composer.html#working). The prompt arrows switch widths in place. Links to another study open its sample chat, not the current draft.
+
+The [panel proposal](../UI_Workspace_And_Windows.md#document-panel-and-file-browser-visibility) differs from [current Details](../Decision_Register.md#one-document-panel-for-session-details-and-customizations---2026-12-31). Try the count in Chat, the folder beside the tabs and the panel button in [a component](documents.html#writing) or [a saved script](workbench.html#permissions-script).
+
+A [modal](workbench.html?permissions=chat#chat) blocks the caption and hides its panel button.
 
 ## Workbench
 
@@ -32,9 +44,30 @@ not live queries.
 | [A listed tool is disabled](#a-listed-tool-is-disabled) | Compare **Weekly update** in the list, editor and two Chat requests. Review one tool without losing your place. |
 | [Create and edit a component](#create-and-edit-a-component) | Try **+** beside **Kora** or **User**, then edit the starter, add companion files, undo a deletion or save all changes in one click. |
 | [User folders](documents.html#locations) · [Empty example](documents.html#empty) | Choose **Folders** beside **User**, even when collapsed. Change or remove a sample path, then use **Done** or Escape. For [MCP servers](documents.html#servers) use **Files** instead. |
-| [Appearance settings](workbench.html#settings) | Inline choices, switches, setting actions and contextual title-bar search. |
+| [Appearance settings](workbench.html#settings) | Try [Application theme](workbench.html?appearance=theme#settings) with the arrow keys. **System** follows the browser’s colour preference. Move [App text size](workbench.html?appearance=size#settings) from 75% to 200% to preview setting names and descriptions. |
+| [Always show on](workbench.html?appearance=always#settings) · [Hide after](workbench.html?appearance=timeout#settings) | Turn **Always show** off to adjust the idle timeout from 1 to 60 seconds. Turn it on and back off to check that the value stays. Nothing changes outside the example. |
+| [Permissions](workbench.html#permissions) · [Blocked](workbench.html#permissions-blocked) | Compare saved resource decisions with [component switches](#saved-permissions). |
 | [Logs](workbench.html#logs) | Populated search, two filter chips and matching diagnostic records. Open the filter icon for scope, time and minimum level. |
 | [Audit](workbench.html#audit) | Default search and recorded outcomes. Open the filter icon to compare **Result** with Logs' **Minimum level**. |
+
+## Saved permissions
+
+**[Offline proposal](../UI_Workspace_And_Windows.md#saved-resource-permissions), not a change to Kora.** Use sample addresses only. No website is contacted. Changes stay in the open example; reload to reset. Nothing runs, and no real grant is added, removed or widened.
+
+| Open | What to try |
+| --- | --- |
+| [All chats on this device](workbench.html#permissions) · [Blocked](workbench.html#permissions-blocked) | Only persistent decisions appear here. Search for `Atlas` in the title bar. On narrow screens use the magnifier. Use the arrow keys to switch between **All**, **Allowed** and **Blocked**, then **Clear filters**. Website, file and program rules are for direct model requests. |
+| [Edit a permission](workbench.html?edit=website#permissions) | Use the pencil beside a saved rule. Try **Only this path**, then **Save changes**. With the **Allowed** filter active, choose **Block** and save. The row leaves the results, not the saved list. Cancel or Escape discards the edit. Chat-only entries have no pencil. |
+| [This chat](workbench.html?permissions=chat#chat) · [Compact](workbench.html?permissions=chat#later) | Change review mode, remove both temporary permissions, then close. Switch from **Project notes** to **Release checklist** and use its review chip. Return to the first chat to check its mode, empty list and draft. **Permissions for all chats** opens the separate device view. |
+| [Design workshop](conversations.html?permissions=chat#chat) | Close the overlay. Choose **…** then **Mark done** and restore the chat. Its temporary permissions have ended. Closing the window alone does not end them. The independent offline studies reset on reload. |
+| [Website path](workbench.html#permissions-path) | Check `https://docs.example.org/atlas/start?view=short` (green), then `https://docs.example.org/atlass/stuff` (red). Read the result beside the field. The border describes the match, not the decision. Clear it for blue. Focus thickens the same border. |
+| [Specific file](workbench.html#permissions-file) | Check `https://reports.example.org/weekly.pdf?view=short`, then append `/more` **before** the query. Only the first matches. |
+| [Add a website](workbench.html#permissions-website) | Choose **+** beside **Websites**. Enter `https://example.org/v1.2`. Expand **See examples** to compare `/guides`, `/guide.pdf` and `/v1.2` without changing your entry. Narrow the rule to just that path, check the preview, then add or cancel. |
+| [Add a file or folder](workbench.html#permissions-files) | Type or paste a full local path such as `D:\Projects\Review notes.txt`, or use **Browse…**. Switch tabs to compare locations. Click or use the arrow keys to choose **Read**, **Write** or **Delete**, then **Allow** or **Block**. The checkmarks and preview change immediately. Only **Add rule** saves the example. |
+| [Program with arguments](workbench.html#permissions-program) | Choose **+** beside **Programs**. Enter `D:\My tools\Chart.exe` or use **Browse…**. Compare **Executable files** and **All files (\*.\*)**. Put `--title` and `Quarterly summary` on separate rows. The saved heading reads `"D:\My tools\Chart.exe" --title "Quarterly summary"`. Edit to see the original values. |
+| [Generated script](workbench.html#permissions-script) | Select **Count notes** or press Enter to inspect the entire read-only source. Press End in the document. Return to the filtered list with the highlighted panel button. The pencil edits the display name and decision only. Compare Cancel with **Remove…**. **Restore sample** resets the example, not real access. |
+| [Review a report script](workbench.html?permissions=script#chat) · [Component script](documents.html#builtin-restart) | Compare **Only this chat** and **Always allow**. The approved code can read Reports without another file prompt. Neither choice adds a folder rule for the model. Inspect the built-in skill’s source; a restart still needs confirmation. |
+| [Built-in tools](documents.html#mcp-builtin-kora) · [Skills](documents.html#skills) · [External server](documents.html#mcp-engineering) | Change a single switch. Turning on a component allows that item, not every resource or disclosure. Compare a disabled server with an [expired account](documents.html#mcp-team-tools). |
 
 ## Group 1 · Chat and conversations
 
@@ -81,7 +114,7 @@ The sample models and prices are not a live catalogue.
 | [Composer](composer.html#compose) · [Hold to preview Markdown](composer.html#preview) | Hold the eye or focus it and hold Space. Release to return to the source. For a toggle, Tab from the eye to **Keep preview open**. Press Enter to open and again to return. The sample draft is fixed. |
 | [Narrow prompt](composer.html#compose) · [Beside a document](workbench.html#decision) | Choose **309 px** in the prompt study or **Narrow preview** in the workbench. Compare the two aligned rows with the single footer in a wider chat. Open menus without moving Send. |
 | [Growing message input](workbench.html#decision) | Edit the sample prompt in the workbench. Try wrapped text, Shift+Enter, pasting eight lines and deleting them again. The input grows to seven lines at normal height, then scrolls above a fixed footer. The sample never sends. See [prompt sizing](../UI_Workspace_And_Windows.md#prompt-size-and-layout). |
-| [Permissions](composer.html#permissions) | A check identifies the current level. Each alternative states its consequence before selection. |
+| [Permissions for this chat](composer.html#permissions) | The selected review mode and its alternatives sit above the permissions that expire with Design workshop. |
 | [Models](composer.html#models) | Expand a service or **Other models**. Compare the current choice, starting model and pins. |
 | [Ollama selected](composer.html#ollama) · [Local picker](composer.html#ollama-models) | Compare the monitor for **On this device** with the cloud for **Online**. The example model has no effort selector. Open the model chip to see the checked selection. |
 | [Model options](composer.html#options) · [GPT-6.1 Sol](composer.html#sol-next) · [GPT-6 Astra](composer.html#astra) | Choose the larger context to see its cost before Apply. |
@@ -115,6 +148,7 @@ not live files, models or permission prompts.
 | Task | Linked examples |
 | --- | --- |
 | Work with files | [Attachments](chat-tools.html#attachments) · [Saved copy](chat-tools.html#file) · [Ask about a file](chat-tools.html#ask) · [Across conversations](chat-tools.html#catalogue) · [Remove a copy](chat-tools.html#remove) |
+| Filter and sort saved attachments | In [Across conversations](chat-tools.html#catalogue), switch between **All**, **Active** and **Done**. Under **More filters and sorting**, compare [Smallest first](chat-tools.html?order=smallest#catalogue) with **Largest first** and **Source order**. Only the two sample rows change. |
 | Manage memories | [Conversation](chat-tools.html#memories) · [Windows account](chat-tools.html#account) · [Review copy](chat-tools.html#memory-review) · [Save copy](chat-tools.html#memory-save) · [Forget](chat-tools.html#forget) |
 | Customize this chat | [Chat options](chat-tools.html#context) · [Instructions](chat-tools.html#instructions) · [Memories](chat-tools.html#memories) |
 | Use an earlier answer | [Reply](chat-tools.html#reply) · [What Kora used](chat-tools.html#used) · [Export](chat-tools.html#export) |
@@ -156,7 +190,7 @@ the chat, subject to access checks. See [detailed answers and session files](../
 | [Public access](documents.html#mcp-library) · [Sign-in required](documents.html#mcp-planning) | Compare no account with a simulated browser sign-in followed by a separate **List capabilities** review. For [built-in Kora](documents.html#mcp-builtin-kora), open **Tool metadata** in the read-only document panel. |
 | [Permissions](documents.html#mcp-engineering) | Search for `get_build` or filter by kind. Cancel with Escape, then allow and revoke model use. The switch shows the saved permission. A skill limited to `search_issues` still cannot use `get_build`, even when enabled. Each action and disclosure keeps its own checks. |
 | [User files](documents.html#servers) | Use **+** on a file or beside **User**. Choose an existing file or create one. Edit the sample address, review, then remove only that server. **Files** manages locations instead. Compare the unreadable file before and after **Refresh** with the [detected read-only file](documents.html#mcp-atlas). |
-| [Edit a local program](documents.html#mcp-edit-program) · [Local server](documents.html#mcp-program) | Add a literal argument or a permitted variable. Switch **Connection type** to **HTTPS** and back. Both drafts survive in the form, but only the active one is proposed. Review the launch warning. Saving leaves the server off and never starts it. |
+| [Add an HTTPS server](documents.html#mcp-add) · [Edit a local program](documents.html#mcp-edit-program) · [Local server](documents.html#mcp-program) | Switch **Connection type** between **HTTPS** and **Local program**. Add an argument or a variable. Both drafts survive switching, but only the selected one is proposed. Review the launch warning. Saving leaves the server off and never starts it. |
 
 Local editing is a design proposal, not part of [current HTTPS editing](../Definition_Management.md#bounded-kora-owned-https-mcp-entry-editing). Use sample values only. The study checks form inputs, not installation, drive type, file identity or native credential screening. See the [local profile and separate approvals](../../docs/mcp-transport.md#reviewed-local-stdio-profile).
 
@@ -237,17 +271,22 @@ schedules, providers and a paused state. The examples use local Sydney time.
 | Open | What to inspect |
 | --- | --- |
 | [Schedule and run history](automations.html#list) | Compare the schedule with the next run. Expand **Morning planning** for its prompt, model and recent runs. **Open chat example** shows [Design workshop](conversations.html#chat), not a run transcript. Choose **Automations** to return. |
-| [New automation](automations.html#new) | Change the name and prompt. Choose a delay, date, daily or weekday schedule. Check the next run in place before **Save automation**. Clear a required field or pick **On a date** → **Sun 3 Jan** to see inline validation. |
-| [Edit](automations.html#edit) | Start from the saved weekday schedule. Pick **GitHub Copilot** to show effort and context options, then **922K** for the price difference. The destination and consequences appear in the editor. **Save changes** affects future runs only. |
+| [New automation · delay](automations.html#new) | Under **Once**, change the delay and unit. Check **Next run if saved now**. The delay starts at **Save automation**. |
+| [Once · date and time](automations.html?show=date#new) | Pick a date in the calendar and enter a time. Try 3 January 2027 to see the inline error for a past date. |
+| [Edit · Repeat](automations.html#edit) | Switch **Weekdays** to **Daily** and change the time. **Save changes** affects future runs only. |
+| [Time zone](automations.html?show=zone#edit) | Type **Mel** and select **Melbourne**. Check the zone beside the next run. |
+| [Custom · cron](automations.html#custom) | Choose **Custom** directly beside **Once** and **Repeat**. Check the Monday, Wednesday and Friday example against 4, 6 and 8 January. Try `0 15 31 2 *` to see the error replace the preview. Switch away and back to check your expression stays put. |
+| [Online model · Effort and Context size](automations.html?show=online#edit) | Use the arrow keys to change **Effort**. Choose **922K** to see the price difference. Switch the model back to Ollama to hide both groups and check where the prompt runs. |
 | [Run now](automations.html#run) · [Skip next run](automations.html#skip) · [Pause](automations.html#pause) · [Delete](automations.html#delete) | **Run now** is beside **Edit**. Open **…** for less frequent actions. Review the affected run or schedule before confirming. |
 | [Missed run](automations.html#missed) | Compare [Run now](automations.html#catch-up) with [Skip](automations.html#skip-missed) for one missed occurrence. |
 | [Unavailable model](automations.html#blocked) | [Review a sample replacement](automations.html#repair) for future runs, without retrying the blocked one. |
 | [Empty](automations.html#empty) | Open the [first automation](automations.html#first) or cancel back to the empty list. |
 
-This is a layout study, not a scheduler. Add and Edit have separate sample
-drafts. Reload to reset them. Dates, times, zones and models are presets
-relative to the sample clock, not live availability or scheduling limits.
-**Open failed chat example** shows the [missing model notice](conversations.html#failure). Search, **Resume**, Save and final confirmation controls are illustrations. Nothing is sent or saved.
+This is a layout study, not a scheduler. New and Edit have separate sample drafts. Reload to reset them. The clock is fixed at 8:40 am on Monday 4 January 2027 in Sydney. The zone and model examples do not represent live availability.
+
+The [cron preview](automations.html#custom) takes a numeric minute and hour, a day of month and month (each a number or `*`), then a weekday (`*`, 0–6 from Sunday, lists or ascending ranges). Leave either day of month or weekday as `*`. These are example limits, not a product syntax specification.
+
+**Open failed chat example** shows the [missing model notice](conversations.html#failure). Workbench search, **Resume** and final confirmations are illustrations. Save only shows a design notice. Nothing is sent, saved or run.
 
 ## Design pass by review group
 
@@ -262,7 +301,7 @@ and [user guides](../../docs/readme.md) describe the underlying tasks.
 | 1. Chat and conversations | [Core conversation flows](conversations.html), [supporting workflows](chat-tools.html), [Chat detail](workbench.html#chat) | Review both sets above. Edge cases still to illustrate include model memory proposals, changing saved memories, voice destination advice, and incomplete stop or deletion outcomes. |
 | 2. Customizations | [Instructions](documents.html#instructions), [User folders](documents.html#locations), [knowledge sources](workbench.html#sources), [selected skill](documents.html#source) | Discover, filter, inspect, create, edit, compare, save, recover, rename and remove components. Review the type-specific tasks below. |
 | 3. Settings, models and voice | [Appearance](workbench.html#settings), [presence](ambient-ui.html), model menu in [Chat](workbench.html#chat) | Startup and appearance controls, Speech & audio, Responses, Sessions (including app-wide retention), Logging, Calls, Models, Readiness and Maintenance. Include device choice, speech downloads, listening consent, account and model availability, settings search, proposals, validation, caption placement, call privacy and recovery. |
-| 4. Permissions, reviews and evidence | [Logs](workbench.html#logs), [Audit](workbench.html#audit) | Session permissions, grants, scope, history and removal; waiting questions and native approvals; file, clipboard, screen and browser reviews; model handoff; exact request evidence, linked events, gaps, custom dates, empty and failed reads, copies and problem reports. |
+| 4. Permissions, reviews and evidence | [Saved permissions](#saved-permissions), [Chat level](composer.html#permissions), [Logs](workbench.html#logs), [Audit](workbench.html#audit) | History, waiting questions and native approvals; file, clipboard, screen and browser reviews; model handoff; exact request evidence, linked events, gaps, custom dates, empty and failed reads, copies and problem reports. |
 | 5. Other workbench and desktop surfaces | [Automations](automations.html), [ambient desktop](ambient-ui.html) | Review the schedule and overlays above. Remaining examples include resuming, clock changes and model availability checks; Help; tray; setup, owner conflicts and recovery; release and installer review; restart, exit and countdown. |
 
 For Customizations, review instruction scope and use; built-in, owned and shared skills; agent profiles, runs, results and observation workflows; prompt parameters; MCP server access, capability selection, tool use and result follow-up; and knowledge copy, limits, inspection, search eligibility and cited answers.

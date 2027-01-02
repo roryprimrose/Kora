@@ -90,6 +90,18 @@ const sampleUserRoots = {
   summary: sampleFolders.prompts[0],
   minutes: sampleFolders.prompts[0]
 };
+const builtInTools = [
+  ['clipboard.read', 'Read clipboard text', 'Show the requested text in a private preview. No background monitoring.'],
+  ['clipboard.explain-local', 'Explain clipboard text', 'Use a reviewed snapshot with the on-device model only.'],
+  ['screen.capture', 'Capture the screen', 'Capture a requested window or display. Screenshots may contain private information.'],
+  ['screen.list-monitors', 'List displays', 'Read monitor settings and screen sizes.'],
+  ['system.list-applications', 'List open applications', 'Read open windows and their titles.'],
+  ['system.list-processes', 'List running processes', 'Read names, window titles, memory use and start times.'],
+  ['system.list-services', 'List Windows services', 'Read system services and their status.'],
+  ['application.get_version', 'application.get_version', 'Read the installed Kora version.'],
+  ['runtime.get_status', 'runtime.get_status', 'Check the on-device model service.']
+];
+
 const componentFiles = {
   'builtin-lock': skillFiles('lock', 'Fixed lock of the current interactive Windows session; inspection only.'),
   'builtin-restart': skillFiles('restart', 'Fixed graceful Windows restart; inspection only, no forced restart.'),
@@ -118,12 +130,12 @@ Rewrite the text below for clarity. Preserve its meaning and do not add facts. R
   'builtin-kora': {
     'Sample metadata': JSON.stringify({
       id: 'builtin.kora', name: 'Kora', transport: 'in-process',
-      tools: [
-        { name: 'application.get_version', description: 'Host-owned assistant capability; enabling never supplies authority.',
-          inputSchema: { type: 'object', additionalProperties: false, properties: {}, required: [] } },
-        { name: 'runtime.get_status', description: 'Host-owned assistant capability; enabling never supplies authority.',
-          inputSchema: { type: 'object', additionalProperties: false, properties: { id: { type: 'string', enum: ['local.inference'] } }, required: ['id'] } }
-      ]
+      tools: builtInTools.map(([name, label, description]) => ({
+        name, label, description,
+        inputSchema: name === 'runtime.get_status'
+          ? { type: 'object', additionalProperties: false, properties: { id: { type: 'string', enum: ['local.inference'] } }, required: ['id'] }
+          : name === 'application.get_version' ? { type: 'object', additionalProperties: false, properties: {}, required: [] } : undefined
+      }))
     }, null, 2)
   },
   source: { ...release, Changelog: '' },

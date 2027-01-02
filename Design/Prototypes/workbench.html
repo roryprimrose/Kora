@@ -48,18 +48,10 @@ strong,b{font-weight:600}
 .theme summary{padding:4px}
 .theme[open] .light,.theme:not([open]) .dark{display:none}
 .shell{position:relative;container:frame / inline-size;border:1px solid var(--edge);box-shadow:var(--shadow);border-radius:10px;background:var(--canvas);overflow:hidden}
-.title{position:relative;height:40px;background:var(--rail);justify-content:space-between;border-bottom:1px solid var(--line);padding:0 14px;user-select:none}
+.title{position:relative;height:40px;background:var(--rail);justify-content:space-between;border-bottom:1px solid var(--line);padding-left:14px;user-select:none}
 .title .line{gap:10px;font-size:12px;font-weight:600}
 .brand{width:19px;height:19px}
-.title .windows{gap:0;margin-right:-12px;color:var(--muted)}
-.windows>svg,.windows .chat-mode{box-sizing:content-box;padding:10px 17px;width:12px;height:12px}
-.windows .chat-mode{display:none;border-radius:4px}
-.windows .chat-mode:hover{background:var(--line);color:var(--text)}
-.windows .chat-mode svg{display:block;width:12px;height:12px}
-@media(max-width:390px){
- .windows>svg,.windows .chat-mode{padding-inline:10px}
-}
-.windows .chat-panel-switch svg,.windows .release-switch svg{width:16px;height:16px}
+.window-panel svg{width:16px;height:16px}
 body:has(.chat-state:target) .toolbar-search{max-width:calc(100% - 492px)}
 @media(max-width:760px){
  body:has(.chat-state:target) .toolbar-search{max-width:100%}
@@ -106,7 +98,7 @@ body:has(.chat-state:target):has(#release-chat:checked){
  .back-to-project,.release-only{display:block}
  .chat-review h2 .release-only{display:inline}
  .convo.release-only{display:flex}
- .release-switch{display:flex;align-items:center;gap:5px;padding:0 5px;height:28px;border-radius:5px}
+ .release-switch{display:flex;align-items:center;gap:5px;padding:0 5px}
  .release-switch:has(:checked){background:var(--tint);color:var(--blue)}
  .chat .message-scroll.project-only{display:none}
 }
@@ -151,25 +143,11 @@ body:has(.compact-chat:target) .shell :is(.rail,aside,.toolbar-search,.compact-s
 body:has(.compact-chat:target) .shell .chat{grid-template-columns:1fr;grid-template-rows:auto;min-height:470px}
 body:has(.compact-chat:target) .docked-title{display:none}
 body.visiting .chat :is(.reader>.project-only,.prompt-input.project-only,.local-actions){display:none}
-body.visiting .shell .title .windows .chat-panel-switch{display:none}
-body:has(#chat:target) .chat-mode[href="#later"],
-body:has(#offer:target,#later:target) .chat-mode[href="#chat"],
-body:has(#decision:target) .chat-mode[href="#compact-decision"],
-body:has(#compact-decision:target) .chat-mode[href="#decision"],
-body:has(#template:target) .chat-mode[href="#compact-template"],
-body:has(#compact-template:target) .chat-mode[href="#template"],
-body:has(#comparison:target) .chat-mode[href="#compact-comparison"],
-body:has(#compact-comparison:target) .chat-mode[href="#comparison"],
-body:has(#sent-file:target) .chat-mode[href="#compact-sent-file"],
-body:has(#compact-sent-file:target) .chat-mode[href="#sent-file"],
-body:has(#script:target) .chat-mode[href="#compact-script"],
-body:has(#compact-script:target) .chat-mode[href="#script"],
-body:has(#website:target) .chat-mode[href="#compact-website"],
-body:has(#compact-website:target) .chat-mode[href="#website"]{display:block}
+body.visiting .shell .title .window-buttons .chat-panel-switch{display:none}
 body:has(.compact-chat:target) .title{margin-bottom:0}
 body:has(.compact-chat:target) .reader{width:calc(100% - 32px);margin:34px auto 16px}
 body:has(.chat-state:target:not(.reading)) .show-documents,
-body:has(.reading:target) .hide-documents{display:flex;align-items:center;gap:5px;min-width:28px;height:28px;padding:0 5px;border-radius:5px}
+body:has(.reading:target) .hide-documents{display:flex;align-items:center;gap:5px;padding:0 5px}
 .chat-panel-switch .count{font-size:11px;font-weight:500;line-height:16px}
 .hide-documents,.chat-panel-switch:hover{color:var(--blue);background:var(--tint)}
 body:has(.reading:target):not(:has(#release-chat:checked)) .chat-document.project-only,
@@ -356,9 +334,22 @@ aside h2{margin:2px 10px 18px;color:var(--text)}
 .group .label{color:var(--body)}
 .group+.row{border:0}
 .settings .group{margin-top:22px}
-.setting{grid-template-columns:minmax(0,1fr) auto;padding:13px 8px}
-.setting .line{gap:12px}
-.setting .sub{font-size:12px;margin-top:3px}
+.setting{grid-template-columns:minmax(0,1fr) 288px;padding:13px 8px}
+.setting .line{gap:12px;width:min(100%,288px);justify-content:end;min-width:0}
+.setting .line .tool{flex:none}
+.setting .name,.setting .sub{font-size:var(--preview-size,12px);line-height:1.5}
+.setting .sub{margin-top:3px}
+.setting input[type=range]{flex:1;min-width:0;accent-color:var(--press);margin:0;height:28px}
+.setting output{font-variant-numeric:tabular-nums;text-align:right;min-width:10ch}
+.setting input:disabled+output{color:var(--muted)}
+.setting .switch{display:flex;align-items:center;position:relative;min-height:28px}
+.switch input{position:absolute;inset:0;margin:0;width:100%;height:100%;cursor:pointer;opacity:0}
+.switch input:not(:checked)+.toggle{background:#667281;justify-content:start}
+.switch input:focus-visible+.toggle{outline:2px solid var(--blue);outline-offset:3px}
+@media(forced-colors:active){
+ .switch .toggle{border:1px solid ButtonText}
+ .switch .toggle:before{background:ButtonText}
+}
 .choice{border:1px solid var(--field);min-width:100px;justify-content:space-between;color:var(--body)}
 .shell button{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0}
 .shell .sessions-rail,.session-name,.session-signals,.shell .dismiss-list{display:none}
@@ -571,9 +562,12 @@ body:has(.knowledge-state:target):not(:has(#release-chat:checked)){
  .heading{margin-bottom:14px}.reader{width:calc(100% - 32px)}
  .chatmain,.settings .page{grid-row:1/-1}
  .chatmain>.between{padding:9px 16px}.reader .user{max-width:93%}
- .setting{grid-template-columns:1fr;gap:6px}
+ .setting{grid-template-columns:minmax(0,1fr);gap:6px}
+ .setting .line{justify-content:space-between}
 }
 @media(max-width:480px){
+ .title{padding-left:6px}
+ .title .line span{display:none}
  .study{width:calc(100% - 16px)}.rail{display:none}.workspace{grid-template-columns:1fr}
  .ico{display:none}.row{grid-template-columns:minmax(0,1fr) auto;gap:6px}
  .row .line{gap:5px}.page{padding:16px}
@@ -586,8 +580,15 @@ body:has(.knowledge-state:target):not(:has(#release-chat:checked)){
 <link rel="stylesheet" href="send.css">
 <link rel="stylesheet" href="session-menu.css">
 <link rel="stylesheet" href="title-switcher.css">
+<link rel="stylesheet" href="permissions.css">
+<link rel="stylesheet" href="segments.css">
+<link rel="stylesheet" href="chat-permissions.css">
+<link rel="stylesheet" href="caption.css">
+<script src="caption.js" defer></script>
 <script src="title-switcher.js" defer></script>
+<script src="chat-permissions.js" defer></script>
 <script src="knowledge.js" defer></script>
+<script src="permissions.js" defer></script>
 <body>
 <script>
   function openComponentStudy() {
@@ -600,6 +601,25 @@ body:has(.knowledge-state:target):not(:has(#release-chat:checked)){
   window.addEventListener('hashchange', openComponentStudy);
 </script>
 <span id="chat" class="target chat-state"></span><span id="sources" class="target"></span><span id="settings" class="target"></span>
+<span id="permissions" class="target permission-state"></span><span id="permissions-blocked" class="target permission-state"></span>
+<span id="permissions-path" class="target permission-state"></span><span id="permissions-file" class="target permission-state"></span>
+<span id="permissions-script" class="target permission-state"></span>
+<span id="permissions-report" class="target permission-state"></span>
+<span id="permissions-program" class="target permission-state"></span>
+<span id="permissions-website" class="target permission-state"></span>
+<span id="permissions-files" class="target permission-state"></span>
+<dialog class="chat-permissions" id="report-review" aria-labelledby="report-heading">
+  <header><div><h2 id="report-heading">Allow “Count reports”?</h2><span>Project notes · On-device model</span></div></header>
+  <section>
+    <b>This script reads the Reports folder and its subfolders to count PDF files.</b>
+    <pre>Get-ChildItem -LiteralPath 'D:\Work\Reports' -Filter '*.pdf' -File -Recurse | Measure-Object | Select-Object -ExpandProperty Count</pre>
+    <p>Approval covers this exact script’s actions without another file prompt. A direct request from the model or another script needs its own permission.</p>
+    <p>Changed code and other scripts aren’t included. Blocks, privacy, sign-in and protected actions still apply.</p>
+    <p>Choose Only this chat until you mark it done or delete it. Always keeps the script and its approval across chats until removed.</p>
+    <p>Offline example. No code runs or files are read.</p>
+  </section>
+  <footer><button autofocus value="cancel">Cancel</button><button value="chat">Only this chat</button><button value="always">Always allow</button></footer>
+</dialog>
 <span id="knowledge-question" class="target chat-state knowledge-state"></span><span id="knowledge-scope" class="target chat-state knowledge-state"></span><span id="knowledge-answer" class="target chat-state knowledge-state"></span>
 <span id="offer" class="target chat-state compact-chat"></span><span id="later" class="target chat-state compact-chat"></span>
 <span id="compact-decision" class="target chat-state compact-chat"></span><span id="compact-template" class="target chat-state compact-chat"></span>
@@ -610,11 +630,7 @@ body:has(.knowledge-state:target):not(:has(#release-chat:checked)){
 <span id="logs" class="target"></span><span id="audit" class="target"></span>
 <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></symbol>
-  <symbol id="minus" viewBox="0 0 24 24"><path d="M4 12h16"/></symbol>
-  <symbol id="max" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1"/></symbol>
   <symbol id="panel-icon" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M14 4v16"/></symbol>
-  <symbol id="expand" viewBox="0 0 24 24"><path d="M3 10V3h7M3 3l7 7m4 4 7 7m-7 0h7v-7"/></symbol>
-  <symbol id="collapse" viewBox="0 0 24 24"><path d="m3 3 7 7m0-6v6H4m17 11-7-7m0 6v-6h6"/></symbol>
   <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></symbol>
   <symbol id="table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M10 9v11"/></symbol>
   <symbol id="x" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
@@ -652,7 +668,7 @@ body:has(.knowledge-state:target):not(:has(#release-chat:checked)){
 <main class="study">
   <div class="board">
     <div class="line"><b>Visual study</b><span>100% text size</span></div>
-    <nav class="modes" aria-label="Preview different screens"><a class="chatlink" href="#chat">Chat</a><a class="custom" href="#sources">Customizations</a><a class="settingslink" href="#settings">Settings</a><a class="logs-link" href="#logs">Logs</a><a class="audit-link" href="#audit">Audit</a><a href="documents.html#locations">Modal</a></nav>
+    <nav class="modes" aria-label="Preview different screens"><a class="chatlink" href="#chat">Chat</a><a class="custom" href="#sources">Customizations</a><a class="permission-link" href="#permissions">Permissions</a><a class="settingslink" href="#settings">Settings</a><a class="logs-link" href="#logs">Logs</a><a class="audit-link" href="#audit">Audit</a><a href="documents.html#locations">Modal</a></nav>
     <details class="theme"><summary><svg><use href="#sun"/></svg><span class="light">Light theme</span><span class="dark">Dark theme</span></summary></details>
   </div>
   <nav class="studies" aria-label="Other studies">
@@ -665,16 +681,17 @@ body:has(.knowledge-state:target):not(:has(#release-chat:checked)){
     <label class="split-example project-split"><input id="project-wide" type="checkbox">Wider document</label>
     <label class="split-example release-split"><input id="release-wide" type="checkbox">Wider document</label>
     <a href="#offer">Compact · Spoken offer</a><a href="#later">Link only</a>
-    <a href="#chat">Conversation</a><a href="#knowledge-answer">Answer with sources</a><a href="#decision">Session files</a><a href="#script">Script</a><a href="#website">Web page</a>
+    <a href="#chat">Conversation</a><a href="#knowledge-answer">Answer with sources</a><a href="#decision">Session files</a><a href="#script">Script</a><a href="#website">Web page</a><a href="workbench.html?permissions=script#chat">Script approval</a>
     <input class="layout-state" type="checkbox" id="release-chat" aria-label="Switch between Project notes and Release checklist">
     <label for="release-chat"><span class="to-release">Switch to Release checklist · 1 item</span><span class="back-to-project">Switch to Project notes · 6 items</span></label>
   </nav>
   <div class="shell project-demo">
-    <div class="title"><div class="line"><img class="brand" alt="" src="../Branding/Kora.Mark.Primary.svg">Kora</div>
+    <div class="title"><div class="line"><img class="brand" alt="" src="../Branding/Kora.Mark.Primary.svg"><span>Kora</span></div>
       <details class="compact-search"><summary aria-label="Toggle search"><svg><use href="#search"/></svg></summary></details>
       <div class="toolbar-search">
         <svg><use href="#search"/></svg>
         <span class="prompt source-prompt">Search knowledge sources</span>
+        <input id="permission-search" type="search" aria-label="Search permissions" placeholder="Search permissions" autocomplete="off">
         <span class="prompt settings-prompt">Search settings</span>
         <a class="prompt chat-prompt" href="conversations.html#search">Search conversations</a>
         <span class="audit-only">Search audit</span>
@@ -695,28 +712,15 @@ body:has(.knowledge-state:target):not(:has(#release-chat:checked)){
           </div>
         </details>
       </div>
-      <div class="line windows">
-      <label class="release-switch" title="Toggle document panel">
+      <div class="window-buttons" data-compact-target="#later">
+      <button class="window-panel" id="script-panel-toggle" hidden aria-controls="permission-document" title="Return to permissions" aria-label="Return to permissions"><svg aria-hidden="true"><use href="#panel-icon"/></svg></button>
+      <label class="release-switch window-panel" title="Toggle document panel">
         <input class="layout-state" type="checkbox" id="release-panel" aria-label="Document panel, 1 item in Release checklist">
         <svg><use href="#panel-icon"/></svg><span class="count">1</span>
       </label>
-      <a class="chat-panel-switch show-documents" href="#decision" title="Show files and pages in this chat" aria-label="Show document panel, 6 items in Project notes"><svg><use href="#panel-icon"/></svg><span class="count">6</span></a>
-      <a class="chat-panel-switch hide-documents" href="#chat" title="Hide document panel" aria-label="Hide document panel, 6 items in Project notes"><svg><use href="#panel-icon"/></svg><span class="count">6</span></a>
-      <a class="chat-mode" href="#later" title="Collapse to Chat" aria-label="Collapse to Chat"><svg><use href="#collapse"/></svg></a>
-      <a class="chat-mode" href="#compact-decision" title="Collapse to Chat" aria-label="Collapse to Chat"><svg><use href="#collapse"/></svg></a>
-      <a class="chat-mode" href="#compact-template" title="Collapse to Chat" aria-label="Collapse to Chat"><svg><use href="#collapse"/></svg></a>
-      <a class="chat-mode" href="#compact-comparison" title="Collapse to Chat" aria-label="Collapse to Chat"><svg><use href="#collapse"/></svg></a>
-      <a class="chat-mode" href="#compact-sent-file" title="Collapse to Chat" aria-label="Collapse to Chat"><svg><use href="#collapse"/></svg></a>
-      <a class="chat-mode" href="#compact-script" title="Collapse to Chat" aria-label="Collapse to Chat"><svg><use href="#collapse"/></svg></a>
-      <a class="chat-mode" href="#compact-website" title="Collapse to Chat" aria-label="Collapse to Chat"><svg><use href="#collapse"/></svg></a>
-      <a class="chat-mode" href="#chat" title="Open the workbench" aria-label="Open the workbench"><svg><use href="#expand"/></svg></a>
-      <a class="chat-mode" href="#decision" title="Open the workbench" aria-label="Open the workbench"><svg><use href="#expand"/></svg></a>
-      <a class="chat-mode" href="#template" title="Open the workbench" aria-label="Open the workbench"><svg><use href="#expand"/></svg></a>
-      <a class="chat-mode" href="#comparison" title="Open the workbench" aria-label="Open the workbench"><svg><use href="#expand"/></svg></a>
-      <a class="chat-mode" href="#sent-file" title="Open the workbench" aria-label="Open the workbench"><svg><use href="#expand"/></svg></a>
-      <a class="chat-mode" href="#script" title="Open the workbench" aria-label="Open the workbench"><svg><use href="#expand"/></svg></a>
-      <a class="chat-mode" href="#website" title="Open the workbench" aria-label="Open the workbench"><svg><use href="#expand"/></svg></a>
-      <svg><use href="#minus"/></svg><svg><use href="#max"/></svg><svg><use href="#x"/></svg>
+      <a class="chat-panel-switch window-panel show-documents" href="#decision" title="Show files and pages in this chat" aria-label="Show document panel, 6 items in Project notes"><svg><use href="#panel-icon"/></svg><span class="count">6</span></a>
+      <a class="chat-panel-switch window-panel hide-documents" href="#chat" title="Hide document panel" aria-label="Hide document panel, 6 items in Project notes"><svg><use href="#panel-icon"/></svg><span class="count">6</span></a>
+      <a class="window-mode" href="#later"></a>
     </div></div>
     <div class="workspace">
       <nav class="rail" aria-label="Workspace">
@@ -724,7 +728,7 @@ body:has(.knowledge-state:target):not(:has(#release-chat:checked)){
         <button class="sessions-rail" popovertarget="session-list" aria-label="Show conversations"><svg><use href="#msg"/></svg></button>
         <a href="automations.html#list" title="Automations" aria-label="Automations"><svg><use href="#clock"/></svg></a>
         <a href="#sources" class="custom" title="Customizations" aria-label="Customizations"><svg><use href="#grid"/></svg></a>
-        <a href="composer.html#permissions" title="Chat permissions example" aria-label="Chat permissions example"><svg><use href="#shield"/></svg></a>
+        <a class="permission-link" href="#permissions" title="Permissions" aria-label="Permissions"><svg><use href="#shield"/></svg></a>
         <a href="#audit" class="audit-link" title="Audit" aria-label="Audit"><svg><use href="#doc"/></svg></a>
         <a href="#logs" class="logs-link" title="Logs" aria-label="Logs"><svg><use href="#terminal"/></svg></a>
         <a href="#settings" class="bottom settingslink" title="Settings" aria-label="Settings"><svg><use href="#gear"/></svg></a>
@@ -737,6 +741,160 @@ body:has(.knowledge-state:target):not(:has(#release-chat:checked)){
         <a href="documents.html#prompts"><svg><use href="#terminal"/></svg>Prompts</a>
         <a href="#sources" data-default><svg><use href="#library"/></svg>Knowledge sources</a>
       </div>
+      <section class="panel permissions" aria-label="Permissions">
+        <div class="page permission-list">
+        <div class="between">
+          <h1 id="permissions-heading">Permissions</h1>
+          <div id="permission-filter" class="segments" role="radiogroup" aria-label="Filter by decision">
+            <label><input type="radio" name="filter" value="" checked><svg aria-hidden="true"><use href="#ok"/></svg>All</label>
+            <label><input type="radio" name="filter" value="Allowed"><svg aria-hidden="true"><use href="#ok"/></svg>Allowed</label>
+            <label><input type="radio" name="filter" value="Blocked"><svg aria-hidden="true"><use href="#ok"/></svg>Blocked</label>
+          </div>
+        </div>
+        <p><b>All chats on this device</b> · Always allow or block until removed. Resource rules apply to direct model requests.</p>
+        <p>Control <a href="documents.html#mcp-builtin-kora">built-in tools</a>, <a href="documents.html#skills">skills</a> and <a href="documents.html#servers">MCP servers</a> in Customizations.</p>
+        <div class="between" id="permission-feedback" role="status" hidden><span></span><button>Restore sample</button></div>
+        <div class="between" id="permission-matches" hidden><span></span><button>Clear filters</button></div>
+        <div id="permission-groups"></div>
+        <footer class="foot between"><span role="status" id="permission-count"></span><span>Offline proposal · Reload to reset examples</span></footer>
+        </div>
+        <section class="chat-document" id="permission-document" aria-label="Saved script" hidden>
+          <div class="document-head">
+            <div class="doc-strip">
+              <div class="doc-tab line"><svg aria-hidden="true"><use href="#terminal"/></svg><b></b>
+                <button class="tool" aria-label="Close script" title="Close script"><svg aria-hidden="true"><use href="#x"/></svg></button>
+              </div>
+            </div>
+          </div>
+          <div class="script-metadata">
+            <div class="between">
+              <strong></strong>
+              <div class="line">
+                <button class="edit-script" aria-label="Edit permission" title="Edit permission"><svg aria-hidden="true"><use href="#pencil"/></svg></button>
+                <button class="remove-rule">Remove…</button>
+              </div>
+            </div>
+            <p></p>
+          </div>
+          <div class="artifact-body">
+            <article class="script" tabindex="0" aria-label="Read-only PowerShell source">
+              <pre><code></code></pre>
+            </article>
+          </div>
+          <footer class="meta between"><span>PowerShell · Read-only · Not run</span><span></span></footer>
+        </section>
+        <template id="permission-group">
+          <div class="between permission-group">
+            <h2 class="label plus"></h2>
+            <button><svg aria-hidden="true"><use href="#plus"/></svg></button>
+          </div>
+        </template>
+        <template id="permission-row">
+          <div class="permission-item">
+            <details class="permission">
+              <summary><svg aria-hidden="true"><use href="#down"/></svg><span><b></b><span class="meta"></span></span><span class="decision"></span></summary>
+              <div class="permission-detail">
+                <p></p>
+                <button class="remove-rule"><svg aria-hidden="true"><use href="#remove"/></svg>Remove…</button>
+              </div>
+            </details>
+            <button class="edit-rule" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#pencil"/></svg></button>
+          </div>
+        </template>
+        <dialog class="modal" id="rule-review" aria-labelledby="rule-heading">
+          <div class="modal-body" id="rule-editor">
+            <h2 id="rule-heading"></h2>
+            <p id="rule-lifetime"></p>
+            <div id="website-fields">
+              <label class="stack">Website address<input id="website-address" type="text" placeholder="https://example.org/guides" autocomplete="off" spellcheck="false" aria-describedby="website-help rule-error"></label>
+              <p id="website-help">Use a sample address. Nothing connects. Text after ? isn’t saved.</p>
+              <details id="website-examples">
+                <summary><svg aria-hidden="true"><use href="#down"/></svg>See examples</summary>
+                <dl>
+                  <dt>/guides</dt><dd>Includes /guides/start but not /guides-old.</dd>
+                  <dt>/guide.pdf</dt><dd>Only this file, including /guide.pdf?page=2.</dd>
+                  <dt>/v1.2</dt><dd>A version, not a file. Includes /v1.2/help.</dd>
+                </dl>
+              </details>
+              <label id="specific-path" hidden><input type="checkbox">Only this path, not subpaths</label>
+            </div>
+            <div id="file-fields">
+              <div role="tablist" aria-label="Location type">
+                <button role="tab" id="file-tab" aria-controls="file-panel" aria-selected="true">File</button>
+                <button role="tab" id="folder-tab" aria-controls="folder-panel" aria-selected="false" tabindex="-1">Folder</button>
+              </div>
+              <div role="tabpanel" id="file-panel" aria-labelledby="file-tab">
+                <label for="file-path">File path</label>
+                <div class="path-entry">
+                  <input id="file-path" placeholder="D:\Work\Atlas\Project.md" autocomplete="off" spellcheck="false" aria-describedby="path-help rule-error">
+                  <button aria-label="Browse for a file">Browse…</button>
+                </div>
+              </div>
+              <div role="tabpanel" id="folder-panel" aria-labelledby="folder-tab" hidden>
+                <label for="folder-path">Folder path</label>
+                <div class="path-entry">
+                  <input id="folder-path" placeholder="D:\Work\Atlas\Reports" autocomplete="off" spellcheck="false" aria-describedby="path-help rule-error">
+                  <button aria-label="Browse for a folder">Browse…</button>
+                </div>
+              </div>
+              <p id="path-help">Type or paste a full local path, or browse sample locations. No files are opened.</p>
+              <div class="rule-choice">
+                <span id="access-label">Access</span>
+                <div class="segments" id="file-access" role="radiogroup" aria-labelledby="access-label">
+                  <label><input type="radio" name="access" value="Read" checked><svg aria-hidden="true"><use href="#ok"/></svg>Read</label>
+                  <label><input type="radio" name="access" value="Write"><svg aria-hidden="true"><use href="#ok"/></svg>Write</label>
+                  <label><input type="radio" name="access" value="Delete"><svg aria-hidden="true"><use href="#ok"/></svg>Delete</label>
+                </div>
+              </div>
+            </div>
+            <div id="program-fields">
+              <label for="program-path">Program path</label>
+              <div class="path-entry">
+                <input id="program-path" placeholder="C:\Program Files\Reports\Chart.exe" autocomplete="off" spellcheck="false" aria-describedby="program-help rule-error">
+                <button aria-label="Browse for a program">Browse…</button>
+              </div>
+              <p id="program-help">Type or paste a full local path, or browse sample programs. No program runs.</p>
+              <p>Without a list, any arguments match. Add one literal value per row, in order. Keep spaces inside the value. Don’t add quotes around it.</p>
+              <div id="argument-list"></div>
+              <button id="add-argument">+ Add argument</button>
+            </div>
+            <div id="script-fields">
+              <label class="stack">Display name<input maxlength="80" autocomplete="off" aria-describedby="rule-error"></label>
+              <p></p>
+            </div>
+            <div class="rule-choice">
+              <span id="decision-label">Decision</span>
+              <div class="segments" id="rule-decision" role="radiogroup" aria-labelledby="decision-label">
+                <label><input type="radio" name="decision" value="Allowed" checked><svg aria-hidden="true"><use href="#ok"/></svg>Allow</label>
+                <label><input type="radio" name="decision" value="Blocked"><svg aria-hidden="true"><use href="#ok"/></svg>Block</label>
+              </div>
+            </div>
+            <div id="rule-outcome">
+              <div>
+                <div class="scope-summary" id="rule-scope" aria-live="polite"></div>
+                <p class="scope-error" id="rule-error" role="alert"></p>
+              </div>
+              <div id="scope-sizes" aria-hidden="true"></div>
+            </div>
+          </div>
+          <div class="modal-body" id="path-picker" hidden>
+            <h2 id="picker-heading"></h2>
+            <p>Offline examples only. This list doesn’t read your device.</p>
+            <label class="stack" id="program-filter" hidden>File type
+              <select id="program-file-type">
+                <option value="executable">Executable files (*.exe; *.com)</option>
+                <option value="all">All files (*.*)</option>
+              </select>
+            </label>
+            <div id="picker-options" role="radiogroup" aria-labelledby="picker-heading"></div>
+          </div>
+          <div class="modal-footer"><button class="cancel">Cancel</button><button class="action" disabled>Add rule</button></div>
+        </dialog>
+        <dialog class="modal" id="remove-permission" aria-labelledby="remove-heading">
+          <div class="modal-body"><h2 id="remove-heading">Remove permission?</h2><p></p><p></p></div>
+          <div class="modal-footer"><button class="cancel" autofocus>Cancel</button><button class="action">Remove</button></div>
+        </dialog>
+      </section>
       <div class="panel sources">
         <div class="page">
           <div class="between heading"><h1><button class="switch-title" popovertarget="component-types" title="Switch component type">Knowledge sources<svg><use href="#down"/></svg></button></h1><span class="action"><svg><use href="#plus"/></svg>Add folder</span></div>
@@ -995,7 +1153,7 @@ body:has(.knowledge-state:target):not(:has(#release-chat:checked)){
                   <a class="tool" href="composer.html#attachments" aria-label="Attachments"><svg><use href="#clip"/></svg></a>
                 </div>
                 <div class="prompt-choices">
-                  <a class="mini" href="composer.html#permissions"><svg><use href="#shield"/></svg>Review all <svg><use href="#down"/></svg></a>
+                  <button class="mini" data-chat-permissions><svg><use href="#shield"/></svg><span>Review all</span><svg><use href="#down"/></svg></button>
                   <a class="mini" href="composer.html#ollama-models" title="Ollama · qwen3:4b · On this device"><svg class="blue"><use href="#display"/></svg><span class="model">Ollama · qwen3:4b</span><svg><use href="#down"/></svg></a>
                 </div>
                 <div class="prompt-actions">
@@ -1159,18 +1317,102 @@ body:has(.knowledge-state:target):not(:has(#release-chat:checked)){
           <div class="between heading"><h1>Appearance</h1></div>
           <div class="label group">Theme and reading</div>
           <div class="settings-list">
-            <div class="setting"><div><div class="name">Application theme</div><div class="sub">Match Windows or choose a light or dark theme.</div></div><div class="line"><span class="choice">Use Windows setting <svg><use href="#down"/></svg></span><span class="tool"><svg><use href="#gear"/></svg></span></div></div>
-            <div class="setting"><div><div class="name">App text size</div><div class="sub">Change the size of text throughout Kora.</div></div><div class="line"><span class="choice">100% <svg><use href="#down"/></svg></span><span class="tool"><svg><use href="#gear"/></svg></span></div></div>
+            <div class="setting">
+              <div><div class="name" id="theme-label">Application theme</div><div class="sub">Match Windows or choose a light or dark theme.</div></div>
+              <div class="line">
+                <div class="segments" id="app-theme" role="radiogroup" aria-labelledby="theme-label">
+                  <label><input type="radio" name="app-theme" value="system" checked><svg aria-hidden="true"><use href="#ok"/></svg>System</label>
+                  <label><input type="radio" name="app-theme" value="light"><svg aria-hidden="true"><use href="#ok"/></svg>Light</label>
+                  <label><input type="radio" name="app-theme" value="dark"><svg aria-hidden="true"><use href="#ok"/></svg>Dark</label>
+                </div>
+                <span class="tool"><svg><use href="#gear"/></svg></span>
+              </div>
+            </div>
+            <div class="setting">
+              <div><label class="name" for="text-size">App text size</label><div class="sub">Preview the size of setting names and descriptions.</div></div>
+              <div class="line">
+                <input type="range" id="text-size" min="75" max="200" value="100">
+                <output for="text-size">100%</output>
+                <span class="tool"><svg><use href="#gear"/></svg></span>
+              </div>
+            </div>
             <div class="setting"><div><div class="name">Reduced motion</div><div class="sub">Use fewer animations.</div></div><div class="line"><span class="toggle off" aria-label="Off"></span><span class="tool"><svg><use href="#gear"/></svg></span></div></div>
           </div>
           <div class="label group">Chat window</div>
           <div class="settings-list">
-            <div class="setting"><div><div class="name">Visibility</div><div class="sub">Choose when the chat window hides.</div></div><div class="line"><span class="choice">Hide when idle <svg><use href="#down"/></svg></span><span class="tool"><svg><use href="#gear"/></svg></span></div></div>
-            <div class="setting"><div><div class="name">Hide after</div><div class="sub">How long to wait after activity stops.</div></div><div class="line"><span class="choice">30 seconds <svg><use href="#down"/></svg></span><span class="tool"><svg><use href="#gear"/></svg></span></div></div>
+            <div class="setting">
+              <div><label class="name" for="always-show">Always show</label><div class="sub">Keep the chat window visible when idle.</div></div>
+              <div class="line">
+                <label class="switch"><input id="always-show" type="checkbox" role="switch" aria-describedby="timeout-help"><span class="toggle"></span></label>
+                <span class="tool"><svg><use href="#gear"/></svg></span>
+              </div>
+            </div>
+            <div class="setting">
+              <div><label class="name" for="hide-after">Hide after</label><div class="sub" id="timeout-help">How long to wait after activity stops.</div></div>
+              <div class="line">
+                <input type="range" id="hide-after" min="1" max="60" value="5" aria-describedby="timeout-help">
+                <output for="hide-after">5 seconds</output>
+                <span class="tool"><svg><use href="#gear"/></svg></span>
+              </div>
+            </div>
             <div class="setting"><div><div class="name">Hide with Esc</div><div class="sub">Press Esc to hide the chat window.</div></div><div class="line"><span class="toggle" aria-label="On"></span><span class="tool"><svg><use href="#gear"/></svg></span></div></div>
           </div>
         </div>
       </div>
+      <script>
+        (() => {
+          const theme = document.querySelector('.theme');
+          const choices = document.getElementById('app-theme');
+          const system = matchMedia('(prefers-color-scheme: light)');
+          const size = document.getElementById('text-size');
+          const always = document.getElementById('always-show');
+          const timeout = document.getElementById('hide-after');
+          const help = document.getElementById('timeout-help');
+          const example = new URLSearchParams(location.search).get('appearance');
+
+          function isLight() {
+            const mode = choices.querySelector(':checked').value;
+            return mode === 'system' ? system.matches : mode === 'light';
+          }
+          function applyTheme() {
+            if (location.hash === '#settings') theme.open = isLight();
+          }
+          choices.onchange = applyTheme;
+          system.addEventListener('change', applyTheme);
+          window.addEventListener('hashchange', applyTheme);
+          theme.addEventListener('toggle', () => {
+            if (theme.open !== isLight()) choices.querySelector(theme.open ? '[value=light]' : '[value=dark]').checked = true;
+          });
+
+          function showValue(slider, unit) {
+            const text = slider.value + unit;
+            slider.nextElementSibling.value = text;
+            slider.ariaValueText = text;
+          }
+          size.oninput = () => {
+            showValue(size, '%');
+            document.querySelector('.settings').style.setProperty('--preview-size', `${12 * size.valueAsNumber / 100}px`);
+          };
+          timeout.oninput = () => showValue(timeout, timeout.value === '1' ? ' second' : ' seconds');
+          always.onchange = () => {
+            timeout.disabled = always.checked;
+            help.textContent = always.checked ? 'Turn off Always show to hide the chat window when idle.' : 'How long to wait after activity stops.';
+          };
+          window.addEventListener('DOMContentLoaded', () => {
+            if (theme.open) choices.querySelector('[value=light]').checked = true;
+            applyTheme();
+            always.checked = example === 'always';
+            size.oninput();
+            timeout.oninput();
+            always.onchange();
+          });
+          window.addEventListener('load', () => requestAnimationFrame(() => {
+            if (location.hash !== '#settings') return;
+            const target = new Map([['theme', choices.querySelector(':checked')], ['size', size], ['always', always], ['timeout', timeout]]).get(example);
+            target?.focus();
+          }));
+        })();
+      </script>
       <section class="page activity">
         <div class="between">
           <div>
@@ -1201,7 +1443,7 @@ body:has(.knowledge-state:target):not(:has(#release-chat:checked)){
       </section>
     </div>
   </div>
-  <div class="hint"><div class="line"><span><b>12</b> Interface</span><span><b>13</b> Conversation</span><span><b>11</b> Metadata</span><span><b>16</b> Page title</span></div><span>Sample content · The shield opens <a class="blue" href="composer.html#permissions">Chat permissions</a>, not workspace grants.</span></div>
+  <div class="hint"><div class="line"><span><b>12</b> Interface</span><span><b>13</b> Conversation</span><span><b>11</b> Metadata</span><span><b>16</b> Page title</span></div><span>Sample content · <a class="blue" href="#permissions">All chats</a> · <a class="blue" href="composer.html#permissions">Chat permissions example</a></span></div>
 </main>
 </body>
 </html>

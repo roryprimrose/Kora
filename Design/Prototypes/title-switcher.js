@@ -18,7 +18,7 @@ if (types) {
   const theme = document.querySelector('.theme');
   if (new URLSearchParams(location.search).get('theme') === 'light') theme.open = true;
   function matchTheme() {
-    for (const link of document.querySelectorAll('a[href$="#sources"],a[href*="documents.html"]')) {
+    for (const link of document.querySelectorAll('a[href$="#sources"],a[href*="documents.html"],a[href*="workbench.html"][href$="#permissions"]')) {
       if (link.pathname !== location.pathname) link.search = theme.open ? '?theme=light' : '';
     }
   }
@@ -43,6 +43,7 @@ if (sessions) {
   const title = document.querySelector('.compact-switch button');
   const badge = title.querySelector('.attention-badge');
   const release = document.getElementById('release-chat');
+  const releasePanel = document.getElementById('release-panel');
   const workshop = sessions.querySelector('[data-chat="workshop"]');
   const rows = [...sessions.children];
 
@@ -63,12 +64,13 @@ if (sessions) {
     const reason = `${count} other ${count === 1 ? 'chat needs' : 'chats need'} an answer or permission`;
     badge.setAttribute('aria-label', reason);
     title.title = count ? `Switch conversation · ${reason}` : 'Switch conversation';
+    document.dispatchEvent(new Event('chat-selected'));
   }
 
   function syncExample() {
     if (workshop) {
       workshop.dataset.state = document.querySelector('.question-state:target') ? 'answer'
-        : document.querySelector('.sent-state:target,.retry-state:target') ? 'working' : 'idle';
+        : document.querySelector('.sent-state:target,.retry-state:target,.work-state:target,.queue-state:target') ? 'working' : 'idle';
     }
     selectChat(release?.checked ? sessions.querySelector('[data-chat="release"]') : rows[0]);
   }
@@ -80,6 +82,11 @@ if (sessions) {
     });
   }
   release?.addEventListener('change', syncExample);
+  releasePanel?.addEventListener('change', () => {
+    if (!document.querySelector('.compact-chat:target')) return;
+    releasePanel.checked = true;
+    location.hash = 'chat';
+  });
   window.addEventListener('hashchange', syncExample);
   window.addEventListener('pageshow', syncExample);
 }

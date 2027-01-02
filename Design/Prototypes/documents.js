@@ -206,6 +206,7 @@ function markChanges() {
     button.title = changed ? `${file} · ${kind}` : file;
   }
   if (!current) return;
+  find('.reader .script-scope').hidden = !['builtin-lock', 'builtin-restart', 'builtin-shutdown'].includes(current);
   if (current === 'weekly') weeklyStudy.editor(path, content(path));
   else find('.tool-issue').hidden = true;
   const state = find('.state');
@@ -550,13 +551,16 @@ function review(action, proceed) {
   const issue = leaving ? showSaveIssue() : '';
   confirm.disabled = !!issue;
   if (issue) leave.querySelector('p').append(element('strong', issue));
-  leave.returnValue = 'cancel';
-  leave.onclose = () => {
-    if (leave.returnValue === 'save') {
+  // Read this submission before another caption action can reopen the dialog.
+  leave.querySelector('form').onsubmit = event => {
+    event.preventDefault();
+    const choice = event.submitter?.value;
+    leave.close(choice);
+    if (choice === 'save') {
       if (leaving) {
         if (!saveAll()) return;
       } else if (!single) discardAll();
-    } else if (leave.returnValue === 'discard') discardAll();
+    } else if (choice === 'discard') discardAll();
     else return;
     proceed?.();
   };

@@ -31,9 +31,9 @@ h2{font-size:15px;line-height:21px}
 h3{font-size:13px;line-height:19px}
 h2,h3,b,strong{font-weight:600}
 .study{width:min(1110px,calc(100% - 48px));margin:clamp(16px,5vh,58px) auto 32px}
-.line,.bar,.board,.modes,.theme summary,.windows,.title,.search,.action,.rail,.tool,.run,.model,.foot{display:flex;align-items:center;gap:8px}
+.line,.bar,.board,.modes,.theme summary,.title,.search,.action,.rail,.tool,.run,.model,.foot{display:flex;align-items:center;gap:8px}
 .bar,.board,.title,.foot{justify-content:space-between}
-.board,.foot,.muted,.rail,.windows,.search,dt,.tool{color:var(--muted)}
+.board,.foot,.muted,.rail,.search,dt,.tool{color:var(--muted)}
 .board{padding:0 2px 17px;flex-wrap:wrap}
 .board b{color:var(--text);font-size:13px}
 .modes{padding:3px;gap:2px;background:var(--sidebar);border:1px solid var(--line);border-radius:8px;flex-wrap:wrap}
@@ -45,14 +45,13 @@ h2,h3,b,strong{font-weight:600}
 .title{height:40px;background:var(--rail);border-bottom:1px solid var(--line);padding-left:14px}
 .title img{width:19px;height:19px}
 .search{position:absolute;left:50%;transform:translateX(-50%);width:min(40%,520px);height:28px;padding:0 9px;background:var(--sidebar);border:1px solid var(--field);border-radius:5px}
-.windows{gap:0}
-.windows svg{width:46px;height:32px;padding:10px 17px}
+@media(max-width:700px){.search{position:static;transform:none;width:auto}}
 .workspace{display:grid;grid-template-columns:46px minmax(0,1fr);min-height:636px}
 .rail{flex-direction:column;padding:10px 0;gap:5px;background:var(--rail);border-right:1px solid var(--line)}
 .rail>*{width:34px;height:34px;display:grid;place-items:center;border-radius:7px}
 .rail svg{width:18px;height:18px}
 .rail .bottom{margin-top:auto}
-.rail .current,body:not(:has(.scenario:target)) .modes [href="#list"],body:has(.late:target) .mode[href="#missed"],
+.rail .current,body:not(:has(.scenario:target,#custom:target)) .modes [href="#list"],body:has(#custom:target) .mode[href="#custom"],body:has(.late:target) .mode[href="#missed"],
 body:has(.problem:target) .mode[href="#blocked"],body:has(.first:target) .mode[href="#empty"]{color:var(--blue);background:var(--tint)}
 .page{width:100%;max-width:964px;margin:0 auto;padding:28px 36px 48px}
 .heading{margin-bottom:22px}
@@ -110,49 +109,57 @@ body:has(.overlay:target) :is(.workspace,.title){interactivity:inert;pointer-eve
 body:has(.overlay:target) .menu nav{display:none}
 .dialog{display:flex;flex-direction:column;width:min(100%,516px);min-width:0;max-height:min(100%,calc(100dvh - 56px));background:var(--float);border:1px solid var(--edge);border-radius:10px;box-shadow:0 18px 54px #0005}
 .dialog header{padding:15px 16px 12px 20px}
-.body{overflow:auto;padding:4px 20px 18px}
+.body{overflow:auto;padding:4px 20px 12px}
 .dialog footer{justify-content:flex-end;border-top:1px solid var(--line);padding:12px 18px;flex-wrap:wrap}
-.draft-form{--day:"Mon 4 Jan 2027";--time:"9:00 am";--zone:"Sydney";--delay:"9:10 am"}
 .draft-form label,.field{display:block;font-weight:600}
-.draft-form label+label,.group{margin-top:16px}
-.draft-form input,.draft-form textarea,select{font:inherit;font-weight:400;color:var(--text);border:1px solid var(--field);background:var(--canvas);border-radius:5px;min-height:30px;padding:5px 8px;max-width:100%}
-.draft-form input,.draft-form textarea{display:block;width:100%;margin-top:6px}
-.draft-form textarea{font-size:13px;line-height:21px;field-sizing:content;resize:none;min-height:86px;max-height:168px}
+.draft-form>label+label,.group{margin-top:12px}
+.draft-form input:not([type=radio]),.draft-form textarea,select{font:inherit;font-weight:400;color:var(--text);border:1px solid var(--field);background:var(--canvas);border-radius:5px;min-height:30px;padding:5px 8px;max-width:100%}
+.draft-form input:not([type=radio]),.draft-form textarea,.when select{display:block;width:100%;margin-top:4px}
+.draft-form textarea{font-size:13px;line-height:21px;field-sizing:content;resize:none;min-height:54px;max-height:168px}
 .draft-form label:focus-within :is(input,textarea){outline:none;border-color:var(--blue);box-shadow:0 0 0 1px var(--blue)}
 .hint{color:var(--muted);margin-top:6px;font-weight:400}
-.when,.model-options{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:6px}
-.when select{flex:1 1 auto}
+.when,.model-options,.options{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:6px}
+.when{align-items:flex-end}
+.when label{flex:1 1 112px;min-width:0}
+.when .date-field{flex-basis:136px}
+.when .unit{flex:2 1 160px;margin:0}
+.when .unit label{flex:none}
+.when label.expression{flex:2 1 170px}
+.schedule .expression input{font-family:Consolas,monospace;font-size:14px}
+.schedule [hidden]{display:none}
+.cities{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;justify-content:flex-end}
+.cities [role=option]{padding:4px 8px;border-radius:4px;cursor:pointer}
+.cities [role=option]:hover{background:var(--line)}
+.cities [aria-selected=true]{color:var(--on);background:var(--tint);outline:1px solid var(--blue)}
+.segments{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px;padding:2px;margin-top:6px;background:var(--sidebar);border:1px solid var(--edge);border-radius:7px}
+.segments label{display:flex;align-items:center;justify-content:center;gap:4px;position:relative;min-height:28px;color:var(--body);border-radius:4px;font-weight:400}
+.segments input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.segments svg{visibility:hidden;width:13px;height:13px}
+.segments label:hover{background:var(--line)}
+.segments label:has(:checked){background:var(--tint);color:var(--blue)}
+.segments :checked+svg{visibility:visible}
+.segments label:has(:focus-visible){outline:2px solid var(--blue);outline-offset:-2px}
+@media(max-width:290px){.segments{grid-auto-flow:row}}
+.schedule .hint code{color:var(--body)}
+.next-run{color:var(--body);margin-top:8px}
+.next-run svg{margin-right:5px;color:var(--blue)}
+.occurrences{display:flex;flex-wrap:wrap;gap:2px 10px;margin:2px 0 0;padding:0;list-style:none;color:var(--muted)}
+.upcoming{margin-top:4px}
 .model-options .provider{flex:1 1 154px;min-width:0}
 .model-options svg{color:var(--muted)}
+.options>div{flex:1 1 210px;min-width:0}
+.options .segments{margin-top:3px}
+.options .context{grid-template-columns:minmax(54px,1fr) minmax(140px,2fr)}
+@media(max-width:290px){.options .context{grid-template-columns:1fr}}
 .draft-form:not(:has(.provider [value=online]:checked)) :is(.hosted,.price),
 .draft-form:has(.provider [value=online]:checked) .device,
-.draft-form:not(:has([value=large]:checked)) .price,
-.draft-form:not(:has([value=delay]:checked)) .delay,
-.draft-form:has([value=delay]:checked) .clock-fields,
-.draft-form:not(:has([value=once]:checked)) .date{display:none}
-.draft-form:has([value=once]:checked){--day:"Fri 8 Jan 2027"}
-.draft-form:has([value=once]:checked):has([value=monday]:checked){--day:"Mon 11 Jan 2027"}
-.draft-form:has([value=afternoon]:checked){--time:"3:00 pm"}
-.draft-form:has([value=evening]:checked){--time:"6:00 pm"}
-.draft-form:has([value=short]:checked){--delay:"8:55 am"}
-.draft-form:has([value=hour]:checked){--delay:"9:40 am"}
-.draft-form:not(:has([value=delay]:checked)):has([value=melbourne]:checked){--zone:"Melbourne (Sydney time)"}
-.next-run{display:flex;align-items:center;gap:6px;color:var(--muted);margin-top:7px;flex-wrap:wrap}
-.next-run::after{content:var(--day) ", " var(--time) " · " var(--zone);color:var(--body)}
-.draft-form:has([value=delay]:checked) .next-run::after{content:"Mon 4 Jan 2027, " var(--delay) " · " var(--zone)}
+.draft-form:not(:has([value=large]:checked)) .price{display:none}
 .price{color:var(--amber);margin-top:6px}
 .error{display:none}
-.draft-form:has([value=once]:checked):has([value=past]:checked) .next-run{display:none}
-.draft-form:has([value=once]:checked):has([value=past]:checked) .error.date-error,
+.schedule .error:not(:empty),
 .draft-form :invalid+.error{display:block;color:var(--red);font-weight:400;margin-top:5px}
-.draft-form:has([value=once]:checked):has([value=past]:checked) .date,
-.draft-form label :is(input,textarea):invalid{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
-body:has(.create:target):has(.new :invalid),
-body:has(.create:target):has(.new [value=once]:checked):has(.new [value=past]:checked),
-body:has(#edit:target):has(.edit :invalid),
-body:has(#edit:target):has(.edit [value=once]:checked):has(.edit [value=past]:checked){
- footer .confirm{opacity:.5}
-}
+.draft-form label :is(input,textarea,select):invalid{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
+body:has(.draft:target) .confirm:disabled{opacity:.5}
 .save-note{flex:1 1 190px;color:var(--body)}
 .dialog dl{display:grid;grid-template-columns:86px minmax(0,1fr);gap:10px 12px;margin:15px 0}
 .dialog .text{margin-top:6px}
@@ -198,15 +205,19 @@ body:has(#delete:target) .confirm{background:var(--red)}
  .body{padding:4px 14px 14px}
  .dialog dl{grid-template-columns:1fr;gap:3px}.dialog dt:not(:first-child){margin-top:7px}
  .save-note{flex-basis:100%}
- .windows svg{width:32px;padding-inline:10px}
+ .title{padding-left:8px;gap:4px}
+ .search{padding:0 4px}
 }
 @media(max-height:740px){.shade{position:fixed;padding:10px}.dialog{max-height:calc(100dvh - 32px)}}
 @media(forced-colors:active){.primary,.item[open]>summary,.rail .current{outline:1px solid Highlight}}
 </style>
+<link rel="stylesheet" href="caption.css">
+<script src="caption.js" defer></script>
 <body>
 <span id="list" class="target"></span>
 <span id="missed" class="target scenario late"></span><span id="blocked" class="target scenario problem"></span><span id="empty" class="target scenario first"></span>
 <span id="new" class="target overlay draft create"></span>
+<span id="custom" class="target overlay draft create"></span>
 <span id="first" class="target overlay draft create scenario first"></span>
 <span id="edit" class="target overlay draft"></span>
 <span id="repair" class="target overlay scenario problem"></span>
@@ -240,7 +251,7 @@ body:has(#delete:target) .confirm{background:var(--red)}
  <div class="board">
   <div class="line"><b>Automations</b> · <a class="link" href="workbench.html#chat">Workbench</a></div>
   <nav class="modes" aria-label="Example states">
-   <a href="#list">Schedule</a><a class="mode" href="#missed">Missed run</a><a class="mode" href="#blocked">Model issue</a><a class="mode" href="#empty">Empty</a>
+   <a href="#list">Schedule</a><a class="mode" href="#custom">Custom schedule</a><a class="mode" href="#missed">Missed run</a><a class="mode" href="#blocked">Model issue</a><a class="mode" href="#empty">Empty</a>
   </nav>
   <details class="theme"><summary><svg><use href="#sun"/></svg><span class="light">Light theme</span><span class="dark">Dark theme</span></summary></details>
  </div>
@@ -248,21 +259,21 @@ body:has(#delete:target) .confirm{background:var(--red)}
   <div class="title">
    <b class="line"><img alt="" src="../Branding/Kora.Mark.Primary.svg">Kora</b>
    <span class="search" aria-label="Search automations"><svg><use href="#search"/></svg><span>Search automations</span></span>
-   <div class="windows" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12h16"/></svg><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1"/></svg><svg><use href="#close"/></svg></div>
+   <div class="window-buttons"><a class="window-mode" href="workbench.html#later"></a></div>
   </div>
   <div class="workspace">
    <nav class="rail" aria-label="Workspace">
     <a href="workbench.html#chat" title="Chat" aria-label="Chat"><svg><use href="#chat"/></svg></a>
     <span class="current" aria-label="Automations" aria-current="page"><svg><use href="#clock"/></svg></span>
     <a href="workbench.html#sources" title="Customizations" aria-label="Customizations"><svg><use href="#grid"/></svg></a>
-    <a href="composer.html#permissions" title="Chat permissions example" aria-label="Chat permissions example"><svg><use href="#shield"/></svg></a>
+    <a href="workbench.html#permissions" title="Permissions" aria-label="Permissions"><svg><use href="#shield"/></svg></a>
     <a href="workbench.html#audit" title="Audit" aria-label="Audit"><svg><use href="#doc"/></svg></a>
     <a href="workbench.html#logs" title="Logs" aria-label="Logs"><svg><use href="#terminal"/></svg></a>
     <a class="bottom" href="workbench.html#settings" title="Settings" aria-label="Settings"><svg><use href="#gear"/></svg></a>
    </nav>
    <section class="page">
     <div class="bar heading"><h1>Automations</h1><a class="action primary" href="#new"><svg><use href="#plus"/></svg>New automation</a><a class="action primary" href="#first"><svg><use href="#plus"/></svg>New automation</a></div>
-    <div class="blank"><svg><use href="#clock"/></svg><h3>No automations yet</h3><p>Choose <b>New automation</b> to run a prompt once, daily or on weekdays.</p></div>
+    <div class="blank"><svg><use href="#clock"/></svg><h3>No automations yet</h3><p>Choose <b>New automation</b> to run a prompt once or on a repeating schedule.</p></div>
     <div class="listing">
      <div class="columns labels"><span>Name</span><span>Schedule</span><span>Next run</span></div>
      <div class="issue missed">
@@ -337,7 +348,7 @@ body:has(#delete:target) .confirm{background:var(--red)}
      <span class="sample skip-missed"><a class="tool" aria-label="Close" href="#missed"><svg><use href="#close"/></svg></a></span>
     </header>
     <div class="body">
-      <section class="sample new draft-form">
+      <section class="sample new draft-form" id="new-draft">
        <label>Name
         <input aria-label="Name" required maxlength="120" pattern=".*\S.*" value="Afternoon check-in" placeholder="Name your automation">
         <span class="error">Enter a name.</span>
@@ -347,32 +358,8 @@ body:has(#delete:target) .confirm{background:var(--red)}
         <span class="error">Enter a prompt for the new chat.</span>
        </label>
        <p class="hint">Each run starts a new chat without earlier messages or attachments.</p>
-       <div class="group">
-        <span class="field">Schedule</span>
-        <div class="when">
-         <select aria-label="Schedule"><option value="delay">After a delay</option><option value="once">On a date</option><option value="daily">Daily</option><option value="weekdays">Weekdays</option></select>
-         <select class="delay" aria-label="Delay"><option value="short">15 minutes</option><option selected>30 minutes</option><option value="hour">1 hour</option></select>
-         <select class="date" aria-label="Date"><option value="past">Sun 3 Jan</option><option selected>Fri 8 Jan</option><option value="monday">Mon 11 Jan</option></select>
-         <select class="clock-fields" aria-label="Time"><option>9:00 am</option><option selected value="afternoon">3:00 pm</option><option value="evening">6:00 pm</option></select>
-         <select class="clock-fields" aria-label="Time zone"><option>Sydney</option><option value="melbourne">Melbourne</option></select>
-        </div>
-        <p class="error date-error">That date has passed. Choose a future date.</p>
-        <p class="next-run"><svg><use href="#clock"/></svg>Next run<span class="delay">if saved now</span></p>
-       </div>
-       <div class="group">
-        <span class="field">Model for future runs</span>
-        <div class="model-options">
-         <svg class="device"><use href="#monitor"/></svg><svg class="hosted"><use href="#cloud"/></svg>
-         <select class="provider" aria-label="Model"><option>Ollama · qwen3:4b</option><option value="online">GitHub Copilot · GPT-6 Sol</option></select>
-         <select class="hosted" aria-label="Effort"><option>Low</option><option>Medium</option><option selected>High</option></select>
-         <select class="hosted" aria-label="Context size"><option>272K</option><option value="large">922K</option></select>
-        </div>
-        <p class="price">922K costs 2× the input price and 1.5× the output price per token compared with 272K.</p>
-        <p class="hint device">Runs on this device, even when your PC is locked.</p>
-        <p class="hint hosted">Kora can send the prompt online to GitHub Copilot if allowed, even when your PC is locked.</p>
-       </div>
       </section>
-      <section class="sample edit draft-form">
+      <section class="sample edit draft-form" id="edit-draft">
        <label>Name
         <input aria-label="Name" required maxlength="120" pattern=".*\S.*" value="Morning planning" placeholder="Name your automation">
         <span class="error">Enter a name.</span>
@@ -382,30 +369,6 @@ body:has(#delete:target) .confirm{background:var(--red)}
         <span class="error">Enter a prompt for the new chat.</span>
        </label>
        <p class="hint">Each run starts a new chat without earlier messages or attachments.</p>
-       <div class="group">
-        <span class="field">Schedule</span>
-        <div class="when">
-         <select aria-label="Schedule"><option value="delay">After a delay</option><option value="once">On a date</option><option value="daily">Daily</option><option value="weekdays" selected>Weekdays</option></select>
-         <select class="delay" aria-label="Delay"><option value="short">15 minutes</option><option selected>30 minutes</option><option value="hour">1 hour</option></select>
-         <select class="date" aria-label="Date"><option value="past">Sun 3 Jan</option><option selected>Fri 8 Jan</option><option value="monday">Mon 11 Jan</option></select>
-         <select class="clock-fields" aria-label="Time"><option>9:00 am</option><option value="afternoon">3:00 pm</option><option value="evening">6:00 pm</option></select>
-         <select class="clock-fields" aria-label="Time zone"><option>Sydney</option><option value="melbourne">Melbourne</option></select>
-        </div>
-        <p class="error date-error">That date has passed. Choose a future date.</p>
-        <p class="next-run"><svg><use href="#clock"/></svg>Next run<span class="delay">if saved now</span></p>
-       </div>
-       <div class="group">
-        <span class="field">Model for future runs</span>
-        <div class="model-options">
-         <svg class="device"><use href="#monitor"/></svg><svg class="hosted"><use href="#cloud"/></svg>
-         <select class="provider" aria-label="Model"><option>Ollama · qwen3:4b</option><option value="online">GitHub Copilot · GPT-6 Sol</option></select>
-         <select class="hosted" aria-label="Effort"><option>Low</option><option>Medium</option><option selected>High</option></select>
-         <select class="hosted" aria-label="Context size"><option>272K</option><option value="large">922K</option></select>
-        </div>
-        <p class="price">922K costs 2× the input price and 1.5× the output price per token compared with 272K.</p>
-        <p class="hint device">Runs on this device, even when your PC is locked.</p>
-        <p class="hint hosted">Kora can send the prompt online to GitHub Copilot if allowed, even when your PC is locked.</p>
-       </div>
       </section>
      <div class="review">
        <h3>Morning planning</h3>
@@ -427,8 +390,8 @@ body:has(#delete:target) .confirm{background:var(--red)}
      </div>
     </div>
     <footer class="line">
-     <span class="sample new save-note">Saving won’t run the prompt now.</span>
-     <span class="sample edit save-note">Only future runs change. Nothing runs now.</span>
+     <span class="sample new save-note" role="status">Saving won’t run the prompt now.</span>
+     <span class="sample edit save-note" role="status">Only future runs change. Nothing runs now.</span>
      <a class="action ordinary" href="#list">Cancel</a>
      <a class="action" href="#empty">Cancel</a>
      <span class="sample catch-up"><a class="action" href="#missed">Cancel</a></span>
@@ -443,7 +406,343 @@ body:has(#delete:target) .confirm{background:var(--red)}
    </section>
   </div>
  </div>
- <div class="foot"><span>Sample · Mon 4 Jan 2027, 8:40 am · Sydney</span><span>Chat links show examples, not run transcripts. Nothing is saved or run.</span><span>The shield opens <a class="link" href="composer.html#permissions">Chat permissions</a>, not workspace grants.</span></div>
+ <div class="foot"><span>Sample · Mon 4 Jan 2027, 8:40 am · Sydney</span><span>Chat links show examples, not run transcripts. Nothing is saved or run.</span><span><a class="link" href="workbench.html#permissions">Saved permissions</a> · <a class="link" href="composer.html#permissions">Chat permission level</a></span></div>
 </main>
+<template id="editor-fields">
+ <div class="group schedule">
+ <span class="field">Schedule</span>
+ <div class="segments kind" role="radiogroup" aria-label="Schedule">
+  <label><input type="radio" name="kind" value="once" checked><svg aria-hidden="true"><use href="#check"/></svg>Once</label>
+  <label><input type="radio" name="kind" value="repeat"><svg aria-hidden="true"><use href="#check"/></svg>Repeat</label>
+  <label><input type="radio" name="kind" value="custom"><svg aria-hidden="true"><use href="#check"/></svg>Custom</label>
+ </div>
+ <div class="segments once" role="radiogroup" aria-label="Run once">
+  <label><input type="radio" name="once" value="delay" checked><svg aria-hidden="true"><use href="#check"/></svg>After a delay</label>
+  <label><input type="radio" name="once" value="date"><svg aria-hidden="true"><use href="#check"/></svg>On a date</label>
+ </div>
+ <div class="segments repeat" role="radiogroup" aria-label="Repeat on">
+  <label><input type="radio" name="repeat" value="daily" checked><svg aria-hidden="true"><use href="#check"/></svg>Daily</label>
+  <label><input type="radio" name="repeat" value="weekdays"><svg aria-hidden="true"><use href="#check"/></svg>Weekdays</label>
+ </div>
+ <div class="when">
+  <label>Delay from Save<input class="delay" type="number" min="1" max="9999" value="30"></label>
+  <div class="segments unit" role="radiogroup" aria-label="Delay unit">
+   <label><input type="radio" name="unit" value="1" checked><svg aria-hidden="true"><use href="#check"/></svg>Minutes</label>
+   <label><input type="radio" name="unit" value="60"><svg aria-hidden="true"><use href="#check"/></svg>Hours</label>
+  </div>
+  <label class="date-field">Date<input class="date" type="date" value="2027-01-08"></label>
+  <label>Time<input class="time" type="time" value="15:00"></label>
+  <label class="expression">Cron expression<input class="cron" spellcheck="false" autocomplete="off"></label>
+  <label>Time zone<input class="zone" role="combobox" aria-expanded="false" aria-autocomplete="list" value="Sydney" placeholder="Search cities" autocomplete="off"></label>
+ </div>
+ <div class="cities" role="listbox" aria-label="Matching time zones" hidden></div>
+ <div class="hint cron-help">
+  <p>Minute · hour · day of month · month · weekday. Example: <code>0 15 * * 1,3,5</code></p>
+  <p>Preview: use one time (24-hour clock). Use <code>*</code> for any day or month. Pick a date or weekdays (0 Sun–6 Sat, lists or ranges), not both.</p>
+ </div>
+ <p class="error" role="alert"></p>
+ <div role="status" aria-atomic="true">
+  <p class="next-run"><svg aria-hidden="true"><use href="#clock"/></svg><span></span></p>
+  <div class="upcoming">
+   <b>Next three runs</b>
+   <ul class="occurrences"></ul>
+  </div>
+ </div>
+ </div>
+ <div class="group model-fields">
+  <span class="field">Model for future runs</span>
+  <div class="model-options">
+   <svg class="device"><use href="#monitor"/></svg><svg class="hosted"><use href="#cloud"/></svg>
+   <select class="provider" aria-label="Model"><option>Ollama · qwen3:4b</option><option value="online">GitHub Copilot · GPT-6 Sol</option></select>
+  </div>
+  <div class="hosted options">
+   <div>
+    <span class="field">Effort</span>
+    <div class="segments" role="radiogroup" aria-label="Effort">
+     <label><input type="radio" name="effort" value="low"><svg aria-hidden="true"><use href="#check"/></svg>Low</label>
+     <label><input type="radio" name="effort" value="medium"><svg aria-hidden="true"><use href="#check"/></svg>Medium</label>
+     <label><input type="radio" name="effort" value="high" checked><svg aria-hidden="true"><use href="#check"/></svg>High</label>
+    </div>
+   </div>
+   <div>
+    <span class="field">Context size</span>
+    <div class="segments context" role="radiogroup" aria-label="Context size">
+     <label><input type="radio" name="context" value="standard" checked><svg aria-hidden="true"><use href="#check"/></svg>272K</label>
+     <label><input type="radio" name="context" value="large"><svg aria-hidden="true"><use href="#check"/></svg>922K · Higher cost</label>
+    </div>
+   </div>
+  </div>
+  <p class="price">922K costs 2× the input price and 1.5× the output price per token compared with 272K.</p>
+  <p class="hint device">Runs on this device, even when your PC is locked.</p>
+  <p class="hint hosted">Kora can send the prompt online to GitHub Copilot if allowed, even when your PC is locked.</p>
+ </div>
+</template>
+<script>
+(() => {
+  // Use UTC calendar arithmetic for wall-clock labels, independent of the browser's zone.
+  const today = Date.UTC(2027, 0, 4);
+  const sampleNow = Date.UTC(2027, 0, 3, 21, 40);
+  const preset = new URLSearchParams(location.search).get('show');
+  const cities = ['Sydney','Melbourne','Brisbane','Perth'];
+  const dateLabel = new Intl.DateTimeFormat('en-AU', {
+    timeZone:'UTC', weekday:'short', day:'numeric', month:'short', year:'numeric'
+  });
+  const weekdays = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  function clock(minutes) {
+    const hour = Math.floor(minutes / 60);
+    return `${hour % 12 || 12}:${String(minutes % 60).padStart(2, '0')} ${hour < 12 ? 'am' : 'pm'}`;
+  }
+
+  function existsAt(day, minutes, zone) {
+    if (Math.floor(minutes / 60) !== 2 || !['Sydney','Melbourne'].includes(zone)) return true;
+    // Only the 2 am hour can be skipped or repeated here. Try daylight time first.
+    const hour = new Intl.DateTimeFormat('en-AU', {timeZone:`Australia/${zone}`, hour:'numeric', hourCycle:'h23'});
+    return [11, 10].some(offset => +hour.format(day + (minutes - offset * 60) * 60000) === 2);
+  }
+
+  function customPreview(value, zone, now) {
+    const fields = value.trim().split(/\s+/);
+    if (fields.length !== 5) return {error:'Enter five fields separated by spaces, for example 0 15 * * 1,3,5.'};
+    const [minute, hour, day, month, week] = fields;
+    const number = (text, min, max) => /^\d{1,2}$/.test(text) && +text >= min && +text <= max;
+    if (!number(minute, 0, 59)) return {error:'For this preview, enter one minute from 0 to 59.'};
+    if (!number(hour, 0, 23)) return {error:'For this preview, enter one hour from 0 to 23.'};
+    if (day !== '*' && !number(day, 1, 31)) return {error:'Enter a day from 1 to 31 or *.'};
+    if (month !== '*' && !number(month, 1, 12)) return {error:'Enter a month from 1 to 12 or *.'};
+    if (week !== '*' && day !== '*') return {error:'For this preview, use * for either day of month or weekday.'};
+
+    const days = new Set();
+    if (week !== '*') {
+      for (const item of week.split(',')) {
+        if (!/^[0-6](-[0-6])?$/.test(item) || (item.length === 3 && item[0] > item[2])) {
+          return {error:'Use weekdays 0 to 6, a list like 1,3,5, an ascending range like 1-5 or *.'};
+        }
+        const [first, last = first] = item.split('-').map(Number);
+        for (let i = first; i <= last; i++) days.add(i);
+      }
+    }
+    let frequency = 'Every day';
+    if (days.size && days.size < 7) {
+      const names = weekdays.filter((name, i) => days.has(i));
+      frequency = `Every ${new Intl.ListFormat('en-AU').format(names)}`;
+    }
+    if (month !== '*') {
+      const sample = new Date(Date.UTC(2028, month - 1, +day || 1));
+      if (sample.getUTCMonth() !== month - 1) return {error:'That month has no such day. Change the day or month.'};
+      const name = sample.toLocaleString('en-AU', {month:'long', timeZone:'UTC'});
+      frequency = day === '*' ? `${frequency} in ${name}` : `Every year on ${+day} ${name}`;
+    } else if (day !== '*') {
+      frequency = `Day ${+day} of each month${+day > 28 ? ' that has it' : ''}`;
+    }
+
+    const time = +hour * 60 + +minute;
+    const runs = [];
+    const date = new Date(today);
+    while (runs.length < 3 && date.getUTCFullYear() < 2040) {
+      if ((date.getTime() > today || time > now) &&
+          (month === '*' || date.getUTCMonth() + 1 === +month) &&
+          (day === '*' || date.getUTCDate() === +day) &&
+          (!days.size || days.has(date.getUTCDay())) &&
+          existsAt(date.getTime(), time, zone)) {
+        runs.push(`${dateLabel.format(date)}, ${clock(time)}`);
+      }
+      date.setUTCDate(date.getUTCDate() + 1);
+    }
+    if (runs.length !== 3) return {error:'This preview needs three matching dates before 2040. Choose another date or time.'};
+    return {summary:`${frequency} at ${clock(time)} · ${zone}`, runs};
+  }
+
+  const save = document.querySelector('.confirm');
+  function setupZone(input, list, id) {
+    list.id = `${id}-cities`;
+    input.setAttribute('aria-controls', list.id);
+    function close() {
+      list.hidden = true;
+      input.setAttribute('aria-expanded', 'false');
+      input.removeAttribute('aria-activedescendant');
+    }
+    function highlight(option) {
+      for (const item of list.children) item.setAttribute('aria-selected', String(item === option));
+      input.setAttribute('aria-activedescendant', option.id);
+    }
+    function choose(option) {
+      input.value = option.textContent;
+      input.dispatchEvent(new Event('input', {bubbles:true}));
+      close();
+    }
+    function show(query) {
+      list.replaceChildren();
+      for (const city of cities) {
+        if (!city.toLowerCase().includes(query.toLowerCase())) continue;
+        const option = document.createElement('span');
+        option.setAttribute('role', 'option');
+        option.id = `${list.id}-${city}`;
+        option.textContent = city;
+        option.addEventListener('mousedown', event => event.preventDefault());
+        option.addEventListener('click', () => choose(option));
+        list.append(option);
+      }
+      if (!list.children.length) return close();
+      list.hidden = false;
+      input.setAttribute('aria-expanded', 'true');
+      highlight([...list.children].find(item => item.textContent === input.value) || list.firstElementChild);
+    }
+    input.addEventListener('focus', () => { input.select(); show(''); });
+    input.addEventListener('input', () => show(input.value.trim()));
+    input.addEventListener('blur', close);
+    input.addEventListener('keydown', event => {
+      const option = list.querySelector('[aria-selected=true]');
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        if (list.hidden) show('');
+        else if (event.key === 'ArrowDown') highlight(option.nextElementSibling || list.firstElementChild);
+        else highlight(option.previousElementSibling || list.lastElementChild);
+      } else if (!list.hidden && event.key === 'Enter') {
+        event.preventDefault();
+        choose(option);
+      } else if (event.key === 'Escape') close();
+    });
+    if (preset === 'zone' && id === 'edit-draft' && location.hash === '#edit') {
+      window.addEventListener('load', () => {
+        input.focus();
+        input.select();
+        show('');
+      });
+    }
+  }
+
+  function setup(draft) {
+    const edit = draft.classList.contains('edit');
+    const note = document.querySelector(edit ? '.edit.save-note' : '.new.save-note');
+    const initialNote = note.textContent;
+    const fields = document.querySelector('#editor-fields').content.cloneNode(true);
+    for (const radio of fields.querySelectorAll('[type=radio]')) radio.name = `${draft.id}-${radio.name}`;
+    draft.append(fields);
+    const find = selector => draft.querySelector(selector);
+    const delay = find('.delay');
+    const cron = find('.cron');
+    const date = find('.date');
+    const time = find('.time');
+    const zone = find('.zone');
+    setupZone(zone, find('.cities'), draft.id);
+    const inputs = [delay, date, time, cron, zone];
+    const error = find('.schedule .error');
+    error.id = `${draft.id}-error`;
+    find('.cron-help').id = `${draft.id}-hint`;
+    for (const input of inputs) input.setAttribute('aria-describedby', error.id);
+    cron.setAttribute('aria-describedby', `${draft.id}-hint ${error.id}`);
+    let seeded = false;
+    if (edit) {
+      find('[value=repeat]').checked = true;
+      find('[value=weekdays]').checked = true;
+      time.value = '09:00';
+      if (preset === 'online') find('.provider').value = 'online';
+    }
+
+    function previewFor(mode) {
+      if (mode === 'delay') {
+        if (!delay.value || !delay.validity.valid) return {field:delay, error:'Enter a whole number from 1 to 9999 for the sample delay.'};
+        const run = sampleNow + delay.valueAsNumber * find('.unit :checked').value * 60000;
+        const label = new Intl.DateTimeFormat('en-AU', {
+          timeZone:'Australia/Sydney', weekday:'short', day:'numeric', month:'short', year:'numeric', hour:'numeric', minute:'2-digit'
+        });
+        return {summary:`Next run if saved now: ${label.format(run)} · Sydney`};
+      }
+      const city = cities.find(name => name.toLowerCase() === zone.value.trim().toLowerCase());
+      if (!city) return {field:zone, error:'Choose Sydney, Melbourne, Brisbane or Perth for this preview.'};
+      const now = Number(new Intl.DateTimeFormat('en-AU', {timeZone:`Australia/${city}`, hour:'numeric', hourCycle:'h23'}).format(sampleNow)) * 60 + 40;
+      if (mode === 'custom') return {field:cron, ...customPreview(cron.value, city, now)};
+      if (!time.value || !time.validity.valid) return {field:time, error:'Enter a time with an hour and minute.'};
+      const minutes = time.valueAsNumber / 60000;
+      // The sample clock is Monday morning in all four cities.
+      let day = today + (minutes > now ? 0 : 86400000);
+      if (mode === 'date') {
+        day = date.valueAsNumber;
+        if (!date.value || day < today || (day === today && minutes <= now)) return {field:date, error:'Choose a future date and time.'};
+        if (!existsAt(day, minutes, city)) return {field:time, error:`The clocks skip this time in ${city}. Choose a different time.`};
+      }
+      return {summary:`Next run: ${dateLabel.format(day)}, ${clock(minutes)} · ${city}`};
+    }
+
+    function update(event) {
+      if (note.textContent !== initialNote) note.textContent = initialNote;
+      const prompt = find('textarea');
+      prompt.setCustomValidity(prompt.value.trim() ? '' : 'Enter a prompt for the new chat.');
+      if (!event || event.target.closest('.schedule')) updateSchedule();
+      save.disabled = !!find(':invalid');
+      save.title = save.disabled ? 'Correct the highlighted fields.' : 'Design example only';
+      save.onclick = () => { note.textContent = 'Example only. Nothing was saved or run.'; };
+    }
+
+    function updateSchedule() {
+      const kind = find('.kind :checked').value;
+      const custom = kind === 'custom';
+      const mode = custom ? kind : find(`.${kind} :checked`).value;
+      find('.once').hidden = kind !== 'once';
+      find('.repeat').hidden = kind !== 'repeat';
+      delay.parentElement.hidden = find('.unit').hidden = mode !== 'delay';
+      date.parentElement.hidden = mode !== 'date';
+      time.parentElement.hidden = custom || mode === 'delay';
+      zone.parentElement.hidden = mode === 'delay';
+      cron.parentElement.hidden = find('.cron-help').hidden = !custom;
+      if (!seeded && kind === 'repeat' && time.value) {
+        const [hour, minute] = time.value.split(':').map(Number);
+        cron.value = `${minute} ${hour} * * ${mode === 'daily' ? '*' : '1-5'}`;
+      }
+      if (custom && !seeded) {
+        if (!cron.value) cron.value = '0 15 * * 1,3,5';
+        seeded = true;
+      }
+
+      for (const input of inputs) {
+        input.disabled = input.parentElement.hidden;
+        input.setCustomValidity('');
+        input.removeAttribute('aria-invalid');
+      }
+      const preview = previewFor(mode);
+      error.textContent = preview.error || '';
+      if (preview.error) {
+        preview.field.setCustomValidity(preview.error);
+        preview.field.setAttribute('aria-invalid', 'true');
+      }
+      find('.next-run').hidden = !!preview.error;
+      find('.next-run span').textContent = preview.summary || '';
+      find('.upcoming').hidden = !preview.runs;
+      find('.occurrences').replaceChildren(...(preview.runs || []).map(run => {
+        const item = document.createElement('li');
+        item.textContent = run;
+        return item;
+      }));
+    }
+    draft.addEventListener('input', update);
+    return update;
+  }
+
+  const create = setup(document.querySelector('#new-draft'));
+  const edit = setup(document.querySelector('#edit-draft'));
+  function showExample() {
+    document.querySelector('.dialog .body').scrollTop = 0;
+    save.disabled = true;
+    save.title = 'Design example only';
+    save.onclick = null;
+    if (location.hash === '#custom') document.querySelector('#new-draft [value=custom]').checked = true;
+    if (location.hash === '#new' || location.hash === '#first') {
+      document.querySelector('#new-draft [value=once]').checked = true;
+      document.querySelector(preset === 'date' ? '#new-draft [value=date]' : '#new-draft [value=delay]').checked = true;
+    }
+    if (document.getElementById(location.hash.slice(1))?.matches('.create')) create();
+    if (location.hash === '#edit') edit();
+  }
+  function revealFields() {
+    if (!document.querySelector('.draft:target')) return;
+    const target = preset === 'online' ? '.model-fields' : '.schedule';
+    const draft = document.querySelector(location.hash === '#edit' ? '#edit-draft' : '#new-draft');
+    draft.querySelector(target).scrollIntoView({block:'nearest'});
+  }
+  window.addEventListener('hashchange', () => { showExample(); revealFields(); });
+  window.addEventListener('load', revealFields);
+  showExample();
+})();
+</script>
 </body>
 </html>

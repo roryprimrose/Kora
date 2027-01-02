@@ -30,7 +30,7 @@ summary::-webkit-details-marker { display:none }
 :focus-visible { outline:2px solid var(--focus); outline-offset:-2px }
 svg { flex:none; width:16px; height:16px; stroke:currentColor; fill:none; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; vertical-align:middle }
 .defs,.target { position:absolute; width:0; height:0; overflow:hidden; top:0 }
-.line,.between,.tools,.rail,.title,.label,.skill,.file,.tabs,.tabs a,.crumb,.path,.modes,.caption,.browserbar,.address,.status,.doc-actions,.hint,.small,.tree summary { display:flex; align-items:center }
+.line,.between,.tools,.rail,.title,.label,.skill,.file,.tabs,.tabs a,.crumb,.path,.modes,.browserbar,.address,.status,.doc-actions,.hint,.small,.tree summary { display:flex; align-items:center }
 .line,.label,.skill,.file,.tabs a,.browserbar,.address,.small { gap:8px }
 .between,.title,.crumb,.status,.hint { justify-content:space-between; gap:8px }
 .tools { gap:4px }
@@ -51,14 +51,11 @@ main { width:min(1420px,calc(100% - 44px)); margin:clamp(12px,3vh,38px) auto 0 }
 .theme summary { color:var(--quiet); padding:4px }
 .theme[open] .to-light,.theme:not([open]) .to-dark { display:none }
 .shell { border:1px solid var(--edge); border-radius:10px; background:var(--paper); box-shadow:0 20px 62px #0002; overflow:hidden }
-.title { position:relative; padding:0 7px 0 14px; height:40px; background:var(--bar); border-bottom:1px solid var(--line) }
+.title { position:relative; padding-left:14px; height:40px; background:var(--bar); border-bottom:1px solid var(--line) }
 .title img { width:18px; height:20px }
 .toolbar-search { position:absolute; left:50%; transform:translateX(-50%); width:min(40%,520px); height:28px; padding:0 9px; border:1px solid color-mix(in srgb,var(--quiet) 42%,var(--edge)); border-radius:5px; background:var(--nav); color:var(--quiet) }
 .toolbar-search svg { width:14px; height:14px }
 .compact-search,.shell:has(.focus[open]) :is(.toolbar-search,.compact-search) { display:none }
-.caption { gap:4px }
-.caption>span { display:grid; width:35px; place-items:center; color:var(--quiet) }
-.caption>span svg { width:13px; height:13px }
 .tree-switch:not([open]) summary,.focus[open] summary { color:var(--blue); background:var(--select) }
 .workspace {
   display:grid; grid-template-columns:44px clamp(240px,21vw,288px) minmax(0,1fr);
@@ -217,30 +214,34 @@ main { width:min(1420px,calc(100% - 44px)); margin:clamp(12px,3vh,38px) auto 0 }
 }
 @media(max-width:600px) {
   .workspace,.workspace:has(.documents[hidden]) { grid-template-columns:minmax(0,1fr) }
-  .rail,.title .optional { display:none }
-  .caption>span { width:26px }
+  .rail { display:none }
+  .title { padding-left:8px }
   .workspace { height:clamp(460px,calc(100dvh - 164px),720px) }
 }
+@media(max-width:360px) { .title > .line b { display:none } }
 </style>
+<link rel="stylesheet" href="caption.css">
+<script src="caption.js" defer></script>
 <link rel="stylesheet" href="title-switcher.css">
 <link rel="stylesheet" href="components.css">
 <link rel="stylesheet" href="mcp.css">
+<link rel="stylesheet" href="segments.css">
 <script src="title-switcher.js" defer></script>
 <script src="components.js" defer></script>
 <script src="component-files.js" defer></script>
 <script src="mcp.js" defer></script>
 <script src="weekly.js" defer></script>
 <script src="documents.js" defer></script>
+<link rel="stylesheet" href="chat-permissions.css">
+<script src="chat-permissions.js" defer></script>
 <body>
 <span class="target" id="source"></span><span class="target" id="preview"></span><span class="target" id="split"></span>
 <span class="target" id="format"></span><span class="target" id="example"></span><span class="target" id="browser"></span>
 <span class="target" id="nested"></span>
 <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <symbol id="panel-icon" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M14 4v16"/></symbol>
-  <symbol id="collapse" viewBox="0 0 24 24"><path d="m3 3 7 7m0-6v6H4m17 11-7-7m0 6v-6h6"/></symbol>
-  <symbol id="min" viewBox="0 0 24 24"><path d="M4 12h16"/></symbol>
-  <symbol id="max" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/></symbol>
   <symbol id="x" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+  <symbol id="ok" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10" stroke-width="2"/></symbol>
   <symbol id="expand" viewBox="0 0 24 24"><path d="M9 3H3v6m12-6h6v6M9 21H3v-6m12 6h6v-6"/></symbol>
   <symbol id="restore" viewBox="0 0 24 24"><path d="M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6"/></symbol>
   <symbol id="chat" viewBox="0 0 24 24"><path d="M21 11.5a9 9 0 0 1-12.7 8.2L3 21l1.3-5.1A9 9 0 1 1 21 11.5Z M8 10h8m-8 4h5"/></symbol>
@@ -289,10 +290,10 @@ main { width:min(1420px,calc(100% - 44px)); margin:clamp(12px,3vh,38px) auto 0 }
         <span>Search skills</span>
         <input id="mcp-search" type="search" placeholder="Search servers, files or capabilities" aria-label="Search servers, files or capabilities" hidden>
       </div>
-      <div class="caption">
-        <a class="panel-switch" href="#instructions" hidden><svg aria-hidden="true"><use href="#panel-icon"/></svg><span class="count"></span></a>
-        <a class="optional icon" href="workbench.html#later" title="Compact Chat example" aria-label="Compact Chat example"><svg><use href="#collapse"/></svg></a>
-        <span><svg><use href="#min"/></svg></span><span><svg><use href="#max"/></svg></span><a class="icon" href="workbench.html#sources" aria-label="Close component workspace" title="Close component workspace"><svg><use href="#x"/></svg></a>
+      <div class="window-buttons">
+        <a class="panel-switch window-panel" href="#instructions" hidden><svg aria-hidden="true"><use href="#panel-icon"/></svg><span class="count"></span></a>
+        <a class="window-mode" href="workbench.html#later"></a>
+        <a class="window-close" href="workbench.html#sources"></a>
       </div>
     </header>
     <div class="workspace">
@@ -300,7 +301,7 @@ main { width:min(1420px,calc(100% - 44px)); margin:clamp(12px,3vh,38px) auto 0 }
         <a href="workbench.html#chat" title="Chat" aria-label="Chat"><svg><use href="#chat"/></svg></a>
         <a href="automations.html#list" title="Automations" aria-label="Automations"><svg><use href="#clock"/></svg></a>
         <a class="selected" href="workbench.html#sources" title="Customizations" aria-label="Customizations"><svg><use href="#grid"/></svg></a>
-        <a href="composer.html#permissions" title="Chat permissions example" aria-label="Chat permissions example"><svg><use href="#shield"/></svg></a>
+        <a href="workbench.html#permissions" title="Permissions" aria-label="Permissions"><svg><use href="#shield"/></svg></a>
         <a href="workbench.html#audit" title="Audit" aria-label="Audit"><svg><use href="#file"/></svg></a>
         <a href="workbench.html#logs" title="Logs" aria-label="Logs"><svg><use href="#terminal"/></svg></a>
         <a class="bottom" href="workbench.html#settings" title="Settings" aria-label="Settings"><svg><use href="#settings"/></svg></a>
@@ -323,6 +324,7 @@ main { width:min(1420px,calc(100% - 44px)); margin:clamp(12px,3vh,38px) auto 0 }
           <button class="show-list" aria-expanded="false">Show list</button>
         </div>
         <div class="catalogue" id="skills">
+          <p class="script-scope overview-only">Turning on a built-in skill allows this version’s scripts to perform their actions without extra resource prompts. Select the skill to inspect its source. Blocks and protected confirmations still apply.</p>
           <div data-group="Built-in" data-items="builtin-lock builtin-restart builtin-shutdown"></div>
           <div data-group="Kora" data-items=""></div>
           <div data-group="User" data-items="code-review meeting source weekly"></div>
@@ -352,7 +354,7 @@ main { width:min(1420px,calc(100% - 44px)); margin:clamp(12px,3vh,38px) auto 0 }
         </div>
         <footer class="catalogue-foot between">
           <span class="totals" role="status"></span>
-          <span class="line"><svg><use href="#shield"/></svg>Switches don’t run anything</span>
+          <span class="line"><svg><use href="#shield"/></svg>On allows this item, not access to every resource. Protected actions still need confirmation.</span>
         </footer>
       </aside>
       <section class="documents" aria-label="Open documents">
@@ -383,6 +385,7 @@ main { width:min(1420px,calc(100% - 44px)); margin:clamp(12px,3vh,38px) auto 0 }
             </div>
             <div class="browserbar" hidden><svg><use href="#back"/></svg><svg><use href="#arrow"/></svg><svg><use href="#reload"/></svg><div class="address"><svg><use href="#globe"/></svg>atlas.example/changelog</div><span class="small">Offline preview</span></div>
             <div class="tool-issue" role="status" hidden></div>
+            <div class="script-scope" hidden>While enabled, this exact version can perform its scripted actions without extra resource prompts. The model, changed code and other scripts get no new access. Blocks, privacy and power confirmations still apply.</div>
             <div class="paper">
               <div class="view editor" role="region" aria-label="Source" tabindex="0"></div>
               <textarea class="draft" spellcheck="false" hidden></textarea>
@@ -405,7 +408,7 @@ main { width:min(1420px,calc(100% - 44px)); margin:clamp(12px,3vh,38px) auto 0 }
         </div>
         <div class="weekly-compose">
           <textarea aria-label="Unsent message to Project notes" rows="2" placeholder="Message Kora">Keep it to three bullets.</textarea>
-          <div class="between quiet"><span><svg aria-hidden="true"><use href="#shield"/></svg> Review all</span><span>Offline draft · Nothing is sent</span></div>
+          <div class="between quiet"><button data-chat-permissions="project"><svg aria-hidden="true"><use href="#shield"/></svg><span>Review all</span> ⌄</button><span>Offline draft · Nothing is sent</span></div>
         </div>
       </section>
     </div>
@@ -435,7 +438,7 @@ main { width:min(1420px,calc(100% - 44px)); margin:clamp(12px,3vh,38px) auto 0 }
     </dialog>
   </div>
   <div class="hint"><div class="line hint-links">Examples <a href="#split">Split Markdown</a> · <a href="#format">Highlighted code</a> · <a href="#browser">Browser tab</a> · <a href="#empty">Empty list</a></div>
-    <span>Offline design only. Changes stay on this page. Switches grant no permission and run nothing. <a href="composer.html#permissions">Chat permissions</a></span></div>
+    <span>Offline proposal · Switches change examples only. Nothing runs. <a href="workbench.html#permissions">Saved permissions</a> · <a href="composer.html#permissions">Chat permission level</a></span></div>
 </main>
 <template id="release-samples">
               <div class="view source editor" role="region" aria-label="Markdown source" tabindex="0">

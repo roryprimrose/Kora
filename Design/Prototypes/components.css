@@ -133,3 +133,26 @@ dialog button:disabled { opacity:.6; cursor:not-allowed }
 .documents:has(.save:not([hidden])) { grid-template-rows:auto auto minmax(0,1fr) 25px }
 .pending { padding:5px 12px; border-bottom:1px solid var(--line); background:var(--nav); color:var(--quiet); font-size:11px; line-height:16px; overflow-wrap:anywhere }
 #save-deletions { color:var(--amber); max-height:64px; overflow:auto }
+.tool-count { display:inline-flex; align-items:center; gap:4px; margin-left:8px; font:500 11px/16px "Segoe UI",sans-serif }
+.tool-count svg { width:14px; height:14px }
+.workspace:not(.overview) .tool-count { display:flex; margin:2px 0 0 }
+.documents .reader:has(.tool-issue:not([hidden])) { grid-template-rows:auto auto minmax(0,1fr) }
+.tool-issue { padding:8px 14px; background:var(--nav); border-bottom:1px solid var(--line); overflow-wrap:anywhere }
+.weekly-chat .between { flex-wrap:wrap; gap:5px 10px }
+.tool-issue .gold,.weekly-answer .gold { display:flex; gap:6px; align-items:center; font-weight:600 }
+.tool-issue button,.weekly-answer button,.tool-issue a,.weekly-answer a {
+  display:inline-block; padding:5px 0; margin-right:14px; font:inherit; border:0; color:var(--blue); background:none; cursor:pointer;
+}
+.tool-issue button:hover,.weekly-answer button:hover,.tool-issue a:hover,.weekly-chat a:hover { text-decoration:underline; background:none }
+.workspace:has(.weekly-chat:not([hidden])) { height:clamp(460px,calc(100dvh - 200px),720px); min-height:0 }
+.weekly-chat { display:flex; min-width:0; min-height:0; flex-direction:column; background:var(--paper); font:13px/20px "Segoe UI",sans-serif }
+.weekly-chat header { padding:14px 18px; border-bottom:1px solid var(--line) }
+.weekly-chat h2 { font-size:13px }
+.weekly-thread,.weekly-compose { width:min(700px,calc(100% - 32px)); margin:0 auto }
+.weekly-thread { padding-block:32px; overflow:auto; overflow-wrap:anywhere }
+.weekly-request { padding:11px 14px; border-radius:12px 12px 3px; margin:0 0 22px auto; background:var(--select); max-width:88%; width:fit-content }
+.weekly-answer p { margin-top:6px }
+.weekly-answer small { color:var(--quiet); display:block; margin-top:8px }
+.weekly-compose { margin-block:auto 16px; border:1px solid var(--edge); border-radius:12px; padding:12px; background:var(--nav) }
+.weekly-compose textarea { display:block; resize:none; width:100%; font:inherit; background:none; color:var(--ink); border:0 }
+.weekly-compose .between { margin-top:8px; font-size:11px }

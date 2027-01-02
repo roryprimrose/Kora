@@ -720,6 +720,44 @@ Keep **Folders** beside the **User** heading, separate from **+**, even when emp
 
 Offer Add, a pencil for Change and a circled minus for Remove from list. Give icons a 28 DIP minimum target, tooltip and path-specific accessible name. Removal does not delete files. Done or Escape returns focus to the invoker without changing selection or drafts. The study uses sample paths only; the [app's picker and checks](../docs/customizations.md) still apply.
 
+#### MCP server management
+
+**Offline design proposal.** Keep the [server list](Prototypes/documents.html#servers) in Components. Group by ownership, then collapsible file path. Expand one server in place for connection settings, account when applicable and capability permissions. Keep the file and server switches independent of expansion. Neither signs in, connects nor grants permission.
+
+Use **Files** for User locations, not server deletion. Keep detected editor files read-only. Show unreadable paths with recovery beside the affected file; **Refresh** preserves other readable entries. Follow [configuration file ownership](../docs/customizations.md#manage-user-folders) and keep [built-in metadata](Prototypes/documents.html#builtin-kora) in the shared read-only panel.
+
+Use **+** on a file to preselect it, or beside **User** to choose or create a file. Review the path and change. Start new or changed entries off; retire pending reviews. **Remove server** keeps the file and sibling entries. User-file writes and entry removal go beyond [current Kora-only HTTPS setup](Definition_Management.md#bounded-kora-owned-https-mcp-entry-editing).
+
+Use the same [Add/Edit form](Prototypes/documents.html#mcp-edit-program). Keep the file and name visible. **Connection type** shows either the [HTTPS address](../src/Kora.Core/Mcp/McpEndpoint.cs) or the [local program fields](../src/Kora.Core/Mcp/McpStdioEndpoint.cs). Preserve both drafts while switching. Review the saved entry against only the active proposal.
+
+**Local program** is a proposal. Show the installed executable, one literal argument per row, working folder and permitted variables. No credentials, sign-in or inherited environment. Saving never runs it. Warn that it runs with the user's rights, without a sandbox. Keep [launch and cleanup approvals](../docs/mcp-transport.md#reviewed-local-stdio-profile) separate and one-time.
+
+Offer **Sign in** for [signed-out](Prototypes/documents.html#mcp-planning) or [expired](Prototypes/documents.html#mcp-team-tools) accounts. Show only **Sign out** when signed in. It clears only that server’s local sign-in. [Public access](Prototypes/documents.html#mcp-library) needs neither action. Keep [access and discovery](../docs/mcp-transport.md#external-read-only-https-servers) separate.
+
+Confirm [Remove server](Prototypes/documents.html#mcp-engineering) once. Clear this entry’s saved sign-in first, even if expired. Cancel changes nothing. On failure keep the entry and permissions. If [sign-out is uncertain](Prototypes/documents.html?signout=uncertain#mcp-engineering), block use until **Refresh** checks the account. Never resume removal automatically.
+
+In [Engineering](Prototypes/documents.html#mcp-engineering), group tools, resources, resource templates and prompts. A checked switch means saved model permission for this version, server and access profile across chats on this device. Confirm before enabling; switching off revokes only that grant. Keep counts and exceptions, not redundant status labels. No bulk or automatic grants.
+
+In this proposal, apply every applicable host-approved tool list for a prompt, instruction, skill or agent. A list can only narrow access. An enabled tool outside the list is unavailable; listing a disabled tool never enables it. Prose grants nothing. If the required scope cannot be verified, block use.
+
+This does not add declaration support. Current [MCP skills](Skill_Storage.md#reviewed-exact-read-only-mcp-skill) pin one exact tool; [v4 agents](Definition_Management.md#bounded-local-agent-owned-instructions-with-observation-tools-v4) have a reviewed observation subset, not general MCP access.
+
+Distinguish saved permission from readiness: a disabled file or server or expired access blocks use, not revocation. This differs from [current consideration preferences](../docs/mcp-transport.md#choose-which-capabilities-kora-may-consider). Retain [separate connection, invocation and result checks](Session_Permission_Levels.md#scripts-commands-tools-and-mcp); no policy change is implied.
+
+#### When a component lists a disabled tool
+
+**Design proposal, not runtime support.** For [governed component use](MVP_Scope.md#approved-core-outcomes), the host compares recognised Markdown declarations with current permissions for the exact source and version. The component cannot grant access or declare itself trusted. Never infer a dependency from prose or match servers by display name.
+
+[Weekly update](Prototypes/README.md#a-listed-tool-is-disabled) illustrates two names in `allowed-tools` bound to the Kora-owned **Engineering** server. This mapping is sample data. The [shared reader](../src/Kora.Core/Skills/SharedSkillSnapshot.cs) records names for inspection; the [reviewed MCP skill](Skill_Storage.md#reviewed-exact-read-only-mcp-skill) pins one exact tool.
+
+- **[List](Prototypes/documents.html#weekly-list).** Put a small amber warning and “1 tool disabled” or “2 tools disabled” beside the saved item’s name. Include the text in its accessible name. Count distinct disabled tools, not files, servers or uses. Leave the component switch, group counts and enabled totals independent. No warning when unaffected.
+- **[Editor](Prototypes/documents.html#weekly).** Beside the declaration, name the file, field, disabled tools and source. Reflect working edits here, not on the saved row or in Chat. A disabled tool alone does not invalidate the document, change [save and leave rules](#creating-and-reverting-components) or make read-only content editable.
+- **[Chat](Prototypes/documents.html#weekly-chat).** If `get_build` is disabled and the operation needs it, say which check didn’t happen, why and how to review it. Never claim success, silently substitute a tool or change models. A list limits access; it does not require every tool. [Notes alone](Prototypes/documents.html#weekly-notes) need no build check, warning or extra decision.
+
+Open the existing [capability review](#mcp-server-management) for just that tool in place. Keep the exact file, server, account, scope and consequence visible. Cancel returns unchanged. After confirmation refresh the discrepancy, preserve edits, Chat draft and focus, and leave a new request to the user. Never run, reconnect, sign in, change a switch or resubmit on return.
+
+Show file off, server off and sign-in issues separately from revoked permissions. Link to the affected source using ordinary navigation guards. If the binding changed or cannot be verified, stop affected use and offer inspection, not a grant against another entry. Recheck current admission before any new operation.
+
 #### Creating and reverting components
 
 **Design study only.** Use **+** beside **Kora** or **User** in either [starting view](Prototypes/README.md#create-and-edit-a-component). Never offer it for Built-in. Suggest an editable [name](../src/Kora.Core/ArtifactInvocation/OwnedInstructionNames.cs) and show the resulting path. Keep Kora’s roaming destination fixed.

@@ -29,6 +29,7 @@ not live queries.
 | [Automatic search](workbench.html#knowledge-question) · [Cited answer](workbench.html#knowledge-answer) | Send the sample code review question without selecting anything. Open **Approvals** or **Ownership** to inspect the highlighted handbook passage, then **Back to answer**. This is a [design target](../UI_Workspace_And_Windows.md#knowledge-in-ordinary-chat), not the [current workflow](../../docs/knowledge-sources.md). |
 | [Limit knowledge search](workbench.html#knowledge-scope) | Pick **Engineering handbook**. Before sending, open **Customizations**, turn it off, turn **Personal reference** on and choose **Try a question in Chat**. Sending stays blocked until you restore the source or explicitly remove the limit. Switches are sample state, not saved preferences. |
 | [Component lists](documents.html#instructions) | Select the title to switch types in one column. Select the **My writing preferences** row to edit it directly. The [Chat example](chat-tools.html#instructions) links to the same item. The highlighted panel icon in the title bar returns to the list. |
+| [A listed tool is disabled](#a-listed-tool-is-disabled) | Compare **Weekly update** in the list, editor and two Chat requests. Review one tool without losing your place. |
 | [Create and edit a component](#create-and-edit-a-component) | Try **+** beside **Kora** or **User**, then edit the starter, add companion files, undo a deletion or save all changes in one click. |
 | [User folders](documents.html#locations) · [Empty example](documents.html#empty) | Choose **Folders** beside **User**, even when collapsed. Change or remove a sample path, then use **Done** or Escape. For [MCP servers](documents.html#servers) use **Files** instead. |
 | [Appearance settings](workbench.html#settings) | Inline choices, switches, setting actions and contextual title-bar search. |
@@ -144,11 +145,42 @@ The study simulates switching chats in memory. The [per-chat layout design](../U
 also restores both visibility choices after restarting Kora and reopening
 the chat, subject to access checks. See [detailed answers and session files](../UI_Workspace_And_Windows.md#detailed-answers-and-session-files).
 
+## MCP servers
+
+[Open the server list](documents.html#servers) or start with [Engineering expanded](documents.html#mcp-engineering). These are offline proposals. Reload to reset. **Fail next confirmation** simulates rejection without changing the saved example. Nothing connects, opens a sign-in page, changes files or grants real permission.
+
+| Try | What to inspect |
+| --- | --- |
+| [Engineering](documents.html#mcp-engineering) · [Same name in another file](documents.html#mcp-team-tools) | Compare the paths. Choose **Sign out**, then **Sign in** to change access on the first server. The expired account on the second offers **Sign in**. Turn off a server or file: saved permissions stay visible but blocked. |
+| [Remove a signed-in server](documents.html#mcp-engineering) · [Unconfirmed sign-out](documents.html?signout=uncertain#mcp-engineering) | Choose **Remove server**. Cancel keeps the sign-in and entry. Confirm once to sign out first, then remove. Try **Fail next confirmation** to keep both. In the unconfirmed example, **Refresh** checks the account without resuming removal. |
+| [Public access](documents.html#mcp-library) · [Sign-in required](documents.html#mcp-planning) | Compare no account with a simulated browser sign-in followed by a separate **List capabilities** review. For [built-in Kora](documents.html#mcp-builtin-kora), open **Tool metadata** in the read-only document panel. |
+| [Permissions](documents.html#mcp-engineering) | Search for `get_build` or filter by kind. Cancel with Escape, then allow and revoke model use. The switch shows the saved permission. A skill limited to `search_issues` still cannot use `get_build`, even when enabled. Each action and disclosure keeps its own checks. |
+| [User files](documents.html#servers) | Use **+** on a file or beside **User**. Choose an existing file or create one. Edit the sample address, review, then remove only that server. **Files** manages locations instead. Compare the unreadable file before and after **Refresh** with the [detected read-only file](documents.html#mcp-atlas). |
+| [Edit a local program](documents.html#mcp-edit-program) · [Local server](documents.html#mcp-program) | Add a literal argument or a permitted variable. Switch **Connection type** to **HTTPS** and back. Both drafts survive in the form, but only the active one is proposed. Review the launch warning. Saving leaves the server off and never starts it. |
+
+Local editing is a design proposal, not part of [current HTTPS editing](../Definition_Management.md#bounded-kora-owned-https-mcp-entry-editing). Use sample values only. The study checks form inputs, not installation, drive type, file identity or native credential screening. See the [local profile and separate approvals](../../docs/mcp-transport.md#reviewed-local-stdio-profile).
+
+See [MCP design boundaries](../UI_Workspace_And_Windows.md#mcp-server-management) for differences from the current product.
+
+### A listed tool is disabled
+
+**Offline proposal.** Use the links above the window to switch examples without resetting them. Reload to reset. Only the two sample names in **Weekly update** are mapped, both to **Engineering** in Kora’s file. This is not a new [skill format](../Skill_Storage.md#reviewed-exact-read-only-mcp-skill) or a live permission change.
+
+| Open | What to try |
+| --- | --- |
+| [Skills list](documents.html#weekly-list) | **1 tool disabled** belongs to the declaration, not the skill switch. Turn the skill off and back on. Only the enabled skill total changes. Open the row. |
+| [Editor](documents.html#weekly) | Edit the text below `allowed-tools`. Choose **Review get_build** and press Escape. Your edits remain. Choose **List** and then **Keep editing**. Remove `mcp.get_build` from the list but mention it in the body: the editor warning clears, not the saved row. |
+| [Chat · Check build](documents.html#weekly-chat) | Type a draft. Review `get_build`, check the server path and cancel. Review again and choose **Allow model use**. The draft stays, the build hasn’t been checked and no message is sent. Reopen **List** to see the warning clear. |
+| [Chat · Notes only](documents.html#weekly-notes) | Even when `get_build` is disabled, the same skill can summarise the supplied notes. No permission prompt or substitute tool. Both Chat requests are fixed examples, not inferred from your draft. |
+| [Two tools or blocked access](documents.html#mcp-engineering) | Revoke `search_issues` as well. Choose **List** above the window to see **2 tools disabled**, then open the skill to review either tool. Compare turning off the server or signing out instead. Neither revokes saved permissions. |
+
+See [design guidance](../UI_Workspace_And_Windows.md#when-a-component-lists-a-disabled-tool) for scope, recovery and native limits.
+
 ## Shared document panel
 
 The title menu opens a full-width grouped list for [Instructions](documents.html#instructions), [Skills](documents.html#skills), [Agents](documents.html#agents), [MCP servers](documents.html#servers), [Prompts](documents.html#prompts) or [Knowledge sources](workbench.html#sources). Switching a row on or off never opens it.
 
-Click a row’s name, description or path, or focus the row and press Enter. Editable items open ready to type; built-ins open read-only. The highlighted panel icon in the title bar returns to that type’s full list. The folder icon beside the tabs only toggles the file browser. **Show list** on narrow screens reveals the compact list without leaving the editor.
+For documents, click a row’s name, description or path, or focus the row and press Enter. Editable items open ready to type; built-ins open read-only. The highlighted panel icon in the title bar returns to that type’s full list. The folder icon beside the tabs only toggles the file browser. **Show list** on narrow screens reveals the compact list without leaving the editor.
 
 The tabs and right-hand file tree select the same document. Use the focus and file tree icons to change the layout. **Chat files** opens the [conversation example](workbench.html#decision).
 

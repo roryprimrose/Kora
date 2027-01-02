@@ -61,6 +61,7 @@ function targetPath({ type, root, name }) {
 }
 
 function describeList(category) {
+  if (category === 'servers') return;
   const list = document.getElementById(category);
   const links = list.querySelectorAll('[data-item]');
   for (const link of links) {
@@ -205,6 +206,8 @@ function markChanges() {
     button.title = changed ? `${file} · ${kind}` : file;
   }
   if (!current) return;
+  if (current === 'weekly') weeklyStudy.editor(path, content(path));
+  else find('.tool-issue').hidden = true;
   const state = find('.state');
   const readOnly = !writable() || isPage(path);
   const added = original(path) === undefined;
@@ -492,6 +495,7 @@ folderDialog.addEventListener('close', () => {
 function saveAll() {
   if (!changes.size || showSaveIssue()) return false;
   componentFiles[current] = Object.fromEntries(names().filter(file => !deleted.has(file)).map(file => [file, content(file)]));
+  if (current === 'weekly') weeklyStudy.showBadge();
   const row = find(`[data-item="${current}"]`).closest('.component');
   row.querySelector('.draft-tag')?.remove();
   const toggle = row.querySelector('.use');
@@ -589,6 +593,8 @@ revert.onclick = () => {
 
 function destination(hash) {
   const route = hash.slice(1);
+  if (weeklyStudy.routes.includes(route)) return { category: 'skills', item: null, route };
+  if (route === 'engineering' || route.startsWith('mcp-')) return { category: 'servers', item: null, route };
   const releaseRoute = Object.hasOwn(routes, route) || route === 'split' || route === 'preview';
   const item = releaseRoute ? 'source' : Object.hasOwn(items, route) ? route : null;
   const key = route.replace(/^overview-/, '');
@@ -613,6 +619,11 @@ function display(hash, openItem = false) {
     return;
   }
   const { category, item, route } = destination(hash);
+  const chat = route === 'weekly-chat' || route === 'weekly-notes';
+  context.hidden = chat;
+  find('.weekly-chat').hidden = !chat;
+  find('.rail [aria-label="Chat"]').classList.toggle('selected', chat);
+  find('.rail [aria-label="Customizations"]').classList.toggle('selected', !chat);
   const overview = !item;
   const type = category === 'empty' ? 'instructions' : category;
   const typeHash = `#${type}`;
@@ -620,13 +631,14 @@ function display(hash, openItem = false) {
   types.dataset.current = typeHash;
   if (overview || current !== item) window.scrollTo(0, 0);
   find('.picker span').textContent = title.textContent;
-  find('.toolbar-search span').textContent = `Search ${type === 'servers' ? 'MCP servers' : title.textContent.toLowerCase()}`;
+  find('.toolbar-search span').textContent = `Search ${chat ? 'conversations' : type === 'servers' ? 'MCP servers' : title.textContent.toLowerCase()}`;
   panelSwitch.hidden = overview;
   panelSwitch.href = `#${category}`;
   panelSwitch.title = `Hide document panel and return to ${title.textContent}`;
   panelSwitch.setAttribute('aria-label', panelSwitch.title);
   workspace.classList.toggle('overview', overview);
   for (const list of context.querySelectorAll('.catalogue')) list.hidden = list.id !== category;
+  mcpWorkspace.show(category === 'servers' && overview, route);
   if (current !== item) {
     resetDraft();
     find('.focus').open = false;
@@ -647,10 +659,11 @@ function display(hash, openItem = false) {
   if (overview) describeList(category);
   if (current) {
     const file = names().includes(routes[route]) ? routes[route] : primary();
-    if (openItem && writable()) editing.add(file);
+    if ((openItem || item === 'weekly') && writable()) editing.add(file);
     showFile(file, route === 'split' ? 'Split' : route === 'preview' ? 'Preview' : 'Source');
     if (openItem) (draft.hidden ? sourceView : draft).focus({ preventScroll: true });
   }
+  if (category === 'skills') weeklyStudy.show(route);
   if (route === 'locations') {
     showList(true);
     find('#instructions .folders').focus();
@@ -679,7 +692,8 @@ document.addEventListener('click', event => {
     if (hash !== location.hash) history.pushState(null, '', hash);
     display(hash, link.hasAttribute('data-item'));
     if (link === panelSwitch) {
-      const row = context.querySelector('.rows:not([hidden]) [data-item][aria-current]');
+      const row = target.category === 'servers' ? find('#mcp-list [data-key="builtin-kora"]')
+        : context.querySelector('.rows:not([hidden]) [data-item][aria-current]');
       (row ?? find('.picker')).focus({ preventScroll: true });
       row?.scrollIntoView({ block: 'nearest' });
     }

@@ -133,7 +133,16 @@ Rewrite the text below for clarity. Preserve its meaning and do not add facts. R
   standards: { 'docs.instructions.md': '# Documentation standards\n\nDescribe the goal first. Walk through one example and explain how to check the result.' },
   'code-review': { 'SKILL.md': '# Code review\n\nCompare the change with the expected behaviour. Report regressions with a small example.' },
   meeting: { 'SKILL.md': '# Meeting notes\n\nList the decisions first. Group tasks by owner and include any agreed dates.' },
-  weekly: { 'SKILL.md': '# Weekly update\n\nSummarise progress, risks and next steps. Highlight decisions the team needs to make.' },
+  weekly: { 'SKILL.md': `---
+name: weekly-update
+version: 1.0.0
+description: Highlight progress, risks and next steps.
+allowed-tools: mcp.get_build, mcp.search_issues
+---
+
+# Weekly update
+
+Summarise progress, risks and next steps. Highlight decisions the team needs to make.` },
   writer: { 'writer.agent.md': '# Technical writer\n\nDescribe each task for a reader who is new to the product. Define unfamiliar terms.' },
   designer: { 'designer.agent.md': '# Design reviewer\n\nCheck the reading order and keyboard navigation. Describe how to recover from errors.' },
   engineering: { 'Sample metadata': '{"name":"Engineering","transport":"HTTPS","connected":false}' },

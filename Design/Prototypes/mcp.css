@@ -1,0 +1,87 @@
+.overview #servers > [data-group],.workspace:not(.overview) #mcp-list { display:none }
+#mcp-refresh,#mcp-list button {
+  display:flex; align-items:center; gap:6px; justify-content:center; padding:4px 7px;
+  min-height:28px; font:inherit; color:var(--blue); background:none; border:0; border-radius:5px; cursor:pointer;
+}
+#mcp-refresh { margin-left:auto; color:var(--quiet); font-size:11px }
+#mcp-refresh:hover,#mcp-list button:hover { background:var(--line) }
+#mcp-search { background:none; padding:0; border:0; color:var(--ink); font:inherit; width:100%; min-width:0 }
+#mcp-search::placeholder { color:var(--quiet) }
+.toolbar-search:has(#mcp-search:focus-visible) { outline:2px solid var(--focus) }
+#mcp-search:focus-visible { outline:0 }
+#mcp-list { overflow-wrap:anywhere; container-type:inline-size }
+#mcp-list .mcp-intro { margin:9px 0 3px }
+#mcp-list .group-head { margin:12px 0 1px -7px }
+#mcp-list .group-head button:first-child { font-weight:600; color:var(--ink) }
+#mcp-list .group-head button:not(:first-child) { color:var(--quiet) }
+#mcp-list .mcp-file { border-top:1px solid var(--line); padding:2px 0; gap:2px }
+#mcp-list .mcp-file ~ article { margin-left:18px }
+#mcp-list .mcp-file button:first-child { margin-right:auto; min-width:0; justify-content:start; text-align:left; color:var(--quiet); font-size:11px }
+#mcp-list [aria-expanded=false] svg:first-child { transform:rotate(-90deg) }
+#mcp-list svg { width:15px; height:15px }
+#mcp-list .mcp-server { margin:0; padding:0; gap:3px }
+#mcp-list article+article { border-top:1px solid var(--line) }
+#mcp-list .mcp-server > button:first-child {
+  flex:1; min-width:0; padding:9px 7px; text-align:left; justify-content:start; gap:10px; color:var(--ink); scroll-margin-top:54px;
+}
+#mcp-list .mcp-server svg { color:var(--quiet) }
+#mcp-list .mcp-server [aria-expanded=true] svg { color:var(--blue) }
+#mcp-list .mcp-server:has([aria-expanded=true]) { background:var(--select) }
+#mcp-list .mcp-server small { margin:0; font:11px/16px "Segoe UI",sans-serif }
+#mcp-list .mcp-server .gold { color:var(--amber) }
+#mcp-list .use { flex:none; width:42px; min-height:32px }
+#mcp-list .mcp-action { font-size:11px; flex:none }
+#mcp-list .mcp-details { margin:0 0 12px 14px; border-left:2px solid var(--select); padding:5px 0 4px 16px }
+.mcp-info,.mcp-filter,.mcp-item { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; padding:3px 0 }
+.mcp-info > span,.mcp-item > span:first-child { flex:1 1 145px; min-width:0 }
+.mcp-info b { display:inline-block; min-width:86px }
+#mcp-list .mcp-info button,#mcp-list .mcp-info a { font-size:11px }
+#mcp-list .mcp-remove { color:var(--pink) }
+.mcp-filter { border-top:1px solid var(--line); margin-top:6px; padding-top:9px }
+.mcp-filter b { margin-right:auto }
+.mcp-filter select,#mcp-dialog :is(input,select) { padding:5px 7px; min-width:0; max-width:100%; color:var(--ink); background:var(--paper); border:1px solid var(--edge); font:inherit; border-radius:5px }
+#mcp-list h3 { font:600 11px/16px "Segoe UI",sans-serif; color:var(--quiet); margin:10px 0 2px }
+.mcp-item { flex-wrap:nowrap; border-top:1px solid var(--line) }
+.mcp-item small { display:block; font-size:11px; line-height:16px; color:var(--quiet) }
+#mcp-list button:disabled { opacity:.55; cursor:not-allowed; background:none }
+.mcp-note { font-size:11px; line-height:16px; padding:4px 0; color:var(--quiet) }
+#mcp-dialog label { display:grid; gap:4px; margin:10px 0 }
+#mcp-dialog h2 { margin-bottom:10px }
+#mcp-dialog p { white-space:pre-line; margin:8px 0 }
+#mcp-dialog [role=alert] { color:var(--pink) }
+#mcp-dialog [aria-invalid=true] { border-color:var(--pink) }
+#mcp-dialog .mcp-source { display:flex; align-items:center; gap:4px; border-top:1px solid var(--edge); padding:8px 0; flex-wrap:wrap }
+.mcp-source span { flex:1 1 190px }
+#mcp-dialog .mcp-source button { padding:4px; border:0 }
+#mcp-dialog:has(.mcp-editor) { width:min(510px,calc(100% - 24px)); max-height:94dvh; scroll-padding-bottom:64px }
+#mcp-dialog:has(.mcp-editor) .dialog-actions {
+  position:sticky; bottom:-18px; margin:10px -18px -18px; padding:11px 18px;
+  border-top:1px solid var(--edge); background:var(--layer);
+}
+#mcp-dialog .mcp-editor label { margin:6px 0 }
+#mcp-dialog .mcp-editor p { margin:5px 0; padding:0 }
+.mcp-identity { display:grid; grid-template-columns:minmax(0,1fr) minmax(155px,35%); gap:10px }
+.mcp-program .between { flex-wrap:wrap; margin-top:6px }
+#mcp-dialog .mcp-program button { color:var(--blue); border:0; font-size:11px; padding:4px 6px }
+#mcp-dialog .mcp-program svg { width:14px; height:14px }
+#mcp-dialog .mcp-program .gold { margin-top:10px; padding:8px 10px; background:var(--paper); border-radius:5px; font-size:11px; line-height:16px }
+.mcp-value { display:flex; align-items:center; gap:6px; margin:4px 0 }
+.mcp-value input { flex:1 }
+.mcp-value select { width:40% }
+#mcp-dialog .mcp-value button { width:28px; flex:none; color:var(--quiet) }
+@media(max-width:440px) {
+  .mcp-identity { grid-template-columns:minmax(0,1fr); gap:0 }
+  .mcp-value:has(select) { display:grid; grid-template-columns:minmax(0,1fr) auto; border-bottom:1px solid var(--edge); padding-bottom:6px }
+  .mcp-value select { width:100%; grid-column:1/-1 }
+  #mcp-dialog .mcp-program .between { gap:0 }
+}
+@container (max-width:510px) {
+  #mcp-list .mcp-file ~ article { margin-left:8px }
+  #mcp-list .mcp-details { margin-left:3px; padding-left:9px }
+  #mcp-list .mcp-server > button:first-child { padding-left:2px; gap:4px }
+  #mcp-list .mcp-server .mcp-action { display:none }
+  #mcp-list .mcp-info b { display:block }
+  #mcp-list .mcp-info:has(.mcp-remove) > span { flex-basis:100% }
+  #mcp-list .mcp-file button:first-child { padding-left:0; gap:3px }
+  #mcp-list .mcp-item > .small { max-width:30%; text-align:right }
+}
